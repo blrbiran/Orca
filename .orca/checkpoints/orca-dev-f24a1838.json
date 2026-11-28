@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "runId": "orca-dev-f24a1838",
+  "runtime": "claude-code",
+  "sessionRef": "f24a1838-793f-4c31-a445-0e7a80b5fd78",
+  "writtenAt": "2026-11-28T16:01:48.903Z",
+  "head": "f94ecbe5f647c67e164543473be77d7a7e2b19e7",
+  "level": {
+    "kind": "reading",
+    "level": 326812,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 0
+  },
+  "next": [
+    "ccmem Task 8 (#585 stable section status filter), Task 9 (#583/#584 retrieval readouts), Task 10 (#581 daemon code freshness)",
+    "Final: Orca test:full green, ccmem full suite green, builds, panel restart, handoff updates, push the four repos"
+  ],
+  "open": [
+    "Orca batch A+B complete on main: 0e7d7747 fake claude execPath, 480dddbd socket-safe temp base, 7a348e0e premise checker, 520d7a3d scheduler skip, b1f0f50a guard selection, 05b39311 pre-commit guards, f94ecbe5 #588 shape classification"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "Restart the ccmem daemon after Tasks 8-10 so #585/#583/#584/#581 are observable in production"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "cd /Users/biran/code/skills/orca/Orca && node node_modules/vitest/vitest.mjs run tests/setup/relocateUserData.test.ts tests/control/systemDebug.test.ts tests/control/splitDeliveryGraph.test.ts tests/control/splitWriteSetSerial.test.ts tests/commands/groupShowDelivery.test.ts --maxWorkers=2",
+      "exitCode": 0,
+      "commit": "f94ecbe5f647c67e164543473be77d7a7e2b19e7",
+      "observedAt": "2026-11-28T16:01:48.598Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f24a1838-TDrZ1C/1.txt"
+    },
+    {
+      "command": "npm run typecheck in Orca",
+      "exitCode": 1,
+      "commit": "f94ecbe5f647c67e164543473be77d7a7e2b19e7",
+      "observedAt": "2026-11-28T16:01:48.835Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f24a1838-TDrZ1C/2.txt"
+    }
+  ]
+}
