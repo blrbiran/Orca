@@ -82,6 +82,11 @@ const GRAPH: Record<string, string> = {
   "tests/helpers/fixtureReader.ts": `export const rows = "rows.jsonl";\n`,
   "tests/p/viaHelper.test.ts": T(`import { rows } from "../helpers/fixtureReader.js";\nvoid rows;`),
   "tests/fixtures/orphan.txt": "x\n",
+  // #591: the two guard tests read the *output* of these files, never importing them.
+  "src/control/errors.ts": "export const code = 0;\n",
+  "src/control/migrations.ts": "export const schema = 0;\n",
+  "tests/commands/drift.test.ts": T(""),
+  "tests/control/artifactReclaim.test.ts": T(""),
 };
 const ALL_ROOT = Object.keys(GRAPH).filter((p) => /^tests\/.+\.test\.ts$/.test(p)).map((p) => `root ${p}`).sort();
 
@@ -256,6 +261,20 @@ describe("selection rows (dry run against the real module graph)", () => {
     const r = dry(repo);
     expect(r.files).toEqual(["web web/tests/other.test.tsx", "web web/tests/w.test.ts"]);
     expect(r.out).toContain("  web web/tests/w.test.ts <- web/tests/setup.ts (config: whole web suite)\n");
+  });
+
+  // #591: errors.ts and migrations.ts are read by guard tests that never import them (drift reads the generated docs and
+  // the registry; artifactReclaim reads ARTIFACT_HOLDER_TABLES), so a direct-importer selection missed both and two red
+  // guards shipped on main. These rows are the exception table, not a graph edge.
+  it("a change to the error registry or the schema selects the guard test that reads its output", () => {
+    const errors = graphRepo();
+    write(errors, "src/control/errors.ts", "export const code = 1;\n");
+    commit(errors);
+    expect(dry(errors).files).toContain("root tests/commands/drift.test.ts");
+    const schema = graphRepo();
+    write(schema, "src/control/migrations.ts", "export const schema = 1;\n");
+    commit(schema);
+    expect(dry(schema).files).toContain("root tests/control/artifactReclaim.test.ts");
   });
 
   it("a data file under tests/ selects the tests that name it, not one whose file name merely ends the same way", () => {
