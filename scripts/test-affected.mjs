@@ -34,6 +34,7 @@ import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
+import { guardTestsFor } from "./guardTests.mjs";
 import { checkTestPrerequisites } from "./testPrerequisites.mjs";
 
 const ROOT_TEST = /^tests\/.+\.test\.ts$/;
@@ -566,23 +567,15 @@ const CATALOGUE_TESTS = [
   ["root", "tests/metrics/noteCodes.test.ts"], ["root", "tests/entry/skill.test.ts"], ["web", "web/tests/i18nKeys.test.ts"],
 ];
 
-// #591: two guards read a file's *output* and never import it, so no module graph reaches them. drift.test.ts compares
-// the generated docs with the error registry; artifactReclaim.test.ts walks ARTIFACT_HOLDER_TABLES against the schema.
-// Both were red on main for a commit that npm test did not select them for. The exception table is by code (Rule 5).
-const GUARD_FILES = [
-  [/^src\/control\/errors\.ts$/, "tests/commands/drift.test.ts"],
-  [/^src\/control\/migrations\.ts$/, "tests/control/artifactReclaim.test.ts"],
-];
-
+// #591: two guards read a file's *output* and never import it, so no module graph reaches them. The table lives in
+// guardTests.mjs so this selector and the pre-commit hook (check-guards.mjs) cannot drift.
 directImporters("root", relatedRoot);
 directImporters("web", relatedWeb);
 for (const p of changed.filter((p) => CATALOGUE_SOURCES.test(p))) {
   for (const [suite, f] of CATALOGUE_TESTS) if (existsSync(join(root, f))) select(suite, [f], `${p} (catalogue table)`, p);
 }
-for (const p of changed) {
-  for (const [pattern, guard] of GUARD_FILES) {
-    if (pattern.test(p) && existsSync(join(root, guard))) select("root", [guard], `${p} (guard: reads its output)`, p);
-  }
+for (const { path: guarded, test: guard } of guardTestsFor(changed)) {
+  if (existsSync(join(root, guard))) select("root", [guard], `${guarded} (guard: reads its output)`, guarded);
 }
 // A data file nothing names or imports may still be read by a test (a directory listing, a computed name): the whole
 // suite, said out loud, rather than nothing (Rule 12).

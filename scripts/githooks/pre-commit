@@ -8,6 +8,10 @@ set -e
 # CLAUDE.md's line budget (spec §2.1) -- checked on every commit, it's cheap.
 node scripts/check-claude-md-lines.mjs
 
+# #591: two guards read a file's output and never import it, so npm test's module graph could not select them and two
+# red guards reached main. Run them when their inputs are staged; exit code is the commit's.
+node scripts/check-guards.mjs
+
 # `git diff --cached --quiet` reports through its exit status: 0 = no changes, 1 = changes staged,
 # anything greater = git itself failed. Only a clean "no changes" may skip the ledger checks --
 # a gate that cannot tell "nothing to check" from "the check could not run" fails open.
