@@ -34,6 +34,7 @@ import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
+import { checkTestPrerequisites } from "./testPrerequisites.mjs";
 
 const ROOT_TEST = /^tests\/.+\.test\.ts$/;
 const WEB_TEST = /^web\/tests\/.+\.test\.tsx?$/;
@@ -653,6 +654,22 @@ if (!full) {
   console.log(`test-affected: ${deferred.length} test files deferred to npm run test:full (listed above as "deferred")`);
   const unknown = unknownCost.root + unknownCost.web;
   if (unknown) console.log(`test-affected: ${unknown} selected files have no recorded duration in the results cache: run, cost unknown`);
+}
+// A full selection in a repository without the real-ccloop tests needs no ccloop; only the selected files decide.
+const selectedRealCcloop = rootFiles.some((f) => realCcloopTests("root").some(([x]) => x === f));
+{
+  const prerequisites = checkTestPrerequisites({ root, tmpdir: process.env.TMPDIR, env: process.env, requireCcloop: selectedRealCcloop });
+  if (!prerequisites.ok) {
+    for (const problem of prerequisites.problems) {
+      console.log(`test-affected: premise ${problem.code}: ${problem.detail}`);
+      console.log(`test-affected: fix: ${problem.fix}`);
+    }
+    if (dryRun) console.log("test-affected: a real run would refuse until the premises above are met");
+    else {
+      console.log("test-affected: refusing to run: the premises above are not met (this is not a product failure)");
+      process.exit(1);
+    }
+  }
 }
 const typechecks = [["npm", ["run", "typecheck"]]];
 if (webTypecheck || (full && existsSync(join(root, "web", "tsconfig.json")))) typechecks.push([join(root, "node_modules", ".bin", "tsc"), ["--noEmit", "-p", "web/tsconfig.json"]]);
