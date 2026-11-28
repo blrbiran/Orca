@@ -81,7 +81,11 @@ function withoutChainEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return copy;
 }
 
-const wrapper = (target: string, ...pre: string[]): string => `#!/bin/sh\nexec node '${target}' ${pre.map((p) => `'${p}'`).join(" ")} "$@"\n`;
+// #590 root B: `exec node` made the fake depend on PATH, and pathWithoutRealClaude removes every directory holding a
+// real `claude` — on a machine whose nvm bin holds both, node went with it. process.execPath is the interpreter that
+// is already running the test, so the launcher needs nothing from PATH.
+const sh = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
+const wrapper = (target: string, ...pre: string[]): string => `#!/bin/sh\nexec ${sh(process.execPath)} ${[target, ...pre].map(sh).join(" ")} "$@"\n`;
 
 /** A PATH directory with a fake `claude`, an `osascript` recorder and failing `orca`/`tsx`/`npx` stubs (D-launch spec §8.1). */
 export async function fakeClaude(opts: { brokenShebang?: boolean } = {}): Promise<FakeClaude> {
