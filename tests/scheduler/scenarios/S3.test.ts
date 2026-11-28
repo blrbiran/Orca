@@ -14,6 +14,7 @@ import {
   runCli,
   seedLyingPlan,
   showFileAt,
+  ccloopBinProblem,
 } from "../sandbox.js";
 import type { RunnablePlan, Sandbox } from "../sandbox.js";
 
@@ -60,7 +61,9 @@ async function landingCommitOf(taskId: string): Promise<{ sha: string; parents: 
   return { sha: found[0][0], parents: found[0][1], incoming };
 }
 
-describe("S3 (spec 3.4 rule 3 / 5.0-5.2 / 8.3)", () => {
+// #589: a missing sibling ccloop build makes beforeAll throw, which vitest reports as five skipped tests *and* a failed
+// file — indistinguishable from a product failure. Skip at collection instead; test-affected's premise check names it.
+describe.skipIf(ccloopBinProblem() !== null)("S3 (spec 3.4 rule 3 / 5.0-5.2 / 8.3)", () => {
   it("S3: tasks that declared disjoint write sets but actually collided are reconciled and land", async () => {
     // This is the load-bearing scenario of the whole design: the write-set
     // criterion is an optimisation, and the system has to be correct when it is
