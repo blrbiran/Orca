@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, statSync } fro
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect } from "vitest";
+import { socketSafeTmpBase } from "./socketSafeTmp.js";
 
 /**
  * 🔴 CLAUDE.md Rule 17, enforced mechanically rather than remembered.
@@ -20,7 +21,7 @@ import { afterAll, expect } from "vitest";
  * ⚠️ This does not replace relocating explicitly. A criterion that asserts *where* the store went
  * must still name its own root -- this only guarantees that forgetting is not destructive.
  */
-const relocated = mkdtempSync(join(tmpdir(), "orca-test-control-"));
+const relocated = mkdtempSync(join(socketSafeTmpBase(tmpdir()), "orca-test-control-"));
 process.env.ORCA_CONTROL_DIR = relocated;
 // Project registry spec §12 C1: the real `orca panel` reads ~/.orca/projects.json unless told otherwise. A criterion
 // that boots the CLI with no --repo gets a file inside the relocated root instead (which does not exist: no projects).

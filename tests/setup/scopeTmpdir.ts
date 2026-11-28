@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll } from "vitest";
+import { socketSafeTmpBase } from "./socketSafeTmp.js";
 
 /**
  * Every test file gets a temp root of its own, and the root is removed when the file is done.
@@ -26,7 +27,7 @@ import { afterAll } from "vitest";
  * scripts/check-tmp-leak.mjs is what catches a new one. Text above kept verbatim.
  */
 const outer = process.env.TMPDIR;
-const scoped = mkdtempSync(join(tmpdir(), "orca-tmp-"));
+const scoped = mkdtempSync(join(socketSafeTmpBase(tmpdir()), "orca-tmp-"));
 process.env.TMPDIR = scoped;
 
 afterAll(() => {
