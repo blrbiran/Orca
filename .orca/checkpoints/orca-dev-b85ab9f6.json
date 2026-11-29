@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "runId": "orca-dev-b85ab9f6",
+  "runtime": "claude-code",
+  "sessionRef": "b85ab9f6-462a-433d-ba8d-b9caa643f0f7",
+  "writtenAt": "2026-11-29T07:20:14.878Z",
+  "head": "30cd52ac8f034cc63174f699dc52d05a8d911b30",
+  "level": {
+    "kind": "reading",
+    "level": 354891,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Batch 2 remaining: #523 web build freshness (content digest, not mtime)",
+    "Batch 3 (needs spec + independent review): #564 baseline-unavailable, #560/#591 retention, #542 AC edit, #498/#508 flaky line, #592 ps tri-state"
+  ],
+  "open": [
+    "Done: #590 tsx launcher, #589 socket premise note, #594 driftLock + timeout guard, #595 failure buckets, #588 ccmem migration note, #582 pin override, ccmem #585 injectable predicate, #537 pre-existing failure key, ccmem #593 stale-schema read-only, checkpoint allowlist",
+    "Mutation clones left at /tmp/mut-timeout and /tmp/mut-dirlock: deletion refused by the permission layer; a person should remove them"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "Paid real codex runs for #519/#520/#553 on group/never-stuck (gpt-6-luna and gpt-6.2-sol are out of quota)"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "cd /Users/biran/code/skills/orca/Orca && TMPDIR=/tmp node node_modules/vitest/vitest.mjs run tests/helpers/tsxCli.test.ts tests/flow/driftLock.test.ts tests/flow/explicitTimeouts.test.ts tests/scripts/failureBuckets.test.ts tests/memory/ccmemGuard.test.ts tests/commands/ccloopBuildInfo.test.ts tests/control/preexistingFailure.test.ts --maxWorkers=2",
+      "exitCode": 0,
+      "commit": "30cd52ac8f034cc63174f699dc52d05a8d911b30",
+      "observedAt": "2026-11-29T07:20:14.819Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b85ab9f6-0FcSdi/1.txt"
+    }
+  ]
+}
