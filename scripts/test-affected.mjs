@@ -36,6 +36,7 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { guardTestsFor } from "./guardTests.mjs";
 import { checkTestPrerequisites } from "./testPrerequisites.mjs";
+import { failureLines, loadFromUptime, summarizeFailures } from "./failureBuckets.mjs";
 
 const ROOT_TEST = /^tests\/.+\.test\.ts$/;
 const WEB_TEST = /^web\/tests\/.+\.test\.tsx?$/;
@@ -137,7 +138,9 @@ const headTree = () => git(["rev-parse", "HEAD^{tree}"]).trim();
 
 function uptime(when) {
   const r = spawnSync("uptime", { encoding: "utf8" });
-  console.log(`test-affected: load at ${when}: ${r.status === 0 ? r.stdout.trim() : "uptime unavailable"}`);
+  const text = r.status === 0 ? r.stdout.trim() : "uptime unavailable";
+  console.log(`test-affected: load at ${when}: ${text}`);
+  return loadFromUptime(text);
 }
 
 // One gate at a time on the machine: parallel gates multiplied the load flakes (docs/handoff/known-load-flakes.md).
@@ -218,6 +221,8 @@ function ensureWebDist(files) {
 }
 
 const skipped = [];
+/** Per-suite vitest JSON, kept so the summary can bucket this run's failures (#595). */
+const reports = new Map();
 const userReporter = vitestArgs.some((a) => a === "--reporter" || a.startsWith("--reporter="));
 // vitest's JSON result goes to a known path under the git dir, kept after the run: it is what --rerun-failed reads.
 function runVitest(suite, cwd, files) {
@@ -232,10 +237,12 @@ function runVitest(suite, cwd, files) {
     console.error(`test-affected: vitest wrote no JSON result in ${relative(root, cwd) || "."}; skips unknown`);
     return status || 1;
   }
-  for (const file of JSON.parse(readFileSync(result, "utf8")).testResults ?? []) {
+  const report = JSON.parse(readFileSync(result, "utf8"));
+  for (const file of report.testResults ?? []) {
     const n = (file.assertionResults ?? []).filter((t) => t.status === "skipped" || t.status === "todo").length;
     if (n) skipped.push([relative(root, file.name), n]);
   }
+  reports.set(suite, report);
   return status;
 }
 
@@ -272,7 +279,12 @@ async function runSelection(kind, rootFiles, webFiles, typechecks) {
     for (const [file, n] of skipped) console.log(`  ${file}: ${n} skipped`);
   }
   console.log(`test-affected: JSON report: ${lastRunPath} (vitest results beside it: last-run.root.json, last-run.web.json)`);
-  uptime("end");
+  const load = uptime("end");
+  // #595: a red run says what kind of red it was, and whether the machine was too loaded for a timeout to mean anything.
+  // Reporting only: the exit status above is unchanged.
+  for (const report of reports.values()) {
+    for (const line of failureLines(summarizeFailures(report, { load }))) console.log(line);
+  }
   return status;
 }
 
