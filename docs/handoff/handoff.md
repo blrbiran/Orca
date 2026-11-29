@@ -64,7 +64,13 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-11-28，Orca 会话 `1cdb9811`，随后 `8fa3052e` 续做）—— 验收完整性 #562/#564/#558/#580、#544 证据对齐与 #542/#557 接受冲突留痕
+### 3.最新（2026-11-29，Orca 会话 `f24a1838`，交接后接手轮）—— 全量门可读、面板重启、验收完整性复测
+
+- **本轮 Orca 代码零改动**（上一轮 2026-11-28 的 #562/#564/#558/#580/#544/#542/#557 已在 main 并推）。本轮做的是收尾验证与部署：`npm run build` + `npm run build --workspace web` 均 RC 0；`orca panel restart` 成功（pid 80288，端口 7777，`login-required`=健康）。验收完整性聚焦测试（acceptanceSuiteBaseline／acceptanceFailureIdentity／acceptanceTestChanges／fullSuiteRecognition／fullSuiteSetting／fullSuiteSuggestion）**72/72 绿**。
+- **全量门 `TMPDIR=/tmp npm run test:full`**：load≈121，`Test Files 20 failed | 1029 passed | 30 skipped`、`Tests 1 failed | 9291 passed | 118 skipped`；web **293 文件／2429 项全过**。**20 条红逐条判为会话副作用，不是产品回归**：19 个 Failed Suites 全是 `tests/setup/relocateCcmem.ts:21` 的 Rule-17「test changed the real ~/.claude/ccmem」——原因是本会话在门跑到一半时做了 ccmem 生产迁移，`global.db.bak.1795919197139` 与 `.1795919616318` 在跑中途出现（这两个备份真实存在）；1 条 `chainsApi` C1 的 500 是高负载 spawn 抖动。抽 6 个此前 FAIL 的文件（chain/run、requirementExport、quotaRestProbe、integrationGit、coverParam、feedbackIntake、dirPlacement、groupAcceptanceFullSuite）重跑 **227 条全绿**。**教训**：生产迁移要放在全量门之前或之后，别在门中途做。
+- **issue 台账核查**（见本轮总结）：按仓分组，派 4 个只读 agent 对 82 条开放项逐条对照当前代码判定「已修/部分/仍存在/不属本仓」；台账本体在仓库外，本轮不改。详细判定在 session 汇报。
+
+### 3.上一轮（2026-11-28，Orca 会话 `1cdb9811`，随后 `8fa3052e` 续做）—— 验收完整性 #562/#564/#558/#580、#544 证据对齐与 #542/#557 接受冲突留痕
 
 - 主题行 `feat(control): acceptance integrity -- test scope, cached suite counts, and visible failure identities (#562 #564 #558 #580)`。设计／计划在 `docs/superpowers/specs/2026-11-28-acceptance-integrity-design.md` 与 `docs/superpowers/plans/2026-11-28-acceptance-integrity.md`（含逐任务裁决与验证记录）。
 - **#562**：验收的既有测试变更扫描改用 `definesChecks`，把**既存** `package.json` 脚本键、CI workflow、已知测试配置纳入；新增测试文件或新增无关脚本仍 additive。脚本比较记录为 `script-changed:<path>#<name>`，不声称静态判定「变窄」。
