@@ -3,37 +3,44 @@
   "runId": "orca-dev-b85ab9f6",
   "runtime": "claude-code",
   "sessionRef": "b85ab9f6-462a-433d-ba8d-b9caa643f0f7",
-  "writtenAt": "2026-11-29T07:20:14.878Z",
-  "head": "30cd52ac8f034cc63174f699dc52d05a8d911b30",
+  "writtenAt": "2026-11-29T08:26:39.524Z",
+  "head": "2caf798b846c522ab43677ce048156763a4ecdf1",
   "level": {
     "kind": "reading",
-    "level": 354891,
+    "level": 481732,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Batch 2 remaining: #523 web build freshness (content digest, not mtime)",
-    "Batch 3 (needs spec + independent review): #564 baseline-unavailable, #560/#591 retention, #542 AC edit, #498/#508 flaky line, #592 ps tri-state"
+    "Confirm /tmp/orca-gate-verify.log: the changed-part gate re-run on clean main (started at the end of this session, result not yet read)",
+    "Read each spec's review-round section before implementing any of the five",
+    "Batch 3 candidates in review order: #592 (needs an injectable executor seam), #564 (needs a non-node:test count source), #560 (scope must widen to commands/outbox/checkpoints), #542 (overlay + frozen export)"
   ],
   "open": [
-    "Done: #590 tsx launcher, #589 socket premise note, #594 driftLock + timeout guard, #595 failure buckets, #588 ccmem migration note, #582 pin override, ccmem #585 injectable predicate, #537 pre-existing failure key, ccmem #593 stale-schema read-only, checkpoint allowlist",
-    "Mutation clones left at /tmp/mut-timeout and /tmp/mut-dirlock: deletion refused by the permission layer; a person should remove them"
+    "Shipped and merged to local main: #590 remainder, #589 criterion 7, #594, #595, #588 ccmem half, #582 criterion 3, #537, #523 (Orca); #585 and #593 (ccmem)",
+    "The post-merge gate run that reddened 4 preexistingFailure criteria was polluted by my own mid-run edit; the file alone is 31/31 green on clean main, and a clean-tree gate re-run is in flight",
+    "Carried: agent's prose tail after a pre-existing-failure command is lost (#537 follow-up); a half-done patch was reverted, tree clean",
+    "Mutation clones /tmp/mut-timeout /tmp/mut-dirlock /tmp/mut-ccmem /tmp/mut523b could not be deleted (permission layer refuses rm -rf)"
   ],
   "awaitingHuman": [
     {
       "kind": "named-authorization",
-      "what": "Paid real codex runs for #519/#520/#553 on group/never-stuck (gpt-6-luna and gpt-6.2-sol are out of quota)"
+      "what": "Paid real codex runs for #519/#520/#553 on group/never-stuck"
+    },
+    {
+      "kind": "named-authorization",
+      "what": "Push Orca / ccloop / ccmem / syncskill to origin main (allow-push granted this session, not used)"
     }
   ],
   "measurements": [
     {
-      "command": "cd /Users/biran/code/skills/orca/Orca && TMPDIR=/tmp node node_modules/vitest/vitest.mjs run tests/helpers/tsxCli.test.ts tests/flow/driftLock.test.ts tests/flow/explicitTimeouts.test.ts tests/scripts/failureBuckets.test.ts tests/memory/ccmemGuard.test.ts tests/commands/ccloopBuildInfo.test.ts tests/control/preexistingFailure.test.ts --maxWorkers=2",
+      "command": "cd /Users/biran/code/skills/orca/Orca && /usr/bin/git status --short && /usr/bin/git log --oneline -1",
       "exitCode": 0,
-      "commit": "30cd52ac8f034cc63174f699dc52d05a8d911b30",
-      "observedAt": "2026-11-29T07:20:14.819Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b85ab9f6-0FcSdi/1.txt"
+      "commit": "2caf798b846c522ab43677ce048156763a4ecdf1",
+      "observedAt": "2026-11-29T08:26:39.449Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b85ab9f6-4q11ci/1.txt"
     }
   ]
 }
