@@ -134,32 +134,53 @@ export async function panelHttpCheck(ctx: CheckContext): Promise<StatusCheck> {
   }
 }
 
-/** Compare this checkout's bundle with its source. A running panel has to reload the rebuilt assets. */
+/**
+ * Compare this checkout's bundle with its source. A running panel has to reload the rebuilt assets.
+ *
+ * Tester #523: the comparison is by CONTENT digest, not mtime. `git checkout` and `git stash` reset a file's mtime to
+ * the checkout time, so a bundle built afterwards looked stale, and a bundle copied between trees looked fine. The web
+ * build now writes `web/dist/build-stamp.json` (web/build-stamp.mjs, run from web/package.json's build script) holding a
+ * sha256 over its inputs; this reads the sources' digest again and compares. A bundle with no stamp predates the stamp
+ * and cannot be compared: that is a warning naming the rebuild, not a silent ok and not a false "stale".
+ */
 export async function webBuildCheck(ctx: CheckContext): Promise<StatusCheck> {
-  const { readdir, stat } = await import("node:fs/promises");
+  const { readFile } = await import("node:fs/promises");
   const web = join(ctx.checkout, "web");
   const index = join(web, "dist", "index.html");
+  const stampPath = join(web, "dist", "build-stamp.json");
   const fix = "npm run build, then orca panel restart";
-  const statIfPresent = (path: string) => stat(path).catch((error: NodeJS.ErrnoException) => {
+  const readIfPresent = (path: string) => readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") throw error;
     return undefined;
   });
-  const indexStat = await statIfPresent(index);
-  if (!indexStat?.isFile()) return { level: "warn", subject: "web", fact: `missing ${index}. Run ${fix}.`, fix };
-  const inputs = ["index.html", "package.json", "vite.config.ts"].map((file) => join(web, file));
-  for (const dir of [join(web, "src"), join(web, "public")]) {
-    if (!(await statIfPresent(dir))?.isDirectory()) continue;
-    for (const file of await readdir(dir, { recursive: true, withFileTypes: true })) {
-      if (file.isFile()) inputs.push(join(file.parentPath, file.name));
-    }
+  if ((await readIfPresent(index)) === undefined) return { level: "warn", subject: "web", fact: `missing ${index}. Run ${fix}.`, fix };
+  const stampText = await readIfPresent(stampPath);
+  if (stampText === undefined) {
+    return { level: "warn", subject: "web", fact: `${stampPath} is missing: this bundle predates the build stamp, so it cannot be compared with the sources. Run ${fix}.`, fix };
   }
-  for (const path of inputs) {
-    const source = await statIfPresent(path);
-    if (source !== undefined && source.mtimeMs > indexStat.mtimeMs) {
-      return { level: "warn", subject: "web", fact: `stale: ${path} is newer than ${index}. Run ${fix}.`, fix };
-    }
+  let recorded: unknown;
+  try {
+    recorded = (JSON.parse(stampText) as { digest?: unknown } | null)?.digest;
+  } catch (error) {
+    return { level: "warn", subject: "web", fact: `${stampPath} is not JSON (${message(error)}); cannot compare. Run ${fix}.`, fix };
   }
-  return { level: "ok", subject: "web", fact: `bundle present at ${index}` };
+  if (typeof recorded !== "string" || recorded.length === 0) {
+    return { level: "warn", subject: "web", fact: `${stampPath} names no digest; cannot compare. Run ${fix}.`, fix };
+  }
+  const current = await webInputDigest(web);
+  if (current !== recorded) {
+    // Name which side moved by listing the inputs whose bytes differ from the stamp's time, not by mtime: the reader
+    // cares which file changed, not when it was touched.
+    return { level: "warn", subject: "web", fact: `stale: the sources' content no longer matches ${stampPath} (bundle ${recorded.slice(0, 19)}, sources ${current.slice(0, 19)}). Run ${fix}.`, fix };
+  }
+  return { level: "ok", subject: "web", fact: `bundle present at ${index}, built from the sources it sits beside` };
+}
+
+/** `web/build-stamp.mjs`'s digest, computed the same way, loaded lazily so `src/` keeps no static edge to a script. */
+async function webInputDigest(web: string): Promise<string> {
+  const { pathToFileURL } = await import("node:url");
+  const module = await import(/* @vite-ignore */ pathToFileURL(join(web, "build-stamp.mjs")).href) as { buildDigest: (root: string) => string };
+  return module.buildDigest(web);
 }
 
 /** The control store's schema version (opened read-only) against the one this CLI's code writes. */

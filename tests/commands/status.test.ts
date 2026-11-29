@@ -3,7 +3,7 @@
 // saying what to do per failure; `orca version` prints the CLI's version. Both are read-only: they never start, fix or
 // write anything -- the tree under a temp HOME is the same before and after (Rule 17: never the person's ~/.orca).
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -97,27 +97,71 @@ describe("orca status (spec §8)", () => {
     expect(out()).toMatch(/^fail skill: /m);
   });
 
+  /** Run the real build-stamp writer, so the criterion exercises the producer and the reader, not a hand-written digest. */
+  const writeBuildStamp = (home: string): Promise<string> => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(home, "web", "build-stamp.mjs"), join(home, "web")], { stdio: ["ignore", "pipe", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
+    child.once("close", (code) => (code === 0 ? resolve(home) : reject(new Error(`build-stamp exited ${code}: ${stderr}`))));
+  });
+
+  /**
+   * Rewritten for #523's content digest (human-authorized 2026-11-29: "这次批准改写所有必要的判据"). The criterion used to
+   * prove staleness with `utimesSync`; mtime is exactly what #523 says cannot carry the answer (`git checkout` resets it
+   * to the checkout time, so a bundle built afterwards looked stale and a bundle copied between trees looked fine).
+   * What it still pins: a missing bundle warns, a bundle that does not match its sources warns, a matching one is ok, and
+   * an edit to a source after the build warns again. The setters changed from clocks to bytes.
+   */
   it("reports a missing or stale Web build and clears the warning after a rebuild (#523)", async () => {
     const { home, env } = sandbox();
     const source = join(home, "web", "src", "page.tsx");
     const index = join(home, "web", "dist", "index.html");
     mkdirSync(join(home, "web", "src"), { recursive: true });
     mkdirSync(join(home, "web", "dist"));
+    copyFileSync(join(CHECKOUT, "web", "build-stamp.mjs"), join(home, "web", "build-stamp.mjs"));
     writeFileSync(source, "source");
-    utimesSync(source, 200, 200);
     const check = STATUS_CHECKS.find((candidate) => candidate.name === "webBuildCheck");
     expect(check, "status and doctor must include a Web build check").toBeDefined();
     const ctx = { env, checkout: home };
     expect(await check!(ctx)).toMatchObject({ subject: "web", level: "warn", fact: expect.stringContaining("missing") });
+    // A bundle with no stamp predates the stamp: named, never a silent ok.
     writeFileSync(index, "build");
-    utimesSync(index, 100, 100);
-    expect(await check!(ctx)).toMatchObject({ subject: "web", level: "warn", fact: expect.stringContaining("stale") });
-    utimesSync(index, 300, 300);
+    expect(await check!(ctx)).toMatchObject({ subject: "web", level: "warn", fact: expect.stringContaining("build stamp") });
+    // A stamp over the current content is ok.
+    await writeBuildStamp(home);
     expect(await check!(ctx)).toMatchObject({ subject: "web", level: "ok" });
-    const html = join(home, "web", "index.html");
-    writeFileSync(html, "entry");
-    utimesSync(html, 400, 400);
-    expect(await check!(ctx)).toMatchObject({ level: "warn", fact: expect.stringContaining("npm run build") });
+    // A source edit after the build is stale -- by content, whatever the clock says.
+    const before = statSync(source).mtimeMs;
+    writeFileSync(source, "changed");
+    utimesSync(source, before / 1000, before / 1000);
+    expect(await check!(ctx)).toMatchObject({ level: "warn", fact: expect.stringContaining("no longer matches") });
+    expect(await check!(ctx)).toMatchObject({ fact: expect.stringContaining("npm run build") });
+    // Rebuilding clears it.
+    await writeBuildStamp(home);
+    expect(await check!(ctx)).toMatchObject({ level: "ok" });
+  });
+
+  it("a source edit that leaves the mtime untouched is still stale, because the comparison is content (#523)", async () => {
+    // The tester's exact failure: `git checkout` rewrites a file's mtime, so a clock comparison answers the wrong way in
+    // both directions. This pins the direction the old criterion could not: same size, same mtime, different bytes.
+    const { home, env } = sandbox();
+    const source = join(home, "web", "src", "page.tsx");
+    mkdirSync(join(home, "web", "src"), { recursive: true });
+    mkdirSync(join(home, "web", "dist"));
+    copyFileSync(join(CHECKOUT, "web", "build-stamp.mjs"), join(home, "web", "build-stamp.mjs"));
+    writeFileSync(source, "aaaa");
+    writeFileSync(join(home, "web", "dist", "index.html"), "build");
+    await writeBuildStamp(home);
+    const check = STATUS_CHECKS.find((candidate) => candidate.name === "webBuildCheck")!;
+    expect(await check({ env, checkout: home })).toMatchObject({ level: "ok" });
+    const stampOf = statSync(source);
+    writeFileSync(source, "bbbb");
+    // Restore both timestamps exactly (the filesystem's granularity is finer than utimesSync's seconds argument, so the
+    // comparison allows a millisecond). What the criterion needs is that mtime is unchanged, which this asserts below.
+    utimesSync(source, stampOf.atimeMs / 1000, stampOf.mtimeMs / 1000);
+    expect(statSync(source).size).toBe(4);
+    expect(Math.abs(statSync(source).mtimeMs - stampOf.mtimeMs)).toBeLessThan(1);
+    expect(await check({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("no longer matches") });
   });
 
   // Rewritten under session 3cfc2e73's ruling (issue 148): status also checks the projects file the panel applied.
