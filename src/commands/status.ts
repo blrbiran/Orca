@@ -197,6 +197,34 @@ export async function agentsTableCheck(ctx: CheckContext): Promise<StatusCheck> 
 
 const pinOf = (spec: string | undefined): string | null => spec?.match(/#([0-9a-f]{7,40})$/)?.[1] ?? null;
 
+/** A built ccloop's own `dist/build-info.json` commit, or a sentence saying why it cannot be read. */
+function buildCommitOf(distDir: string): { commit: string } | { unreadable: string } {
+  const file = join(distDir, "build-info.json");
+  if (!existsSync(file)) return { unreadable: `${file} is missing` };
+  try {
+    const commit = (JSON.parse(readFileSync(file, "utf8")) as { commit?: unknown } | null)?.commit;
+    if (typeof commit === "string" && commit.length > 0) return { commit };
+    return { unreadable: `${file} names no build commit (commit ${JSON.stringify(commit ?? null)})` };
+  } catch (error) {
+    return { unreadable: `${file} is not JSON (${message(error)})` };
+  }
+}
+
+/** How `ORCA_CCLOOP_BIN` relates to the pin: the sentence a reader needs, and the level it deserves. */
+function overrideReading(bin: string, pinned: string): { level: StatusCheck["level"]; fact: string; fix?: string } {
+  // The override is what actually runs, so its own build-info answers "which ccloop is this" — the node_modules chain
+  // says nothing about a path elsewhere. Tester #582 criterion 3: printing the path alone let `ok` stand while the
+  // override ran another commit (2026-11-29 measured: pin cf4f9b47, a sibling checkout built f76196c5).
+  const built = buildCommitOf(join(bin, ".."));
+  if ("unreadable" in built) {
+    return { level: "warn", fact: `ORCA_CCLOOP_BIN=${bin} overrides it; cannot verify which commit it was built from: ${built.unreadable}` };
+  }
+  const same = built.commit.startsWith(pinned) || pinned.startsWith(built.commit);
+  return same
+    ? { level: "ok", fact: `ORCA_CCLOOP_BIN=${bin} overrides it, built from the pinned ${built.commit.slice(0, 7)}` }
+    : { level: "fail", fact: `ORCA_CCLOOP_BIN=${bin} was built from ${built.commit.slice(0, 7)}, not the pin`, fix: "unset ORCA_CCLOOP_BIN, or point it at a build of the pinned commit" };
+}
+
 /** The ccloop commit package.json pins against the one installed in node_modules (npm's lockfile entry for it). */
 export async function ccloopPinCheck(ctx: CheckContext): Promise<StatusCheck> {
   const manifest = JSON.parse(readFileSync(join(ctx.checkout, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
@@ -212,15 +240,20 @@ export async function ccloopPinCheck(ctx: CheckContext): Promise<StatusCheck> {
   // Tester #287: the lockfile names what npm resolved, not what node_modules/ccloop/dist was built from; ccloop 9c83b38
   // writes dist/build-info.json {commit, builtAt}. A dist built before that file existed, or from an unknown commit, cannot
   // be verified (a warning); one built from another commit is a failure naming both.
-  const buildInfo = join(ctx.checkout, "node_modules", "ccloop", "dist", "build-info.json");
-  if (!existsSync(buildInfo)) return { level: "warn", subject: "ccloop", fact: `${pinned.slice(0, 7)} pinned and installed, but ${buildInfo} is missing: built before build-info; cannot verify the build${override}`, fix: "npm install" };
-  let built: unknown;
-  try { built = (JSON.parse(readFileSync(buildInfo, "utf8")) as { commit?: unknown } | null)?.commit; }
-  catch (error) { return { level: "warn", subject: "ccloop", fact: `${pinned.slice(0, 7)} pinned and installed, but ${buildInfo} is not JSON (${message(error)}); cannot verify the build${override}`, fix: "npm install" }; }
-  if (typeof built !== "string" || built.length === 0) return { level: "warn", subject: "ccloop", fact: `${pinned.slice(0, 7)} pinned and installed, but its dist names no build commit (commit ${JSON.stringify(built ?? null)}); cannot verify the build${override}` };
-  const same = built.startsWith(pinned) || pinned.startsWith(built);
-  if (!same) return { level: "fail", subject: "ccloop", fact: `pinned ${pinned.slice(0, 7)}, but node_modules/ccloop/dist was built from ${built.slice(0, 7)}${override}`, fix: "npm install" };
-  return { level: "ok", subject: "ccloop", fact: `${pinned.slice(0, 7)} pinned, installed and built${override}` };
+  const built = buildCommitOf(join(ctx.checkout, "node_modules", "ccloop", "dist"));
+  if ("unreadable" in built) {
+    const why = built.unreadable.endsWith("is missing") ? "built before build-info" : built.unreadable;
+    return { level: "warn", subject: "ccloop", fact: `${pinned.slice(0, 7)} pinned and installed, but ${why}; cannot verify the build${override}`, fix: "npm install" };
+  }
+  const same = built.commit.startsWith(pinned) || pinned.startsWith(built.commit);
+  if (!same) return { level: "fail", subject: "ccloop", fact: `pinned ${pinned.slice(0, 7)}, but node_modules/ccloop/dist was built from ${built.commit.slice(0, 7)}${override}`, fix: "npm install" };
+  if (overrideBin !== undefined && overrideBin.length > 0) {
+    // The override is a different path from node_modules: what runs is whatever that path was built from, not what was
+    // verified above. Read it (tester #582 criterion 3) instead of printing it.
+    const reading = overrideReading(overrideBin, pinned);
+    return { level: reading.level, subject: "ccloop", fact: `${pinned.slice(0, 7)} pinned and installed and built; ${reading.fact}`, ...(reading.level === "fail" ? { fix: "unset ORCA_CCLOOP_BIN, or point it at a build of the pinned commit" } : {}) };
+  }
+  return { level: "ok", subject: "ccloop", fact: `${pinned.slice(0, 7)} pinned, installed and built` };
 }
 
 /**

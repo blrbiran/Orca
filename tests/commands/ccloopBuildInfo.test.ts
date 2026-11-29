@@ -44,4 +44,48 @@ describe("orca status checks the ccloop build against the pin (#287)", () => {
     expect(unknown).toMatchObject({ level: "warn", subject: "ccloop" });
     expect(unknown.fact).toContain("cannot verify");
   });
+
+  /**
+   * Tester #582 criterion 3: `ORCA_CCLOOP_BIN` is what actually runs, but the check only printed its path, so `ok` stood
+   * while the override ran another commit (2026-11-29 measured: pin cf4f9b47, a sibling checkout built f76196c5).
+   */
+  describe("ORCA_CCLOOP_BIN is verified, not just printed (#582 criterion 3)", () => {
+    /** A second checkout's dist, at a path of its own, built from `commit` (undefined: no build-info at all). */
+    function overrideDist(commit: string | null | undefined): string {
+      const dir = mkdtempSync(join(tmpdir(), "orca-override-")); roots.push(dir);
+      writeFileSync(join(dir, "cli.js"), "");
+      if (commit !== undefined) writeFileSync(join(dir, "build-info.json"), JSON.stringify({ commit, builtAt: "2026-11-29T01:25:54.610Z" }));
+      return join(dir, "cli.js");
+    }
+
+    it("ok names the override's own commit when it is the pinned one", async () => {
+      const result = await ccloopPinCheck({ env: { ORCA_CCLOOP_BIN: overrideDist(PIN) }, checkout: checkout({ commit: PIN }) });
+      expect(result).toMatchObject({ level: "ok", subject: "ccloop" });
+      expect(result.fact).toContain("built from the pinned");
+      expect(result.fact).toContain(PIN.slice(0, 7));
+    });
+
+    it("fails naming both commits when the override was built from another one", async () => {
+      // mutation (print the path, never read it) -> red here: ok.
+      const result = await ccloopPinCheck({ env: { ORCA_CCLOOP_BIN: overrideDist(OTHER) }, checkout: checkout({ commit: PIN }) });
+      expect(result).toMatchObject({ level: "fail", subject: "ccloop" });
+      expect(result.fact).toContain(PIN.slice(0, 7));
+      expect(result.fact).toContain(OTHER.slice(0, 7));
+      expect(result.fact).toContain("not the pin");
+      expect(result.fix).toContain("ORCA_CCLOOP_BIN");
+    });
+
+    it("warns, not ok, when the override carries no readable build-info", async () => {
+      const result = await ccloopPinCheck({ env: { ORCA_CCLOOP_BIN: overrideDist(undefined) }, checkout: checkout({ commit: PIN }) });
+      expect(result).toMatchObject({ level: "warn", subject: "ccloop" });
+      expect(result.fact).toContain("cannot verify which commit it was built from");
+    });
+
+    it("an override equal to the pinned commit is ok with no override sentence beyond the commit", async () => {
+      // The real panel sets ORCA_CCLOOP_BIN to node_modules/ccloop/dist/cli.js: the check still has to call that ok.
+      const root = checkout({ commit: PIN });
+      const result = await ccloopPinCheck({ env: { ORCA_CCLOOP_BIN: join(root, "node_modules", "ccloop", "dist", "cli.js") }, checkout: root });
+      expect(result).toMatchObject({ level: "ok", subject: "ccloop" });
+    });
+  });
 });
