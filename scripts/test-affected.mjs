@@ -667,6 +667,10 @@ const selectedRealCcloop = rootFiles.some((f) => realCcloopTests("root").some(([
   const prerequisites = checkTestPrerequisites({ root, tmpdir: process.env.TMPDIR, env: process.env, requireCcloop: selectedRealCcloop });
   if (!prerequisites.ok) {
     for (const problem of prerequisites.problems) {
+      if (problem.blocking === false) {
+        console.log(`test-affected: note ${problem.code}: ${problem.detail}`);
+        continue;
+      }
       console.log(`test-affected: premise ${problem.code}: ${problem.detail}`);
       console.log(`test-affected: fix: ${problem.fix}`);
     }
@@ -675,6 +679,9 @@ const selectedRealCcloop = rootFiles.some((f) => realCcloopTests("root").some(([
       console.log("test-affected: refusing to run: the premises above are not met (this is not a product failure)");
       process.exit(1);
     }
+  } else {
+    // A non-blocking note still reaches the reader: silence would hide the fallback that makes the run work.
+    for (const problem of prerequisites.problems) console.log(`test-affected: note ${problem.code}: ${problem.detail}`);
   }
 }
 const typechecks = [["npm", ["run", "typecheck"]]];

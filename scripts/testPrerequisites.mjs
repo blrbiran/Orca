@@ -8,8 +8,9 @@ import { dirname, join, resolve } from "node:path";
  * product failures. This module names each missing premise once, before vitest starts, so the gate stays readable.
  *
  * The socket budget is #590 root A: the suite nests two mkdtemp roots before `proj-<hash>/control.sock`, and macOS
- * caps a unix socket path at 104 bytes. `tests/setup/scopeTmpdir.ts` falls back to /tmp; this check says so when the
- * caller's TMPDIR would still overflow (it cannot after the fallback, but a standalone run needs the number).
+ * caps a unix socket path at 104 bytes. `tests/setup/scopeTmpdir.ts` (via `tests/setup/socketSafeTmp.ts`) falls back to
+ * /tmp, so a long caller TMPDIR no longer breaks anything — it is reported as a note (`blocking: false`, tester #589's
+ * criterion 7) and must never refuse a run. A refusal here would reject a premise that the fallback has already met.
  */
 const MAX_SOCKET_PATH_BYTES = 103;
 const CONTROL_SOCKET_SUFFIX = join("orca-tmp-XXXXXX", "orca-test-control-XXXXXX", "proj-12345678", "control.sock");
@@ -24,8 +25,9 @@ export function checkTestPrerequisites({ root = process.cwd(), tmpdir = process.
   if (bytes > MAX_SOCKET_PATH_BYTES) {
     problems.push({
       code: "tmpdir-socket-too-long",
-      detail: `TMPDIR ${tmpdir} makes the deepest control.sock ${bytes} bytes (limit ${MAX_SOCKET_PATH_BYTES})`,
-      fix: "export TMPDIR=/tmp before the run (tests/setup/scopeTmpdir.ts also falls back to /tmp)"
+      blocking: false,
+      detail: `TMPDIR ${tmpdir} makes the deepest control.sock ${bytes} bytes (limit ${MAX_SOCKET_PATH_BYTES}); tests/setup/socketSafeTmp.ts falls back to /tmp, so the run proceeds`,
+      fix: "export TMPDIR=/tmp only if you also want the shorter path (the fallback already applies)"
     });
   }
 
@@ -57,5 +59,6 @@ export function checkTestPrerequisites({ root = process.cwd(), tmpdir = process.
     }
   }
 
-  return { ok: problems.length === 0, problems };
+  // Only problems that can actually fail the run are blocking; a note is reported and the gate proceeds.
+  return { ok: !problems.some((problem) => problem.blocking !== false), problems };
 }

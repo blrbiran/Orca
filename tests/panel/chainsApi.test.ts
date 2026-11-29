@@ -22,6 +22,7 @@ import { PANEL_COMMIT_RULE, offending, scanTree } from "../../scripts/forbidden-
 import { isolateChainEnv } from "../helpers/chainEnv.js";
 import { recordFixture } from "../helpers/chainRecord.js";
 import { ORCA_ROOT, makeChainRepo } from "../helpers/chainRepo.js";
+import { TSX_CLI } from "../helpers/tsxCli.js";
 import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
 import { foreignKeyCookie, login, quietPanelAuth, seedUser, sessionFor, type Session } from "./fixtures/auth.js";
 
@@ -106,7 +107,9 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
     cleanups.push(() => rm(wrapperDir, { recursive: true, force: true }));
     const argvLog = join(wrapperDir, "argv.txt");
     const wrapper = join(wrapperDir, "tsx");
-    await writeFile(wrapper, `#!/bin/sh\nprintf '%s\\n' "$@" > '${argvLog}'\nexec '${join(ORCA_ROOT, "node_modules", ".bin", "tsx")}' "$@"\n`, { mode: 0o700 });
+    // #590 root B: `node_modules/.bin/tsx` is a `#!/usr/bin/env node` script, so exec'ing it needs node on PATH; the
+    // supervisor's env is the fake's PATH, which holds no node. Name this process's interpreter and tsx's own entry.
+    await writeFile(wrapper, `#!/bin/sh\nprintf '%s\\n' "$@" > '${argvLog}'\nexec '${process.execPath}' '${TSX_CLI}' "$@"\n`, { mode: 0o700 });
     const s = await setup({ over: { chainTsxBin: wrapper } });
     await s.fake.scenario(1, DONE_SCENARIO);
     const res = await post(s.panel, "/api/chains", { repoKey: "chains", goal: "panel goal", maxSessions: 2, maxCostUsd: 1 });

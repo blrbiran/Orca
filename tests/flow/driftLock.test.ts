@@ -3,8 +3,14 @@
  * the same in-process lock a dir group's placement pass takes for its whole run -- a placement on one folder never shows
  * the snapshot a half-done write, and the snapshot waits while the placement holds it. The lock is not re-entrant, so the
  * snapshot's own `withDirLock` must come after any copy-back's (a pending copy-back is taken first, unlocked, then the
- * snapshot): nesting them deadlocks and this suite's 5 s timeout fails the test. The ordered events come from the lock's
- * test-only probe; `driftKernel.test.ts` (unchanged) covers a flow run alone.
+ * snapshot): nesting them deadlocks. The ordered events come from the lock's test-only probe; `driftKernel.test.ts`
+ * (unchanged) covers a flow run alone.
+ *
+ * Tester #594: this suite used to carry `{ timeout: 5_000 }` to double as a deadlock detector, and a full gate under load
+ * reddened both criteria with `Test timed out in 5000ms` against a measured 2.5 s and 2.0 s idle. A wall-clock budget
+ * that doubles as a correctness probe measures the machine. The suite now runs at the repository default (20 s) and the
+ * no-nesting invariant is asserted directly: every observed event holds the key at most once, so a nesting would show up
+ * as `held: 2` instead of as a slow test. `tests/flow/explicitTimeouts.test.ts` keeps a new 5 s budget from returning.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,7 +47,17 @@ const pair = (key: string): DirLockEvent[] => [
   { phase: "exit", key, held: 0, active: 0 },
 ];
 
-describe("D15: flow drift under the folder's lock (§11.2)", { timeout: 5_000 }, () => {
+/**
+ * Tester #594, the explicit deadlock probe that replaced the 5 s timeout. `withDirLock` reports `held` per key; a
+ * re-entrant take inside a holder would make it 2. Checking every observed event is cheap and fails by name.
+ */
+const noNesting = (events: DirLockEvent[]): DirLockEvent[] => {
+  const nested = events.filter((event) => event.held > 1);
+  expect(nested, "the directory lock was taken re-entrantly (a nesting would deadlock, not merely run slowly)").toEqual([]);
+  return events;
+};
+
+describe("D15: flow drift under the folder's lock (§11.2)", () => {
   it("the snapshot waits while another holder of the same folder is inside, then reads once", async () => {
     const { w, flowRunId } = await flowing();
     const events: DirLockEvent[] = [];
@@ -66,7 +82,7 @@ describe("D15: flow drift under the folder's lock (§11.2)", { timeout: 5_000 },
       await held;
       expect(events.shift()).toMatchObject({ phase: "exit", key, held: 0, active: 0 });
       expect(await drift).toBe(true);
-      expect(events).toEqual(pair(key));
+      expect(noNesting(events)).toEqual(pair(key));
       expect(readFileSync(join(w.folder, "notes.txt"), "utf8")).toBe("mine\n");
     } finally { dirLockProbe.observe = undefined; await w.dispose(); }
   });
@@ -83,7 +99,7 @@ describe("D15: flow drift under the folder's lock (§11.2)", { timeout: 5_000 },
       w.store.transaction(() => updateFlowRunBody(w.store, flowRunId, (body) => ({ ...body, pendingCopyBack: { from: head, to: head, key: null } })));
       // No person's edit, so the snapshot finds nothing after the copy-back: false, both locks released.
       expect(await absorbDrift(w.deps, loadRun(w.store, flowRunId), vault)).toBe(false);
-      expect(events).toEqual([...pair(key), ...pair(key)]);
+      expect(noNesting(events)).toEqual([...pair(key), ...pair(key)]);
       expect((getFlowRun(w.store, flowRunId)!.body as { pendingCopyBack?: unknown }).pendingCopyBack).toBeUndefined();
     } finally { dirLockProbe.observe = undefined; await w.dispose(); }
   });

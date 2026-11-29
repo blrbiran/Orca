@@ -15,6 +15,7 @@ import { isolateChainEnv } from "../helpers/chainEnv.js";
 import { recordFixture } from "../helpers/chainRecord.js";
 import { ORCA_ROOT, makeChainRepo } from "../helpers/chainRepo.js";
 import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
+import { tsxCliArgs } from "../helpers/tsxCli.js";
 
 const RECORDER = join(ORCA_ROOT, "tests", "chain", "fixtures", "record-node.cjs");
 let cleanups: Array<() => Promise<void> | void> = [];
@@ -32,7 +33,10 @@ async function target(gate = true): Promise<{ repo: string; fake: FakeClaude }> 
 
 /** The real CLI, detached, killed as a group on its deadline and again in afterEach (tsx runs the script in a child node). */
 function cli(args: string[], env: NodeJS.ProcessEnv, deadlineMs = 90_000) {
-  const child = spawn(join(ORCA_ROOT, "node_modules", ".bin", "tsx"), [join(ORCA_ROOT, "src", "cli.ts"), ...args], {
+  // #590 root B: spawning `node_modules/.bin/tsx` needs node on PATH (its shebang is `#!/usr/bin/env node`), and the
+  // fake's PATH removes every directory holding a real `claude` — node's own nvm bin among them. This process's
+  // interpreter and tsx's entry need nothing from PATH.
+  const child = spawn(process.execPath, tsxCliArgs(args), {
     cwd: ORCA_ROOT,
     env,
     detached: true,
