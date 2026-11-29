@@ -89,9 +89,48 @@ function finishedGroup(body: unknown): boolean {
 }
 
 /**
+ * Tester #537: the aggregation key is the command, and agents write the marker's tail as free prose — five runs of the
+ * same flaky test produced five rows because each phrased the explanation around `npm test` differently.
+ *
+ * The rules, in order (each step exists because a report in the tester's ledger needed it):
+ *  1. A backticked first token is exact: the author delimited it, so nothing outside is part of it.
+ *  2. A tail carrying a shell operator (`&&`, `|`, `;`, …) is one compound command; keep it whole. Truncating at the
+ *     operator merged `true && true` into `true` — two different reports became one row.
+ *  3. The first token must be executable-shaped (a known runner, a path, or a file with an extension). It takes one
+ *     more word as its subcommand, and the npm family takes `run <script>`. Anything after that is prose.
+ *  4. A tail with no executable-shaped first token keeps its whole text, so a report nobody can key still reaches the
+ *     person and two different prose-only reports stay distinguishable.
+ */
+const RUNNERS = new Set([
+  "npm", "npx", "pnpm", "yarn", "bun", "node", "deno", "python", "python3", "pytest", "pip", "go", "cargo", "rustc",
+  "make", "cmake", "gradle", "mvn", "dotnet", "tsc", "vitest", "jest", "mocha", "eslint", "prettier", "biome", "ruff",
+  "black", "mypy", "sh", "bash", "zsh", "swift", "xcodebuild", "docker", "kubectl",
+]);
+const npmFamily = (word: string): boolean => word === "npm" || word === "pnpm" || word === "yarn" || word === "bun";
+const executableShaped = (word: string): boolean => RUNNERS.has(word) || word.includes("/") || /\.[a-z0-9]+$/i.test(word);
+
+export function commandOfTail(tail: string): { command: string; recognized: boolean } {
+  const trimmed = tail.trim();
+  const quoted = /^`([^`]+)`/.exec(trimmed);
+  if (quoted !== null) return { command: quoted[1].trim(), recognized: true };
+  // A shell operator means the author wrote a compound command; keep it whole rather than cutting at the operator
+  // (`true && true` truncated to `true` merged two different reports into one row).
+  if (/&&|\|\||[|;<>]/.test(trimmed)) return { command: trimmed, recognized: true };
+  const words = trimmed.split(/\s+/).filter((word) => word.length > 0);
+  const bare = (word: string | undefined): string => (word ?? "").replace(/[,:;]+$/, "");
+  const first = bare(words[0]);
+  if (!executableShaped(first)) return { command: trimmed, recognized: false };
+  const take = npmFamily(first) && bare(words[1]) === "run" ? 3 : 2;
+  // A trailing parenthetical explanation is prose, not a further argument: `npm test (…)` keys as `npm test`. A trailing
+  // comma (`npm test, test/…`) is the author's punctuation, not part of the command.
+  return { command: words.slice(0, take).map((word) => word.replace(/[,:;]+$/, "")).join(" "), recognized: true };
+}
+
+/**
  * Spec L2: the reported decisions that carry the marker -- major ones only (an absent grade reads as major, as every
- * reader of `importance` does), whose question starts with the marker exactly. The command is what follows, trimmed, with
- * one pair of enclosing backticks removed, so `npm test` and npm test are one command. One entry per command, the first.
+ * reader of `importance` does), whose question starts with the marker exactly. The key is the command (`commandOfTail`),
+ * so the same command reported in five phrasings is one row; a tail with no command keeps its whole text as the key, so
+ * two different prose-only reports stay distinguishable. One entry per command, the first.
  */
 export function preexistingFailuresOf(decisions: unknown[]): PreexistingFailureReport[] {
   const found = new Map<string, string>();
@@ -101,10 +140,11 @@ export function preexistingFailuresOf(decisions: unknown[]): PreexistingFailureR
     if (typeof question !== "string" || !question.startsWith(PREEXISTING_FAILURE_PREFIX)) continue;
     let command = question.slice(PREEXISTING_FAILURE_PREFIX.length).trim();
     if (command.length >= 2 && command.startsWith("`") && command.endsWith("`")) command = command.slice(1, -1).trim();
-    command = cutUtf8(command, PREEXISTING_COMMAND_MAX_BYTES);
-    if (command === "" || found.has(command)) continue;
+    if (command === "") continue;
+    const key = cutUtf8(commandOfTail(command).command, PREEXISTING_COMMAND_MAX_BYTES);
+    if (found.has(key)) continue;
     const chose = field(decision, "chose");
-    found.set(command, cutUtf8(typeof chose === "string" ? chose : "", PREEXISTING_CHOSE_MAX_BYTES));
+    found.set(key, cutUtf8(typeof chose === "string" ? chose : "", PREEXISTING_CHOSE_MAX_BYTES));
     if (found.size >= PREEXISTING_PER_RUN_MAX) break;
   }
   return [...found].map(([command, chose]) => ({ command, chose }));
@@ -166,7 +206,8 @@ export function preexistingFailureRows(store: ControlStore, groupId: string, bod
   };
   for (const entry of store.db.prepare("SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq").all(groupId)) {
     const report = JSON.parse(String(entry.body)) as { taskId: string; runId: string; command: string; chose: string };
-    const row = rowFor(report.command);
+    // #537: the stored text is whatever the agent wrote after the marker; the row (and its answer key) is the command.
+    const row = rowFor(commandOfTail(report.command).command);
     if (!row.sources.includes("agent")) row.sources.push("agent");
     if (!row.reportedBy.some((by) => by.runId === report.runId)) row.reportedBy.push({ taskId: report.taskId, runId: report.runId, chose: report.chose });
   }

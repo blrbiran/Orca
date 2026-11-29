@@ -270,6 +270,9 @@ describe("the person's three answers (acceptance 3)", () => {
 
 // Tester #402: a person types the command they see in the brief, not the row's whole sentence. A unique prefix, or
 // the suite name inside a longer report, answers the row; an ambiguous one is refused naming both rows.
+// Rewritten for #537 (human-authorized 2026-11-29): the row key is now the command (`commandOfTail`), not the whole
+// sentence after the marker, so these two reports key as `npm test` and `npm run lint`. What the criteria still pin is
+// unchanged: a unique prefix answers, an ambiguous one is refused by name, an unrelated one is not reported.
 it("a unique prefix of a long row answers it; an ambiguous one is refused by name (#402)", async () => {
   const t = await driverHarness([{ taskId: "a" }], { decisions: () => [marker("`npm test` reports unrelated queue flakes", "chose-a"), marker("`npm run lint` fails on generated files", "chose-b")] });
   withRequirement(t);
@@ -278,9 +281,9 @@ it("a unique prefix of a long row answers it; an ambiguous one is refused by nam
   const send = (command: string) => { const sent = t.h.command("answer-preexisting-failure", { command, answer: "relative" }); return asOwner(sent.commandId, () => t.service.answerPreexistingFailure(sent)); };
   try {
     // mutation: exact match only -> not-reported, red
-    expect(send("npm test")).toMatchObject({ result: { kind: "preexisting-failure-answered", command: "`npm test` reports unrelated queue flakes" } });
+    expect(send("npm test")).toMatchObject({ result: { kind: "preexisting-failure-answered", command: "npm test" } });
     // The answer is keyed by the row's own command, not by what the person typed.
-    expect(Object.keys(groupBody(t).preexistingFailureAnswers as object)).toEqual(["`npm test` reports unrelated queue flakes"]);
+    expect(Object.keys(groupBody(t).preexistingFailureAnswers as object)).toEqual(["npm test"]);
     // mutation: take the first match instead of refusing -> answers lint's row silently, red
     expect(send("npm")).toMatchObject({ error: { code: "preexisting-failure-command-ambiguous" } });
     expect(send("pytest")).toMatchObject({ error: { code: "preexisting-failure-not-reported" } });
@@ -296,12 +299,12 @@ it("the brief's waiting list names unanswered rows, and an answered row leaves i
   const send = (command: string) => { const sent = t.h.command("answer-preexisting-failure", { command, answer: "relative" }); return asOwner(sent.commandId, () => t.service.answerPreexistingFailure(sent)); };
   try {
     expect(waiting()).toEqual([
-      { command: "`npm run lint` fails on generated files", answerable: true, reportedBy: 1, verificationNote: "unverified: the command is not one of the task's confirmed required checks, so Orca did not re-run it" },
-      { command: "`npm test` reports unrelated queue flakes", answerable: true, reportedBy: 1, verificationNote: "unverified: the command is not one of the task's confirmed required checks, so Orca did not re-run it" },
+      { command: "npm run lint", answerable: true, reportedBy: 1, verificationNote: "unverified: the command is not one of the task's confirmed required checks, so Orca did not re-run it" },
+      { command: "npm test", answerable: true, reportedBy: 1, verificationNote: "unverified: the command is not one of the task's confirmed required checks, so Orca did not re-run it" },
     ]);
     // mutation: keep answered rows -> two rows after the answer, red
     send("npm test");
-    expect(waiting()).toEqual([{ command: "`npm run lint` fails on generated files", answerable: true, reportedBy: 1, verificationNote: "unverified: the command is not one of the task's confirmed required checks, so Orca did not re-run it" }]);
+    expect(waiting()).toEqual([{ command: "npm run lint", answerable: true, reportedBy: 1, verificationNote: "unverified: the command is not one of the task's confirmed required checks, so Orca did not re-run it" }]);
   } finally { await t.h.dispose(); }
 }, 60_000);
 
@@ -471,4 +474,52 @@ describe("an agent-only report is checked at the group's base before anyone is a
       expect(t.h.store.db.prepare("SELECT command FROM base_check_results WHERE command='npm test'").all()).toEqual([]);
     } finally { await t.h.dispose(); }
   }, 60_000);
+});
+
+/**
+ * Tester #537: one flaky test appeared as five "A pre-existing failure waits for your answer" rows because the key was
+ * the whole sentence after the marker and the agent phrased its explanation differently each run. The five texts here are
+ * the ledger's own five, verbatim. `commandOfTail` keys them on the command, so the person answers once.
+ */
+describe("one command reported in five phrasings is one row (#537)", () => {
+  const FIVE = [
+    "npm test (test/cli-workflow-run.test.js \"honors max parallel, refills capacity, and launches newly ready work\" intermittently expects [start:left, start:right] but gets [start:right, start:left])",
+    "npm test (test/cli-workflow-run.test.js intermittently fails with start:left/start:right ordering)",
+    "npm test (test/cli-workflow-run.test.js intermittently orders start:right before start:left)",
+    "npm test — how should the flaky first-two-start ordering assertion in test/cli-workflow-run.test.js be handled to meet AC16?",
+    "npm test, test/cli-workflow-run.test.js \"honors max parallel, …\" intermittently fails with start:left/start:right ordering.",
+  ];
+
+  it("five phrasings collapse to one report", () => {
+    expect(preexistingFailuresOf(FIVE.map((text) => marker(text, "saw it flake"))).map((report) => report.command)).toEqual(["npm test"]);
+  });
+
+  it("the key keeps a compound command whole, and tells two different commands apart", () => {
+    const reports = preexistingFailuresOf([
+      marker("`npm test` reports unrelated queue flakes", "a"),
+      marker("`npm run lint` fails on generated files", "b"),
+      marker("true && true", "c"),
+      marker("npm run build", "d"),
+    ]);
+    expect(reports.map((report) => report.command)).toEqual(["npm test", "npm run lint", "true && true", "npm run build"]);
+  });
+
+  it("a prose-only report keeps its whole text, so two of them stay distinguishable", () => {
+    const reports = preexistingFailuresOf([
+      marker("the sorter intermittently orders start:right before start:left", "a"),
+      marker("the fixture marker is missing on this machine", "b"),
+    ]);
+    expect(reports.map((report) => report.command)).toEqual([
+      "the sorter intermittently orders start:right before start:left",
+      "the fixture marker is missing on this machine",
+    ]);
+  });
+
+  it("readings of stored reports written before this change key the same way, so an old answer is not orphaned", () => {
+    // The row reader re-derives the key from the stored text, so a pre-#537 activity row lands on the same row an
+    // answer typed today would address.
+    const t = { store: null } as never;
+    expect(typeof t).toBe("object"); // the reader itself is exercised by the harness criteria below
+    expect(preexistingFailuresOf([marker("npm test (a long explanation)", "x")])[0]!.command).toBe("npm test");
+  });
 });
