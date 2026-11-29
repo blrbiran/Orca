@@ -18,6 +18,9 @@ it("the root build publishes both backend and browser outputs", () => {
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(root, "package.json"), readFileSync("package.json"));
   writeFileSync(join(web, "package.json"), readFileSync("web/package.json"));
+  // #523: `vite build && node build-stamp.mjs` is the workspace's build script now, so the fixture must carry the stamp
+  // writer the way it carries the two package.json files. The criterion's subject is unchanged: both outputs are published.
+  writeFileSync(join(web, "build-stamp.mjs"), readFileSync("web/build-stamp.mjs"));
   writeFileSync(join(bin, "tsc"), '#!/bin/sh\nmkdir -p dist && printf backend > dist/cli.js\n', { mode: 0o700 });
   writeFileSync(join(bin, "vite"), '#!/bin/sh\nmkdir -p dist && printf browser > dist/index.html\n', { mode: 0o700 });
 
