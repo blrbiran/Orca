@@ -629,8 +629,8 @@ function agentQuotaOf(groupId: string, step: { reasonCode: string | null; calls:
     next: `the agent's usage quota ran out${resetAt === null ? "" : ` (it resets at ${new Date(resetAt).toISOString()})`}: switch the requirement's agent with ${requirementSetAgentCommand(groupId)}, then ${retry}; or wait for the reset and run ${retry}` } };
 }
 
-export function readGroupSummary(store: ControlStore, groupId: string): GroupSummaryV1 {
-  return readGroupSummaryFromSnapshot(store, groupId);
+export function readGroupSummary(store: ControlStore, groupId: string, sampledAt?: number): GroupSummaryV1 {
+  return readGroupSummaryFromSnapshot(store, groupId, undefined, undefined, sampledAt);
 }
 
 /**
@@ -808,7 +808,7 @@ function scheduleStartOf(store: ControlStore, groupId: string, body: Record<stri
     waitingReason: fire === undefined || fire.reason === null ? null : String(fire.reason) };
 }
 
-export function readGroupSummaryFromSnapshot(store: ControlStore, groupId: string, snapshot?: GroupReadSnapshot, canonicalRecords?: ReadonlyMap<string, string>): GroupSummaryV1 {
+export function readGroupSummaryFromSnapshot(store: ControlStore, groupId: string, snapshot?: GroupReadSnapshot, canonicalRecords?: ReadonlyMap<string, string>, sampledAt?: number): GroupSummaryV1 {
   const body = groupBody(store, groupId);
   // N1 spec §4.1, §11.2: a clarifying group is summarised without a plan or a proposal, and without a completion.
   const clarifying = body.status === "clarifying";
@@ -830,7 +830,7 @@ export function readGroupSummaryFromSnapshot(store: ControlStore, groupId: strin
   const tally = archived === null ? null : taskCompletion(readSnapshot!, archived.plan);
   const debugMark = readDebugMark(body);
   const executing = archived === null ? undefined : groupExecutionPending(store, groupId, archived.plan.tasks.map((task) => task.taskId), readSnapshot!);
-  const orchestration = orchestrationSummary(store, { id: groupId, status: String(body.status) }, store.now(), waitingPrerequisites, executing);
+  const orchestration = orchestrationSummary(store, { id: groupId, status: String(body.status) }, sampledAt ?? store.now(), waitingPrerequisites, executing);
   const dependsOn = prerequisitesOf(store, groupId);
   // Tester #327: whether a dependent would stop waiting for this group -- prerequisiteDone's own rule (prerequisiteDoneFrom),
   // decided from this summary's body and snapshot so a done group reads no group, work or run body twice (review of #327).

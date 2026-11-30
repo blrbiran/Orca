@@ -1,9 +1,11 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { suiteCountEvidenceViewSchema, type SuiteCountEvidenceView } from "../../src/control/suiteCountEvidenceProtocol.js";
+import { csrfHeader } from "./api.js";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountContext, mayHumanOnly } from "./AuthGate.js";
-import { checksCommandPath, checksReadPath, controlGet, fetchConfirmKnownRed, nextCommandId, refusalFromAnswer, sendControlCommand } from "./controlApi.js";
-import type { ChecksReadV1, ConfirmKnownRedV1, GroupAcceptanceV1, KnownRedAtBaseV1 } from "./controlTypes.js";
+import { checksCommandPath, checksReadPath, controlGet, controlGetAdvisory, fetchConfirmKnownRed, nextCommandId, refusalFromAnswer, sendControlCommand } from "./controlApi.js";
+import type { ChecksReadV1, ConfirmKnownRedV1, GroupAcceptanceV1, GroupSummaryV1, KnownRedAtBaseV1 } from "./controlTypes.js";
 import type { PanelRefusal } from "./api.js";
 import { Refusal } from "./Refusal.js";
 
@@ -65,6 +67,88 @@ export function GroupFullSuiteWarning(props: { repoId: string; acceptance: Group
       <AdoptSuggestion repoId={props.repoId} suggestion={suite?.suggestion ?? null} archived={props.archived} />
     </div>
   );
+}
+
+type CountGroup = Pick<GroupSummaryV1, "groupId" | "repoId" | "projectionSeq" | "acceptance" | "deliveredAcceptance">;
+
+function matchesCountView(group: CountGroup, epoch: string, view: SuiteCountEvidenceView): boolean {
+  if (view.epoch !== epoch || view.groupId !== group.groupId || view.projectionSeq !== group.projectionSeq) return false;
+  const matchesTip = (tip: SuiteCountEvidenceView["tip"]): boolean => {
+    const record = group.acceptance;
+    if (tip.state === "not-recorded") return record === undefined;
+    if (record === undefined || record.tip !== tip.tip || record.at !== tip.at) return false;
+    if (tip.state === "not-run") return record.result === "not-run" && record.why === tip.why;
+    if (tip.state === "evidence-unknown") return record.fullSuite === undefined;
+    if (tip.state === "suite-not-set") return record.fullSuite?.command === null;
+    if (tip.state === "suite-not-run") return record.fullSuite?.command != null && record.fullSuite.exits.length === 0;
+    return tip.state === "unverified" && record.fullSuite !== undefined && record.fullSuite.command === tip.command && record.fullSuite.exits.length > 0;
+  };
+  if (!matchesTip(view.tip)) return false;
+  const delivered = view.delivered;
+  if (delivered.state === "no-target" || delivered.state === "record-not-current") return true;
+  const record = group.deliveredAcceptance;
+  if (record === undefined || record.tip !== delivered.tip || record.commit !== delivered.commit || record.at !== delivered.at) return false;
+  if (delivered.state === "same-tree") return record.result === "not-needed" && record.why === "same-tree"
+    && (delivered.source.state === "not-recorded"
+      ? group.acceptance?.tip !== delivered.tip
+      : delivered.source.tip === delivered.tip && matchesTip(delivered.source));
+  if (delivered.state === "not-needed") return record.result === "not-needed" && record.why !== "same-tree";
+  if (record.result === "not-needed") return false;
+  if (delivered.state === "evidence-unknown") return record.evidence?.suiteTests === undefined;
+  if (delivered.state === "suite-not-run") return record.evidence?.suiteTests?.length === 0;
+  return (record.evidence?.suiteTests?.length ?? 0) > 0;
+}
+
+/** Read-only advisory; its requests never change the acceptance gate. */
+export function SuiteCountNotice({ group, epoch, scope }: { group: CountGroup; epoch: string; scope?: string }): JSX.Element | null {
+  const { t } = useTranslation();
+  const account = useContext(AccountContext);
+  const [state, setState] = useState<{ key: string; text: string } | null>(null);
+  const current = useRef({ group, epoch, account, scope });
+  current.current = { group, epoch, account, scope };
+  const cookie = csrfHeader()["x-orca-csrf"];
+  const session = useRef({ cookie, generation: 0 });
+  if (session.current.cookie !== cookie) session.current = { cookie, generation: session.current.generation + 1 };
+  const key = JSON.stringify([group.groupId, group.repoId, group.projectionSeq, group.acceptance, group.deliveredAcceptance, epoch, scope, account?.user.id, session.current.generation]);
+  const generation = useRef(0);
+  useLayoutEffect(() => {
+    const version = ++generation.current;
+    const csrf = csrfHeader()["x-orca-csrf"];
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const valid = (): boolean => generation.current === version && current.current.account === account
+      && csrf !== undefined && csrfHeader()["x-orca-csrf"] === csrf
+      && JSON.stringify([current.current.group.groupId, current.current.group.repoId, current.current.group.projectionSeq,
+        current.current.group.acceptance, current.current.group.deliveredAcceptance, current.current.epoch, current.current.scope,
+        current.current.account?.user.id, session.current.generation]) === key;
+    const load = async (): Promise<void> => {
+      if (csrf === undefined) { setState({ key, text: t("control.groupAcceptance.suiteCountAdvisoryUnavailable", { reason: "session" }) }); return; }
+      const answer = await controlGetAdvisory(`/api/control/groups/${encodeURIComponent(group.groupId)}/suite-count-evidence`, valid, controller.signal);
+      if (!valid() || answer.kind === "stale") return;
+      if (answer.kind === "network-error") setState({ key, text: t("control.groupAcceptance.suiteCountAdvisoryUnavailable", { reason: "network" }) });
+      else if (answer.status !== 200) {
+        const body = answer.body as { code?: unknown; error?: { code?: unknown } } | null;
+        const code = typeof body?.error?.code === "string" ? body.error.code : typeof body?.code === "string" ? body.code : `http-${answer.status}`;
+        setState({ key, text: t("control.groupAcceptance.suiteCountAdvisoryUnavailable", { reason: code === "route-not-found" && answer.status === 404 ? "unsupported panel" : code }) });
+      } else {
+        const parsed = suiteCountEvidenceViewSchema.safeParse(answer.body);
+        if (!parsed.success || !matchesCountView(current.current.group, current.current.epoch, parsed.data)) {
+          setState({ key, text: t("control.groupAcceptance.suiteCountAdvisoryUnavailable", { reason: "invalid or stale response" }) });
+        } else {
+          const { tip, delivered } = parsed.data;
+          const messages = [
+            tip.state === "unverified" ? t("control.groupAcceptance.suiteCountUnverified") : tip.state === "evidence-unknown" ? t("control.groupAcceptance.suiteCountUnknown") : tip.state === "suite-not-run" ? t("control.groupAcceptance.suiteCountNotRun") : "",
+            delivered.state === "unverified" ? t("control.groupAcceptance.deliveredCountUnverified") : delivered.state === "evidence-unknown" ? t("control.groupAcceptance.deliveredCountUnknown") : delivered.state === "suite-not-run" ? t("control.groupAcceptance.deliveredCountNotRun") : delivered.state === "record-not-current" ? t("control.groupAcceptance.deliveredCountNotCurrent") : delivered.state === "same-tree" ? t(delivered.source.state === "not-recorded" ? "control.groupAcceptance.deliveredCountSameTreeUnknown" : "control.groupAcceptance.deliveredCountSameTree") : "",
+          ].filter(Boolean);
+          setState({ key, text: messages.join(" ") });
+        }
+      }
+      timer = setTimeout(() => { void load(); }, 10_000);
+    };
+    void load();
+    return () => { generation.current += 1; controller.abort(); if (timer !== undefined) clearTimeout(timer); };
+  }, [key, account, t]);
+  return state?.key === key && state.text !== "" ? <p data-tone="warn" data-testid="suite-count-advisory">{state.text}</p> : null;
 }
 
 /**

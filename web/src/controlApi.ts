@@ -105,6 +105,30 @@ export function controlFailureFrom(err: unknown): ControlRefusal {
   return { status: refusal.status, code: refusal.code, message: refusal.message, commandRevision: null };
 }
 
+export type AdvisoryRead = { kind: "stale" } | { kind: "response"; status: number; body: unknown } | { kind: "network-error"; error: unknown };
+
+let advisoryActive = 0;
+const advisoryWaiting: Array<() => void> = [];
+
+/** Optional reads must not report a stale session's 401 to the global auth gate. */
+export async function controlGetAdvisory(path: string, isCurrent: () => boolean, signal?: AbortSignal): Promise<AdvisoryRead> {
+  if (advisoryActive < 4) advisoryActive += 1;
+  else await new Promise<void>((resolve) => advisoryWaiting.push(resolve));
+  try {
+    if (!isCurrent() || signal?.aborted) return { kind: "stale" };
+    const response = await fetch(path, signal === undefined ? undefined : { signal });
+    const body: unknown = await response.json().catch(() => undefined);
+    if (!isCurrent()) return { kind: "stale" };
+    noteAnswer(response.status, body);
+    return { kind: "response", status: response.status, body };
+  } catch (error) {
+    return isCurrent() ? { kind: "network-error", error } : { kind: "stale" };
+  } finally {
+    const next = advisoryWaiting.shift();
+    if (next === undefined) advisoryActive -= 1; else next();
+  }
+}
+
 export async function controlGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {

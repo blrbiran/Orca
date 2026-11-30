@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
 import { openTestStore } from "./fixtures/store.js";
 import { webFixture } from "./fixtures/web.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
@@ -6,9 +8,46 @@ import { ACTIVITY_KINDS, ACTIVITY_RETENTION, latestGroupActivityAt, readGroupAct
 import { createGroup } from "../../src/control/commands.js";
 import { readProjectionState, recordProjectionChange } from "../../src/control/projectionJournal.js";
 import type { ControlStore } from "../../src/control/store.js";
+import * as controlStore from "../../src/control/store.js";
 import { applyWebCommand, type WebCommandContext } from "../../src/control/commandLedger.js";
 import { ControlError } from "../../src/control/errors.js";
 import { activityKindSchema, type EffectiveAuthorityCommandV1, type RawAuthorityCommandV1 } from "../../src/control/webProtocol.js";
+
+describe("read-only store snapshots", () => {
+  it("holds a DELETE-journal snapshot until the reader releases its lock", async () => {
+    const h = await openTestStore();
+    const writer = new DatabaseSync(join(h.store.stateDir, "control.sqlite"));
+    try {
+      h.store.db.prepare("INSERT INTO meta(key,value) VALUES ('snapshot-test','before')").run();
+      writer.exec("PRAGMA busy_timeout=0; BEGIN IMMEDIATE");
+      const read = (controlStore as Record<string, unknown>).readOnlySnapshot as <T>(store: ControlStore, run: () => T) => T;
+      const value = () => String(h.store.db.prepare("SELECT value FROM meta WHERE key='snapshot-test'").get()!.value);
+      let commitError: unknown;
+      const observed = read(h.store, () => {
+        const first = value();
+        writer.prepare("UPDATE meta SET value='after' WHERE key='snapshot-test'").run();
+        try { writer.exec("COMMIT"); } catch (error) { commitError = error; }
+        return [first, value()];
+      });
+      expect(observed).toEqual(["before", "before"]);
+      expect(commitError).toBeInstanceOf(Error);
+      expect(String(commitError)).toMatch(/database is locked/i);
+      writer.exec("COMMIT");
+      expect(value()).toBe("after");
+    } finally { writer.close(); await h.dispose(); }
+  });
+
+  it("refuses a write and releases the read transaction after the refusal", async () => {
+    const h = await openTestStore();
+    try {
+      const read = (controlStore as Record<string, unknown>).readOnlySnapshot as (<T>(store: ControlStore, run: () => T) => T) | undefined;
+      expect(read).toBeTypeOf("function");
+      if (read === undefined) return;
+      expect(() => read(h.store, () => h.store.db.prepare("UPDATE meta SET value='unsafe'").run())).toThrow();
+      expect(() => h.store.transaction(() => h.store.db.prepare("SELECT 1").get())).not.toThrow();
+    } finally { await h.dispose(); }
+  });
+});
 
 // Issue-fixes spec §5 (ruling H5): Orca's own wall-clock record. Every time it writes comes from the store's clock,
 // which tests inject so a criterion can name the exact instant a row or a run time must carry.

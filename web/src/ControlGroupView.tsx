@@ -32,7 +32,7 @@ import { RunOutputBound } from "./RunOutputBound.js";
 import { RunPostMergeCheck } from "./RunPostMergeCheck.js";
 import { RunLiveCeiling } from "./RunLiveCeiling.js";
 import { GroupAcceptanceProblem } from "./GroupAcceptanceProblem.js";
-import { GroupFullSuiteWarning } from "./GroupFullSuiteWarning.js";
+import { GroupFullSuiteWarning, SuiteCountNotice } from "./GroupFullSuiteWarning.js";
 import { RequirementReviewPanel } from "./RequirementReviewPanel.js";
 import { LandingWatchProblem } from "./LandingWatchProblem.js";
 import { PreexistingFailureProblem } from "./PreexistingFailureProblem.js";
@@ -999,6 +999,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
         onEditRequirement={props.onSourceRequirement} />
       {/* Full suite spec 2026-11-12 §5 (#279): no full-suite command set (with the suggestion and Adopt), or a flaky suite; never blocking. */}
       <GroupFullSuiteWarning repoId={view.plan.repoId} acceptance={view.summary.acceptance} archived={archived} />
+      {props.active !== false && <SuiteCountNotice group={view.summary} epoch={view.epoch} scope={props.resultsScope} />}
       {/* Tester follow-up G spec §3.3, §3.5: the requirement review and its exits. */}
       <RequirementReviewPanel groupId={groupId} review={view.summary.requirementReview} archived={archived} revision={revision} onCommand={onCommand} />
       {/* Tester follow-up G §6.2 (#269): a check that turned red on the group branch after a landing. */}
@@ -1026,6 +1027,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
 </>,
         results: <>
       {/* Tester #319 (proposal 1): the conclusion first; each waiting line leads to the existing place with its action. */}
+      {props.active !== false && <SuiteCountNotice group={view.summary} epoch={view.epoch} scope={props.resultsScope} />}
       <ResultsConclusion view={view} decisions={decisions} decisionsFailed={decisionsFailed} problemCount={problemCount}
         onOpenProblems={() => selectRegion("problem")}
         onOpenIntegration={() => { const target = document.getElementById(overviewRegionId("group", groupId, "integration")); target?.scrollIntoView?.({ block: "start" }); target?.focus(); }}

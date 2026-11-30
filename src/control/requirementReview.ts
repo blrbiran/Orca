@@ -12,7 +12,7 @@ import { DIR_EXCLUDES } from "./dirWorkspace.js";
 import { ControlError } from "./errors.js";
 import { readConfirmedReconcileSlot } from "./executionSnapshot.js";
 import { acceptanceCommands, clearGroupFailure, logGroupFailureOnce, recordWorkBranchMissing, workBranchKnownMissing } from "./groupAcceptance.js";
-import { acceptanceOf, acceptanceSatisfied, deliveredAcceptanceOf, deliveredAcceptanceTarget } from "./groupAcceptanceRecord.js";
+import { acceptanceOf, acceptanceSatisfied, deliveredAcceptanceOf, deliveredAcceptanceTarget, suiteCountEvidenceOf } from "./groupAcceptanceRecord.js";
 import { gitOk, isAncestor, refTip } from "./integrationGit.js";
 import { readGroupIntegration } from "./integrationScheme.js";
 import { appendConfirmedTaskInTransaction } from "./groupTaskAppend.js";
@@ -631,10 +631,16 @@ export async function reviewFacts(repo: string, body: unknown, tip: string, stor
   const commandLines = (commands: ReadonlyArray<{ command: string; exit: string; ms: number }>) =>
     commands.map((c) => `  - \`${cutUtf8(c.command, 300)}\` -> exit ${c.exit} (${c.ms} ms)`);
   const accepted = acceptanceOf(body);
+  let countEvidence: ReturnType<typeof suiteCountEvidenceOf> | null = null;
+  try { countEvidence = suiteCountEvidenceOf(body); }
+  catch { lines.push("  Suite-count advisory is unavailable."); }
   // #337 §4.4: a folder or multi-directory group's acceptance is not run, and the line says why in words.
   if (accepted !== null && accepted.result === "not-run" && (accepted.why === "dir" || accepted.why === "multi-repo")) lines.push(NOT_RUN_ACCEPTANCE_LINE);
   else if (accepted !== null && (accepted.tip === tip || accepted.tip === null)) {
     lines.push(`Acceptance on the reviewed tip ${short(tip)}: ${accepted.result}${accepted.why === undefined ? "" : ` (${accepted.why})`}`, ...commandLines(accepted.commands));
+    const tipCount = countEvidence?.tip;
+    if (tipCount?.state === "unverified") lines.push("  Suite test-count completeness was not verified.");
+    else if (tipCount?.state === "evidence-unknown") lines.push("  Suite test-count evidence is unavailable.");
     const suite = accepted.fullSuite;
     if (suite?.command != null) {
       lines.push(`  full suite \`${cutUtf8(suite.command, 300)}\`: exits ${suite.exits.join(", ") || "none"}${suite.baseline === undefined ? "" : `; at the group's base: exits ${suite.baseline.exits.join(", ")}`}`);
@@ -681,6 +687,12 @@ export async function reviewFacts(repo: string, body: unknown, tip: string, stor
       : `Acceptance on the delivered commit ${short(record.commit)}: ${record.result}`, ...commandLines(record.commands),
       // Review 2026-11-17: a red delivered acceptance's output, as the spec's D3 says the failure is in the prompt.
       ...(record.result === "failed" && record.tail !== undefined && record.tail !== "" ? [`  failing output (end): ${cutUtf8(record.tail, 1_500)}`] : []));
+    const deliveredCount = countEvidence?.delivered;
+    if (deliveredCount?.state === "unverified") lines.push("  Delivered suite test-count completeness was not verified.");
+    else if (deliveredCount?.state === "evidence-unknown") lines.push("  Delivered suite test-count evidence is unavailable.");
+    else if (deliveredCount?.state === "same-tree") lines.push(deliveredCount.source.state === "not-recorded"
+      ? "  Delivered tree matches the tip; the tip's count evidence is unavailable."
+      : "  Delivered tree matches the tip; the count evidence is the tip's.");
   }
   return lines;
 }

@@ -8,8 +8,11 @@
  * terminal disposition) are settled inside the Panel process; see
  * `fixtures/controlPanel.ts` for that boundary.
  */
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
+import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import {
   commandSuccessSchema,
   controlConfigSchema,
@@ -40,6 +43,125 @@ const amount = (tokens: number, activeMs: number, attempts: number, sessions: nu
 const h = createHarness();
 afterAll(async () => {
   await h.dispose();
+});
+
+describe("suite count evidence endpoint", () => {
+  it("uses one DELETE-journal snapshot for the paired brief even when a writer tries to commit between reads", async () => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-count-barrier", paths);
+    expect((await command(panel, "/api/control/groups/import-plan", {
+      commandId: "count-barrier-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    })).status).toBe(201);
+    const writer = new DatabaseSync(join(panel.store.stateDir, "control.sqlite"));
+    writer.exec("PRAGMA busy_timeout=0; BEGIN IMMEDIATE");
+    let commitError: unknown, fired = false;
+    const originalPrepare = panel.store.db.prepare.bind(panel.store.db);
+    const spy = vi.spyOn(panel.store.db, "prepare").mockImplementation(((sql: string) => {
+      const statement = originalPrepare(sql);
+      if (sql !== "SELECT body, projection_seq FROM groups WHERE id=?") return statement;
+      return new Proxy(statement, { get(target, key) {
+        if (key === "get") return (...args: Parameters<typeof statement.get>) => {
+          const row = statement.get(...args);
+          if (!fired) {
+            fired = true;
+            writer.prepare("UPDATE groups SET body=json_set(body, '$.acceptance', json(?)) WHERE id=?").run(JSON.stringify({ tip: "a".repeat(40), result: "passed", commands: [], at: 1 }), GROUP);
+            try { writer.exec("COMMIT"); } catch (error) { commitError = error; }
+          }
+          return row;
+        };
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      } });
+    }) as typeof panel.store.db.prepare);
+    try {
+      const response = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence?include=brief-v1`);
+      expect(response.status).toBe(200);
+      const body = await json(response) as { tip: { state: string }; brief: { acceptance?: unknown } };
+      expect([body.tip.state, body.brief.acceptance]).toEqual(["not-recorded", undefined]);
+      expect(fired).toBe(true);
+      expect(String(commitError)).toMatch(/database is locked/i);
+      writer.exec("COMMIT");
+      expect(JSON.parse(String(panel.store.db.prepare("SELECT body FROM groups WHERE id=?").get(GROUP)!.body)).acceptance).toMatchObject({ tip: "a".repeat(40) });
+    } finally { spy.mockRestore(); writer.close(); }
+  });
+
+  it.each(["present", "omitted", "failed"] as const)("records a %s checkout observation outside the brief payload", async (state) => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-checkout", paths);
+    expect((await command(panel, "/api/control/groups/import-plan", {
+      commandId: "count-checkout-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    })).status).toBe(201);
+    const reader = vi.spyOn(panel.service, "repositoryPathOf").mockImplementation(() => {
+      if (state === "failed") throw new Error("checkout observation failed");
+      return state === "present" ? paths.repo : null;
+    });
+    const row = panel.store.db.prepare("SELECT body FROM groups WHERE id=?").get(GROUP)!;
+    panel.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...JSON.parse(String(row.body)), integration: newGroupIntegration({ delivery: "working-tree" }) }), GROUP);
+    try {
+      const response = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence?include=brief-v1`);
+      expect(response.status).toBe(200);
+      const paired = await json(response) as { checkoutObservation: {state: string; observedAt: number}; brief: Record<string, unknown> };
+      expect(paired.checkoutObservation).toEqual({state, observedAt: expect.any(Number)});
+      expect(paired.brief.checkoutPath).toBe(state === "present" ? paths.repo : undefined);
+      expect(paired.brief).not.toHaveProperty("checkoutObservation");
+      expect(await json(await get(panel, `/api/control/groups/${GROUP}/brief`))).toEqual(paired.brief);
+    } finally { reader.mockRestore(); }
+  });
+
+  it("uses one sampled time for orchestration backoff and running-task cost", async () => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-count-clock", paths);
+    expect((await command(panel, "/api/control/groups/import-plan", {
+      commandId: "count-clock-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    })).status).toBe(201);
+    const row = panel.store.db.prepare("SELECT body FROM groups WHERE id=?").get(GROUP)!;
+    const body = JSON.parse(String(row.body));
+    panel.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, status: "ready" }), GROUP);
+    panel.store.db.prepare("INSERT INTO group_orchestration(group_id,body) VALUES (?,?)").run(GROUP, JSON.stringify({
+      mode: "run", confirmRevision: 1, confirmedAt: 1, startedRevision: null,
+      refusal: { code: "retry", detail: null, count: 1, at: 1, nextAt: 2_000_000 },
+    }));
+    const workItem = panel.store.db.prepare("SELECT id FROM work_items WHERE group_id=?").get(GROUP);
+    expect(workItem).toBeDefined();
+    panel.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?, ?, ?, 1, 0, ?)").run("clock-run", GROUP, String(workItem!.id), JSON.stringify({
+      taskId: "a", phase: "work", state: "accepted", startedAt: 100_000,
+      cumulative: { work: { tokens: 1, activeMs: 0 }, handoff: { tokens: 0, activeMs: 0 } },
+    }));
+    const prior = panel.store.now;
+    let calls = 0;
+    panel.store.now = () => (++calls === 1 ? 1_900_000 : 3_000_000);
+    try {
+      const response = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence?include=brief-v1`);
+      expect(response.status).toBe(200);
+      const paired = await json(response) as { sampledAt: number; brief: { orchestration?: { state: string }; costOutliers?: Array<{ ms: number }> } };
+      expect(paired.sampledAt).toBe(1_900_000);
+      expect(paired.brief.orchestration?.state).toBe("backoff");
+      expect(paired.brief.costOutliers?.[0]?.ms).toBe(1_800_000);
+    } finally { panel.store.now = prior; }
+  });
+
+  it("keeps the existing group response unchanged while providing a separate advisory", async () => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-count-evidence", paths);
+    const imported = await command(panel, "/api/control/groups/import-plan", {
+      commandId: "count-evidence-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    });
+    expect(imported.status).toBe(201);
+    const beforeBody = panel.store.db.prepare("SELECT body FROM groups WHERE id=?").get(GROUP)!.body;
+    const beforeActivity = panel.store.db.prepare("SELECT count(*) AS n FROM activity WHERE group_id=?").get(GROUP)!.n;
+    const beforeBytes = await (await get(panel, `/api/control/groups/${GROUP}/brief`)).text();
+    const before = JSON.parse(beforeBytes) as unknown;
+    const response = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await json(response)).toMatchObject({ schema: "orca-suite-count-evidence-v1", epoch: "epoch-count-evidence", groupId: GROUP, tip: { state: "not-recorded" } });
+    const paired = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence?include=brief-v1`);
+    expect(paired.status).toBe(200);
+    expect(await json(paired)).toMatchObject({ groupId: GROUP, brief: before, checkoutObservation: { state: expect.any(String), observedAt: expect.any(Number) } });
+    expect(await (await get(panel, `/api/control/groups/${GROUP}/brief`)).text()).toBe(beforeBytes);
+    expect(panel.store.db.prepare("SELECT body FROM groups WHERE id=?").get(GROUP)!.body).toBe(beforeBody);
+    expect(panel.store.db.prepare("SELECT count(*) AS n FROM activity WHERE group_id=?").get(GROUP)!.n).toBe(beforeActivity);
+  });
 });
 
 describe("group ids without the summary (#497)", () => {

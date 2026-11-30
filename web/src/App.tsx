@@ -1981,7 +1981,7 @@ export function App(): JSX.Element {
       <SectionPane section="board" active={section}>
         {/* Mounted only while shown: its cards would otherwise duplicate the Task control list's buttons in every pane. */}
         {section !== "board" ? null : controlConfig === null || control.recovery === null || control.epoch === null ? controlLoadState("control.loadingBoard") : (
-          <FlowBoard groups={summaryView(control).groups} scope={scope} repoLabel={repoLabel} prefs={boardPrefs} onPrefs={setBoardPrefs}
+          <FlowBoard groups={summaryView(control).groups} epoch={control.epoch} scope={scope} repoLabel={repoLabel} prefs={boardPrefs} onPrefs={setBoardPrefs}
             openFlowRunId={route.kind === "flow-run" ? route.flowRunId : null}
             onOpenFlowRun={(flowRunId) => navigate(flowRunId === null ? { kind: "section", section: "board" } : { kind: "flow-run", section: "board", flowRunId })}
             onOpen={(group) => {

@@ -1703,6 +1703,9 @@ export const requirementSummarySchema = z.object({
 }).strict();
 export type RequirementSummaryV1 = z.infer<typeof requirementSummarySchema>;
 
+export { suiteCountEvidenceViewSchema } from "./suiteCountEvidenceProtocol.js";
+import { suiteCountEvidenceViewSchema } from "./suiteCountEvidenceProtocol.js";
+
 const acceptanceFailureIdentitySchema = z.object({ key: hashSchema, file: nonemptyString, testPath: z.array(nonemptyString), diagnosticHash: hashSchema }).strict();
 const acceptanceIdentityComparisonSchema = z.object({
   command: nonemptyString, base: commitShaSchema.nullable(), setupDigest: hashSchema, reporter: z.literal("node-test-tap-v1"),
@@ -2524,6 +2527,25 @@ const groupIntegrationViewSchema = z
     waitingFor: idSchema.optional(),
   })
   .strict();
+
+export const groupBriefV1Schema = groupSummarySchema.extend({
+  schema: z.literal("orca-group-brief-v1"),
+  phaseEndUsage: z.object({ runIds: z.array(idSchema), asOf: safeInteger.nullable() }).strict().optional(),
+  warnings: z.array(nonemptyString).optional(),
+  costOutliers: z.array(z.object({ taskId: idSchema, runs: safeInteger, tokens: safeInteger.nullable(), ms: safeInteger,
+    underWay: z.boolean(), comparable: safeInteger, medianTokens: z.number().nullable(), medianMs: z.number().nullable(),
+    tokensMultiple: z.number().nullable(), timeMultiple: z.number().nullable(), reasons: z.array(z.enum(["tokens-multiple", "time-multiple", "long-running"])) }).strict()).optional(),
+  unreadableRuns: z.array(z.object({ runId: idSchema, workItemId: idSchema, taskId: idSchema.nullable(), reason: nonemptyString }).strict()).optional(),
+  knownRedAtBase: z.array(z.object({ command: nonemptyString, base: commitShaSchema, source: z.enum(["acceptance", "base-check"]), groupId: idSchema, taskId: idSchema.optional(), at: safeInteger }).strict()).optional(),
+  preexistingFailuresWaiting: z.array(z.object({ command: nonemptyString, answerable: z.boolean(), onlyRerunUsesIt: z.boolean().optional(), reportedBy: safeInteger, verificationNote: z.string().optional() }).strict()).optional(),
+  delivery: nonemptyString.optional(), estimatorInstruction: z.object({ used: positiveSafeInteger, newest: positiveSafeInteger }).strict().optional(),
+  integration: groupIntegrationViewSchema.optional(), projectDeliveryChosen: z.literal(false).optional(), checkoutPath: nonemptyString.optional(),
+}).strict();
+export const suiteCountEvidenceWithBriefSchema = suiteCountEvidenceViewSchema.extend({
+  brief: groupBriefV1Schema,
+  sampledAt: safeInteger,
+  checkoutObservation: z.object({ state: z.enum(["present", "omitted", "failed"]), observedAt: safeInteger }).strict(),
+}).strict();
 
 // Tester follow-up G Part 4.7: one run's stored handoff as the group detail lists it (taskHandoffs.ts records).
 const handoffFileStateSchema = z.object({

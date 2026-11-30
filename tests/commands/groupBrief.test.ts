@@ -20,6 +20,121 @@ const VIEW = {
 const routes = { "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", epoch: "e", changeSeq: 11, resetRequired: false, groups: [{ groupId: "g-alpha", repoId: "repo-1", state: "running", commandRevision: 7 }] } }, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary } }, "GET groups/g-alpha": { status: 200, body: VIEW } };
 
 describe("group brief (issue 199)", () => {
+  it.each([false, true])("binds same-tree evidence to the delivered tip when a newer tip is recorded (bad source: %s)", async (badSource) => {
+    const tip = "a".repeat(40), deliveredTip = "b".repeat(40), commit = "c".repeat(40);
+    const acceptance = { tip, result: "passed", commands: [], at: 1, fullSuite: { command: "npm test", suggestion: null, exits: ["0"], flaky: false } };
+    const deliveredAcceptance = { tip: deliveredTip, commit, result: "not-needed", why: "same-tree", commands: [], at: 2 };
+    const brief = { schema: "orca-group-brief-v1", ...VIEW.summary, acceptance, deliveredAcceptance };
+    const tipEvidence = { state: "unverified", tip, at: 1, command: "npm test" };
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 200, body: {
+      schema: "orca-suite-count-evidence-v1", epoch: "e", groupId: "g-alpha", projectionSeq: 4,
+      tip: tipEvidence, delivered: { state: "same-tree", tip: deliveredTip, commit, at: 2, source: badSource ? tipEvidence : { state: "not-recorded" } },
+      brief, sampledAt: 1, checkoutObservation: { state: "omitted", observedAt: 1 },
+    } } });
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
+    expect(out.code).toBe(0);
+    expect(out.stderr.includes("inconsistent")).toBe(badSource);
+    expect(out.stdout.includes("Suite test-count completeness was not verified.")).toBe(!badSource);
+  });
+
+  it("uses the matched paired brief and displays the suite-count advisory", async () => {
+    const tip = "a".repeat(40);
+    const acceptance = { tip, result: "passed", commands: [], at: 1, fullSuite: { command: "npm test", suggestion: null, exits: ["0"], flaky: false } };
+    const brief = { schema: "orca-group-brief-v1", ...VIEW.summary, acceptance };
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 200, body: {
+      schema: "orca-suite-count-evidence-v1", epoch: "e", groupId: "g-alpha", projectionSeq: 4,
+      tip: { state: "unverified", tip, at: 1, command: "npm test" }, delivered: { state: "no-target" },
+      brief, sampledAt: 1, checkoutObservation: { state: "omitted", observedAt: 1 },
+    } } });
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("Suite test-count completeness was not verified.");
+  });
+
+  it.each(["group", "sequence", "tip", "tip-at", "delivered-tip", "delivered-commit", "delivered-at", "source-at"] as const)(
+    "rejects individually valid paired evidence with a mismatching %s", async (mismatch) => {
+      const tip = "a".repeat(40), commit = "c".repeat(40);
+      const acceptance = { tip, result: "passed", commands: [], at: 1, fullSuite: { command: "npm test", suggestion: null, exits: ["0"], flaky: false } };
+      const deliveredAcceptance = { tip, commit, result: "not-needed", why: "same-tree", commands: [], at: 2 };
+      const brief = { schema: "orca-group-brief-v1", ...VIEW.summary, acceptance, deliveredAcceptance };
+      const source = { state: "unverified", tip, at: mismatch === "source-at" ? 3 : 1, command: "npm test" };
+      const pair = { schema: "orca-suite-count-evidence-v1", epoch: "e", groupId: mismatch === "group" ? "other" : "g-alpha", projectionSeq: mismatch === "sequence" ? 5 : 4,
+        tip: { state: "unverified", tip: mismatch === "tip" ? "b".repeat(40) : tip, at: mismatch === "tip-at" ? 3 : 1, command: "npm test" },
+        delivered: { state: "same-tree", tip: mismatch === "delivered-tip" ? "b".repeat(40) : tip, commit: mismatch === "delivered-commit" ? "d".repeat(40) : commit, at: mismatch === "delivered-at" ? 3 : 2, source: mismatch === "delivered-tip" ? { state: "not-recorded" } : source },
+        brief, sampledAt: 1, checkoutObservation: { state: "omitted", observedAt: 1 } };
+      const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 200, body: pair } });
+      const out = await cli(["group", "brief", "g-alpha"], p.dir);
+      expect(out.code).toBe(0);
+      expect(out.stderr).toContain("inconsistent");
+      expect(out.stdout).not.toContain("Suite test-count completeness was not verified.");
+    });
+
+  it("rejects individually valid paired evidence for a different tip", async () => {
+    const tip = "a".repeat(40);
+    const acceptance = { tip, result: "passed", commands: [], at: 1, fullSuite: { command: "npm test", suggestion: null, exits: ["0"], flaky: false } };
+    const brief = { schema: "orca-group-brief-v1", ...VIEW.summary, acceptance };
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 200, body: {
+      schema: "orca-suite-count-evidence-v1", epoch: "e", groupId: "g-alpha", projectionSeq: 4,
+      tip: { state: "unverified", tip: "b".repeat(40), at: 1, command: "npm test" }, delivered: { state: "no-target" },
+      brief, sampledAt: 1, checkoutObservation: { state: "omitted", observedAt: 1 },
+    } } });
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
+    expect(out.code).toBe(0);
+    expect(out.stderr).toContain("inconsistent");
+    expect(out.stdout).not.toContain("Suite test-count completeness was not verified.");
+  });
+
+  it("shows the advisory on a group view bound to the same epoch and record", async () => {
+    const tip = "a".repeat(40);
+    const acceptance = { tip, result: "passed", commands: [], at: 1, fullSuite: { command: "npm test", suggestion: null, exits: ["0"], flaky: false } };
+    const brief = { schema: "orca-group-brief-v1", ...VIEW.summary, acceptance };
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha": { status: 200, body: { ...VIEW, ledger: undefined, summary: { ...VIEW.summary, acceptance } } },
+      "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 200, body: {
+        schema: "orca-suite-count-evidence-v1", epoch: "e", groupId: "g-alpha", projectionSeq: 4,
+        tip: { state: "unverified", tip, at: 1, command: "npm test" }, delivered: { state: "no-target" },
+        brief, sampledAt: 1, checkoutObservation: { state: "omitted", observedAt: 1 },
+      } } });
+    const out = await cli(["group", "show", "g-alpha"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("Suite test-count completeness was not verified.");
+  });
+
+  it("does not request advisory evidence after the primary brief fails", async () => {
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 404, body: { error: { code: "group-not-found", message: "missing" } } } });
+    const out = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+    expect(out.code).not.toBe(0);
+    expect(p.requests.some((request) => request.path.includes("suite-count-evidence"))).toBe(false);
+  });
+
+  it("does not mistake a server error for an older panel just because its code says route-not-found", async () => {
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 500, body: { error: { code: "route-not-found", message: "server error" } } } });
+    const out = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+    expect(out.code).toBe(0);
+    expect(out.stderr).toContain("500");
+    expect(out.stderr).not.toContain("unsupported panel");
+  });
+
+  it.each([
+    [404, "route-not-found", "unsupported panel"],
+    [404, "group-not-found", "group-not-found"],
+    [403, "owner-required", "owner-required"],
+    [500, "control-internal-error", "control-internal-error"],
+  ])("preserves a primary brief when an optional read answers %i %s", async (status, code, expected) => {
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status, body: { error: { code, message: "refused" } } } });
+    const out = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+    expect(out.code).toBe(0);
+    expect(out.json().body).toEqual({ schema: "orca-group-brief-v1", ...VIEW.summary });
+    expect(out.stderr).toContain(expected);
+  });
+
+  it("keeps a successful JSON brief when the separate advisory is unauthorized", async () => {
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 401, body: { error: { code: "login-required", message: "expired" } } } });
+    const out = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+    expect(out.code).toBe(0);
+    expect(out.json().body).toEqual({ schema: "orca-group-brief-v1", ...VIEW.summary });
+    expect(out.stderr).toContain("login-required");
+    expect(p.requests.some((request) => request.path.includes("suite-count-evidence"))).toBe(true);
+  });
   it("returns only the group summary fields, not the full view", async () => {
     const p = await fakePanel(routes);
     const out = await cli(["group", "brief", "g-alpha", "--json"], p.dir);

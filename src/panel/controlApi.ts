@@ -44,7 +44,9 @@ import { loadBuiltin } from "../flow/template/load.js";
 import { AgentCeilingRefusal } from "../control/spendCaps.js";
 import type { WebControlService } from "../control/webService.js";
 import type { ExecutionPort } from "../control/executionPort.js";
-import type { ControlStore } from "../control/store.js";
+import { readOnlySnapshot, type ControlStore } from "../control/store.js";
+import { suiteCountEvidenceOf } from "../control/groupAcceptanceRecord.js";
+import { suiteCountEvidenceViewSchema, suiteCountEvidenceWithBriefSchema } from "../control/webProtocol.js";
 import type { TrustedControlConfig } from "./controlConfig.js";
 import { controlErrorCatalog, sendControlError, sendMappedControlError } from "./controlErrors.js";
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
@@ -88,15 +90,19 @@ function checkoutPathOf(service: WebControlService | undefined, repoId: unknown,
 }
 
 /** The brief's working-tree keys (spec §4.2, §4.6); an unreadable body or record says nothing here (the full view names it). */
-function workingTreeBrief(store: ControlStore, service: WebControlService | undefined, groupId: string, state: string): Record<string, unknown> {
+function workingTreeBrief(store: ControlStore, service: WebControlService | undefined, groupId: string, state: string,
+  observation?: { state: "present" | "omitted" | "failed"; observedAt: number }): Record<string, unknown> {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   if (row === undefined) return {};
   try {
     const body = JSON.parse(String(row.body)) as unknown;
     const working = readGroupIntegration(body)?.scheme.delivery === "working-tree" ? integrationView(store, groupId, body) : {};
     const read = { ...working, ...deliveryQuestionView(store, groupId, body, state) };
-    return { ...read, ...checkoutPathOf(service, groupRepoIdOf(body as Record<string, unknown>), read) };
-  } catch { return {}; }
+    if (observation !== undefined) observation.observedAt = store.now();
+    const path = checkoutPathOf(service, groupRepoIdOf(body as Record<string, unknown>), read);
+    if (observation !== undefined) observation.state = path.checkoutPath === undefined ? "omitted" : "present";
+    return { ...read, ...path };
+  } catch { if (observation !== undefined) { observation.state = "failed"; observation.observedAt = store.now(); } return {}; }
 }
 
 /**
@@ -366,10 +372,32 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   }));
   // Issue #199 follow-up: a poller gets the summary alone -- never the full view -- so a large group costs neither
   // the server's plan/run reads nor the socket transfer, and a clarifying group answers (its full view is refused).
-  app.get("/api/control/groups/:groupId/brief", (req, res) => {
+  app.get("/api/control/groups/:groupId/suite-count-evidence", (req, res) => {
+    res.set("Cache-Control", "no-store");
     const groupId = String(req.params.groupId);
+    try {
+      const view = readOnlySnapshot(deps.store, () => {
+        const row = deps.store.db.prepare("SELECT body, projection_seq FROM groups WHERE id=?").get(groupId);
+        if (row === undefined) throw new ControlError("group-not-found");
+        const evidence = { schema: "orca-suite-count-evidence-v1", epoch: deps.epoch, groupId,
+          projectionSeq: Number(row.projection_seq), ...suiteCountEvidenceOf(JSON.parse(String(row.body))) };
+        if (req.query.include === undefined) return suiteCountEvidenceViewSchema.parse(evidence);
+        if (req.query.include !== "brief-v1") throw new ControlError("query-invalid");
+        const sampledAt = deps.store.now();
+        const observation: { state: "present" | "omitted" | "failed"; observedAt: number } = { state: "omitted", observedAt: sampledAt };
+        const brief = groupBrief(groupId, sampledAt, observation);
+        return suiteCountEvidenceWithBriefSchema.parse({ ...evidence, brief, sampledAt, checkoutObservation: observation });
+      });
+      res.json(view);
+    } catch (error) {
+      if (error instanceof ControlError && error.code === "group-not-found") { sendControlError(res, 404, error.code, "No control group was found."); return; }
+      sendMappedControlError(res, error, readErrorContext(deps.store, groupId));
+    }
+  });
+
+  const groupBrief = (groupId: string, sampledAt?: number, observation?: { state: "present" | "omitted" | "failed"; observedAt: number }): Record<string, unknown> => {
     // Tester #285: with a run under way whose agent reports usage only at phase end, the brief says so (absent otherwise).
-    try { const summary = readGroupSummary(deps.store, groupId), phaseEndUsage = phaseEndUsageOf(deps.store, groupId);
+    const summary = readGroupSummary(deps.store, groupId, sampledAt), phaseEndUsage = phaseEndUsageOf(deps.store, groupId);
       // Tester follow-up K, item 2: the acceptance's warning (no full suite adopted, or a flaky one) as the brief's own key.
       // Tester #434: a delivery the record says was refused belongs in this list too — `state=done` beside no warning read
       // as delivered while the working-tree write had been refused.
@@ -379,7 +407,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const warnings = [...(summary.acceptance?.warning === undefined ? [] : [summary.acceptance.warning]), ...(refusedDelivery === null ? [] : [refusedDelivery]),
         ...(waitingForBudget === undefined ? [] : [`budget-headroom-zero:${waitingForBudget}`])];
       // Tester #321 part C: the tasks costing a multiple of the group median, or running long (absent when none); display only.
-      const costOutliers = costOutliersOf(deps.store, groupId, deps.store.now());
+      const costOutliers = costOutliersOf(deps.store, groupId, sampledAt ?? deps.store.now());
       // Tester #348: the runs whose stored body does not decode, each with its task (or null) and why; absent when none.
       const unreadableRuns = readUnreadableRuns(deps.store, groupId);
       // Pre-existing failures spec L4 (#341): each check already known red at this group's base, from the store only
@@ -397,11 +425,15 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const estimatorInstruction = estimatorInstructionOf(deps.store, groupId, storedState);
       // Working-tree delivery spec §4.2, §4.6: the first-use question's key, and a working-tree group's record (where its
       // files went, or why not, or which prerequisite it waits for) -- each absent otherwise, so other briefs keep their bytes.
-      const workingTree = workingTreeBrief(deps.store, deps.service, groupId, storedState);
-      res.json({ schema: "orca-group-brief-v1", ...summary, ...(phaseEndUsage === null ? {} : { phaseEndUsage }), ...(warnings.length === 0 ? {} : { warnings }),
+      const workingTree = workingTreeBrief(deps.store, deps.service, groupId, storedState, observation);
+      return { schema: "orca-group-brief-v1", ...summary, ...(phaseEndUsage === null ? {} : { phaseEndUsage }), ...(warnings.length === 0 ? {} : { warnings }),
         ...(costOutliers === null ? {} : { costOutliers }), ...(unreadableRuns.length === 0 ? {} : { unreadableRuns }), ...(knownRed.length === 0 ? {} : { knownRedAtBase: knownRed }),
         ...(waiting.length === 0 ? {} : { preexistingFailuresWaiting: waiting }),
-        ...(delivery === null ? {} : { delivery }), ...(estimatorInstruction === null ? {} : { estimatorInstruction }), ...workingTree }); }
+        ...(delivery === null ? {} : { delivery }), ...(estimatorInstruction === null ? {} : { estimatorInstruction }), ...workingTree };
+  };
+  app.get("/api/control/groups/:groupId/brief", (req, res) => {
+    const groupId = String(req.params.groupId);
+    try { res.json(groupBrief(groupId)); }
     catch (error) {
       if (error instanceof ControlError && error.code === "group-not-found") {
         sendControlError(res, 404, error.code, "No control group was found.");

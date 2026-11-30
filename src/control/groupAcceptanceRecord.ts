@@ -233,6 +233,63 @@ export function deliveredAcceptanceTarget(body: unknown): { tip: string; commit:
   return { tip: integration.lastIntegrated, commit: madeForTip || beforeRecord ? integration.integratedCommit as string : integration.lastIntegrated, madeForTip, beforeRecord };
 }
 
+export type SuiteCountTipEvidence =
+  | { state: "not-recorded" }
+  | { state: "not-run"; tip: null; at: number; why: "dir" | "multi-repo" | "work-branch-missing" }
+  | { state: "evidence-unknown" | "suite-not-set" | "suite-not-run"; tip: string; at: number }
+  | { state: "unverified"; tip: string; at: number; command: string };
+
+export type SuiteCountDeliveredEvidence =
+  | { state: "no-target" }
+  | { state: "record-not-current"; tip: string; commit: string }
+  | { state: "not-needed" | "evidence-unknown" | "suite-not-run" | "unverified"; tip: string; commit: string; at: number }
+  | { state: "same-tree"; tip: string; commit: string; at: number; source: SuiteCountTipEvidence };
+
+export interface SuiteCountEvidenceProjection { tip: SuiteCountTipEvidence; delivered: SuiteCountDeliveredEvidence }
+
+/** Advisory only: old records cannot establish that a suite's count was complete. */
+export function suiteCountEvidenceOf(body: unknown): SuiteCountEvidenceProjection {
+  const object = (value: unknown): boolean => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!object(body)) throw new Error("suite-count-evidence-invalid");
+  const stored = body as { acceptance?: unknown; deliveredAcceptance?: unknown };
+  if ((stored.acceptance !== undefined && !object(stored.acceptance))
+    || (stored.deliveredAcceptance !== undefined && !object(stored.deliveredAcceptance))) throw new Error("suite-count-evidence-invalid");
+  const acceptance = acceptanceOf(body);
+  let tip: SuiteCountTipEvidence;
+  if (acceptance === null) tip = { state: "not-recorded" };
+  else if (acceptance.result === "not-run") {
+    if (acceptance.tip !== null || (acceptance.why !== "dir" && acceptance.why !== "multi-repo" && acceptance.why !== "work-branch-missing")) throw new Error("suite-count-evidence-invalid");
+    tip = { state: "not-run", tip: null, at: acceptance.at, why: acceptance.why };
+  } else {
+    if (typeof acceptance.tip !== "string") throw new Error("suite-count-evidence-invalid");
+    const identity = { tip: acceptance.tip, at: acceptance.at };
+    const suite = acceptance.fullSuite;
+    if (suite === undefined) tip = { state: "evidence-unknown", ...identity };
+    else if (!Array.isArray(suite.exits) || suite.exits.some((exit) => typeof exit !== "string" || exit.length === 0)) throw new Error("suite-count-evidence-invalid");
+    else if (suite.command === null && suite.exits.length === 0) tip = { state: "suite-not-set", ...identity };
+    else if (typeof suite.command !== "string" || suite.command.trim() === "") throw new Error("suite-count-evidence-invalid");
+    else if (suite.exits.length === 0) tip = { state: "suite-not-run", ...identity };
+    else tip = { state: "unverified", ...identity, command: suite.command };
+  }
+  const target = deliveredAcceptanceTarget(body);
+  const record = deliveredAcceptanceOf(body);
+  let delivered: SuiteCountDeliveredEvidence;
+  if (target === null) delivered = { state: "no-target" };
+  else if (record === null || record.tip !== target.tip || record.commit !== target.commit) delivered = { state: "record-not-current", tip: target.tip, commit: target.commit };
+  else {
+    const identity = { tip: record.tip, commit: record.commit, at: record.at };
+    if (record.result === "not-needed") {
+      if (record.why === "same-tree") delivered = { state: "same-tree", ...identity, source: acceptance?.tip === record.tip ? tip : { state: "not-recorded" } };
+      else delivered = { state: "not-needed", ...identity };
+    } else if (record.evidence !== undefined && !object(record.evidence)) throw new Error("suite-count-evidence-invalid");
+    else if (record.evidence?.suiteTests === undefined) delivered = { state: "evidence-unknown", ...identity };
+    else if (!Array.isArray(record.evidence.suiteTests) || record.evidence.suiteTests.some((count) => count !== null && (!Number.isSafeInteger(count) || count < 0))) throw new Error("suite-count-evidence-invalid");
+    else if (record.evidence.suiteTests.length === 0) delivered = { state: "suite-not-run", ...identity };
+    else delivered = { state: "unverified", ...identity };
+  }
+  return { tip, delivered };
+}
+
 const DELIVERED_SATISFIED: ReadonlySet<DeliveredAcceptance["result"]> = new Set(["passed", "passed-relative", "not-needed", "waived"]);
 
 /**

@@ -3,9 +3,10 @@
  * Tester follow-up E §5 (#241): a group whose final tree failed its acceptance is not done though every task is, so the
  * group list and the Board say it needs you, and its card names the failing command.
  */
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardView } from "../src/BoardView.js";
+import { onLoginRequired } from "../src/api.js";
 import type { GroupAcceptanceV1, GroupSummaryV1 } from "../src/controlTypes.js";
 import { boardColumn, groupCategory, needsAttention } from "../src/groupCategory.js";
 
@@ -19,6 +20,32 @@ const g = (acceptance?: GroupAcceptanceV1): GroupSummaryV1 => ({
 });
 
 describe("a failed group acceptance needs you (tester follow-up E §5)", () => {
+  it("ignores a late advisory 401 after changing project scope with the card still visible", async () => {
+    document.cookie = "orca_csrf=board-session";
+    const requests: Array<(response: Response) => void> = [];
+    globalThis.fetch = vi.fn(() => new Promise<Response>((resolve) => { requests.push(resolve); })) as typeof fetch;
+    const loggedOut = vi.fn(), unsubscribe = onLoginRequired(loggedOut);
+    const common = { groups: [g(FAILED)], epoch: "e", onOpen: vi.fn(), onCommand: vi.fn() };
+    try {
+      const board = render(<BoardView {...common} scope={{ kind: "all" }} />);
+      board.rerender(<BoardView {...common} scope={{ kind: "project", repoId: "r" }} />);
+      await act(async () => { requests[0]!(new Response(JSON.stringify({ error: { code: "login-required" } }), { status: 401 })); });
+      expect(loggedOut).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(2);
+      await act(async () => { requests[1]!(new Response(JSON.stringify({ error: { code: "route-not-found" } }), { status: 404 })); });
+    } finally { unsubscribe(); }
+  });
+  it("shows count uncertainty on the Board without changing needs-you", async () => {
+    document.cookie = "orca_csrf=board-session";
+    const acceptance = { ...FAILED, result: "passed" as const, problem: undefined,
+      fullSuite: { command: "npm test", suggestion: null, exits: ["0"], flaky: false } };
+    const group = g(acceptance);
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ schema: "orca-suite-count-evidence-v1", epoch: "e", groupId: "g", projectionSeq: 1,
+      tip: { state: "unverified", tip: acceptance.tip, at: acceptance.at, command: "npm test" }, delivered: { state: "no-target" } }), { status: 200 })) as typeof fetch;
+    render(<BoardView groups={[group]} epoch="e" scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
+    expect(await screen.findByText("Suite test-count completeness was not verified.")).toBeTruthy();
+    expect(needsAttention(group)).toBe(false);
+  });
   it("every task done but the acceptance failed: attention, the needs-you column; passed or waived: done", () => {
     expect(needsAttention(g(FAILED))).toBe(true);
     expect(groupCategory(g(FAILED))).toBe("attention");

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { markGroupsDone } from "../../src/control/groupDone.js";
 import { prerequisiteDone } from "../../src/control/groupEdges.js";
 import { acceptanceSatisfied } from "../../src/control/groupAcceptanceRecord.js";
+import * as acceptanceRecord from "../../src/control/groupAcceptanceRecord.js";
 import { groupComplete } from "../../src/control/integrationPass.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { openTestStore } from "./fixtures/store.js";
@@ -26,6 +27,61 @@ function group(store: ControlStore, landed: number, body: Record<string, unknown
 }
 const status = (store: ControlStore) => (JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)) as { status: string }).status;
 const record = (result: string) => ({ acceptance: { tip: SHA, result, commands: [], at: 1 } });
+
+describe("suite count evidence projection", () => {
+  it("distinguishes an attempted suite from one with no recorded attempt", () => {
+    // Mutation: omit the exits-length guard, falsely claiming that a suite ran.
+    const project = (acceptanceRecord as Record<string, unknown>).suiteCountEvidenceOf as ((body: unknown) => { tip: { state: string } }) | undefined;
+    expect(project).toBeTypeOf("function");
+    if (project === undefined) return;
+    const base = { tip: SHA, result: "passed", commands: [], at: 1 };
+    expect(project({ acceptance: { ...base, fullSuite: { command: "npm test", exits: [] } } }).tip.state).toBe("suite-not-run");
+    expect(project({ acceptance: { ...base, fullSuite: { command: "npm test", exits: ["0"] } } }).tip.state).toBe("unverified");
+  });
+
+  it("rejects malformed attempt evidence rather than claiming a suite ran", () => {
+    const project = (acceptanceRecord as Record<string, unknown>).suiteCountEvidenceOf as (body: unknown) => unknown;
+    const base = { tip: SHA, result: "passed", commands: [], at: 1 };
+    expect(() => project({ acceptance: "corrupt" })).toThrow("suite-count-evidence-invalid");
+    expect(() => project({ acceptance: { ...base, fullSuite: { command: "npm test", exits: [null] } } })).toThrow("suite-count-evidence-invalid");
+    expect(() => project({ acceptance: { ...base, fullSuite: { command: null, exits: ["0"] } } })).toThrow("suite-count-evidence-invalid");
+  });
+
+  it("keeps an absent suite, an unset suite and a null-tip not-run distinct", () => {
+    const project = (acceptanceRecord as Record<string, unknown>).suiteCountEvidenceOf as (body: unknown) => { tip: { state: string } };
+    const base = { tip: SHA, result: "passed", commands: [], at: 1 };
+    expect(project({}).tip.state).toBe("not-recorded");
+    expect(project({ acceptance: base }).tip.state).toBe("evidence-unknown");
+    expect(project({ acceptance: { ...base, fullSuite: { command: null, exits: [] } } }).tip.state).toBe("suite-not-set");
+    for (const why of ["dir", "multi-repo", "work-branch-missing"]) {
+      expect(project({ acceptance: { ...base, tip: null, result: "not-run", why } }).tip).toEqual({ state: "not-run", tip: null, at: 1, why });
+    }
+  });
+
+  it("uses tip evidence only for the matching same-tree delivery", () => {
+    const project = (acceptanceRecord as Record<string, unknown>).suiteCountEvidenceOf as (body: unknown) => { delivered: { state: string; source?: { state: string } } };
+    const commit = "c".repeat(40);
+    const integration = { scheme: { delivery: "local" }, frozen: true, state: "idle", lastIntegrated: SHA, integratedFor: SHA, integratedCommit: commit };
+    const deliveredAcceptance = { tip: SHA, commit, result: "not-needed", why: "same-tree", commands: [], at: 2 };
+    const acceptance = { tip: SHA, result: "passed", commands: [], at: 1, fullSuite: { command: "npm test", exits: ["0"] } };
+    expect(project({ integration, acceptance, deliveredAcceptance }).delivered).toMatchObject({ state: "same-tree", source: { state: "unverified", at: 1 } });
+    expect(project({ integration, acceptance: { ...acceptance, tip: "d".repeat(40) }, deliveredAcceptance }).delivered).toMatchObject({ state: "same-tree", source: { state: "not-recorded" } });
+    expect(project({ deliveredAcceptance }).delivered.state).toBe("no-target");
+  });
+
+  it("never attributes stale delivered evidence to the current delivery", () => {
+    const project = (acceptanceRecord as Record<string, unknown>).suiteCountEvidenceOf as (body: unknown) => { delivered: { state: string } };
+    const commit = "c".repeat(40);
+    const integration = { scheme: { delivery: "local" }, frozen: true, state: "idle", lastIntegrated: SHA, integratedFor: SHA, integratedCommit: commit };
+    const delivered = { tip: SHA, commit, result: "passed", commands: [], at: 1, evidence: { suiteTests: [null] } };
+    expect(project({ integration, deliveredAcceptance: delivered }).delivered.state).toBe("unverified");
+    expect(project({ integration, deliveredAcceptance: { ...delivered, tip: "d".repeat(40) } }).delivered.state).toBe("record-not-current");
+    expect(project({ integration, deliveredAcceptance: { ...delivered, commit: "d".repeat(40) } }).delivered.state).toBe("record-not-current");
+    expect(project({ integration, deliveredAcceptance: { ...delivered, evidence: { suiteTests: [] } } }).delivered.state).toBe("suite-not-run");
+    expect(project({ integration, deliveredAcceptance: { ...delivered, evidence: {} } }).delivered.state).toBe("evidence-unknown");
+    expect(() => project({ integration, deliveredAcceptance: { ...delivered, evidence: { suiteTests: ["bad"] } } })).toThrow("suite-count-evidence-invalid");
+  });
+});
 
 describe("the acceptance gate on done (tester follow-up E §5)", () => {
   it("a group with two landed tasks and no acceptance recorded is not done, nor a done prerequisite", async () => {

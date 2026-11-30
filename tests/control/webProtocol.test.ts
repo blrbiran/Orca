@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalTimestampSchema, commandEnvelopeSchema } from "../../src/control/schema.js";
+import * as protocol from "../../src/control/webProtocol.js";
 import {
   authorityCommandSchema,
   budgetEstimateSchema,
@@ -16,6 +17,28 @@ import {
   requestBoundProofArtifactSchema,
   resumeFromHandoffPayloadSchema,
 } from "../../src/control/webProtocol.js";
+
+describe("suite-count evidence protocol", () => {
+  it("validates complete paired brief records rather than accepting arbitrary extra fields", () => {
+    const schema = (protocol as Record<string, unknown>).groupBriefV1Schema as { safeParse: (value: unknown) => { success: boolean } } | undefined;
+    expect(schema).toBeDefined();
+    if (schema === undefined) return;
+    const brief = { schema: "orca-group-brief-v1", groupId: "g", repoId: "repo", state: "draft", commandRevision: 1, projectionSeq: 1,
+      stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 };
+    expect(schema.safeParse(brief).success).toBe(true);
+    expect(schema.safeParse({ ...brief, unexpected: 1 }).success).toBe(false);
+  });
+
+  it("rejects a delivered notice without the timestamp needed to bind it to the current record", () => {
+    const schema = (protocol as Record<string, unknown>).suiteCountEvidenceViewSchema as { safeParse: (value: unknown) => { success: boolean } } | undefined;
+    expect(schema).toBeDefined();
+    if (schema === undefined) return;
+    const body = { schema: "orca-suite-count-evidence-v1", epoch: "epoch", groupId: "g", projectionSeq: 1,
+      tip: { state: "not-recorded" }, delivered: { state: "unverified", tip: "a".repeat(40), commit: "b".repeat(40), at: 1 } };
+    expect(schema.safeParse(body).success).toBe(true);
+    expect(schema.safeParse({ ...body, delivered: { state: "unverified", tip: "a".repeat(40), commit: "b".repeat(40) } }).success).toBe(false);
+  });
+});
 
 const hash = "a".repeat(64);
 const amount = { tokens: 1, activeMs: 2, attempts: 3, sessions: 4 };

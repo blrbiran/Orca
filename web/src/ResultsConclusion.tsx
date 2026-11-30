@@ -109,7 +109,7 @@ export function ResultsConclusion(props: ResultsConclusionProps): JSX.Element {
         <dd data-conclusion="done">
           {completion === undefined ? t("control.results.doneUnread") : t("control.results.doneCount", completion)}
           {" · "}
-          {t("control.results.acceptance", { result: t(`control.results.acceptanceResult.${summary.acceptance?.result ?? "not-run"}`) })}
+          {t("control.results.acceptance", { result: t(`control.results.acceptanceResult.${summary.acceptance?.result ?? "not-recorded"}`) })}
         </dd>
         <dt>{t("control.results.delivery")}</dt>
         <dd data-conclusion="delivery">

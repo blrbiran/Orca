@@ -31,6 +31,20 @@ const problemHint = (): string | null => screen.getByRole("tab", { name: "Proble
 const rows = (): Element[] => [...document.querySelectorAll("[data-problem-acceptance]")];
 
 describe("the failed group acceptance in the group view (tester follow-up F §5; E §5, #241)", () => {
+  it("shows an advisory in Problems and Results without adding a problem", async () => {
+    document.cookie = "orca_csrf=placement-session";
+    const acceptance = { ...FAILED, result: "passed" as const, problem: undefined,
+      fullSuite: { command: "npm test", suggestion: null, exits: ["0"], flaky: false } };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ schema: "orca-suite-count-evidence-v1", epoch: "epoch-a", groupId: "g", projectionSeq: 4,
+      tip: { state: "unverified", tip: acceptance.tip, at: acceptance.at, command: "npm test" }, delivered: { state: "no-target" } }), { status: 200 })) as typeof fetch;
+    mount(quiet(acceptance));
+    expect(problemHint()).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Problems" }));
+    expect(await screen.findByText("Suite test-count completeness was not verified.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Results" }));
+    expect(await screen.findByText("Suite test-count completeness was not verified.")).toBeTruthy();
+    expect(problemHint()).toBeNull();
+  });
   // mutation: the `+ (acceptance failed ? 1 : 0)` term leaves the Problems hint -> no hint on a quiet group -> red
   it("a group with every task done but its acceptance failed shows 1 on its Problems tab", () => {
     mount(quiet(FAILED));

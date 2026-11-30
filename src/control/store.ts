@@ -47,6 +47,25 @@ export interface ControlStore {
   beginOperation():()=>void;
   close():void;
 }
+/** Execute a synchronous read-only snapshot without entering the store's write transaction. */
+export function readOnlySnapshot<T>(store: ControlStore, read: () => T): T {
+  const wasQueryOnly = Number(store.db.prepare("PRAGMA query_only").get()?.query_only ?? 0) !== 0;
+  if (!wasQueryOnly) store.db.exec("PRAGMA query_only=ON");
+  let begun = false;
+  try {
+    store.db.exec("BEGIN"); begun = true;
+    const value = read();
+    if (value !== null && typeof value === "object" && typeof (value as { then?: unknown }).then === "function") throw new ControlError("control-async-transaction");
+    store.db.exec("COMMIT"); begun = false;
+    return value;
+  } catch (error) {
+    if (begun) { try { store.db.exec("ROLLBACK"); } catch { /* SQLite may already have rolled back. */ } }
+    throw error;
+  } finally {
+    if (!wasQueryOnly) store.db.exec("PRAGMA query_only=OFF");
+  }
+}
+
 export async function openControlStore(options:{stateDir:string;recovery?:boolean;now?:()=>number}):Promise<ControlStore> {
   const [major,minor,patch] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && (minor < 13 || (minor === 13 && patch < 1)))) throw new ControlError("control-node-unsupported");

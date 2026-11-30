@@ -36,6 +36,64 @@ const GROUP: PositionalDef = { name: "group", summary: "a group id or a unique p
 const TASK: PositionalDef = { name: "task", summary: "a task id or a unique prefix", required: true };
 const RUN: PositionalDef = { name: "run", summary: "a run id", required: true };
 const ids = (context: WriteContext, name: string): string => context.ids[name]!;
+const suiteCountNotice = Symbol("suite-count-notice");
+
+type CountPair = import("zod").infer<typeof import("../../control/webProtocol.js").suiteCountEvidenceWithBriefSchema>;
+
+function countPairMatches(groupId: string, pair: CountPair): boolean {
+  const brief = pair.brief;
+  if (pair.groupId !== groupId || brief.groupId !== groupId || brief.projectionSeq !== pair.projectionSeq) return false;
+  const tipMatches = (tip: typeof pair.tip): boolean => {
+    const record = brief.acceptance;
+    if (tip.state === "not-recorded") return record === undefined;
+    if (record === undefined || record.tip !== tip.tip || record.at !== tip.at) return false;
+    if (tip.state === "not-run") return record.result === "not-run" && record.why === tip.why;
+    if (tip.state === "evidence-unknown") return record.fullSuite === undefined;
+    if (tip.state === "suite-not-set") return record.fullSuite?.command === null;
+    if (tip.state === "suite-not-run") return record.fullSuite?.command != null && record.fullSuite.exits.length === 0;
+    return tip.state === "unverified" && record.fullSuite !== undefined && record.fullSuite.command === tip.command && record.fullSuite.exits.length > 0;
+  };
+  if (!tipMatches(pair.tip)) return false;
+  const delivered = pair.delivered;
+  if (delivered.state === "no-target" || delivered.state === "record-not-current") return true;
+  const record = brief.deliveredAcceptance;
+  if (record === undefined || record.tip !== delivered.tip || record.commit !== delivered.commit || record.at !== delivered.at) return false;
+  if (delivered.state === "same-tree") return record.result === "not-needed" && record.why === "same-tree"
+    && (delivered.source.state === "not-recorded"
+      ? brief.acceptance?.tip !== delivered.tip
+      : delivered.source.tip === delivered.tip && tipMatches(delivered.source));
+  if (delivered.state === "not-needed") return record.result === "not-needed" && record.why !== "same-tree";
+  if (record.result === "not-needed") return false;
+  if (delivered.state === "evidence-unknown") return record.evidence?.suiteTests === undefined;
+  if (delivered.state === "suite-not-run") return record.evidence?.suiteTests?.length === 0;
+  return (record.evidence?.suiteTests?.length ?? 0) > 0;
+}
+
+async function readCountPair(c: WriteContext): Promise<CountPair | null> {
+  try {
+    const { suiteCountEvidenceWithBriefSchema } = await import("../../control/webProtocol.js");
+    const result = suiteCountEvidenceWithBriefSchema.safeParse(await c.read(`groups/${ids(c, "group")}/suite-count-evidence?include=brief-v1`));
+    if (!result.success || !countPairMatches(ids(c, "group"), result.data)) {
+      c.io.stderr("suite-count advisory unavailable: invalid or inconsistent response\n");
+      return null;
+    }
+    return result.data;
+  } catch (error) {
+    const code = readFailureCode(error);
+    const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
+    const reason = status === 404 && code === "route-not-found" ? "unsupported panel" : typeof status === "number" ? `${status} ${code}` : code === "unreadable" ? "network or transport error" : code;
+    c.io.stderr(`suite-count advisory unavailable: ${reason}\n`);
+    return null;
+  }
+}
+
+function countNoticeLines(pair: CountPair): string[] {
+  const { tip, delivered } = pair;
+  return [
+    tip.state === "unverified" ? "Suite test-count completeness was not verified." : tip.state === "evidence-unknown" ? "Suite test-count evidence is unavailable." : tip.state === "suite-not-run" ? "The configured suite has no recorded attempts." : "",
+    delivered.state === "unverified" ? "Delivered suite test-count completeness was not verified." : delivered.state === "evidence-unknown" ? "Delivered suite test-count evidence is unavailable." : delivered.state === "suite-not-run" ? "The delivered tree has no recorded suite attempts." : delivered.state === "record-not-current" ? "The current delivery has no matching acceptance record." : delivered.state === "same-tree" ? delivered.source.state === "not-recorded" ? "The delivered tree matches the tip, but the tip's count evidence is unavailable." : "The delivered tree matches the tip; its count notice uses the tip's evidence." : "",
+  ].filter(Boolean);
+}
 
 /**
  * Stuck-runs spec 2026-11-17 S4: every other field prints as the generic text did, byte for byte; a held task gets whole
@@ -732,7 +790,20 @@ export const READ_ROWS: CommandDef[] = [
     flags: [{ name: "runs", type: "string", summary: `${RUNS_MODES.join(" or ")}: full (default) prints each run's whole entry; summary prints one compact entry per run (${RUN_SUMMARY_FIELDS.join(", ")})` }],
     examples: ["orca group show g1", "orca group show g1 --runs summary --json"],
     paths: (c) => { runsMode(c); return [`groups/${ids(c, "group")}`]; },
-    compose: ([view], c) => { fullShowGroup = runsMode(c) === "full" ? ids(c, "group") : null; return runsMode(c) === "full" ? view : { ...(view as object), runs: (view as { runs: Array<Record<string, unknown>> }).runs.map(runSummary) }; },
+    compose: async ([view], c) => {
+      fullShowGroup = runsMode(c) === "full" ? ids(c, "group") : null;
+      const shown = runsMode(c) === "full" ? view : { ...(view as object), runs: (view as { runs: Array<Record<string, unknown>> }).runs.map(runSummary) };
+      const pair = await readCountPair(c);
+      if (pair === null || c.args.global.json) return shown;
+      const original = view as { epoch?: unknown; summary?: unknown };
+      const { groupBriefV1Schema } = await import("../../control/webProtocol.js");
+      const summary = groupBriefV1Schema.safeParse({ schema: "orca-group-brief-v1", ...(original.summary as object) });
+      if (original.epoch !== pair.epoch || !summary.success || !countPairMatches(ids(c, "group"), { ...pair, brief: summary.data })) {
+        c.io.stderr("suite-count advisory unavailable: inconsistent group view\n");
+        return shown;
+      }
+      return Object.defineProperty(shown as object, suiteCountNotice, { value: countNoticeLines(pair) });
+    },
     next: (error, c) => {
       if (error.code !== "requirement-not-split") return undefined;
       const stateDir = c.args.global.controlStateDir;
@@ -740,16 +811,20 @@ export const READ_ROWS: CommandDef[] = [
       const groupId = ids(c, "group");
       return [`orca requirement show ${groupId}${option}`, `orca group brief ${groupId}${option}`];
     },
-    format: (body) => [formatWithUnestimated(body), ...evidenceMissingLines((body as GroupView).summary.groupId, (body as GroupView).runs), ...largeShowTip(body)].join("\n") }),
+    format: (body) => [formatWithUnestimated(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...evidenceMissingLines((body as GroupView).summary.groupId, (body as GroupView).runs), ...largeShowTip(body)].join("\n") }),
   // Issue #199: the summary route answers the compact body itself, so a poll ships neither the full view's plan and
   // runs nor a clarifying group's refusal (its full view is refused; its summary is not).
   read({ domain: "group", action: "brief", summary: "one group's state, completion, counts and blockers, without the full view", positionals: [GROUP],
     paths: (c) => [`groups/${ids(c, "group")}/brief`],
+    compose: async ([brief], c) => {
+      const pair = await readCountPair(c);
+      return pair !== null && !c.args.global.json ? Object.defineProperty(pair.brief, suiteCountNotice, { value: countNoticeLines(pair) }) : brief;
+    },
     // Tester #285: the brief names the runs under way whose agent reports usage only at phase end (controlApi.ts).
     format: (body) => { const note = field(body, "phaseEndUsage") as { runIds: string[]; asOf: number | null } | undefined;
       const groupId = field(body, "groupId"), acceptance = field(body, "acceptance") as Parameters<typeof acceptanceLines>[1];
       const costs = (field(body, "costOutliers") as TaskCost[] | undefined) ?? [];
-      return [...firstFailureLines(body), ...reviewFixProblemLines(body), text(body), ...requirementRecoveryLines(body), ...acceptedConflictLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
+      return [...firstFailureLines(body), ...reviewFixProblemLines(body), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...acceptedConflictLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
         // Tester follow-up K, item 2: the acceptance line show prints, with its full-suite warning.
         ...(typeof groupId === "string" ? acceptanceLines(groupId, acceptance, (field(body, "requirementReview") as { state?: string } | undefined)?.state) : []),
         ...(typeof groupId === "string" ? deliveryLines(groupId, field(body, "deliveredAcceptance") as Parameters<typeof deliveryLines>[1], field(body, "integration") as { retryAfter?: number; transient?: number; transientReason?: string | null } | undefined) : []),

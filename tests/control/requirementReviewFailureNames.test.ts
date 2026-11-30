@@ -50,6 +50,26 @@ describe("the node:test output reader (#391)", () => {
 });
 
 describe("review facts carry both sides' failing names (#391)", () => {
+  it("qualifies a red passed-relative suite when count completeness is unknown", async () => {
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      const facts = await reviewFacts(t.repo, { acceptance: acceptance() }, TIP, t.h.store, "g");
+      expect(facts).toContain(`Acceptance on the reviewed tip ${TIP.slice(0, 12)}: passed-relative`);
+      expect(facts).toContain("  Suite test-count completeness was not verified.");
+    } finally { await t.h.dispose(); }
+  }, 60_000);
+  it("keeps review facts available when delivered count evidence is malformed", async () => {
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      const commit = "c".repeat(40);
+      const body = { acceptance: acceptance(), integration: { scheme: { delivery: "local", trigger: "group", method: "merge", target: "main" }, schemeHash: "a".repeat(64), frozen: true, state: "idle", lastIntegrated: TIP, integratedFor: TIP, integratedCommit: commit, reason: null, pending: null, conflict: null, resolution: null, pr: null, retryAfter: null, transient: 0 },
+        deliveredAcceptance: { tip: TIP, commit, result: "passed", at: 2, commands: [], evidence: { suiteTests: ["malformed"] } } };
+      const facts = await reviewFacts(t.repo, body, TIP, t.h.store, "g");
+      expect(facts).toContain(`Acceptance on the reviewed tip ${TIP.slice(0, 12)}: passed-relative`);
+      expect(facts).toContain("  Suite-count advisory is unavailable.");
+    } finally { await t.h.dispose(); }
+  }, 60_000);
+
   it("tip and base, when the full suite is red at both", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
     try {

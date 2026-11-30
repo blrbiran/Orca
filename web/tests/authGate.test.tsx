@@ -10,7 +10,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { within } from "@testing-library/react";
 import type { JSX } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getJson, noteAnswer, recordReview } from "../src/api.js";
+import { getJson, noteAnswer, onLoginRequired, recordReview } from "../src/api.js";
+import * as controlApi from "../src/controlApi.js";
 import { AccountSettings, AuthGate } from "../src/AuthGate.js";
 import { shouldRefresh } from "../src/auth.js";
 import { fetchControlSummary, sendControlCommand } from "../src/controlApi.js";
@@ -58,6 +59,46 @@ async function logInAs(name: string, password: string): Promise<void> {
   fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: /log in/i }));
 }
+
+describe("optional advisory session safety", () => {
+  it("bounds concurrent advisory requests when the Board has many groups", async () => {
+    const read = (controlApi as Record<string, unknown>).controlGetAdvisory as (path: string, current: () => boolean) => Promise<unknown>;
+    const requests: Array<(response: Response) => void> = [];
+    globalThis.fetch = vi.fn(() => new Promise<Response>((resolve) => { requests.push(resolve); })) as typeof fetch;
+    const pending = Array.from({ length: 5 }, (_, i) => read(`/advisory/${i}`, () => true));
+    expect(requests).toHaveLength(4);
+    requests[0]!(jsonResponse({}));
+    await waitFor(() => expect(requests).toHaveLength(5));
+    for (const release of requests.slice(1)) release(jsonResponse({}));
+    await Promise.all(pending);
+  });
+
+  it("broadcasts a 401 belonging to the current request", async () => {
+    const read = (controlApi as Record<string, unknown>).controlGetAdvisory as (path: string, current: () => boolean) => Promise<unknown>;
+    const logout = vi.fn(), unsubscribe = onLoginRequired(logout);
+    globalThis.fetch = vi.fn(async () => jsonResponse({ error: LOGIN_REQUIRED }, 401)) as typeof fetch;
+    try {
+      await read("/advisory", () => true);
+      expect(logout).toHaveBeenCalledOnce();
+    } finally { unsubscribe(); }
+  });
+
+  it("does not broadcast a 401 after its request generation becomes stale", async () => {
+    const read = (controlApi as Record<string, unknown>).controlGetAdvisory as ((path: string, current: () => boolean) => Promise<unknown>) | undefined;
+    expect(read).toBeTypeOf("function");
+    if (read === undefined) return;
+    let current = true, release!: (response: Response) => void;
+    const logout = vi.fn(), unsubscribe = onLoginRequired(logout);
+    globalThis.fetch = vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })) as typeof fetch;
+    try {
+      const pending = read("/advisory", () => current);
+      current = false;
+      release(jsonResponse({ error: LOGIN_REQUIRED }, 401));
+      await pending;
+      expect(logout).not.toHaveBeenCalled();
+    } finally { unsubscribe(); }
+  });
+});
 
 describe("AuthGate (spec §7)", () => {
   it("shows the login form on 401 and the app after a successful login", async () => {

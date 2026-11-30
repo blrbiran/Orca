@@ -48,8 +48,8 @@ describe("the conclusion card (#319 proposal 1)", () => {
     cleanup();
     const unread = done(); delete unread.summary.completion; delete unread.summary.acceptance;
     show(unread);
-    // mutation: the `?? "not-run"` fallback or the doneUnread branch removed -> red
-    expect(line("done").textContent).toBe("tasks done: not read yet · acceptance: not run");
+    // mutation: the `?? "not-recorded"` fallback or the doneUnread branch removed -> red
+    expect(line("done").textContent).toBe("tasks done: not read yet · acceptance: not recorded");
   });
 
   // Review fix 3: the delivery line is the Git section's own sentence (integrationSentence), so it loses no fact (when, method).

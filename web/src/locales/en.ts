@@ -955,6 +955,16 @@ export const en = {
       knownRedHeadAcceptance: "At the target's current HEAD ({{head}}), {{command}} was red (group {{group}}'s acceptance, {{date}}).",
       knownRedHeadBaseCheck: "At the target's current HEAD ({{head}}), {{command}} was red (task {{task}} of group {{group}}, run at the base, {{date}}).",
       suiteFlaky: "The full suite {{command}} failed once and passed on the retry (flaky).",
+      suiteCountUnverified: "Suite test-count completeness was not verified.",
+      suiteCountUnknown: "Suite test-count evidence is unavailable.",
+      deliveredCountUnverified: "Delivered suite test-count completeness was not verified.",
+      deliveredCountUnknown: "Delivered suite test-count evidence is unavailable.",
+      deliveredCountSameTree: "The delivered tree matches the tip; its count notice uses the tip's evidence.",
+      deliveredCountSameTreeUnknown: "The delivered tree matches the tip, but the tip's count evidence is unavailable.",
+      deliveredCountNotCurrent: "The current delivery has no matching acceptance record.",
+      suiteCountNotRun: "The configured suite has no recorded attempts.",
+      deliveredCountNotRun: "The delivered tree has no recorded suite attempts.",
+      suiteCountAdvisoryUnavailable: "Suite-count advisory unavailable: {{reason}}.",
     },
     // Tester follow-up G spec §1.2, §1.4, §10.1: a task completed (or stopped) with no change, and its two actions.
     // Tester follow-up G spec §3.3, §3.5: a requirement group's review and its exits.
@@ -1361,7 +1371,7 @@ export const en = {
       doneCount: "{{done}}/{{total}} tasks done",
       doneUnread: "tasks done: not read yet",
       acceptance: "acceptance: {{result}}",
-      acceptanceResult: { passed: "passed", "passed-relative": "passed (the failing check failed on the base too)", failed: "failed", "not-needed": "not needed", "not-run": "not run", waived: "waived", "test-change-pending": "test change pending (person review required)" },
+      acceptanceResult: { passed: "passed", "passed-relative": "passed (the failing check failed on the base too)", failed: "failed", "not-needed": "not needed", "not-run": "not run", "not-recorded": "not recorded", waived: "waived", "test-change-pending": "test change pending (person review required)" },
       delivery: "Delivery",
       deliveryKind: {
         folder: "Written into the group's folder",

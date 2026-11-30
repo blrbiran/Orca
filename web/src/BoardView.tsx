@@ -24,6 +24,7 @@ import type { ControlRefusal } from "./controlState.js";
 import { minutesSince, updatedText } from "./relativeTime.js";
 import { KNOWN_FAILURE_CAUSES, knownCause } from "./RunReason.js";
 import { expectedText } from "./TaskDetail.js";
+import { SuiteCountNotice } from "./GroupFullSuiteWarning.js";
 
 export interface BoardPrefs { view: "board" | "graph"; showArchived: boolean }
 
@@ -31,6 +32,7 @@ export interface BoardViewProps {
   prefs?: BoardPrefs;
   onPrefs?: (prefs: BoardPrefs) => void;
   groups: GroupSummaryV1[];
+  epoch?: string;
   scope: GroupScope;
   repoLabel?: (repoId: string) => string;
   onOpen: (group: GroupSummaryV1) => void;
@@ -84,7 +86,7 @@ function needsYouReason(group: GroupSummaryV1): "refused" | "stopping" | "blocke
   return "recovery";
 }
 
-function BoardCard(props: { group: GroupSummaryV1; repoText: string; now: number; onOpen: () => void; onDragging?: (group: GroupSummaryV1 | null) => void;
+function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope: string; repoText: string; now: number; onOpen: () => void; onDragging?: (group: GroupSummaryV1 | null) => void;
   onAction?: BoardViewProps["onGroupAction"]; onCommand: (action: ControlAction) => void; refusal?: ControlRefusal }): JSX.Element {
   const { t } = useTranslation();
   const { group } = props;
@@ -152,6 +154,7 @@ function BoardCard(props: { group: GroupSummaryV1; repoText: string; now: number
       {(group.requirementReview?.state === "reviewing" || group.requirementReview?.state === "not-passed") && (
         <p className="detail-note" data-tone={group.requirementReview.state === "not-passed" ? "danger" : "info"} data-testid="board-card-review">{t("control.review.board", { state: t(`control.review.state.${group.requirementReview.state}`) })}</p>
       )}
+      {props.epoch !== undefined && <SuiteCountNotice group={group} epoch={props.epoch} scope={props.advisoryScope} />}
       {/* #370 review 2 (M-e1): a failed acceptance is named once -- by the group problem line below, which carries its answer. */}
       {group.acceptance?.result === "failed" && group.groupProblem?.why !== "group-acceptance-failed" && (
         <p className="detail-note" data-tone="danger" data-testid="board-card-acceptance">{t("control.groupAcceptance.boardFailed", { command: group.acceptance.commands.at(-1)?.command ?? "?" })}</p>
@@ -316,7 +319,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
                 <h3>{t(`board.column.${column}` as const)} <span className="nav-count">{cards.length + flowCards.length}</span></h3>
                 {decided !== null && "verb" in decided && <p className="mb-1.5 text-xs text-accent" data-testid={`board-drop-hint-${column}`}>{t(`board.dropHint.${decided.verb}` as const)}</p>}
                 <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                  {cards.map((group) => <BoardCard key={group.groupId} group={group} repoText={label(group.repoId)} now={now} onOpen={() => props.onOpen(group)} onDragging={setDragging}
+                  {cards.map((group) => <BoardCard key={group.groupId} group={group} epoch={props.epoch} advisoryScope={JSON.stringify(props.scope)} repoText={label(group.repoId)} now={now} onOpen={() => props.onOpen(group)} onDragging={setDragging}
                     onAction={props.onGroupAction} onCommand={props.onCommand} {...(props.groupRefusals?.[group.groupId] === undefined ? {} : { refusal: props.groupRefusals[group.groupId] })} />)}
                   {flowCards.map((run) => <FlowCard key={run.flowRunId} run={run} onOpen={() => props.onOpenFlow?.(run.flowRunId)} />)}
                 </ul>
