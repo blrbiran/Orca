@@ -1,20 +1,37 @@
 /**
- * #591: two guard tests read a file's *output* and never import it, so no module graph edge reaches them:
+ * #591: guard tests read a file's *output* and never import it, so no module graph edge reaches them:
  * `tests/commands/drift.test.ts` compares the generated docs with the error registry, and
  * `tests/control/artifactReclaim.test.ts` walks ARTIFACT_HOLDER_TABLES against the schema. Both were red on main for a
  * commit that npm test did not select them for.
+ *
+ * #601/#602: two more guards had the same blind spot, and both shipped a red tree. A registry row's text is copied into
+ * `skills/orca-control/references/*.md` by `npm run gen:cli-docs`, so any change under `src/commands/` can stale them --
+ * a path table cannot list every domain file, so an entry ending in `/` matches that prefix. A user-visible literal in
+ * `web/src` has to be added to the allow-list in `tests/panel/scanPanelText.test.ts`, and the scanner that finds it is a
+ * script, not a module the test imports.
  *
  * The table lives here, not in the selector, so the pre-commit hook and `scripts/test-affected.mjs` cannot drift.
  */
 const GUARD_FILES = [
   { path: "src/control/errors.ts", test: "tests/commands/drift.test.ts" },
   { path: "src/control/migrations.ts", test: "tests/control/artifactReclaim.test.ts" },
+  // #601: `generateDocs` reads REGISTRY, which is assembled from `src/commands/domains/*`, plus package.json's version.
+  { path: "src/commands/", test: "tests/commands/drift.test.ts" },
+  { path: "package.json", test: "tests/commands/drift.test.ts" },
+  // #602: the allow-list is checked against the scanner's output over `web/src`.
+  { path: "web/src/", test: "tests/panel/scanPanelText.test.ts" },
+  { path: "scripts/scan-panel-text.mjs", test: "tests/panel/scanPanelText.test.ts" },
 ];
+
+const matches = (entry, path) => entry.path.endsWith("/") ? path.startsWith(entry.path) : path === entry.path;
 
 /** The guards a staged path activates, one entry per guarded path, duplicates collapsed. */
 export function guardTestsFor(paths) {
-  const wanted = new Set(paths);
-  return GUARD_FILES
-    .filter((entry) => wanted.has(entry.path))
-    .map((entry) => ({ path: entry.path, test: entry.test }));
+  const out = [];
+  for (const path of new Set(paths)) {
+    for (const entry of GUARD_FILES.filter((candidate) => matches(candidate, path))) {
+      if (!out.some((seen) => seen.path === entry.path && seen.test === entry.test)) out.push({ path, test: entry.test });
+    }
+  }
+  return out;
 }

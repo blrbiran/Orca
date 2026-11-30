@@ -19,6 +19,21 @@ describe("the guard table (#591)", () => {
     expect(mod.guardTestsFor(["src/control/worker.ts", "docs/handoff/handoff.md"])).toEqual([]);
     expect(mod.guardTestsFor(["src/control/errors.ts", "src/control/errors.ts"])).toHaveLength(1);
   });
+
+  // #601: a registry row's summary is copied into the generated references, so a domain file change staled them and the
+  // guard that would catch it was never selected. #602: the panel text allow-list is checked against a script's output.
+  it("selects the generator's guard from any registry domain file, package.json, and the panel scanner's inputs", () => {
+    expect(mod.guardTestsFor(["src/commands/domains/settings.ts"])).toEqual([{ path: "src/commands/domains/settings.ts", test: "tests/commands/drift.test.ts" }]);
+    expect(mod.guardTestsFor(["package.json"])).toEqual([{ path: "package.json", test: "tests/commands/drift.test.ts" }]);
+    expect(mod.guardTestsFor(["web/src/GroupFullSuiteWarning.tsx"])).toEqual([{ path: "web/src/GroupFullSuiteWarning.tsx", test: "tests/panel/scanPanelText.test.ts" }]);
+    expect(mod.guardTestsFor(["scripts/scan-panel-text.mjs"])).toEqual([{ path: "scripts/scan-panel-text.mjs", test: "tests/panel/scanPanelText.test.ts" }]);
+  });
+
+  it("a prefix entry matches below the directory and nothing outside it", () => {
+    expect(mod.guardTestsFor(["src/commands/domains/reads.ts"])).toHaveLength(1);
+    expect(mod.guardTestsFor(["src/commands-other/x.ts"])).toEqual([]);
+    expect(mod.guardTestsFor(["web/src2/x.tsx"])).toEqual([]);
+  });
 });
 
 // The hook must run the guards when a guarded input is staged and stay silent otherwise; a hook that always runs them

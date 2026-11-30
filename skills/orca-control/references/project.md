@@ -33,10 +33,10 @@ where the project's finished work goes by default
 
 - What it does: sends control verb `set-integration-scheme`.
 - Who may: open over the socket (a flag marked human-only still needs a person token).
-- `--delivery <delivery>` (required): keep|local|push-target|push-branch|github-pr|working-tree (working-tree: written into the registered checkout, uncommitted, once the group is accepted; the project setter always needs a person token, the group setter for anything but keep)
+- `--delivery <delivery>` (required): keep|local|push-target|push-branch|github-pr|working-tree; local needs trigger, method, target; push-target needs trigger, method, target, remote; push-branch and github-pr need trigger, target, remote (working-tree: written into the registered checkout, uncommitted, once the group is accepted; the project setter always needs a person token, the group setter for anything but keep)
 - `--trigger <trigger>`: task|group
 - `--method <method>`: merge|squash
-- `--target <target>`: the target branch
+- `--target <target>`: an existing target branch; for push-branch it is the baseline checked, while Orca pushes orca/<group>
 - `--remote <remote>`: the remote
 - `--history-source <history-source>` (repeatable): local only: <taskId>=refs/heads/<branch>, in merge order (repeatable); delivers each task's named source branch as a direct second parent on the target (needs --trigger group --method merge)
 - `--history-artifact <history-artifact>` (repeatable): with --history-source: a file the final target tree must hold (repeatable)

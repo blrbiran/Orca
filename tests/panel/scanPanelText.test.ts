@@ -108,7 +108,28 @@ const ALLOWED = [
   // Live transcript spec §10.4: KiB and MiB are IEC unit symbols beside a number, not prose.
   "web/src/AgentTranscript.tsx\t`${(bytes / 1024).toFixed(1)} KiB`",
   "web/src/AgentTranscript.tsx\t`${(bytes / 1024 / 1024).toFixed(1)} MiB`",
+  // Issue #602: these two are `reason` codes passed into the translated suite-count advisory
+  // (`suiteCountAdvisoryUnavailable`), not prose -- the sentence a person reads comes from the catalog.
+  'web/src/GroupFullSuiteWarning.tsx\t"unsupported panel"',
+  'web/src/GroupFullSuiteWarning.tsx\t"invalid or stale response"',
 ];
+
+/**
+ * Issue #602: `toEqual` on two sorted string arrays reports `expected [ …(17) ] to deeply equal [ …(15) ]` when the
+ * arrays are long -- the tester had to diff by hand to learn which two literals were new. This names them. Order follows
+ * ALLOWED-then-found so a stable row reads as checked rather than as a surprise.
+ */
+function allowListDrift(found: string[]): string {
+  const expected = new Set(ALLOWED);
+  const actual = new Set(found);
+  const added = [...actual].filter((row) => !expected.has(row)).sort();
+  const missing = [...expected].filter((row) => !actual.has(row)).sort();
+  if (added.length === 0 && missing.length === 0) return "";
+  const lines = ["the panel text scan and the allow-list disagree:"];
+  for (const row of added) lines.push(`  unlisted ui text: ${row}`);
+  for (const row of missing) lines.push(`  allow-listed but no longer found: ${row}`);
+  return lines.join("\n");
+}
 
 describe("nothing left to translate (spec §6.5 backstop)", () => {
   it("leaves nothing in web/src for a person to read but the allow-list", () => {
@@ -118,6 +139,7 @@ describe("nothing left to translate (spec §6.5 backstop)", () => {
       const [, where, , text] = line.split("\t");
       return `${where!.replace(/:\d+$/, "")}\t${text}`;
     });
+    expect(allowListDrift(rows), allowListDrift(rows)).toBe("");
     expect(rows.sort()).toEqual([...ALLOWED].sort());
   });
 });
