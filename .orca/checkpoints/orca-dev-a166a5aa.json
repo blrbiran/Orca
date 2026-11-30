@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "runId": "orca-dev-a166a5aa",
+  "runtime": "claude-code",
+  "sessionRef": "a166a5aa-3e61-4830-a99b-0da9cffd5941",
+  "writtenAt": "2026-11-30T16:28:08.472Z",
+  "head": "8b81078a16139cf53b2d203ee0c0a4bf550da331",
+  "level": {
+    "kind": "reading",
+    "level": 451798,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 2
+  },
+  "next": [
+    "Finish the authorized #586/#554 syncskill and #496 ccmem branches after their isolated regression and gates, then fast-forward main and verify each remote.",
+    "Finish the Orca main gate for #605 and complete all three handoffs."
+  ],
+  "open": [
+    "#605 code, reviewed design and handoff are on local Orca main, plus an identity regression; the final main gate is running.",
+    "ccloop main has a handoff-only commit. Orca pin and ccloop wire contract are unchanged.",
+    "syncskill worktree fix/issues-586-554-containment and ccmem worktree fix/issue-496-skip-states are assigned and still running."
+  ],
+  "awaitingHuman": [],
+  "measurements": [
+    {
+      "command": "/usr/bin/git -C /Users/biran/code/skills/orca/Orca status --short --branch",
+      "exitCode": 0,
+      "commit": "8b81078a16139cf53b2d203ee0c0a4bf550da331",
+      "observedAt": "2026-11-30T16:28:08.249Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-a166a5aa-UghvTx/1.txt"
+    },
+    {
+      "command": "/usr/bin/git -C /Users/biran/code/skills/orca/ccmem status --short --branch",
+      "exitCode": 0,
+      "commit": "8b81078a16139cf53b2d203ee0c0a4bf550da331",
+      "observedAt": "2026-11-30T16:28:08.324Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-a166a5aa-UghvTx/2.txt"
+    },
+    {
+      "command": "/usr/bin/git -C /Users/biran/code/skills/orca/syncskill status --short --branch",
+      "exitCode": 0,
+      "commit": "8b81078a16139cf53b2d203ee0c0a4bf550da331",
+      "observedAt": "2026-11-30T16:28:08.393Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-a166a5aa-UghvTx/3.txt"
+    }
+  ]
+}
