@@ -78,6 +78,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - 台账独立核查：#594 去掉 5 s 超时后，`held > 1` 探针只在 `await before` 之后触发，真正重入会先死锁，故只能标部分解决。本轮真实嵌套变异可由测试层异步上下文包装抓到，但该包装把不等待的合法同键排队也误判，故实验已撤回；后续需能区分等待依赖的测试协作点。#593 只读诊断已落地，但 daemon 启动拒绝与 hook 空注入的统一可见状态仍缺。#546/#534/#536/#558/#559/#566/#569 的具名主路径有代码与回归，可供测试者复核关闭；#535/#540/#545 是既定观测样本。台账未改。
 - 仍未合入的旁支：ccmem #581 提案在 `/Users/biran/code/skills/orca/.wt-ccmem-581`（设计稿，含 flock 原型仅 Darwin/Python/APFS 的边界），混版锁身份与跨进程扫描限额仍是实现前阻塞；未实现。
 - 自动审批拒绝 `orca dev checkpoint write`：命令要读取本会话转录并写仓库检查点，审批器要求明确授权该转录来源与仓库目标；未绕过。上下文已超过 Rule 6 的 T2，用户本轮明确要求暂不考虑 context，继续处理。
+- **推送状态**：本会话开头 gate 已放行 push（`allow-push` 消息），但执行 `git push origin main` 时自动审批分类器仍以“需要以 allow-push 开头的直接用户消息”拒绝。未绕过；四仓改动全部留在本地 main，待人推送或加权限规则。待推：Orca 11 笔、ccloop 2 笔、ccmem 3 笔、syncskill 2 笔（均为本轮交接/设计/实现）。
 - 按上一轮 checkpoint 清理的四个目录是 `/tmp/mut-timeout`、`/tmp/mut-dirlock`、`/tmp/mut-ccmem`、`/tmp/mut523b`；另有 `/tmp/mut-523`，不要混为同一个路径。清理由人执行。
 
 ### 3.上一轮（2026-11-29 第二个会话 `b85ab9f6`）—— 门可读性批、小缺陷批，五份 spec 已完成独立审阅
