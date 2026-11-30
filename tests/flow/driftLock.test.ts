@@ -11,6 +11,8 @@
  * that doubles as a correctness probe measures the machine. The suite now runs at the repository default (20 s) and the
  * no-nesting invariant is asserted directly: every observed event holds the key at most once, so a nesting would show up
  * as `held: 2` instead of as a slow test. `tests/flow/explicitTimeouts.test.ts` keeps a new 5 s budget from returning.
+ * ERRATUM (2026-11-30, session a07c0d29): a truly nested take waits before emitting its enter event, so `held > 1` does
+ * not detect that deadlock. The timeout guard is still useful; a discriminating nesting criterion remains open (#594).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
