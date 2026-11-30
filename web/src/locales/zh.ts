@@ -868,7 +868,7 @@ export const zh: Translation<typeof en> = {
       title: "组分支上的回归",
       turnedRed: "{{tasks}} 落地后，{{command}} 变红了",
       exited: "在 {{tip}} 退出码 {{exit}}",
-      notRun_one: "{{count}} 条命令未运行：它点名的文件尚未随后续任务落地",
+      notRun_one: "{{count}} 条命令未运行：它们点名的文件尚未随后续任务落地",
       notRun_other: "{{count}} 条命令未运行：它们点名的文件尚未随后续任务落地",
     },
     unreadableRuns: {
