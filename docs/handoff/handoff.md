@@ -81,6 +81,21 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **推送状态**：本会话开头 gate 已放行 push（`allow-push` 消息），但执行 `git push origin main` 时自动审批分类器仍以“需要以 allow-push 开头的直接用户消息”拒绝。未绕过；四仓改动全部留在本地 main，待人推送或加权限规则。待推：Orca 11 笔、ccloop 2 笔、ccmem 3 笔、syncskill 2 笔（均为本轮交接/设计/实现）。
 - 按上一轮 checkpoint 清理的四个目录是 `/tmp/mut-timeout`、`/tmp/mut-dirlock`、`/tmp/mut-ccmem`、`/tmp/mut523b`；另有 `/tmp/mut-523`，不要混为同一个路径。清理由人执行。
 
+### 3.最新（2026-11-30，会话 `a07c0d29` 续轮）—— 测试者台账全量复核 + 出口投影批（#601 #602 #599 #605 #515 #606 扇入）
+
+- **本会话人的授权（原话要点）**：`allow-push`；「这次批准改写所有必要的判据」；本轮允许必要的付费真跑（未用）；每次主要改动后本地合入 main；完成可 push 四仓。**已推**：Orca 至本节末观测点，ccmem 至 `6f34d48`，ccloop／syncskill 本轮未改。
+- **86 条开放台账逐条对当前代码复核**（六席只读审计 + 本席抽查）。结论：**15 条已修可关**（Orca #527/#534/#546/#558/#580/#588、syncskill #486/#517/#555、ccmem #559/#569、ccloop #519/#520/#553／#582 主路径）；**约 45 条部分解决**；**台账内约 20 处说法与 HEAD 不符**（例：#508「union 不查 base」、#558「双跑必 ambiguous」、#568「只有 permanent 被消费」、#543 标题与正文自相矛盾、#586/#590 的现场描述）。更正清单待整理后交测试者。
+- **已实现并合入本地 main**（按主题行取）：
+  - `fix(gate): regenerate the CLI references and name the panel literals the allow-list lacks (#601 #602)`：干净树稳定红的两条。`gen:cli-docs` 重生成 `references/{project,group}.md`；`GroupFullSuiteWarning.tsx` 两个 reason code 进 allow-list，断言**先报具名差集**。`guardTests.mjs` 支持**前缀表**（`src/commands/`→drift、`web/src/`→scanPanelText），pre-commit 与 `npm test` 共用，已变异验证。
+  - `fix(control): project the exits a required check and a person-only review already have (#599 #605 #515)`（**修正了被独立审阅推翻的首版 `2f579e34`**）：
+    - **#605**：触发条件改读 **run**（驱动 `blockRun` 只把 run 置 blocked、work 仍 running；旧版读 work 在真实路径上永不触发），`accept-attempt` 只在 `acceptAttempt.ts` 会接受时列出（settled-failed、非 active、非 dir／multi）。**失败的检查命令没有显示**——`drive.lastFailure` 只存「会重试」的拒绝（是更早 attempt 的），最终拒绝要读 collector（异步，与同步 snapshot 冲突），留作待办而不是显示错的。
+    - **#599**：person-only 冲突不再首推 review-fix；新增 `hasWorkFixable` 读轮次自身判据（`leftToPerson` 按设计丢掉 work 条目），person+work 混合仍保留 fix。
+    - **#515**：零问轮按**当前轮**判断（不看历史 `draftNo`），并披露 `--finish` 会默认接受未点名的 glossary／ADR（新增摘要字段 `openProposals`）；`noDraftOutput` 区分 quota／call-failed／validation-failed，保留真实组 id。
+  - **#606**：同一节点的多条入边现在各占一个落点（扇入箭头不再重合）；**相邻层交叉的交换未实现**（变异证明它不减少布局交叉，留 #606 剩余）。
+- **门（现测）**：`TMPDIR=/tmp npm test` 退出 0（75 文件延后到 full）；`web/tests/dependencyGraph.test.tsx` 26/26；root 与 web `tsc --noEmit` 均 0。
+- **ccmem**：`docs(spec): design an offline retrieval evaluation (#570 #571 #572 #573 #587)`（`docs/superpowers/specs/2026-11-30-retrieval-evaluation-design.md`）已合入本地 main 并推。**冻结语料回放 + 交付/读取/使用分层证据**；不改生产库、不跑付费、不动 schema。独立审阅在进行。
+- **待人**：①生产库 ccmem 迁移（#568/#576 需 schema；停 daemon→备份→migrate→复验→启动，未做）；②#583 行为半边（FTS 默认 `and` 是人裁，建议拆成「可观测性已达标／行为按人裁不改」两条关）；③台账 20 处更正文稿；④`/tmp/mut-*.log` 等残留（归人）。
+
 ### 3.上一轮（2026-11-29 第二个会话 `b85ab9f6`）—— 门可读性批、小缺陷批，五份 spec 已完成独立审阅
 
 - **本仓本轮 10 笔，都已合本地 main。** 按主题行取：`test(gate): name the launcher, note the socket premise, and pin the timeout guard`（#590 余项：新增 `tests/helpers/tsxCli.ts`，两处裸 spawn 改走 `process.execPath` + tsx 自己的入口——`node_modules/.bin/tsx` 的首行是 `#!/usr/bin/env node`，绝对路径 spawn 照样 127；判据在构造出的「PATH 里没有 node」上跑 must-catch／must-not-catch 两臂。#589 判据 7：`tmpdir-socket-too-long` 由硬前提降为 `blocking:false` 的 note，因为 `tests/setup/socketSafeTmp.ts` 已经回落 /tmp。#594：`driftLock` 去掉 5 s 超时；曾称 `held > 1` 能显式检测死锁，**该说法已被本轮反证，见上节**；新增 `scripts/scan-explicit-timeouts.mjs`，用 TypeScript 编译器解析、regex 只做预筛，一条具名豁免）；`fix(gate): report failure buckets and stop counting an operator's migration as a test write`（#595：`scripts/failureBuckets.mjs` 把失败分成 timeout／assertion／other，load > 20 时纯超时文件标 `load-suspect`，只报不判；#588 ccmem 半边：`ccmemRootDiff` 不再把新的 `global.db.bak.*` 当 Rule 17 违规，改为 stderr note）；`fix(cli): verify the ccloop override's own build commit, not just print its path`（#582 判据 3）；`fix(brief): key a pre-existing failure row on its command, so one flake is one question`（#537，`commandOfTail`）；`fix(status): compare the Web bundle with its sources by content, not mtime`（#523，`web/build-stamp.mjs` 写 sha256 到 `web/dist/build-stamp.json`）；`chore(gate): allow the checkpoint writer's exact command form`；`docs(spec): five designs…`；`chore(sdd): record …`。
