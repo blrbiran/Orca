@@ -119,6 +119,16 @@ function answerSetHint(error: { code: string; message: string }): string | undef
   });
   return lines.length === 0 ? undefined : `the round's ids do not match (orca requirement show lists them): ${lines.join(" | ")}`;
 }
+/**
+ * Tester #515 (form D): a draft with no output says WHY. A failed draft's output was rejected and never stored, which is not
+ * "has no output yet" (that reads as still drafting), and its way out is a retry, not waiting. A draft that is still drafting
+ * keeps the old sentence.
+ */
+function noDraftOutput(d: RequirementView["drafts"][number]): string {
+  return d.state === "failed"
+    ? `draft ${d.draftNo} failed: its split output was rejected, so it has nothing to accept; retry it with orca recovery retry --group <group>, or revise the requirement`
+    : `draft ${d.draftNo} has no output yet`;
+}
 async function latestDraft(c: WriteContext): Promise<RequirementView["drafts"][number]> {
   const view = await requirement(c);
   const draftNo = view.summary.requirement?.draftNo ?? null;
@@ -638,13 +648,7 @@ export const WORK_ROWS: CommandDef[] = [
     route: (c) => `groups/${group(c)}/requirement/accept`,
     payload: async (c) => {
       const d = await latestDraft(c);
-      if (d.draftHash === null) {
-        const view = await requirement(c);
-        const detail = d.state === "failed"
-          ? `draft ${d.draftNo} failed; next: orca recovery retry --group ${group(c)}`
-          : `draft ${d.draftNo} has no output yet`;
-        throw missing(c, view, "requirement-no-draft", detail);
-      }
+      if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(d));
       const conflicts = d.output?.requirementConflicts?.length ?? 0;
       if (conflicts > 0 && c.args.flags["despite-conflicts"] !== true) {
         throw new EntryRejection("requirement-draft-conflicts", `draft ${d.draftNo} reports ${conflicts} conflict(s) with the requirement as written (orca requirement show ${group(c)}); send feedback, or pass --despite-conflicts to accept it as it stands`);
@@ -671,7 +675,7 @@ export const WORK_ROWS: CommandDef[] = [
       { name: "all", type: "boolean", summary: "drop every listed candidate's edge (the old one-shot behaviour)" }],
     payload: async (c) => {
       const d = await latestDraft(c);
-      if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", `draft ${d.draftNo} has no output yet`);
+      if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(d));
       const pairs = list(c, "pair").map(pairOf), all = c.args.flags["all"] === true;
       if (all && pairs.length > 0) throw invalid("--all and --pair cannot be combined; name the pairs to drop, or ask for all of them");
       return { draftNo: d.draftNo, draftHash: d.draftHash,
@@ -682,7 +686,7 @@ export const WORK_ROWS: CommandDef[] = [
   verb({ domain: "requirement", action: "add-implied-path", summary: "add a path the current draft lists as implied to that task's target paths; the result is the next draft", verb: "requirement-draft-edit", positionals: [GROUP],
     flags: [{ name: "task", type: "string", required: true, summary: "the task whose success condition names the path" }, { name: "path", type: "string", required: true, summary: "the path, as requirement show lists it" }],
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", `draft ${d.draftNo} has no output yet`); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "add-implied-path", taskId: str(c, "task"), path: str(c, "path") } }; },
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(d)); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "add-implied-path", taskId: str(c, "task"), path: str(c, "path") } }; },
     examples: ["orca requirement add-implied-path g1 --task cli --path README.md"], ...acceptedSplit }),
   // Tester #335: a broad claim (src/**) the current draft shares between tasks no dependency orders serialises them; the
   // person narrows the claim to the paths inside it the task writes. Orca re-validates the split as the next draft.
@@ -690,14 +694,14 @@ export const WORK_ROWS: CommandDef[] = [
     flags: [{ name: "task", type: "string", required: true, summary: "the task whose target path is narrowed" }, { name: "path", type: "string", required: true, summary: "the target path as the draft lists it (for example src/**)" },
       { name: "to", type: "string", repeatable: true, required: true, summary: "a path inside it the task writes (repeatable)" }],
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", `draft ${d.draftNo} has no output yet`); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "narrow-target-path", taskId: str(c, "task"), path: str(c, "path"), to: list(c, "to") } }; },
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(d)); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "narrow-target-path", taskId: str(c, "task"), path: str(c, "path"), to: list(c, "to") } }; },
     examples: ["orca requirement show g1   # lists 'run one after the other only because their target paths overlap'", "orca requirement narrow-path g1 --task velocity --path 'src/**' --to src/report/velocity.js"], ...acceptedSplit }),
   // Tester #380: a task the split gave a sibling's file (so their write sets intersect and the pair runs one after the
   // other) loses that one target path. Orca re-validates the split as the next draft; the last path is never dropped.
   verb({ domain: "requirement", action: "drop-path", summary: "remove one of a task's target paths in the current draft (never its last); the result is the next draft", verb: "requirement-draft-edit", positionals: [GROUP],
     flags: [{ name: "task", type: "string", required: true, summary: "the task whose target path is removed" }, { name: "path", type: "string", required: true, summary: "the target path as the draft lists it" }],
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", `draft ${d.draftNo} has no output yet`); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "drop-target-path", taskId: str(c, "task"), path: str(c, "path") } }; },
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(d)); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "drop-target-path", taskId: str(c, "task"), path: str(c, "path") } }; },
     examples: ["orca requirement show g1   # health-model lists src/health/report.js, which only health-report writes", "orca requirement drop-path g1 --task health-model --path src/health/report.js"], ...acceptedSplit }),
   verb({ domain: "requirement", action: "classify", summary: "set the requirement's class (it sets the clarification caps)", verb: "requirement-classify", positionals: [GROUP],
     flags: [{ name: "scope", type: "string", required: true, summary: "small|medium|large" }, { name: "clarity", type: "string", required: true, summary: "the clarity class" }],

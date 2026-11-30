@@ -681,10 +681,11 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     tier0.set(taskId, (tier0.get(taskId) ?? 0) + 1);
   }
   const flagged = groupCardFlaggedCount(store, groupId);
-  let firstFailure: { taskId: string; cause: string; next?: string } | null = null;
+  let firstFailure: { taskId: string; cause: string; next?: string; failedCommand?: string; alternatives?: string[] } | null = null;
   for (const taskId of taskIds) {
     // Over the summary's own snapshot: each body is decoded once, shared with the counts (controlPollPerformance).
-    let runId: unknown, run: { state?: unknown; phase?: unknown; failureCode?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown; failureCause?: { cause?: unknown }; pathPolicyMisses?: unknown; parallelClaim?: { siblingIds?: unknown } } } | undefined, work: { currentRunId?: unknown; status?: unknown } | undefined;
+    type CardRunDrive = { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown; failureCause?: { cause?: unknown }; pathPolicyMisses?: unknown; parallelClaim?: { siblingIds?: unknown }; lastFailure?: { rejectCategory?: unknown; failingCommand?: unknown } };
+    let runId: unknown, run: { state?: unknown; phase?: unknown; failureCode?: unknown; drive?: CardRunDrive } | undefined, work: { currentRunId?: unknown; status?: unknown } | undefined;
     try {
       work = decodedValue(snapshot.decodeWork(taskId)) as typeof work;
       runId = work?.currentRunId;
@@ -720,7 +721,12 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const modelUnavailable = run?.drive?.failureCause?.cause === MODEL_UNAVAILABLE_CAUSE;
     // Off-plan writes W4 (#346): a stop on a parallel sibling's claim (stored at block time) is retried after that sibling.
     const sibling = retryAfterSibling(snapshot, taskId, run);
-    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(resumable ? { next: recoveryRetryCommand(runId as string) } : sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {}) }; break; }
+    // Tester #605: a blocked required check has two exits (retry, or accept the last attempt after Orca re-runs the checks);
+    // neither was projected, so a person had to find them in `orca help task`. The command comes from the drive record's
+    // stored rejection -- read here and never invented: an older ccloop that stated none says no command.
+    const checkExit = cause === "required-check-failed" && work?.status === "blocked" && typeof runId === "string" && run !== undefined && run !== null
+      ? requiredCheckExitsOf(groupId, taskId, runId, run) : null;
+    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(resumable ? { next: recoveryRetryCommand(runId as string) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
   const major = findings.filter((row) => row.severity === "major").length;
@@ -780,6 +786,19 @@ function groupProblemOf(store: ControlStore, groupId: string, body: unknown, acc
   const code = reviewProblem(review);
   if (code === null) return null;
   return { code, why: review!.why ?? "?", next: reviewAnswers(groupId, review!.why, leftToPerson(review!.rounds.at(-1))) };
+}
+
+/**
+ * Tester #605: the exits of a task blocked by `required-check-failed`, as the card's first failure carries them. `next` is
+ * the retry that starts the task again; `alternatives` is the owner's accept-attempt, which re-runs the checks on the failed
+ * run's last attempt -- the other legal choice the tester had to read `orca help task` to find. `failedCommand` is the
+ * command the drive record stored as the one that failed, absent when it stored none (never guessed).
+ */
+function requiredCheckExitsOf(groupId: string, taskId: string, runId: string, run: { drive?: { lastFailure?: { rejectCategory?: unknown; failingCommand?: unknown } } }): { next: string; failedCommand?: string; alternatives: string[] } {
+  const last = run.drive?.lastFailure;
+  const command = last?.rejectCategory === "required-check-failed" && typeof last.failingCommand === "string" && last.failingCommand !== "" ? last.failingCommand : undefined;
+  return { next: `orca task retry ${groupId} ${taskId}`, ...(command === undefined ? {} : { failedCommand: command }),
+    alternatives: [`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why its last attempt is acceptable>'`] };
 }
 
 /** Absent when no task of the group has any of the three, so a quiet card keeps its bytes. */

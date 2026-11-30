@@ -34,3 +34,31 @@ describe("review answers after confirm (#392)", () => {
     expect(answers).toContain("orca group review-fix g --goal '<what to fix>'");
   });
 });
+
+/**
+ * Tester #599: a check conflict whose only left criterion is a person's cannot be repaired by a change to files, so
+ * `review-fix` is an exit that by definition does nothing -- it led the list anyway, and the three steps that do work
+ * (answer the pre-existing failure, recheck it, rerun the review) were nowhere. The fix still appears when a plan criterion
+ * is left (a new plan can answer a conflict, #502).
+ */
+describe("a person-only check conflict does not lead with review-fix (#599)", () => {
+  it("drops review-fix and keeps accept and rerun, naming the last round", () => {
+    const answers = reviewAnswers("g", "check-conflict", [{ id: "AC12", by: "person" }]);
+    // mutation: remove the person-only branch -> review-fix is first again, red
+    expect(answers.some((command) => command.includes("review-fix"))).toBe(false);
+    expect(answers).toEqual([
+      "orca group review-accept g --note '<why accept as is>'",
+      "orca group review-rerun g --note '<what to look at>'",
+    ]);
+  });
+
+  it("keeps review-fix when a person criterion sits beside a plan one (#502 unchanged)", () => {
+    expect(reviewAnswers("g", "check-conflict", [{ id: "AC1", by: "plan" }, { id: "AC2", by: "person" }]))
+      .toContain("orca group review-fix g --goal '<what to fix>'");
+  });
+
+  it("a failed review with no criterion keeps review-fix, and a work-repairable conflict is unaffected", () => {
+    expect(reviewAnswers("g", "failed", [])[0]).toBe("orca group review-fix g --goal '<what to fix>'");
+    expect(reviewAnswers("g", "check-conflict", [])[0]).toBe("orca group review-fix g --goal '<what to fix>'");
+  });
+});

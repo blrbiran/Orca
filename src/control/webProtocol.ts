@@ -1800,8 +1800,10 @@ export const groupSummarySchema = z
         waitingForBudget: positiveSafeInteger.optional() }).strict(),
       pendingDecisions: safeInteger,
       // Tester #229 (plan 2026-11-10 follow-up B, T1): `next`, the command that resumes the failed task's run in place --
-      // only when it is blocked at a step other than C.
-      firstFailure: z.object({ taskId: idSchema, cause: nonemptyString, next: nonemptyString.optional(), note: nonemptyString.optional() }).strict().nullable(),
+      // only when it is blocked at a step other than C. Tester #605: a blocked required check adds the command that failed
+      // (`failedCommand`) and the owner's other exit (`alternatives`); both absent for every other cause.
+      firstFailure: z.object({ taskId: idSchema, cause: nonemptyString, next: nonemptyString.optional(), note: nonemptyString.optional(),
+        failedCommand: nonemptyString.optional(), alternatives: z.array(nonemptyString).min(1).optional() }).strict().nullable(),
       // Checks spec 2026-10-22 §6.6, §7: model-review findings waiting on this group (not dismissed) that another group
       // -- the review -- owns and names this one among its involved groups; present only when there is one.
       reviewFindings: z.object({ major: safeInteger, minor: safeInteger }).strict().optional(),

@@ -26,6 +26,10 @@ export function reviewAnswers(groupId: string, why: string | undefined, left: Re
   // Tester #343/#392: a criterion only the plan can meet is answered by a new requirement (the step that works on an
   // accepted group). Tester #502: that holds in every review shape that records one, a check conflict included.
   const plan = left.some((c) => c.by === "plan") ? ["orca requirement open --idea '<the requirement, with the plan changed>'"] : [];
+  // Tester #599: a check conflict no plan criterion is left for is a person's -- no change to files can repair it, so
+  // review-fix would be an exit that by definition does nothing. Those answers are accept, or rerun once the conflict is
+  // answered (preexisting-failure --answer relative, then recheck); the brief's waiting rows carry that first step.
+  if (why === "check-conflict" && plan.length === 0 && left.length > 0) return [accept, rerun];
   if (why !== "not-fixable-by-work") return [`orca group review-fix ${groupId} --goal '<what to fix>'`, ...plan, rerun, accept];
   return [...plan, accept, rerun];
 }

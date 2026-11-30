@@ -171,10 +171,13 @@ export function budgetHeadroomLines(body: unknown): string[] {
  * command. Its cause and whole command get their own lines; with no `next`, the cause alone (never an empty `next:`).
  */
 export function firstFailureLines(body: unknown): string[] {
-  const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string } | null } | undefined)?.firstFailure;
+  const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string; failedCommand?: string; alternatives?: string[] } | null } | undefined)?.firstFailure;
   if (failure === undefined || failure === null) return [];
   const label = field(body, "state") === "blocked" ? "problem" : "failure";
-  return [`${label}: ${failure.cause} — task ${failure.taskId}`, ...(typeof failure.next === "string" && failure.next !== "" ? [`  next: ${failure.next}`] : [])];
+  // Tester #605: a blocked required check names the check that failed and the owner's second exit; neither is invented.
+  return [`${label}: ${failure.cause} — task ${failure.taskId}`, ...(failure.failedCommand === undefined ? [] : [`  check: ${failure.failedCommand}`]),
+    ...(typeof failure.next === "string" && failure.next !== "" ? [`  next: ${failure.next}`] : []),
+    ...(failure.alternatives ?? []).map((command) => `  or: ${command}`)];
 }
 function reviewFixProblemLines(body: unknown): string[] {
   const problem = field(body, "groupProblem") as { code?: unknown; why?: unknown; next?: unknown } | undefined;
@@ -324,11 +327,18 @@ function acceptedConflictLines(requirement: unknown): string[] {
 }
 
 function requirementRecoveryLines(body: unknown): string[] {
-  const summary = field(body, "summary") as { groupId?: unknown; requirement?: { roundNo?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown } } | undefined;
-  const briefRequirement = field(body, "requirement") as { roundNo?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown } | undefined;
+  const summary = field(body, "summary") as { groupId?: unknown; requirement?: { roundNo?: unknown; roundState?: unknown; openQuestions?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown } } | undefined;
+  const briefRequirement = field(body, "requirement") as { roundNo?: unknown; roundState?: unknown; openQuestions?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown } | undefined;
   const requirement = summary?.requirement ?? briefRequirement;
   const groupId = summary?.groupId ?? field(body, "groupId");
-  if (typeof groupId !== "string" || requirement?.draftState !== "failed" || requirement.draftNo === null || requirement.draftNo === undefined) return [];
+  if (typeof groupId !== "string") return [];
+  // Tester #515 (form C): a round that asked nothing is valid output but leaves no run and no question -- the group waits
+  // on a step nothing named. The fix is one empty answer that closes clarification; it sits before the failed-draft lines
+  // because a round still awaiting answers has no draft to fail yet.
+  if (requirement?.roundState === "awaiting-answers" && requirement.openQuestions === 0 && requirement.draftNo == null) {
+    return [`next: orca requirement answer ${groupId} --finish   (the round asked nothing; this closes clarification and drafts the split)`];
+  }
+  if (requirement?.draftState !== "failed" || requirement.draftNo === null || requirement.draftNo === undefined) return [];
   if (requirement.reasonCode === "split-validation-exhausted" && typeof requirement.roundNo === "number") {
     const rounds = (field(body, "rounds") ?? []) as Array<{ roundNo?: number; result?: { questions?: Array<{ id: string }>; glossary?: Array<{ id: string }>; adrs?: Array<{ id: string }> } }>;
     const round = rounds.find((candidate) => candidate.roundNo === requirement.roundNo);

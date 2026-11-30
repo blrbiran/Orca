@@ -70,4 +70,32 @@ describe("orca requirement show names why a draft came back (#440)", () => {
     expect(out.code).toBe(0);
     expect(out.stdout).not.toContain("invalid:");
   });
+
+  // Tester #515 (form C): a round whose output is valid but asks nothing sat at awaiting-answers with no run in flight, so
+  // nothing was drafting, nothing waited on a model, and no command was running -- the group simply stopped. The person's
+  // step was an empty `answer --finish`, which nothing named. Both lines now carry it.
+  it("a round with no open questions names answer --finish instead of waiting silently (#515)", async () => {
+    const body = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,
+      requirement: { roundNo: 1, roundState: "awaiting-answers", openQuestions: 0, draftNo: null, draftState: null, reasonCode: null } }, rounds: [], drafts: [] };
+    const w = await world({}, { "GET groups/g-alpha/requirement": { status: 200, body } });
+    const out = await cli(["requirement", "show", "g-alpha"], w.dir);
+    // mutation: drop the empty-round branch -> no next line, red
+    expect(out.stdout).toContain("next: orca requirement answer g-alpha --finish");
+    const brief = await world({}, { "GET groups/g-alpha/brief": { status: 200, body: {
+      groupId: "g-alpha", state: "clarifying", requirement: { roundNo: 1, roundState: "awaiting-answers", openQuestions: 0, draftState: null } } } });
+    const briefOut = await cli(["group", "brief", "g-alpha"], brief.dir);
+    expect(briefOut.stdout).toContain("next: orca requirement answer g-alpha --finish");
+  });
+
+  // The zero-question line must not appear once a draft exists: that group is not waiting on the person's clarification.
+  it("does not name answer --finish when the round has questions or a draft exists", async () => {
+    const withQuestions = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,
+      requirement: { roundNo: 1, roundState: "awaiting-answers", openQuestions: 2, draftNo: null, draftState: null } }, rounds: [], drafts: [] };
+    expect((await cli(["requirement", "show", "g-alpha"], (await world({}, { "GET groups/g-alpha/requirement": { status: 200, body: withQuestions } })).dir)).stdout)
+      .not.toContain("--finish");
+    const withDraft = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,
+      requirement: { roundNo: 1, roundState: "answered", openQuestions: 0, draftNo: 1, draftState: "awaiting-review" } }, rounds: [], drafts: [] };
+    expect((await cli(["requirement", "show", "g-alpha"], (await world({}, { "GET groups/g-alpha/requirement": { status: 200, body: withDraft } })).dir)).stdout)
+      .not.toContain("--finish");
+  });
 });
