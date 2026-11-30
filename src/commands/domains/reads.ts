@@ -172,11 +172,12 @@ export function budgetHeadroomLines(body: unknown): string[] {
  * command. Its cause and whole command get their own lines; with no `next`, the cause alone (never an empty `next:`).
  */
 export function firstFailureLines(body: unknown): string[] {
-  const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string; alternatives?: string[] } | null } | undefined)?.firstFailure;
+  const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string } | null } | undefined)?.firstFailure;
   if (failure === undefined || failure === null) return [];
   const label = field(body, "state") === "blocked" ? "problem" : "failure";
   // Tester #605: a settled required check's owner also has a second exit (accept its last attempt), on its own line.
   return [`${label}: ${failure.cause} — task ${failure.taskId}`,
+    ...(typeof failure.failingCommand === "string" ? [`  Failed check: ${failure.failingCommand}`] : []),
     ...(typeof failure.next === "string" && failure.next !== "" ? [`  next: ${failure.next}`] : []),
     ...(failure.alternatives ?? []).map((command) => `  or: ${command}`)];
 }

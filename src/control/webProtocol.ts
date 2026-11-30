@@ -1805,7 +1805,7 @@ export const groupSummarySchema = z
       // only when it is blocked at a step other than C. Tester #605: a settled required-check failure adds the owner's other
       // exit (`alternatives`, accept-attempt), present only where that command would be taken; absent for every other cause.
       firstFailure: z.object({ taskId: idSchema, cause: nonemptyString, next: nonemptyString.optional(), note: nonemptyString.optional(),
-        alternatives: z.array(nonemptyString).min(1).optional() }).strict().nullable(),
+        alternatives: z.array(nonemptyString).min(1).optional(), failingCommand: nonemptyString.optional() }).strict().nullable(),
       // Checks spec 2026-10-22 §6.6, §7: model-review findings waiting on this group (not dismissed) that another group
       // -- the review -- owns and names this one among its involved groups; present only when there is one.
       reviewFindings: z.object({ major: safeInteger, minor: safeInteger }).strict().optional(),

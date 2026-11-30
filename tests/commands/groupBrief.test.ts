@@ -337,6 +337,14 @@ describe("group brief (issue 199)", () => {
 
   // Tester #605: a settled required check carried a cause and no exit. The brief now names the retry and, on its own line,
   // the owner's second command (accept the attempt) so each can be copied.
+  it("names the observed command on a line separate from the next action (#605)", async () => {
+    const card = { firstFailure: { taskId: "t-3", cause: "required-check-failed", next: "orca task retry g-alpha t-3", failingCommand: "npm test" } };
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, card } } });
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("  Failed check: npm test\n  next: orca task retry g-alpha t-3");
+  });
+
   it("prints both exits of a settled required check (#605)", async () => {
     const card = { firstFailure: { taskId: "t-3", cause: "required-check-failed", next: "orca task retry g-alpha t-3",
       alternatives: ["orca task accept-attempt g-alpha t-3 --run run-9 --note '<why its last attempt is acceptable>'"] } };

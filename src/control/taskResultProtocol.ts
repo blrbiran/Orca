@@ -49,24 +49,40 @@ export type TaskResultCollectionV1 = z.infer<typeof taskResultCollectionSchema>;
 /** Only actual controller verifier evidence establishes these facts. Executor text is never consulted. */
 const completedVerificationSchema = z.object({ approved: z.boolean(), rejectCategory: z.string(), primaryTargetPaths: z.array(z.string()), failingCommand: z.string().nullable(), safeToRetry: z.boolean(), evidence: z.array(z.string()), pauseSignals: z.array(z.string()), stopSignals: z.array(z.string()) }).passthrough();
 export type TaskResultVerification = 'not-run' | 'in-progress' | 'passed' | 'failed' | 'unavailable';
+/** One line of display text, never a command to execute or an identity to compare. */
+export function requiredCheckDisplay(text: string): string | undefined {
+    const line = text.replace(/[\r\n\u0085\u2028\u2029]+/gu, ' ').replace(/[\p{Cc}\p{Bidi_Control}]/gu, '').trim();
+    if (line === '') return undefined;
+    const bytes = Buffer.from(line, 'utf8');
+    let end = Math.min(512, bytes.length);
+    while (end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
+    return bytes.subarray(0, end).toString('utf8').trimEnd();
+}
 export function taskResultVerification(manifest: TaskResultManifestV1, bytes: Buffer | null): TaskResultVerification {
+    return taskResultVerificationFacts(manifest, bytes).verification;
+}
+export function taskResultVerificationFacts(manifest: TaskResultManifestV1, bytes: Buffer | null): { verification: TaskResultVerification; failingCommand?: string } {
     if (manifest.stage !== 'verification' || bytes === null)
-        return 'unavailable';
+        return { verification: 'unavailable' };
     try {
         const value: unknown = JSON.parse(bytes.toString('utf8'));
         const marker = typeof value === 'object' && value !== null && 'schema' in value ? value.schema : null;
         if (marker === TASK_RESULT_VERIFICATION_NOT_RUN_SCHEMA) {
             const boundary = taskResultVerificationNotRunSchema.safeParse(value);
-            return boundary.success && boundary.data.attempt === manifest.attempt ? 'not-run' : 'unavailable';
+            return { verification: boundary.success && boundary.data.attempt === manifest.attempt ? 'not-run' : 'unavailable' };
         }
         const started = taskResultVerificationStartedSchema.safeParse(value);
         if (marker === TASK_RESULT_VERIFICATION_STARTED_SCHEMA)
-            return started.success && started.data.attempt === manifest.attempt ? 'in-progress' : 'unavailable';
+            return { verification: started.success && started.data.attempt === manifest.attempt ? 'in-progress' : 'unavailable' };
         const completed = completedVerificationSchema.safeParse(value);
-        return completed.success ? (completed.data.approved ? 'passed' : 'failed') : 'unavailable';
+        if (!completed.success) return { verification: 'unavailable' };
+        const { approved, rejectCategory, failingCommand } = completed.data;
+        if (approved) return { verification: 'passed' };
+        const display = rejectCategory === 'required-check-failed' && failingCommand !== null ? requiredCheckDisplay(failingCommand) : undefined;
+        return { verification: 'failed', ...(display === undefined ? {} : { failingCommand: display }) };
     }
     catch {
-        return 'unavailable';
+        return { verification: 'unavailable' };
     }
 }
 /** Source-observed attempt freshness is independent of admitted evidence/capture cursor. */

@@ -17,6 +17,7 @@ import { createTaskResultCollector } from '../../src/control/taskResultCollector
 import { readTaskResultState, readOwnedTaskResultEvidence } from '../../src/control/taskResultStore.js';
 import { createExecutionDriver, readStartEnvelope } from '../../src/control/executionDriver.js';
 import { sha256Canonical } from '../../src/control/canonicalJson.js';
+import { readGroupSummary } from '../../src/panel/controlViews.js';
 import { readProjectionState } from '../../src/control/projectionJournal.js';
 import { TaskResultUnsupportedError } from '../../src/control/taskResultProtocol.js';
 import type { StartEnvelope } from '../../src/control/executionPort.js';
@@ -81,6 +82,52 @@ describe('independent result retention', { timeout: 30000 }, () => {
         finally {
             await f.dispose();
         }
+    });
+    it('shows the terminal check only when the exact final attempt evidence is admitted (#605)', async () => {
+        const f = await fixture(), held = latch(), entered = latch();
+        try {
+            const { store } = f.t.h, group = f.identity.groupId;
+            const summary = () => readGroupSummary(store, group).card?.firstFailure;
+            const run = f.t.body(f.runId);
+            store.db.prepare('UPDATE runs SET body=? WHERE id=?').run(JSON.stringify({ ...run, state: 'blocked', drive: { ...run.drive,
+                blockedAt: 'C', blockedReason: 'terminal:failed', outcome: 'failed', finalAttempt: 2,
+                failureCause: { cause: 'required-check-failed', phase: 'verify', retries: 0, detail: null },
+                lastFailure: { rejectCategory: 'required-check-failed', failingCommand: 'npm run lint' },
+            } }), f.runId);
+            const verification = (failingCommand: string) => f.add({ approved: false, rejectCategory: 'required-check-failed',
+                primaryTargetPaths: ['a'], failingCommand, safeToRetry: false, evidence: [], pauseSignals: [], stopSignals: [] });
+            const early = f.add(f.manifest(2, 1, 'verification', verification('npm run lint')));
+            const second = f.add(f.manifest(3, 2));
+            const final = verification('npm test');
+            const rejected = f.add(f.manifest(4, 2, 'verification', final));
+            f.setPage({ ...f.page(), revision: 2, nextRevision: 2, manifests: [{ revision: 1, ref: f.m }, { revision: 2, ref: early }] });
+            await f.collector.flush(f.runId);
+            expect(summary()).toMatchObject({ cause: 'required-check-failed', next: `orca task retry ${group} a` });
+            expect(summary()).not.toHaveProperty('failingCommand');
+            f.setPage({ ...f.page(), currentAttempt: 2, revision: 4, nextRevision: 4, manifests: [{ revision: 3, ref: second }, { revision: 4, ref: rejected }] });
+            const read = f.port.readTaskResultEvidence;
+            f.port.readTaskResultEvidence = async (...args) => {
+                if (args[2].artifactId === final.artifactId) { entered.release(); await held.promise; }
+                return read(...args);
+            };
+            const flush = f.collector.flush(f.runId);
+            await entered.promise;
+            const beforeAdmission = readProjectionState(store).changeSeq;
+            expect(summary()).not.toHaveProperty('failingCommand');
+            held.release();
+            await flush;
+            expect(readProjectionState(store).changeSeq).toBeGreaterThan(beforeAdmission);
+            expect(summary()).toMatchObject({ failingCommand: 'npm test' });
+            const weird = verification('npm test\r\n\u0085\u2028\u2029\u202E\u0007' + '字'.repeat(200));
+            const bounded = f.add(f.manifest(5, 2, 'verification', weird));
+            f.setPage({ ...f.page(), revision: 5, nextRevision: 5, manifests: [{ revision: 5, ref: bounded }] });
+            await f.collector.flush(f.runId);
+            expect(summary()).toMatchObject({ failingCommand: 'npm test ' + '字'.repeat(167) });
+            const unavailable = f.add(f.manifest(6, 2, 'verification', f.add({ approved: false })));
+            f.setPage({ ...f.page(), revision: 6, nextRevision: 6, manifests: [{ revision: 6, ref: unavailable }] });
+            await f.collector.flush(f.runId);
+            expect(summary()).not.toHaveProperty('failingCommand');
+        } finally { held.release(); await f.dispose(); }
     });
     it('never admits a partial/corrupt page or rolls history backward and retries transient faults', async () => {
         const f = await fixture();

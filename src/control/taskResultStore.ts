@@ -1,5 +1,5 @@
 import { readCanonicalRecord } from './snapshot.js';
-import { taskResultCurrentAttemptFactSchema, type TaskResultCurrentAttemptFactV1 } from './taskResultProtocol.js';
+import { requiredCheckDisplay, taskResultCurrentAttemptFactSchema, type TaskResultCurrentAttemptFactV1 } from './taskResultProtocol.js';
 import { sha256Canonical } from './canonicalJson.js';
 import { readArtifact } from './archive.js';
 import { recordProjectionChange } from './projectionJournal.js';
@@ -11,6 +11,7 @@ export interface TaskResultObservation {
     manifestRef: ArtifactRef;
     manifest: TaskResultManifestV1;
     verification: TaskResultVerification;
+    failingCommand?: string;
 }
 export interface TaskResultState {
     schema: 'orca-task-result-store-v1';
@@ -27,6 +28,23 @@ export interface TaskResultState {
 export function readTaskResultState(store: ControlStore, runId: string): TaskResultState | null {
     const row = store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind='task-results'").get('task-results:' + runId);
     return row ? JSON.parse(String(row.body)) as TaskResultState : null;
+}
+/** Read only the freshest admitted verification of the terminal attempt. Older rows omit the summary. */
+export function readFinalRequiredCheck(store: ControlStore, identity: TaskResultIdentityV1, attempt: number): string | undefined {
+    try {
+        const state = readTaskResultState(store, identity.runId);
+        const hash = sha256Canonical(identity);
+        if (state?.status !== 'available' || sha256Canonical(state.identity) !== hash) return undefined;
+        let latest: TaskResultObservation | undefined;
+        for (const observation of state.observations) {
+            const { manifest } = observation;
+            if (manifest.stage === 'verification' && manifest.attempt === attempt && (latest === undefined || manifest.revision > latest.manifest.revision))
+                latest = observation;
+        }
+        if (latest?.verification !== 'failed' || latest.manifest.revision > state.revision || latest.manifest.verificationRef === null
+            || sha256Canonical(latest.manifest.identity) !== hash || typeof latest.failingCommand !== 'string') return undefined;
+        return requiredCheckDisplay(latest.failingCommand);
+    } catch { return undefined; }
 }
 /** Caller holds owner/run/admission fences; only admitted pages, never partial staging, own evidence. */
 export function saveTaskResultState(store: ControlStore, runId: string, groupId: string, state: TaskResultState): void {

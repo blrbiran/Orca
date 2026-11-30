@@ -28,6 +28,14 @@ describe("the board card names the command a blocked run's failure gives (#229)"
     expect(writeText).toHaveBeenCalledWith(NEXT);
   });
 
+  it("shows the failed check as text separate from its recovery command (#605)", () => {
+    const failingCommand = "npm test <fixture>";
+    render(<BoardView groups={[g("failed", { taskId: "a", cause: "required-check-failed", next: NEXT, ...{ failingCommand } })]} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
+    const card = within(screen.getByTestId("board-card-failed"));
+    expect(card.getByText(failingCommand).textContent).toBe(failingCommand);
+    expect(card.getByTestId("board-card-failure-next").querySelector("code")!.textContent).toBe(NEXT);
+  });
+
   it("shows no command when the failure names none, nor when there is no failure", () => {
     render(<BoardView groups={[g("failed", { taskId: "a", cause: "required-check-failed" }), g("clean", null)]} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
     for (const id of ["board-card-failed", "board-card-clean"]) {

@@ -5,7 +5,7 @@ import { sha256Canonical } from './canonicalJson.js';
 import type { ExecutionPort, StartEnvelope } from './executionPort.js';
 import type { ControlStore } from './store.js';
 import type { ArtifactRef } from './types.js';
-import { MAX_TASK_RESULT_EVIDENCE_BYTES, MAX_TASK_RESULT_FILE_BYTES, TASK_RESULT_FLUSH_TIMEOUT_MS, TASK_RESULT_RPC_TIMEOUT_MS, TaskResultUnsupportedError, safeTaskResultPath, taskResultCollectionSchema, taskResultManifestSchema, taskResultVerification, type TaskResultCollectionV1 } from './taskResultProtocol.js';
+import { MAX_TASK_RESULT_EVIDENCE_BYTES, MAX_TASK_RESULT_FILE_BYTES, TASK_RESULT_FLUSH_TIMEOUT_MS, TASK_RESULT_RPC_TIMEOUT_MS, TaskResultUnsupportedError, safeTaskResultPath, taskResultCollectionSchema, taskResultManifestSchema, taskResultVerificationFacts, type TaskResultCollectionV1 } from './taskResultProtocol.js';
 import { readTaskResultState, saveTaskResultState, taskResultManifestRefs, type TaskResultState, type TaskResultObservation } from './taskResultStore.js';
 export interface TaskResultCollectorDeps {
     store: ControlStore;
@@ -167,16 +167,16 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
                         if (output.ref && !safeTaskResultPath(output.path))
                             throw new Error('task-result-output-unsafe');
                     }
-                    let verification: TaskResultObservation['verification'] = 'unavailable';
+                    let verification: ReturnType<typeof taskResultVerificationFacts> = { verification: 'unavailable' };
                     for (const ref of taskResultManifestRefs(manifest)) {
                         const output = manifest.outputs.find(o => o.ref?.artifactId === ref.artifactId && o.ref.hash === ref.hash);
                         const bytes = await read(observation.ref, ref, output ? MAX_TASK_RESULT_FILE_BYTES : MAX_TASK_RESULT_EVIDENCE_BYTES);
                         if (output && bytes.length !== output.byteLength)
                             throw new Error('task-result-output-size-invalid');
                         if (manifest.verificationRef?.artifactId === ref.artifactId && manifest.verificationRef.hash === ref.hash)
-                            verification = taskResultVerification(manifest, bytes);
+                            verification = taskResultVerificationFacts(manifest, bytes);
                     }
-                    observations.push({ manifestRef: observation.ref, manifest, verification });
+                    observations.push({ manifestRef: observation.ref, manifest, ...verification });
                 }
                 // Staged references are private to this job until complete-page membership is admitted.
                 await admitted(job, owner, async () => deps.store.transaction(() => {

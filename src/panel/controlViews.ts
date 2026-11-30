@@ -8,6 +8,8 @@ import { groupTopUps, type TopUpRow } from "../control/workTopUp.js";
 import { tokenPolicySchema, tokenRemainingStatus } from "../control/tokenPolicy.js";
 import { budgetAmountSchema, operatorNoteSchema } from "../control/schema.js";
 import { listFlagsInvolving } from "../control/flaggedDecisions.js";
+import { readFinalRequiredCheck } from "../control/taskResultStore.js";
+import { taskResultIdentitySchema } from "../control/taskResultProtocol.js";
 import { readGroupSnapshot, type GroupReadSnapshot, type StoredJsonResult } from "./groupReadSnapshot.js";
 import { planOrderTasks } from "../control/planOrder.js";
 import { isTerminalRunState } from "../control/budget.js";
@@ -664,6 +666,19 @@ function overGrantUnblocked(status: unknown, snapshot: GroupReadSnapshot): boole
   });
 }
 
+/** A failure command belongs to the run's terminal verify attempt, never to its retry history. */
+function finalCheckForCard(store: ControlStore, groupId: string, taskId: string, runId: string, raw: unknown): string | undefined {
+  const run = raw as { groupId?: unknown; workItemId?: unknown; taskId?: unknown; runId?: unknown; generation?: unknown;
+    graphVersion?: unknown; targetVersion?: unknown; executionId?: unknown;
+    drive?: { blockedAt?: unknown; finalAttempt?: number; failureCause?: { cause?: unknown; phase?: unknown }; envelopeHash?: unknown } };
+  const drive = run.drive, attempt = drive?.finalAttempt;
+  if (drive?.blockedAt !== "C" || drive.failureCause?.cause !== "required-check-failed" || drive.failureCause.phase !== "verify"
+    || !Number.isSafeInteger(attempt) || attempt! <= 0 || run.groupId !== groupId || run.taskId !== taskId || run.runId !== runId) return undefined;
+  const identity = taskResultIdentitySchema.safeParse({ groupId, taskId, runId, workItemId: run.workItemId, generation: run.generation,
+    graphVersion: run.graphVersion, targetVersion: run.targetVersion, executionId: run.executionId, envelopeHash: drive.envelopeHash });
+  return identity.success ? readFinalRequiredCheck(store, identity.data, attempt!) : undefined;
+}
+
 function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot, planHash: string) {
   const tokens = (value: unknown): number | null => {
     const n = (value as { tokens?: unknown } | undefined)?.tokens;
@@ -686,7 +701,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     tier0.set(taskId, (tier0.get(taskId) ?? 0) + 1);
   }
   const flagged = groupCardFlaggedCount(store, groupId);
-  let firstFailure: { taskId: string; cause: string; next?: string; alternatives?: string[] } | null = null;
+  let firstFailure: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string } | null = null;
   for (const taskId of taskIds) {
     // Over the summary's own snapshot: each body is decoded once, shared with the counts (controlPollPerformance).
     type CardRunDrive = { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown; failureCause?: { cause?: unknown }; pathPolicyMisses?: unknown; parallelClaim?: { siblingIds?: unknown }; lastFailure?: { rejectCategory?: unknown; failingCommand?: unknown } };
@@ -732,7 +747,8 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     // active (`accept-attempt-run-not-settled`) and a dir or multi-dir group, so it is offered only where it would be taken.
     const checkExit = cause === "required-check-failed" && typeof runId === "string" && run !== undefined && run !== null
       ? { next: `orca task retry ${groupId} ${taskId}`, ...(acceptAttemptEligible(store, body, run, runId) ? { alternatives: [acceptAttemptCommand(groupId, taskId, runId)] } : {}) } : null;
-    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(resumable ? { next: recoveryRetryCommand(runId as string) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
+    const failingCommand = checkExit !== null && typeof runId === "string" ? finalCheckForCard(store, groupId, taskId, runId, run) : undefined;
+    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
   const major = findings.filter((row) => row.severity === "major").length;

@@ -227,6 +227,9 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
       {facts?.expectation !== undefined && (
         <p className="detail-note num" data-testid="board-card-expectation">{expectedText({ tokens: facts.expectation.expectedTokens, usedTokens: facts.expectation.usedTokens })}</p>
       )}
+      {facts?.firstFailure?.failingCommand !== undefined && (
+        <p className="detail-note break-all">{t("board.card.failedCheck")} <code>{facts.firstFailure.failingCommand}</code></p>
+      )}
       {/* Tester #229 (plan follow-up B, T1/T10): a run blocked after landing resumes in place; the failure names the command. */}
       {facts?.firstFailure?.next !== undefined && (
         <p className="detail-note" data-testid="board-card-failure-next">
