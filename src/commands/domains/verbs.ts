@@ -621,7 +621,7 @@ export function reviewLines(groupId: string, review: ReviewView | undefined): st
   ];
 }
 
-interface LandingWatchView { tip?: string; supersededBy?: "acceptance"; regressions: Array<{ command: string; landedTaskIds: string[]; tip: string; exit: string; tail?: string; problem: string }> }
+interface LandingWatchView { tip?: string; supersededBy?: "acceptance"; notRun?: number; regressions: Array<{ command: string; landedTaskIds: string[]; tip: string; exit: string; tail?: string; problem: string }> }
 
 /**
  * Tester follow-up G §6.2 (#269): a check that turned red on the group branch after a landing, one problem per regression,
@@ -635,11 +635,14 @@ export function landingWatchLines(groupId: string, w: LandingWatchView | undefin
     return w.regressions.length === 0 ? [superseded]
       : [superseded, `  its last record had ${w.regressions.length} regression${w.regressions.length === 1 ? "" : "s"}: ${w.regressions.map((r) => r.command).join(", ")}; the acceptance on the final tip decides`];
   }
-  return (w?.regressions ?? []).flatMap((r) => [
+  const notRun = w?.notRun !== undefined && w.notRun > 0
+    ? [`landing watch: ${w.notRun} command(s) did not run yet — the file each names is a later task's; they are counted, not failures`]
+    : [];
+  return [...notRun, ...(w?.regressions ?? []).flatMap((r) => [
     `problem: ${r.problem} (after ${r.landedTaskIds.join(", ")} landed; exited ${r.exit} on orca/${groupId} at ${r.tip.slice(0, 12)})`,
     ...(r.tail ?? "").split("\n").filter((line) => line !== "").map((line) => `  ${line}`),
     "next: add a task that fixes it, or wait for the task that owns it; the watch runs again on the next landing",
-  ]);
+  ])];
 }
 
 interface AllowanceView {

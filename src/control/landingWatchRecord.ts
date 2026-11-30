@@ -19,6 +19,9 @@ export interface LandingWatch {
   /** Every landed run the record accounts for: a later landing is one not in this list. */
   coveredRunIds: string[];
   commands: EveryCheckOutcome["commands"];
+  /** Tester #603: how many commands of the last watch did not run (their file a later task creates); folded here, not
+   *  carried in `commands`, so a watch of unlanded tasks does not read as a screen of exit 1. Absent when none. */
+  notRun?: number;
   states: Record<string, CheckState>;
   regressions: LandingRegression[];
 }
@@ -37,10 +40,15 @@ const missingFile = (checkTail: string | undefined): boolean => checkTail !== un
 
 export function nextLandingWatch(previous: LandingWatch | null, run: { tip: string; at: number; coveredRunIds: string[]; landedTaskIds: string[]; outcome: EveryCheckOutcome }): { record: LandingWatch; turnedRed: LandingRegression[]; turnedGreen: string[] } {
   const states: Record<string, CheckState> = { ...(previous?.states ?? {}) };
+  const notRun: EveryCheckOutcome["commands"] = [];
   for (const command of run.outcome.commands) {
     states[command.command] = command.exit === "0" ? "green"
       : missingFile(command.tail) && previous?.states[command.command] !== "green" ? "not-run" : "red";
+    if (states[command.command] !== "not-run") continue;
+    notRun.push(command);
   }
+  // Tester #603: a not-run command is not a reading -- the file a later task creates -- so it is counted, not carried.
+  const carried = run.outcome.commands.filter((command) => states[command.command] !== "not-run");
   const turnedRed: LandingRegression[] = [];
   const turnedGreen: string[] = [];
   const regressions: LandingRegression[] = [];
@@ -54,7 +62,7 @@ export function nextLandingWatch(previous: LandingWatch | null, run: { tip: stri
     turnedRed.push(regression);
     regressions.push(regression);
   }
-  return { record: { tip: run.tip, at: run.at, coveredRunIds: [...run.coveredRunIds], commands: run.outcome.commands, states, regressions }, turnedRed, turnedGreen };
+  return { record: { tip: run.tip, at: run.at, coveredRunIds: [...run.coveredRunIds], commands: carried, ...(notRun.length === 0 ? {} : { notRun: notRun.length }), states, regressions }, turnedRed, turnedGreen };
 }
 
 /** The problems a record shows (Problems, `group show`): one per regression. */

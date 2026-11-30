@@ -11,10 +11,13 @@ export function LandingWatchProblem(props: { groupId: string; landingWatch: Land
   const { t } = useTranslation();
   // Tester #371: a watch the group acceptance took over is not a problem.
   const regressions = props.landingWatch?.supersededBy === undefined ? props.landingWatch?.regressions ?? [] : [];
-  if (regressions.length === 0) return null;
+  // Tester #603: commands that did not run (a later task's file) are a count, not a problem; shown quietly, never as danger.
+  const notRun = props.landingWatch?.supersededBy === undefined ? props.landingWatch?.notRun ?? 0 : 0;
+  if (regressions.length === 0 && notRun === 0) return null;
   return (
     <div data-problem-landing-watch={props.groupId}>
       <h3>{t("control.landingWatch.title")}</h3>
+      {notRun > 0 && <p>{t("control.landingWatch.notRun", { count: notRun })}</p>}
       {regressions.map((regression) => (
         <div key={regression.command} data-landing-regression={regression.command}>
           <p data-tone="danger"><code>{regression.problem}</code></p>

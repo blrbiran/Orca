@@ -1926,6 +1926,9 @@ export const groupSummarySchema = z
     landingWatch: z.object({
       tip: commitShaSchema, at: safeInteger,
       commands: z.array(z.object({ command: nonemptyString, exit: nonemptyString, ms: safeInteger, tail: z.string().max(2048).optional() }).strict()),
+      // Tester #603: commands skipped because the file they name is a later task's (a legal intermediate state), counted
+      // rather than carried in `commands`. Absent when none did not run.
+      notRun: safeInteger.optional(),
       regressions: z.array(z.object({
         command: nonemptyString, landedTaskIds: z.array(idSchema), tip: commitShaSchema, exit: nonemptyString,
         tail: z.string().max(2048).optional(), since: safeInteger, problem: nonemptyString,

@@ -1000,6 +1000,8 @@ export function readGroupSummaryFromSnapshot(store: ControlStore, groupId: strin
     ...(allowancesOf(body).length === 0 ? {} : { allowances: allowancesOf(body) }),
     ...(landingWatch === null ? {} : { landingWatch: {
       tip: landingWatch.tip, at: landingWatch.at, commands: landingWatch.commands,
+      // Tester #603: the commands that did not run are counted here, not carried as outcomes; absent when none.
+      ...(typeof landingWatch.notRun === "number" ? { notRun: landingWatch.notRun } : {}),
       regressions: landingWatch.regressions.map((regression) => ({ ...regression, problem: `landing-regression:${regression.command}` })),
       // Tester #371: once nothing is left to land the group acceptance decides the final tip (follow-up G §6.2 A5) and the
       // watch runs no more; its last record's regressions are then no longer the group's problems. #371 review (I5): the

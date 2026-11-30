@@ -1030,6 +1030,8 @@ export const en = {
       title: "Regressions on the group branch",
       turnedRed: "after {{tasks}} landed, {{command}} turned red",
       exited: "exited {{exit}} at {{tip}}",
+      notRun_one: "{{count}} command did not run: the file it names is a later task's, not yet landed",
+      notRun_other: "{{count}} commands did not run: the file each names is a later task's, not yet landed",
     },
     // Tester #348 review: a run whose stored body the panel cannot decode, named rather than silently left out (UnreadableRuns.tsx).
     unreadableRuns: {

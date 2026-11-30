@@ -8,6 +8,36 @@ const tip = (n: number): string => String(n).repeat(40);
 const outcome = (commands: Array<{ command: string; exit: string; tail?: string }>) =>
   ({ setupFailure: null, commands: commands.map((command) => ({ ...command, ms: 5 })) });
 
+// Tester #603: the record kept every command's raw outcome, so a watch of 8 unlanded tasks showed "a screen of exit 1" --
+// eight not-run lines the reader had to dismiss by hand. The not-run commands are counted, not carried as outcomes; a real
+// red and a real green still carry their own lines.
+describe("#603: a not-run command is counted, not carried as a reading", () => {
+  it("not-run commands are folded into a count; green and red keep their outcomes", () => {
+    const first = nextLandingWatch(null, {
+      tip: tip(1), at: 1, coveredRunIds: ["r1"], landedTaskIds: ["t1"],
+      outcome: outcome([
+        { command: "node --test test/plan-a.test.js", exit: "1", tail: "Could not find 'test/plan-a.test.js'" },
+        { command: "node --test test/plan-b.test.js", exit: "1", tail: "Could not find 'test/plan-b.test.js'" },
+        { command: "npm test", exit: "0" },
+        { command: "npm run lint", exit: "2", tail: "lint failed" },
+      ]),
+    });
+    // mutation: keep every command in `commands` -> the two not-run lines are still there, red
+    expect(first.record.commands.map((c) => c.command)).toEqual(["npm test", "npm run lint"]);
+    expect(first.record.notRun).toBe(2);
+    // the state map still names the not-run commands (the record decides "was it ever green"), untouched
+    expect(first.record.states["node --test test/plan-a.test.js"]).toBe("not-run");
+  });
+
+  it("no not-run command gives no notRun field (a quiet record keeps its bytes)", () => {
+    const first = nextLandingWatch(null, {
+      tip: tip(1), at: 1, coveredRunIds: ["r1"], landedTaskIds: ["t1"], outcome: outcome([{ command: "npm test", exit: "0" }]),
+    });
+    expect(first.record).not.toHaveProperty("notRun");
+    expect(first.record.commands.map((c) => c.command)).toEqual(["npm test"]);
+  });
+});
+
 describe("#494: a check whose file a later task creates is not-run, not red", () => {
   it("a first observation that cannot find the file the check names is not-run", () => {
     const first = nextLandingWatch(null, {

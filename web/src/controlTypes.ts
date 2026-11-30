@@ -853,6 +853,8 @@ export type AllowRequestV1 = { kind: "path"; runId: string } | { kind: "pending-
 /** Tester follow-up G §6.2 (#269): the landing watch's last record (src/control/landingWatchRecord.ts). */
 export type LandingWatchV1 = {
   tip: string; at: number; commands: Array<CheckRunCommandV1 & { tail?: string }>;
+  /** Tester #603: commands that did not run (their file is a later task's), counted here rather than carried in `commands`. */
+  notRun?: number;
   regressions: Array<{ command: string; landedTaskIds: string[]; tip: string; exit: string; tail?: string; since: number; problem: string }>;
   /** Tester #371: nothing is left to land (the watch stopped), so the group acceptance decides the final tip; the regressions are no longer problems. */
   supersededBy?: "acceptance";
