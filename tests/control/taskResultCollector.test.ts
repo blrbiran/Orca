@@ -118,6 +118,17 @@ describe('independent result retention', { timeout: 30000 }, () => {
             await flush;
             expect(readProjectionState(store).changeSeq).toBeGreaterThan(beforeAdmission);
             expect(summary()).toMatchObject({ failingCommand: 'npm test' });
+            // An admitted receipt is scoped to the run and the selected manifest, even across old stored rows.
+            const state = readTaskResultState(store, f.runId)!;
+            const writeState = (value: unknown) => store.db.prepare('UPDATE outbox SET body=? WHERE id=?').run(JSON.stringify(value), `task-results:${f.runId}`);
+            writeState({ ...state, identity: { ...state.identity, taskId: 'other-task' } });
+            expect(summary()).not.toHaveProperty('failingCommand');
+            const latest = state.observations.at(-1)!;
+            writeState({ ...state, observations: [...state.observations.slice(0, -1), { ...latest,
+                manifest: { ...latest.manifest, identity: { ...latest.manifest.identity, taskId: 'other-task' } },
+            }] });
+            expect(summary()).not.toHaveProperty('failingCommand');
+            writeState(state);
             const weird = verification('npm test\r\n\u0085\u2028\u2029\u202E\u0007' + '字'.repeat(200));
             const bounded = f.add(f.manifest(5, 2, 'verification', weird));
             f.setPage({ ...f.page(), revision: 5, nextRevision: 5, manifests: [{ revision: 5, ref: bounded }] });
