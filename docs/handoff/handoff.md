@@ -64,6 +64,13 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
+### 3.最新（2026-12-01，会话 `a166a5aa`）—— #605 最终检查命令与跨仓修复
+
+- **#605** 已快进本地 main（主题 `fix(control): show the final failed required check in the group brief (#605)`）。collector 只有在接纳完整 verification 页面时才存有界展示命令。CLI／Board 按当前 run 的完整身份与 `drive.finalAttempt` 读，最新同 attempt 的 verification 必须有效。历史记录缺字段、证据未到、仅验证恢复无 capture 时留空，现有出口照常。不读 `drive.lastFailure`。已知红身份比对与放行策略仍归 #508/#539；新字段只用于展示。
+- 设计与计划见 `docs/superpowers/{specs/2026-12-01-final-required-check-command-design.md,plans/2026-12-01-final-required-check-command.md}`。设计与代码分别通过独立只读审阅。`TMPDIR=/tmp ORCA_CCLOOP_BIN=<现有 pin 的独立 clone build>/dist/cli.js npm test` 在提交主题 `fix(control): show the final failed required check in the group brief (#605)` 的内容上通过（root 1827，Web 409，无测试跳过）。定向变异分别放宽 attempt、倒转 revision、丢弃 collector 摘要，三者各在目标判据见红。改动门第一次因工作树默认同级 ccloop 路径缺失拒跑，指定原 pin 的构建后解决。未跑发版全量或真付费场景。
+- ccloop 只有交接更新。普通 loop 已有上述证据，协议和 Orca pin 不变。安全清理已由人执行，`.wt-604-mut` 和 `.wt-568-base` 已不在。
+- **台账核查**：#605 主场景已补上命令，证据缺失时的边界如上；#485/#564/#580/#582 仍有余项，详见本会话转发清单。#596 的外置档案在本机台账副本缺失，归台账维护方。#501/#548/#551 要区分图的自洽与对用户声明的忠实。ccmem 检索下一步是冻结语料回放，先量候选／门控／渲染再讨论默认值。
+
 ### 3.最新（2026-11-30，会话 `a07c0d29`）—— 台账复核与设计续审
 
 - 上一轮 `/tmp/orca-gate-verify.log` 是 **`npm test` 改动门**，不是完整套件：root 7535 过、11 跳过，web 2429 过，150 文件延后，退出 0。#592 设计合入后的 `TMPDIR=/tmp npm test` 退出 0，但只跑 typecheck、选中 0 个测试文件。
