@@ -92,8 +92,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **#606 未改**：上一轮只分开扇入落点；相邻层交叉的交换 pass 已被变异证明不减少交叉，剩余是跳层 lane 几何（用该层节点数而非最大行号定位）。
 - **#583/#584 建议（待人裁，非代码）**：本轮不动默认——观测性已达标，行为半边建议用 ccmem 的冻结语料评估（`ccmem/docs/superpowers/specs/2026-11-30-retrieval-evaluation-design.md`）比较 AND／OR／候选集后再翻默认，不把「拆成两条」当成已裁。
 - **门（现测）**：`TMPDIR=/tmp npm test` 退出 0（75 文件延后到 `test:full`）；root 与 web `tsc --noEmit` 均 0。`#604`/`#599` 的判据在 `git clone --local` 副本里各见红（删失败轮分支 3 红；删 quota 分支 1 红；`--note` 示例缺失 1 红）。
-- **ccmem**：新增 spec `docs/superpowers/specs/2026-11-30-expiry-and-attribution-design.md`（#568 显式 `expires_at`＋迁移 023＋维护归档＋检索/注入过滤＋diagnose 矛盾；#576 metrics/注入记录带 agent/session），已派独立 subagent 审阅；**迁移代码与生产迁移未做**（复演通过后再停 daemon→备份→migrate→复验→启动）。
-- **待人**：①上条 ccmem 迁移；②#605 最终失败命令的读路径设计；③#583/#584 行为取裁；④台账 20 处更正文稿；⑤`/Users/biran/code/skills/orca/.wt-604-mut` 变异副本（归人删）。
+- **ccmem（同一会话后续完成，已更正上一条）**：spec `…-expiry-and-attribution-design.md` 已按独立审阅更正（谓词必须无参绑定、SessionStart 确有行、`origin_agent` 早已实现等），#568/#576 已实现、合本地 main 并推。迁移 **023** 已在副本演练后**在生产执行**：停 daemon（pid 6732）→ ccmem 自带备份 `global.db.bak.1796052243459`（quick_check ok）→ migrate 22→23（20,108 行不变）→ 起 daemon pid 2452、`startup_schema=23`、抽取 `exit=0`。干净 worktree `npm test` 1206/1206，6 条变异各自见红。详见 ccmem handoff。
+- **待人（更正）**：①#605 最终失败命令的读路径设计；②#583/#584 行为取裁（建议先用冻结语料评估）；③台账 20 处更正文稿；④残留清理（归人）：`/Users/biran/code/skills/orca/.wt-604-mut`、`.wt-568-base`（有 23 个未提交副本文件，需 `--force`）、ccmem 旧 `global.db.bak.*`。
 
 - **本会话人的授权（原话要点）**：`allow-push`；「这次批准改写所有必要的判据」；本轮允许必要的付费真跑（未用）；每次主要改动后本地合入 main；完成可 push 四仓。**已推**：Orca 至本节末观测点，ccmem 至 `6f34d48`，ccloop／syncskill 本轮未改。
 - **86 条开放台账逐条对当前代码复核**（六席只读审计 + 本席抽查）。结论：**15 条已修可关**（Orca #527/#534/#546/#558/#580/#588、syncskill #486/#517/#555、ccmem #559/#569、ccloop #519/#520/#553／#582 主路径）；**约 45 条部分解决**；**台账内约 20 处说法与 HEAD 不符**（例：#508「union 不查 base」、#558「双跑必 ambiguous」、#568「只有 permanent 被消费」、#543 标题与正文自相矛盾、#586/#590 的现场描述）。更正清单待整理后交测试者。
