@@ -87,6 +87,42 @@ describe("orca requirement show names why a draft came back (#440)", () => {
     expect(briefOut.stdout).toContain("next: orca requirement answer g-alpha --finish");
   });
 
+  // Tester #604: a clarification round whose calls all failed ends `failed` with no draft at all, so nothing above names an
+  // exit; the person was left to abandon the group. `recovery retry --group` already re-drafts a failed or interrupted round
+  // (stopIntent.ts retryRequirementInTransaction), so both lines name it -- and say the quota case needs a wait first.
+  it("a failed clarification round names recovery retry (#604)", async () => {
+    const body = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,
+      requirement: { roundNo: 1, roundState: "failed", openQuestions: 0, draftNo: null, draftState: null, reasonCode: "clarify-call-failed" } }, rounds: [], drafts: [] };
+    const out = await cli(["requirement", "show", "g-alpha"], (await world({}, { "GET groups/g-alpha/requirement": { status: 200, body } })).dir);
+    // mutation: drop the failed-round branch -> no next line, red
+    expect(out.stdout).toContain("next: orca recovery retry --group g-alpha");
+    expect(out.stdout).toContain("clarify-call-failed");
+    const brief = await world({}, { "GET groups/g-alpha/brief": { status: 200, body: {
+      groupId: "g-alpha", state: "clarifying", requirement: { roundNo: 1, roundState: "failed", openQuestions: 0, draftNo: null, draftState: null, reasonCode: "clarify-output-invalid" } } } });
+    expect((await cli(["group", "brief", "g-alpha"], brief.dir)).stdout).toContain("next: orca recovery retry --group g-alpha");
+  });
+
+  it("a quota-failed round names the wait or the agent switch before the retry (#604)", async () => {
+    const body = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,
+      requirement: { roundNo: 1, roundState: "failed", openQuestions: 0, draftNo: null, draftState: null, reasonCode: "requirement-agent-quota" } }, rounds: [], drafts: [] };
+    const out = await cli(["requirement", "show", "g-alpha"], (await world({}, { "GET groups/g-alpha/requirement": { status: 200, body } })).dir);
+    // mutation: drop the quota branch -> the plain line, which has neither of these, red
+    expect(out.stdout).toContain("wait for the agent's quota to reset");
+    expect(out.stdout).toContain("orca requirement set-agent g-alpha");
+    expect(out.stdout).toContain("orca recovery retry --group g-alpha");
+    expect(out.stdout).toContain("retrying now fails the same way");
+  });
+
+  // A failed round must not be told to run `answer --finish`: that needs an awaiting-answers round with a result, and the
+  // retry line above is the only exit. Guards the branch order in requirementRecoveryLines (#604).
+  it("a failed round never reads as an empty awaiting-answers round (#604)", async () => {
+    const body = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,
+      requirement: { roundNo: 1, roundState: "failed", openQuestions: 0, draftNo: null, draftState: null, reasonCode: "clarify-call-failed" } }, rounds: [], drafts: [] };
+    const out = await cli(["requirement", "show", "g-alpha"], (await world({}, { "GET groups/g-alpha/requirement": { status: 200, body } })).dir);
+    expect(out.stdout).not.toContain("--finish");
+    expect(out.stdout).toContain("orca recovery retry --group g-alpha");
+  });
+
   // The zero-question line must not appear once a draft exists: that group is not waiting on the person's clarification.
   it("does not name answer --finish when the round has questions or a draft exists", async () => {
     const withQuestions = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,

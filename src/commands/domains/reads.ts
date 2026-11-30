@@ -16,6 +16,7 @@ import { offPlanWriteText, type OffPlanWrite } from "../../control/offPlanWrites
 import { goalPathLine, impliedPathAddedLine, impliedPathLine, requirementUnitLine, type GoalPathOutsideTargets, type ImpliedPathAddition, type ImpliedPathOutsideTargets, type RequirementUnitProblem } from "../../control/splitImpliedPaths.js";
 import { deliveryProblemLine, type DeliveryProblem } from "../../control/requirementDelivery.js";
 import { explainSplitReason } from "../../control/requirementSplit.js";
+import { AGENT_QUOTA_REASON } from "../../control/requirementSchemas.js";
 import { phaseEndBudgetLines, runUsageLines, taskCostLine, type UsageRun } from "./usageLines.js";
 import { viewTaskCost, type TaskCost } from "../../control/taskCost.js";
 import { shellQuote } from "../../level/invocation.js";
@@ -344,6 +345,16 @@ function requirementRecoveryLines(body: unknown): string[] {
     return [proposals === 0
       ? `next: orca requirement answer ${groupId} --finish   (the round asked nothing; this closes clarification and drafts the split)`
       : `next: orca requirement answer ${groupId} --finish   (the round asked no question but ${proposals} glossary entr${proposals === 1 ? "y" : "ies"}/ADR decision${proposals === 1 ? "" : "s"} still open: --finish ACCEPTS them all by default; name --glossary <id>=reject or --adr <id>=reject to decline one, or orca requirement show ${groupId} to read them first)`];
+  }
+  // Tester #604: a round whose calls all failed ends `failed` with no draft, so neither branch above names an exit and the
+  // person's only visible step was to abandon the group. `recovery retry --group` already re-drafts a failed or interrupted
+  // round in place (stopIntent.ts retryRequirementInTransaction), so it is named -- with the quota variant: a round that ran
+  // out of quota fails the same way until it resets or the agent changes, so those come first.
+  if (requirement.consensus == null && requirement.roundState === "failed") {
+    const retry = `orca recovery retry --group ${groupId}`;
+    const why = typeof requirement.reasonCode === "string" && requirement.reasonCode !== "" ? ` (${requirement.reasonCode})` : "";
+    if (requirement.reasonCode === AGENT_QUOTA_REASON) return [`next: wait for the agent's quota to reset (or switch the requirement's agent: orca requirement set-agent ${groupId}), then ${retry}   (the clarification round failed${why}; retrying now fails the same way)`];
+    return [`next: ${retry}   (the clarification round failed${why}: every call it made ended without a usable answer, so the re-draft runs with a fresh retry count)`];
   }
   if (requirement?.draftState !== "failed" || requirement.draftNo === null || requirement.draftNo === undefined) return [];
   if (requirement.reasonCode === "split-validation-exhausted" && typeof requirement.roundNo === "number") {
