@@ -18,6 +18,44 @@ const WAITING = [
 const RECORDED = "A pre-existing failure is recorded; a review-rerun would use this answer: `npm run build` failed at the base; orca group preexisting-failure g-alpha --command \"npm run build\" --answer <allow-fix|relative|edit-requirement>";
 
 describe("group brief (#402)", () => {
+  it("removes terminal control sequences from reported explanations", async () => {
+    const panel = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, preexistingFailuresWaiting: [{ command: "npm test", answerable: true, reportedBy: 1, explanations: [{ taskId: "a", runId: "run-a", said: "network\u001b[2J\u0007\u0008 failed" }] }] } } });
+    const out = await cli(["group", "brief", "g-alpha"], panel.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("Reported explanation for npm test by task a (run run-a): network failed");
+    expect(out.stdout).not.toContain("\u001b");
+    expect(out.stdout).not.toContain("\u0007");
+  });
+
+  it("bounds multiline explanations while retaining later text", async () => {
+    const said = Array.from({ length: 200 }, (_, i) => `line${i}`).join("\n");
+    const panel = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, preexistingFailuresWaiting: [{ command: "npm test", answerable: true, reportedBy: 1, explanations: [{ taskId: "a", runId: "run-a", said }] }] } } });
+    const out = await cli(["group", "brief", "g-alpha"], panel.dir);
+    const lines = out.stdout.split("\n").filter((line) => line.startsWith("Reported explanation"));
+    expect(lines.length).toBeLessThanOrEqual(16);
+    expect(lines.join("\n")).toContain("line199");
+    expect(lines.join("\n")).toContain("\\n");
+  });
+
+  it("attributes each line of a multiline explanation", async () => {
+    const panel = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, preexistingFailuresWaiting: [{ command: "npm test", answerable: true, reportedBy: 1, explanations: [{ taskId: "a", runId: "run-a", said: "first\nsecond" }] }] } } });
+    const out = await cli(["group", "brief", "g-alpha"], panel.dir);
+    expect(out.stdout.split("\n")).toEqual(expect.arrayContaining([
+      "Reported explanation for npm test by task a (run run-a): first",
+      "Reported explanation for npm test by task a (run run-a): second",
+    ]));
+  });
+
+  it("prints attributed explanations on separate lines", async () => {
+    const waiting = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, preexistingFailuresWaiting: [{ command: "npm test", answerable: true, reportedBy: 2, explanations: [{ taskId: "a", runId: "run-a", said: "npm test, first failure" }, { taskId: "b", runId: "run-b", said: "npm test, second failure" }] }] } } });
+    const out = await cli(["group", "brief", "g-alpha"], waiting.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout.split("\n")).toEqual(expect.arrayContaining([
+      "Reported explanation for npm test by task a (run run-a): npm test, first failure",
+      "Reported explanation for npm test by task b (run run-b): npm test, second failure",
+    ]));
+  });
+
   it("prints one line per unanswered pre-existing failure, with the answer command only when it is answerable", async () => {
     const waiting = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, preexistingFailuresWaiting: WAITING } } });
     const out = await cli(["group", "brief", "g-alpha"], waiting.dir);

@@ -2,6 +2,7 @@
  * CLI v2 plan Task 3: the read rows (spec §4). A row with one path prints that GET's body verbatim under --json; a
  * composed row (spec §14 R6 run show, proposal/task/project show) builds its body from the reads it names.
  */
+import { stripVTControlCharacters } from "node:util";
 import { EntryRejection } from "../../entry/envelope.js";
 import { ProjectNotMounted, resolveId } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
@@ -164,14 +165,19 @@ function preexistingFailureWaitingLines(entries: unknown, groupId: string | unde
   const naming = (command: string): string => /^`([^`]+)`/.exec(command)?.[1] ?? command;
   const answerCommand = (command: string): string =>
     `orca group preexisting-failure ${groupId ?? "<group>"} --command "${naming(command)}" --answer <allow-fix|relative|edit-requirement>`;
-  return (entries as PreexistingWaitingEntry[]).map(({ command, answerable, onlyRerunUsesIt, verificationNote }) => {
+  return (entries as PreexistingWaitingEntry[]).flatMap(({ command, answerable, onlyRerunUsesIt, verificationNote, explanations }) => {
     const report = verificationNote === undefined ? command : `${command} (${verificationNote})`;
     // Tester #504: a finished group's row is recorded, not waited on; the answer command stays reachable for a rerun.
-    return onlyRerunUsesIt === true
+    const line = onlyRerunUsesIt === true
       ? `A pre-existing failure is recorded; a review-rerun would use this answer: ${report}; ${answerCommand(command)}`
       : answerable
         ? `A pre-existing failure waits for your answer: ${report}; ${answerCommand(command)}`
         : `A pre-existing failure is reported for information only (no requirement review to answer): ${report}`;
+    return [line, ...(explanations ?? []).flatMap((by) => {
+      const lines = stripVTControlCharacters(by.said).replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "").split(/\r\n|\r|\n/);
+      const bounded = lines.length <= 16 ? lines : [...lines.slice(0, 15), lines.slice(15).join("\\n")];
+      return bounded.map((text) => `Reported explanation for ${command} by task ${by.taskId} (run ${by.runId}): ${text}`);
+    })];
   });
 }
 

@@ -33,6 +33,15 @@ const systemProvenance = {
 } as const;
 
 describe("Web control protocol", () => {
+  it("accepts optional reported explanations while rejecting wrong types and extra fields", () => {
+    const reported = groupViewSchema.innerType().shape.preexistingFailures.unwrap().element.shape.reportedBy.element;
+    const base = { taskId: "a", runId: "run-a", chose: "continued" };
+    expect(reported.safeParse(base).success).toBe(true);
+    expect(reported.safeParse({ ...base, said: "npm test failed" }).success).toBe(true);
+    expect(reported.safeParse({ ...base, said: null }).success).toBe(false);
+    expect(reported.safeParse({ ...base, said: 42 }).success).toBe(false);
+    expect(reported.safeParse({ ...base, said: "x", extra: true }).success).toBe(false);
+  });
   it("accepts only canonical UTC millisecond timestamps", () => {
     expect(canonicalTimestampSchema.parse("2026-09-20T12:34:56.789Z")).toBe("2026-09-20T12:34:56.789Z");
     for (const bad of [

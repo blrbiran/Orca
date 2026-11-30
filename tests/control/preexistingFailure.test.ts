@@ -12,7 +12,7 @@
 import { describe, expect, it } from "vitest";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { expandLoopPlan, expandRecipe, PREEXISTING_FAILURE_CONSTRAINT, OFF_PLAN_TARGETS_CONSTRAINT, type LoopInputs } from "../../src/control/loopPlans.js";
-import { preexistingFailureRows, preexistingFailureWaiting, preexistingFailuresOf, readPreexistingFailures, recordPreexistingFailures, PREEXISTING_PER_RUN_MAX } from "../../src/control/preexistingFailure.js";
+import { preexistingFailureFactLines, preexistingFailureRows, preexistingFailureWaiting, preexistingFailuresOf, readPreexistingFailures, recordPreexistingFailures, PREEXISTING_PER_RUN_MAX } from "../../src/control/preexistingFailure.js";
 import { reviewFacts } from "../../src/control/requirementReview.js";
 import { write } from "../../src/control/executionDriver.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
@@ -61,6 +61,77 @@ describe("the v4 contract asks for the report; older contracts keep their bytes 
 });
 
 describe("preexistingFailuresOf: only the marker, only major decisions (Review Focus 1)", () => {
+  it("retains only a bounded suffix when the existing key is a strict prefix", () => {
+    expect(preexistingFailuresOf([marker("npm test, flaky network", "continued")])).toEqual([{ command: "npm test", chose: "continued", said: ", flaky network" }]);
+    expect(preexistingFailuresOf([marker("npm test", "continued")])).toEqual([{ command: "npm test", chose: "continued" }]);
+    expect(preexistingFailuresOf([marker("`npm test` failed", "continued")])).toEqual([{ command: "npm test", chose: "continued" }]);
+    const report = preexistingFailuresOf([marker(`npm test ${"界".repeat(1500)}`, "continued")])[0]!;
+    expect(report.said).toBe(` ${"界".repeat(682)}`);
+    expect(Buffer.byteLength(report.said!, "utf8")).toBe(2047);
+  });
+
+  it("does not call a truncated command tail a description", () => {
+    const command = `true && ${"x".repeat(1100)} argument`;
+    expect(preexistingFailuresOf([marker(command, "waited")])[0]).not.toHaveProperty("said");
+  });
+
+  it("does not emit a suffix that contains only whitespace after bounding", () => {
+    expect(preexistingFailuresOf([marker(`npm test${" ".repeat(2048)}note`, "waited")])[0]).not.toHaveProperty("said");
+  });
+
+  it("bounds all explanations in one review and names any omitted details", async () => {
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      const insert = t.h.store.db.prepare("INSERT INTO activity(group_id,task_id,run_id,kind,body,at) VALUES ('g','a',?,'preexisting-failure',?,1)");
+      for (let i = 0; i < 100; i += 1) insert.run(`run-${i}`, JSON.stringify({ taskId: "a", runId: `run-${i}`, command: "npm test", chose: "waited", said: "x".repeat(1900) }));
+      const facts = preexistingFailureFactLines(t.h.store, "g", {});
+      const lines = facts.filter((line) => line.startsWith("Reported explanation"));
+      expect(Buffer.byteLength(lines.join("\n"), "utf8")).toBeLessThanOrEqual(16384);
+      expect(facts).toContain("Further pre-existing failure explanations omitted from the review; see the group view.");
+      expect(facts.some((line) => line.startsWith("Pre-existing failure `npm test`"))).toBe(true);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("bounds attributed review lines without losing the remaining text", async () => {
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      const said = Array.from({ length: 200 }, (_, i) => `line${i}`).join("\n");
+      t.h.store.db.prepare("INSERT INTO activity(group_id,task_id,run_id,kind,body,at) VALUES ('g','a','run-a','preexisting-failure',?,1)").run(JSON.stringify({ taskId: "a", runId: "run-a", command: "npm test", chose: "waited", said }));
+      const lines = preexistingFailureFactLines(t.h.store, "g", {}).filter((line) => line.startsWith("Reported explanation"));
+      expect(lines.length).toBeLessThanOrEqual(16);
+      expect(lines.join("\n")).toContain("line199");
+      expect(lines.join("\n")).toContain("\\n");
+    } finally { await t.h.dispose(); }
+  });
+
+  it("keeps the baseline grouping of unquoted arguments", () => {
+    expect(preexistingFailuresOf([marker("npm test -- suite-a", "a"), marker("npm test -- suite-b", "b")]).map((report) => report.command)).toEqual(["npm test"]);
+  });
+
+  it("carries each new suffix to the group and review but does not invent one for old activity", async () => {
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }, { taskId: "c" }]);
+    try {
+      write(t.deps, () => recordPreexistingFailures(t.h.store, { groupId: "g", taskId: "a", runId: "run-a" }, { decisions: [marker("npm test, first\nsecond", "continued")] }));
+      write(t.deps, () => recordPreexistingFailures(t.h.store, { groupId: "g", taskId: "b", runId: "run-b" }, { decisions: [marker("npm test (another failure)", "waited")] }));
+      t.h.store.db.prepare("INSERT INTO activity(group_id,task_id,run_id,kind,body,at) VALUES ('g','c','run-c','preexisting-failure',?,1)").run(JSON.stringify({ taskId: "c", runId: "run-c", command: "npm test (old failure)", chose: "old" }));
+      const rows = preexistingFailureRows(t.h.store, "g", {}, null, []);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.reportedBy).toEqual([
+        { taskId: "a", runId: "run-a", chose: "continued", said: ", first\nsecond" },
+        { taskId: "b", runId: "run-b", chose: "waited", said: " (another failure)" },
+        { taskId: "c", runId: "run-c", chose: "old" },
+      ]);
+      expect(preexistingFailureWaiting(t.h.store, "g", {})[0]!.explanations).toEqual([
+        { taskId: "a", runId: "run-a", said: ", first\nsecond" },
+        { taskId: "b", runId: "run-b", said: " (another failure)" },
+      ]);
+      const facts = preexistingFailureFactLines(t.h.store, "g", {});
+      expect(facts).toContain("Reported explanation for `npm test` by task a (run run-a): , first");
+      expect(facts).toContain("Reported explanation for `npm test` by task a (run run-a): second");
+      expect(facts).toContain("Reported explanation for `npm test` by task b (run run-b):  (another failure)");
+    } finally { await t.h.dispose(); }
+  });
+
   it("a major decision whose question starts with the marker gives its command and what the agent chose", () => {
     expect(preexistingFailuresOf([marker("npm test", "fixed README", "major")])).toEqual([{ command: "npm test", chose: "fixed README" }]);
     // An absent grade reads as major, as every line written before grades did (reported-decisions spec §6).
@@ -406,6 +477,18 @@ describe("fix round 1: who can answer, and an answer outlives its pruned report 
  * longer waits for the person and the review is told the check passed at the base. The review waits for that answer.
  */
 describe("an agent-only report is checked at the group's base before anyone is asked (#466)", () => {
+  it("tells the reviewer the suffix even when a base check is green", async () => {
+    const w = await reviewWorld({ harness: { requiredChecks: ["node --version"], decisions: (id) => id.endsWith("a") ? [marker("node --version was red earlier", "waited")] : [] } });
+    try {
+      await w.runAll();
+      await w.t.until(w.driver, () => w.review()?.state === "passed" || w.review()?.state === "not-passed", 150);
+      const prompt = w.calls[0]!.prompt;
+      expect(prompt).toContain("Reported pre-existing failure `node --version` is not confirmed");
+      expect(prompt).toContain("Reported explanation for `node --version` by task a (run ");
+      expect(prompt).toContain(" was red earlier");
+    } finally { await w.t.h.dispose(); }
+  }, 240_000);
+
   it("a reported required check that is green at the base is not confirmed: no waiting row, the review hears it passed there", async () => {
     // "true" is every harness contract's required check (driverHarness): it passes at the base.
     const w = await reviewWorld({ harness: { decisions: (id) => (id.endsWith("a") ? [marker("true", "baseline run before edits reported # tests 598, # fail 1")] : []) } });

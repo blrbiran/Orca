@@ -33,14 +33,15 @@ export const PREEXISTING_FAILURE_PREFIX = "Pre-existing failure:";
 /** Bounds on what one report keeps (the activity row and the problem row show them). */
 export const PREEXISTING_COMMAND_MAX_BYTES = 1024;
 export const PREEXISTING_CHOSE_MAX_BYTES = 2048;
+export const PREEXISTING_SAID_MAX_BYTES = 2048;
 /** At most this many distinct commands are kept from one run's report. */
 export const PREEXISTING_PER_RUN_MAX = 16;
 
-export interface PreexistingFailureReport { command: string; chose: string }
+export interface PreexistingFailureReport { command: string; chose: string; said?: string }
 export interface PreexistingFailureRow {
   command: string;
   /** The task runs whose agent reported it (first report first); empty when only the base run found it. */
-  reportedBy: Array<{ taskId: string; runId: string; chose: string }>;
+  reportedBy: Array<{ taskId: string; runId: string; chose: string; said?: string }>;
   /**
    * Where Orca learned it: the agent's report, the base run, or both (in that order). Empty for an answered row whose
    * reports were pruned by activity retention (Task 2 review I-2): the answer is kept and still reaches the review.
@@ -133,7 +134,7 @@ export function commandOfTail(tail: string): { command: string; recognized: bool
  * two different prose-only reports stay distinguishable. One entry per command, the first.
  */
 export function preexistingFailuresOf(decisions: unknown[]): PreexistingFailureReport[] {
-  const found = new Map<string, string>();
+  const found = new Map<string, PreexistingFailureReport>();
   for (const decision of decisions) {
     if (field(decision, "importance") === "minor") continue;
     const question = field(decision, "question");
@@ -141,13 +142,16 @@ export function preexistingFailuresOf(decisions: unknown[]): PreexistingFailureR
     let command = question.slice(PREEXISTING_FAILURE_PREFIX.length).trim();
     if (command.length >= 2 && command.startsWith("`") && command.endsWith("`")) command = command.slice(1, -1).trim();
     if (command === "") continue;
-    const key = cutUtf8(commandOfTail(command).command, PREEXISTING_COMMAND_MAX_BYTES);
+    const fullKey = commandOfTail(command).command;
+    const key = cutUtf8(fullKey, PREEXISTING_COMMAND_MAX_BYTES);
     if (found.has(key)) continue;
     const chose = field(decision, "chose");
-    found.set(key, cutUtf8(typeof chose === "string" ? chose : "", PREEXISTING_CHOSE_MAX_BYTES));
+    const remainder = key !== "" && key === fullKey && command.startsWith(key) ? cutUtf8(command.slice(key.length), PREEXISTING_SAID_MAX_BYTES) : "";
+    const said = remainder.trim() === "" ? undefined : remainder;
+    found.set(key, { command: key, chose: cutUtf8(typeof chose === "string" ? chose : "", PREEXISTING_CHOSE_MAX_BYTES), ...(said === undefined ? {} : { said }) });
     if (found.size >= PREEXISTING_PER_RUN_MAX) break;
   }
-  return [...found].map(([command, chose]) => ({ command, chose }));
+  return [...found.values()];
 }
 
 /**
@@ -205,11 +209,11 @@ export function preexistingFailureRows(store: ControlStore, groupId: string, bod
     return row;
   };
   for (const entry of store.db.prepare("SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq").all(groupId)) {
-    const report = JSON.parse(String(entry.body)) as { taskId: string; runId: string; command: string; chose: string };
+    const report = JSON.parse(String(entry.body)) as { taskId: string; runId: string; command: string; chose: string; said?: unknown };
     // #537: the stored text is whatever the agent wrote after the marker; the row (and its answer key) is the command.
     const row = rowFor(commandOfTail(report.command).command);
     if (!row.sources.includes("agent")) row.sources.push("agent");
-    if (!row.reportedBy.some((by) => by.runId === report.runId)) row.reportedBy.push({ taskId: report.taskId, runId: report.runId, chose: report.chose });
+    if (!row.reportedBy.some((by) => by.runId === report.runId)) row.reportedBy.push({ taskId: report.taskId, runId: report.runId, chose: report.chose, ...(typeof report.said === "string" && report.said !== "" ? { said: cutUtf8(report.said, PREEXISTING_SAID_MAX_BYTES) } : {}) });
   }
   const answered = scope !== null && (failed.length > 0 || rows.size > 0) ? answeredBaseChecksAt(store, scope.repoId, scope.base) : [];
   if (scope !== null && failed.length > 0) {
@@ -273,19 +277,45 @@ const ANSWER_MEANS: Record<PreexistingFailureAnswer, string> = {
   "edit-requirement": "the person wants the requirement itself changed, which Orca cannot do to an accepted requirement yet -- judge the work against the requirement as it is written here",
 };
 
+/** Retain multiline text without allowing repeated attribution to grow without bound. */
+function explanationLines(text: string): string[] {
+  const lines = text.split(/\r\n|\r|\n/);
+  return lines.length <= 16 ? lines : [...lines.slice(0, 15), lines.slice(15).join("\\n")];
+}
+
 /** The review's "What Orca recorded beyond the diff" (spec L2): one line per row, with what the person answered. */
 export function preexistingFailureFactLines(store: ControlStore, groupId: string, body: unknown): string[] {
-  return readPreexistingFailures(store, groupId, body).map((row) => {
+  let remaining = 16_384;
+  let omitted = false;
+  const facts = readPreexistingFailures(store, groupId, body).flatMap((row) => {
     const learned = [
       ...(row.reportedBy.length === 0 ? [] : [`reported by ${row.reportedBy.map((by) => `${by.taskId} (chose: ${cutUtf8(by.chose, 300) || "nothing said"})`).join(", ")}`]),
       ...(row.baseCheck === undefined ? [] : [`red at the group's base when Orca ran it there after ${row.baseCheck.taskId} failed it`]),
     ].join("; ") || "its reports are no longer kept";
     const answer = row.answer === null ? "not answered by the person" : `answered "${row.answer}": ${ANSWER_MEANS[row.answer]}`;
-    if (row.notConfirmedAtBase !== undefined && row.answer === null) {
-      return `Reported pre-existing failure \`${cutUtf8(row.command, 300)}\` is not confirmed: ${learned}, but Orca ran it at the group's base and it passed there, so it was not failing before the group's work began. Judge this check as the requirement states it.`;
+    const explanations: string[] = [];
+    for (const by of row.reportedBy) {
+      if (by.said === undefined) continue;
+      if (omitted) break;
+      const prefix = `Reported explanation for \`${cutUtf8(row.command, 300)}\` by task ${by.taskId} (run ${by.runId}): `;
+      for (const line of explanationLines(by.said)) {
+        const fact = prefix + line;
+        const bytes = Buffer.byteLength(fact, "utf8") + 1;
+        if (bytes > remaining) {
+          omitted = true;
+          break;
+        }
+        remaining -= bytes;
+        explanations.push(fact);
+      }
     }
-    return `Pre-existing failure \`${cutUtf8(row.command, 300)}\` (${row.verificationNote ?? "already failing before a task changed anything"}): ${learned}. ${answer}.`;
+    if (row.notConfirmedAtBase !== undefined && row.answer === null) {
+      return [`Reported pre-existing failure \`${cutUtf8(row.command, 300)}\` is not confirmed: ${learned}, but Orca ran it at the group's base and it passed there, so it was not failing before the group's work began. Judge this check as the requirement states it.`, ...explanations];
+    }
+    return [`Pre-existing failure \`${cutUtf8(row.command, 300)}\` (${row.verificationNote ?? "already failing before a task changed anything"}): ${learned}. ${answer}.`, ...explanations];
   });
+  if (omitted) facts.push("Further pre-existing failure explanations omitted from the review; see the group view.");
+  return facts;
 }
 
 /**
@@ -316,10 +346,13 @@ export function matchPreexistingCommand<T extends { command: string }>(rows: rea
 }
 
 /** Tester #402: the rows the group brief names -- reported and not yet answered, with whether an answer would do anything. */
-export function preexistingFailureWaiting(store: ControlStore, groupId: string, body: unknown): Array<{ command: string; answerable: boolean; onlyRerunUsesIt?: boolean; reportedBy: number; verificationNote?: string }> {
+export function preexistingFailureWaiting(store: ControlStore, groupId: string, body: unknown): Array<{ command: string; answerable: boolean; onlyRerunUsesIt?: boolean; reportedBy: number; verificationNote?: string; explanations?: Array<{ taskId: string; runId: string; said: string }> }> {
   return readPreexistingFailures(store, groupId, body)
     .filter((row) => row.answer === null && row.notConfirmedAtBase === undefined)
-    .map((row) => ({ command: row.command, answerable: row.answerable, ...(row.onlyRerunUsesIt === true ? { onlyRerunUsesIt: true as const } : {}), reportedBy: row.reportedBy.length, ...(row.verificationNote === undefined ? {} : { verificationNote: row.verificationNote }) }))
+    .map((row) => {
+      const explanations = row.reportedBy.flatMap((by) => by.said === undefined ? [] : [{ taskId: by.taskId, runId: by.runId, said: by.said }]);
+      return { command: row.command, answerable: row.answerable, ...(row.onlyRerunUsesIt === true ? { onlyRerunUsesIt: true as const } : {}), reportedBy: row.reportedBy.length, ...(row.verificationNote === undefined ? {} : { verificationNote: row.verificationNote }), ...(explanations.length === 0 ? {} : { explanations }) };
+    })
     .sort((left, right) => compareText(left.command, right.command));
 }
 

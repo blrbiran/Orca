@@ -35,7 +35,9 @@ export function PreexistingFailureProblem(props: {
           <p data-tone="warn">{t("control.preexistingFailure.title", { command: row.command })}</p>
           <ul>
             {row.reportedBy.map((by) => (
-              <li key={by.runId}>{t("control.preexistingFailure.reported", { task: by.taskId, command: row.command, chose: by.chose === "" ? t("control.preexistingFailure.choseNothing") : by.chose })}</li>
+              <li key={by.runId}>{t("control.preexistingFailure.reported", { task: by.taskId, command: row.command, chose: by.chose === "" ? t("control.preexistingFailure.choseNothing") : by.chose })}
+                {by.said !== undefined && <div className="whitespace-pre-wrap wrap-anywhere">{t("control.preexistingFailure.explanation", { task: by.taskId, run: by.runId, said: by.said })}</div>}
+              </li>
             ))}
             {row.baseCheck !== undefined && <li>{t("control.preexistingFailure.baseCheck", { command: row.command, task: row.baseCheck.taskId })}</li>}
             {row.notConfirmedAtBase !== undefined && <li data-preexisting-not-confirmed="">{t("control.preexistingFailure.notConfirmed", { command: row.command })}</li>}

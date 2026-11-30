@@ -2647,7 +2647,7 @@ export const groupViewSchema = z
     // Absent when none, so every other group's view is what it was.
     preexistingFailures: z.array(z.object({
       command: nonemptyString,
-      reportedBy: z.array(z.object({ taskId: idSchema, runId: idSchema, chose: z.string() }).strict()),
+      reportedBy: z.array(z.object({ taskId: idSchema, runId: idSchema, chose: z.string(), said: z.string().optional() }).strict()),
       // Empty only for an answered row whose reports activity retention pruned (Task 2 review I-2).
       sources: z.array(z.enum(["agent", "base-check"])),
       baseCheck: z.object({ taskId: idSchema, runId: idSchema, at: safeInteger }).strict().optional(),

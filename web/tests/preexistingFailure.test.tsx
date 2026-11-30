@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import "../src/i18n.js";
+import i18n from "../src/i18n.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import { controlCommandPath, type ControlAction } from "../src/controlApi.js";
 import type { PreexistingFailureV1 } from "../src/controlTypes.js";
@@ -31,12 +31,42 @@ const show = (roles: ("owner" | "member")[], rows: PreexistingFailureV1[] | null
 const row = () => document.querySelector('[data-problem-preexisting-failure="npm test"]') as HTMLElement;
 
 describe("a pre-existing failure in Problems (spec L2)", () => {
+  it.each(["en", "zh"])("attributes multiline reports to individual runs in %s", async (language) => {
+    await i18n.changeLanguage(language);
+    try {
+      show(["member"], [{ ...ROW, reportedBy: [
+        { taskId: "a", runId: "run-a1", chose: "one", said: `first\n  ${"x".repeat(300)}` },
+        { taskId: "a", runId: "run-a2", chose: "two", said: "second" },
+        { taskId: "b", runId: "run-b", chose: "old" },
+      ] }]);
+      const items = within(row()).getAllByRole("listitem");
+      const first = items.find((item) => item.textContent?.includes("run-a1"))!;
+      const second = items.find((item) => item.textContent?.includes("run-a2"))!;
+      expect(first.textContent).toContain(`first\n  ${"x".repeat(300)}`);
+      expect(first.textContent).not.toContain("second");
+      expect(second.textContent).toContain("second");
+      expect(first.querySelector(".whitespace-pre-wrap.wrap-anywhere")).not.toBeNull();
+      expect(items.find((item) => item.textContent?.includes("old"))!.querySelector(".whitespace-pre-wrap")).toBeNull();
+    } finally { await i18n.changeLanguage("en"); }
+  });
+
+  it("shows each task's explanation separately", () => {
+    show(["member"], [{ ...ROW, reportedBy: [
+      { taskId: "a", runId: "run-a", chose: "continued", said: "npm test, network failure" },
+      { taskId: "b", runId: "run-b", chose: "waited", said: "npm test, ordering failure" },
+    ] }]);
+    expect(row().textContent).toContain("Explanation from task a (run run-a): npm test, network failure");
+    expect(row().textContent).toContain("Explanation from task b (run run-b): npm test, ordering failure");
+  });
+
   it("names the check, every reporting task with what it chose, and Orca's red run at the base", () => {
     show(["member"]);
     const text = row().textContent ?? "";
     expect(text).toContain("npm test was already failing before the work");
     expect(text).toContain("Reported by task a: npm test already failed before its change; its choice: edited README");
     expect(text).toContain("Reported by task b: npm test already failed before its change; its choice: (it said nothing)");
+    // mutation: render an explanation when said is absent -> an empty explanation appears on old data.
+    expect(text).not.toContain("Explanation from task");
     // mutation: drop the base-check line -> red
     expect(text).toContain("Orca ran npm test at the group's base after task c failed it: red there too.");
     // A member sees the row but not the answers (an owner's act, as a waiver).

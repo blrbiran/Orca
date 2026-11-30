@@ -902,6 +902,7 @@ export const en = {
     preexistingFailure: {
       title: "{{command}} was already failing before the work",
       reported: "Reported by task {{task}}: {{command}} already failed before its change; its choice: {{chose}}",
+      explanation: "Explanation from task {{task}} (run {{run}}): {{said}}",
       choseNothing: "(it said nothing)",
       baseCheck: "Orca ran {{command}} at the group's base after task {{task}} failed it: red there too.",
       notConfirmed: "Not confirmed: Orca ran {{command}} at the group's base and it passed there, so it was not failing before this group's work began. Nothing waits for your answer.",

@@ -690,7 +690,7 @@ export type GroupViewV1 = {
 export type PreexistingFailureAnswerV1 = "allow-fix" | "relative" | "edit-requirement";
 export interface PreexistingFailureV1 {
   command: string;
-  reportedBy: Array<{ taskId: string; runId: string; chose: string }>;
+  reportedBy: Array<{ taskId: string; runId: string; chose: string; said?: string }>;
   sources: Array<"agent" | "base-check">;
   baseCheck?: { taskId: string; runId: string; at: number };
   /** Tester #466: agents reported it and Orca's run at the group's base was green; absent otherwise. */
