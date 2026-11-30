@@ -81,7 +81,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **推送状态**：本会话开头 gate 已放行 push（`allow-push` 消息），但执行 `git push origin main` 时自动审批分类器仍以“需要以 allow-push 开头的直接用户消息”拒绝。未绕过；四仓改动全部留在本地 main，待人推送或加权限规则。待推：Orca 11 笔、ccloop 2 笔、ccmem 3 笔、syncskill 2 笔（均为本轮交接/设计/实现）。
 - 按上一轮 checkpoint 清理的四个目录是 `/tmp/mut-timeout`、`/tmp/mut-dirlock`、`/tmp/mut-ccmem`、`/tmp/mut523b`；另有 `/tmp/mut-523`，不要混为同一个路径。清理由人执行。
 
-### 3.最新（2026-11-30，会话 `a07c0d29` 续轮）—— 测试者台账全量复核 + 出口投影批（#601 #602 #599 #605 #515 #606 扇入）
+### 3.最新（2026-11-30 晚，会话 `53437b74`）—— 测试者台账续批：#604 #603 #599 判据 4、#606 判据 1、#583/#584 结论
+
+- **人的授权（本轮原话要点）**：开头 `allow-push`；「尽量将这些要做的 task 都完整做完」；「这次批准改写所有必要的判据」；「这一轮允许必要的付费真跑」；「每一次主要改动完成后都本地合入 main」；需要 repin 时临时允许 push ccloop；repin 完成后允许 push Orca；全部完成后允许 push 四仓；「遇到卡住必须等人的事情，请继续做不必等人的部分」；「先按你的建议执行，最后报审」；「暂时不要考虑 context 大小」。一条中途粘贴的 `/handoff` 消息来自 **cafe** 仓，不是本仓指令，未据此行动。
+- **已合入本地 main（按主题行取）**：
+  - `fix(cli): a failed clarification round names its re-draft (#604)`＋`fix(cli): a missing required flag carries the verb's example (#599 #604 review)`：#604 的展示半边——失败的澄清轮（`clarify-call-failed`／`clarify-output-invalid`／quota）在 `requirement show` 与 `group brief` 里给出 `orca recovery retry --group` 出口，quota 变体先要求等配额或换 agent。审阅后收窄：达成共识后 `roundState` 仍可能是 `failed` 而 `reasonCode` 属草稿，分支加 `draftState !== "failed"` 让失败草稿保留自己的行。`recovery retry --group` **原本就能**把失败/中断轮重排为 `drafting`（`stopIntent.ts` `retryRequirementInTransaction`），本轮只补可见性，未新造动词。**#599 判据 4**：缺必需 flag 的拒绝现在附该动词的第一条示例；`group review-rerun` 补了示例。
+  - `fix(control): count the landing watch's not-run commands instead of printing them (#603)`＋`fix(web): the Chinese single-count landing-watch line matches its plural (#603)`：`nextLandingWatch` 把 `not-run`（后续任务才创建的文件）折叠成 `notRun: N`，不再逐条进 `commands`；组视图、CLI 一行、Problems 卡片分别显示计数与回归，`states` 仍记录每个 not-run 以便判断「是否曾经绿过」。
+- **#604 的 `run show` 半边**：当前源码 `readRunEntry` 支持 clarifying 组，`tests/commands/runShowClarifying.test.ts` 钉着；**本轮不判缺陷**，交测试者用当前面板 build 复核（测试者现场是 `345e1c03`，其 reported 422 与 HEAD 不符）。
+- **#605 未改**：最终失败命令仍在 collector 异步存储里；同步 `group show`/`brief` 卡片不读 collector。驱动在 C 处已写 `finalAttempt`，collector 的 `saveTaskResultState` 不写 drive 的读视图缓存，故把「最终拒绝命令」带到卡片需要新的缓存/读路径（设计项，非一行修复）。**留待设计，不显示错的 `drive.lastFailure`。**
+- **#606 未改**：上一轮只分开扇入落点；相邻层交叉的交换 pass 已被变异证明不减少交叉，剩余是跳层 lane 几何（用该层节点数而非最大行号定位）。
+- **#583/#584 建议（待人裁，非代码）**：本轮不动默认——观测性已达标，行为半边建议用 ccmem 的冻结语料评估（`ccmem/docs/superpowers/specs/2026-11-30-retrieval-evaluation-design.md`）比较 AND／OR／候选集后再翻默认，不把「拆成两条」当成已裁。
+- **门（现测）**：`TMPDIR=/tmp npm test` 退出 0（75 文件延后到 `test:full`）；root 与 web `tsc --noEmit` 均 0。`#604`/`#599` 的判据在 `git clone --local` 副本里各见红（删失败轮分支 3 红；删 quota 分支 1 红；`--note` 示例缺失 1 红）。
+- **ccmem**：新增 spec `docs/superpowers/specs/2026-11-30-expiry-and-attribution-design.md`（#568 显式 `expires_at`＋迁移 023＋维护归档＋检索/注入过滤＋diagnose 矛盾；#576 metrics/注入记录带 agent/session），已派独立 subagent 审阅；**迁移代码与生产迁移未做**（复演通过后再停 daemon→备份→migrate→复验→启动）。
+- **待人**：①上条 ccmem 迁移；②#605 最终失败命令的读路径设计；③#583/#584 行为取裁；④台账 20 处更正文稿；⑤`/Users/biran/code/skills/orca/.wt-604-mut` 变异副本（归人删）。
 
 - **本会话人的授权（原话要点）**：`allow-push`；「这次批准改写所有必要的判据」；本轮允许必要的付费真跑（未用）；每次主要改动后本地合入 main；完成可 push 四仓。**已推**：Orca 至本节末观测点，ccmem 至 `6f34d48`，ccloop／syncskill 本轮未改。
 - **86 条开放台账逐条对当前代码复核**（六席只读审计 + 本席抽查）。结论：**15 条已修可关**（Orca #527/#534/#546/#558/#580/#588、syncskill #486/#517/#555、ccmem #559/#569、ccloop #519/#520/#553／#582 主路径）；**约 45 条部分解决**；**台账内约 20 处说法与 HEAD 不符**（例：#508「union 不查 base」、#558「双跑必 ambiguous」、#568「只有 permanent 被消费」、#543 标题与正文自相矛盾、#586/#590 的现场描述）。更正清单待整理后交测试者。
