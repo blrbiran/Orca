@@ -150,6 +150,45 @@ describe("project, decision, correction, agent, usage, orchestration, recovery w
     }
   });
 
+  it.each([
+    ["local", ["--trigger", "--method", "--target"]],
+    ["push-target", ["--trigger", "--method", "--target", "--remote"]],
+    ["push-branch", ["--trigger", "--target", "--remote"]],
+    ["github-pr", ["--trigger", "--target", "--remote"]],
+  ] as const)("lists every missing %s flag", async (delivery, flags) => {
+    const w = await world();
+    const out = await cli(["group", "set-integration", "g-alpha", "--delivery", delivery, "--json"], w.dir);
+    expect(out.code).not.toBe(0);
+    expect(out.json().body.error.code).toBe("control-cli-argument-invalid");
+    for (const flag of flags) expect(out.json().body.error.message).toContain(flag);
+    if (flags.includes("--trigger")) expect(out.json().body.error.message).toContain("--trigger (task|group)");
+    if ((flags as readonly string[]).includes("--method")) expect(out.json().body.error.message).toContain("--method (merge|squash)");
+    expect(w.posts()).toEqual([]);
+  });
+
+  it("reports only missing flags on stderr and states the delivery requirements in help", async () => {
+    const w = await world();
+    const out = await cli(["group", "set-integration", "g-alpha", "--delivery", "push-branch", "--trigger", "task"], w.dir);
+    expect(out.code).not.toBe(0);
+    expect(out.stderr).toContain("control-cli-argument-invalid");
+    expect(out.stderr).toContain("--target");
+    expect(out.stderr).toContain("--remote");
+    expect(out.stderr).not.toContain("--trigger");
+    expect(w.posts()).toEqual([]);
+    const help = (await cli(["group", "set-integration", "--help"], w.dir)).stdout;
+    for (const phrase of ["local needs trigger, method, target", "push-target needs trigger, method, target, remote", "push-branch and github-pr need trigger, target, remote", "baseline checked", "orca/<group>"]) expect(help).toContain(phrase);
+  });
+
+  it("prints a preflight target refusal's full diagnostic to stderr", async () => {
+    const message = 'integration-preflight-failed:target: local/target "missing" in "/tmp/example repo"; local branches: main; suggestedTarget: "main"';
+    const w = await world({}, { "POST groups/g-alpha/confirm": { status: 409, body: { error: {
+      code: "integration-preflight-failed", message, commandRevision: 5, evidenceIds: [], retryable: false,
+    } } } });
+    const out = await cli(["group", "confirm", "g-alpha"], w.dir);
+    expect(out.code).not.toBe(0);
+    expect(out.stderr).toContain(message.replace("integration-preflight-failed:", "integration-preflight-failed: "));
+  });
+
   it("--delivery working-tree refuses every other scheme flag, before anything is sent (#365)", async () => {
     for (const flag of [["--target", "main"], ["--trigger", "group"], ["--method", "merge"], ["--remote", "origin"]]) {
       const w = await world();

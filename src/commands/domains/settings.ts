@@ -30,7 +30,11 @@ export function schemeFromFlags(c: WriteContext): unknown {
     if (extra !== undefined) throw invalid(`--delivery working-tree takes no --${extra}`);
     return { delivery };
   }
-  const need = (flag: string): string => { const value = str(c, flag); if (value === undefined) throw invalid(`--delivery ${delivery} wants --${flag}`); return value; };
+  const required = delivery === "local" ? ["trigger", "method", "target"] : delivery === "push-target" ? ["trigger", "method", "target", "remote"]
+    : delivery === "push-branch" || delivery === "github-pr" ? ["trigger", "target", "remote"] : [];
+  const missing = required.filter(flag => str(c, flag) === undefined);
+  if (missing.length > 0) throw invalid(`--delivery ${delivery} wants ${missing.map(flag => `--${flag}${flag === "trigger" ? " (task|group)" : flag === "method" ? " (merge|squash)" : ""}`).join(", ")}`);
+  const need = (flag: string): string => str(c, flag)!;
   if (delivery === "local") {
     const scheme = { delivery, trigger: need("trigger"), method: need("method"), target: need("target") };
     if (sources.length === 0) return scheme;
@@ -49,9 +53,9 @@ export function schemeFromFlags(c: WriteContext): unknown {
   throw invalid("--delivery wants keep|local|push-target|push-branch|github-pr|working-tree");
 }
 export const SCHEME_FLAGS = [
-  { name: "delivery", type: "string" as const, required: true, summary: "keep|local|push-target|push-branch|github-pr|working-tree (working-tree: written into the registered checkout, uncommitted, once the group is accepted; the project setter always needs a person token, the group setter for anything but keep)" },
+  { name: "delivery", type: "string" as const, required: true, summary: "keep|local|push-target|push-branch|github-pr|working-tree; local needs trigger, method, target; push-target needs trigger, method, target, remote; push-branch and github-pr need trigger, target, remote (working-tree: written into the registered checkout, uncommitted, once the group is accepted; the project setter always needs a person token, the group setter for anything but keep)" },
   { name: "trigger", type: "string" as const, summary: "task|group" }, { name: "method", type: "string" as const, summary: "merge|squash" },
-  { name: "target", type: "string" as const, summary: "the target branch" }, { name: "remote", type: "string" as const, summary: "the remote" },
+  { name: "target", type: "string" as const, summary: "an existing target branch; for push-branch it is the baseline checked, while Orca pushes orca/<group>" }, { name: "remote", type: "string" as const, summary: "the remote" },
   { name: "history-source", type: "string" as const, repeatable: true,
     summary: "local only: <taskId>=refs/heads/<branch>, in merge order (repeatable); delivers each task's named source branch as a direct second parent on the target (needs --trigger group --method merge)" },
   { name: "history-artifact", type: "string" as const, repeatable: true, summary: "with --history-source: a file the final target tree must hold (repeatable)" },

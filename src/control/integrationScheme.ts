@@ -127,6 +127,24 @@ export async function suggestedTarget(repo: string): Promise<string | null> {
   }
 }
 
+/** Target diagnostics use local refs only; remote-tracking refs are not proof of the current remote state. */
+export async function targetFailureDetail(repo: string, scheme: Exclude<IntegrationScheme, { delivery: "keep" | "working-tree" }>, groupId: string): Promise<string> {
+  let branches: string[] | null = null;
+  try {
+    const refs = await runGit(repo, ["for-each-ref", "--format=%(refname:strip=2)", "refs/heads/"]);
+    if (refs.ok) branches = refs.stdout.split("\n").filter(Boolean);
+  } catch (error) { if (!(error instanceof GitUnanswered)) throw error; }
+  const suggested = await suggestedTarget(repo);
+  const local = branches === null ? "local branches unavailable (git failed)" : branches.length === 0 ? "local branches: none" : `local branches: ${branches.join(", ")}`;
+  const remote = "remote" in scheme ? `; remote ${JSON.stringify(scheme.remote)} target was not found; remote branches unknown` : "; local target could not be verified";
+  const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+  const history = scheme.delivery === "local" && scheme.historyExpectation
+    ? scheme.historyExpectation.sourceRefs.map(source => ` --history-source ${quote(`${source.taskId}=${source.ref}`)}`).join("")
+      + (scheme.historyExpectation.artifactPaths ?? []).map(path => ` --history-artifact ${quote(path)}`).join("") : "";
+  const flags = `--delivery ${scheme.delivery} --trigger ${scheme.trigger}${"method" in scheme ? ` --method ${scheme.method}` : ""} --target ${quote("<existing-target>")}${"remote" in scheme ? ` --remote ${quote(scheme.remote)}` : ""}${history}`;
+  return `target: ${scheme.delivery}/target ${JSON.stringify(scheme.target)} in ${JSON.stringify(repo)}; ${local}${remote}; suggestedTarget: ${suggested === null ? "unknown" : JSON.stringify(suggested)}; replace <existing-target> with your chosen branch\norca group set-integration ${quote(groupId)} ${flags} --as-person`;
+}
+
 /** §3.3, the setters' check: null when the scheme may be stored, else the name of the check it failed. */
 export function checkScheme(repo: string, scheme: IntegrationScheme): Promise<string | null> {
   return orGitCheck(() => schemeCheck(repo, scheme));

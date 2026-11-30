@@ -119,7 +119,7 @@ import { applySetOrchestrationSettings, type SetOrchestrationSettingsCommand } f
 import { applyAddGroupDependency, applyRemoveGroupDependency, prerequisiteDone, waitingPrerequisites, type AddGroupDependencyCommand, type RemoveGroupDependencyCommand } from "./groupEdges.js";
 import { readWithdrawals, withdrawnIds } from "../corrections/withdrawals.js";
 import { isGroupArchived } from "./archivedMark.js";
-import { checkScheme, preflightScheme, readGroupIntegration, validateHistoryTasks, REPOSITORY_CHECK, suggestedTarget, type GroupIntegration, type IntegrationScheme } from "./integrationScheme.js";
+import { checkScheme, preflightScheme, readGroupIntegration, targetFailureDetail, validateHistoryTasks, REPOSITORY_CHECK, suggestedTarget, type GroupIntegration, type IntegrationScheme } from "./integrationScheme.js";
 import { applySpendCommand, type SpendCommand } from "./spendCommands.js";
 import { applySetAgentPreferences, type SetAgentPreferencesCommand } from "./agentPreferences.js";
 import { applyAgentUpdate, hasPendingAgentUpdate, pendingAgentUpdateCommand, readAgentUpdateRevision, reconcilePendingAgentUpdates, type ApplyAgentUpdateCommand } from "./agentUpdates.js";
@@ -2679,7 +2679,10 @@ export class WebControlService {
     if (integration === null || repoId === null) return null;
     let path: string;
     try { path = this.repositoryPath(repoId); } catch { return REPOSITORY_CHECK; }
-    return preflightScheme(path, integration.scheme, process.env.ORCA_GH_BIN || "gh");
+    const failed = await preflightScheme(path, integration.scheme, process.env.ORCA_GH_BIN || "gh");
+    if (failed === "target" && integration.scheme.delivery !== "keep" && integration.scheme.delivery !== "working-tree")
+      return targetFailureDetail(path, integration.scheme, id);
+    return failed;
   }
   setLimit(command: SetLimitCommand): WebCommandResult {
     return this.mutate(() => applyWebCommand(this.store, {

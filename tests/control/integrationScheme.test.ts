@@ -15,8 +15,9 @@ import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 import { webFixture } from "./fixtures/web.js";
 import { applySetIntegrationScheme, type SetIntegrationSchemeCommand } from "../../src/control/integrationCommands.js";
+import { __setRunChildForTests } from "../../src/control/integrationGit.js";
 import {
-  checkBranchName, checkScheme, githubRepoOf, integrationSchemeSchema, newGroupIntegration, preflightScheme, readGroupIntegration, readIntegrationDefault, schemeHash,
+  checkBranchName, checkScheme, githubRepoOf, integrationSchemeSchema, newGroupIntegration, preflightScheme, readGroupIntegration, readIntegrationDefault, schemeHash, targetFailureDetail,
   validBranchName, validRemoteName, type GroupIntegration, type IntegrationScheme,
 } from "../../src/control/integrationScheme.js";
 import { applySetWorkspaceMode, readWorkspaceSetting, type SetWorkspaceModeCommand } from "../../src/control/workspaceSettings.js";
@@ -465,6 +466,47 @@ describe("confirm binds the approval to the scheme the owner saw (integration sp
     } finally { await h.dispose(); }
   });
 
+  it.each(["local", "push-branch"] as const)("reports available branch facts for a missing %s target", async (delivery) => {
+    const scheme: IntegrationScheme = delivery === "local" ? { ...LOCAL, target: "missing" } : { ...PB, target: "missing" };
+    const h = await groupOver(scheme); try {
+      const result = await h.service.confirm(h.command("confirm", { ...(await h.confirmPayload()), integrationHash: schemeHash(scheme) }));
+      const error = (result as { error: { code: string; message: string } }).error;
+      expect(error.code).toBe("integration-preflight-failed");
+      expect(error.message).toContain(`${delivery}/target`);
+      expect(error.message).toContain(h.repo);
+      expect(error.message).toContain("missing");
+      expect(error.message).toContain("local branches: main");
+      expect(error.message).toContain('suggestedTarget: "main"');
+      expect(error.message).toContain("orca group set-integration");
+      expect(error.message).toContain("--target '<existing-target>'");
+      if (delivery === "push-branch") expect(error.message).toContain("remote branches unknown");
+      else expect(error.message).toContain("local target could not be verified");
+      expect((groupBody(h.store).integration as GroupIntegration).frozen).toBe(false);
+    } finally { await h.dispose(); }
+  });
+
+  it("keeps an unreachable remote distinct from a missing remote target", async () => {
+    const h = await groupOver({ ...PB, target: "missing" }); try {
+      gitIn(h.repo, "remote", "set-url", "origin", join(h.root, "unavailable.git"));
+      const result = await h.service.confirm(h.command("confirm", { ...(await h.confirmPayload()), integrationHash: schemeHash({ ...PB, target: "missing" }) }));
+      expect(result).toMatchObject({ error: { code: "integration-preflight-failed", message: "integration-preflight-failed:remote" } });
+      expect((groupBody(h.store).integration as GroupIntegration).frozen).toBe(false);
+    } finally { await h.dispose(); }
+  });
+
+  it("preserves named-history sources and artifacts in the target repair command", async () => {
+    const scheme: IntegrationScheme = { delivery: "local", trigger: "group", method: "merge", target: "missing", historyExpectation: {
+      version: 1, targetRef: "refs/heads/missing", directSecondParent: true,
+      sourceRefs: [{ taskId: "a", ref: "refs/heads/feature/a" }], artifactPaths: ["file name.txt"],
+    } };
+    const h = await groupOver(scheme); try {
+      const result = await h.service.confirm(h.command("confirm", { ...(await h.confirmPayload()), integrationHash: schemeHash(scheme) }));
+      const message = (result as { error: { message: string } }).error.message;
+      expect(message).toContain("--history-source 'a=refs/heads/feature/a'");
+      expect(message).toContain("--history-artifact 'file name.txt'");
+    } finally { await h.dispose(); }
+  });
+
   it("refuses integration-preflight-failed naming the check, before freezing anything", async () => {
     const h = await groupOver(PB); try {
       gitIn(h.repo, "remote", "remove", "origin");
@@ -510,6 +552,55 @@ describe("preflightScheme (integration spec §3.3)", () => {
     expect(await preflightScheme(repo, PB, badGh())).toBeNull();
     expect(await preflightScheme(repo, HUB, okGh())).toBeNull();
     expect(await readFile(join(root, "gh.log"), "utf8")).toBe("auth status --hostname github.com\n");
+  });
+  it("distinguishes an empty local branch list from a failed lookup", async () => {
+    const empty = join(root, "empty-repo");
+    gitIn(root, "init", "-q", empty);
+    expect(await targetFailureDetail(empty, LOCAL as Extract<IntegrationScheme, { delivery: "local" }>, "g")).toContain("local branches: none");
+    vi.stubEnv("PATH", join(root, "no-such-bin"));
+    try {
+      const detail = await targetFailureDetail(empty, LOCAL as Extract<IntegrationScheme, { delivery: "local" }>, "g");
+      expect(detail).toContain("local branches unavailable (git failed)");
+      expect(detail).toContain("suggestedTarget: unknown");
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("reports a nonzero branch listing as unavailable without hiding the suggested target", async () => {
+    const fake = join(root, "listing-failure");
+    await mkdir(fake);
+    const realGit = execFileSync("sh", ["-c", "command -v git"]).toString().trim();
+    await writeFile(join(fake, "git"), `#!/bin/sh\nfor arg in "$@"; do if [ "$arg" = for-each-ref ]; then exit 1; fi; done\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${fake}:${process.env.PATH ?? ""}`);
+    try {
+      const detail = await targetFailureDetail(repo, LOCAL as Extract<IntegrationScheme, { delivery: "local" }>, "g");
+      expect(detail).toContain("local branches unavailable (git failed)");
+      expect(detail).toContain('suggestedTarget: "main"');
+      expect(detail).not.toContain("local branches: none");
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("does not disguise an unexpected listing failure as unavailable branches", async () => {
+    const unexpected = new Error("unexpected runner failure");
+    let calls = 0;
+    __setRunChildForTests(async () => { if (calls++ === 0) throw unexpected; return { code: 1, stdout: "", stderr: "" }; });
+    try {
+      await expect(targetFailureDetail(repo, LOCAL as Extract<IntegrationScheme, { delivery: "local" }>, "g")).rejects.toBe(unexpected);
+    } finally { __setRunChildForTests(null); }
+  });
+  it("keeps the selected trigger, method and remote in repair guidance without shell interpolation", async () => {
+    const local = await targetFailureDetail(repo, { delivery: "local", trigger: "group", method: "squash", target: "missing" }, "group'quoted");
+    expect(local).toContain("--delivery local --trigger group --method squash");
+    expect(local).toContain("'group'\\''quoted'");
+    expect(local).not.toContain("--remote");
+    expect(local).not.toContain("--history-source");
+    expect(local).not.toContain("--history-artifact");
+    const remote = await targetFailureDetail(repo, { ...PB, remote: "origin", target: "missing" }, "g");
+    expect(remote).toContain("--delivery push-branch --trigger task");
+    expect(remote).toContain("--remote 'origin'");
+    expect(remote).not.toContain("--method");
+    expect(remote).toContain('remote "origin" target was not found');
+    const withoutArtifacts = await targetFailureDetail(repo, { delivery: "local", trigger: "group", method: "merge", target: "missing",
+      historyExpectation: { version: 1, targetRef: "refs/heads/missing", directSecondParent: true, sourceRefs: [{ taskId: "a", ref: "refs/heads/a" }] } }, "g");
+    expect(withoutArtifacts).toContain("--history-source 'a=refs/heads/a'");
+    expect(withoutArtifacts).not.toContain("--history-artifact");
   });
   it("names the failing check", async () => {
     expect(await preflightScheme(repo, { ...PB, remote: "nowhere" }, badGh())).toBe("remote-missing");
