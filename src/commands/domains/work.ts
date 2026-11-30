@@ -906,7 +906,9 @@ export const WORK_ROWS: CommandDef[] = [
     route: (c) => `groups/${group(c)}/review/accept`, payload: (c) => ({ note: str(c, "note") }) }),
   verb({ domain: "group", action: "review-rerun", summary: "run a group's requirement review again, telling the reviewer what to look at", verb: "review-rerun", positionals: [GROUP], access: "open",
     flags: [{ name: "note", type: "string", required: true, summary: "what the reviewer should look at (at most 2048 bytes)" }],
-    route: (c) => `groups/${group(c)}/review/rerun`, payload: (c) => ({ note: str(c, "note") }) }),
+    route: (c) => `groups/${group(c)}/review/rerun`, payload: (c) => ({ note: str(c, "note") }),
+    // Tester #599 (criterion 4): the refusal for a missing --note carries this line (parse.ts), so a person can copy it.
+    examples: ["orca group review-rerun g1 --note 'the red test is the known flaky one; look at it now that it is answered'"] }),
   verb({ domain: "group", action: "review-fix", summary: "open a fix task in the group for what its requirement review found (does not use up an automatic round)", verb: "review-fix", positionals: [GROUP], access: "open",
     flags: [{ name: "goal", type: "string", required: true, summary: "what the fix task should do (at most 4096 bytes)" },
       { name: "path", type: "string", repeatable: true, summary: "a file the fix task may write (default: the files the review named)" }],

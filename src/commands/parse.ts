@@ -92,7 +92,12 @@ export function parseArgs(def: CommandDef, rest: string[]): ParsedArgs {
   }
   if (at < words.length) throw invalid(`unexpected argument ${JSON.stringify(words[at])} for orca ${commandPath(def)}`);
   for (const flag of def.flags) {
-    if (flag.required && !(flag.name in flags)) throw invalid(`orca ${commandPath(def)} wants --${flag.name}`);
+    // Tester #599 (criterion 4): a required-flag refusal names the shape to copy when the verb declares an example; a verb
+    // with none keeps the bare line, so nothing else changes.
+    if (flag.required && !(flag.name in flags)) {
+      const example = (def as { examples?: readonly string[] }).examples?.[0];
+      throw invalid(`orca ${commandPath(def)} wants --${flag.name}${example === undefined ? "" : `\n  example: ${example}`}`);
+    }
   }
   return { positionals, flags, global };
 }

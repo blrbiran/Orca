@@ -43,6 +43,18 @@ describe("parseArgs (spec §4: arguments instead of payloads)", () => {
       expect(refusal(() => parseArgs(def, ["g1", "--if-revision", value])).code, value).toBe("control-cli-argument-invalid");
     }
   });
+
+  // Tester #599 criterion 4: a required-flag refusal was the bare words `wants --note`. The example the verb already
+  // declares is attached when it has one, so a person can copy the shape; a verb with no example keeps the bare line.
+  it("a missing required flag carries the verb's example (#599)", () => {
+    const withExample: CommandDef = { ...def, flags: [{ name: "note", type: "string", summary: "a note", required: true }], examples: ["orca thing poke g1 --note 'why it is accepted as is'"] };
+    const error = refusal(() => parseArgs(withExample, ["g1"]));
+    expect(error.message).toContain("wants --note");
+    expect(error.message).toContain("orca thing poke g1 --note 'why it is accepted as is'");
+    // mutation: drop the example from the message -> the assertion above is red
+    expect(refusal(() => parseArgs({ ...def, flags: [{ name: "note", type: "string", summary: "a note", required: true }] }, ["g1"])).message)
+      .toBe("orca thing poke wants --note");
+  });
 });
 
 describe("unknown commands (spec §4: did you mean, exit 1)", () => {

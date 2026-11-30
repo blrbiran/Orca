@@ -261,6 +261,10 @@ run a group's requirement review again, telling the reviewer what to look at
 - `<group>`: a group id or a unique prefix
 - `--note <note>` (required): what the reviewer should look at (at most 2048 bytes)
 
+```
+orca group review-rerun g1 --note 'the red test is the known flaky one; look at it now that it is answered'
+```
+
 ## `orca group review-fix <group> --goal <goal> [--path <path>]`
 
 open a fix task in the group for what its requirement review found (does not use up an automatic round)

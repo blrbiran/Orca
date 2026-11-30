@@ -350,7 +350,7 @@ function requirementRecoveryLines(body: unknown): string[] {
   // person's only visible step was to abandon the group. `recovery retry --group` already re-drafts a failed or interrupted
   // round in place (stopIntent.ts retryRequirementInTransaction), so it is named -- with the quota variant: a round that ran
   // out of quota fails the same way until it resets or the agent changes, so those come first.
-  if (requirement.consensus == null && requirement.roundState === "failed") {
+  if (requirement.consensus == null && requirement.roundState === "failed" && requirement.draftState !== "failed") {
     const retry = `orca recovery retry --group ${groupId}`;
     const why = typeof requirement.reasonCode === "string" && requirement.reasonCode !== "" ? ` (${requirement.reasonCode})` : "";
     if (requirement.reasonCode === AGENT_QUOTA_REASON) return [`next: wait for the agent's quota to reset (or switch the requirement's agent: orca requirement set-agent ${groupId}), then ${retry}   (the clarification round failed${why}; retrying now fails the same way)`];

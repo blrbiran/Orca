@@ -123,6 +123,17 @@ describe("orca requirement show names why a draft came back (#440)", () => {
     expect(out.stdout).toContain("orca recovery retry --group g-alpha");
   });
 
+  // #604 review: after consensus the summary still reports a failed round's state, but its reasonCode is the DRAFT's. The
+  // round branch must not print a split reason under a round heading; a failed draft keeps its own line.
+  it("a failed draft after consensus is not read as a failed round (#604)", async () => {
+    const body = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,
+      requirement: { roundNo: 2, roundState: "failed", openQuestions: 0, draftNo: 1, draftState: "failed", reasonCode: "split-call-failed", consensus: { roundNo: 2 } } }, rounds: [], drafts: [] };
+    const out = await cli(["requirement", "show", "g-alpha"], (await world({}, { "GET groups/g-alpha/requirement": { status: 200, body } })).dir);
+    // mutation: drop `&& requirement.draftState !== "failed"` -> the round line with a split reason code, red
+    expect(out.stdout).not.toContain("the clarification round failed");
+    expect(out.stdout).toContain("next: orca recovery retry --group g-alpha");
+  });
+
   // The zero-question line must not appear once a draft exists: that group is not waiting on the person's clarification.
   it("does not name answer --finish when the round has questions or a draft exists", async () => {
     const withQuestions = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5,
