@@ -7,6 +7,16 @@
 /** Tester #343: a not-met criterion no automatic fix covers, with who can meet it (`plan`, else a person). */
 export interface LeftCriterion { id: string; by: string }
 
+/**
+ * Tester #599 review: whether the last round left any not-met criterion a change to files could repair. `leftToPerson`
+ * drops those on purpose (they get a fix task), so this reads the round's own criteria -- a person-level check conflict
+ * beside a work-level miss still has a review-fix that does something.
+ */
+export function hasWorkFixable(last: { criteria: ReadonlyArray<{ verdict?: string; fixableBy?: string; id: string; evidence?: unknown[] }>; relativePass?: ReadonlyArray<{ criterionId: string }> } | undefined): boolean {
+  const relative = new Set((last?.relativePass ?? []).map((r) => r.criterionId));
+  return (last?.criteria ?? []).some((c) => c.verdict === "not-met" && !relative.has(c.id) && (c.fixableBy ?? "work") === "work");
+}
+
 /** Tester #343: the last round's criteria left to a person, each with its `fixableBy` (a person when unrecorded). */
 export function leftToPerson(last: { leftToPerson?: string[]; criteria: ReadonlyArray<{ id: string; fixableBy?: string }> } | undefined): LeftCriterion[] {
   return (last?.leftToPerson ?? []).map((id) => ({ id, by: last!.criteria.find((c) => c.id === id)?.fixableBy ?? "person" }));
@@ -18,7 +28,7 @@ export function leftToPerson(last: { leftToPerson?: string[]; criteria: Readonly
  * to suggest `orca requirement feedback`, which refuses after confirm (`requirement-already-accepted`); a new requirement is
  * the step that works on a confirmed group.
  */
-export function reviewAnswers(groupId: string, why: string | undefined, left: ReadonlyArray<LeftCriterion>): string[] {
+export function reviewAnswers(groupId: string, why: string | undefined, left: ReadonlyArray<LeftCriterion>, options: { workFixable?: boolean } = {}): string[] {
   const rerun = `orca group review-rerun ${groupId} --note '<what to look at>'`, accept = `orca group review-accept ${groupId} --note '<why accept as is>'`;
   if (why === "test-change-only") return [
     `orca group review-rerun ${groupId} --note '<after restoring the changed test paths>'`, accept,
@@ -29,7 +39,11 @@ export function reviewAnswers(groupId: string, why: string | undefined, left: Re
   // Tester #599: a check conflict no plan criterion is left for is a person's -- no change to files can repair it, so
   // review-fix would be an exit that by definition does nothing. Those answers are accept, or rerun once the conflict is
   // answered (preexisting-failure --answer relative, then recheck); the brief's waiting rows carry that first step.
-  if (why === "check-conflict" && plan.length === 0 && left.length > 0) return [accept, rerun];
+  // Tester #599 review: a conflict is person-only only when no not-met criterion is left for work. `left` drops those
+  // (requirementReview.ts leftToPersonOf), so the caller passes what it knows: `workFixable` true keeps review-fix. When the
+  // caller does not say, a conflict with a person criterion and no plan criterion is read as person-only, the reported shape.
+  const workFixable = options.workFixable ?? false;
+  if (why === "check-conflict" && plan.length === 0 && left.length > 0 && !workFixable) return [accept, rerun];
   if (why !== "not-fixable-by-work") return [`orca group review-fix ${groupId} --goal '<what to fix>'`, ...plan, rerun, accept];
   return [...plan, accept, rerun];
 }

@@ -14,7 +14,7 @@ import { goalSummary } from "./CardGoal.js";
 import { WEB_WORK_ITEM_CATEGORIES } from "./controlTypes.js";
 import type { RunViewV1, WorkItemCategoryV1, WorkItemViewV1 } from "./controlTypes.js";
 import { depSwatch, depSwatchOf } from "./ui/classes.js";
-import { layoutDependencies, type DependencyLayout } from "./dependencyLayout.js";
+import { compareText, layoutDependencies, type DependencyLayout } from "./dependencyLayout.js";
 import i18n, { enumText } from "./i18n.js";
 import { lineageRunNumber, shownWorkStatus } from "./runFacts.js";
 
@@ -81,6 +81,18 @@ const across = (from: Point, to: Point): EdgeSegment => {
 export function graphGeometry(layout: DependencyLayout): GraphGeometry {
   const columnX = (layer: number): number => PAD + layer * (NODE_W + GAP_X);
   const place = new Map(layout.nodes.map((node) => [node.taskId, { layer: node.layer, x: columnX(node.layer), y: PAD + node.index * (NODE_H + GAP_Y) }]));
+  // Tester #606: every arrow into one node ended at its centre, so three arrows were one arrowhead pixel for pixel. Each
+  // arrival gets its own y, ordered by where it comes from so the fan reads top to bottom; the ends are spaced inside the
+  // node's height and never leave it.
+  const arrivals = new Map<string, string[]>();
+  for (const edge of layout.edges) arrivals.set(edge.to, [...(arrivals.get(edge.to) ?? []), edge.from]);
+  const arrivalY = new Map<string, number>();
+  for (const [target, sources] of arrivals) {
+    const at = place.get(target)!;
+    const ordered = [...sources].sort((left, right) => place.get(left)!.y - place.get(right)!.y || compareText(left, right));
+    const slot = NODE_H / (ordered.length + 1);
+    ordered.forEach((source, i) => arrivalY.set(`${source}\0${target}`, at.y + slot * (i + 1)));
+  }
   const tasksIn = new Map<number, number>();
   for (const node of layout.nodes) tasksIn.set(node.layer, (tasksIn.get(node.layer) ?? 0) + 1);
   const lanesIn = new Map<number, number>();
@@ -96,7 +108,7 @@ export function graphGeometry(layout: DependencyLayout): GraphGeometry {
       segments.push(across(at, entry), { kind: "line", from: entry, to: exit });
       at = exit;
     }
-    segments.push(across(at, { x: to.x, y: to.y + NODE_H / 2 }));
+    segments.push(across(at, { x: to.x, y: arrivalY.get(`${edge.from}\0${edge.to}`) ?? to.y + NODE_H / 2 }));
     return { ...edge, segments };
   });
   // The lowest thing in each column: its last task's bottom edge, or its last lane.

@@ -23,7 +23,7 @@ export interface DependencyLayout {
 }
 
 /** UTF-16 code unit order, as the server's `compareText` (src/control/webProtocol.ts): never `localeCompare`. */
-const compareText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
+export const compareText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
 
 export function layoutDependencies(items: ReadonlyArray<{ taskId: string; dependencyTaskIds: readonly string[] }>, options: { reduce?: boolean } = {}): DependencyLayout {
   const known = new Map(items.map((item) => [item.taskId, item]));
@@ -88,7 +88,7 @@ export function layoutDependencies(items: ReadonlyArray<{ taskId: string; depend
       const rows = (dependenciesOf.get(taskId) ?? []).map((dependency) => row.get(dependency)!);
       return rows.length === 0 ? 0 : rows.reduce((sum, value) => sum + value, 0) / rows.length;
     };
-    const ordered = at === 0 ? byLayer.get(at)! : [...byLayer.get(at)!].sort((left, right) => barycenter(left) - barycenter(right) || compareText(left, right));
+    const ordered = at === 0 ? [...byLayer.get(at)!] : [...byLayer.get(at)!].sort((left, right) => barycenter(left) - barycenter(right) || compareText(left, right));
     ordered.forEach((taskId, index) => row.set(taskId, index));
     for (const taskId of ordered) nodes.push({ taskId, layer: at, index: row.get(taskId)! });
   }

@@ -171,11 +171,11 @@ export function budgetHeadroomLines(body: unknown): string[] {
  * command. Its cause and whole command get their own lines; with no `next`, the cause alone (never an empty `next:`).
  */
 export function firstFailureLines(body: unknown): string[] {
-  const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string; failedCommand?: string; alternatives?: string[] } | null } | undefined)?.firstFailure;
+  const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string; alternatives?: string[] } | null } | undefined)?.firstFailure;
   if (failure === undefined || failure === null) return [];
   const label = field(body, "state") === "blocked" ? "problem" : "failure";
-  // Tester #605: a blocked required check names the check that failed and the owner's second exit; neither is invented.
-  return [`${label}: ${failure.cause} — task ${failure.taskId}`, ...(failure.failedCommand === undefined ? [] : [`  check: ${failure.failedCommand}`]),
+  // Tester #605: a settled required check's owner also has a second exit (accept its last attempt), on its own line.
+  return [`${label}: ${failure.cause} — task ${failure.taskId}`,
     ...(typeof failure.next === "string" && failure.next !== "" ? [`  next: ${failure.next}`] : []),
     ...(failure.alternatives ?? []).map((command) => `  or: ${command}`)];
 }
@@ -326,17 +326,24 @@ function acceptedConflictLines(requirement: unknown): string[] {
   return [`accepted conflicts: ${accepted.entries.length} (draft ${String(accepted.draftNo ?? "?")}, accepted by ${String(accepted.acceptedBy ?? "?")}): ${ids.join(", ")}`];
 }
 
+type RecoveryRequirement = { roundNo?: unknown; roundState?: unknown; openQuestions?: unknown; openProposals?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown; consensus?: unknown };
 function requirementRecoveryLines(body: unknown): string[] {
-  const summary = field(body, "summary") as { groupId?: unknown; requirement?: { roundNo?: unknown; roundState?: unknown; openQuestions?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown } } | undefined;
-  const briefRequirement = field(body, "requirement") as { roundNo?: unknown; roundState?: unknown; openQuestions?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown } | undefined;
+  const summary = field(body, "summary") as { groupId?: unknown; requirement?: RecoveryRequirement } | undefined;
+  const briefRequirement = field(body, "requirement") as RecoveryRequirement | undefined;
   const requirement = summary?.requirement ?? briefRequirement;
   const groupId = summary?.groupId ?? field(body, "groupId");
-  if (typeof groupId !== "string") return [];
+  if (typeof groupId !== "string" || requirement === undefined) return [];
   // Tester #515 (form C): a round that asked nothing is valid output but leaves no run and no question -- the group waits
-  // on a step nothing named. The fix is one empty answer that closes clarification; it sits before the failed-draft lines
-  // because a round still awaiting answers has no draft to fail yet.
-  if (requirement?.roundState === "awaiting-answers" && requirement.openQuestions === 0 && requirement.draftNo == null) {
-    return [`next: orca requirement answer ${groupId} --finish   (the round asked nothing; this closes clarification and drafts the split)`];
+  // on a step nothing named. The fix is one empty answer that closes clarification. It sits before the failed-draft lines
+  // because a round still awaiting answers has no draft to fail yet, and is judged by the round alone: a `revise` keeps
+  // older drafts, so a non-null draftNo says nothing about the current round. An empty `--finish` ACCEPTS every glossary
+  // entry and ADR it does not name (verbs.ts filledAnswer), so when any is still open the line says so rather than inviting
+  // a silent default.
+  if (requirement.consensus == null && requirement.roundState === "awaiting-answers" && requirement.openQuestions === 0) {
+    const proposals = typeof requirement.openProposals === "number" ? requirement.openProposals : 0;
+    return [proposals === 0
+      ? `next: orca requirement answer ${groupId} --finish   (the round asked nothing; this closes clarification and drafts the split)`
+      : `next: orca requirement answer ${groupId} --finish   (the round asked no question but ${proposals} glossary entr${proposals === 1 ? "y" : "ies"}/ADR decision${proposals === 1 ? "" : "s"} still open: --finish ACCEPTS them all by default; name --glossary <id>=reject or --adr <id>=reject to decline one, or orca requirement show ${groupId} to read them first)`];
   }
   if (requirement?.draftState !== "failed" || requirement.draftNo === null || requirement.draftNo === undefined) return [];
   if (requirement.reasonCode === "split-validation-exhausted" && typeof requirement.roundNo === "number") {

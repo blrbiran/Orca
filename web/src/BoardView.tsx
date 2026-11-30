@@ -234,10 +234,6 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
           <button type="button" className="btn-quiet" onClick={() => { void navigator.clipboard?.writeText(facts.firstFailure!.next!); }}>{t("board.card.copyCommand")}</button>
         </p>
       )}
-      {/* Tester #605: a blocked required check also shows the check that failed and the owner's other exit (accept the attempt). */}
-      {facts?.firstFailure?.failedCommand !== undefined && (
-        <p className="detail-note" data-testid="board-card-failure-check">{t("board.card.failureCheck", { command: facts.firstFailure.failedCommand })}</p>
-      )}
       {(facts?.firstFailure?.alternatives ?? []).map((command) => (
         <p key={command} className="detail-note" data-testid="board-card-failure-alternative">
           {t("board.card.failureAlternative")} <code className="select-all">{command}</code>{" "}

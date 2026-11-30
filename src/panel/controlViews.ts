@@ -1,5 +1,5 @@
 import { autoConfirmView } from "../control/autoConfirm.js";
-import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
+import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
 import { flowGroupOf, flowRoleSql } from "../flow/groups.js";
 import {savedDispatchSchema,recoveryOfSchema,savedRecoverySchema,savedSourceSchema} from "../control/savedResultProtocol.js";
@@ -599,8 +599,13 @@ function requirementSummaryFromSnapshot(store: ControlStore, groupId: string, sn
   const group = readRequirementGroup(store, groupId);
   const round = latestRound(store, groupId), draft = latestDraft(store, groupId);
   const openQuestions = round !== null && round.state === "awaiting-answers" && round.result !== null ? round.result.questions.length : 0;
+  // Tester #515 (form C): a round may ask no question and still carry glossary entries or ADRs. An empty `answer --finish`
+  // accepts them all by default (verbs.ts filledAnswer), so "the round asked nothing" is NOT the same as "nothing waits on
+  // you" -- the summary says how many such decisions are still open.
+  const openProposals = round !== null && round.state === "awaiting-answers" && round.result !== null
+    ? round.result.glossary.length - (round.glossaryDecisions?.length ?? 0) + round.result.adrs.length - (round.adrDecisions?.length ?? 0) : 0;
   return {
-    roundNo: round?.roundNo ?? null, roundState: round?.state ?? null, openQuestions,
+    roundNo: round?.roundNo ?? null, roundState: round?.state ?? null, openQuestions, openProposals,
     draftNo: draft?.draftNo ?? null, draftState: draft?.state ?? null,
     waiting: (group.requirement.consensus === null ? round?.waiting : draft?.waiting) ?? null,
     reasonCode: (group.requirement.consensus === null ? round?.reasonCode : draft?.reasonCode) ?? (group.requirement.export.state === "conflict" ? exportReasonOf(group.requirement.export.detail) : null),
@@ -681,7 +686,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     tier0.set(taskId, (tier0.get(taskId) ?? 0) + 1);
   }
   const flagged = groupCardFlaggedCount(store, groupId);
-  let firstFailure: { taskId: string; cause: string; next?: string; failedCommand?: string; alternatives?: string[] } | null = null;
+  let firstFailure: { taskId: string; cause: string; next?: string; alternatives?: string[] } | null = null;
   for (const taskId of taskIds) {
     // Over the summary's own snapshot: each body is decoded once, shared with the counts (controlPollPerformance).
     type CardRunDrive = { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown; failureCause?: { cause?: unknown }; pathPolicyMisses?: unknown; parallelClaim?: { siblingIds?: unknown }; lastFailure?: { rejectCategory?: unknown; failingCommand?: unknown } };
@@ -721,11 +726,12 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const modelUnavailable = run?.drive?.failureCause?.cause === MODEL_UNAVAILABLE_CAUSE;
     // Off-plan writes W4 (#346): a stop on a parallel sibling's claim (stored at block time) is retried after that sibling.
     const sibling = retryAfterSibling(snapshot, taskId, run);
-    // Tester #605: a blocked required check has two exits (retry, or accept the last attempt after Orca re-runs the checks);
-    // neither was projected, so a person had to find them in `orca help task`. The command comes from the drive record's
-    // stored rejection -- read here and never invented: an older ccloop that stated none says no command.
-    const checkExit = cause === "required-check-failed" && work?.status === "blocked" && typeof runId === "string" && run !== undefined && run !== null
-      ? requiredCheckExitsOf(groupId, taskId, runId, run) : null;
+    // Tester #605: a required check that ended the run has two exits when the run is settled (retry, or accept the last
+    // attempt after Orca re-runs the checks). The trigger is the RUN, not the work item: the driver blocks the run and leaves
+    // the work item `running` (blockRun; the work-item view below says so). `accept-attempt` refuses a run that is still
+    // active (`accept-attempt-run-not-settled`) and a dir or multi-dir group, so it is offered only where it would be taken.
+    const checkExit = cause === "required-check-failed" && typeof runId === "string" && run !== undefined && run !== null
+      ? { next: `orca task retry ${groupId} ${taskId}`, ...(acceptAttemptEligible(store, body, run, runId) ? { alternatives: [acceptAttemptCommand(groupId, taskId, runId)] } : {}) } : null;
     if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(resumable ? { next: recoveryRetryCommand(runId as string) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
@@ -785,20 +791,34 @@ function groupProblemOf(store: ControlStore, groupId: string, body: unknown, acc
   }
   const code = reviewProblem(review);
   if (code === null) return null;
-  return { code, why: review!.why ?? "?", next: reviewAnswers(groupId, review!.why, leftToPerson(review!.rounds.at(-1))) };
+  const last = review!.rounds.at(-1);
+  return { code, why: review!.why ?? "?", next: reviewAnswers(groupId, review!.why, leftToPerson(last), { workFixable: hasWorkFixable(last) }) };
 }
 
+/** Tester #605: the owner's second exit from a settled required-check failure (the first is the retry beside it). */
+function acceptAttemptCommand(groupId: string, taskId: string, runId: string): string {
+  return `orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why its last attempt is acceptable>'`;
+}
+
+/** Absent when no task of the group has any of the three, so a quiet card keeps its bytes. */
+
 /**
- * Tester #605: the exits of a task blocked by `required-check-failed`, as the card's first failure carries them. `next` is
- * the retry that starts the task again; `alternatives` is the owner's accept-attempt, which re-runs the checks on the failed
- * run's last attempt -- the other legal choice the tester had to read `orca help task` to find. `failedCommand` is the
- * command the drive record stored as the one that failed, absent when it stored none (never guessed).
+ * Tester #605: whether `accept-attempt` would be taken for this run, read from acceptAttempt.ts's own gate rather than
+ * guessed: a settled failure (`settled-failed`, or a ceiling/exhausted one), not a recovery run, not a dir or multi-dir
+ * group, not an abandoned run, and a run that is the task's newest. A live (active) run is refused
+ * `accept-attempt-run-not-settled`, and a succeeded outcome `accept-attempt-run-succeeded`.
  */
-function requiredCheckExitsOf(groupId: string, taskId: string, runId: string, run: { drive?: { lastFailure?: { rejectCategory?: unknown; failingCommand?: unknown } } }): { next: string; failedCommand?: string; alternatives: string[] } {
-  const last = run.drive?.lastFailure;
-  const command = last?.rejectCategory === "required-check-failed" && typeof last.failingCommand === "string" && last.failingCommand !== "" ? last.failingCommand : undefined;
-  return { next: `orca task retry ${groupId} ${taskId}`, ...(command === undefined ? {} : { failedCommand: command }),
-    alternatives: [`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why its last attempt is acceptable>'`] };
+function acceptAttemptEligible(store: ControlStore, body: Record<string, unknown>, run: { state?: unknown; phase?: unknown; mode?: unknown; recoveryOf?: unknown; abandon?: unknown; drive?: { outcome?: unknown } }, runId: string): boolean {
+  if (run.phase !== "work" || run.mode !== undefined || run.recoveryOf !== undefined) return false;
+  if (run.abandon !== undefined) return false;
+  const outcome = run.drive?.outcome ?? null;
+  if (outcome === "succeeded") return false;
+  try {
+    if (multiDirOf(body) !== null || dirWorkspaceOf(body) !== null) return false;
+  } catch { return false; }
+  const active = Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active ?? 0) === 1;
+  const settled = (run.state === "settled-failed" && outcome !== null) || (run.state === "settled-recoverable" && outcome === "exhausted");
+  return settled && !active;
 }
 
 /** Absent when no task of the group has any of the three, so a quiet card keeps its bytes. */

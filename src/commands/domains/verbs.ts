@@ -1,6 +1,6 @@
 /** Helpers every write row uses: the row builder, the reads pins come from, and argument conversions. */
 import { sessionCleanupCommand } from "../../control/sessionCleanupCommand.js";
-import { acceptanceAnswers, deliveredAcceptanceAnswers, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
+import { acceptanceAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -617,7 +617,7 @@ export function reviewLines(groupId: string, review: ReviewView | undefined): st
       `conflict: criterion ${last.checkConflict.criterionId}`, `  required check: ${last.checkConflict.requiredCheck}`, `  because: ${last.checkConflict.because}`,
       "  decide which one gives way: change the requirement or the check (review-fix with a goal), or accept as is"]),
     ...leftLine,
-    ...answerLines(reviewAnswers(groupId, review.why, left)),
+    ...answerLines(reviewAnswers(groupId, review.why, left, { workFixable: hasWorkFixable(last) })),
   ];
 }
 

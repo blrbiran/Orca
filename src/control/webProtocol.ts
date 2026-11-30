@@ -1675,6 +1675,8 @@ export const controlConfigSchema = z
 // N1 spec §11.2: the requirement line of the summary, on the existing 2-second changeSeq pull. Tool-reported numbers only.
 export const requirementSummarySchema = z.object({
   roundNo: positiveSafeInteger.nullable(), roundState: z.enum(ROUND_STATES).nullable(), openQuestions: safeInteger,
+  // Tester #515: glossary entries and ADRs the round still waits on -- an empty `answer --finish` accepts them all.
+  openProposals: safeInteger.optional(),
   draftNo: positiveSafeInteger.nullable(), draftState: z.enum(DRAFT_STATES).nullable(),
   waiting: z.enum(REQUIREMENT_WAITING).nullable(), reasonCode: nonemptyString.nullable(),
   exportState: z.enum(["not-due", "pending", "done", "conflict"]),
@@ -1800,10 +1802,10 @@ export const groupSummarySchema = z
         waitingForBudget: positiveSafeInteger.optional() }).strict(),
       pendingDecisions: safeInteger,
       // Tester #229 (plan 2026-11-10 follow-up B, T1): `next`, the command that resumes the failed task's run in place --
-      // only when it is blocked at a step other than C. Tester #605: a blocked required check adds the command that failed
-      // (`failedCommand`) and the owner's other exit (`alternatives`); both absent for every other cause.
+      // only when it is blocked at a step other than C. Tester #605: a settled required-check failure adds the owner's other
+      // exit (`alternatives`, accept-attempt), present only where that command would be taken; absent for every other cause.
       firstFailure: z.object({ taskId: idSchema, cause: nonemptyString, next: nonemptyString.optional(), note: nonemptyString.optional(),
-        failedCommand: nonemptyString.optional(), alternatives: z.array(nonemptyString).min(1).optional() }).strict().nullable(),
+        alternatives: z.array(nonemptyString).min(1).optional() }).strict().nullable(),
       // Checks spec 2026-10-22 §6.6, §7: model-review findings waiting on this group (not dismissed) that another group
       // -- the review -- owns and names this one among its involved groups; present only when there is one.
       reviewFindings: z.object({ major: safeInteger, minor: safeInteger }).strict().optional(),

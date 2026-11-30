@@ -311,7 +311,6 @@ export const en = {
       decisions_other: "{{count}} decisions to review",
       failure: "{{taskId}} failed: {{cause}}",
       failureNext: "To resume it:",
-      failureCheck: "The check that failed: {{command}}",
       failureAlternative: "Or accept its last attempt:",
       groupProblem: "Group problem: {{code}}. To answer it:",
       copyCommand: "Copy command",

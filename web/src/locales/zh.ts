@@ -159,7 +159,6 @@ export const zh: Translation<typeof en> = {
       decisions_other: "{{count}} 条决定待审",
       failure: "{{taskId}} 失败：{{cause}}",
       failureNext: "恢复它：",
-      failureCheck: "失败的检查：{{command}}",
       failureAlternative: "或按上次尝试接受：",
       groupProblem: "组的问题：{{code}}。处理它：",
       copyCommand: "复制命令",

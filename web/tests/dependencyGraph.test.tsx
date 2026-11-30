@@ -261,3 +261,46 @@ describe("implied dependencies are not drawn (#271)", () => {
       .toEqual(["b waits for a", "c waits for a", "c waits for b"]);
   });
 });
+
+/**
+ * Tester #606: separate arrow endpoints where multiple dependencies enter the same node.
+ * Crossings between different edges remain a separate layout problem.
+ */
+describe("what a real DAG draws (#606)", () => {
+  // A graph with both fan-in and a layer-skipping dependency.
+  const dag = [
+    deps("plan-directory"), deps("plan-meta"), deps("plan-readme"),
+    deps("plan-dependency", "plan-meta", "plan-readme"),
+    deps("plan-audit", "plan-directory", "plan-dependency"),
+    deps("plan-integration", "plan-meta", "plan-readme", "plan-dependency"),
+    deps("plan-cli", "plan-integration"), deps("plan-report", "plan-cli", "plan-audit"),
+  ];
+
+  it("gives every arrow into one node its own endpoint", () => {
+    const geometry = graphGeometry(layoutDependencies(dag));
+    const ends = new Map<string, string[]>();
+    for (const edge of geometry.edges) {
+      const to = geometry.nodes.find((node) => node.taskId === edge.to)!;
+      const last = edge.segments.at(-1)!;
+      // The end sits on the left edge of the target; its y is what overlaps when several arrows arrive.
+      expect(last.to.x).toBe(to.x);
+      ends.set(edge.to, [...(ends.get(edge.to) ?? []), last.to.y.toFixed(3)]);
+    }
+    for (const [target, ys] of ends) {
+      // mutation: end every arrow at the node's middle (NODE_H / 2) -> two arrowheads share a point, red
+      if (ys.length > 1) expect(new Set(ys).size, `${target} arrowheads`).toBe(ys.length);
+      for (const y of ys.map(Number)) { const node = geometry.nodes.find((candidate) => candidate.taskId === target)!; expect(y).toBeGreaterThan(node.y); expect(y).toBeLessThan(node.y + node.h); }
+    }
+  });
+
+  // The layout remains deterministic and keeps rows apart.
+  it("keeps the rows of a layer apart and the layout deterministic", () => {
+    const layout = layoutDependencies(dag);
+    const geometry = graphGeometry(layout);
+    for (const layer of new Set(layout.nodes.map((node) => node.layer))) {
+      const ys = geometry.nodes.filter((node) => layout.nodes.find((candidate) => candidate.taskId === node.taskId)!.layer === layer).map((node) => node.y).sort((a, b) => a - b);
+      for (let i = 1; i < ys.length; i += 1) expect(ys[i]! - ys[i - 1]!).toBeGreaterThan(0);
+    }
+    expect(layoutDependencies([...dag].reverse())).toEqual(layoutDependencies(dag));
+  });
+});

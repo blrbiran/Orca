@@ -335,16 +335,15 @@ describe("group brief (issue 199)", () => {
     expect(out.stdout).not.toContain("next:");
   });
 
-  // Tester #605: a blocked required check carried a cause and no exit. The brief now names the check that failed and the
-  // owner's second command (accept the attempt) beside the retry, on lines of their own so each can be copied.
-  it("prints a blocked required check's failing command and both exits (#605)", async () => {
-    const card = { firstFailure: { taskId: "t-3", cause: "required-check-failed", next: "orca task retry g-alpha t-3", failedCommand: "npm test",
+  // Tester #605: a settled required check carried a cause and no exit. The brief now names the retry and, on its own line,
+  // the owner's second command (accept the attempt) so each can be copied.
+  it("prints both exits of a settled required check (#605)", async () => {
+    const card = { firstFailure: { taskId: "t-3", cause: "required-check-failed", next: "orca task retry g-alpha t-3",
       alternatives: ["orca task accept-attempt g-alpha t-3 --run run-9 --note '<why its last attempt is acceptable>'"] } };
     const p = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, card } } });
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
     expect(out.stdout).toContain("failure: required-check-failed — task t-3");
-    expect(out.stdout).toContain("  check: npm test");
     expect(out.stdout).toContain("  next: orca task retry g-alpha t-3");
     expect(out.stdout).toContain("  or: orca task accept-attempt g-alpha t-3 --run run-9 --note '<why its last attempt is acceptable>'");
   });
