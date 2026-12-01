@@ -17,7 +17,7 @@ import { readCanonicalRecord, writeCanonicalRecord } from "../../src/control/sna
 import {
   DAY_MS, dryRunRecordPruneAt, planRecordPrune, pruneRecordBatch, readRecordPrunePass, recordPruneStep, RECORD_PRUNE_PASS_LIMIT,
 } from "../../src/control/recordPrune.js";
-import { recordPruneFact } from "../../src/commands/status.js";
+import { diskCheck, recordPruneFact } from "../../src/commands/status.js";
 import { formatBytes } from "../../src/control/diskUsage.js";
 import { openTestStore } from "./fixtures/store.js";
 
@@ -33,11 +33,12 @@ function envelopeOf(runId: string, prompt: string) {
     work: { kind: "single-call", prompt, responseSchema: { type: "object" }, maxOutputTokens: 100, sourceDir: "/nowhere" } };
 }
 /** A single call's start envelope and its run, by default sealed 90 days ago. */
-function seedCall(store: ControlStore, runId: string, options: { prompt?: string; run?: Record<string, unknown>; active?: boolean; claimRunId?: string; groupId?: string } = {}): string {
+function seedCall(store: ControlStore, runId: string, options: { prompt?: string; run?: Record<string, unknown>; active?: boolean; claimRunId?: string; groupId?: string; inTransaction?: boolean } = {}): string {
   const groupId = options.groupId ?? "g";
   const json = canonicalBytes(envelopeOf(options.claimRunId ?? runId, options.prompt ?? `review prompt of ${runId} ${"x".repeat(2000)}`)).toString("utf8");
   const hash = sha(json);
-  store.transaction(() => writeCanonicalRecord(store, groupId, hash, json));
+  if (options.inTransaction === true) writeCanonicalRecord(store, groupId, hash, json);
+  else store.transaction(() => writeCanonicalRecord(store, groupId, hash, json));
   store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)").run(runId, groupId, "review-1", 1, options.active === true ? 1 : 0,
     JSON.stringify({ runId, groupId, phase: "single-call", purpose: "requirement-review", state: "settled-restartable", endedAt: OLD, executionId: "e1",
       unknown: { work: false, handoff: false }, drive: { envelopeHash: hash }, ...options.run }));
@@ -71,6 +72,11 @@ describe("the prune rule takes only a sealed single call's envelope (§2.1)", ()
       // A body that no longer verifies against its key (edited in place).
       const bad = seedCall(s, "r-bad");
       s.db.prepare("UPDATE execution_snapshots SET body=? WHERE hash=?").run(bodyOf(s, bad).replace("review prompt", "edited prompt"), bad);
+      // A loop run's envelope (no prompt; its own readers verify it whole) is never this rule's, however old its run.
+      const loop = canonicalBytes({ ...envelopeOf("r-loop", ""), work: { kind: "loop", contract: { goal: "x" }, sourceDir: "/nowhere" } }).toString("utf8");
+      s.transaction(() => writeCanonicalRecord(s, "g", sha(loop), loop));
+      s.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)").run("r-loop", "g", "a", 1, 0,
+        JSON.stringify({ runId: "r-loop", phase: "work", state: "settled-failed", endedAt: OLD, unknown: { work: false, handoff: false }, drive: { envelopeHash: sha(loop) } }));
       const plan = planRecordPrune(s.db, { now: NOW });
       expect(plan.prunable.map((c) => c.hash)).toEqual([ok]);
       expect(Object.fromEntries(plan.skipped.map((e) => [e.reason, e.count]))).toEqual({
@@ -160,7 +166,7 @@ describe("a pruned record keeps everything but the prompt text, and fails closed
 });
 
 describe("the daily pass (§2.6)", () => {
-  const seedMany = (s: ControlStore, n: number) => { for (let i = 0; i < n; i += 1) seedCall(s, `r${String(i).padStart(5, "0")}`, { prompt: `p${i}` }); };
+  const seedMany = (s: ControlStore, n: number) => s.transaction(() => { for (let i = 0; i < n; i += 1) seedCall(s, `r${String(i).padStart(5, "0")}`, { prompt: `p${i}`, inTransaction: true }); });
   const prunedCount = (s: ControlStore) => Number(s.db.prepare("SELECT count(*) AS n FROM execution_snapshots WHERE json_extract(body,'$.schema')='orca-pruned-record-v1'").get()!.n);
 
   it("prunes at most one batch per step, each in its own transaction, so other work interleaves", async () => {
@@ -192,7 +198,7 @@ describe("the daily pass (§2.6)", () => {
       expect(readRecordPrunePass(s.db)).toMatchObject({ pruned: RECORD_PRUNE_PASS_LIMIT, remaining: 100 });
       expect(readRecordPrunePass(s.db)!.completedAt).toBeDefined();
     } finally { await h.dispose(); }
-  });
+  }, 60_000);
 
   it("runs once a day across a restart: the pass state is in the store, not in the process", async () => {
     const h = await world();
@@ -249,6 +255,7 @@ describe("what a person sees (§2.6)", () => {
       seedCall(s, "r1");
       recordPruneStep(s, NOW);
       expect(await recordPruneFact(db, formatBytes)).toMatch(/^2026-12-02T12:00:00\.000Z, 1 prompts, /);
+      expect((await diskCheck({ env: {}, stateDirFlag: s.stateDir, checkout: s.stateDir })).fact).toContain("last record prune: 2026-12-02T12:00:00.000Z, 1 prompts, ");
       s.db.prepare("INSERT INTO orchestration_settings(singleton,revision,body) VALUES (1,1,?)").run(JSON.stringify({ maxRunningGroups: 3, recordPrune: false }));
       expect(await recordPruneFact(db, formatBytes)).toBe("off (orca orchestration set --record-prune on)");
     } finally { await h.dispose(); }

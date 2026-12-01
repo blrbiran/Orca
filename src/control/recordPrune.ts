@@ -53,7 +53,7 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/observedPathAmendment.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "amendment and contract records" },
   "src/control/priorFailures.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["envelope-live"], why: "a continuation's predecessor (loop runs; settled-recoverable is never pruned)" },
   "src/control/queries.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "plan and contract records" },
-  "src/control/recordPrune.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 5, classes: ["prune"], why: "this module" },
+  "src/control/recordPrune.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 6, classes: ["prune"], why: "this module" },
   "src/control/requirementExport.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "requirement document record" },
   "src/control/retryAfter.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot record" },
   "src/control/retryGrant.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "dispatch envelope record" },
@@ -93,6 +93,7 @@ function verified(hash: string, body: string, parsed: unknown): boolean {
  */
 export function planRecordPrune(db: Db, input: { now: number; limit?: number }): PrunePlan {
   const cutoff = input.now - RECORD_PRUNE_AGE_MS;
+  // Every run that names an envelope, by hash; a run body that does not parse is searched as text (it may name any hash).
   const byEnvelope = new Map<string, RunRef[]>();
   const unreadableRuns: string[] = [];
   for (const row of db.prepare("SELECT id, active, body FROM runs").all() as Array<{ id: unknown; active: unknown; body: unknown }>) {
@@ -108,19 +109,20 @@ export function planRecordPrune(db: Db, input: { now: number; limit?: number }):
   const pending = (db.prepare("SELECT id, kind, body FROM outbox WHERE delivered=0").all() as Array<{ id: unknown; kind: unknown; body: unknown }>)
     .map((row) => ({ kind: String(row.kind), text: `${String(row.id)}\n${String(row.body)}` }));
   const skips = new Map<string, PruneSkip>();
+  const sizeOf = db.prepare("SELECT length(CAST(body AS BLOB)) AS n, substr(body,1,90) AS head FROM execution_snapshots WHERE hash=?");
   const skip = (reason: string, bytes: number) => { const entry = skips.get(reason) ?? { reason, count: 0, bytes: 0 }; entry.count += 1; entry.bytes += bytes; skips.set(reason, entry); };
-  const prunable: PruneCandidate[] = [];
-  const rows = db.prepare("SELECT hash, group_id, body FROM execution_snapshots WHERE json_valid(body) AND json_extract(body,'$.work.kind')='single-call'").all() as Array<{ hash: unknown; group_id: unknown; body: unknown }>;
-  for (const row of rows) {
-    const hash = String(row.hash), body = String(row.body), bytes = Buffer.byteLength(body, "utf8");
-    let parsed: { claim?: { runId?: unknown }; work?: { prompt?: unknown } } | null = null;
-    try { parsed = JSON.parse(body); } catch { parsed = null; }
-    if (parsed === null || typeof parsed.work?.prompt !== "string" || typeof parsed.claim?.runId !== "string") { skip("not-single-call-envelope", bytes); continue; }
-    if (!verified(hash, body, parsed)) { skip("record-unverifiable", bytes); continue; }
-    const refs = byEnvelope.get(hash) ?? [];
+  // S2-S5 first, from the run rows alone (no envelope body is read): the step stays cheap however many envelopes the store
+  // holds. Only a single call's run (`phase` single-call or estimate) can own a single-call envelope.
+  const sealed: Array<{ hash: string; run: RunRef; endedAt: number; bytes: number }> = [];
+  for (const [hash, refs] of byEnvelope) {
+    const owner = refs.find((ref) => ref.body.phase === "single-call" || ref.body.phase === "estimate");
+    if (owner === undefined) continue;
+    const row = sizeOf.get(hash) as { n: unknown; head: unknown } | undefined;
+    if (row === undefined) continue;
+    if (String(row.head).startsWith(`{"of":"${hash}"`)) continue; // already pruned
+    const bytes = Number(row.n);
     if (refs.length > 1 || unreadableRuns.some((text) => text.includes(hash))) { skip("envelope-shared", bytes); continue; }
-    const run = refs[0];
-    if (run === undefined || run.id !== parsed.claim.runId) { skip("envelope-unowned", bytes); continue; }
+    const run = owner;
     if (run.active || !PRUNABLE_END_STATES.has(String(run.body.state))) { skip("run-live", bytes); continue; }
     const endedAt = run.body.endedAt;
     if (typeof endedAt !== "number" || !Number.isFinite(endedAt)) { skip("no-ended-at", bytes); continue; }
@@ -129,12 +131,27 @@ export function planRecordPrune(db: Db, input: { now: number; limit?: number }):
     if (unknown?.work === true || unknown?.handoff === true) { skip("usage-unsettled", bytes); continue; }
     const named = pending.find((entry) => entry.text.includes(run.id) || entry.text.includes(hash));
     if (named !== undefined) { skip(`named-by-undelivered:${named.kind}`, bytes); continue; }
-    prunable.push({ hash, runId: run.id, groupId: String(row.group_id), endedAt, bytes, promptBytes: Buffer.byteLength(parsed.work.prompt, "utf8") });
+    sealed.push({ hash, run, endedAt, bytes });
   }
-  prunable.sort((a, b) => a.endedAt - b.endedAt || (a.hash < b.hash ? -1 : 1));
-  const total = prunable.length;
-  const chosen = input.limit === undefined ? prunable : prunable.slice(0, input.limit);
-  return { prunable: chosen, total, promptBytes: prunable.reduce((sum, c) => sum + c.promptBytes, 0), skipped: [...skips.values()].sort((a, b) => a.reason.localeCompare(b.reason)) };
+  sealed.sort((a, b) => a.endedAt - b.endedAt || (a.hash < b.hash ? -1 : 1));
+  // S1 last, reading the body: a single-call envelope that verifies against its key and is this run's.
+  const bodyOf = db.prepare("SELECT group_id, body FROM execution_snapshots WHERE hash=?");
+  const prunable: PruneCandidate[] = [];
+  let promptBytes = 0, total = 0;
+  for (const entry of sealed) {
+    if (input.limit !== undefined && prunable.length >= input.limit) { total += 1; continue; }
+    const row = bodyOf.get(entry.hash) as { group_id: unknown; body: unknown };
+    const body = String(row.body);
+    let parsed: { claim?: { runId?: unknown }; work?: { kind?: unknown; prompt?: unknown } } | null = null;
+    try { parsed = JSON.parse(body); } catch { parsed = null; }
+    if (parsed === null || parsed.work?.kind !== "single-call" || typeof parsed.work.prompt !== "string" || typeof parsed.claim?.runId !== "string") { skip("not-single-call-envelope", entry.bytes); continue; }
+    if (!verified(entry.hash, body, parsed)) { skip("record-unverifiable", entry.bytes); continue; }
+    if (entry.run.id !== parsed.claim.runId) { skip("envelope-unowned", entry.bytes); continue; }
+    const size = Buffer.byteLength(parsed.work.prompt, "utf8");
+    total += 1; promptBytes += size;
+    prunable.push({ hash: entry.hash, runId: entry.run.id, groupId: String(row.group_id), endedAt: entry.endedAt, bytes: entry.bytes, promptBytes: size });
+  }
+  return { prunable, total, promptBytes, skipped: [...skips.values()].sort((a, b) => a.reason.localeCompare(b.reason)) };
 }
 
 /** §2.2: the pruned body -- canonical JSON, the key it stood for first, the original with an empty prompt. */
