@@ -260,6 +260,7 @@ async function runSessions(
       chain: exit.kind === "found" ? exit.checkpoint.chain : null,
       commits: facts.newCommits,
       leftoverProcesses: result.leftoverProcesses,
+      ...(result.leftoverProcessesUnavailable === undefined ? {} : { leftoverProcessesUnavailable: result.leftoverProcessesUnavailable }),
     });
     if (next.kind === "stop") return { stop: next, label: `session ${n}` };
     await commitChainRecord(repo, record, commitMessage(chainId, `session ${n}, continue`));

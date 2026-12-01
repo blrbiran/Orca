@@ -1,7 +1,7 @@
-import { execFile, spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import type { ProcessReading, ProcessReadingExecutor } from "../../service/processInfo.js";
 import type { SessionOutcome } from "../decide.js";
 
 /**
@@ -35,12 +35,16 @@ export interface LaunchRequest {
   signal?: AbortSignal;
   pollMs?: number;
   onPoll?: () => Promise<void> | void;
+  /** #592: the `ps -A -o pid=,pgid=` call, injectable so a test can make it unavailable. */
+  psExecute?: ProcessReadingExecutor;
 }
 export interface SessionResult {
   outcome: SessionOutcome;
   costUsd: number | null;
   subtype: string | null;
-  leftoverProcesses: number;
+  /** #592: null when the process table could not be read (never guessed as 0); the reason is beside it. */
+  leftoverProcesses: number | null;
+  leftoverProcessesUnavailable?: "ENOENT" | "EPERM" | "EACCES" | "OTHER";
   stdoutPath: string;
   stderrPath: string;
 }
@@ -87,15 +91,34 @@ export function parseResult(stdout: string): { costUsd: number | null; subtype: 
   return { costUsd: null, subtype: null };
 }
 
-/** Live members of process group `pgid` (the group outlives its leader). */
-export async function groupMembers(pgid: number): Promise<number[]> {
-  const { stdout } = await promisify(execFile)("ps", ["-A", "-o", "pid=,pgid="]);
+const psTable: ProcessReadingExecutor = () => spawnSync("ps", ["-A", "-o", "pid=,pgid="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+
+/**
+ * Live members of process group `pgid` (the group outlives its leader). #592 slice 4: a `ps` that cannot be asked is
+ * `unavailable` with its errno, never an empty group (that would read as "nothing leaked").
+ */
+export function readGroupMembers(pgid: number, execute: ProcessReadingExecutor = psTable): ProcessReading<number[]> {
+  let result: ReturnType<ProcessReadingExecutor>;
+  try { result = execute(); } catch (error) { return { kind: "unavailable", errno: errnoOf(error as NodeJS.ErrnoException), detail: (error as Error).message }; }
+  if (result.error !== undefined) return { kind: "unavailable", errno: errnoOf(result.error), detail: result.error.message };
+  if (result.status !== 0) return { kind: "unavailable", errno: "OTHER", detail: `ps exited ${result.status}: ${String(result.stderr ?? "").trim()}` };
   const members: number[] = [];
-  for (const line of stdout.split("\n")) {
+  for (const line of String(result.stdout ?? "").split("\n")) {
     const [pid, group] = line.trim().split(/\s+/).map(Number);
     if (group === pgid && Number.isInteger(pid)) members.push(pid);
   }
-  return members;
+  return { kind: "known", value: members };
+}
+
+function errnoOf(error: NodeJS.ErrnoException): "ENOENT" | "EPERM" | "EACCES" | "OTHER" {
+  return error.code === "ENOENT" || error.code === "EPERM" || error.code === "EACCES" ? error.code : "OTHER";
+}
+
+/** Live members of process group `pgid`; throws when the process table cannot be read (callers that must not throw read `readGroupMembers`). */
+export async function groupMembers(pgid: number, execute: ProcessReadingExecutor = psTable): Promise<number[]> {
+  const reading = readGroupMembers(pgid, execute);
+  if (reading.kind === "unavailable") throw new Error(`ps-unavailable:${reading.errno}: ${reading.detail}`);
+  return reading.kind === "known" ? reading.value : [];
 }
 
 function signalGroup(pgid: number, signal: NodeJS.Signals): void {
@@ -106,9 +129,13 @@ function signalGroup(pgid: number, signal: NodeJS.Signals): void {
   }
 }
 
-async function waitForEmptyGroup(pgid: number, ms: number): Promise<void> {
+async function waitForEmptyGroup(pgid: number, ms: number, execute: ProcessReadingExecutor = psTable): Promise<void> {
   const deadline = Date.now() + ms;
-  while (Date.now() < deadline && (await groupMembers(pgid)).length > 0) await new Promise((r) => setTimeout(r, 50));
+  while (Date.now() < deadline) {
+    const reading = readGroupMembers(pgid, execute);
+    if (reading.kind !== "known" || reading.value.length === 0) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
 }
 
 /**
@@ -170,12 +197,22 @@ export async function launchClaudeCode(req: LaunchRequest): Promise<SessionResul
   await out.close();
   await err.close();
   // Review M8: after every session, not only a timed-out one.
-  let leftoverProcesses = 0;
+  // #592 slice 4: an unreadable process table records null and its errno; the group is still sent SIGKILL (harmless if
+  // empty), because "could not ask" is not "nothing is there".
+  let leftoverProcesses: number | null = 0;
+  let leftoverProcessesUnavailable: SessionResult["leftoverProcessesUnavailable"];
   if (outcome.kind !== "launch-failed" && pid !== undefined) {
-    leftoverProcesses = (await groupMembers(pid)).length;
-    if (leftoverProcesses > 0) {
+    const reading = readGroupMembers(pid, req.psExecute);
+    if (reading.kind === "unavailable") {
+      leftoverProcesses = null;
+      leftoverProcessesUnavailable = reading.errno;
       signalGroup(pid, "SIGKILL");
-      await waitForEmptyGroup(pid, 2_000);
+    } else {
+      leftoverProcesses = reading.kind === "known" ? reading.value.length : 0;
+      if (leftoverProcesses > 0) {
+        signalGroup(pid, "SIGKILL");
+        await waitForEmptyGroup(pid, 2_000, req.psExecute);
+      }
     }
   }
   // Plan PC-22 (review M1): a session that deleted its own log has no result JSON; that is rule 4, not a crash.
@@ -187,5 +224,5 @@ export async function launchClaudeCode(req: LaunchRequest): Promise<SessionResul
         })
       : "";
   const parsed = parseResult(stdoutText);
-  return { outcome, ...parsed, leftoverProcesses, stdoutPath, stderrPath };
+  return { outcome, ...parsed, leftoverProcesses, ...(leftoverProcessesUnavailable === undefined ? {} : { leftoverProcessesUnavailable }), stdoutPath, stderrPath };
 }

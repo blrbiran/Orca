@@ -20,7 +20,10 @@ export const SessionEntrySchema = z
     exitCheckpoint: z.string().nullable(),
     chain: z.object({ status: z.enum(CHAIN_STATUSES), why: z.string().min(1) }).strict().nullable(),
     commits: z.number().int().nonnegative(),
-    leftoverProcesses: z.number().int().nonnegative(),
+    // #592 slice 4 (human ruling 2026-12-01): null when the process table could not be read, with the reason beside it.
+    // Widening only -- `v` stays 1 and every earlier record still reads.
+    leftoverProcesses: z.number().int().nonnegative().nullable(),
+    leftoverProcessesUnavailable: z.enum(["ENOENT", "EPERM", "EACCES", "OTHER"]).optional(),
   })
   .strict();
 

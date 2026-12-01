@@ -72,3 +72,24 @@ describe("chain record (D-launch spec §6.1)", () => {
     await expect(readChainRecord(repo, "chain-0000000a")).rejects.toMatchObject({ code: "chain-record-invalid" });
   });
 });
+
+// #592 slice 4 (human ruling 2026-12-01, session 94b2f66d): a session whose leaked-process reading was unavailable is
+// recorded as `leftoverProcesses: null` with the reason, not as 0 and not as a thrown session. The schema widens only:
+// `v` stays 1 and every record written before still reads.
+describe("a session whose leftover processes could not be read (#592)", () => {
+  const session = { n: 1, sessionRef: "s", startedAt: "2026-09-18T00:00:00.000Z", endedAt: "2026-09-18T00:01:00.000Z", outcome: "exited" as const,
+    exitCode: 0, subtype: "success", costUsd: null, exitCheckpoint: null, chain: null, commits: 0 };
+  it("round-trips leftoverProcesses null with leftoverProcessesUnavailable", async () => {
+    const repo = await tempRepo();
+    const rec = recordFixture({ sessions: [{ ...session, leftoverProcesses: null, leftoverProcessesUnavailable: "EPERM" }] as never });
+    await commitChainRecord(repo, rec, commitMessage("chain-0000000a", "session 1, continue"));
+    // mutation: keep the schema's nonnegative number -> the read refuses the record, red
+    expect((await readChainRecord(repo, "chain-0000000a")).sessions[0]).toMatchObject({ leftoverProcesses: null, leftoverProcessesUnavailable: "EPERM" });
+  });
+  it("a record written before (a number, no reason) still reads unchanged", async () => {
+    const repo = await tempRepo();
+    const rec = recordFixture({ sessions: [{ ...session, leftoverProcesses: 2 }] as never });
+    await commitChainRecord(repo, rec, commitMessage("chain-0000000a", "session 1, continue"));
+    expect((await readChainRecord(repo, "chain-0000000a")).sessions[0]).toEqual({ ...session, leftoverProcesses: 2 });
+  });
+});

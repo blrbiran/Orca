@@ -114,6 +114,16 @@ describe("launchClaudeCode (D-launch spec §2.2-4/5, §4.2, §8.2-2)", () => {
     expect(await fake.residue()).toEqual([]);
   }, 45_000);
 
+  it("#592 slice 4: a ps that cannot be asked records leftoverProcesses null with its errno, and the session still returns", async () => {
+    const { req } = await setup();
+    const eperm = Object.assign(new Error("spawnSync ps EPERM"), { code: "EPERM" });
+    // mutation: drop the unavailable branch (throw as before) -> launchClaudeCode rejects, red
+    const r = await launchClaudeCode(req({ psExecute: () => ({ status: null, error: eperm }) }));
+    expect(r.outcome).toEqual({ kind: "exited", exitCode: 0 });
+    // mutation: collapse unavailable into 0 -> 0 instead of null, red
+    expect([r.leftoverProcesses, r.leftoverProcessesUnavailable]).toEqual([null, "EPERM"]);
+  }, 15_000);
+
   it("A6 after a normal exit, a process the session left in its group is counted and killed", async () => {
     const { fake, req } = await setup();
     await fake.scenario(1, { steps: [{ do: "background" }] });

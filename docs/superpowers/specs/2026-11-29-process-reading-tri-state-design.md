@@ -652,3 +652,13 @@ record-format decision, not a code detail.
 
 Also unverified at implementation time: criterion 4's "a `ps` that does not exist asserts ENOENT" holds for the reader
 (`tests/service/processReadingTriState.test.ts`) but has no end-to-end test through a real sandbox.
+
+## Implementation status — 2026-12-01, session `94b2f66d`: slice 4
+
+The human ruled (this session) to widen the chain record. `SessionEntrySchema.leftoverProcesses` is now
+`number | null` with an optional `leftoverProcessesUnavailable` (`ENOENT|EPERM|EACCES|OTHER`); `v` stays 1, so every
+record written before still reads. `runClaudeSession` reads the process table through `readGroupMembers` (tri-state,
+injectable `psExecute`); an unavailable reading records `null` plus the errno, still sends the group SIGKILL (harmless
+when empty), and the session returns instead of throwing. Criteria: `tests/chain/launch.test.ts` (#592 slice 4) and
+`tests/chain/record.test.ts` (round-trip of null, and an older numeric record unchanged). The earlier status section's
+"deliberately NOT implemented" is superseded by this one and kept as written.
