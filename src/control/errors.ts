@@ -263,6 +263,9 @@ export const durableCommandErrorStatuses = {
   "accept-attempt-snapshot-partial": 409,
   "accept-attempt-pending": 409,
   "accept-attempt-person-required": 409,
+  // #539 Revision 4: --accept-red names a check that is not the task's required check, or a run that did not fail one.
+  "accept-red-not-required": 422,
+  "accept-red-unbound": 409,
   // Stuck-runs spec 2026-11-17 S2: why a person's abandon-run is refused before anything is recorded.
   "run-abandon-not-running": 409,
   "run-abandon-unsupported": 409,

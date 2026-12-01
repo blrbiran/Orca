@@ -131,6 +131,9 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
   }
   const contract = readConfirmedTaskExecution(store, groupId, taskId).contract;
   if (contract.verification.requiredChecks.length === 0) throw new Refusal("no-required-checks");
+  // #539 Revision 4 (review A4): the contract is read again here, so the named checks are checked against it again.
+  const acceptRed = new Set(intent.acceptRed ?? []);
+  for (const name of acceptRed) if (!contract.verification.requiredChecks.includes(name)) throw new Refusal(`accept-red-not-required:${name}`.slice(0, 2048));
   const rebuilt = acceptRebuildPathOf(deps.roots, runId);
   await removeOwnPath(targetRepo, deps.roots, rebuilt);
   try {
@@ -150,7 +153,7 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
     if (typeof drive.landedCommit === "string" && await isAncestor(targetRepo, drive.landedCommit, tip)) {
       const entry: AcceptCheck = { controller: new AbortController(), old: tip, next: tip, attemptSha: drive.landedCommit, pending: [], settled: null };
       checks.set(runId, entry);
-      void runAcceptChecks(deps, targetRepo, runId, tip, contract, entry.controller.signal)
+      void runAcceptChecks(deps, targetRepo, runId, tip, contract, entry.controller.signal, acceptRed)
         .then((settled) => { entry.settled = settled; }, (error: unknown) => { entry.settled = { error }; });
       return true;
     }
@@ -159,7 +162,7 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
     if (context?.stopped) return false;
     const entry: AcceptCheck = { controller: new AbortController(), old: tip, next: merged.next, attemptSha, pending: merged.pending, settled: null };
     checks.set(runId, entry);
-    void runAcceptChecks(deps, targetRepo, runId, merged.next, contract, entry.controller.signal)
+    void runAcceptChecks(deps, targetRepo, runId, merged.next, contract, entry.controller.signal, acceptRed)
       .then((settled) => { entry.settled = settled; }, (error: unknown) => { entry.settled = { error }; });
     return true;
   } finally {
@@ -173,6 +176,23 @@ async function isAncestor(repo: string, commit: string, of: string): Promise<boo
 
 /** §7 item 4: Orca's own record of the person's acceptance, written in the run's ledger inside the landing commit. */
 function acceptanceDecision(runId: string, groupId: string, intent: OperatorAcceptance, attemptSha: string, at: string): DecisionEvent {
+  // #539 Revision 4 (review A2): the ledger is written before the checks run on this commit, so it names the checks the
+  // person accepted red; the failures the re-run observed are in the proof and the attempt-accepted activity.
+  const named = intent.acceptRed ?? [];
+  if (named.length > 0) {
+    return {
+      ev: "decision", id: `${runId}/orca-operator-accept`, at, run: runId,
+      question: `run ${runId} failed a required check, but published an attempt (${attemptSha}) no recovery path accepts. May it land with that check red?`,
+      chose: `land it: ${intent.principal} accepted it after reviewing it ("${intent.note.slice(0, 400)}"), accepting red for ${named.length} named required check(s); Orca re-ran the setup and every required check on the merged tree, and any other red refuses`,
+      alternatives: [
+        { option: "leave the task blocked and retry it", why_not: "the person judged the named check's red not caused by this attempt (a known flaky check); a retry pays again and can fail the same way" },
+      ],
+      because: `operator-reviewed acceptance with named red checks, command ${intent.commandId}: a person is accountable for the named checks, the checks they did not name still had to pass`,
+      undo: { how: `git revert -m 1 --no-edit <the merge commit on orca/${groupId} whose second parent is ${attemptSha}>`, cost: "one task's landed work", blast_radius: "the attempt's paths" },
+      scope: "task", kind: "criteria", importance: "major",
+      evidence: [`principal ${intent.principal}`, `command ${intent.commandId}`, `attempt ${attemptSha}`, `snapshot ${intent.snapshot.artifactId}`, ...named.map((name) => `accepted red: ${name}`)],
+    };
+  }
   return {
     ev: "decision", id: `${runId}/orca-operator-accept`, at, run: runId,
     question: `run ${runId} ended without success, but published an attempt (${attemptSha}) no recovery path accepts. May it land?`,
@@ -221,7 +241,8 @@ async function mergeOnTip(
 type TaskContract = ReturnType<typeof readConfirmedTaskExecution>["contract"];
 
 /** As the post-merge check (driverLanding.ts), recording every command's exit and output: setup first, the first red stops. */
-async function runAcceptChecks(deps: ExecutionDriverDeps, targetRepo: string, runId: string, next: string, contract: TaskContract, signal: AbortSignal): Promise<{ outcomes: CheckFailure[]; failure: CheckFailure | null }> {
+async function runAcceptChecks(deps: ExecutionDriverDeps, targetRepo: string, runId: string, next: string, contract: TaskContract, signal: AbortSignal,
+  acceptRed: ReadonlySet<string> = new Set()): Promise<{ outcomes: CheckFailure[]; failure: CheckFailure | null }> {
   const path = acceptCheckPathOf(deps.roots, runId);
   await removeOwnPath(targetRepo, deps.roots, path);
   await git(targetRepo, [...QUIET_GIT, "worktree", "add", "--detach", path, next]);
@@ -237,7 +258,9 @@ async function runAcceptChecks(deps: ExecutionDriverDeps, targetRepo: string, ru
     for (const command of contract.verification.requiredChecks) {
       const outcome = await runCheckRecorded(path, command, timeoutMs, as, signal);
       outcomes.push(outcome);
-      if (outcome.exit !== "0") return { outcomes, failure: outcome };
+      // #539 Revision 4: a red the person named is recorded and the sequence goes on -- but only an ordinary non-zero
+      // exit; a timeout, a signal or a command that could not run is never accepted.
+      if (outcome.exit !== "0" && !(acceptRed.has(command) && /^[1-9]\d*$/.test(outcome.exit))) return { outcomes, failure: outcome };
     }
     return { outcomes, failure: null };
   } finally {
@@ -249,14 +272,19 @@ async function runAcceptChecks(deps: ExecutionDriverDeps, targetRepo: string, ru
 async function land(deps: ExecutionDriverDeps, run: DriverRun, intent: OperatorAcceptance, targetRepo: string, checked: AcceptCheck, outcomes: CheckFailure[]): Promise<boolean> {
   const { store } = deps, runId = run.runId;
   const setup = outcomes.filter((o) => o.command.startsWith("setup: ")).map((o) => ({ ...o, command: o.command.slice("setup: ".length) }));
+  const checks = outcomes.filter((o) => !o.command.startsWith("setup: "));
+  // #539 Revision 4: derived, not asserted -- false when a named red was accepted; what was accepted is in acceptedRed.
+  const acceptedRed = checks.filter((o) => o.exit !== "0").map((o) => ({ command: o.command, exit: o.exit, ...(o.failures === undefined ? {} : { failures: o.failures }),
+    ...(o.failureIdentities === undefined ? {} : { failureIdentities: o.failureIdentities }) }));
   const proofBody = {
-    runId, checksPassed: true, landing: checked.old === checked.next ? "already-landed" : "landed", commit: checked.next, review: "operator-reviewed",
+    runId, checksPassed: acceptedRed.length === 0, ...(acceptedRed.length === 0 ? {} : { acceptedRed }), landing: checked.old === checked.next ? "already-landed" : "landed", commit: checked.next, review: "operator-reviewed",
     principal: intent.principal, note: intent.note, commandId: intent.commandId, attemptSha: checked.attemptSha, merged: checked.next, base: checked.old,
-    snapshot: intent.snapshot, setup, checks: outcomes.filter((o) => !o.command.startsWith("setup: ")), intent: `accept:${intent.commandId}`,
+    snapshot: intent.snapshot, setup, checks, intent: `accept:${intent.commandId}`,
   };
   const bytes = Buffer.from(JSON.stringify(proofBody));
   const proof = await writeArtifact(store, `acceptance-${runId}-reviewed-${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}`, bytes, archiveAdmission(deps));
-  const staged: StagedAcceptance = { attemptSha: checked.attemptSha, old: checked.old, next: checked.next, proof, pending: checked.pending };
+  const staged: StagedAcceptance = { attemptSha: checked.attemptSha, old: checked.old, next: checked.next, proof, pending: checked.pending,
+    ...(acceptedRed.length === 0 ? {} : { acceptedRed: acceptedRed.map((o) => ({ command: o.command, exit: o.exit })) }) };
   const ok = write(deps, () => {
     const current = readDriverRun(store, runId), live = operatorAcceptanceOf(current);
     if (live?.state !== "pending" || live.commandId !== intent.commandId) return false;
@@ -309,7 +337,9 @@ function finish(deps: ExecutionDriverDeps, runId: string, offPlan: OffPlanWriteB
       current.drive?.landedCommit ?? staged.next, current.drive?.historySource);
     saveDriverRun(store, current);
     completeAcceptedAttempt(store, runId);
-    recordActivity(store, { groupId: current.groupId, taskId: current.taskId, runId, kind: "attempt-accepted", body: { commandId: live.commandId, principal: live.principal, attemptSha: staged.attemptSha, commit: staged.next } });
+    const acceptedRed = live.acceptRed === undefined ? null : (staged.acceptedRed ?? []);
+    recordActivity(store, { groupId: current.groupId, taskId: current.taskId, runId, kind: "attempt-accepted", body: { commandId: live.commandId, principal: live.principal, attemptSha: staged.attemptSha, commit: staged.next,
+      ...(acceptedRed === null ? {} : { acceptedRed }) } });
     // With the acceptance, past its guard: a replayed finish records none again.
     if (offPlan !== null) recordOffPlanWrite(store, current.groupId, offPlan);
     return current;

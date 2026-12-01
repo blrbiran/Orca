@@ -9,12 +9,13 @@ import { tokenPolicySchema, tokenRemainingStatus } from "../control/tokenPolicy.
 import { budgetAmountSchema, operatorNoteSchema } from "../control/schema.js";
 import { listFlagsInvolving } from "../control/flaggedDecisions.js";
 import { readFinalRequiredCheck } from "../control/taskResultStore.js";
+import { requiredCheckDisplay } from "../control/taskResultProtocol.js";
 import { taskResultIdentitySchema } from "../control/taskResultProtocol.js";
 import { readGroupSnapshot, type GroupReadSnapshot, type StoredJsonResult } from "./groupReadSnapshot.js";
 import { planOrderTasks } from "../control/planOrder.js";
 import { isTerminalRunState } from "../control/budget.js";
 import { validateRetryGrantSource } from "../control/retryGrant.js";
-import { denySiblingClaims, derivedPhaseTimeoutMs, frozenAllocationShape, offPlanEntryOf } from "../control/executionSnapshot.js";
+import { denySiblingClaims, derivedPhaseTimeoutMs, frozenAllocationShape, offPlanEntryOf, readConfirmedTaskExecution } from "../control/executionSnapshot.js";
 import { frozenWorkAgent, resolveGroupSelections } from "../control/agentFreeze.js";
 import { runAgentAgrees } from "../control/agentSwitch.js";
 import { installationRests, type InstallationRest } from "../control/quotaRest.js";
@@ -748,6 +749,13 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const checkExit = cause === "required-check-failed" && typeof runId === "string" && run !== undefined && run !== null
       ? { next: `orca task retry ${groupId} ${taskId}`, ...(acceptAttemptEligible(store, body, run, runId) ? { alternatives: [acceptAttemptCommand(groupId, taskId, runId)] } : {}) } : null;
     const failingCommand = checkExit !== null && typeof runId === "string" ? finalCheckForCard(store, groupId, taskId, runId, run) : undefined;
+    // #539 Revision 4: beside accept-attempt, its --accept-red form for the check the final verify failed on.
+    if (checkExit?.alternatives !== undefined && failingCommand !== undefined) {
+      let required: readonly string[] = [];
+      try { required = readConfirmedTaskExecution(store, groupId, taskId).contract.verification.requiredChecks; } catch { /* no contract: no hint */ }
+      const red = acceptRedAlternative(groupId, taskId, runId as string, failingCommand, required);
+      if (red !== undefined) checkExit.alternatives.push(red);
+    }
     if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
@@ -814,6 +822,20 @@ function groupProblemOf(store: ControlStore, groupId: string, body: unknown, acc
 /** Tester #605: the owner's second exit from a settled required-check failure (the first is the retry beside it). */
 function acceptAttemptCommand(groupId: string, taskId: string, runId: string): string {
   return `orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why its last attempt is acceptable>'`;
+}
+
+const shellQuote = (text: string): string => `'${text.replace(/'/g, "'\\''")}'`;
+
+/**
+ * #539 Revision 4 (review A4): the per-run exit for a known flaky check -- accept-attempt naming the check with
+ * --accept-red. Offered only when the final verify's failed command (as displayed) is exactly one of the task's
+ * required checks; the command is the required check itself, shell-quoted. Undefined otherwise.
+ */
+export function acceptRedAlternative(groupId: string, taskId: string, runId: string, failingCommand: string | undefined, requiredChecks: readonly string[]): string | undefined {
+  if (failingCommand === undefined) return undefined;
+  const check = requiredChecks.find((candidate) => candidate === failingCommand || requiredCheckDisplay(candidate) === failingCommand);
+  return check === undefined ? undefined
+    : `orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why this check is known flaky>' --accept-red ${shellQuote(check)}`;
 }
 
 /** Absent when no task of the group has any of the three, so a quiet card keeps its bytes. */

@@ -18,6 +18,8 @@ A `retryable: true` error may be sent again with the same command id; anything e
 | `accept-attempt-snapshot-missing` | 409 |
 | `accept-attempt-snapshot-partial` | 409 |
 | `accept-attempt-unsupported` | 409 |
+| `accept-red-not-required` | 422 |
+| `accept-red-unbound` | 409 |
 | `active-unbounded-budget-conflict` | 409 |
 | `after-cycle` | 409 |
 | `after-not-a-sibling` | 422 |

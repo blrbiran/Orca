@@ -890,7 +890,9 @@ export const settleApproximateUsagePayloadSchema = z.object({ taskId: idSchema, 
 /** Terminal run closure #169: the run whose accounting is closed; its group is the target. */
 export const closeRunPayloadSchema = z.object({ runId: idSchema }).strict();
 /** Reviewed acceptance (spec 2026-11-11 §7): the terminal run whose last attempt lands after its checks, and why the person accepts it. */
-export const acceptAttemptPayloadSchema = z.object({ taskId: idSchema, runId: idSchema, note: z.string().max(2048).refine((note) => note.trim().length > 0, "note-empty") }).strict();
+export const acceptAttemptPayloadSchema = z.object({ taskId: idSchema, runId: idSchema, note: z.string().max(2048).refine((note) => note.trim().length > 0, "note-empty"),
+  /** #539 (spec 2026-12-01 Revision 4): required checks a person accepts red for this one landing; absent = today's bytes. */
+  acceptRed: z.array(z.string().min(1).max(4096)).min(1).max(16).optional() }).strict();
 /** Stuck-runs spec 2026-11-17 S2: the running attempt a person abandons, and why. */
 export const abandonRunPayloadSchema = z.object({ runId: idSchema, note: z.string().max(2048).refine((note) => note.trim().length > 0, "note-empty") }).strict();
 /** Tester follow-up G spec §1.4: a note is required, non-blank and at most 2048 UTF-8 bytes (not characters). */

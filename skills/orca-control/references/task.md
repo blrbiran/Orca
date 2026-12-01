@@ -106,7 +106,7 @@ verify the current run's saved result instead of re-running (after run eligibili
 - `<task>`: a task id or a unique prefix
 - `--work <work>`: add work for the verification run as JSON {tokens?,activeMs?,attempts?,sessions?}; a person may always, an agent within the top-up cap; refused to a run Orca dispatched
 
-## `orca task accept-attempt <group> <task> --run <run> --note <note>`
+## `orca task accept-attempt <group> <task> --run <run> --note <note> [--accept-red <accept-red>]`
 
 land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)
 
@@ -116,6 +116,7 @@ land a failed, settled run's last attempt after Orca re-runs the task's checks o
 - `<task>`: a task id or a unique prefix
 - `--run <run>` (required): the terminal run whose last attempt to accept (orca run show <run> names it)
 - `--note <note>` (required): why you accept it; recorded with the acceptance and in the run's decision ledger
+- `--accept-red <accept-red>` (repeatable): a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass
 
 ## `orca task reopen <group> <task> --note <note>`
 

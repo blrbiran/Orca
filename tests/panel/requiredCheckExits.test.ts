@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readGroupSummary } from "../../src/panel/controlViews.js";
+import { acceptRedAlternative, readGroupSummary } from "../../src/panel/controlViews.js";
 import { profileSnapshot, webFixture } from "../control/fixtures/web.js";
 
 /**
@@ -38,5 +38,20 @@ describe("the card names the exits of a required check that ended a run (#605)",
       expect(failure.next).toBe("orca task retry g a");
       expect(failure).not.toHaveProperty("alternatives");
     } finally { await h.dispose(); }
+  });
+});
+// #539 Revision 4 (review A4): beside the accept-attempt exit, a card whose final failed command is exactly one of the
+// task's required checks names --accept-red with that command, shell-quoted; when it is not one of them, nothing is added.
+describe("the --accept-red alternative (#539)", () => {
+  it("names the required check the final verify failed on, shell-quoted", () => {
+    const check = "npm test -- --grep 'it''s flaky'";
+    // mutation: drop the quoting -> the command breaks on the quote, red
+    expect(acceptRedAlternative("g", "a", "rc", check, ["npm run lint", check]))
+      .toBe(`orca task accept-attempt g a --run rc --note '<why this check is known flaky>' --accept-red 'npm test -- --grep '\\''it'\\'''\\''s flaky'\\'''`);
+  });
+  it("is absent when the final failed command is unknown or is not one of the task's required checks", () => {
+    // mutation: offer it for any failing command -> a string, red
+    expect(acceptRedAlternative("g", "a", "rc", undefined, ["npm test"])).toBeUndefined();
+    expect(acceptRedAlternative("g", "a", "rc", "npm test -- --watch", ["npm test"])).toBeUndefined();
   });
 });

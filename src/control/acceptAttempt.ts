@@ -1,3 +1,4 @@
+import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { readArtifact } from "./archive.js";
 import { add } from "./budget.js";
 import { snapshotSchema, verifySnapshot } from "./snapshot.js";
@@ -32,13 +33,17 @@ import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from
 export type AcceptAttemptCommand = Extract<RawAuthorityCommandV1, { verb: "accept-attempt" }>;
 
 /** What a landing staged before its compare-and-swap, so a driver that dies after the swap finishes it (never twice). */
-export interface StagedAcceptance { attemptSha: string; old: string; next: string; proof: ArtifactRef; pending: PendingEntry[] }
+export interface StagedAcceptance { attemptSha: string; old: string; next: string; proof: ArtifactRef; pending: PendingEntry[];
+  /** #539 Revision 4: the named red checks the re-run observed (command and exit), for the attempt-accepted activity. */
+  acceptedRed?: Array<{ command: string; exit: string }> }
 
 export interface OperatorAcceptance {
   commandId: string; principal: string; note: string; at: number;
   /** The archive snapshot the command checked; the driver rebuilds the attempt from exactly this one. */
   snapshot: ArtifactRef;
   state: "pending" | "landed" | "refused";
+  /** #539 Revision 4: the required checks the person accepted red for this landing (absent when none was named). */
+  acceptRed?: string[];
   reason: string | null; failure: CheckFailure | null;
   staged: StagedAcceptance | null;
   attemptSha: string | null; landedCommit: string | null; proof: ArtifactRef | null;
@@ -113,7 +118,7 @@ export function applyAcceptAttempt(deps: AcceptAttemptDeps, command: AcceptAttem
       rawCommand: command, expand: () => ({ ...command, schema: "orca-authority-command-v1" }),
       apply: (context) => {
         // Archived groups are refused by the ledger (group-archived), before this.
-        const groupId = groupCommandTarget(command), { taskId, runId, note } = command.payload;
+        const groupId = groupCommandTarget(command), { taskId, runId, note, acceptRed } = command.payload;
         refuseFlowChild(store, groupId);
         if (isMultiGroup(store, groupId)) throw new ControlError("accept-attempt-unsupported", "multi-dir");
         if (isDirGroup(store, groupId)) throw new ControlError("accept-attempt-unsupported", "dir");
@@ -152,6 +157,14 @@ export function applyAcceptAttempt(deps: AcceptAttemptDeps, command: AcceptAttem
         if (groupHasReconcilingRun(store, groupId)) throw new ControlError("accept-attempt-group-reconciling");
         const principal = settlingPersonFor(command.commandId);
         if (principal === null) throw new ControlError("accept-attempt-person-required");
+        // #539 Revision 4: a named red must be one of this task's confirmed required checks, and the run must have failed
+        // on a required check (the acceptance is bound to that failure, not offered for any run).
+        if (acceptRed !== undefined) {
+          const required = readConfirmedTaskExecution(store, groupId, taskId).contract.verification.requiredChecks;
+          const outside = acceptRed.find((name) => !required.includes(name));
+          if (outside !== undefined) throw new ControlError("accept-red-not-required", outside);
+          if (run.drive?.failureCause?.cause !== "required-check-failed") throw new ControlError("accept-red-unbound", String(run.drive?.failureCause?.cause ?? "no-failure-cause"));
+        }
         if (prepared.kind === "refused") throw new ControlError(prepared.code, prepared.detail);
         // The snapshot checked before the transaction must still be the run's newest.
         const current = latestRunSnapshot(store, runId);
@@ -160,6 +173,7 @@ export function applyAcceptAttempt(deps: AcceptAttemptDeps, command: AcceptAttem
         const intent: OperatorAcceptance = {
           commandId: command.commandId, principal, note, at: store.now(), snapshot: prepared.snapshot, state: "pending",
           reason: null, failure: null, staged: null, attemptSha: null, landedCommit: null, proof: null,
+          ...(acceptRed === undefined ? {} : { acceptRed: [...new Set(acceptRed)] }),
           // #478 §5.3: a ceiling stop is converted for the driver below; a refusal puts it back as it was (acceptAttemptDriver.ts refuse).
           ...(ceiling && !closed ? { ceilingRestore: { workStatus: work.status } } : {}),
         };

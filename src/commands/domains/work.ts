@@ -1091,11 +1091,14 @@ export const WORK_ROWS: CommandDef[] = [
     flags: [
       { name: "run", type: "string", required: true, summary: "the terminal run whose last attempt to accept (orca run show <run> names it)" },
       { name: "note", type: "string", required: true, summary: "why you accept it; recorded with the acceptance and in the run's decision ledger" },
+      { name: "accept-red", type: "string", repeatable: true, summary: "a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass" },
     ],
     route: (c) => `groups/${group(c)}/accept-attempt`,
-    payload: (c) => ({ taskId: task(c), runId: str(c, "run"), note: str(c, "note") }),
+    payload: (c) => ({ taskId: task(c), runId: str(c, "run"), note: str(c, "note"), ...(list(c, "accept-red").length === 0 ? {} : { acceptRed: list(c, "accept-red") }) }),
     hint: (error) => error.code === "accept-attempt-run-not-settled"
       ? "close the run's accounting first (orca group close-run, or orca task settle-usage), then accept its attempt"
+      : error.code === "accept-red-not-required" ? "--accept-red takes one of the task's required checks exactly as listed (orca group brief names the one that failed)"
+      : error.code === "accept-red-unbound" ? "--accept-red is for a run that failed a required check; accept this attempt without it, or retry the task"
       : undefined }),
   // Tester follow-up G spec §1.4: revoke a no-change completion (or a no-change stop) and run the task again in this group.
   verb({ domain: "task", action: "reopen", summary: "revoke a task's no-change completion and run it again in this group with a note for its agent",
