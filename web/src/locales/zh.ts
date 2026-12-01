@@ -3038,6 +3038,7 @@ export const zhErrors: Record<string, string> = {
   "claude-not-found": "找不到 claude：{{message}}",
   "detached-head": "仓库处于 detached HEAD：{{message}}",
   "gate-check-failed": "闸门检查失败：{{message}}",
+  "gate-hook-cannot-start": "闸门钩子启动不了 node（把 node 放进 Orca 运行时的 PATH）：{{message}}",
   "level-config-invalid": "档位配置不合法：{{message}}",
   "model-window-unknown": "不知道模型的上下文窗口：{{message}}",
   "nested-chain": "不能在链里再启动链：{{message}}",

@@ -1,8 +1,8 @@
 import { mkdtemp, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type LaunchRequest, claudeArgv, formatBudget, launchClaudeCode, parseResult } from "../../src/chain/launch/claudeCode.js";
+import { type LaunchRequest, childEnv, claudeArgv, formatBudget, launchClaudeCode, parseResult } from "../../src/chain/launch/claudeCode.js";
 import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
 import { tempRepo } from "../helpers/tempRepo.js";
 
@@ -77,6 +77,17 @@ describe("launchClaudeCode (D-launch spec §2.2-4/5, §4.2, §8.2-2)", () => {
     // Mutation "childEnv drops ORCA_PERSON_DIR" -> the inherited value -> red.
     expect([env.ORCA_DISPATCHED_RUN, env.ORCA_PERSON_DIR]).toEqual(["chain-0000000a", personDir]);
     expect([(await stat(personDir)).mode & 0o777, await readdir(personDir)]).toEqual([0o700, []]);
+  });
+
+  // Tester #590: the gate hook runs a bare `node`; the session's PATH carries the directory of the node Orca runs on,
+  // after the inherited entries so it shadows none of them (that directory can hold another `claude`).
+  it("A2c the session's PATH ends with the directory of the node Orca runs on, once", () => {
+    const nodeDir = dirname(process.execPath);
+    // Mutation: childEnv leaves PATH as inherited -> "/usr/bin:/bin", red here.
+    expect(childEnv({ PATH: "/usr/bin:/bin" }, "chain-0000000a", SID, "/p").PATH).toBe(`/usr/bin:/bin:${nodeDir}`);
+    // Mutation: prepend instead of append -> the inherited first entry is shadowed, red here.
+    expect(childEnv({ PATH: `/first:${nodeDir}` }, "chain-0000000a", SID, "/p").PATH).toBe(`/first:${nodeDir}`);
+    expect(childEnv({}, "chain-0000000a", SID, "/p").PATH).toBe(nodeDir);
   });
 
   it("A3 stdin is /dev/null, cwd is the repository, stdout and stderr land in two files", async () => {

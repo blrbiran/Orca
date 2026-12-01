@@ -77,7 +77,7 @@ export function decideNext(f: SessionFacts): Next {
 export interface BeforeSession {
   stopRequested: boolean;
   remainingUsd: number;
-  gate: { ok: true } | { ok: false; reason: string };
+  gate: { ok: true } | { ok: false; reason: string; code?: string };
   worktreeClean: boolean;
   onStartBranch: boolean;
 }
@@ -87,7 +87,7 @@ export function decideBeforeSession(b: BeforeSession): Stop | null {
   if (b.stopRequested) return stop("stop-requested", "limit");
   // Final review Minor-1: a remainder that --max-budget-usd would carry as 0 (below 1/10000 USD) is no budget either.
   if (b.remainingUsd <= 0 || formatBudget(b.remainingUsd) === "0") return stop("max-cost", "limit", "no budget left for another session");
-  if (!b.gate.ok) return stop("gate-check-failed", "anomaly", b.gate.reason);
+  if (!b.gate.ok) return stop(b.gate.code ?? "gate-check-failed", "anomaly", b.gate.reason);
   if (!b.worktreeClean) return stop("dirty-before-session", "anomaly");
   if (!b.onStartBranch) return stop("branch-changed", "anomaly");
   return null;

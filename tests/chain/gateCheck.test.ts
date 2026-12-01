@@ -67,6 +67,24 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     expect(await checkGate(await fixture(), await safeEnv())).toEqual({ ok: true });
   }, 30_000);
 
+  // Tester #590: a PATH without node (a GUI-started panel, an unsourced version manager) made the hook exit 127, which
+  // the hook's own fallback turned into its blocking exit 2 and the check read as "let the must-block sample through".
+  it("K0b node missing from PATH: the directory of the node Orca runs on is added, and the intact gate passes", async () => {
+    // Mutation: drop withNodeOnPath from the samples' PATH -> node not found -> gate-hook-cannot-start, red here.
+    expect(await checkGate(await fixture(), await safeEnv({ PATH: "/usr/bin:/bin" }))).toEqual({ ok: true });
+  }, 30_000);
+
+  it("K0c a hook that cannot start node is gate-hook-cannot-start, naming PATH and the fix", async () => {
+    const empty = await emptyDir();
+    const result = await checkGate(await fixture(), await safeEnv({ PATH: "/usr/bin:/bin" }), empty);
+    // Mutation: drop the cannotStart branch -> the old "let the must-block sample through" reason, no code, red here.
+    expect(result).toMatchObject({ ok: false, code: "gate-hook-cannot-start" });
+    const reason = (result as { reason: string }).reason;
+    expect(reason).toContain(`PATH=/usr/bin:/bin:${empty}`);
+    expect(reason).toContain("fix: put node on the PATH");
+    expect(reason).not.toContain("let the must-block sample through");
+  }, 30_000);
+
   it("K1 PreToolUse removed", async () => {
     const repo = await fixture();
     await editSettings(repo, (s) => delete s.hooks.PreToolUse);

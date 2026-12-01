@@ -91,6 +91,6 @@ export async function preflight(raw: unknown, deps: PreflightDeps): Promise<Pref
     throw new ChainRejection("model-window-unknown", `orca dev level knows no window for model ${config.model}: use a [1m] model or add it to .orca/level.json windows`);
   }
   const gate = await deps.gateCheck(repo);
-  if (!gate.ok) throw new ChainRejection("gate-check-failed", gate.reason);
+  if (!gate.ok) throw new ChainRejection(gate.code ?? "gate-check-failed", gate.reason);
   return { args, repo, head: await headOf(repo), branch, chainId, config, timeoutMin: args.sessionTimeoutMin ?? config.sessionTimeoutMin };
 }

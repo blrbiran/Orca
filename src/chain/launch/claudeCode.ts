@@ -3,6 +3,7 @@ import { mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ProcessReading, ProcessReadingExecutor } from "../../service/processInfo.js";
 import type { SessionOutcome } from "../decide.js";
+import { withNodeOnPath } from "../nodePath.js";
 
 /**
  * D-launch spec §2.2-5 (review I4): CLAUDE_CODE_SIMPLE and CLAUDE_CODE_SAFE_MODE can switch hooks off; with
@@ -70,6 +71,8 @@ export function childEnv(base: NodeJS.ProcessEnv, chainId: string, sessionId: st
   env.ORCA_DISPATCHED_RUN = chainId;
   // §15.3: and its empty person directory, over any inherited one.
   env.ORCA_PERSON_DIR = personDir;
+  // Tester #590: the gate hook's bare `node` resolves even when the inherited PATH has none.
+  env.PATH = withNodeOnPath(env.PATH);
   return env;
 }
 

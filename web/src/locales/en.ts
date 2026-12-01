@@ -3169,6 +3169,7 @@ export const enErrors: Record<string, string> = {
   "claude-not-found": "claude was not found: {{detail}}",
   "detached-head": "The repository is on a detached HEAD: {{detail}}",
   "gate-check-failed": "The gate check failed: {{detail}}",
+  "gate-hook-cannot-start": "The gate hook could not start node (put node on the PATH Orca runs with): {{detail}}",
   "level-config-invalid": "The level configuration is not valid: {{detail}}",
   "model-window-unknown": "The model's context window is unknown: {{detail}}",
   "nested-chain": "A chain cannot be started inside a chain: {{detail}}",

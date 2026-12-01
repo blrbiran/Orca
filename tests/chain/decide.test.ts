@@ -173,6 +173,9 @@ describe("decideBeforeSession: spec §5.2 and its judging order", () => {
   });
   it("B3 the gate check failed ⇒ gate-check-failed with its reason", () =>
     expect(decideBeforeSession(ready({ gate: { ok: false, reason: "r" } }))).toEqual(stop("gate-check-failed", "anomaly", "r")));
+  // Tester #590. Mutation: stop with gate-check-failed whatever the code -> red.
+  it("B3b a gate hook that cannot start ⇒ its own code, gate-hook-cannot-start", () =>
+    expect(decideBeforeSession(ready({ gate: { ok: false, reason: "r", code: "gate-hook-cannot-start" } }))).toEqual(stop("gate-hook-cannot-start", "anomaly", "r")));
   it("B4 a dirty worktree ⇒ dirty-before-session", () =>
     expect(decideBeforeSession(ready({ worktreeClean: false }))).toEqual(stop("dirty-before-session", "anomaly")));
   it("B5 off the starting branch ⇒ branch-changed", () =>

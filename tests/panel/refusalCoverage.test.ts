@@ -27,7 +27,7 @@ const BY_HAND = [
   // src/panel/chains.ts and the ChainRejection codes its "rejected:" log line relays
   "repo-not-found", "chain-args-invalid", "chain-start-failed", "chain-start-timeout", "chain-not-found", "chain-not-running",
   "chain-config-invalid", "chain-config-missing", "chain-id-exists", "chain-id-invalid", "chain-lock-stale", "chain-logs-not-ignored",
-  "chain-record-invalid", "chain-running", "claude-not-found", "detached-head", "gate-check-failed", "level-config-invalid",
+  "chain-record-invalid", "chain-running", "claude-not-found", "detached-head", "gate-check-failed", "gate-hook-cannot-start", "level-config-invalid",
   "model-window-unknown", "nested-chain", "no-chain-lock", "no-running-chain", "not-a-repository", "not-repository-top-level",
   "record-commit-refused", "repo-lock-held", "tsx-missing", "worktree-dirty",
   // src/panel/projects.ts, src/panel/projectRegistry.ts (project registry spec §6)

@@ -743,6 +743,8 @@ waits for a person, 4 a limit or a stop request.
 
 - The target needs `node_modules/.bin/tsx` (a fresh worktree often has no `node_modules`: link or install it first);
   otherwise the start is refused with `tsx-missing`.
+- The gate hook runs a bare `node`: the directory of the node running Orca is added to the end of each session's PATH (and
+  of the gate check's samples). A hook that still cannot start node is refused with `gate-hook-cannot-start`, naming PATH.
 - The model and the default session timeout (360 minutes, a backstop) come from `.orca/chain.json`, e.g.
   `{"model": "claude-opus-5[1m]"}`; `orca dev level` must know that model's window. The cost limit is soft.
 - The record `.orca/chains/<chain-id>.json` is committed on its own after every session; raw session output is in the

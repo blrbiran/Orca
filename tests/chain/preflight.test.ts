@@ -154,6 +154,13 @@ describe("preflight: D-launch spec §5.1 — refused by name, exit 1, nothing wr
     await expect(refusal).rejects.toMatchObject({ code: "gate-check-failed", message: "the reason" });
   });
 
+  // Tester #590. Mutation: refuse with gate-check-failed whatever the code -> red.
+  it("PF15b a gate hook that cannot start is refused under its own code", async () => {
+    const s = await setup();
+    const refusal = preflight(s.args(), { ...s.deps, gateCheck: async () => ({ ok: false as const, reason: "the reason", code: "gate-hook-cannot-start" as const }) });
+    await expect(refusal).rejects.toMatchObject({ code: "gate-hook-cannot-start", message: "the reason" });
+  });
+
   it("PF17 no node_modules/.bin/tsx in the target is tsx-missing (plan PC-23, review M5)", async () => {
     const s = await setup();
     await rm(join(s.repo, "node_modules"));
