@@ -64,7 +64,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-01，会话 `a166a5aa`）—— #605 最终检查命令与跨仓修复
+### 3.最新（2026-12-01 晚，会话 `68a5e25a`）—— 台账全量审计、小刀批、#592 三切片、#539 spec 三轮评审、ccmem 评测基建
+
+- **87 条开放台账逐条对 HEAD 审计**（四席只读 + 控制器抽验）。转发清单在 `.superpowers/sdd/2026-12-01-issue-audit/tester-update.md`：**已修可关 24**、部分解决 46、仍未修 13、建议改判 5。**#541 实测更正**：`ps -o time=` 25 s 增量 0.23 CPU-秒（0.92%）、60 s 0.53（0.88%），台账的 9% 在本机复现不了；结构性全量解码仍在。已用 `issuemd body --append` 写进 #541 正文（台账 0 errors）。
+- **Orca 本轮 9 笔，已推**（主题行取）：`fix(cli): person-token examples carry --as-person…`（#609：12 条 token 动词示例 + brief 的作答命令；新增 `tests/commands/tokenExamples.test.ts` 走 registry，#515 的 accept 拒绝同时修复并改判据为断言命令本身）、`fix(test): a pin-only package.json does not select the generated-reference guard (#608)`、`feat(service)/feat(chain)/feat(control)` 三笔 #592 切片（tri-state 读取器、锁 unverified、store 在 ps 被拒时仍开）、`docs(spec)` #592 状态、`docs(spec)` #539 三版 + review round 3。门 `TMPDIR=/tmp npm test`：106 文件 1101 过 exit 0。
+- **#592 只做前三切片**：第四片（`leftoverProcesses: null`）会改已发布的 chain record strict schema，**未做**，已写进 spec 的状态节等人裁。
+- **#539 spec 三轮独立评审**：第一版（ccloop 合同容差）被推翻——Orca 自己在五处重跑 requiredChecks、合同镜像 strict、`# tests N` 不含 472/473；第二版（`reason: "flaky-known"`）又被推翻——`reason !== undefined` 被六个读者当作"有问题"、ladder 是第六个站点、两次尝试都在 ccloop 内。第三版改为 `preexistingFailures` 的第四答案 + 独立 `knownFlaky` 字段 + ladder 新值 + clear-on-record，review round 3 的七条规则已追加。**未实现**。
+- **syncskill 两笔，已推**：`#521` scan/update/config show 的 `--json` 信封（1039→1042 全过）；`#522` prune 撞旧 receiver 时 `E_RECEIVER_UNSUPPORTED`/`E_RECEIVER_INVALID_OUTPUT` 而非 SyntaxError。**坑**：`dist/` 过期会让 doctor/help/sync-dir 三文件假红，改完必须 `npm run build`。
+- **ccmem 三笔，已推**：#570/#571 的评测 **queryVec seam**（`E_EVAL_VECTOR_SIGNATURE`，无回退）与 `scripts/analysis/retrieval-eval.mjs`（冻结语料回放、分层打分、隔离 data root 拒绝生产库）；#610 的文档更正（把迁移锚点换成两条可复核命令）。本仓 1219 全过；`reference/` 是未跟踪第三方代码，整套跑会红 386 条，用 glob 只跑 `tests/unit tests/integration`。
+- **ccmem 生产 daemon 已重启到 #496 代码**（人授权）：pid 27071、`startup_schema=23`、`daemon_startup_code_stamp` 与 `scripts/daemon/main.mjs` 逐位相同、无 STALE；备份 `global.db.bak.1796083175543`（quick_check ok）。**本机 ccmem 检索评测未跑**：需要人导出冻结语料。
+- **待人**：①#539 第三版 spec 是否照此实现；②#592 第四切片是否改已发布 schema；③#541 改判口径；④#583/#584 行为半分；⑤测试者台账更新（转发清单已写好）。
+- **本轮教训**：门跑到一半不动工作树（这轮两次踩到：`git checkout --` 顺手还原了未提交修复，`cp` 的 `-i` alias 挂住变异）；`git worktree add` 的副本必须重建 `node_modules` 软链指向主仓，否则 vitest 解析不到 `zod`。
+
+### 3.上一轮（2026-12-01，会话 `a166a5aa`）—— #605 最终检查命令与跨仓修复
 
 - **#605** 已快进本地 main（主题 `fix(control): show the final failed required check in the group brief (#605)`）。collector 只有在接纳完整 verification 页面时才存有界展示命令。CLI／Board 按当前 run 的完整身份与 `drive.finalAttempt` 读，最新同 attempt 的 verification 必须有效。历史记录缺字段、证据未到、仅验证恢复无 capture 时留空，现有出口照常。不读 `drive.lastFailure`。已知红身份比对与放行策略仍归 #508/#539；新字段只用于展示。
 - 设计与计划见 `docs/superpowers/{specs/2026-12-01-final-required-check-command-design.md,plans/2026-12-01-final-required-check-command.md}`。设计与代码分别通过独立只读审阅。`TMPDIR=/tmp ORCA_CCLOOP_BIN=<现有 pin 的独立 clone build>/dist/cli.js npm test` 在提交主题 `fix(control): show the final failed required check in the group brief (#605)` 的内容上通过（root 1827，Web 409，无测试跳过）。定向变异放宽 attempt、倒转 revision、丢弃 collector 摘要、移除行身份或 manifest 身份校验，均在目标判据见红。`npm test` 同样命令在合入 `test(control): scope final-check display to admitted run identity (#605)` 后通过（root 1766，Web 409，另有 79 文件延后）。随后含本会话 checkpoint 的树通过同一命令（root 1763，Web 409）；独立补跑结果读取 51 项、投影性能 22 项，均通过。改动门第一次因工作树默认同级 ccloop 路径缺失拒跑，指定原 pin 的构建后解决。未跑发版全量或真付费场景。
