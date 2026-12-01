@@ -49,7 +49,9 @@ describe("the v4 contract asks for the report; older contracts keep their bytes 
     expect(PREEXISTING_FAILURE_CONSTRAINT).toBe("If a required check already fails before you change anything, report it as a major decision whose question starts with \"Pre-existing failure:\" followed by the command, and say in \"chose\" what you did about it.");
     const v4 = expandLoopPlan("t1", "/repo", "standard", INPUTS);
     if (!v4.ok) throw new Error(v4.reason);
-    expect(v4.recipe.planVersion).toBe(4);
+    // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
+    // The current version is 5 (v4 plus verification.intermittentChecks); it carries the line as v4 does.
+    expect(v4.recipe.planVersion).toBe(5);
     // mutation: leave the line out of expandRecipe -> red
     expect((v4.contract.context as { constraints: string[] }).constraints.slice(-2)).toEqual([OFF_PLAN_TARGETS_CONSTRAINT, PREEXISTING_FAILURE_CONSTRAINT]);
     const v3 = expandRecipe("t1", "/repo", { ...v4.recipe, planVersion: 3 });
