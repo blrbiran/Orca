@@ -96,6 +96,12 @@ describe("what match means (#548 §5; criteria 8-11)", () => {
     expect(deliveryOrderProblems(draft([task("a")]), four)).toEqual(["delivery-order-graph-missing"]);
   });
 
+  // Review of the branch, item 3. Mutation "take the first split unit named U2 only" -> d's missing edge is not seen, red.
+  it("every split unit named by a stated id counts, not only the first", () => {
+    const output = draft([task("a"), task("b", ["a"]), task("d")], [unit("U1", ["a"]), unit("U2", ["b"], ["U1"]), unit("U2", ["d"])]);
+    expect(deliveryOrderProblems(output, order([[], ["U1"]]))).toEqual(["delivery-order-missing:U1:U2"]);
+  });
+
   // Criterion 11. Mutation "treat null as an empty order that requires a graph" -> graph-missing on every fixture, red.
   it("no stated order (null) and an old round (absent) give no reason on the existing split fixtures", () => {
     for (const output of [VALID_SPLIT, ISSUE_88_SPLIT] as SplitOutput[]) {

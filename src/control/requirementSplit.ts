@@ -860,10 +860,13 @@ export function deliveryGraphProblems(output: SplitOutput, orderInForce = false)
   return reasons;
 }
 
-/** Tester #548 §5: the tasks of each split unit the stated order names by id (`U<i>`), only tasks the split has. */
+/**
+ * Tester #548 §5: the tasks of the split units the stated order names by id (`U<i>`), only tasks the split has. Every
+ * split unit of that name counts (review of the branch, item 3), so a second one cannot hide a missing edge.
+ */
 function orderUnitTasks(output: SplitOutput, order: DeliveryOrder): Map<string, string[]> {
   const ids = new Set(output.tasks.map((task) => task.taskId));
-  return new Map(order.units.map((entry) => [entry.id, output.deliveryGraph?.units.find((unit) => unit.unit === entry.id)?.taskIds.filter((id) => ids.has(id)) ?? []]));
+  return new Map(order.units.map((entry) => [entry.id, (output.deliveryGraph?.units ?? []).filter((unit) => unit.unit === entry.id).flatMap((unit) => unit.taskIds).filter((id) => ids.has(id))]));
 }
 /** Tester #548 §5 step 5: each pair of one stated parallel group, ids in number order (U9 before U10). */
 function parallelPairs(order: DeliveryOrder): Array<[string, string]> {

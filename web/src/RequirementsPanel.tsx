@@ -918,6 +918,8 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
         <h4>{t("requirements.understanding")}</h4>
         <p>{latest?.statement ?? t("requirements.nothingYet")}</p>
         <h5>{t("requirements.criteria")}</h5><ul>{(latest?.acceptanceCriteria ?? []).map((c) => <li key={c.id}>{c.id}: {c.text}</li>)}</ul>
+        {/* Tester #548: the latest round states no delivery order after an earlier one stated one, so the split will be free. */}
+        {view.summary.requirement?.deliveryOrderDropped !== undefined && <p role="note" data-tone="warn" data-testid="requirement-delivery-order-dropped">{t("requirements.deliveryOrderDropped", { n: view.summary.requirement.deliveryOrderDropped.stated, m: view.summary.requirement.deliveryOrderDropped.latest })}</p>}
         {/* Issue #83: the supporting detail folds away under one summary. */}
         <details>
           <summary>{t("requirements.moreDetails")}</summary>

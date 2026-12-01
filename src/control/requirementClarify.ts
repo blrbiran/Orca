@@ -147,14 +147,20 @@ const modelOrderSchema = z.object({
 const clarifyOutputSchemaV5 = clarifyOutputSchema.extend({ deliveryOrder: z.union([z.null(), modelOrderSchema]).optional() });
 
 /**
- * Tester #548 §3 (Rule 5: code decides): the model's order checked and numbered -- a duplicate key, a key no unit has, a
- * cycle, and two units of one parallel group ordered through the `after` closure are each a reason; the i-th unit becomes
- * `U<i>`. Absent (review A5) and `units: []` are null.
+ * Tester #548 §3 (Rule 5: code decides): the model's order checked and numbered -- a duplicate key or name, a key no unit
+ * has, a cycle, and two units of one parallel group ordered through the `after` closure are each a reason; the i-th unit
+ * becomes `U<i>`. An explicit null and `units: []` are "no stated order". Absent (review A5, as refined by the review of
+ * the branch, item 2): the previous chain round's order, carried forward -- an answer that omits the key must not
+ * silently clear an order the person already saw; with none before, null.
  */
-function deliveryOrderOf(raw: z.infer<typeof modelOrderSchema> | null | undefined): { ok: true; order: DeliveryOrder | null } | { ok: false; reason: string } {
-  if (raw === null || raw === undefined || raw.units.length === 0) return { ok: true, order: null };
+function deliveryOrderOf(raw: z.infer<typeof modelOrderSchema> | null | undefined, previous: DeliveryOrder | null): { ok: true; order: DeliveryOrder | null } | { ok: false; reason: string } {
+  if (raw === undefined) return { ok: true, order: previous };
+  if (raw === null || raw.units.length === 0) return { ok: true, order: null };
   const keys = raw.units.map((unit) => unit.key);
   if (new Set(keys).size !== keys.length) return { ok: false, reason: "delivery-order-duplicate-key" };
+  // Review of the branch, item 3: one name, one unit -- the split names units by id, and two of one name cannot be told apart.
+  const duplicateName = raw.units.find((unit, i) => raw.units.findIndex((other) => other.name === unit.name) !== i);
+  if (duplicateName !== undefined) return { ok: false, reason: `delivery-order-duplicate-name:${duplicateName.name}` };
   for (const key of [...raw.units.flatMap((unit) => unit.after), ...raw.independent.flat()]) {
     if (!keys.includes(key)) return { ok: false, reason: `delivery-order-unknown-unit:${key}` };
   }
@@ -205,6 +211,8 @@ export function classifyClarifyOutput(value: unknown, context: {
   caps?: ClarifyCaps;
   /** Tester #548 (review A2): the single-directory requirement frame's rounds state the delivery order. Absent: the key is refused. */
   deliveryOrder?: true;
+  /** Tester #548 (review of the branch, item 2): the previous chain round's order, kept when this answer omits the key. */
+  previousDeliveryOrder?: DeliveryOrder | null;
 }): ClarifyClass {
   if (value === null) return { ok: false, reason: "no-output" };
   const parsed = (context.deliveryOrder === true ? clarifyOutputSchemaV5 : clarifyOutputSchema).safeParse(value);
@@ -223,7 +231,7 @@ export function classifyClarifyOutput(value: unknown, context: {
   for (const q of out.questions) for (const dep of q.dependsOn) {
     if (!keys.includes(dep) && !earlier.has(dep)) return { ok: false, reason: `unknown-dependency:${q.key}:${dep}` };
   }
-  const order = context.deliveryOrder === true ? deliveryOrderOf((out as { deliveryOrder?: z.infer<typeof modelOrderSchema> | null }).deliveryOrder) : null;
+  const order = context.deliveryOrder === true ? deliveryOrderOf((out as { deliveryOrder?: z.infer<typeof modelOrderSchema> | null }).deliveryOrder, context.previousDeliveryOrder ?? null) : null;
   if (order !== null && !order.ok) return { ok: false, reason: order.reason };
   const n = context.roundNo;
   const idOf = new Map(out.questions.map((q, i) => [q.key, `R${n}.Q${i + 1}`]));

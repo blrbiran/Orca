@@ -6,6 +6,7 @@ import {
   CLARIFY_INSTRUCTION_V5, CLARIFY_PROMPT_HEAD_V5, classifyClarifyOutput, CLOSING_NOTE, CLOSING_NOTE_V5, DELIVERY_ORDER_RULE,
 } from "../../src/control/requirementClarify.js";
 import { newRound } from "../../src/control/requirementRecords.js";
+import { requirementSummaryOf } from "../../src/panel/controlViews.js";
 import { buildSplitPrompt } from "../../src/control/requirementSplit.js";
 import { FEEDBACK_CLARIFY_CAPS, FEEDBACK_CLARIFY_INSTRUCTION } from "../../src/flow/feedback/host.js";
 import { multiHarness } from "./fixtures/multiRequirement.js";
@@ -52,7 +53,8 @@ describe("a v5 round stores the stated order by unit id (#548 criterion 1, A5)",
     } finally { await x.dispose(); }
   });
 
-  // A5: the schema sent requires the key, but Orca treats an absent key as null, so every existing fixture stays valid.
+  // A5: the schema sent requires the key, but an absent key with no earlier order is stored as null, so every existing
+  // fixture stays valid (review of the branch, item 2: with an earlier order, absent carries it forward -- below).
   // `units: []` folds to null as an empty deliveryGraph does. Mutation "absent stays absent" -> `undefined`, red.
   it("an absent key and an empty unit list are both stored as null (no stated order)", async () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }] });
@@ -63,6 +65,39 @@ describe("a v5 round stores the stated order by unit id (#548 criterion 1, A5)",
     const context = { roundNo: 1, requirementId: "a".repeat(32), earlierQuestionIds: [], deliveryOrder: true as const };
     const empty = classifyClarifyOutput(withOrder({ units: [], independent: [] }), context);
     expect(empty.ok && empty.result.deliveryOrder).toBeNull();
+  });
+});
+
+describe("an absent key carries the order forward; only an explicit null clears it (#548 review of the branch, item 2)", () => {
+  type Harness = Awaited<ReturnType<typeof requirementHarness>>;
+  const answerAll = (x: Harness) => {
+    const result = x.round(1).result!;
+    x.service.answerRequirement(x.command("requirement-answer", { roundNo: 1, answers: result.questions.map((q) => ({ id: q.id, kind: "recommended" })),
+      glossaryDecisions: result.glossary.map((e) => ({ id: e.id, accept: true })), adrDecisions: result.adrs.map((a) => ({ id: a.id, accept: true })) }));
+  };
+  // Controller decision: a v5 answer that omits the key must not silently clear an order the person already saw.
+  // Mutation "absent => null" (A5 as first built) -> round 2 stores null, red.
+  it("round 2 without the key keeps round 1's stored order", async () => {
+    const x = await requirementHarness({ answers: [{ purpose: "clarify", output: withOrder(ORDER) }, { purpose: "clarify", output: ROUND_TWO }] });
+    try {
+      await x.until(() => x.round(1).state === "awaiting-answers");
+      answerAll(x);
+      await x.until(() => x.round(2).state === "awaiting-answers");
+      expect(x.round(2).result!.deliveryOrder).toEqual(STORED);
+      expect(requirementSummaryOf(x.store, "r")).not.toHaveProperty("deliveryOrderDropped");
+    } finally { await x.dispose(); }
+  });
+
+  // Mutation "explicit null carries forward too" -> round 2 keeps the order and no warning, red.
+  it("round 2 with an explicit null clears it, and the summary says the order was dropped", async () => {
+    const x = await requirementHarness({ answers: [{ purpose: "clarify", output: withOrder(ORDER) }, { purpose: "clarify", output: { ...ROUND_TWO, deliveryOrder: null } }] });
+    try {
+      await x.until(() => x.round(1).state === "awaiting-answers");
+      answerAll(x);
+      await x.until(() => x.round(2).state === "awaiting-answers");
+      expect(x.round(2).result).toHaveProperty("deliveryOrder", null);
+      expect(requirementSummaryOf(x.store, "r").deliveryOrderDropped).toEqual({ stated: 1, latest: 2 });
+    } finally { await x.dispose(); }
   });
 });
 
@@ -82,6 +117,13 @@ describe("the classifier refuses an order code cannot hold (#548 criterion 2)", 
         ["invalid", "delivery-order-duplicate-key"], ["invalid", "delivery-order-unknown-unit:schema"], ["invalid", "delivery-order-cycle:a"],
       ]);
     } finally { await x.dispose(); }
+  });
+
+  // Review of the branch, item 3. Mutation "drop the duplicate-name check" -> the order is accepted with two units of one name, red.
+  it("two units with one name are refused", () => {
+    const twice = { units: [{ key: "a", name: "Layer 1", after: [] }, { key: "b", name: "Layer 1", after: ["a"] }], independent: [] };
+    expect(classifyClarifyOutput(withOrder(twice), { roundNo: 1, requirementId: "a".repeat(32), earlierQuestionIds: [], deliveryOrder: true }))
+      .toEqual({ ok: false, reason: "delivery-order-duplicate-name:Layer 1" });
   });
 
   // Mutation "check independence on direct `after` only" -> A and C are not directly ordered, the first call is valid, red.
@@ -133,6 +175,22 @@ describe("only the single-directory requirement host takes the key (#548 criteri
     const base = { idea: "A fixed idea.", contentLanguage: "en" as const, overview, earlier, retryReason: null, limits: { roundNo: 2, classification: null, roundCap: 3 }, frame: { instruction: CLARIFY_INSTRUCTION_MULTI_V1, contextName: "project-overview" } };
     expect(sha(buildClarifyPrompt(base))).toBe(PINNED.multiRound2);
     expect(sha(buildClarifyPrompt({ ...base, closing: true }))).toBe(PINNED.multiClosing);
+  });
+
+  // Review of the #548 branch, item 1: the C7 golden was regenerated for v5, so the bytes a v4 round-2 prompt carries for
+  // an answered earlier round (one recommended answer, one typed, an accepted and a rejected glossary entry) -- the part
+  // the `"deliveryOrder" in result` branch of earlierRounds could disturb -- are pinned here, on main at d393ee5d (`npx tsx`
+  // over these same inputs in a fresh `git clone --local` at that commit). Mutation "always emit the key" -> red.
+  it("a v4 and a multi-directory round 2 after an answered round keep their bytes", () => {
+    const overview = { canonicalJson: "{}", hash: "b".repeat(64) };
+    const result = { slug: "x", statement: "S.", acceptanceCriteria: [{ id: "AC1", text: "C." }],
+      questions: [{ id: "R1.Q1", key: "a", question: "Q1?", recommendedAnswer: "Yes", why: "W.", dependsOn: [] }, { id: "R1.Q2", key: "b", question: "Q2?", recommendedAnswer: "No", why: "W.", dependsOn: ["R1.Q1"] }],
+      frontierEmpty: false, openBranches: [], glossary: [{ id: "R1.G1", term: "note", definition: "A page." }, { id: "R1.G2", term: "folder", definition: "Rejected." }], adrs: [] };
+    const earlier = [{ ...newRound(1), state: "answered" as const, result, answers: [{ id: "R1.Q1", kind: "recommended" as const, text: "Yes" }, { id: "R1.Q2", kind: "text" as const, text: "Only on Sundays" }],
+      glossaryDecisions: [{ id: "R1.G1", accept: true }, { id: "R1.G2", accept: false }], adrDecisions: [] }];
+    const base = { idea: "A fixed idea.", contentLanguage: "en" as const, overview, earlier, retryReason: null, limits: { roundNo: 2, classification: null, roundCap: 3 } };
+    expect(sha(buildClarifyPrompt(base))).toBe("6177ae5c385b24aaff5ce790a8a32a560d00298058b2b096d0c57081499d600e");
+    expect(sha(buildClarifyPrompt({ ...base, frame: { instruction: CLARIFY_INSTRUCTION_MULTI_V1, contextName: "project-overview" } }))).toBe("b306158f06c466720df5d6c5bb734c73e9151039b8b2fdc2815a0e02b24d53fc");
   });
 
   it("a single-directory round is sent the v5 head and the v5 schema, which requires deliveryOrder as object-or-null", async () => {

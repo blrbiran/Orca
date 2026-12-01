@@ -1559,6 +1559,7 @@ export const zh: Translation<typeof en> = {
     roundRevised: "第 {{n}} 轮（已修改）",
     roundClosing: "收尾轮次 {{n}}",
     roundClosingFailed: "收尾轮次 {{n}} 失败——验收标准仍写于你第 {{m}} 轮的回答之前",
+    deliveryOrderDropped: "交付顺序：第 {{n}} 轮声明过，最新的第 {{m}} 轮声明没有——拆分将自由安排先后；如果原顺序仍然成立，请回答或修改该轮。",
     revisedBecause: "修改原因：{{reason}}",
     superseded: "被替换的一轮（存为第 {{n}} 轮）",
     revise: "修改这一轮",

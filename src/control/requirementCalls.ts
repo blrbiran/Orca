@@ -343,9 +343,12 @@ function recordClarify(store: ControlStore, group: RequirementGroup, target: Req
   const earlierQuestionIds = rounds.filter((r) => chain.indexOf(r.roundNo) !== -1 && chain.indexOf(r.roundNo) < position).flatMap((r) => r.result?.questions.map((q) => q.id) ?? []);
   const roundNo = position === -1 ? round.roundNo : position + 1;
   // Tester #542 (R2.2): a closing round's output is held to the zero caps its prompt named; one that asks is invalid.
-  // Tester #548 (review A2): the delivery order is taken from the frame that asked for it (single-directory) only.
+  // Tester #548 (review A2): the delivery order is taken from the frame that asked for it (single-directory) only; an
+  // answer that omits it keeps the previous chain round's (review of the branch, item 2).
+  const previousDeliveryOrder = rounds.filter((r) => chain.indexOf(r.roundNo) !== -1 && chain.indexOf(r.roundNo) < position && r.result !== null)
+    .sort((a, b) => chain.indexOf(a.roundNo) - chain.indexOf(b.roundNo)).at(-1)?.result?.deliveryOrder ?? null;
   const classified = classifyClarifyOutput(rawOutput, { roundNo, requirementId: group.requirement.requirementId, earlierQuestionIds, classification: clarifyLimits(store, group).effective,
-    ...(round.closing === true ? { caps: closingCaps(roundNo) } : {}), ...(requirementHost(store, group).background().deliveryOrder === true ? { deliveryOrder: true as const } : {}) });
+    ...(round.closing === true ? { caps: closingCaps(roundNo) } : {}), ...(requirementHost(store, group).background().deliveryOrder === true ? { deliveryOrder: true as const, previousDeliveryOrder } : {}) });
   round.calls = [...round.calls, failure !== null ? callOf(run, "failed", failure, detail, quota) : callOf(run, classified.ok ? "valid" : "invalid", classified.ok ? null : classified.reason)];
   if (classified.ok) {
     Object.assign(round, { result: classified.result, state: "awaiting-answers", lastInvalidReason: null });

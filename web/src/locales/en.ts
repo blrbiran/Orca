@@ -1748,6 +1748,8 @@ export const en = {
     // Tester #542: the round that folds the last free-text answers into the criteria, and the same round when it failed.
     roundClosing: "Closing round {{n}}",
     roundClosingFailed: "Closing round {{n}} failed — the criteria still predate your answers in round {{m}}",
+    // Tester #548: the latest round states no delivery order after round n stated one.
+    deliveryOrderDropped: "Delivery order: round {{n}} stated one, round {{m}} (latest) states none — the split will be free; answer or revise if the order still holds.",
     revisedBecause: "Revised: {{reason}}",
     superseded: "Superseded round (stored as round {{n}})",
     revise: "Revise this round",
