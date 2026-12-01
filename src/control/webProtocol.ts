@@ -1707,6 +1707,9 @@ export const requirementSummarySchema = z.object({
   // Tester #542: present only while clarification is open and the latest round is a closing round; `closingAfter`, only
   // when that closing round failed -- the answered round whose criteria are still the ones written before its answers.
   closing: z.literal(true).optional(), closingAfter: positiveSafeInteger.optional(),
+  // Tester #548 §6: present only when the latest chain round with a result states no delivery order and an earlier chain
+  // round stated one -- both by chain position.
+  deliveryOrderDropped: z.object({ stated: positiveSafeInteger, latest: positiveSafeInteger }).strict().optional(),
 }).strict();
 export type RequirementSummaryV1 = z.infer<typeof requirementSummarySchema>;
 

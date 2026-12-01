@@ -623,7 +623,21 @@ function requirementSummaryFromSnapshot(store: ControlStore, groupId: string, sn
     // #557: the conflicts the person accepted with the plan, so a brief or card shows them without the draft history.
     ...(group.requirement.acceptedConflicts === undefined ? {} : { acceptedConflicts: group.requirement.acceptedConflicts }),
     ...closingOf(store, groupId, group.requirement.consensus === null, round),
+    ...deliveryOrderDroppedOf(store, groupId),
   };
+}
+
+/**
+ * Tester #548 §6 (Rule 12): the latest chain round with a result states no order (`null`) while an earlier chain round
+ * stated one -- the split will be free, which the person should see. Chain positions; a superseded round never counts.
+ */
+function deliveryOrderDroppedOf(store: ControlStore, groupId: string): Pick<RequirementSummaryV1, "deliveryOrderDropped"> {
+  const chain = chainRounds(readRounds(store, groupId));
+  const valid = chain.filter((round) => round.result !== null);
+  const latest = valid.at(-1);
+  if (latest === undefined || latest.result!.deliveryOrder !== null) return {};
+  const stated = valid.filter((round) => round.result!.deliveryOrder !== null && round.result!.deliveryOrder !== undefined).at(-1);
+  return stated === undefined ? {} : { deliveryOrderDropped: { stated: chain.indexOf(stated) + 1, latest: chain.indexOf(latest) + 1 } };
 }
 
 /**

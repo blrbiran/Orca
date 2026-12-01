@@ -328,6 +328,14 @@ function acceptedConflictLines(requirement: unknown): string[] {
   return [`accepted conflicts: ${accepted.entries.length} (draft ${String(accepted.draftNo ?? "?")}, accepted by ${String(accepted.acceptedBy ?? "?")}): ${ids.join(", ")}`];
 }
 
+/** Tester #548 §6 (Rule 12): the latest round dropped the order an earlier one stated, so the split will be free. */
+function deliveryOrderDroppedLines(body: unknown): string[] {
+  const requirement = ((field(body, "summary") as { requirement?: unknown } | undefined)?.requirement ?? field(body, "requirement")) as { deliveryOrderDropped?: { stated?: unknown; latest?: unknown } } | undefined;
+  const dropped = requirement?.deliveryOrderDropped;
+  if (dropped === undefined || typeof dropped.stated !== "number" || typeof dropped.latest !== "number") return [];
+  return [`delivery order: round ${dropped.stated} stated one, round ${dropped.latest} (latest) states none — the split will be free; answer or revise if the order still holds`];
+}
+
 type RecoveryRequirement = { roundNo?: unknown; roundState?: unknown; openQuestions?: unknown; openProposals?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown; consensus?: unknown; closing?: unknown; closingAfter?: unknown };
 function requirementRecoveryLines(body: unknown): string[] {
   const summary = field(body, "summary") as { groupId?: unknown; requirement?: RecoveryRequirement } | undefined;
@@ -428,7 +436,7 @@ function requirementShow(body: unknown): string {
     // Dogfood finding (3): Orca re-drafted after the person's feedback and nothing in this draft reports on it.
     ...(draft.feedbackAfterRedraft === undefined ? [] : [feedbackAfterRedraftLine(draft.draftNo, draft.feedbackAfterRedraft)]),
   ]);
-  return [text(body), ...lines, ...requirementRecoveryLines(body)].join("\n");
+  return [text(body), ...lines, ...deliveryOrderDroppedLines(body), ...requirementRecoveryLines(body)].join("\n");
 }
 
 /** Spec §14 R7: the retained-result lookup needs its scope; exactly one scope flag (the global --project included). */
@@ -875,7 +883,7 @@ export const READ_ROWS: CommandDef[] = [
     format: (body) => { const note = field(body, "phaseEndUsage") as { runIds: string[]; asOf: number | null } | undefined;
       const groupId = field(body, "groupId"), acceptance = field(body, "acceptance") as Parameters<typeof acceptanceLines>[1];
       const costs = (field(body, "costOutliers") as TaskCost[] | undefined) ?? [];
-      return [...firstFailureLines(body), ...reviewFixProblemLines(body), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...acceptedConflictLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
+      return [...firstFailureLines(body), ...reviewFixProblemLines(body), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
         // Tester follow-up K, item 2: the acceptance line show prints, with its full-suite warning.
         ...(typeof groupId === "string" ? acceptanceLines(groupId, acceptance, (field(body, "requirementReview") as { state?: string } | undefined)?.state) : []),
         ...(typeof groupId === "string" ? deliveryLines(groupId, field(body, "deliveredAcceptance") as Parameters<typeof deliveryLines>[1], field(body, "integration") as { retryAfter?: number; transient?: number; transientReason?: string | null } | undefined) : []),

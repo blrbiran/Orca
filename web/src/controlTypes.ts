@@ -78,6 +78,8 @@ export type RequirementSummaryV1 = {
   /** Tester #542: only while clarification is open and the latest round is a closing round; `closingAfter` only when it failed. */
   closing?: true;
   closingAfter?: number;
+  /** Tester #548: only when the latest chain round states no delivery order and an earlier one stated one (chain positions). */
+  deliveryOrderDropped?: { stated: number; latest: number };
 };
 
 export type GroupSummaryV1 = {
