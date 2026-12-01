@@ -653,8 +653,19 @@ function derivedTerminalReason(body: Record<string, unknown>): string {
   return kind === "closed" ? "derived-closed" : kind === "archived" ? "derived-archived" : "derived-done";
 }
 
-export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null }> {
-  const out: Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null }> = [];
+/**
+ * Tester #485: the limit that funds a capped judge again, as ceilingStopWait (usagePause.ts) names it -- the debug group's
+ * limit plus what its stopped run observed. Null when the group has no token limit or no stop recorded what it saw.
+ */
+function debugGroupRaiseLimitTo(store: ControlStore, groupId: string, body: Record<string, unknown>): number | null {
+  const limit = (body.limit as { tokens?: unknown } | undefined)?.tokens;
+  const observed = tasksOf(store, groupId).map((entry) => (entry.work as Work & { groupCapStop?: { observedTokens?: unknown } }).groupCapStop?.observedTokens)
+    .find((tokens) => typeof tokens === "number");
+  return typeof limit === "number" && typeof observed === "number" ? limit + Math.max(1, observed) : null;
+}
+
+export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null; raiseLimitTo?: number }> {
+  const out: Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null; raiseLimitTo?: number }> = [];
   for (const row of store.db.prepare("SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid").all()) {
     let body: Record<string, unknown>;
     let mark: SystemDebugMark | null;
@@ -674,7 +685,9 @@ export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{
       ? terminal ? "failed" : unfinished === null ? "debugging" : "failed"
       : mark.settled.state === "justified" || mark.settled.state === "restored" ? mark.settled.state : "failed";
     const converged = terminal && mark.settled === null ? derivedTerminalReason(body) : null;
-    out.push({ taskId: mark.source.taskId, debugGroupId, state, reason: mark.settled?.detail ?? converged ?? unfinished });
+    const reason = mark.settled?.detail ?? converged ?? unfinished;
+    const raiseLimitTo = reason === "group-cap-reached" ? debugGroupRaiseLimitTo(store, debugGroupId, body) : null;
+    out.push({ taskId: mark.source.taskId, debugGroupId, state, reason, ...(raiseLimitTo === null ? {} : { raiseLimitTo }) });
   }
   return out;
 }

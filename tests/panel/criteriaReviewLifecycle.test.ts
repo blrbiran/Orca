@@ -64,6 +64,20 @@ describe("a criteria-review judge that cannot conclude is terminal for the paren
     } finally { await w.done(); }
   });
 
+  it("#485 a capped judge whose group has a token limit names the concrete limit to set (limit + observed)", async () => {
+    const w = await world();
+    try {
+      insertGroup(w.h, "sysdebug-criteria-review-aaaa", { status: "running", systemDebug: mark("a", null), limit: { tokens: 200_000 } });
+      insertWork(w.h, "sysdebug-criteria-review-aaaa", "debug", {
+        status: "blocked", groupCapStop: { runId: "run-debug", at: 1, observedTokens: 209_130 }, currentRunId: "run-debug",
+      });
+      // mutation: drop raiseLimitTo from criteriaReviewsOf -> the brief has no number and the line prints <tokens>, red
+      expect(criteriaReviewLines((await w.brief()).criteriaReviews as never)).toEqual([
+        "criteria-review a: failed (group-cap-reached) — sysdebug-criteria-review-aaaa; next: orca group set-limit sysdebug-criteria-review-aaaa --limit 409130; orca group show sysdebug-criteria-review-aaaa",
+      ]);
+    } finally { await w.done(); }
+  });
+
   it("a judge still running stays debugging, and its line carries no next step", async () => {
     const w = await world();
     try {

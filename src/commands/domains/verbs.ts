@@ -569,7 +569,7 @@ export function deliveryQuestionLines(groupId: string, s: KeptSummary | undefine
  */
 const NO_WEAKENING_SIGNAL = "none of the patterns this scan knows; the test content changed and the scan cannot judge whether it is looser -- read the diff before approving";
 
-export interface CriteriaReviewView { taskId: string; debugGroupId: string; state: string; reason: string | null }
+export interface CriteriaReviewView { taskId: string; debugGroupId: string; state: string; reason: string | null; raiseLimitTo?: number }
 /**
  * Tester #419: a judge that will not conclude (failed, or blocked at its group cap) is named on the group whose task was
  * flagged, with what unblocks it -- the parent used to read `debugging` forever with no next step.
@@ -583,7 +583,7 @@ export function criteriaReviewLines(reviews: CriteriaReviewView[] | undefined, r
     if (review.state === "debugging") return `criteria-review ${review.taskId}: debugging (${review.debugGroupId})${advisory === null ? "" : `; ${advisory}`}`;
     const why = review.reason === null ? "" : ` (${review.reason})`;
     const next = review.reason === "group-cap-reached"
-      ? [`orca group set-limit ${review.debugGroupId} --limit <tokens>`, `orca group show ${review.debugGroupId}`]
+      ? [`orca group set-limit ${review.debugGroupId} --limit ${review.raiseLimitTo ?? "<tokens>"}`, `orca group show ${review.debugGroupId}`]
       : [`orca group show ${review.debugGroupId}`];
     return `criteria-review ${review.taskId}: ${review.state}${why} — ${review.debugGroupId}${advisory === null ? "" : `; ${advisory}`}; next: ${next.join("; ")}`;
   });

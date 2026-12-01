@@ -1847,6 +1847,8 @@ export const groupSummarySchema = z
     // on the parent, instead of only on the judge's own group. Optional so a group without one parses unchanged.
     criteriaReviews: z.array(z.object({
       taskId: idSchema, debugGroupId: idSchema, state: z.enum(["debugging", "justified", "restored", "failed"]), reason: z.string().nullable(),
+      // Tester #485: on `group-cap-reached`, the debug group's limit that funds its stopped run again (limit + observed).
+      raiseLimitTo: positiveSafeInteger.optional(),
     }).strict()).min(1).optional(),
     // Tester follow-up E §5 (#241): the group's acceptance on its final tip (groupAcceptanceRecord.ts); `problem` is
     // `group-acceptance-failed:<command>` when it failed. Optional so a group without a record parses unchanged.
