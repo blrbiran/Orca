@@ -1921,9 +1921,13 @@ export const groupSummarySchema = z
         roundNo: positiveSafeInteger, tip: z.string(), runId: idSchema.nullable(), at: safeInteger,
         result: z.enum(["passed", "not-met", "cannot-judge", "invalid", "failed", "unfunded"]),
         criteria: z.array(z.object({ id: nonemptyString, verdict: z.enum(["met", "not-met", "cannot-judge"]),
-          evidence: z.array(z.object({ path: nonemptyString, line: safeInteger.nullable() }).strict()), missing: z.string().nullable(),
+          evidence: z.array(z.object({ path: nonemptyString, line: safeInteger.nullable(), checked: z.string().optional() }).strict()), missing: z.string().nullable(),
           // Tester #343: optional so a round recorded before it parses unchanged.
-          fixableBy: z.enum(["work", "plan", "person"]).optional() }).strict()),
+          fixableBy: z.enum(["work", "plan", "person"]).optional(),
+          // #544 (spec 2026-12-02 review-evidence-checked §2.6): optional, absent in every round recorded before it.
+          prohibition: z.literal(true).optional(),
+          inspected: z.array(z.object({ path: nonemptyString, occurrences: z.array(z.object({ line: safeInteger.nullable(), text: z.string() }).strict()) }).strict()).optional(),
+          inspectedCut: z.literal(true).optional(), unverified: z.array(nonemptyString).optional() }).strict()),
         summary: z.string(), note: z.string().optional(), fixTaskId: idSchema.optional(), fixBy: nonemptyString.optional(),
         checkConflict: z.object({ criterionId: nonemptyString, requiredCheck: nonemptyString, because: nonemptyString }).strict().optional(),
         leftToPerson: z.array(nonemptyString).optional(),

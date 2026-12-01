@@ -70,12 +70,11 @@ every property):
 - `inspected` — each file or record looked at and, in it, every occurrence bearing on the relation, verbatim from the
   material shown. `occurrences: []` means "searched and found none". `[]` is allowed for a non-prohibition.
 
-Limits (in the prompt; code keeps the first ones and marks the listing `cut: true` when it drops any): 5 inspected
-paths × 8 occurrences × 160 B of `text`; `checked` 300 B. Lint (§2.4) runs on the **uncut** answer; only the stored copy
-is cut. Worst case: 15 criteria × (5 × 8 × 160 B + evidence) stays far under `REVIEW_MAX_OUTPUT_TOKENS` (16,000,
-`requirementReview.ts:59`) only if criteria are few; the prompt asks for the listing on prohibition criteria only, and
-criterion A13 builds the worst-case answer for 15 prohibitions and asserts its serialized size against the cap's byte
-equivalent the plan states, so a breach is seen, not assumed.
+Limits (in the prompt; code keeps the first ones and marks the stored criterion `inspectedCut: true` when it drops or
+shortens any): 3 inspected paths × 6 occurrences × 120 B of `text`; `checked` 300 B. Lint (§2.4) runs on the **uncut**
+answer; only the stored copy is cut. `REVIEW_MAX_OUTPUT_TOKENS` is raised from 16,000 to 32,000 (a ceiling, not a spend):
+criterion A13 builds the worst-case answer (15 prohibitions at every limit) and asserts its JSON is under 2 bytes per
+token of the cap, the stated design assumption, so a breach is seen in the gate, not assumed away.
 
 No contract-id bump: the id (`orca-requirement-review-contract-v1`) is written at `:451` and `:902` and read nowhere.
 
@@ -145,7 +144,7 @@ untouched import lines unlistable.
   the reviewed tip (`git ls-tree -r -z --name-only <tip>`) exactly or by basename; Orca's own runtime paths are excluded.
 - Order: criterion order, then path. Each matched text file is shown whole at tip unless the diff already shows it whole
   (status `A` and the diff not cut). 64 KiB per file, 128 KiB in total, a cut stated in the block; binary files are
-  named only. This budget is separate from the diff's.
+  skipped (a NUL byte). This budget is separate from the diff's.
 - Repository and folder groups only. A multi-directory group gets no named-file section in this version (Revision 1,
   544-10): its listings for files the hunks do not show end `unverified`, which is display only.
 - Each block: `=== Full content at the reviewed tip: <path> ===` … `=== end of <path> ===` (the segment key).
@@ -153,7 +152,7 @@ untouched import lines unlistable.
 ### 2.6 Records, views, compatibility
 
 - `CriterionVerdict` (`requirementReviewRecord.ts:16-21`): evidence items gain optional `checked`; the verdict gains
-  optional `prohibition`, `inspected` (with optional `cut`), `unverified`. Optional because earlier rounds lack them; the
+  optional `prohibition` (`true` only), `inspected`, `inspectedCut`, `unverified`. Optional because earlier rounds lack them; the
   wire schema (`webProtocol.ts:1911-1914`) and `web/src/controlTypes.ts` gain the same optional keys.
 - `group brief` (`verbs.ts`): every round that lists criteria prints `checked` after the first evidence path; a
   prohibition adds `inspected: <path> (<n> lines)` per path, `(0 lines — reviewer found none)` for an empty one, and
@@ -209,7 +208,7 @@ seen red (Rule 9).
 | A10 | Ask-again impossible (second run already on the work item) ⇒ unverified flags, no third call. | Remove the bound. |
 | A11 | Named files: a criterion naming `backoff.js` (modified, import lines outside the hunks) ⇒ full-content block; criterion order then path; a 70 KiB file cut at 64 KiB with the cut stated; total stops at 128 KiB; no token ⇒ no section. | Drop the section; or skip files present in the diff. |
 | A12 | Pre-v2 rounds parse through the wire schema and print in brief exactly as before; a `cut: true` listing prints `(cut)`. | Make `checked` required in `webProtocol.ts`; or drop the `(cut)` marker. |
-| A13 | Worst-case listing size for 15 prohibition criteria at the limits is computed and stays under the stated byte bound. | Raise the limits to 10 × 20 × 200 B. |
+| A13 | Worst-case answer for 15 prohibition criteria at the limits serializes under 2 × `REVIEW_MAX_OUTPUT_TOKENS` bytes. | Raise the limits to 5 × 8 × 160 B (the first revision's). |
 
 Review steps, not criteria: the Rule 9 corollary-2 scan (no assertion reads back a value the test wrote before the
 call under test), recorded in the plan.
@@ -235,7 +234,7 @@ edited in place (the spec was not yet on `main`); the first version is in this b
 | 544-3 L4 matching | Whitespace collapse, one marker stripped, `…` prefix, `+`/context only, lint on uncut text (§2.1, §2.4); A6. |
 | 544-4 empty listing passes | Stated; rendered "(0 lines — reviewer found none)" (§2.4, §2.6). |
 | 544-5 keyword floor noisy | Measured on 32 local criteria; list revised (§2.3); A2 uses that table. |
-| 544-6 output size | Limits 5 × 8 × 160 B; A13. |
+| 544-6 output size | Limits 3 × 6 × 120 B and the cap raised to 32,000 tokens (implementation: 5 × 8 × 160 B at 16,000 failed the A13 bound); A13. |
 | 544-7 not-met lint | Keep verdict, drop bad occurrences, flag; no re-ask (§2.4); A9. |
 | 544-8 brief passed branch prints nothing | Passed branch prints prohibition criteria (§2.6); A4. |
 | 544-9 contract bump / superseded branch | Cut; one re-ask rule for any invalid or `met` lint failure on the first call (§2.1, §2.4). Old A10 removed. |

@@ -175,7 +175,7 @@ describe("a multi-directory group's requirement review (#337 C2)", () => {
 });
 
 describe("a multi-directory group's evidence and fix paths (#337 §4.2, §5.4)", () => {
-  const raw = (path: string) => ({ criteria: [{ id: "AC1", verdict: "met", evidence: [{ path, line: 1 }], missing: null, fixableBy: "work" }], summary: "s" });
+  const raw = (path: string) => ({ criteria: [{ id: "AC1", verdict: "met", evidence: [{ path, line: 1, checked: "the guide's text" }], missing: null, fixableBy: "work", prohibition: false, inspected: [] }], summary: "s" });
   it("an evidence path with no member key is invalid; a record keeps its name", () => {
     // mutation M13: skip the dirKeys check -> passed, red
     expect(classifyReviewOutput(raw("guide.md"), ["AC1"], ["main", "docs"])).toEqual({ result: "invalid", reason: "evidence-dir:guide.md" });

@@ -45,6 +45,18 @@ export function RequirementReviewPanel(props: { groupId: string; review: Require
               <code>{c.id}</code> {t(`control.review.verdict.${c.verdict}`)}
               {c.missing !== null && <> — {c.missing}</>}
               {c.evidence.length > 0 && <> ({c.evidence.map((e) => (e.line === null ? e.path : `${e.path}:${e.line}`)).join(", ")})</>}
+              {/* #544: what was checked at the first evidence, a prohibition's listing, and what Orca could not verify. */}
+              {c.evidence[0]?.checked !== undefined && <> — {t("control.review.checked", { checked: c.evidence[0].checked })}</>}
+              {c.inspected !== undefined && c.inspected.length > 0 && (
+                <ul data-inspected={c.id} aria-label={t("control.review.inspected")}>
+                  {c.inspected.map((e) => (
+                    <li key={e.path}>{e.occurrences.length === 0 ? t("control.review.inspectedNone", { path: e.path })
+                      : <><code>{e.path}</code><ul>{e.occurrences.map((o, i) => <li key={i}><code>{o.line === null ? o.text : `${o.line}: ${o.text}`}</code></li>)}</ul></>}</li>
+                  ))}
+                </ul>
+              )}
+              {c.inspectedCut === true && <> {t("control.review.inspectedCut")}</>}
+              {c.unverified !== undefined && c.unverified.length > 0 && <p data-tone="warn" data-unverified={c.id}>{t("control.review.unverified", { reasons: c.unverified.join(", ") })}</p>}
             </li>
           ))}
         </ul>

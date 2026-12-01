@@ -11,6 +11,7 @@ import { dirWorkspaceOf, groupRepoId, isDirGroup, readPlacement, STOP_KEPT } fro
 import { DIR_EXCLUDES } from "./dirWorkspace.js";
 import { ControlError } from "./errors.js";
 import { readConfirmedReconcileSlot } from "./executionSnapshot.js";
+import { readCanonicalRecord } from "./snapshot.js";
 import { acceptanceCommands, clearGroupFailure, logGroupFailureOnce, recordWorkBranchMissing, workBranchKnownMissing } from "./groupAcceptance.js";
 import { acceptanceOf, acceptanceSatisfied, deliveredAcceptanceOf, deliveredAcceptanceTarget, suiteCountEvidenceOf } from "./groupAcceptanceRecord.js";
 import { gitOk, isAncestor, refTip } from "./integrationGit.js";
@@ -40,6 +41,7 @@ import type { AdmissionGate } from "./admissionGate.js";
 import type { FrozenSlot } from "./agentSelection.js";
 import type { ControlStore } from "./store.js";
 import { offPlanFactLines } from "./offPlanWrites.js";
+import { fullContentFooter, fullContentHeader, lintCriterion, LISTING_LIMITS, reviewMaterialSegments, storedChecked, storedListing, type Inspected } from "./reviewEvidence.js";
 import { failureNamesLine } from "./failureNames.js";
 import { preexistingFailureFactLines, reportedBaseCheckPending } from "./preexistingFailure.js";
 import type { Amount } from "./types.js";
@@ -56,19 +58,35 @@ import type { BudgetAmount } from "./tokenPolicy.js";
  */
 export const REQUIREMENT_REVIEW_GRANT: Readonly<Amount> = Object.freeze({ tokens: 600_000, activeMs: 1_800_000, attempts: 1, sessions: 1 });
 export const REVIEW_FLOOR_TOKENS = 50_000;
-export const REVIEW_MAX_OUTPUT_TOKENS = 16_000;
+/** #544 §2.1 (Revision 1, 544-6): raised from 16,000 so a listing of every prohibition fits; a ceiling, not a spend. */
+export const REVIEW_MAX_OUTPUT_TOKENS = 32_000;
 /** The diff in the prompt is cut at this many bytes, with a stated truncation line (Review Focus 4). */
 export const REVIEW_DIFF_MAX_BYTES = 200_000;
+/** #544 §2.5: a named file is shown whole up to this many bytes, and all named files together up to the second bound. */
+export const NAMED_FILE_MAX_BYTES = 64 * 1024;
+export const NAMED_FILES_MAX_BYTES = 128 * 1024;
+/** #544 §2.4: the refusal section's words for each lint or structural reason. */
+const REASK_TEXT: Readonly<Record<string, string>> = {
+  "checked-empty": "an evidence item's `checked` is empty; say what you verified there.",
+  "prohibition-unlisted": "this is a prohibition answered met without an `inspected` listing; list what you examined and every relevant occurrence, verbatim.",
+  "inspected-unshown": "an `inspected` path is not in the material above (a changed file's diff, a file shown in full, or an orca: record).",
+  "occurrence-unshown": "an occurrence's text is not in that path's own material above (a removed `-` line does not count); copy it verbatim.",
+};
 export const REQUIREMENT_REVIEW_USAGE_UNKNOWN = "requirement-review-usage-unknown";
 export const MAX_AUTO_FIX_ROUNDS = 2;
 
 export const requirementReviewResponseSchema: Readonly<Record<string, unknown>> = Object.freeze({
   type: "object", additionalProperties: false, required: ["criteria", "summary"],
   properties: {
-    criteria: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "verdict", "evidence", "missing", "fixableBy"],
+    criteria: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "verdict", "evidence", "missing", "fixableBy", "prohibition", "inspected"],
       properties: { id: { type: "string" }, verdict: { type: "string", enum: ["met", "not-met", "cannot-judge"] },
-        evidence: { type: "array", items: { type: "object", additionalProperties: false, required: ["path", "line"], properties: { path: { type: "string" }, line: { type: ["integer", "null"] } } } },
+        // #544 (spec 2026-12-02 review-evidence-checked §2.1): what was verified at each location.
+        evidence: { type: "array", items: { type: "object", additionalProperties: false, required: ["path", "line", "checked"], properties: { path: { type: "string" }, line: { type: ["integer", "null"] }, checked: { type: "string" } } } },
         missing: { type: ["string", "null"] },
+        // #544 §2.1: the reviewer's reading that the criterion forbids or limits something, and what it inspected for it.
+        prohibition: { type: "boolean" },
+        inspected: { type: "array", items: { type: "object", additionalProperties: false, required: ["path", "occurrences"], properties: { path: { type: "string" },
+          occurrences: { type: "array", items: { type: "object", additionalProperties: false, required: ["line", "text"], properties: { line: { type: ["integer", "null"] }, text: { type: "string" } } } } } } },
         // Tester #343: who can meet the criterion; only `work` criteria get an automatic fix task.
         fixableBy: { type: "string", enum: ["work", "plan", "person"] } } } },
     summary: { type: "string" },
@@ -80,8 +98,9 @@ export const requirementReviewResponseSchema: Readonly<Record<string, unknown>> 
 });
 const outputSchema = z.object({
   criteria: z.array(z.object({ id: z.string().min(1), verdict: z.enum(["met", "not-met", "cannot-judge"]),
-    evidence: z.array(z.object({ path: z.string().min(1), line: z.number().int().nonnegative().nullable() }).strict()), missing: z.string().nullable(),
-    fixableBy: z.enum(["work", "plan", "person"]) }).strict()),
+    evidence: z.array(z.object({ path: z.string().min(1), line: z.number().int().nonnegative().nullable(), checked: z.string() }).strict()), missing: z.string().nullable(),
+    fixableBy: z.enum(["work", "plan", "person"]), prohibition: z.boolean(),
+    inspected: z.array(z.object({ path: z.string().min(1), occurrences: z.array(z.object({ line: z.number().int().nonnegative().nullable(), text: z.string() }).strict()) }).strict()) }).strict()),
   summary: z.string(),
   checkConflict: z.object({ criterionId: z.string().min(1), requiredCheck: z.string().min(1), because: z.string().min(1) }).strict().optional(),
 }).strict();
@@ -103,7 +122,7 @@ export function dirEvidence(path: string, dirKeys: readonly string[]): { key: st
  * #337 §4.2: given a multi-directory group's member keys, every evidence path that is not a record must be `<key>:<path>`.
  */
 export function classifyReviewOutput(raw: unknown, criterionIds: readonly string[], dirKeys?: readonly string[]): { result: "passed" | "not-met" | "cannot-judge"; criteria: CriterionVerdict[]; summary: string;
-  checkConflict?: { criterionId: string; requiredCheck: string; because: string } } | { result: "invalid"; reason: string } {
+  checkConflict?: { criterionId: string; requiredCheck: string; because: string }; answers: AnswerCriterion[] } | { result: "invalid"; reason: string } {
   const parsed = outputSchema.safeParse(raw);
   if (!parsed.success) return { result: "invalid", reason: `schema:${parsed.error.issues[0]?.path.join(".") ?? ""}` };
   const ids = parsed.data.criteria.map((c) => c.id);
@@ -120,13 +139,31 @@ export function classifyReviewOutput(raw: unknown, criterionIds: readonly string
       if (stray !== undefined) return { result: "invalid", reason: `evidence-dir:${stray.path}` };
     }
   }
-  const criteria = criterionIds.map((id) => parsed.data.criteria.find((c) => c.id === id)!);
+  const answers = criterionIds.map((id) => parsed.data.criteria.find((c) => c.id === id)!);
+  const criteria = answers.map((c) => storedCriterion(c));
   const result = criteria.some((c) => c.verdict === "cannot-judge") ? "cannot-judge" : criteria.some((c) => c.verdict === "not-met") ? "not-met" : "passed";
   if (parsed.data.checkConflict !== undefined && !criteria.some((c) => c.id === parsed.data.checkConflict!.criterionId && c.verdict === "not-met"))
     return { result: "invalid", reason: "check-conflict-criterion" };
-  return { result, criteria, summary: parsed.data.summary,
+  return { result, criteria, summary: parsed.data.summary, answers,
     ...(parsed.data.checkConflict === undefined ? {} : { checkConflict: parsed.data.checkConflict }) };
 }
+
+/**
+ * #544 §2.1, §2.4, §2.6: a criterion as a round stores it -- `checked` cut to its limit (an empty one not kept), the
+ * listing within LISTING_LIMITS (`inspectedCut` when cut) and, once Orca linted it, the effective prohibition, the listing
+ * without the occurrences it could not find, and `unverified` with the reasons. The verdict is the reviewer's, always.
+ */
+export function storedCriterion(c: AnswerCriterion, lint?: { prohibition: boolean; reasons: string[]; inspected: Inspected[] }): CriterionVerdict {
+  const prohibition = lint?.prohibition ?? c.prohibition;
+  const listing = storedListing(lint?.inspected ?? c.inspected);
+  return { id: c.id, verdict: c.verdict, missing: c.missing, fixableBy: c.fixableBy,
+    evidence: c.evidence.map((e) => ({ path: e.path, line: e.line, ...(e.checked.trim() === "" ? {} : { checked: storedChecked(e.checked) }) })),
+    ...(prohibition ? { prohibition: true as const } : {}),
+    ...(prohibition || listing.inspected.length > 0 ? { inspected: listing.inspected } : {}),
+    ...(listing.cut ? { inspectedCut: true as const } : {}),
+    ...(lint !== undefined && lint.reasons.length > 0 ? { unverified: lint.reasons } : {}) };
+}
+type AnswerCriterion = z.infer<typeof outputSchema>["criteria"][number];
 
 /** `kind`: what Orca read from the file's header (#337: type, image size), shown for a binary file; absent when not recognised. */
 export interface ChangedFile { path: string; status: string; bytes: number; sha256: string; binary: boolean; kind?: string }
@@ -200,7 +237,11 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
   changedFiles: readonly ChangedFile[]; diff: string; truncated: boolean; note?: string; acceptanceFailed?: boolean;
   acceptanceBaseline?: AcceptanceBaseline; plan?: ReviewPlan | null; facts?: readonly string[];
   /** #337: a folder group's heading (§4.1); a multi-directory group's sections, in place of the one diff (§4.2). */
-  folder?: boolean; directories?: readonly ReviewDirectory[] }): string {
+  folder?: boolean; directories?: readonly ReviewDirectory[];
+  /** #544 §2.5: files a criterion names, whole at the reviewed tip (single-directory groups); how many the budget left out. */
+  namedFiles?: ReadonlyArray<{ path: string; content: string; cut: boolean }>; namedFilesOmitted?: number;
+  /** #544 §2.4: why Orca refused this round's first answer (the re-ask). */
+  reask?: ReadonlyArray<{ criterionId: string; reason: string }> }): string {
   const multi = input.directories !== undefined;
   return [
     "You are Orca's requirement reviewer. A group of tasks implemented the requirement below; its tasks' checks passed on the result.",
@@ -222,6 +263,9 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
     "For a dependency constraint, use the criterion, original requirement and agreed statement together to determine whether it describes a direct import or the transitive dependency graph. Do not silently substitute one relation for the other.",
     "If those sources still permit materially different readings that would change the verdict, use cannot-judge and name the clarification needed; otherwise use your judgment for the evidence provided. This guidance does not require static analysis.",
     "Compare what the group changed with each acceptance criterion and answer for every criterion, by its id.",
+    // #544 (spec 2026-12-02 review-evidence-checked §2.1-§2.2): what was checked, and for a prohibition what was inspected.
+    "- every evidence item is {\"path\", \"line\", \"checked\"}: `checked` says what you verified at that location, as the relation the criterion names (for example \"imports only node:timers; no import of the policy module\"); a path's existence, size or hash shows only that, and says so.",
+    `- prohibition: true when the criterion forbids or limits something (must not, never, unchanged, only, 不得, 禁止, 不修改 ...). For a prohibition, whatever the verdict, list in \"inspected\" every file or record you examined for it ({\"path\", \"occurrences\"}) and, in each, every occurrence relevant to the relation ({\"line\", \"text\"}, the text copied verbatim from the material above -- for an import rule, every import line of the subject file); an empty occurrences list says you searched that path and found none. At most ${LISTING_LIMITS.paths} paths, ${LISTING_LIMITS.occurrences} occurrences each, ${LISTING_LIMITS.textBytes} bytes of text each. For any other criterion, \"inspected\" is [].`,
     "",
     `Requirement (as first said): ${input.idea}`,
     `Agreed statement: ${input.statement}`,
@@ -254,10 +298,17 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
       input.diff,
       ...(input.truncated ? [`(The diff was cut at ${REVIEW_DIFF_MAX_BYTES} bytes; what follows was not shown to you.)`] : []),
     ]),
+    // #544 §2.5: a file a criterion names, whole, so a listing can cover lines the diff's hunks do not show.
+    ...(input.namedFiles === undefined || input.namedFiles.length === 0 ? [] : ["", "Files the criteria name, in full at the reviewed tip:",
+      ...input.namedFiles.flatMap((file) => [fullContentHeader(file.path), file.content, ...(file.cut ? [`(cut at ${NAMED_FILE_MAX_BYTES} bytes; the rest was not shown to you)`] : []), fullContentFooter(file.path)]),
+      ...(input.namedFilesOmitted !== undefined && input.namedFilesOmitted > 0 ? [`(${input.namedFilesOmitted} more named file(s) were not shown: the ${NAMED_FILES_MAX_BYTES}-byte budget was spent)`] : [])]),
+    // #544 §2.4: the first answer's refusal, so the second can repair exactly that.
+    ...(input.reask === undefined || input.reask.length === 0 ? [] : ["", "Orca refused your previous answer for this round:",
+      ...input.reask.map((entry) => `- ${entry.criterionId}: ${REASK_TEXT[entry.reason.split(":")[0]!] ?? entry.reason}`)]),
     "",
     // Tester #343 (spec 2026-11-17 S5): the review prompt carries no version marker (the contract's schema id
     // `orca-requirement-review-contract-v1` names the call's contract, not this text); this is the change that added fixableBy.
-    "Answer with a JSON object {\"criteria\": [{\"id\", \"verdict\", \"evidence\", \"missing\", \"fixableBy\"}], \"summary\"}.",
+    "Answer with a JSON object {\"criteria\": [{\"id\", \"verdict\", \"evidence\", \"missing\", \"fixableBy\", \"prohibition\", \"inspected\"}], \"summary\"}.",
     "- verdict met: name the evidence (file path and line; or the file's path with line null when the evidence is what is listed for it -- its size, hash, type or stored pixel size, never what its unshown content says; for a record above, {\"path\": \"orca:acceptance\" | \"orca:delivery\" | \"orca:delivered-acceptance\", \"line\": null} -- a command and its exit as recorded there). missing is null.",
     // #337 §4.2: a multi-directory group's evidence names its directory; code checks the key (classifyReviewOutput).
     ...(multi ? [`- In this group a file's path is always written <key>:<path> -- its directory's key, a colon, then its path in that directory (for example "${input.directories![0]?.key ?? "key"}:README.md"); a record above keeps its own name.`] : []),
@@ -821,10 +872,44 @@ async function groupChanges(repo: string, base: string, tip: string, excluded: r
   }
   // #334: the prompt shows REVIEW_DIFF_MAX_BYTES of the diff, so only that much (and a character's worth more, to tell
   // a cut from an exact fit) is read; the whole diff was read before and a 2.4 MiB one failed every review call.
-  const read = await gitPrefix(repo, [...QUIET_GIT, "diff", "--no-color", "--no-renames", `${base}..${tip}`, ...spec], maxBytes + 4);
+  // #544 §2.4: core.quotePath=false, so a non-ASCII path's `diff --git` line names it as written and its slice is found.
+  const read = await gitPrefix(repo, [...QUIET_GIT, "-c", "core.quotePath=false", "diff", "--no-color", "--no-renames", `${base}..${tip}`, ...spec], maxBytes + 4);
   const text = read.stdout.toString("utf8");
   const truncated = read.truncated || Buffer.byteLength(text, "utf8") > maxBytes;
   return { changedFiles, diff: truncated ? cutUtf8(text, maxBytes) : text, truncated };
+}
+
+/**
+ * #544 §2.5: the files a criterion names (a path-like token -- with a `/`, or ending in `.<1-8 letters or digits>` -- equal
+ * to a tracked path at the tip or to its basename), whole at the tip, in criterion order then path; not one the diff already
+ * shows whole (added, and the diff not cut), not a binary one, not Orca's own. NAMED_FILE_MAX_BYTES each,
+ * NAMED_FILES_MAX_BYTES together; what the budget leaves out is counted. Nothing here parses code.
+ */
+async function namedFiles(repo: string, tip: string, criteria: ReadonlyArray<{ text: string }>, changed: readonly ChangedFile[], truncated: boolean, excluded: readonly string[]):
+  Promise<{ namedFiles: Array<{ path: string; content: string; cut: boolean }>; namedFilesOmitted: number }> {
+  const tokens = criteria.flatMap((c) => [...c.text.matchAll(/[\p{L}\p{N}_.\/-]+/gu)].map((m) => m[0].replace(/^\.\//, "").replace(/[.]+$/, ""))
+    .filter((token) => token.includes("/") || /\.[A-Za-z0-9]{1,8}$/.test(token)));
+  if (tokens.length === 0) return { namedFiles: [], namedFilesOmitted: 0 };
+  const tracked = (await git(repo, [...QUIET_GIT, "ls-tree", "-r", "-z", "--name-only", tip], { maxBuffer: REVIEW_GIT_LIST_MAX_BYTES })).split("\0").filter((p) => p.length > 0)
+    .filter((path) => !excluded.some((own) => path === own || path.startsWith(`${own}/`)));
+  const shownWhole = new Set(truncated ? [] : changed.filter((f) => f.status === "A").map((f) => f.path));
+  const order: string[] = [];
+  for (const token of tokens) {
+    const matches = tracked.filter((path) => path === token || path.split("/").at(-1) === token).sort();
+    for (const path of matches) if (!order.includes(path) && !shownWhole.has(path)) order.push(path);
+  }
+  const out: Array<{ path: string; content: string; cut: boolean }> = [];
+  let spent = 0, omitted = 0;
+  for (const path of order) {
+    const bytes = execFileSync("git", [...QUIET_GIT, "cat-file", "blob", `${tip}:${path}`], { cwd: repo, maxBuffer: REVIEW_GIT_LIST_MAX_BYTES });
+    if (bytes.includes(0)) continue;
+    const room = Math.min(NAMED_FILE_MAX_BYTES, NAMED_FILES_MAX_BYTES - spent);
+    if (room <= 0) { omitted += 1; continue; }
+    const text = bytes.toString("utf8"), content = cutUtf8(text, room);
+    spent += Buffer.byteLength(content, "utf8");
+    out.push({ path, content, cut: content.length < text.length });
+  }
+  return { namedFiles: out, namedFilesOmitted: omitted };
 }
 
 /**
@@ -901,7 +986,8 @@ export function reviewShapeFailure(failure: string | null, facts: SingleCallReco
  * the same round on the same work item -- only when this was the round's first call, the group is neither archived nor
  * stopping, and it can still fund a review. Answers whether it was claimed; when not, the round settles as before.
  */
-function askReviewAgain(store: ControlStore, runRow: SingleCallRunRow, roundNo: number, tip: string, contract: Record<string, unknown> | null, tips?: Record<string, string>): boolean {
+function askReviewAgain(store: ControlStore, runRow: SingleCallRunRow, roundNo: number, tip: string, contract: Record<string, unknown> | null, tips?: Record<string, string>,
+  reask?: ReadonlyArray<{ criterionId: string; reason: string }>): boolean {
   const { groupId, workItemId } = runRow;
   if (Number(store.db.prepare("SELECT count(*) AS n FROM runs WHERE group_id=? AND work_item_id=?").get(groupId, workItemId)!.n) !== 1) return false;
   if (isGroupArchived(store, groupId) || store.db.prepare("SELECT 1 FROM stop_intents WHERE group_id=?").get(groupId) !== undefined) return false;
@@ -913,11 +999,27 @@ function askReviewAgain(store: ControlStore, runRow: SingleCallRunRow, roundNo: 
   const ofTips = tips === undefined ? {} : { tips };
   claimGroupSingleCallInTransaction(store, { groupId, workItemId, purpose: "requirement-review",
     identity: { requirementReview: { roundNo, tip, ...ofTips } }, slot: reviewer.slot, profile: reviewer.profile, grant: funded.grant,
-    contract: { schema: "orca-requirement-review-contract-v1", roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...note } });
+    contract: { schema: "orca-requirement-review-contract-v1", roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...note,
+      // #544 §2.4: why the first answer was refused, rendered in the second call's prompt.
+      ...(reask === undefined || reask.length === 0 ? {} : { reask: reask.map((entry) => ({ criterionId: entry.criterionId, reason: entry.reason })) }) } });
   return true;
 }
 
-interface ReviewSettled { classified: ReturnType<typeof classifyReviewOutput> | null; failure: string | null }
+type ReviewLint = { prohibition: boolean; reasons: string[]; inspected: Inspected[] };
+interface ReviewSettled { classified: ReturnType<typeof classifyReviewOutput> | null; failure: string | null; lint?: Record<string, ReviewLint> }
+
+/** #544 §2.4: the prompt the reviewer was sent (its start envelope's), or null when it cannot be read. */
+function sentPrompt(store: ControlStore, runId: string): string | null {
+  try {
+    const row = store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId);
+    const hash = row === undefined ? undefined : (JSON.parse(String(row.body)) as { drive?: { envelopeHash?: unknown } }).drive?.envelopeHash;
+    if (typeof hash !== "string") return null;
+    const prompt = (JSON.parse(readCanonicalRecord(store, hash)) as { work?: { prompt?: unknown } }).work?.prompt;
+    return typeof prompt === "string" ? prompt : null;
+  } catch { return null; }
+}
+const reaskOf = (value: unknown): Array<{ criterionId: string; reason: string }> | undefined => Array.isArray(value)
+  ? value.filter((entry): entry is { criterionId: string; reason: string } => typeof entry?.criterionId === "string" && typeof entry?.reason === "string") : undefined;
 
 export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
   purpose: "requirement-review",
@@ -950,7 +1052,9 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     };
     return {
       prompt: buildReviewPrompt({ ...inputs, ...changes, facts, ...(typeof contract?.note === "string" ? { note: contract.note } : {}),
-        acceptanceFailed: acceptance?.result === "failed", ...(acceptanceBaseline === undefined ? {} : { acceptanceBaseline }) }),
+        acceptanceFailed: acceptance?.result === "failed", ...(acceptanceBaseline === undefined ? {} : { acceptanceBaseline }),
+        ...(multi === null ? await namedFiles(repo, tip, inputs.criteria, changes.changedFiles, changes.truncated, orcaOwnPaths(body, folder)) : {}),
+        ...(reaskOf(contract?.reask) === undefined ? {} : { reask: reaskOf(contract?.reask)! }) }),
       responseSchema: { ...requirementReviewResponseSchema }, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS,
     };
   },
@@ -966,7 +1070,12 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
       if (!acceptanceCommands(deps.store, run.groupId).checks.includes(named) && suite !== named)
         return { classified: { result: "invalid", reason: "check-conflict-unknown-check" }, failure: null } satisfies ReviewSettled;
     }
-    return { classified, failure: null } satisfies ReviewSettled;
+    if (classified.result === "invalid") return { classified, failure: null } satisfies ReviewSettled;
+    // #544 §2.4: the listing checked against the material this call was shown (L1-L4); never a verdict change.
+    const segments = reviewMaterialSegments(sentPrompt(deps.store, run.runId) ?? "");
+    const texts = new Map(reviewInputsOf(deps.store, run.groupId, body).criteria.map((c) => [c.id, c.text] as const));
+    const lint = Object.fromEntries(classified.answers.map((answer) => [answer.id, lintCriterion(answer, texts.get(answer.id) ?? "", segments, REVIEW_RECORD_PATHS)]));
+    return { classified, failure: null, lint } satisfies ReviewSettled;
   },
   classify: classifyReviewOutput,
   complete(deps, runRow, settled, commitTerminal, failure = null, facts) {
@@ -990,6 +1099,17 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
       recordActivity(store, { groupId: runRow.groupId, runId: runRow.runId, kind: "requirement-review", body: { roundNo, result: "asked-again", tip, state: current.state, failure: facts?.errorCode ?? failed } });
       return;
     }
+    // #544 §2.4 (Revision 1): an invalid first answer, or one whose `met` listing Orca could not check, is asked once more
+    // with the reasons (the same one-re-ask bound); after that a verdict always stands and a lint failure is only shown.
+    const lint = (settled as ReviewSettled | null)?.lint;
+    if (failed === null && answer !== null && current.state === "reviewing") {
+      const reask = answer.result === "invalid" ? [{ criterionId: "answer", reason: answer.reason }]
+        : answer.criteria.filter((c) => c.verdict === "met").flatMap((c) => (lint?.[c.id]?.reasons ?? []).map((reason) => ({ criterionId: c.id, reason })));
+      if (reask.length > 0 && askReviewAgain(store, runRow, roundNo, tip, contract, tips, reask)) {
+        recordActivity(store, { groupId: runRow.groupId, runId: runRow.runId, kind: "requirement-review", body: { roundNo, result: "asked-again", tip, state: current.state, reask } });
+        return;
+      }
+    }
     // Tester #377: a not-met criterion red only because the base was red is a relative pass; when every not-met one is,
     // the round passes (the reviewer's verdicts are kept, and the round names each relative pass).
     const relative = failed === null && answer !== null && answer.result === "not-met"
@@ -999,7 +1119,7 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const result: ReviewRoundResult = failed !== null || answer === null ? "failed" : allRelative ? "passed" : answer.result;
     const conflict = answer !== null && answer.result !== "invalid" && result === "not-met" ? answer.checkConflict : undefined;
     const round: ReviewRound = { roundNo, tip, runId: runRow.runId, at: store.now(), result,
-      criteria: answer !== null && answer.result !== "invalid" ? answer.criteria : [],
+      criteria: answer === null || answer.result === "invalid" ? [] : lint === undefined ? answer.criteria : answer.answers.map((a) => storedCriterion(a, lint[a.id])),
       summary: failed !== null ? `review call failed: ${failed}` : answer === null ? "no answer" : answer.result === "invalid" ? `answer invalid: ${answer.reason}`
         : conflict === undefined ? answer.summary : `check conflict reported for ${conflict.criterionId}: ${cutUtf8(conflict.requiredCheck, 200)}; ${cutUtf8(conflict.because, 500)}. No automatic fix; review the person's restriction and the check.`,
       ...(current.rerun === undefined ? {} : { note: current.rerun.note }),
@@ -1126,7 +1246,9 @@ export function fixTaskContract(store: ControlStore, groupId: string, round: Rev
   if (source === undefined) throw new ControlError("recovery-blocked", "requirement-review-no-task");
   const unmet = round.criteria.filter((c) => c.verdict === "not-met");
   const textOf = (id: string) => criteria.find((c) => c.id === id)?.text ?? id;
-  const findings = unmet.map((c) => `- ${c.id} (${textOf(c.id)}): missing ${c.missing ?? "?"}${c.evidence.length === 0 ? "" : `; looked at ${c.evidence.map((e) => e.line === null ? e.path : `${e.path}:${e.line}`).join(", ")}`}`);
+  const findings = unmet.map((c) => `- ${c.id} (${textOf(c.id)}): missing ${c.missing ?? "?"}${c.evidence.length === 0 ? "" : `; looked at ${c.evidence.map((e) => e.line === null ? e.path : `${e.path}:${e.line}`).join(", ")}`}`
+    // #544 §2.6: the lines the reviewer found against a prohibition, so the fix starts from them.
+    + (c.inspected ?? []).flatMap((e) => e.occurrences.map((o) => `; ${e.path}${o.line === null ? "" : `:${o.line}`}: ${JSON.stringify(o.text)}`)).join(""));
   const named = fixTaskPaths(unmet);
   const union = (lists: string[][]) => [...new Set(lists.flat())];
   const targetPaths = paths !== undefined && paths.length > 0 ? [...new Set(paths)] : named.length > 0 ? named : union(tasks.map((t) => t.context.targetPaths));

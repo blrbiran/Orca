@@ -83,7 +83,10 @@ A record is **prunable** when all of these hold (each a named skip reason when i
 | S4 | The run's `endedAt` is present and older than 30 days (the `orca gc` default, `artifactReclaim.ts:354`). | `too-recent`, `no-ended-at` |
 | S5 | `unknown.work` and `unknown.handoff` are not `true`; no outbox row with `delivered = 0` names the run id or the hash. | `usage-unsettled`, `named-by-undelivered:<outbox kind>` |
 
-Group status is deliberately not a guard (§1.3, conclusion 3).
+Group status is deliberately not a guard (§1.3, conclusion 3). Order (implementation): S2–S5 are read from the run rows
+first, for runs whose `phase` is `single-call` or `estimate` (only such a run owns a single-call envelope), and only the
+bodies of runs that pass are read for S1, oldest end first, stopping at the batch size -- a step reads at most a batch's
+bodies however large the store is.
 
 **Artifact holders (replaces the first version's S6 skip).** The artifact pass treats every column of every table as a
 holder (`artifactReclaim.ts:19-30`, index built in `readUniverse`, `:231-262`). Pruning keeps that plan identical by

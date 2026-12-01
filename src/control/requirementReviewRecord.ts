@@ -14,9 +14,19 @@ export type CriterionVerdictKind = "met" | "not-met" | "cannot-judge";
  */
 export type FixableBy = "work" | "plan" | "person";
 export interface CriterionVerdict {
-  id: string; verdict: CriterionVerdictKind; evidence: Array<{ path: string; line: number | null }>; missing: string | null;
+  /** #544 (spec 2026-12-02 review-evidence-checked §2.6): `checked` -- what was verified there; absent before it. */
+  id: string; verdict: CriterionVerdictKind; evidence: Array<{ path: string; line: number | null; checked?: string }>; missing: string | null;
   /** Required in every new answer; absent in a round recorded before S5. */
   fixableBy?: FixableBy;
+  /**
+   * #544 §2.4-§2.6, all absent before it: `prohibition` (true only: the reviewer's flag or Orca's floor), what was inspected
+   * for it (occurrences Orca could not find in the material dropped; `inspectedCut` when the stored copy was cut to the
+   * limits), and `unverified` -- Orca's lint reasons for a listing it could not check. Display only: no verdict changes.
+   */
+  prohibition?: true;
+  inspected?: Array<{ path: string; occurrences: Array<{ line: number | null; text: string }> }>;
+  inspectedCut?: true;
+  unverified?: string[];
 }
 export type ReviewRoundResult = "passed" | "not-met" | "cannot-judge" | "invalid" | "failed" | "unfunded";
 export interface ReviewRound {

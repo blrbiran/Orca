@@ -13,6 +13,20 @@ export interface SingleCallAnswer { outcome: "complete" | "failed"; output?: unk
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 /**
+ * #544 (spec 2026-12-02 review-evidence-checked §2.1): a review answer written before the answer schema gained `checked`,
+ * `prohibition` and `inspected` is given the values a reviewer sends for an ordinary criterion -- `checked` naming what
+ * the path shows, `prohibition: false`, no listing. Only absent keys are filled, so a case that sends them is untouched.
+ */
+export function withReviewEvidenceFields(output: unknown): unknown {
+  const criteria = (output as { criteria?: unknown } | null)?.criteria;
+  if (!Array.isArray(criteria)) return output;
+  return { ...(output as object), criteria: criteria.map((c: Record<string, unknown>) => (c === null || typeof c !== "object" ? c : {
+    ...c,
+    ...(Array.isArray(c.evidence) ? { evidence: (c.evidence as Array<Record<string, unknown>>).map((e) => ("checked" in e ? e : { ...e, checked: `the fixture's ${String(e.path)} as shown` })) } : {}),
+    ...("prohibition" in c ? {} : { prohibition: false }), ...("inspected" in c ? {} : { inspected: [] }) })) };
+}
+
+/**
  * Tester follow-up G plan Task 2: the synthetic ccloop answers a group's own single calls (the goal judge, the requirement
  * review) through `answer`, once per run, exactly as tests/control/quotaRestProbe.test.ts answers its probe inline; loop
  * work goes to the harness's port as before. `calls` lists every single call the driver collected, in order.
@@ -33,6 +47,7 @@ export function answerSingleCalls(t: DriverHarness, answer: (call: SingleCallSee
       const seen = { runId: claim.runId, purpose: String(run.purpose), prompt: work.prompt, responseSchema: work.responseSchema as Record<string, unknown> };
       calls.push(seen);
       given = answer(seen);
+      if (seen.purpose === "requirement-review") given = { ...given, output: withReviewEvidenceFields(given.output) };
       byRun.set(claim.runId, given);
     }
     const tokens = given.tokens ?? 11_000;

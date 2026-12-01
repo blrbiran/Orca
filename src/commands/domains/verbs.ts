@@ -450,7 +450,8 @@ export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, 
 /** Tester follow-up G spec §3.3: the requirement review as the group summary sends it. */
 export interface ReviewView {
   state: string; why?: string; problem?: string; note?: string; autoFixRounds?: number;
-  rounds: Array<{ roundNo: number; tip: string; result: string; summary?: string; criteria: Array<{ id: string; verdict: string; evidence: Array<{ path: string; line: number | null }>; missing: string | null; fixableBy?: string }>; fixTaskId?: string;
+  rounds: Array<{ roundNo: number; tip: string; result: string; summary?: string; criteria: Array<{ id: string; verdict: string; evidence: Array<{ path: string; line: number | null; checked?: string }>; missing: string | null; fixableBy?: string;
+      prohibition?: true; inspected?: Array<{ path: string; occurrences: Array<{ line: number | null; text: string }> }>; inspectedCut?: true; unverified?: string[] }>; fixTaskId?: string;
     checkConflict?: { criterionId: string; requiredCheck: string; because: string }; leftToPerson?: string[];
     relativePass?: Array<{ criterionId: string; command: string; tipExits: string[]; baseExits: string[] }> }>;
   accepted?: { by: string; note: string };
@@ -599,10 +600,29 @@ export function criteriaReviewLines(reviews: CriteriaReviewView[] | undefined, r
   });
 }
 
+/**
+ * #544 (spec 2026-12-02 review-evidence-checked §2.6): one criterion -- its first evidence with what was checked there, a
+ * prohibition's listing (an empty one says the reviewer found none; code does not prove it complete) and Orca's reasons it
+ * could not check it. A round recorded before #544 prints exactly as it did.
+ */
+export function criterionLines(c: ReviewView["rounds"][number]["criteria"][number]): string[] {
+  const first = c.evidence[0];
+  const lines = [`  ${c.id} ${c.verdict}: ${c.missing ?? first?.path ?? ""}${first?.checked === undefined ? "" : ` — checked: ${first.checked}`}`];
+  if (c.inspected !== undefined) {
+    const listed = c.inspected.length === 0 ? "nothing listed"
+      : c.inspected.map((e) => `${e.path} (${e.occurrences.length === 0 ? "0 lines — reviewer found none" : `${e.occurrences.length} line${e.occurrences.length === 1 ? "" : "s"}`})`).join(", ");
+    lines.push(`    inspected: ${listed}${c.inspectedCut === true ? " (cut)" : ""}`);
+  }
+  if (c.unverified !== undefined && c.unverified.length > 0) lines.push(`    unverified by Orca: ${c.unverified.join(", ")}`);
+  return lines;
+}
+
 export function reviewLines(groupId: string, review: ReviewView | undefined): string[] {
   if (review === undefined) return [];
   const last = review.rounds.at(-1);
-  if (review.state === "passed") return [`review: passed on ${(last?.tip ?? "?").slice(0, 12)} (round ${last?.roundNo ?? "?"})`, ...relativePassLines(last)];
+  // #544 §2.6: a passed review still shows what each prohibition's `met` rests on, and any listing Orca could not check.
+  if (review.state === "passed") return [`review: passed on ${(last?.tip ?? "?").slice(0, 12)} (round ${last?.roundNo ?? "?"})`, ...relativePassLines(last),
+    ...(last?.criteria ?? []).filter((c) => c.prohibition === true || (c.unverified?.length ?? 0) > 0).flatMap(criterionLines)];
   if (review.state === "accepted") return [`review: accepted as it is by ${review.accepted?.by ?? "?"}: ${review.accepted?.note ?? ""}`];
   const left = leftToPerson(last);
   const leftLine = left.length === 0 ? [] : [`left to a person (no change to files can meet them): ${left.map((c) => `${c.id} (${c.by})`).join(", ")}`];
@@ -613,14 +633,14 @@ export function reviewLines(groupId: string, review: ReviewView | undefined): st
     `review: noted (${review.why ?? "?"})`,
     `note: ${review.note ?? `requirement-review-noted:${review.why ?? "?"}`}`,
     ...(last?.summary ? [`review: ${last.summary}`] : []),
-    ...(last?.criteria ?? []).map((c) => `  ${c.id} ${c.verdict}: ${c.missing ?? c.evidence[0]?.path ?? ""}`),
+    ...(last?.criteria ?? []).flatMap(criterionLines),
     ...answerLines([`orca group review-accept ${groupId} --note '<why accept as is>'`, "open a new requirement on the project for further work"]),
   ];
   if (review.state !== "not-passed") return [`review: ${review.state}${review.why === undefined ? "" : ` (${review.why})`}`];
   if (review.why === "not-fixable-by-work") return [
     `problem: ${review.problem ?? "requirement-review-not-passed:not-fixable-by-work"}`,
     ...(last?.summary ? [`review: ${last.summary}`] : []),
-    ...(last?.criteria ?? []).map((c) => `  ${c.id} ${c.verdict}: ${c.missing ?? c.evidence[0]?.path ?? ""}`),
+    ...(last?.criteria ?? []).flatMap(criterionLines),
     ...relativePassLines(last),
     ...leftLine,
     ...notFixableLines(groupId, left),
@@ -628,7 +648,7 @@ export function reviewLines(groupId: string, review: ReviewView | undefined): st
   return [
     `problem: ${review.problem ?? `requirement-review-not-passed:${review.why ?? "?"}`}`,
     ...(last?.summary ? [`review: ${last.summary}`] : []),
-    ...(last?.criteria ?? []).map((c) => `  ${c.id} ${c.verdict}: ${c.missing ?? c.evidence[0]?.path ?? ""}`),
+    ...(last?.criteria ?? []).flatMap(criterionLines),
     ...relativePassLines(last),
     // Tester #340: the three facts of a reported check conflict, and what a person decides.
     ...(last?.checkConflict === undefined ? [] : [

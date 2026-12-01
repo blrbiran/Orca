@@ -796,9 +796,11 @@ export type RequirementReviewV1 = {
   state: "pending" | "reviewing" | "passed" | "fixing" | "not-passed" | "accepted" | "not-run" | "noted";
   why?: "multi-repo" | "dir" | "unfunded" | "invalid" | "cannot-judge" | "rounds-exhausted" | "failed" | "check-conflict" | "not-fixable-by-work" | "test-change-only";
   rounds: Array<{ roundNo: number; tip: string; runId: string | null; at: number; result: "passed" | "not-met" | "cannot-judge" | "invalid" | "failed" | "unfunded";
-    criteria: Array<{ id: string; verdict: "met" | "not-met" | "cannot-judge"; evidence: Array<{ path: string; line: number | null }>; missing: string | null;
+    criteria: Array<{ id: string; verdict: "met" | "not-met" | "cannot-judge"; evidence: Array<{ path: string; line: number | null; checked?: string }>; missing: string | null;
       /** Tester #343: who can meet it; absent in a round recorded before. */
-      fixableBy?: "work" | "plan" | "person" }>;
+      fixableBy?: "work" | "plan" | "person";
+      /** #544: a prohibition's listing and Orca's reasons it could not check it; absent in a round recorded before. */
+      prohibition?: true; inspected?: Array<{ path: string; occurrences: Array<{ line: number | null; text: string }> }>; inspectedCut?: true; unverified?: string[] }>;
     summary: string; note?: string; fixTaskId?: string; fixBy?: string;
     /** Tester #340: a reported conflict between a criterion, a required check and the person's restriction. */
     checkConflict?: { criterionId: string; requiredCheck: string; because: string };

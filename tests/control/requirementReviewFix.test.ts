@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { withReviewEvidenceFields } from "./fixtures/singleCallAnswers.js";
 import { acceptanceCommands } from "../../src/control/groupAcceptance.js";
 import { frozenWorkAgent } from "../../src/control/agentFreeze.js";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
@@ -330,7 +331,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
   }, 300000);
 
   it("an answer that does not say who can meet a criterion is invalid, like any schema miss (#343)", () => {
-    const answer = verdicts({ AC1: "not-met", AC2: "met" });
+    const answer = withReviewEvidenceFields(verdicts({ AC1: "not-met", AC2: "met" })) as ReturnType<typeof verdicts>;
     const { fixableBy: _dropped, ...without } = answer.criteria[0]!;
     // mutation: make fixableBy optional in the answer schema -> not-met, red
     expect(classifyReviewOutput({ ...answer, criteria: [without, answer.criteria[1]] }, CRITERIA.map((c) => c.id))).toEqual({ result: "invalid", reason: "schema:criteria.0.fixableBy" });

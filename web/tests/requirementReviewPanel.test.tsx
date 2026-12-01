@@ -20,6 +20,28 @@ const show = (review: RequirementReviewV1, archived = false) => {
   return { ...r, onCommand, panel: r.container.querySelector<HTMLElement>("[data-requirement-review]")! };
 };
 
+describe("what a criterion's evidence checked, and a prohibition's listing (#544)", () => {
+  const passed: RequirementReviewV1 = { state: "passed", autoFixRounds: 0, rounds: [{ roundNo: 1, tip: "a".repeat(40), runId: "run-r", at: 1, result: "passed", summary: "ok",
+    criteria: [{ id: "AC4", verdict: "met", evidence: [{ path: "backoff.js", line: 1, checked: "imports only node:timers" }], missing: null, prohibition: true,
+      inspected: [{ path: "backoff.js", occurrences: [{ line: 1, text: "import { setTimeout } from \"node:timers/promises\";" }] }, { path: "clock.js", occurrences: [] }],
+      inspectedCut: true, unverified: ["occurrence-unshown"] }] }] };
+  it("shows what was checked, each inspected line, a path searched with nothing found, the cut and Orca's reasons", () => {
+    const { panel } = show(passed);
+    expect(panel.textContent).toContain("checked: imports only node:timers");
+    const listing = panel.querySelector("[data-inspected='AC4']")!;
+    expect(listing.textContent).toContain("1: import { setTimeout } from \"node:timers/promises\";");
+    expect(listing.textContent).toContain("clock.js (reviewer found none)");
+    expect(panel.textContent).toContain("(listing cut to its limits)");
+    expect(panel.querySelector("[data-unverified='AC4']")!.textContent).toBe("Orca could not verify this listing: occurrence-unshown");
+  });
+  it("a round recorded before #544 shows no checked, listing or unverified line", () => {
+    const { panel } = show(notPassed);
+    expect(panel.textContent).not.toContain("checked:");
+    expect(panel.querySelector("[data-inspected]")).toBeNull();
+    expect(panel.querySelector("[data-unverified]")).toBeNull();
+  });
+});
+
 describe("the requirement review panel (tester follow-up G §3.3)", () => {
   it("lists each criterion with its verdict and evidence, and the problem code", () => {
     const { panel } = show(notPassed);

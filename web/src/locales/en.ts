@@ -977,6 +977,12 @@ export const en = {
       state: { pending: "review requested", reviewing: "reviewing", passed: "review passed", fixing: "a fix task is open for the review", "not-passed": "review not passed", accepted: "accepted as it is", "not-run": "not reviewed (finished before Orca reviewed folder or multi-directory groups)",
         noted: "review not passed; the group finished anyway (folder or multi-directory group)" },
       verdict: { met: "met", "not-met": "not met", "cannot-judge": "cannot judge" },
+      // #544: what the reviewer checked, what it inspected for a prohibition, and what Orca could not verify in that listing.
+      checked: "checked: {{checked}}",
+      inspected: "inspected:",
+      inspectedNone: "{{path}} (reviewer found none)",
+      inspectedCut: "(listing cut to its limits)",
+      unverified: "Orca could not verify this listing: {{reasons}}",
       criteria: "Acceptance criteria",
       acceptedBy: "Accepted by {{by}}: {{note}}",
       fix: "Fix in this group",

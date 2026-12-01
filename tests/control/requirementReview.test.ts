@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withReviewEvidenceFields } from "./fixtures/singleCallAnswers.js";
 import { buildReviewPrompt, classifyReviewOutput, REVIEW_DIFF_MAX_BYTES } from "../../src/control/requirementReview.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { allMet, CRITERIA, reviewWorld, verdicts, type ReviewWorld } from "./fixtures/reviewWorld.js";
@@ -52,17 +53,18 @@ describe("the requirement review (tester follow-up G §3)", () => {
   }, 240000);
 
   it("an answer that does not match the criteria is invalid", () => {
-    const met = allMet();
+    // #544: the answer as a v2 reviewer sends it (checked, prohibition, inspected).
+    const met = withReviewEvidenceFields(allMet()) as ReturnType<typeof allMet>;
     // mutation M8c: accept a missing id -> passed, red
     expect(classifyReviewOutput({ ...met, criteria: met.criteria.slice(0, 1) }, ids)).toEqual({ result: "invalid", reason: "criterion-missing:AC2" });
     expect(classifyReviewOutput({ ...met, criteria: [...met.criteria, { ...met.criteria[0]!, id: "AC9" }] }, ids)).toEqual({ result: "invalid", reason: "criterion-unknown:AC9" });
     expect(classifyReviewOutput({ ...met, criteria: [{ ...met.criteria[0]!, evidence: [] }, met.criteria[1]] }, ids)).toEqual({ result: "invalid", reason: "evidence-missing:AC1" });
-    const notMet = verdicts({ AC1: "not-met", AC2: "met" });
+    const notMet = withReviewEvidenceFields(verdicts({ AC1: "not-met", AC2: "met" })) as ReturnType<typeof verdicts>;
     expect(classifyReviewOutput({ ...notMet, criteria: [{ ...notMet.criteria[0]!, missing: null }, notMet.criteria[1]] }, ids)).toEqual({ result: "invalid", reason: "missing-unsaid:AC1" });
     expect(classifyReviewOutput(met, ids)).toMatchObject({ result: "passed" });
     // mutation M8d: treat cannot-judge as met -> passed, red
-    expect(classifyReviewOutput(verdicts({ AC1: "met", AC2: "cannot-judge" }), ids)).toMatchObject({ result: "cannot-judge" });
-    expect(classifyReviewOutput(verdicts({ AC1: "not-met", AC2: "cannot-judge" }), ids)).toMatchObject({ result: "cannot-judge" });
+    expect(classifyReviewOutput(withReviewEvidenceFields(verdicts({ AC1: "met", AC2: "cannot-judge" })), ids)).toMatchObject({ result: "cannot-judge" });
+    expect(classifyReviewOutput(withReviewEvidenceFields(verdicts({ AC1: "not-met", AC2: "cannot-judge" })), ids)).toMatchObject({ result: "cannot-judge" });
   });
 
   it("an invalid answer stops the group in Problems, never passes it", async () => {
