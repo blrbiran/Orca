@@ -130,11 +130,13 @@ function noDraftOutput(groupId: string, d: RequirementView["drafts"][number]): s
   // A failed draft failed for one of three reasons, and they need different next steps: the agent's quota ran out (retry is
   // pointless until it resets -- panel's agentQuotaOf carries the same distinction), the split CALL failed (no output was
   // ever produced), or the output came back and was refused (no valid output to accept).
+  // Tester #515 review (2026-12-01): the recovery exit goes in the message, not after a literal "next: ". The phrase a
+  // person copies is "orca recovery retry --group <group>" -- the same command shape the other refusals print.
   const reason = d.reasonCode;
   if (reason === "split-validation-exhausted") return `draft ${d.draftNo} failed: every split answer was refused validation, so it has nothing to accept; fix the requirement, or retry with orca recovery retry --group ${groupId}`;
   if (reason === "split-call-failed") return `draft ${d.draftNo} failed: its split call returned no output, so it has nothing to accept; retry it with orca recovery retry --group ${groupId}`;
   if (reason === AGENT_QUOTA_REASON) return `draft ${d.draftNo} failed: the agent's usage quota ran out before it answered, so retrying now fails the same way; wait for it to reset, or switch the requirement's agent (orca requirement set-agent ${groupId}), then orca recovery retry --group ${groupId}`;
-  return `draft ${d.draftNo} failed, so it has nothing to accept; retry it with orca recovery retry --group ${groupId}, or revise the requirement`;
+  return `draft ${d.draftNo} failed, so it has nothing to accept; retry it with orca recovery retry --group ${groupId}`;
 }
 async function latestDraft(c: WriteContext): Promise<RequirementView["drafts"][number]> {
   const view = await requirement(c);
@@ -874,7 +876,7 @@ export const WORK_ROWS: CommandDef[] = [
     // current limit, so the wire always carries the complete four-field object.
     payload: async (c) => ({ limit: mergedLimit(str(c, "limit")!, (await groupView(c)).ledger.groupLimit) }),
     next: setLimitNext,
-    examples: ["orca group set-limit g1 --limit 24000000", "orca group set-limit g1 --limit '{\"tokens\":24000000}'", "orca group set-limit g1 --limit '{\"tokens\":24000000,\"activeMs\":3600000,\"attempts\":6,\"sessions\":6}'"] }),
+    examples: ["orca group set-limit g1 --limit 24000000 --as-person", "orca group set-limit g1 --limit '{\"tokens\":24000000}' --as-person", "orca group set-limit g1 --limit '{\"tokens\":24000000,\"activeMs\":3600000,\"attempts\":6,\"sessions\":6}' --as-person"] }),
   verb({ domain: "group", action: "cap", summary: "lower a draft group's token ceiling; raising or removing it requires a person", verb: "proposal-edit", positionals: [GROUP],
     flags: [{ name: "tokens", type: "string", required: true, summary: "finite token ceiling below the current one" }],
     route: (c) => `groups/${group(c)}/proposal/edit`, payload: async (c) => {
@@ -917,7 +919,7 @@ export const WORK_ROWS: CommandDef[] = [
     verb: "waive-acceptance", positionals: [GROUP], access: "token",
     flags: [{ name: "note", type: "string", required: true, summary: "why you accept the failed tip; recorded with the waiver and in the group's activity" }],
     route: (c) => `groups/${group(c)}/acceptance/waive`, payload: (c) => ({ note: str(c, "note") }),
-    examples: ["orca group waive-acceptance g1 --note 'the red test is the known flaky one; tracked in #12'"] }),
+    examples: ["orca group waive-acceptance g1 --note 'the red test is the known flaky one; tracked in #12' --as-person"] }),
   verb({ domain: "group", action: "accept-test-changes", summary: "approve changes to existing tests for this exact acceptance tip (a person's act)",
     verb: "accept-test-changes", positionals: [GROUP], access: "token",
     flags: [
@@ -926,7 +928,7 @@ export const WORK_ROWS: CommandDef[] = [
       { name: "digest", type: "string", required: true, summary: "the checked path digest shown by group show" },
     ],
     route: (c) => `groups/${group(c)}/acceptance/test-changes`, payload: (c) => ({ note: str(c, "note"), tip: str(c, "tip"), digest: str(c, "digest") }),
-    examples: ["orca group accept-test-changes g1 --note 'the expanded test is intentional' --tip <tip> --digest <digest>"] }),
+    examples: ["orca group accept-test-changes g1 --note 'the expanded test is intentional' --tip <tip> --digest <digest> --as-person"] }),
   // Pre-existing failures spec L2 (#341): the person's answer to a check that was already red before a task changed anything.
   preexistingFailureFormat(verb({ domain: "group", action: "preexisting-failure", summary: "answer a check that already failed before the work: allow-fix, relative or edit-requirement (a person's act)",
     verb: "answer-preexisting-failure", positionals: [GROUP], access: "token",
@@ -949,7 +951,7 @@ export const WORK_ROWS: CommandDef[] = [
       if (answer !== "allow-fix" && answer !== "relative" && answer !== "edit-requirement") throw invalid("--answer wants allow-fix, relative or edit-requirement");
       return { command: str(c, "command"), answer };
     },
-    examples: ["orca group preexisting-failure g1 --command 'npm test' --answer relative"] })),
+    examples: ["orca group preexisting-failure g1 --command 'npm test' --answer relative --as-person"] })),
   // Dir-requirements spec §9.2: the person's answer to a folder change that stopped a dir group's placement.
   verb({ domain: "group", action: "folder-change", summary: "answer a folder change that stopped placement: --take-folder, --recheck or --withhold",
     verb: "resolve-folder-change", positionals: [GROUP], access: "token",

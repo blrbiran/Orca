@@ -47,7 +47,12 @@ describe("requirement writes on an archived group (#132)", () => {
     const w = await world({}, view(false, { roundNo: 1, draftNo: 3 }, [{ draftNo: 3, state: "failed", draftHash: null }]));
     const out = await cli(["requirement", "accept", "g-alpha", "--json"], w.dir);
     expect([out.code, out.json().body.error.code]).toEqual([1, "requirement-no-draft"]);
-    expect(JSON.stringify(out.json().body.error)).toContain("next: orca recovery retry --group g-alpha");
+    // Ruling (2026-12-01, tester #515 follow-up): the assertion is the copyable command, not a literal "next: " prefix.
+    // "next:" is the CLI's stderr convention (output.ts prints `orca: next: <command>` for a CommandDef's `next`), and it
+    // never appears in a JSON error body; the earlier form only passed because the message text itself embedded the
+    // prefix, and 2f579e34's rewrite of `noDraftOutput` dropped it while keeping the exit. What must hold is that the
+    // refusal names the command that recovers.
+    expect(JSON.stringify(out.json().body.error)).toContain("orca recovery retry --group g-alpha");
     expect(w.posts()).toEqual([]);
   });
 

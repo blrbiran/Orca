@@ -73,7 +73,7 @@ const addFlow = verb({
   positionals: [{ name: "template", summary: "a builtin template (wechat-article or wechat-article@3)", required: true }],
   flags: [CRON_REQUIRED, PARAM, { name: "clarify", type: "string", summary: "skip: do not ask the template's clarifications" }, { name: "unattended", type: "boolean", summary: "start without a person watching" }, POOL, NAME, DISABLED, ID],
   access: "token",
-  examples: ["orca schedule add flow wechat-article --cron '0 9 * * 1' --param idea='a topic' --name weekly"],
+  examples: ["orca schedule add flow wechat-article --cron '0 9 * * 1' --param idea='a topic' --name weekly --as-person"],
   scope: "schedule", scopeId: (c) => newScheduleId(c, String(c.args.positionals.template)),
   route: (c) => `schedules/${enc(newScheduleId(c, String(c.args.positionals.template)))}`,
   payload: async (c) => {
@@ -98,7 +98,7 @@ const addGroup = verb({
   positionals: [{ name: "entry", summary: "a plan library entry (pl-…; orca plan list names them)", required: true }],
   flags: [{ name: "version", type: "string", required: true, summary: "the version's sha256 (orca plan show lists them)" }, CRON_REQUIRED, TOKEN_LIMIT, NAME, DISABLED, ID],
   access: "token",
-  examples: ["orca schedule add group pl-0123456789abcdef --version 3f2a… --cron '0 9 * * 1' --name weekly"],
+  examples: ["orca schedule add group pl-0123456789abcdef --version 3f2a… --cron '0 9 * * 1' --name weekly --as-person"],
   scope: "schedule", scopeId: (c) => newScheduleId(c, String(c.args.positionals.entry)),
   route: (c) => `schedules/${enc(newScheduleId(c, String(c.args.positionals.entry)))}`,
   payload: async (c) => {
@@ -127,7 +127,7 @@ const edit = verb({
     POOL, TOKEN_LIMIT, { name: "unlimited", type: "boolean", summary: "the group's token limit back to unlimited" },
   ],
   access: "token",
-  examples: ["orca schedule edit sch-weekly --cron '0 10 * * 1'", "orca schedule edit sch-weekly --repin 3f2a…"],
+  examples: ["orca schedule edit sch-weekly --cron '0 10 * * 1' --as-person", "orca schedule edit sch-weekly --repin 3f2a… --as-person"],
   scope: "schedule", scopeId: scheduleOf,
   route: (c) => `schedules/${enc(scheduleOf(c))}`,
   payload: async (c) => {
@@ -218,7 +218,7 @@ export const SCHEDULE_ROWS: CommandDef[] = [
   addGroup,
   edit,
   verb({ domain: "schedule", action: "enable", summary: "turn a schedule's fires on; needs a person token", verb: "schedule-enable",
-    positionals: [SCHEDULE], access: "token", examples: ["orca schedule enable sch-weekly"],
+    positionals: [SCHEDULE], access: "token", examples: ["orca schedule enable sch-weekly --as-person"],
     scope: "schedule", scopeId: scheduleOf, route: (c) => `schedules/${enc(scheduleOf(c))}/enable`, payload: () => ({ enabled: true }) }),
   verb({ domain: "schedule", action: "disable", summary: "turn a schedule's fires off (its row and fires stay)", verb: "schedule-enable",
     positionals: [SCHEDULE], examples: ["orca schedule disable sch-weekly"],
@@ -231,7 +231,7 @@ export const SCHEDULE_ROWS: CommandDef[] = [
     scope: "schedule", scopeId: scheduleOf, route: (c) => `schedules/${enc(scheduleOf(c))}/resume`, payload: () => ({}) }),
   verb({ domain: "group", action: "schedule", summary: "schedule this group from its archived plan: one library version pins the fires; needs a person token",
     verb: "schedule-from-group", positionals: [GROUP], flags: [CRON_REQUIRED, TOKEN_LIMIT, NAME, DISABLED, ID], access: "token",
-    examples: ["orca group schedule g-1a2b --cron '0 9 * * 1' --name weekly"],
+    examples: ["orca group schedule g-1a2b --cron '0 9 * * 1' --name weekly --as-person"],
     route: (c) => `groups/${enc(group(c))}/schedule`,
     payload: (c) => {
       const tokenLimit = int(c, "token-limit");

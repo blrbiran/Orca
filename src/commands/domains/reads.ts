@@ -227,7 +227,7 @@ function preexistingFailureWaitingLines(entries: unknown, groupId: string | unde
   if (!Array.isArray(entries)) return [];
   const naming = (command: string): string => /^`([^`]+)`/.exec(command)?.[1] ?? command;
   const answerCommand = (command: string): string =>
-    `orca group preexisting-failure ${groupId ?? "<group>"} --command "${naming(command)}" --answer <allow-fix|relative|edit-requirement>`;
+    `orca group preexisting-failure ${groupId ?? "<group>"} --command "${naming(command)}" --answer <allow-fix|relative|edit-requirement> --as-person`;
   return (entries as PreexistingWaitingEntry[]).flatMap(({ command, answerable, onlyRerunUsesIt, verificationNote, explanations }) => {
     const report = verificationNote === undefined ? command : `${command} (${verificationNote})`;
     // Tester #504: a finished group's row is recorded, not waited on; the answer command stays reachable for a rerun.

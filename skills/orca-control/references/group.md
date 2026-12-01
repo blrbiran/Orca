@@ -178,9 +178,9 @@ set the group's budget limit
 - `--limit <limit>` (required): a token count, or a budget object {tokens,activeMs,attempts,sessions} (a partial one keeps the group's current values for the rest)
 
 ```
-orca group set-limit g1 --limit 24000000
-orca group set-limit g1 --limit '{"tokens":24000000}'
-orca group set-limit g1 --limit '{"tokens":24000000,"activeMs":3600000,"attempts":6,"sessions":6}'
+orca group set-limit g1 --limit 24000000 --as-person
+orca group set-limit g1 --limit '{"tokens":24000000}' --as-person
+orca group set-limit g1 --limit '{"tokens":24000000,"activeMs":3600000,"attempts":6,"sessions":6}' --as-person
 ```
 
 ## `orca group cap <group> --tokens <tokens>`
@@ -285,7 +285,7 @@ accept a group whose acceptance failed on its tip anyway (a person's act)
 - `--note <note>` (required): why you accept the failed tip; recorded with the waiver and in the group's activity
 
 ```
-orca group waive-acceptance g1 --note 'the red test is the known flaky one; tracked in #12'
+orca group waive-acceptance g1 --note 'the red test is the known flaky one; tracked in #12' --as-person
 ```
 
 ## `orca group accept-test-changes <group> --note <note> --tip <tip> --digest <digest>`
@@ -300,7 +300,7 @@ approve changes to existing tests for this exact acceptance tip (a person's act)
 - `--digest <digest>` (required): the checked path digest shown by group show
 
 ```
-orca group accept-test-changes g1 --note 'the expanded test is intentional' --tip <tip> --digest <digest>
+orca group accept-test-changes g1 --note 'the expanded test is intentional' --tip <tip> --digest <digest> --as-person
 ```
 
 ## `orca group preexisting-failure <group> --command <command> --answer <answer>`
@@ -314,7 +314,7 @@ answer a check that already failed before the work: allow-fix, relative or edit-
 - `--answer <answer>` (required): allow-fix (the change that repaired it is allowed), relative (judge the check against the base) or edit-requirement (you want the requirement changed); recorded and told to the group's requirement review
 
 ```
-orca group preexisting-failure g1 --command 'npm test' --answer relative
+orca group preexisting-failure g1 --command 'npm test' --answer relative --as-person
 ```
 
 ## `orca group folder-change <group> [--take-folder] [--recheck] [--withhold] [--dir <dir>]`
@@ -386,5 +386,5 @@ schedule this group from its archived plan: one library version pins the fires; 
 - `--id <id>`: the schedule's id; default: sch-<slug of the name>
 
 ```
-orca group schedule g-1a2b --cron '0 9 * * 1' --name weekly
+orca group schedule g-1a2b --cron '0 9 * * 1' --name weekly --as-person
 ```

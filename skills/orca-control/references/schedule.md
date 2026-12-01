@@ -59,7 +59,7 @@ a builtin flow template on a cron (at most hourly), at the version the build shi
 - `--id <id>`: the schedule's id; default: sch-<slug of the name>
 
 ```
-orca schedule add flow wechat-article --cron '0 9 * * 1' --param idea='a topic' --name weekly
+orca schedule add flow wechat-article --cron '0 9 * * 1' --param idea='a topic' --name weekly --as-person
 ```
 
 ## `orca schedule add group <entry> --version <version> --cron <cron> [--token-limit <token-limit>] [--name <name>] [--disabled] [--id <id>]`
@@ -77,7 +77,7 @@ a plan library entry at one explicit version on a cron; --version is required (o
 - `--id <id>`: the schedule's id; default: sch-<slug of the name>
 
 ```
-orca schedule add group pl-0123456789abcdef --version 3f2a… --cron '0 9 * * 1' --name weekly
+orca schedule add group pl-0123456789abcdef --version 3f2a… --cron '0 9 * * 1' --name weekly --as-person
 ```
 
 ## `orca schedule edit <schedule> [--cron <cron>] [--param <param>] [--name <name>] [--repin <repin>] [--pool <pool>] [--token-limit <token-limit>] [--unlimited]`
@@ -96,8 +96,8 @@ change a schedule's cron or name, a flow's params and pool, or a group's pinned 
 - `--unlimited`: the group's token limit back to unlimited
 
 ```
-orca schedule edit sch-weekly --cron '0 10 * * 1'
-orca schedule edit sch-weekly --repin 3f2a…
+orca schedule edit sch-weekly --cron '0 10 * * 1' --as-person
+orca schedule edit sch-weekly --repin 3f2a… --as-person
 ```
 
 ## `orca schedule enable <schedule>`
@@ -109,7 +109,7 @@ turn a schedule's fires on; needs a person token
 - `<schedule>`: a schedule id (orca schedule list)
 
 ```
-orca schedule enable sch-weekly
+orca schedule enable sch-weekly --as-person
 ```
 
 ## `orca schedule disable <schedule>`

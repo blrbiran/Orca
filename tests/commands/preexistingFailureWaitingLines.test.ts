@@ -15,7 +15,7 @@ const WAITING = [
   // command stays reachable.
   { command: "`npm run build` failed at the base", answerable: false, onlyRerunUsesIt: true, reportedBy: 1 },
 ];
-const RECORDED = "A pre-existing failure is recorded; a review-rerun would use this answer: `npm run build` failed at the base; orca group preexisting-failure g-alpha --command \"npm run build\" --answer <allow-fix|relative|edit-requirement>";
+const RECORDED = "A pre-existing failure is recorded; a review-rerun would use this answer: `npm run build` failed at the base; orca group preexisting-failure g-alpha --command \"npm run build\" --answer <allow-fix|relative|edit-requirement> --as-person";
 
 describe("group brief (#402)", () => {
   it("removes terminal control sequences from reported explanations", async () => {
@@ -61,8 +61,10 @@ describe("group brief (#402)", () => {
     const out = await cli(["group", "brief", "g-alpha"], waiting.dir);
     expect(out.code, out.stderr).toBe(0);
     // mutation: drop `...preexistingFailureWaitingLines(field(body, "preexistingFailuresWaiting"))` -> no line, red
+    // Tester #609: the line a person copies must carry --as-person; without it the socket refuses with
+    // `control-person-token-required`. Ruling (2026-12-01): the assertion changes with the fix, not around it.
     expect(out.stdout.split("\n")).toEqual(expect.arrayContaining([
-      "A pre-existing failure waits for your answer: `npm test` reports unrelated queue flakes; orca group preexisting-failure g-alpha --command \"npm test\" --answer <allow-fix|relative|edit-requirement>",
+      "A pre-existing failure waits for your answer: `npm test` reports unrelated queue flakes; orca group preexisting-failure g-alpha --command \"npm test\" --answer <allow-fix|relative|edit-requirement> --as-person",
       "A pre-existing failure is reported for information only (no requirement review to answer): `npm run lint` fails on generated files",
       RECORDED,
     ]));
