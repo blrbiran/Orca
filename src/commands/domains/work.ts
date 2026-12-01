@@ -293,6 +293,25 @@ const pausedFormat = (row: CommandDef): CommandDef => ({ ...row, formatWith: asy
  * Tester follow-up E §7 (#251): an answer that queued the next round says so and names --finish (the tester did not
  * know the round they answered was not the last); one that closed clarification says the split is next.
  */
+/**
+ * Tester #542 (design 2026-12-01 R2.3, review of revision 2, item 4): an answer or revision that queued a closing round
+ * says what it does and what the person does when it lands. The CLI's `answer` answers the current round, which will be
+ * the closing round then, so no `--round` is named (the verb has none).
+ */
+const closingLine = (closingRoundNo: number, groupId: string): string =>
+  `round ${closingRoundNo} rewrites the statement and acceptance criteria from your answers; when it lands, read them (orca requirement show ${groupId}) and finish with orca requirement answer ${groupId} --finish`;
+const closingOf = (body: unknown): number | null => {
+  const result = (body as { result?: { kind?: unknown; closingRoundNo?: unknown } } | null)?.result;
+  return (result?.kind === "requirement-answered" || result?.kind === "requirement-revised") && typeof result.closingRoundNo === "number" ? result.closingRoundNo : null;
+};
+const closingFormat = (row: CommandDef): CommandDef => ({ ...row, format: (body) => {
+  const printed = row.format(body), closing = closingOf(body);
+  return closing === null || answeredGroup === null ? printed : `${printed}\n${closingLine(closing, answeredGroup)}`;
+}, jsonBody: (body) => {
+  const answered = row.jsonBody === undefined ? body : row.jsonBody(body);
+  return closingOf(body) !== null && answeredGroup !== null ? { ...(answered as object), next: `orca requirement show ${answeredGroup}` } : answered;
+} });
+
 const answeredFormat = (row: CommandDef): CommandDef => ({ ...row, format: (body) => {
   const result = (body as { result?: { kind?: unknown; roundNo?: unknown; nextRoundNo?: unknown; finished?: unknown } } | null)?.result;
   const printed = row.format(body);
@@ -478,7 +497,7 @@ async function settleUsageNext(error: { code: string; message: string }, c: Writ
   return undefined;
 }
 
-/** The group `requirement answer` answered, for its output's next step (one command per CLI process). */
+/** The group `requirement answer` (or `revise`, #542) answered, for its output's next step (one command per CLI process). */
 let answeredGroup: string | null = null;
 
 /**
@@ -579,7 +598,7 @@ export const WORK_ROWS: CommandDef[] = [
       return named(generic);
     },
     examples: ["orca requirement open --idea \"add a dark mode\"", "orca requirement open --idea \"add a dark mode\" --agent claude-main"] }),
-  answeredFormat(verb({ domain: "requirement", action: "answer", summary: "answer the current round: --answer <qid> takes the recommendation, --answer <qid>=<text> answers in words; a question not named takes its recommendation and a glossary entry or ADR not named is accepted, as the Web's defaults",
+  closingFormat(answeredFormat(verb({ domain: "requirement", action: "answer", summary: "answer the current round: --answer <qid> takes the recommendation, --answer <qid>=<text> answers in words; a question not named takes its recommendation and a glossary entry or ADR not named is accepted, as the Web's defaults",
     verb: "requirement-answer", positionals: [GROUP],
     flags: [
       { name: "answer", type: "string", repeatable: true, summary: "<questionId> or <questionId>=<text>" },
@@ -593,7 +612,7 @@ export const WORK_ROWS: CommandDef[] = [
       answeredGroup = group(c);
       return { roundNo: round.roundNo, ...filledAnswer(c, round.row), ...(c.args.flags.finish === true ? { finish: true } : {}) };
     },
-    hint: answerSetHint })),
+    hint: answerSetHint }))),
   verb({ domain: "requirement", action: "consensus", summary: "close clarification at the current round; a round still awaiting answers is refused unless --unanswered", verb: "requirement-consensus", positionals: [GROUP],
     flags: [{ name: "unanswered", type: "boolean", summary: "agree with a round still awaiting answers: its questions stay open and its glossary entries and ADRs are dropped" }],
     route: (c) => `groups/${group(c)}/requirement/consensus`,
@@ -608,7 +627,7 @@ export const WORK_ROWS: CommandDef[] = [
     route: (c) => `groups/${group(c)}/requirement/clarify-more`, payload: async (c) => ({ roundNo: await roundNo(c) }) }),
   // Flow engine spec §10.3 (W-76): a new round revising round --round; the file holds {answers, glossaryDecisions,
   // adrDecisions, reason?, exclude?} as requirement-answer's payload (answers as {id, kind, text?}).
-  verb({ domain: "requirement", action: "revise", summary: "revise an answered clarification round (a new round; at most one clarify call)", verb: "requirement-revise", positionals: [GROUP],
+  closingFormat(verb({ domain: "requirement", action: "revise", summary: "revise an answered clarification round (a new round; at most one clarify call)", verb: "requirement-revise", positionals: [GROUP],
     flags: [{ name: "round", type: "string", required: true, summary: "the round number to revise" }, { name: "file", type: "string", required: true, summary: "the answers JSON {answers, glossaryDecisions, adrDecisions, reason?, exclude?}" }],
     route: (c) => `groups/${group(c)}/requirement/revise`,
     payload: (c) => {
@@ -616,8 +635,9 @@ export const WORK_ROWS: CommandDef[] = [
       if (body === null || typeof body !== "object" || Array.isArray(body)) throw invalid("--file wants a JSON object");
       const roundNo = Number(str(c, "round"));
       if (!Number.isSafeInteger(roundNo) || roundNo < 1) throw invalid("--round wants a round number");
+      answeredGroup = group(c);
       return { ...(body as object), roundNo };
-    } }),
+    } })),
   verb({ domain: "requirement", action: "feedback", summary: "ask for a new draft of the split", verb: "requirement-draft-feedback", positionals: [GROUP],
     flags: [{ name: "text", type: "string", required: true, summary: "what to change" }],
     route: (c) => `groups/${group(c)}/requirement/feedback`, payload: async (c) => ({ draftNo: (await latestDraft(c)).draftNo, feedback: str(c, "text") }), ...acceptedSplit }),

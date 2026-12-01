@@ -328,13 +328,27 @@ function acceptedConflictLines(requirement: unknown): string[] {
   return [`accepted conflicts: ${accepted.entries.length} (draft ${String(accepted.draftNo ?? "?")}, accepted by ${String(accepted.acceptedBy ?? "?")}): ${ids.join(", ")}`];
 }
 
-type RecoveryRequirement = { roundNo?: unknown; roundState?: unknown; openQuestions?: unknown; openProposals?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown; consensus?: unknown };
+type RecoveryRequirement = { roundNo?: unknown; roundState?: unknown; openQuestions?: unknown; openProposals?: unknown; draftNo?: unknown; draftState?: unknown; reasonCode?: unknown; consensus?: unknown; closing?: unknown; closingAfter?: unknown };
 function requirementRecoveryLines(body: unknown): string[] {
   const summary = field(body, "summary") as { groupId?: unknown; requirement?: RecoveryRequirement } | undefined;
   const briefRequirement = field(body, "requirement") as RecoveryRequirement | undefined;
   const requirement = summary?.requirement ?? briefRequirement;
   const groupId = summary?.groupId ?? field(body, "groupId");
   if (typeof groupId !== "string" || requirement === undefined) return [];
+  // Tester #542 (design 2026-12-01, review of revision 2, items 2 and 5): a closing round folds the person's last answers
+  // into the criteria. The summary carries `closing` only while clarification is open, so these lines need no other guard.
+  // Ready supersedes the #515 hint below (printed once); failed replaces the #604 line below (its criteria predate the answers).
+  if (requirement.closing === true) {
+    const roundNo = String(requirement.roundNo);
+    if (requirement.roundState === "drafting") return [`clarification closing: round ${roundNo} folds your answers into the acceptance criteria`];
+    if (requirement.roundState === "awaiting-answers") return [`closing round ${roundNo} is ready: read the rewritten criteria, then finish with orca requirement answer ${groupId} --finish`];
+    if (requirement.roundState === "failed") {
+      const after = typeof requirement.closingAfter === "number" ? ` in round ${requirement.closingAfter}` : "";
+      const why = typeof requirement.reasonCode === "string" && requirement.reasonCode !== "" ? ` (${requirement.reasonCode})` : "";
+      return [`closing round ${roundNo} failed: the acceptance criteria are still the ones written before your answers${after}${why}`,
+        `next: orca recovery retry --group ${groupId}   (re-drafts the closing round), or orca requirement consensus ${groupId}   (accepts the criteria as they stand)`];
+    }
+  }
   // Tester #515 (form C): a round that asked nothing is valid output but leaves no run and no question -- the group waits
   // on a step nothing named. The fix is one empty answer that closes clarification. It sits before the failed-draft lines
   // because a round still awaiting answers has no draft to fail yet, and is judged by the round alone: a `revise` keeps
