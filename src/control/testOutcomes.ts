@@ -417,7 +417,8 @@ export interface Judgment {
 /**
  * The rule: a command whose first run is red passes only when (1) a whole re-run of the unchanged command exited 0, and
  * (2) no failing test any run named is in a file the change touched, and the change touched no test support, and (3) when
- * some red run's tests could not be read, the change touched no test or support file at all.
+ * some red run's tests could not be read, the change touched no test or support file at all. Precondition: the first
+ * observation is red (a green first run is never judged).
  * `changed` is the change's own paths; it is read only when (1) holds.
  */
 export function judgeObservations(observations: readonly Observation[], changed: readonly string[] | null): Judgment {
@@ -425,7 +426,8 @@ export function judgeObservations(observations: readonly Observation[], changed:
   const identities = new Map<string, AcceptanceFailureIdentity>();
   for (const observation of red) for (const identity of observation.parse.identities) identities.set(testIdKey(identity.file, identity.testPath), identity);
   const all = [...identities.values()].sort(byIdentity);
-  const greenIndex = observations.findIndex((observation, index) => index > 0 && observation.exit === "0");
+  // The caller judges only a red first run, so a green observation is always a re-run.
+  const greenIndex = observations.findIndex((observation) => observation.exit === "0");
   const base = { identities: all, owned: [] as AcceptanceFailureIdentity[], touchedTestFiles: [] as string[], greenRun: greenIndex < 0 ? null : greenIndex };
   if (greenIndex < 0) {
     const unobserved = observations.slice(1).some((observation) => observation.timedOut);

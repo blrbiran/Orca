@@ -71,6 +71,14 @@ describe("a parse never claims more than the runner reported", () => {
       expect(parseTestOutcomes(output.replace(lineOf[name]!, (line) => `${line}\n${extra}`), cwd).parseStatus).toBe("ambiguous");
     });
   }
+  it("jest's \"Test suite failed to run\" alone makes the run ambiguous, even when the suite counts agree", () => {
+    const { output, cwd } = load("jest-suite-failed-to-run");
+    // Derived from the captured run: the summary is edited to count only the suite with a named failure, so only the
+    // bullet line is left to say a suite never ran.
+    const edited = output.replace("Test Suites: 2 failed, 2 total", "Test Suites: 1 failed, 2 total");
+    expect(edited).not.toBe(output);
+    expect(parseTestOutcomes(edited, cwd).parseStatus).toBe("ambiguous");
+  });
   it("a failing test whose file is not in the tree is ambiguous", () => {
     const { output, cwd } = load("vitest-failing", ["tests/math.test.js"]);
     expect(parseTestOutcomes(output, cwd).parseStatus).toBe("ambiguous");
@@ -117,7 +125,7 @@ describe("the whole-re-run judgment", () => {
   it("a green re-run with no owned test passes as intermittent", () => {
     expect(judgeObservations([red(flaky), green], ["src/x.ts"])).toMatchObject({ verdict: "pass", classification: "intermittent", greenRun: 1 });
   });
-  it("only a RE-run's green counts", () => {
+  it("no green re-run is a fail, whatever the change", () => {
     expect(judgeObservations([red(flaky), red(flaky)], ["src/x.ts"]).verdict).toBe("fail");
   });
   it("a test in a file the change touched is introduced, even when it was red only in a re-run", () => {
@@ -139,7 +147,7 @@ describe("the whole-re-run judgment", () => {
 describe("the module can move into ccloop verbatim", () => {
   it("imports only Node built-ins", () => {
     const source = readFileSync(join(import.meta.dirname, "..", "..", "src", "control", "testOutcomes.ts"), "utf8");
-    const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
+    const imports = [...source.matchAll(/^import (?:.* from )?"([^"]+)";$/gm)].map((match) => match[1]);
     expect(imports.length).toBeGreaterThan(0);
     for (const specifier of imports) expect(specifier, specifier).toMatch(/^node:/);
   });
