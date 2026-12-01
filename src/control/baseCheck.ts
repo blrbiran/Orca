@@ -15,7 +15,7 @@ import { isGroupArchived } from "./archivedMark.js";
 import { baseCheckLine, pendingBaseChecks, readBaseCheck, recordBaseCheck, type BaseCheckKey, type BaseCheckResult, type BaseCheckRow } from "./baseCheckRecord.js";
 import { runCheckSequence } from "./checkCommand.js";
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
-import { clearGroupFailure, logGroupFailureOnce, nextAcceptancePath, runOnScratchTip, type GroupAcceptanceDeps } from "./groupAcceptance.js";
+import { acceptanceCommands, clearGroupFailure, logGroupFailureOnce, nextAcceptancePath, runOnScratchTip, type GroupAcceptanceDeps } from "./groupAcceptance.js";
 import { LIVE_NOTE_MAX_BYTES, queueOrcaLiveNote, writeRunLiveNotes } from "./liveNotes.js";
 import { acceptanceSetupDigest, recordAcceptanceFailureIdentities } from "./acceptanceFailureIdentity.js";
 import type { AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
@@ -64,10 +64,14 @@ export async function runBaseCheck(deps: GroupAcceptanceDeps, repo: string, row:
   }
 }
 
-/** The asking task's setup commands and per-attempt bound, from its confirmed contract. */
+/**
+ * The asking task's per-attempt bound, from its confirmed contract, and the group's union of setup commands. Tester #508:
+ * the group acceptance keys its base records by the digest of that union (acceptanceCommands), so a base run under one
+ * task's setup alone recorded under a key the acceptance never looked up.
+ */
 function taskRunShape(store: ControlStore, row: BaseCheckRow): { setup: string[]; timeoutMs: number } {
   const contract = readConfirmedTaskExecution(store, row.groupId, row.taskId).contract;
-  return { setup: [...(contract.context.setupCommands ?? [])], timeoutMs: contract.executionPolicy.perAttemptTimeoutMs };
+  return { setup: acceptanceCommands(store, row.groupId, "all").setup, timeoutMs: contract.executionPolicy.perAttemptTimeoutMs };
 }
 
 /**

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { baseCheckNoteId, checkBases, runBaseCheck, type BaseCheckRun } from "../../src/control/baseCheck.js";
+import { acceptanceSetupDigest } from "../../src/control/acceptanceFailureIdentity.js";
+import { acceptanceCommands } from "../../src/control/groupAcceptance.js";
 import { BASE_CHECK_EVIDENCE_PREFIX, baseCheckEvidence, baseCheckLine, baseCheckScopeOf, listBaseChecks, readBaseCheck, requestBaseCheck } from "../../src/control/baseCheckRecord.js";
 import { replenishStartWakes, write } from "../../src/control/executionDriver.js";
 import { liveNotesOf, LIVE_NOTES_FILE } from "../../src/control/liveNotes.js";
@@ -41,9 +43,10 @@ function counted(counter: string, atBase: "red" | "green", gate?: string): strin
 const runsOf = (counter: string): number => existsSync(counter) ? readFileSync(counter, "utf8").split("\n").filter(Boolean).length : 0;
 const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-async function world(check: string, options: { failingCommand?: string; setup?: string[]; behaviour?: () => FakeBehaviour } = {}) {
+async function world(check: string, options: { failingCommand?: string; setup?: string[]; behaviour?: () => FakeBehaviour; otherSetup?: string[] } = {}) {
   const lastFailure = { rejectCategory: "required-check-failed", failingCommand: options.failingCommand ?? check, primaryTargetPaths: ["a"] };
-  const t = await driverHarness([{ taskId: "a", requiredChecks: [check], ...(options.setup ? { contextExtra: { setupCommands: options.setup } } : {}) }],
+  const t = await driverHarness([{ taskId: "a", requiredChecks: [check], ...(options.setup ? { contextExtra: { setupCommands: options.setup } } : {}) },
+    ...(options.otherSetup ? [{ taskId: "b", dependsOn: ["a"], requiredChecks: [check], contextExtra: { setupCommands: options.otherSetup } }] : [])],
     { behaviour: options.behaviour ?? (() => "failed"), workAttempts: () => 2, failure: () => ({ failureCause: CAUSE, lastFailure, currentAttempt: 2 }) });
   const limit = readWebGroup(t.h.store, "g").ledger.groupLimit;
   const raised = t.service.setLimit(t.h.command("set-limit", { limit: { ...limit, attempts: limit.attempts + 10, sessions: limit.sessions + 10 } }));
@@ -126,6 +129,28 @@ describe("L3: a failed check is run once at the group's base", { timeout: 180_00
         group_id: "g", run_id: first,
       });
       expect(Number(rows[0]!.first_seen_at)).toBe(Number(rows[0]!.last_seen_at));
+    } finally { await t.h.dispose(); }
+  });
+
+  // Tester #508: the group acceptance looks base records up under the digest of the group's union of setup
+  // (acceptanceCommands); a record keyed by the asking task's own setup was never found.
+  it("a task that declares setup records its base identities under the group's union-of-setup digest", async () => {
+    const output = [
+      "TAP version 13", "# Subtest: tests/base-check.test.mjs", "    # Subtest: base failure",
+      "    not ok 1 - is recognized", "      ---", "      error: AssertionError", "      ...",
+      "not ok 1 - tests/base-check.test.mjs", "  ---", "  error: 1 subtest failed", "  failureType: subtestsFailed", "  ...", "# tests 1", "# pass 0", "# fail 1",
+    ].join("\n");
+    const check = `node -e 'process.stdout.write(${JSON.stringify(output)});process.exit(1)'`;
+    const w = await world(check, { setup: ["true"], otherSetup: [":"] }); const { t } = w; try {
+      await w.blocked(await t.claim());
+      await w.settle(() => w.row()?.result === "red");
+      const union = acceptanceCommands(t.h.store, "g", "all").setup;
+      expect(union).toEqual(["true", ":"]);
+      const rows = t.h.store.db.prepare("SELECT setup_digest FROM acceptance_failure_baselines").all();
+      expect(rows).toHaveLength(1);
+      // mutation: base check digests the asking task's own setup (["true"]) again -> another digest, red here.
+      expect(rows[0]!.setup_digest).toBe(acceptanceSetupDigest(union));
+      expect(rows[0]!.setup_digest).not.toBe(acceptanceSetupDigest(["true"]));
     } finally { await t.h.dispose(); }
   });
 
