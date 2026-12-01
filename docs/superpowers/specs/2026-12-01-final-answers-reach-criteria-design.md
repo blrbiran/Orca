@@ -186,3 +186,38 @@ existing caps check and retry budget (no `closing-round-asked` rule).
 8. A second answer while the closing round drafts is refused with `closing-round-in-flight:<N>`.
 9. A failed closing round: show/brief print the failure line with both exits; consensus then is `provisional: true`.
 10. `requirement revise` that ends on a copied round with a `text` answer queues a closing round.
+
+## Review of revision 2 — 2026-12-01, independent reviewer against `2848d44b` (binding; folded in by session `eea3b4cf`)
+
+Verdict "ready with amendments". All adopted; where they touch R2, this section wins.
+
+1. **Note text** (R2.2) also requires `frontierEmpty: true` (a zero-question result with an open frontier is invalid as
+   `frontier-not-empty-without-questions`, `requirementClarify.ts:154`). It is appended **after** the superseded block and
+   **before** the retry block (`:231-234`), in both frames.
+2. **Failure exits** (R2.4): `clarify-more` refuses a failed latest round (`requirementCommands.ts:324`). The exits are
+   `orca recovery retry --group <g>` (re-drafts the failed round in place and keeps `closing`, `stopIntent.ts:806-810`) and
+   `orca requirement consensus`. The failure line **replaces** the #604 failed-round line for a closing round
+   (`reads.ts:353-358`), it does not sit beside it. "Interrupted by revise" and "by stop" are dropped (revise appends a
+   higher row; stop must be retried before consensus).
+3. **No `provisional` field.** It would clash with #557's provisional criteria (`requirementDocument.ts:9,14,58`) and
+   needs four strict mirrors. Instead the document's Rounds section renders a failed closing round as "closing round N
+   failed — the criteria below predate the answers of round n", so a consensus taken in that state is visible in the frozen
+   document. Criterion 9 changes accordingly.
+4. **Command results**: `closingRoundNo` is added to `requirement-answered` (`webProtocol.ts:2998`, `controlTypes.ts:1130`)
+   **and** `requirement-revised` (`webProtocol.ts:3005`, `controlTypes.ts:1136`), each with its CLI message in
+   `src/commands/domains/work.ts` (the path in R2.3 was wrong); `jsonBody`'s `next` gets a closing branch (`:306-309`).
+5. **Summary**: `RequirementSummaryV1` (`webProtocol.ts:1679`, `controlTypes.ts:53`, `controlViews.ts:604-611`) carries
+   `closing`, and for a failed closing round the number of round n. The ready line supersedes the #515 zero-question hint
+   (`reads.ts:344-349`): it is printed once.
+6. **Words**: document `WORDS` en/zh ("closing round", the failure heading), web locales `en.ts`/`zh.ts` (pseudo-locale
+   test), the panel round label (`RequirementsPanel.tsx:967`) and `scanPanelText`'s allow-list.
+7. **Criteria** (amend R2.5):
+   - C2's mutation is "settlement takes consensus by itself over a closing round" (the old one cannot happen).
+   - C4 is two cases, frontier-empty and cap, each with its own mutation (the two sides of the `||` at `:305`).
+   - C5 asserts through `recordClarify` on a `closing: true` round; mutations "`recordClarify` ignores `closing`" and
+     "`prepare` ignores `closing`" separately (calling the classifier with caps would only read back the test's input).
+   - C7 also asserts the #515 hint is not printed a second time in the ready state.
+   - C8: the refusal keeps `group-state-invalid` with the detail `closing-round-in-flight:<N>`; consensus while drafting
+     stays refused as `round-state`.
+   - C9: a failed closing round shows the failure line with `recovery retry` and `consensus`; after consensus in that state
+     the document carries the failure heading; a negative case — a closing round that landed — carries none.
