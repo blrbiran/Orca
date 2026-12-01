@@ -64,7 +64,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-01 晚，会话 `68a5e25a`）—— 台账全量审计、小刀批、#592 三切片、#539 spec 三轮评审、ccmem 评测基建
+### 3.最新（2026-12-01 深夜，会话 `94b2f66d`）—— 人裁三件落地（#539 逐 run 接受红、#592 第四切片、#583 开关）、台账第二轮用户视角审计、四仓小刀批
+
+- **人的授权（原话要点）**：开头 `allow-push`；「尽量将这些要做的 task 都完整做完」「这次批准改写所有必要的判据」「这一轮允许必要的付费真跑」（未用）「每一次主要改动完成后都本地合入 main」「有 spec 先派独立 subagent review，再写 plan 并实现」「卡住先按你的建议执行，最后报审」；全部完成后可 push 四仓。三件待裁：**都按建议**——①#539 不做持久 known-flaky 声明，改为逐 run 的 `accept-attempt --accept-red`；②#592 放宽 chain record（`leftoverProcesses: number|null`，`v` 仍 1）；③#583 不靠人标语料，加「只打分不救回」开关后用无标注语料比 AND/OR。
+- **台账审计第二轮**（四席只读，按用户实际碰到什么）：转发清单 `.superpowers/sdd/2026-12-01-issue-audit/tester-update-2.md`（gitignored，本地；A 已修可关、B 不做/不是缺陷/转出、C 收窄、D 本 session 修复）。新发现：#604 实为 P1（set-agent 后历史 run 让整组读不了）、#584 不是缺陷（cosine 对全库算，前 2×limit 进候选）、#560 `control.sqlite.bak.*` 与 `pre-v*` 永不清理（本机 11+9 份）、#523 真实面板当时在服务 11-30 的旧 bundle。
+- **Orca 已合入 main（按主题行取）**：#604 `…reads against the slots set-agent replaced`（`requirement.priorAgentSlots`；首版放宽被既有 tamper 判据抓到后改为记录历史 slot）；#485 judge 默认 1M；#551/#515 `delivery-graph-edge` 读闭包、v9 重起草带上一版图（v9 spec 末尾追加 Correction）；#539 `feat(accept): … named required check red, for that run only` + i18n；#592 第四切片；#498 措辞；#552 draft 组 brief 给 confirm；#523 status 比对面板实际服务的 build-stamp；#560 只读半边（status --disk 列 DB 与备份）；#590 chain 启动用 `process.execPath`；#541 driverRunIds 加 SQL 预筛（`isDriverRun` 判断不变；本机 47 run 0.58→0.29 ms/轮）；#606 lane 按最大行号。spec：#539 Revision 4 + 评审修正（同文件末尾）、#542 `2026-12-01-final-answers-reach-criteria-design.md`（含评审第一轮 9 条，**未实现**）、#548 `2026-12-01-delivery-graph-source-of-truth-brainstorm.md`（三问等人）。
+- **门（现测）**：各批 `TMPDIR=/tmp npm test`：批 1 218 文件 1752 过；#539 批 1841 过 + 2 红（新错误码缺 zh/en 文案，已补，`--rerun-failed` 7/7，重跑不是门）；小刀批 90 文件 701 过 1 跳（`driverSkillsReal` 既有条件跳过）；#606 30/30。延后到 `test:full` 的分别 92/89/58/0 文件，**全量未跑**。变异在 `git clone --local` 副本做：22 条全部见红（#539×8、#604×2、#551×2、#485、#592×2、#498、#552×2、#523、#560、#590、#541），副本 `git status` 为空。
+- **ccmem（已合入 main）**：#581 代码戳覆盖 daemon/lib/migrations/config.default.json；#583 `retrieval.gate.lexical_rescue`（默认 true，模式默认仍 `and`）；#496 status 加 `newest extracted memory=…`；#593 Claude Code SessionStart 在迁移待执行时给 `systemMessage`（改了 `explicit-migration` 判据，理由写在判据里）。门 1226/1226。**生产 daemon 已重启**（pid 42551，startup_schema 23，无 STALE；重启前 status 正确报 `code-changed`）。
+- **syncskill**：#489 三处原子写。门 1043 过 + 2 条 5 s 超时（load 46，单跑三次 9/9）。
+- **面板已重启**（pid 44899），`orca status` 全 ok（work 的 warn 是人的组）。ccloop 零改动，pin 仍 `cf4f9b4`。
+- **没做成的，原因**：①#583 无标注评测的语料构建脚本——auto 模式分类器对「写一个读会话转录的脚本」给不出判定（硬失败，不重试不绕道），所以**没有读数、默认未翻**；②#577 推迟（三张表 `agent` 列有 CHECK，`unknown:<v>` 会被拒，要先拆「行为/归因」）；③#590 的 gate hook 裸 `node` 未改（Tier 0 闸门命令被 sha256 钉住）；④#560 的自动清理未做（删人的备份）；⑤`dev checkpoint write` 未试（历来被审批器拦）。
+- **待人**：见 §八 本会话条。
+
+### 3.上一轮（2026-12-01 晚，会话 `68a5e25a`）—— 台账全量审计、小刀批、#592 三切片、#539 spec 三轮评审、ccmem 评测基建
 
 - **87 条开放台账逐条对 HEAD 审计**（四席只读 + 控制器抽验）。转发清单在 `.superpowers/sdd/2026-12-01-issue-audit/tester-update.md`：**已修可关 24**、部分解决 46、仍未修 13、建议改判 5。**#541 实测更正**：`ps -o time=` 25 s 增量 0.23 CPU-秒（0.92%）、60 s 0.53（0.88%），台账的 9% 在本机复现不了；结构性全量解码仍在。已用 `issuemd body --append` 写进 #541 正文（台账 0 errors）。
 - **Orca 本轮 9 笔，已推**（主题行取）：`fix(cli): person-token examples carry --as-person…`（#609：12 条 token 动词示例 + brief 的作答命令；新增 `tests/commands/tokenExamples.test.ts` 走 registry，#515 的 accept 拒绝同时修复并改判据为断言命令本身）、`fix(test): a pin-only package.json does not select the generated-reference guard (#608)`、`feat(service)/feat(chain)/feat(control)` 三笔 #592 切片（tri-state 读取器、锁 unverified、store 在 ps 被拒时仍开）、`docs(spec)` #592 状态、`docs(spec)` #539 三版 + review round 3。门 `TMPDIR=/tmp npm test`：106 文件 1101 过 exit 0。
