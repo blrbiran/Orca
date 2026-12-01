@@ -41,7 +41,11 @@ export function acquirePanelLock(file: string, self: LockBody, probe: { startTim
   throw new ServiceRejection("panel-lock-contended", `${file} changed hands three times while this panel tried to take it`);
 }
 
-export interface PanelJsonV1 { pid: number; startTime: string; url: string; socketPath: string | null; version: string }
+/**
+ * `checkout` and `dist` (tester #611) are optional: a panel.json written before them still reads, and status names it
+ * as one it cannot compare. `dist` is `distFingerprint(checkout)` at the moment the panel started.
+ */
+export interface PanelJsonV1 { pid: number; startTime: string; url: string; socketPath: string | null; version: string; checkout?: string; dist?: string }
 
 export function readPanelJson(file: string): { kind: "missing" } | { kind: "invalid"; reason: string } | { kind: "valid"; body: PanelJsonV1 } {
   const text = readTextOrNull(file);
@@ -49,7 +53,10 @@ export function readPanelJson(file: string): { kind: "missing" } | { kind: "inva
   try {
     const v = JSON.parse(text) as Partial<PanelJsonV1>;
     if (Number.isInteger(v.pid) && typeof v.startTime === "string" && typeof v.url === "string" && (v.socketPath === null || typeof v.socketPath === "string") && typeof v.version === "string") {
-      return { kind: "valid", body: { pid: v.pid!, startTime: v.startTime, url: v.url, socketPath: v.socketPath, version: v.version } };
+      return { kind: "valid", body: {
+        pid: v.pid!, startTime: v.startTime, url: v.url, socketPath: v.socketPath, version: v.version,
+        ...(typeof v.checkout === "string" ? { checkout: v.checkout } : {}), ...(typeof v.dist === "string" ? { dist: v.dist } : {}),
+      } };
     }
     return { kind: "invalid", reason: "missing or mistyped fields" };
   } catch (error) { return { kind: "invalid", reason: String(error) }; }

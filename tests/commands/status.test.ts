@@ -194,11 +194,90 @@ describe("orca status (spec §8)", () => {
     expect(await check({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("no longer matches") });
   });
 
+  // Tester #611: after `npm run build` without `orca panel restart` the panel kept running the backend it loaded at
+  // start while every status line said ok. The panel now records a fingerprint of the dist it loaded in panel.json;
+  // status compares it with the dist on disk, and separately names sources newer than the dist. The two states have
+  // different fixes (restart vs build), so each has its own assertion.
+  describe("the running panel's backend code (#611)", () => {
+    const serviceCode = (): Check => STATUS_CHECKS.find((candidate) => candidate.name === "serviceCodeCheck")!;
+    function checkoutWithDist(home: string): void {
+      mkdirSync(join(home, "src", "service"), { recursive: true });
+      mkdirSync(join(home, "dist", "service"), { recursive: true });
+      writeFileSync(join(home, "src", "cli.ts"), "source");
+      writeFileSync(join(home, "src", "service", "panel.ts"), "source");
+      // The build is later than every source.
+      const past = Date.now() / 1000 - 60;
+      utimesSync(join(home, "src", "cli.ts"), past, past);
+      utimesSync(join(home, "src", "service", "panel.ts"), past, past);
+      writeFileSync(join(home, "dist", "cli.js"), "built");
+      writeFileSync(join(home, "dist", "service", "panel.js"), "built");
+    }
+    function writePanel(env: NodeJS.ProcessEnv, fields: Record<string, unknown>): void {
+      mkdirSync(env.ORCA_PANEL_DIR!, { recursive: true });
+      writeFileSync(join(env.ORCA_PANEL_DIR!, "panel.json"), JSON.stringify({ pid: 1, startTime: "x", url: "http://127.0.0.1:9", socketPath: null, version: "0", ...fields }));
+    }
+
+    it("is one of status's checks", () => {
+      expect(STATUS_CHECKS.map((check) => check.name)).toContain("serviceCodeCheck");
+    });
+
+    it("a dist rebuilt after the panel started is panel-stale, with the restart; matching it again is ok", async () => {
+      const { home, env } = sandbox();
+      checkoutWithDist(home);
+      const { distFingerprint } = await import("../../src/service/distStamp.js");
+      const loaded = distFingerprint(home);
+      expect(loaded).not.toBeNull();
+      writePanel(env, { checkout: home, dist: loaded });
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ subject: "service-code", level: "ok" });
+      // The tester's injected repro: only the build moves (here: rebuilt with new bytes, a later mtime).
+      writeFileSync(join(home, "dist", "service", "panel.js"), "rebuilt");
+      const later = Date.now() / 1000 + 5;
+      utimesSync(join(home, "dist", "service", "panel.js"), later, later);
+      // mutation: drop the fingerprint comparison -> ok, red
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("panel-stale"), fix: "orca panel restart" });
+      // A restarted panel records the new fingerprint.
+      writePanel(env, { checkout: home, dist: distFingerprint(home) });
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "ok" });
+    });
+
+    it("sources newer than the dist are dist-stale, with the build (checked before the restart)", async () => {
+      const { home, env } = sandbox();
+      checkoutWithDist(home);
+      const { distFingerprint } = await import("../../src/service/distStamp.js");
+      writePanel(env, { checkout: home, dist: distFingerprint(home) });
+      const future = Date.now() / 1000 + 60;
+      utimesSync(join(home, "src", "service", "panel.ts"), future, future);
+      // mutation: skip the source scan -> ok, red
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("dist-stale"), fix: expect.stringContaining("npm run build") });
+    });
+
+    it("a panel.json from before the fingerprint is named, never a silent ok", async () => {
+      const { home, env } = sandbox();
+      checkoutWithDist(home);
+      writePanel(env, {});
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("records no dist fingerprint"), fix: "orca panel restart" });
+    });
+
+    it("a panel started from another checkout is not compared with this one", async () => {
+      const { home, env } = sandbox();
+      checkoutWithDist(home);
+      writePanel(env, { checkout: join(home, "elsewhere"), dist: "sha256:other" });
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "ok", fact: expect.stringContaining("elsewhere") });
+    });
+
+    it("no service panel: the dist alone is checked, and a fresh one is ok", async () => {
+      const { home, env } = sandbox();
+      checkoutWithDist(home);
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "ok" });
+    });
+  });
+
   // Rewritten under session 3cfc2e73's ruling (issue 148): status also checks the projects file the panel applied.
   // Ruling (#523, 2026-11-27): 「这次批准改写所有必要的判据。」 Status and doctor also check the Web build.
+  // Ruling (#611, 2026-12-01 session eea3b4cf, 人「按你的建议走」on the ordered list): and the panel's backend code.
   it("status runs the spec's checks, including the Web build", () => {
     expect(STATUS_CHECKS.map((check) => check.name)).toEqual([
-      "serviceCheck", "panelSocketCheck", "workHealthCheck", "panelHttpCheck", "webBuildCheck", "schemaCheck", "agentsTableCheck", "ccloopPinCheck", "ccmemCheck", "skillCheck", "projectsCheck",
+      "serviceCheck", "panelSocketCheck", "workHealthCheck", "panelHttpCheck", "webBuildCheck", "serviceCodeCheck", "schemaCheck", "agentsTableCheck", "ccloopPinCheck", "ccmemCheck", "skillCheck", "projectsCheck",
     ]);
     // Doctor: the same, then the slower ones.
     expect(DOCTOR_CHECKS.slice(0, STATUS_CHECKS.length)).toEqual(STATUS_CHECKS);

@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CommandIo, ParsedArgs } from "./types.js";
 
@@ -181,6 +181,43 @@ export async function webBuildCheck(ctx: CheckContext): Promise<StatusCheck> {
     return { level: "warn", subject: "web", fact: `the running panel serves an older bundle (${served.slice(0, 19)}) than the one built at ${index} (${recorded.slice(0, 19)})`, fix: "orca panel restart" };
   }
   return { level: "ok", subject: "web", fact: `bundle present at ${index}, built from the sources it sits beside` };
+}
+
+/**
+ * Tester #611: the backend half of #523. The service panel runs `dist/` as it was when it started; a later
+ * `npm run build` without `orca panel restart` left it on the old code while every line said ok. Two states, two fixes:
+ * sources newer than the dist (`dist-stale`: build, reusing the service start's own `checkDist`), and a dist that differs
+ * from the one the panel recorded loading in panel.json (`panel-stale`: restart). A panel started from another checkout
+ * is reported, not compared.
+ */
+export async function serviceCodeCheck(ctx: CheckContext): Promise<StatusCheck> {
+  const { checkDist } = await import("../service/config.js");
+  const { ServiceRejection } = await import("../service/rejection.js");
+  const { distFingerprint } = await import("../service/distStamp.js");
+  const { servicePaths } = await import("../service/paths.js");
+  const { readPanelJson } = await import("../service/instance.js");
+  try { checkDist(ctx.checkout); }
+  catch (error) {
+    if (!(error instanceof ServiceRejection)) throw error;
+    const fix = "npm run build, then orca panel restart";
+    if (error.code === "service-dist-stale") return { level: "warn", subject: "service-code", fact: `dist-stale: ${error.message}`, fix };
+    return { level: "warn", subject: "service-code", fact: `${error.code}: ${error.message}`, fix };
+  }
+  const read = readPanelJson(servicePaths(envOf(ctx)).panelJson);
+  // No service panel (or an unreadable panel.json, which panelHttpCheck already fails): the dist alone was checked.
+  if (read.kind !== "valid") return { level: "ok", subject: "service-code", fact: `dist built from the sources in ${ctx.checkout}; no service panel to compare` };
+  const restart = "orca panel restart";
+  if (read.body.dist === undefined || read.body.checkout === undefined) {
+    return { level: "warn", subject: "service-code", fact: `the running panel (pid ${read.body.pid}) records no dist fingerprint in panel.json: it predates the check, so whether it runs the current build cannot be told`, fix: restart };
+  }
+  if (resolve(read.body.checkout) !== resolve(ctx.checkout)) {
+    return { level: "ok", subject: "service-code", fact: `the running panel runs from ${read.body.checkout}, not this checkout; not compared` };
+  }
+  const onDisk = distFingerprint(ctx.checkout);
+  if (onDisk !== read.body.dist) {
+    return { level: "warn", subject: "service-code", fact: `panel-stale: the running panel (pid ${read.body.pid}) loaded an earlier build than ${join(ctx.checkout, "dist")}`, fix: restart };
+  }
+  return { level: "ok", subject: "service-code", fact: `the running panel runs the dist built from the current sources` };
 }
 
 /** The build stamp digest the running panel serves; null when there is no panel or it does not answer with one. */
@@ -432,7 +469,7 @@ export async function diskTopCheck(ctx: CheckContext): Promise<StatusCheck> {
   return { level: "ok", subject: "disk-top", fact: `${runsRoot}: ${sized.length} run director${sized.length === 1 ? "y" : "ies"}; largest ${top.join(", ")}` };
 }
 
-export const STATUS_CHECKS: readonly Check[] = [serviceCheck, panelSocketCheck, workHealthCheck, panelHttpCheck, webBuildCheck, schemaCheck, agentsTableCheck, ccloopPinCheck, ccmemCheck, skillCheck, projectsCheck];
+export const STATUS_CHECKS: readonly Check[] = [serviceCheck, panelSocketCheck, workHealthCheck, panelHttpCheck, webBuildCheck, serviceCodeCheck, schemaCheck, agentsTableCheck, ccloopPinCheck, ccmemCheck, skillCheck, projectsCheck];
 
 /** Every check in order; one that throws is a fail by name, never a crash of the whole screen. */
 export async function runChecks(checks: readonly Check[], ctx: CheckContext): Promise<StatusCheck[]> {

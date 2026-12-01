@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PanelRejection } from "../panel/rejection.js";
+import { distFingerprint } from "./distStamp.js";
 import { acquirePanelLock, removePanelJsonIfOurs, writePanelJson } from "./instance.js";
 import { LOG_KEEP, LOG_MAX_BYTES, rotateLogs } from "./logRotate.js";
 import type { ServiceIo } from "./manager.js";
@@ -10,8 +11,16 @@ import { ensurePrivateDir } from "./privateFiles.js";
 import { processStartTime } from "./processInfo.js";
 import { ServiceRejection } from "./rejection.js";
 
+/** The checkout this code runs from: dist/service/ (or src/service/ under tsx) sits two levels below it. */
+const checkoutRoot = (): string => join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const orcaVersion = (): string =>
-  (JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json"), "utf8")) as { version: string }).version;
+  (JSON.parse(readFileSync(join(checkoutRoot(), "package.json"), "utf8")) as { version: string }).version;
+
+/** Tester #611: what panel.json records about the code this panel loaded -- its checkout and that dist's fingerprint. */
+export function loadedCode(checkout: string): { checkout: string; dist?: string } {
+  const dist = distFingerprint(checkout);
+  return dist === null ? { checkout } : { checkout, dist };
+}
 
 /** Spec §5/§6: what the service manager runs. Lock → rotate logs → panel → panel.json → (closed) → remove panel.json → release. */
 export async function runServicePanel(args: string[], env: NodeJS.ProcessEnv, io: ServiceIo): Promise<number> {
@@ -31,10 +40,13 @@ export async function runServicePanel(args: string[], env: NodeJS.ProcessEnv, io
       // Only the holder rotates: a losing instance must not copy-truncate the live panel's logs.
       rotateLogs([paths.outLog, paths.errLog], { maxBytes: LOG_MAX_BYTES, keep: LOG_KEEP });
       const version = orcaVersion();
+      // Tester #611: fingerprint the dist before the panel module loads it, so a build that lands while the panel starts
+      // reads as stale rather than as the one loaded.
+      const loaded = loadedCode(checkoutRoot());
       const { panelReadyLines, startPanelFromArgs } = await import("../panel/server.js");
       const started = await startPanelFromArgs(args, { service: true });
       try {
-        writePanelJson(paths.panelJson, { ...self, url: started.url, socketPath: started.socketPath, version });
+        writePanelJson(paths.panelJson, { ...self, url: started.url, socketPath: started.socketPath, version, ...loaded });
         const lines = panelReadyLines(started);
         io.stdout(lines.stdout);
         io.stderr(lines.stderr);
