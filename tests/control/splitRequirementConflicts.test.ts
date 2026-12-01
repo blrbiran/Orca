@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { readDraft } from "../../src/control/requirementRecords.js";
 import { REQUIREMENT_CONFLICT_BOUNDS, splitOutputSchema } from "../../src/control/requirementSchemas.js";
 import {
-  buildSplitPrompt, REQUIREMENT_CONFLICTS_RULE, SPLIT_INSTRUCTION_V6, SPLIT_INSTRUCTION_V7, SPLIT_JSON_SCHEMA_V7, SPLIT_JSON_SCHEMA_V9, SPLIT_PROMPT_HEAD_V7, SPLIT_PROMPT_HEAD_V9, withoutEmptySetup,
+  buildSplitPrompt, REQUIREMENT_CONFLICTS_RULE, SPLIT_INSTRUCTION_V6, SPLIT_INSTRUCTION_V7, SPLIT_JSON_SCHEMA_V7, SPLIT_JSON_SCHEMA_V9, SPLIT_PROMPT_HEAD_V7, SPLIT_PROMPT_HEAD_V10, withoutEmptySetup,
 } from "../../src/control/requirementSplit.js";
 import { readRequirementView } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
@@ -55,7 +55,8 @@ describe("split instruction version 7 (D3)", () => {
     // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): tester #385 makes a new single-directory split call
     // send instruction version 9; this criterion now encodes: the default prompt is the newest version, which keeps v7's
     // conflicts rule and template line.
-    expect(prompt.split("\n", 1)[0]).toBe(SPLIT_PROMPT_HEAD_V9);
+    // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: the default single-directory split is v10 (v9 plus the delivery-order rule); same intent, newest version.
+    expect(prompt.split("\n", 1)[0]).toBe(SPLIT_PROMPT_HEAD_V10);
     expect(SPLIT_PROMPT_HEAD_V7).toBe("Orca requirement split, instruction version 7.");
     // mutation: drop either replace -> red
     expect(prompt).toContain(`\n${REQUIREMENT_CONFLICTS_RULE}\n`);
@@ -100,7 +101,8 @@ describe("a v7 answer with a conflict, after feedback (harness)", () => {
       expect(second.work.kind === "single-call" && second.work.responseSchema).toEqual(SPLIT_JSON_SCHEMA_V9);
       // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): tester #385 makes a new single-directory split
       // call send instruction version 9 (V7's conflicts schema plus the optional deliveryGraph).
-      expect(second.work.kind === "single-call" && second.work.prompt.startsWith(SPLIT_PROMPT_HEAD_V9)).toBe(true);
+      // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: the default single-directory split is v10 (v9 plus the delivery-order rule); same intent, newest version.
+      expect(second.work.kind === "single-call" && second.work.prompt.startsWith(SPLIT_PROMPT_HEAD_V10)).toBe(true);
       const draft = readDraft(x.store, "r", 2);
       expect((draft.output as { requirementConflicts?: unknown }).requirementConflicts).toEqual([CONFLICT]);
       // mutation: hash the output (or anything carrying the key) instead of the plan -> red

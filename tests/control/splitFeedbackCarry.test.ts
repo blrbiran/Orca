@@ -51,7 +51,8 @@ describe("an automatic re-draft keeps the person's feedback (dogfood finding 3)"
         handedBackFor: readDraft(x.store, "r", 2).reasons.map((reason) => expect.stringContaining(reason)) });
       // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): tester #385 makes a new single-repository
       // split call send instruction version 9; the carried-feedback block above is unchanged from v8's.
-      expect(prompts[2]!.startsWith("Orca requirement split, instruction version 9.")).toBe(true);
+      // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: the default single-directory split is v10 (v9 plus the delivery-order rule); same intent, newest version.
+      expect(prompts[2]!.startsWith("Orca requirement split, instruction version 10.")).toBe(true);
       // Draft 3 reports no conflict about the feedback, so the view says so.
       const view = readRequirementView(x.store, "e", "r");
       // mutation: drop feedbackAfterRedraft from the view -> red

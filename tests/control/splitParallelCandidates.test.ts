@@ -99,6 +99,7 @@ describe("the split's parallel candidates (#384)", () => {
     expect(multi).toContain(rule);
     // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): tester #385 makes the default single-repository
     // instruction version 9; the parallel rule still rides the current call.
-    expect(prompt.split("\n", 1)[0]).toBe("Orca requirement split, instruction version 9.");
+    // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: the default single-directory split is v10 (v9 plus the delivery-order rule); same intent, newest version.
+    expect(prompt.split("\n", 1)[0]).toBe("Orca requirement split, instruction version 10.");
   });
 });
