@@ -513,6 +513,9 @@ async function consensusHint(error: { code: string; message: string }, c?: Write
   const view = await requirement(c);
   const roundNo = view.summary.requirement?.roundNo ?? null;
   const round = view.rounds?.find((r) => r.roundNo === roundNo);
+  // Review of the #542 branch, item 3: a drafting closing round is what the person's last answer asked for, not a round
+  // they did not want; it folds their answers in, and they finish from it.
+  if (round?.state === "drafting" && round.closing === true) return `round ${roundNo} is the closing round, folding your answers into the acceptance criteria; when it lands, read them (orca requirement show ${group(c)}) and finish with orca requirement answer ${group(c)} --finish`;
   return round?.state === "drafting"
     ? `round ${roundNo} is drafting (the round your last answer queued); wait for it and agree then, or answer with --finish next time to stop clarifying after a round`
     : undefined;

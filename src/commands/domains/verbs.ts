@@ -52,6 +52,8 @@ export function json(c: WriteContext, flag: string): unknown {
 /** A clarify round as the requirement and flow views carry it: its state and the ids its result asks the person about. */
 export interface ClarifyRoundView {
   roundNo: number; state?: string;
+  /** Tester #542: set on a closing round only. */
+  closing?: true;
   result?: { questions: Array<{ id: string }>; glossary: Array<{ id: string }>; adrs: Array<{ id: string }> } | null;
 }
 type ClarifyAnswer = { id: string; kind: "recommended" } | { id: string; kind: "text"; text: string };

@@ -63,6 +63,39 @@ describe("show and brief after a closing round failed (#542 R2.5 C9)", () => {
   });
 });
 
+// Review of the #542 branch, item 1: a closing round that ran out of quota fails the same way on an immediate retry, so
+// it keeps #604's quota wording. Mutation "drop the quota branch of the closing failure" -> the plain retry exit, red.
+describe("a closing round that failed on the agent's quota (#542 review item 1)", () => {
+  it("says to wait for the quota (or switch the agent) before the retry, and still names consensus", async () => {
+    const requirement = { ...base, roundState: "failed", reasonCode: "requirement-agent-quota", closing: true, closingAfter: 1 };
+    for (const out of [await showOf(requirement), await briefOf(requirement)]) {
+      expect(out).toContain(FAILED);
+      expect(out).toContain("wait for the agent's quota to reset");
+      expect(out).toContain("orca requirement set-agent g-alpha");
+      expect(out).toContain("retrying now fails the same way");
+      expect(out).toContain("orca requirement consensus g-alpha");
+    }
+  });
+});
+
+// Review of the #542 branch, item 2: the summary has no consensus field, so after `requirement consensus` over a failed
+// round (a closing round's, typically) the #604 retry line kept printing, though a retry then does nothing. A draft that
+// is drafting or awaiting review only exists after consensus; a rejected one (a revision closed it) or none means
+// clarification is still open. Mutation "drop the draft-state guard" -> the retry line after consensus, red.
+describe("the #604 failed-round line once consensus was taken (#542 review item 2)", () => {
+  it("is not printed when the latest draft follows a consensus, and still is before one", async () => {
+    for (const draftState of ["drafting", "awaiting-review"]) {
+      const requirement = { roundNo: 2, roundState: "failed", openQuestions: 0, draftNo: 1, draftState, reasonCode: null };
+      expect(await showOf(requirement), draftState).not.toContain("orca recovery retry");
+      expect(await briefOf(requirement), draftState).not.toContain("orca recovery retry");
+    }
+    for (const [draftNo, draftState] of [[null, null], [1, "rejected"]] as const) {
+      const requirement = { roundNo: 2, roundState: "failed", openQuestions: 0, draftNo, draftState, reasonCode: "clarify-output-invalid" };
+      expect(await showOf(requirement), String(draftState)).toContain("next: orca recovery retry --group g-alpha");
+    }
+  });
+});
+
 const ROUND = { roundNo: 1, state: "awaiting-answers", result: { questions: [{ id: "R1.Q1", recommendedAnswer: "CommonMark" }], glossary: [], adrs: [] } };
 const view = { "GET groups/g-alpha/requirement": { status: 200, body: {
   schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5, requirement: { roundNo: 1, draftNo: null } }, rounds: [ROUND], drafts: [],
@@ -93,5 +126,22 @@ describe("answer and revise name the closing round they queued (#542 R2.3)", () 
     expect(text.stdout).toContain(NAMED);
     const json = await cli(["requirement", "revise", "g-alpha", "--round", "1", "--file", file, "--json"], w.dir);
     expect(json.json().body).toMatchObject({ next: "orca requirement show g-alpha" });
+  });
+});
+
+// Review of the #542 branch, item 3: consensus is refused (round-state) while the closing round drafts; the hint must not
+// say "answer with --finish next time" -- the person did, and the closing round is the result. Mutation "drop the closing
+// branch of consensusHint" -> the old drafting hint, red.
+describe("consensus while the closing round drafts (#542 review item 3)", () => {
+  it("names the closing round folding the answers in, not --finish next time", async () => {
+    const refusal = { "POST groups/g-alpha/requirement/consensus": { status: 409, body: { error: { code: "group-state-invalid", message: "group-state-invalid:round-state", commandRevision: 5, evidenceIds: [], retryable: false } } } };
+    const drafting = { "GET groups/g-alpha/requirement": { status: 200, body: {
+      schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5, requirement: { roundNo: 2, draftNo: null } },
+      rounds: [{ roundNo: 1, state: "answered" }, { roundNo: 2, state: "drafting", result: null, closing: true }], drafts: [],
+    } } };
+    const out = await cli(["requirement", "consensus", "g-alpha"], (await world({}, { ...drafting, ...refusal })).dir);
+    expect(out.code).toBe(2);
+    expect(out.stderr).toContain("round 2 is the closing round, folding your answers into the acceptance criteria; when it lands, read them (orca requirement show g-alpha) and finish with orca requirement answer g-alpha --finish");
+    expect(out.stderr).not.toContain("--finish next time");
   });
 });

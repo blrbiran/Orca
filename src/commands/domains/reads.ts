@@ -345,8 +345,13 @@ function requirementRecoveryLines(body: unknown): string[] {
     if (requirement.roundState === "failed") {
       const after = typeof requirement.closingAfter === "number" ? ` in round ${requirement.closingAfter}` : "";
       const why = typeof requirement.reasonCode === "string" && requirement.reasonCode !== "" ? ` (${requirement.reasonCode})` : "";
-      return [`closing round ${roundNo} failed: the acceptance criteria are still the ones written before your answers${after}${why}`,
-        `next: orca recovery retry --group ${groupId}   (re-drafts the closing round), or orca requirement consensus ${groupId}   (accepts the criteria as they stand)`];
+      const failed = `closing round ${roundNo} failed: the acceptance criteria are still the ones written before your answers${after}${why}`;
+      const consensus = `orca requirement consensus ${groupId}   (accepts the criteria as they stand)`;
+      // Review of the #542 branch, item 1: as #604 below, a round that ran out of quota fails the same way until it resets.
+      if (requirement.reasonCode === AGENT_QUOTA_REASON) {
+        return [failed, `next: wait for the agent's quota to reset (or switch the requirement's agent: orca requirement set-agent ${groupId}), then orca recovery retry --group ${groupId}   (retrying now fails the same way), or ${consensus}`];
+      }
+      return [failed, `next: orca recovery retry --group ${groupId}   (re-drafts the closing round), or ${consensus}`];
     }
   }
   // Tester #515 (form C): a round that asked nothing is valid output but leaves no run and no question -- the group waits
@@ -365,7 +370,10 @@ function requirementRecoveryLines(body: unknown): string[] {
   // person's only visible step was to abandon the group. `recovery retry --group` already re-drafts a failed or interrupted
   // round in place (stopIntent.ts retryRequirementInTransaction), so it is named -- with the quota variant: a round that ran
   // out of quota fails the same way until it resets or the agent changes, so those come first.
-  if (requirement.consensus == null && requirement.roundState === "failed" && requirement.draftState !== "failed") {
+  // Review of the #542 branch, item 2: the summary carries no consensus, so `consensus == null` holds after one too; a
+  // latest draft that is neither absent nor rejected (a revision closes drafts `rejected`) only exists after consensus,
+  // when a retry of the round does nothing. (A failed draft keeps its own line below.)
+  if (requirement.consensus == null && requirement.roundState === "failed" && (requirement.draftState == null || requirement.draftState === "rejected")) {
     const retry = `orca recovery retry --group ${groupId}`;
     const why = typeof requirement.reasonCode === "string" && requirement.reasonCode !== "" ? ` (${requirement.reasonCode})` : "";
     if (requirement.reasonCode === AGENT_QUOTA_REASON) return [`next: wait for the agent's quota to reset (or switch the requirement's agent: orca requirement set-agent ${groupId}), then ${retry}   (the clarification round failed${why}; retrying now fails the same way)`];
