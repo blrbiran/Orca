@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "runId": "orca-dev-68a5e25a",
+  "runtime": "claude-code",
+  "sessionRef": "68a5e25a-0ade-43a3-83a1-3e8c3da0e435",
+  "writtenAt": "2026-12-01T00:44:47.816Z",
+  "head": "c9070f322ebe339ebe56586c4391582f192d118a",
+  "level": {
+    "kind": "reading",
+    "level": 332821,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "syncskill #522: prune 撞旧 receiver 时 JSON.parse 裸抛 SyntaxError —— 加能力探测与具名诊断",
+    "Orca #592 三态进程探测（设计已合入 docs/superpowers/specs/2026-11-29-process-reading-tri-state-design.md）",
+    "#539 flaky 验收合同形状：先写 spec 再派独立审阅",
+    "ccmem 检索评测基建：按 docs/superpowers/specs/2026-11-30-retrieval-evaluation-design.md 实现离线冻结语料回放",
+    "#541 把两种 CPU 采样口径写进台账正文（0.92% 实测 vs 9% 历史读数）",
+    "#610 的 ccmem 文档半边：023 段补只读复核命令与备份轮换说明",
+    "收尾：四仓 push、更新三份 handoff、给 executive summary"
+  ],
+  "open": [
+    "Orca main 已合 3 笔：#609/#515 person-token 示例、#608 pin-only guard、syncskill #521 JSON 信封（syncskill main 已合）",
+    "ccmem 生产 daemon 已重启到 #496 代码（pid 27071，startup_schema=23，code stamp 一致，无 STALE）；备份 global.db.bak.1796083175543",
+    "Orca 面板已重启到新构建（pid 75093），status 全 ok",
+    "#609 的判据 tests/commands/tokenExamples.test.ts 走 registry，任何新 token 动词漏 --as-person 都会红",
+    "#515 的 requirementArchived.test.ts 判据改为断言可复制命令本身（原断言依赖 JSON 里出现 'next: ' 前缀，而那是 stderr 约定）",
+    "syncskill dist/ 过期会让 doctor/help/sync-dir 测试假红；改动后必须 npm run build 再跑",
+    "syncskill 并行跑测试会撞 /tmp/tsx-501 的 IPC 目录权限（EACCES），用独立 TMPDIR 或单跑可绕开"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "#539 flaky 验收合同形状（knownFlaky 声明 vs preexistingFailures 匹配）待人裁"
+    },
+    {
+      "kind": "tied-evidence",
+      "what": "#541 面板空闲 CPU：本次实测 0.92%，台账 9%；是否按实测改判待人确认"
+    },
+    {
+      "kind": "irreversible",
+      "what": "四仓 push 需要 allow-push 窗口内执行（本轮已授权到 UTC 2026-12-01T12:14）"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "TMPDIR=/tmp ./node_modules/.bin/vitest run tests/commands/ tests/control/preexistingFailure.test.ts",
+      "exitCode": 0,
+      "commit": "c9070f322ebe339ebe56586c4391582f192d118a",
+      "observedAt": "2026-12-01T00:43:54.951Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-68a5e25a-3bl7qJ/1.txt"
+    },
+    {
+      "command": "TMPDIR=/tmp ./node_modules/.bin/vitest run tests/scripts/testAffected.test.ts",
+      "exitCode": 0,
+      "commit": "c9070f322ebe339ebe56586c4391582f192d118a",
+      "observedAt": "2026-12-01T00:44:18.282Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-68a5e25a-3bl7qJ/2.txt"
+    },
+    {
+      "command": "cd /Users/biran/code/skills/orca/syncskill && TMPDIR=/tmp/ss-full ./node_modules/.bin/vitest run tests/unit tests/integration",
+      "exitCode": 0,
+      "commit": "c9070f322ebe339ebe56586c4391582f192d118a",
+      "observedAt": "2026-12-01T00:44:47.736Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-68a5e25a-3bl7qJ/3.txt"
+    }
+  ]
+}
