@@ -396,7 +396,7 @@ export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, 
     return [
       `problem: test-change-pending on orca/${groupId}${a.tip === null ? "" : ` at ${a.tip.slice(0, 12)}`}`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
-      ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? "none detected" : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
+      ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
       `next: orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>  (a person approves these exact test paths and tip)`,
       ...(changes === undefined ? [] : [`  or restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} on orca/${groupId}, commit the restored tip, and Orca checks it again`]),
     ];
@@ -483,7 +483,7 @@ export function deliveryLines(groupId: string, delivered: DeliveredView | undefi
     const changes = delivered.testChanges;
     lines.push(`problem: test-change-pending ${on}`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
-      ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? "none detected" : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
+      ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
       `next: orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>  (a person approves these exact delivered test paths)`,
       ...(changes === undefined ? [] : [`  or restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} in the delivered tree, then deliver a new commit` ]));
   } else if (delivered.result === "not-needed") lines.push(`delivered acceptance: not needed (${delivered.why ?? "?"})`);
@@ -560,6 +560,12 @@ export function deliveryQuestionLines(groupId: string, s: KeptSummary | undefine
   if (chosen !== false || keptLines(groupId, s, delivery).length === 0) return [];
   return [DELIVERY_NOT_CHOSEN, `  put this group's files in your working tree instead (uncommitted): orca group set-integration ${groupId} --delivery working-tree`, DELIVERY_FOR_LATER];
 }
+
+/**
+ * Tester #498: the test-change scan recognises a few weakening patterns; "none detected" read as "not weakened" to the
+ * person approving. The line says what the scan does not know.
+ */
+const NO_WEAKENING_SIGNAL = "none of the patterns this scan knows; the test content changed and the scan cannot judge whether it is looser -- read the diff before approving";
 
 export interface CriteriaReviewView { taskId: string; debugGroupId: string; state: string; reason: string | null }
 /**
