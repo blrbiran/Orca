@@ -26,14 +26,18 @@ const answersFor = (x: X, roundNo: number, typed: Record<number, string> = {}) =
 const rows = (x: X) => x.store.db.prepare("SELECT round_no, state, body FROM requirement_rounds WHERE group_id='r' ORDER BY round_no").all();
 const prompts = (x: X) => [...new Map(x.fake.calls.accept.map((e) => [e.claim.runId, (e.work as { prompt: string }).prompt])).values()];
 
-/** Three answered rounds under a large class (cap 3); round 3's second answer is typed "Third answer". */
+// Ruling: human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据. Tester #542: a `text` answer in the round at the
+// cap now queues a closing round (row 4), which would renumber every row below; round 3's answer "Third answer" is now its
+// recommendation taken (recorded as an answer all the same), so the superseded-answer criteria keep their rows.
+const THIRD = { ...LATER, questions: [LATER.questions[0]!, { ...LATER.questions[1]!, recommendedAnswer: "Third answer" }] };
+/** Three answered rounds under a large class (cap 3); round 3's second answer is "Third answer" (its recommendation). */
 async function threeRounds(extra: QueuedAnswer[]) {
-  const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }, { purpose: "clarify", output: LATER }, { purpose: "clarify", output: LATER }, ...extra] });
+  const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }, { purpose: "clarify", output: LATER }, { purpose: "clarify", output: THIRD }, ...extra] });
   await x.until(() => x.round(1).state === "awaiting-answers");
   expect(x.service.requirementClassify(x.command("requirement-classify", { scope: "large", clarity: "fair" }))).toMatchObject({ result: { kind: "requirement-classified" } });
   for (const n of [1, 2, 3]) {
     if (n > 1) await x.until(() => x.round(n).state === "awaiting-answers");
-    expect(x.service.answerRequirement(x.command("requirement-answer", answersFor(x, n, n === 3 ? { 1: "Third answer" } : {})))).toMatchObject({ result: { roundNo: n, nextRoundNo: n === 3 ? null : n + 1 } });
+    expect(x.service.answerRequirement(x.command("requirement-answer", answersFor(x, n)))).toMatchObject({ result: { roundNo: n, nextRoundNo: n === 3 ? null : n + 1 } });
   }
   return x;
 }

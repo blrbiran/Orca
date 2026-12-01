@@ -6,7 +6,7 @@ import { ControlError } from "./errors.js";
 import type { OutboxKind } from "./outboxKinds.js";
 import { activeChain, chainRounds, supersededForPrompt } from "./clarifyChain.js";
 import { requirementHost } from "./clarifyHost.js";
-import { buildClarifyPrompt, CLARIFY_JSON_SCHEMA, classifyClarifyOutput } from "./requirementClarify.js";
+import { buildClarifyPrompt, CLARIFY_JSON_SCHEMA, classifyClarifyOutput, closingCaps } from "./requirementClarify.js";
 import { renderRequirementDocument } from "./requirementDocument.js";
 import { requirementDraftHash } from "./requirementDraftHash.js";
 import { buildManifests, withManifests } from "./requirementManifests.js";
@@ -341,7 +341,10 @@ function recordClarify(store: ControlStore, group: RequirementGroup, target: Req
   // Review I1 (session a9f9d6de): a superseded row keeps its stored ids, which a chain round at the same position now
   // repeats, so only the chain's earlier rounds' questions can be depended on -- one id, one question.
   const earlierQuestionIds = rounds.filter((r) => chain.indexOf(r.roundNo) !== -1 && chain.indexOf(r.roundNo) < position).flatMap((r) => r.result?.questions.map((q) => q.id) ?? []);
-  const classified = classifyClarifyOutput(rawOutput, { roundNo: position === -1 ? round.roundNo : position + 1, requirementId: group.requirement.requirementId, earlierQuestionIds, classification: clarifyLimits(store, group).effective });
+  const roundNo = position === -1 ? round.roundNo : position + 1;
+  // Tester #542 (R2.2): a closing round's output is held to the zero caps its prompt named; one that asks is invalid.
+  const classified = classifyClarifyOutput(rawOutput, { roundNo, requirementId: group.requirement.requirementId, earlierQuestionIds, classification: clarifyLimits(store, group).effective,
+    ...(round.closing === true ? { caps: closingCaps(roundNo) } : {}) });
   round.calls = [...round.calls, failure !== null ? callOf(run, "failed", failure, detail, quota) : callOf(run, classified.ok ? "valid" : "invalid", classified.ok ? null : classified.reason)];
   if (classified.ok) {
     Object.assign(round, { result: classified.result, state: "awaiting-answers", lastInvalidReason: null });
@@ -427,11 +430,14 @@ export const CLARIFY_HANDLER: SingleCallHandler = {
       // Flow engine spec §10.3: the earlier rounds are the active chain's; the round is numbered by its chain position;
       // superseded rounds go in as earlier answers that may still apply, unless a revision excluded them.
       const rounds = readRounds(deps.store, run.groupId), { chain } = activeChain(rounds);
-      const position = chain.indexOf(target.no);
+      const position = chain.indexOf(target.no), roundNo = position === -1 ? target.no : position + 1;
+      const round = readRound(deps.store, run.groupId, target.no);
       return buildClarifyPrompt({ idea: group.requirement.idea, contentLanguage: group.requirement.contentLanguage, overview: built,
-        earlier: chainRounds(rounds).filter((r) => r.roundNo !== target.no), retryReason: readRound(deps.store, run.groupId, target.no).lastInvalidReason,
-        limits: { roundNo: position === -1 ? target.no : position + 1, classification: limits.effective, roundCap: limits.roundCap },
-        superseded: supersededForPrompt(rounds), frame: requirementHost(deps.store, group).background() });
+        earlier: chainRounds(rounds).filter((r) => r.roundNo !== target.no), retryReason: round.lastInvalidReason,
+        limits: { roundNo, classification: limits.effective, roundCap: limits.roundCap },
+        superseded: supersededForPrompt(rounds), frame: requirementHost(deps.store, group).background(),
+        // Tester #542 (R2.2): the closing round's call asks nothing and carries the note; every other round's bytes are as before.
+        ...(round.closing === true ? { caps: closingCaps(roundNo), closing: true as const } : {}) });
     }, withoutStructure);
   },
   classify: classifyClarifyOutput,

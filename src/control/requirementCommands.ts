@@ -278,6 +278,8 @@ export function applyRequirementAnswer(deps: RequirementCommandDeps, command: Re
       notStopped(deps.store, group);
       // After consensus the latest round is never awaiting answers (consensus closes it), so this check also refuses that.
       const round = latestRound(deps.store, id);
+      // Tester #542 (design 2026-12-01, review of revision 2, item C8): refused as before, but naming the closing round.
+      if (round !== null && round.closing === true && round.state === "drafting") return invalid(`closing-round-in-flight:${round.roundNo}`);
       if (round === null || round.roundNo !== payload.roundNo || round.state !== "awaiting-answers" || round.result === null) return invalid("round-not-awaiting-answers");
       const result = round.result;
       const mismatches = [
@@ -293,16 +295,23 @@ export function applyRequirementAnswer(deps: RequirementCommandDeps, command: Re
       });
       const answered = { ...round, state: "answered" as const, answers, glossaryDecisions: payload.glossaryDecisions, adrDecisions: payload.adrDecisions, answeredAt: nowOf(deps).toISOString() };
       writeRound(deps.store, id, answered);
+      // Clarify caps spec §3.3: at the round cap clarification stops as at an empty frontier; requirement-clarify-more grants one more.
+      // Flow engine spec §10.3: the cap counts chain positions, not round numbers (a revision appends a higher number).
+      const chainLength = activeChain(readRounds(deps.store, id)).chain.length;
+      const stops = result.frontierEmpty || chainLength >= clarifyLimits(deps.store, readRequirementGroup(deps.store, id)).roundCap;
+      // Tester #542 (design 2026-12-01 Revision 2): this round's criteria were written before these answers, so a round
+      // that ends clarification with an answer in the person's own words is followed by a closing round instead.
+      if ((payload.finish === true || stops) && hasTextAnswer(answers)) {
+        const closing = queueClosingRound(deps.store, id, round.roundNo + 1, `closing-${context.nextCommandRevision}`);
+        return commandSuccess(context, { kind: "requirement-answered", roundNo: round.roundNo, nextRoundNo: null, wakeId: closing.wakeId, closingRoundNo: closing.roundNo });
+      }
       // Tester follow-up E §7 (#251): `finish` closes clarification here, in this transaction: no next round, and the
       // consensus is taken over the round just answered, so the split is drafted from these answers.
       if (payload.finish === true) {
         const wakeId = closeClarification(deps, group, answered, `answer-finish-${context.nextCommandRevision}`);
         return commandSuccess(context, { kind: "requirement-answered", roundNo: round.roundNo, nextRoundNo: null, wakeId, finished: true });
       }
-      // Clarify caps spec §3.3: at the round cap clarification stops as at an empty frontier; requirement-clarify-more grants one more.
-      // Flow engine spec §10.3: the cap counts chain positions, not round numbers (a revision appends a higher number).
-      const chainLength = activeChain(readRounds(deps.store, id)).chain.length;
-      if (result.frontierEmpty || chainLength >= clarifyLimits(deps.store, readRequirementGroup(deps.store, id)).roundCap) {
+      if (stops) {
         return commandSuccess(context, { kind: "requirement-answered", roundNo: round.roundNo, nextRoundNo: null, wakeId: null });
       }
       writeRound(deps.store, id, newRound(round.roundNo + 1));
@@ -310,6 +319,17 @@ export function applyRequirementAnswer(deps: RequirementCommandDeps, command: Re
       return commandSuccess(context, { kind: "requirement-answered", roundNo: round.roundNo, nextRoundNo: round.roundNo + 1, wakeId });
     },
   }).body);
+}
+
+/** Tester #542: a `recommended` answer changes nothing (the criteria were written assuming it); a `text` one may. */
+const hasTextAnswer = (answers: ReadonlyArray<{ kind: string }>): boolean => answers.some((answer) => answer.kind === "text");
+/**
+ * Tester #542 (design 2026-12-01 Revision 2, R2.1): the closing round and its queued call, in the caller's transaction (as
+ * the ordinary next round is, so there is no crash window). Its call is an ordinary clarify call held to zero caps.
+ */
+function queueClosingRound(store: ControlStore, groupId: string, roundNo: number, tag: string): { roundNo: number; wakeId: string } {
+  writeRound(store, groupId, { ...newRound(roundNo), closing: true });
+  return { roundNo, wakeId: queueRequirementCall(store, groupId, tag) };
 }
 
 /** Clarify caps spec §3.3: clarification has stopped (no consensus; the latest round answered, not closed by consensus). The person grants exactly one more round. */
@@ -380,6 +400,11 @@ export function applyRequirementRevise(deps: RequirementCommandDeps, command: Re
         writeDraft(deps.store, id, { ...draft, state: "rejected", waiting: null, reasonCode: "requirement-revised" });
       }
       if (result.frontierEmpty || newChainLength >= clarifyLimits(deps.store, readRequirementGroup(deps.store, id)).roundCap) {
+        // Tester #542 (R2.1): the copied row ends clarification, and its criteria predate a `text` answer it now carries.
+        if (hasTextAnswer(row.answers ?? [])) {
+          const closing = queueClosingRound(deps.store, id, revisionNo + 1, `revise-closing-${context.nextCommandRevision}`);
+          return commandSuccess(context, { kind: "requirement-revised", roundNo: revisionNo, revises: round.roundNo, consensusWithdrawn, nextRoundNo: null, wakeId: closing.wakeId, closingRoundNo: closing.roundNo });
+        }
         return commandSuccess(context, { kind: "requirement-revised", roundNo: revisionNo, revises: round.roundNo, consensusWithdrawn, nextRoundNo: null, wakeId: null });
       }
       writeRound(deps.store, id, newRound(revisionNo + 1));

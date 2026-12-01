@@ -203,6 +203,15 @@ export function limitsLine(roundNo: number, classification: ClassPair | null, ro
 /** Spec §10.3: how the model is to read the superseded rounds -- earlier answers that may still apply. */
 export const SUPERSEDED_NOTE = "Earlier answers that may still apply: the person revised an earlier round, so the rounds below are no longer on the requirement's path. If you ask a question one of them already answered, give that answer as the question's recommendedAnswer; do not treat anything else in them as decided.";
 
+/**
+ * Tester #542 (design 2026-12-01 Revision 2, R2.2, amended by its review, item 1): what the closing round's call is for.
+ * It rides with zero caps; `frontierEmpty` true is required, since a zero-question answer with an open frontier is invalid.
+ */
+export const CLOSING_NOTE = "Closing round: the person has answered every question above. Rewrite the statement and acceptance criteria so that they agree with every answer, in the person's words where they gave their own; ask nothing; set frontierEmpty true.";
+
+/** Tester #542 (R2.2): a closing round's caps -- nothing asked or proposed; `rounds` is its chain position, so the limits line names it as the last. */
+export const closingCaps = (position: number): ClarifyCaps => ({ rounds: position, questions: 0, glossary: 0, adrs: 0 });
+
 export function buildClarifyPrompt(input: {
   idea: string; contentLanguage: "en" | "zh"; overview: { canonicalJson: string; hash: string }; earlier: RoundBody[]; retryReason: string | null;
   /** Clarify caps spec §3.5: the round, the class known before the call (null: none yet) and the round cap. */
@@ -219,6 +228,8 @@ export function buildClarifyPrompt(input: {
   frame?: { instruction: string; contextName: string };
   /** Gaps spec §4.6: a host's fixed caps name the limits line instead of the class table. Absent: as always (C7). */
   caps?: ClarifyCaps;
+  /** Tester #542: a closing round's call -- CLOSING_NOTE after the superseded block, before the retry block. Absent: as always. */
+  closing?: true;
 }): string {
   const nonce = input.overview.hash.slice(0, 16);
   const superseded = earlierRounds(input.superseded ?? []);
@@ -231,6 +242,7 @@ export function buildClarifyPrompt(input: {
     ...(superseded.length === 0 ? [] : [
       `${SUPERSEDED_NOTE}\n${fence("superseded-rounds", nonce, JSON.stringify(superseded))}`,
     ]),
+    ...(input.closing === true ? [CLOSING_NOTE] : []),
     ...(input.retryReason === null ? [] : [fence("retry", nonce, input.retryReason)]),
   ];
   return `${blocks.join("\n\n")}\n`;

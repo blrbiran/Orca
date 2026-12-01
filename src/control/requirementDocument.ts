@@ -7,12 +7,14 @@ const WORDS = {
     consensus: "Consensus", split: "Split", recommended: "- recommended: ", answer: "- answer: ", recommendedMark: " (recommended)", unanswered: "(not answered)", noQuestions: "(no questions)",
     none: "(none)", roundLine: "- round: ", atLine: "- at: ", openBranches: "- open branches:", openQuestions: "- open questions:", criterion: "Criterion", tasks: "Tasks",
     acceptedConflicts: "Accepted conflicts", acceptedDraft: "- accepted draft: ", acceptedBy: "- accepted by: ", provisional: " (provisional: the accepted split reported a conflict with this criterion)",
-    context: "- context: ", decision: "- decision: ", consequences: "- consequences: " },
+    context: "- context: ", decision: "- decision: ", consequences: "- consequences: ",
+    closingRound: "Closing round", closingFailed: (n: number, m: number) => `Closing round ${n} failed — the acceptance criteria above predate the answers of round ${m}` },
   zh: { statement: "陈述", criteria: "验收标准", glossary: "术语", decisions: "决策（ADR）", rounds: "问答轮次", round: "轮次", consensus: "共识", split: "拆分",
     recommended: "- 推荐：", answer: "- 回答：", recommendedMark: "（推荐）", unanswered: "（未回答）", noQuestions: "（本轮无问题）", none: "（无）", roundLine: "- 轮次：", atLine: "- 时间：",
     openBranches: "- 暂缓的分支：", openQuestions: "- 未回答的问题：", criterion: "标准", tasks: "任务",
     acceptedConflicts: "已接受的冲突", acceptedDraft: "- 接受的草稿：", acceptedBy: "- 接受人：", provisional: "（暂定：已接受的拆分报告了与这条标准的冲突）",
-    context: "- 背景：", decision: "- 决定：", consequences: "- 后果：" },
+    context: "- 背景：", decision: "- 决定：", consequences: "- 后果：",
+    closingRound: "收尾轮次", closingFailed: (n: number, m: number) => `收尾轮次 ${n} 失败——上面的验收标准写于第 ${m} 轮的回答之前` },
 } as const;
 
 export interface RequirementDocumentInput {
@@ -63,9 +65,17 @@ export function renderRequirementDocument(input: RequirementDocumentInput): stri
   // Human ruling (tester feedback round 2026-10-28): rounds are numbered by their position on the chain the caller passes
   // (chainRounds), as the panel does and as the ids of rounds drafted since are; the stored roundNo is not shown.
   const positionOf = (roundNo: number): number => { const i = input.rounds.findIndex((round) => round.roundNo === roundNo); return i === -1 ? roundNo : i + 1; };
-  for (const round of valid) {
+  for (const round of input.rounds) {
+    if (round.result === null) {
+      // Tester #542 (design 2026-12-01, review of revision 2, item 3): a failed closing round has no result, so the criteria
+      // above are the last round's, written before its answers; a consensus taken then keeps saying so in the frozen text.
+      const before = valid.filter((r) => input.rounds.indexOf(r) < input.rounds.indexOf(round)).at(-1);
+      if (round.closing === true && round.state === "failed" && before !== undefined) out.push(`### ${w.closingFailed(positionOf(round.roundNo), positionOf(before.roundNo))}`, "");
+      continue;
+    }
     const answers = new Map((round.answers ?? []).map((answer) => [answer.id, answer]));
-    out.push(`### ${w.round} ${positionOf(round.roundNo)}`, "");
+    // Tester #542: a closing round asked nothing (`noQuestions` below); its heading says what it was for.
+    out.push(`### ${round.closing === true ? w.closingRound : w.round} ${positionOf(round.roundNo)}`, "");
     if (round.result!.questions.length === 0) out.push(w.noQuestions);
     for (const q of round.result!.questions) {
       const answer = answers.get(q.id);

@@ -1704,6 +1704,9 @@ export const requirementSummarySchema = z.object({
   // conflict-free acceptance and for groups written before this record existed.
   acceptedConflicts: z.object({ draftNo: positiveSafeInteger, acceptedAt: nonemptyString, acceptedBy: nonemptyString,
     entries: z.array(z.object({ criterion: nonemptyString, feedback: nonemptyString.optional(), why: nonemptyString }).strict()).min(1) }).strict().optional(),
+  // Tester #542: present only while clarification is open and the latest round is a closing round; `closingAfter`, only
+  // when that closing round failed -- the answered round whose criteria are still the ones written before its answers.
+  closing: z.literal(true).optional(), closingAfter: positiveSafeInteger.optional(),
 }).strict();
 export type RequirementSummaryV1 = z.infer<typeof requirementSummarySchema>;
 
@@ -2995,14 +2998,17 @@ const commandResultSchema = z.discriminatedUnion("kind", [
   // N1 spec §11.1: the requirement commands' results.
   z.object({ kind: z.literal("requirement-opened"), groupId: idSchema, requirementId: z.string().regex(/^[a-f0-9]{32}$/), roundNo: z.literal(1), wakeId: nonemptyString }).strict(),
   // #251: `finished` (with `wakeId` the draft's) when the answer also closed clarification.
-  z.object({ kind: z.literal("requirement-answered"), roundNo: positiveSafeInteger, nextRoundNo: positiveSafeInteger.nullable(), wakeId: nonemptyString.nullable(), finished: z.literal(true).optional() }).strict(),
+  // Tester #542: `closingRoundNo` (with `wakeId` its call's, `finished` absent) when the answer queued a closing round.
+  z.object({ kind: z.literal("requirement-answered"), roundNo: positiveSafeInteger, nextRoundNo: positiveSafeInteger.nullable(), wakeId: nonemptyString.nullable(), finished: z.literal(true).optional(),
+    closingRoundNo: positiveSafeInteger.optional() }).strict(),
   z.object({ kind: z.literal("requirement-consensus"), roundNo: positiveSafeInteger, draftNo: positiveSafeInteger, wakeId: nonemptyString }).strict(),
   z.object({ kind: z.literal("requirement-draft-rejected"), draftNo: positiveSafeInteger, nextDraftNo: positiveSafeInteger, wakeId: nonemptyString }).strict(),
   // Tester follow-up K: the edited split, re-validated, is the next draft, awaiting review (no call was made).
   z.object({ kind: z.literal("requirement-draft-edited"), draftNo: positiveSafeInteger, nextDraftNo: positiveSafeInteger }).strict(),
   z.object({ kind: z.literal("requirement-clarify-more"), roundNo: positiveSafeInteger, nextRoundNo: positiveSafeInteger, wakeId: nonemptyString }).strict(),
   z.object({ kind: z.literal("requirement-classified"), scope: z.enum(SCOPES), clarity: z.enum(CLARITIES) }).strict(),
-  z.object({ kind: z.literal("requirement-revised"), roundNo: positiveSafeInteger, revises: positiveSafeInteger, consensusWithdrawn: z.boolean(), nextRoundNo: positiveSafeInteger.nullable(), wakeId: nonemptyString.nullable() }).strict(),
+  z.object({ kind: z.literal("requirement-revised"), roundNo: positiveSafeInteger, revises: positiveSafeInteger, consensusWithdrawn: z.boolean(), nextRoundNo: positiveSafeInteger.nullable(), wakeId: nonemptyString.nullable(),
+    closingRoundNo: positiveSafeInteger.optional() }).strict(),
   // Tester #379: the old group archived, the new group's next draft (a split call) queued.
   z.object({ kind: z.literal("requirement-resplit"), groupId: idSchema, newGroupId: idSchema, draftNo: positiveSafeInteger, wakeId: nonemptyString }).strict(),
   // Issue #236: the slot frozen in its place, and the blocked round or draft drafted again (null: nothing was blocked).

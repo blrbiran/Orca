@@ -98,6 +98,12 @@ export const roundBodySchema = z.object({
    */
   revises: positive.optional(), reason: nonempty.optional(), by: nonempty.optional(), via: nonempty.optional(),
   exclude: z.array(positive).optional(),
+  /**
+   * Tester #542 (design 2026-12-01 Revision 2): a closing round -- written when the round that ends clarification carries
+   * a `text` answer -- whose one call folds the person's last answers into the statement and criteria and asks nothing.
+   * Absent on every other round, so those keep their bytes.
+   */
+  closing: z.literal(true).optional(),
 }).strict();
 
 /** Spec §8.1: one task of a split, as the model writes it (validated in code, requirementSplit.ts). */

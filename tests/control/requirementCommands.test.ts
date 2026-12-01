@@ -127,20 +127,24 @@ describe("requirement-answer and requirement-consensus (N1 spec §11.1 items 2-3
   // to stop after this round had to wait out a round they did not want (or agree first, dropping their answers). With
   // `finish: true` the answer closes clarification in the same command: no next round, consensus at this round with no
   // open questions, draft 1 queued -- and the split is drafted from the answers just given.
+  // Ruling: human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据. Tester #542 (design 2026-12-01 Revision 2): a
+  // `text` answer with `finish` now queues a closing round first (tests/control/requirementClosingRound.test.ts C1/C2),
+  // so #251's close-at-once is pinned here with recommended answers only -- the case #542 leaves byte for byte as it was.
   it("finish: answers the round and closes clarification at once; the split prompt carries these answers (#251)", async () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }, { purpose: "split", output: VALID_SPLIT }] });
     try {
       await x.until(() => x.round(1).state === "awaiting-answers");
-      const payload = { ...recommendedAll(1, x), answers: [{ id: "R1.Q1", kind: "recommended" }, { id: "R1.Q2", kind: "text", text: "As links, relative to the note" }], finish: true };
+      const payload = { ...recommendedAll(1, x), finish: true };
       expect(rawAuthorityCommandSchema.safeParse(x.command("requirement-answer", payload)).success).toBe(true);
       expect(rawAuthorityCommandSchema.safeParse(x.command("requirement-answer", { ...payload, finish: false })).success).toBe(false);
       expect(x.service.answerRequirement(x.command("requirement-answer", payload))).toMatchObject({ result: { kind: "requirement-answered", roundNo: 1, nextRoundNo: null, finished: true } });
       expect(latestRound(x.store, "r")!.roundNo).toBe(1);
-      expect(x.round(1)).toMatchObject({ state: "answered", closedByConsensus: false, answers: [{ id: "R1.Q1", text: "CommonMark" }, { id: "R1.Q2", kind: "text", text: "As links, relative to the note" }] });
+      expect(x.round(1)).toMatchObject({ state: "answered", closedByConsensus: false, answers: [{ id: "R1.Q1", text: "CommonMark" }, { id: "R1.Q2", kind: "recommended", text: "As links" }] });
       expect(readRequirementGroup(x.store, "r").requirement.consensus).toMatchObject({ roundNo: 1, openQuestions: [] });
       await x.until(() => x.fake.calls.accept.length === 2);
       const split = x.fake.calls.accept[1]!;
-      expect(split.work.kind === "single-call" && split.work.prompt).toContain("As links, relative to the note");
+      // The document marks an answer taken as recommended; an unanswered question would read "(not answered)" instead.
+      expect(split.work.kind === "single-call" && split.work.prompt).toContain("As links (recommended)");
     } finally { await x.dispose(); }
   });
 

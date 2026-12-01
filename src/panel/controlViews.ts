@@ -61,7 +61,7 @@ import { clarifyLimits, hasRequirementBlock, latestDraft, latestRound, readDraft
 import { QUOTA_PROBE_MAX_OUTPUT_TOKENS, probeVerdictSchema, quotaProbeIdentitySchema } from "../control/quotaProbeCall.js";
 import { isGroupCallPurpose, isGroupCallWorkItem, readGroupCallContract } from "../control/groupSingleCall.js";
 import { reviewNote, reviewOf, reviewProblem, terminalExhaustedReviewFix } from "../control/requirementReviewRecord.js";
-import { AGENT_QUOTA_REASON, CLARIFY_CAPS, QUOTA_CAUSE, type CallRecord } from "../control/requirementSchemas.js";
+import { AGENT_QUOTA_REASON, CLARIFY_CAPS, QUOTA_CAUSE, type CallRecord, type RoundBody } from "../control/requirementSchemas.js";
 import { renderRequirementDocument } from "../control/requirementDocument.js";
 import { activeChain, chainRounds } from "../control/clarifyChain.js";
 import { readEstimateContract } from "../control/estimator.js";
@@ -622,7 +622,19 @@ function requirementSummaryFromSnapshot(store: ControlStore, groupId: string, sn
     ...agentQuotaOf(groupId, group.requirement.consensus === null ? round : draft),
     // #557: the conflicts the person accepted with the plan, so a brief or card shows them without the draft history.
     ...(group.requirement.acceptedConflicts === undefined ? {} : { acceptedConflicts: group.requirement.acceptedConflicts }),
+    ...closingOf(store, groupId, group.requirement.consensus === null, round),
   };
+}
+
+/**
+ * Tester #542 (design 2026-12-01, review of revision 2, item 5): while clarification is open, whether the latest round is
+ * a closing round, and -- when it failed -- the answered round it follows, whose criteria still predate its answers.
+ */
+function closingOf(store: ControlStore, groupId: string, clarifying: boolean, round: RoundBody | null): Pick<RequirementSummaryV1, "closing" | "closingAfter"> {
+  if (!clarifying || round === null || round.closing !== true) return {};
+  if (round.state !== "failed") return { closing: true };
+  const before = chainRounds(readRounds(store, groupId)).filter((r) => r.result !== null && r.roundNo !== round.roundNo).at(-1);
+  return { closing: true, ...(before === undefined ? {} : { closingAfter: before.roundNo }) };
 }
 
 /**

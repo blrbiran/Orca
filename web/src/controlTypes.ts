@@ -75,6 +75,9 @@ export type RequirementSummaryV1 = {
   agentQuota?: { detail: string | null; resetAt: number | null; next: string };
   /** #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted. */
   acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> };
+  /** Tester #542: only while clarification is open and the latest round is a closing round; `closingAfter` only when it failed. */
+  closing?: true;
+  closingAfter?: number;
 };
 
 export type GroupSummaryV1 = {
@@ -301,6 +304,8 @@ export type RoundBodyV1 = {
   by?: string;
   via?: string;
   exclude?: number[];
+  /** Tester #542: set on a closing round only (its call folds the last answers into the criteria and asks nothing). */
+  closing?: true;
 };
 export type SplitTaskV1 = {
   taskId: string;
@@ -1127,13 +1132,13 @@ export type CommandSuccessV1 = {
     | { kind: "no-change-accepted"; taskId: string; runId: string }
     | { kind: "recovery-observed"; resolved: boolean; blockerCodes: string[]; evidenceIds: string[]; wakeIds: string[]; waitingOn?: "answer" | "consensus" | "review" | "call" | "person" | "settle" }
     | { kind: "requirement-opened"; groupId: string; requirementId: string; roundNo: 1; wakeId: string }
-    | { kind: "requirement-answered"; roundNo: number; nextRoundNo: number | null; wakeId: string | null; finished?: true }
+    | { kind: "requirement-answered"; roundNo: number; nextRoundNo: number | null; wakeId: string | null; finished?: true; closingRoundNo?: number }
     | { kind: "requirement-consensus"; roundNo: number; draftNo: number; wakeId: string }
     | { kind: "requirement-draft-rejected"; draftNo: number; nextDraftNo: number; wakeId: string }
     | { kind: "requirement-draft-edited"; draftNo: number; nextDraftNo: number }
     | { kind: "requirement-clarify-more"; roundNo: number; nextRoundNo: number; wakeId: string }
     | { kind: "requirement-classified"; scope: RequirementScopeV1; clarity: RequirementClarityV1 }
-    | { kind: "requirement-revised"; roundNo: number; revises: number; consensusWithdrawn: boolean; nextRoundNo: number | null; wakeId: string | null }
+    | { kind: "requirement-revised"; roundNo: number; revises: number; consensusWithdrawn: boolean; nextRoundNo: number | null; wakeId: string | null; closingRoundNo?: number }
     // Tester #379: the old group archived, the new group's next draft (a split call) queued.
     | { kind: "requirement-resplit"; groupId: string; newGroupId: string; draftNo: number; wakeId: string }
     // Issue #236: the re-frozen agent slot, and the blocked round or draft drafted again (null: nothing was blocked).
