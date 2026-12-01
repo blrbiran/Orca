@@ -20,6 +20,12 @@ import { ROUND_ONE, ROUND_TWO } from "./fixtures/requirementOutputs.js";
  * Ruling: 「这次批准改写所有必要的判据」 (human, Orca session 2026-11-18): #341 L1 added one rule paragraph
  * to the clarify instruction and raised its head to version 4; the golden was regenerated, and its only changes are that head
  * (twice) and that paragraph (twice), checked by diff.
+ *
+ * human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548 makes a single-directory round clarify v5.
+ * The golden was regenerated (ORCA_WRITE_GOLDEN=1); its only changes, checked by word diff, are the head (twice), the
+ * `rounds` line naming the delivery order (twice), the `## Delivery order` rule section (twice), the `deliveryOrder`
+ * answer line (twice), and round 2's `rounds` block carrying round 1's `"deliveryOrder":null` (review A1; A5 stores an
+ * absent key as null). It still pins every other byte.
  */
 const GOLDEN = join(import.meta.dirname, "fixtures", "clarifyPromptGolden.txt");
 const SEPARATOR = "\n----- ORCA C7 GOLDEN: next clarify prompt -----\n";

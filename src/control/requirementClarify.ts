@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  CLARIFY_CAPS, classificationSchema, clarifyTier, MAX_QUESTIONS, SLUG_PATTERN, type ClarifyCaps, type ClarifyResult, type ClassPair, type RoundBody,
+  CLARIFY_CAPS, classificationSchema, clarifyTier, DELIVERY_ORDER_MAX_UNITS, MAX_QUESTIONS, SLUG_PATTERN, type ClarifyCaps, type ClarifyResult, type ClassPair, type DeliveryOrder, type RoundBody,
 } from "./requirementSchemas.js";
 
 export const CLARIFY_PROMPT_HEAD = "Orca requirement clarification, instruction version 4.";
@@ -79,6 +79,21 @@ export const CLARIFY_INSTRUCTION_MULTI_V1 = CLARIFY_INSTRUCTION_V3.replace(
   "for a project made of several directories (repositories or folders), listed in order; the first is the primary",
 );
 
+/** Tester #548 (design 2026-12-01-delivery-order-at-consensus-design.md §4): the single-directory head since version 5. */
+export const CLARIFY_PROMPT_HEAD_V5 = "Orca requirement clarification, instruction version 5.";
+/** §4: when the idea or an answer states an order of delivery, the round writes it; code numbers its units (U1, U2, ...). */
+export const DELIVERY_ORDER_RULE = "When the idea or an answer states an order of delivery — named units or layers, one after another, or units that may run in parallel — write it in `deliveryOrder`: one unit per named unit, `after` the units it must follow as stated, `independent` the groups stated to run in parallel; it replaces the previous one. When nothing states an order, write null; do not invent one.";
+/**
+ * Tester #548 §4 with review A1: version 4's text (CLARIFY_INSTRUCTION_V3, whose head reads version 4) plus the delivery
+ * order -- the rule above, its answer line, and the `rounds` line saying earlier rounds carry the order they ended with.
+ * Single-directory only (the requirement frame, clarifyHost.ts); V3, MULTI_V1, the flow and feedback frames keep their bytes.
+ */
+export const CLARIFY_INSTRUCTION_V5 = CLARIFY_INSTRUCTION_V3
+  .replace(CLARIFY_PROMPT_HEAD, CLARIFY_PROMPT_HEAD_V5)
+  .replace("the statement and acceptance criteria it ended with,", "the statement, acceptance criteria and delivery order (`deliveryOrder`, its units by id such as U1; absent for a round written before Orca asked for it) it ended with,")
+  .replace("\n## Size and limits\n", `\n## Delivery order\n\n${DELIVERY_ORDER_RULE}\n\n## Size and limits\n`)
+  .replace("  \"questions\": [ { \"key\"", "  \"deliveryOrder\": null, or { \"units\": [ { \"key\": a short key unique in this answer, \"name\": the unit as the requirement names it, \"after\": [ keys of units this one must follow ] } ], \"independent\": [ [ keys of units stated to run in parallel ] ] } -- the whole order; it replaces the previous one,\n  \"questions\": [ { \"key\"");
+
 export function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) { for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child); Object.freeze(value); }
   return value;
@@ -100,6 +115,18 @@ export const CLARIFY_JSON_SCHEMA: Readonly<Record<string, unknown>> = deepFreeze
   adrs: { type: "array", items: object({ title: str, context: str, decision: str, consequences: str }, ["title", "context", "decision", "consequences"]) },
   classification: object({ scope: str, scopeReason: str, clarity: str, clarityReason: str }, ["scope", "scopeReason", "clarity", "clarityReason"]),
 }, ["statement", "acceptanceCriteria", "questions", "frontierEmpty", "openBranches", "glossary", "adrs"]));
+/**
+ * Tester #548 §4 with review A4: version 5's schema -- the delivery order, required, as `anyOf` object-or-null (the shape
+ * codex already receives for optional objects), so an explicit null survives. Claude's acceptance of it is unmeasured.
+ */
+export const CLARIFY_JSON_SCHEMA_V5: Readonly<Record<string, unknown>> = deepFreeze((() => {
+  const base = structuredClone(CLARIFY_JSON_SCHEMA) as { properties: Record<string, unknown>; required: string[] };
+  const order = object({
+    units: { type: "array", items: object({ key: str, name: str, after: strings }, ["key", "name", "after"]) },
+    independent: { type: "array", items: strings },
+  }, ["units", "independent"]);
+  return { ...base, properties: { ...base.properties, deliveryOrder: { anyOf: [order, { type: "null" }] } }, required: [...base.required, "deliveryOrder"] };
+})());
 
 const nonempty = z.string().min(1);
 export const clarifyOutputSchema = z.object({
@@ -112,6 +139,41 @@ export const clarifyOutputSchema = z.object({
   adrs: z.array(z.object({ title: nonempty, context: nonempty, decision: nonempty, consequences: nonempty }).strict()),
   classification: classificationSchema.optional(),
 }).strict();
+/** Tester #548 §3: the order as the model writes it (keys of its own); null is "no stated order". Requirement host only. */
+const modelOrderSchema = z.object({
+  units: z.array(z.object({ key: nonempty, name: nonempty, after: z.array(nonempty) }).strict()).max(DELIVERY_ORDER_MAX_UNITS),
+  independent: z.array(z.array(nonempty).min(2)),
+}).strict();
+const clarifyOutputSchemaV5 = clarifyOutputSchema.extend({ deliveryOrder: z.union([z.null(), modelOrderSchema]).optional() });
+
+/**
+ * Tester #548 §3 (Rule 5: code decides): the model's order checked and numbered -- a duplicate key, a key no unit has, a
+ * cycle, and two units of one parallel group ordered through the `after` closure are each a reason; the i-th unit becomes
+ * `U<i>`. Absent (review A5) and `units: []` are null.
+ */
+function deliveryOrderOf(raw: z.infer<typeof modelOrderSchema> | null | undefined): { ok: true; order: DeliveryOrder | null } | { ok: false; reason: string } {
+  if (raw === null || raw === undefined || raw.units.length === 0) return { ok: true, order: null };
+  const keys = raw.units.map((unit) => unit.key);
+  if (new Set(keys).size !== keys.length) return { ok: false, reason: "delivery-order-duplicate-key" };
+  for (const key of [...raw.units.flatMap((unit) => unit.after), ...raw.independent.flat()]) {
+    if (!keys.includes(key)) return { ok: false, reason: `delivery-order-unknown-unit:${key}` };
+  }
+  const after = new Map(raw.units.map((unit) => [unit.key, unit.after]));
+  const closure = (key: string): Set<string> => {
+    const seen = new Set<string>(), pending = [...(after.get(key) ?? [])];
+    for (const next of pending) if (!seen.has(next)) { seen.add(next); pending.push(...(after.get(next) ?? [])); }
+    return seen;
+  };
+  for (const key of keys) if (closure(key).has(key)) return { ok: false, reason: `delivery-order-cycle:${key}` };
+  for (const group of raw.independent) for (const a of group) for (const b of group) {
+    if (a !== b && closure(b).has(a)) return { ok: false, reason: `delivery-order-independent-ordered:${a}:${b}` };
+  }
+  const idOf = new Map(keys.map((key, i) => [key, `U${i + 1}`]));
+  return { ok: true, order: {
+    units: raw.units.map((unit) => ({ id: idOf.get(unit.key)!, name: unit.name, after: unit.after.map((key) => idOf.get(key)!) })),
+    independent: raw.independent.map((group) => group.map((key) => idOf.get(key)!)),
+  } };
+}
 
 /** Task 10a: the most characters a kept title has (counted as code points, so a Chinese title is held to 40 too). */
 export const TITLE_MAX_CHARS = 40;
@@ -141,9 +203,11 @@ export function classifyClarifyOutput(value: unknown, context: {
   roundNo: number; requirementId: string; earlierQuestionIds: readonly string[]; classification?: ClassPair | null;
   /** Gaps spec §4.6: a host's own fixed caps (the feedback host's); no class is then asked for. Absent: the class table. */
   caps?: ClarifyCaps;
+  /** Tester #548 (review A2): the single-directory requirement frame's rounds state the delivery order. Absent: the key is refused. */
+  deliveryOrder?: true;
 }): ClarifyClass {
   if (value === null) return { ok: false, reason: "no-output" };
-  const parsed = clarifyOutputSchema.safeParse(value);
+  const parsed = (context.deliveryOrder === true ? clarifyOutputSchemaV5 : clarifyOutputSchema).safeParse(value);
   if (!parsed.success) { const issue = parsed.error.issues[0]; return { ok: false, reason: `schema:${issue?.path.join(".") ?? ""}:${issue?.message ?? "invalid"}` }; }
   const out = parsed.data;
   if (context.caps === undefined && context.roundNo === 1 && out.classification === undefined) return { ok: false, reason: "classification-missing" };
@@ -159,6 +223,8 @@ export function classifyClarifyOutput(value: unknown, context: {
   for (const q of out.questions) for (const dep of q.dependsOn) {
     if (!keys.includes(dep) && !earlier.has(dep)) return { ok: false, reason: `unknown-dependency:${q.key}:${dep}` };
   }
+  const order = context.deliveryOrder === true ? deliveryOrderOf((out as { deliveryOrder?: z.infer<typeof modelOrderSchema> | null }).deliveryOrder) : null;
+  if (order !== null && !order.ok) return { ok: false, reason: order.reason };
   const n = context.roundNo;
   const idOf = new Map(out.questions.map((q, i) => [q.key, `R${n}.Q${i + 1}`]));
   const slug = n !== 1 ? null : out.slug !== undefined && SLUG_PATTERN.test(out.slug) ? out.slug : `requirement-${context.requirementId.slice(0, 8)}`;
@@ -170,6 +236,7 @@ export function classifyClarifyOutput(value: unknown, context: {
     glossary: out.glossary.map((entry, i) => ({ id: `R${n}.G${i + 1}`, ...entry })),
     adrs: out.adrs.map((adr, i) => ({ id: `R${n}.ADR${i + 1}`, ...adr })),
     ...(n === 1 && out.classification !== undefined ? { classification: out.classification } : {}),
+    ...(order === null ? {} : { deliveryOrder: order.order }),
   } };
 }
 
@@ -187,6 +254,8 @@ function earlierRounds(rounds: RoundBody[]): unknown[] {
     const glossary = accepted(round.glossaryDecisions), adrs = accepted(round.adrDecisions);
     return {
       roundNo: round.roundNo, statement: result.statement, acceptanceCriteria: result.acceptanceCriteria,
+      // Tester #548 review A1: only when the round holds the key, so multi-directory, flow and v4 rounds keep their bytes.
+      ...("deliveryOrder" in result ? { deliveryOrder: result.deliveryOrder } : {}),
       questions: result.questions.map((q) => ({ id: q.id, question: q.question, recommendedAnswer: q.recommendedAnswer, answer: answerOf.get(q.id) ?? null })),
       acceptedGlossary: result.glossary.filter((entry) => glossary.has(entry.id)), acceptedAdrs: result.adrs.filter((adr) => adrs.has(adr.id)),
     };
@@ -208,6 +277,8 @@ export const SUPERSEDED_NOTE = "Earlier answers that may still apply: the person
  * It rides with zero caps; `frontierEmpty` true is required, since a zero-question answer with an open frontier is invalid.
  */
 export const CLOSING_NOTE = "Closing round: the person has answered every question above. Rewrite the statement and acceptance criteria so that they agree with every answer, in the person's words where they gave their own; ask nothing; set frontierEmpty true.";
+/** Tester #548 §2 (review A2): the single-directory frame's closing note also rewrites the delivery order; the multi note is #542's. */
+export const CLOSING_NOTE_V5 = CLOSING_NOTE.replace("Rewrite the statement and acceptance criteria so", "Rewrite the statement, acceptance criteria and delivery order so");
 
 /** Tester #542 (R2.2): a closing round's caps -- nothing asked or proposed; `rounds` is its chain position, so the limits line names it as the last. */
 export const closingCaps = (position: number): ClarifyCaps => ({ rounds: position, questions: 0, glossary: 0, adrs: 0 });
@@ -225,7 +296,7 @@ export function buildClarifyPrompt(input: {
    * Flow engine spec §10.1: the clarify host's frame -- its fixed instruction and the name of its context block. Absent
    * is the requirement host's (CLARIFY_INSTRUCTION_V3 and `repository-overview`), byte for byte (C7).
    */
-  frame?: { instruction: string; contextName: string };
+  frame?: { instruction: string; contextName: string; deliveryOrder?: true };
   /** Gaps spec §4.6: a host's fixed caps name the limits line instead of the class table. Absent: as always (C7). */
   caps?: ClarifyCaps;
   /** Tester #542: a closing round's call -- CLOSING_NOTE after the superseded block, before the retry block. Absent: as always. */
@@ -242,7 +313,7 @@ export function buildClarifyPrompt(input: {
     ...(superseded.length === 0 ? [] : [
       `${SUPERSEDED_NOTE}\n${fence("superseded-rounds", nonce, JSON.stringify(superseded))}`,
     ]),
-    ...(input.closing === true ? [CLOSING_NOTE] : []),
+    ...(input.closing === true ? [input.frame?.deliveryOrder === true ? CLOSING_NOTE_V5 : CLOSING_NOTE] : []),
     ...(input.retryReason === null ? [] : [fence("retry", nonce, input.retryReason)]),
   ];
   return `${blocks.join("\n\n")}\n`;

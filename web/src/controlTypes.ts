@@ -280,6 +280,8 @@ export type ClarifyResultV1 = {
   adrs: Array<{ id: string; title: string; context: string; decision: string; consequences: string }>;
   /** Clarify caps spec 2026-10-21 §3.1: round 1's judgement; absent on later rounds and on rounds written before it. */
   classification?: RequirementClassificationV1;
+  /** Tester #548: the stated delivery order by unit id (U1..); null: none stated; absent: a round written before clarify v5, or a multi-directory round. */
+  deliveryOrder?: { units: Array<{ id: string; name: string; after: string[] }>; independent: string[][] } | null;
 };
 export type RequirementScopeV1 = "small" | "medium" | "large";
 export type RequirementClarityV1 = "clear" | "fair" | "vague";

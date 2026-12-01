@@ -1,4 +1,4 @@
-import { CLARIFY_INSTRUCTION_MULTI_V1, CLARIFY_INSTRUCTION_V3, CLARIFY_PROMPT_HEAD, deepFreeze, CLARIFY_JSON_SCHEMA } from "./requirementClarify.js";
+import { CLARIFY_INSTRUCTION_MULTI_V1, CLARIFY_INSTRUCTION_V5, CLARIFY_PROMPT_HEAD, deepFreeze, CLARIFY_JSON_SCHEMA } from "./requirementClarify.js";
 import { multiDirOf } from "./multiGroup.js";
 import { latestDraft, newDraft, queueRequirementCall, saveRequirementGroup, writeDraft, type RequirementGroup } from "./requirementRecords.js";
 import { CLARIFY_CAPS, type ClarifyCaps } from "./requirementSchemas.js";
@@ -11,7 +11,11 @@ import type { ControlStore } from "./store.js";
  * consensus does. The requirement host is the dev flow's, byte for byte (C7); the flow host is a flow run's clarify step
  * (src/flow/kinds/clarify.ts).
  */
-export interface ClarifyFrame { instruction: string; contextName: string }
+/**
+ * Tester #548 (review A2): `deliveryOrder` marks the frame whose rounds state the delivery order -- one value picks the v5
+ * instruction, the v5 response schema, the classifier's option and the v5 closing note. Only the requirement frame has it.
+ */
+export interface ClarifyFrame { instruction: string; contextName: string; deliveryOrder?: true }
 export interface ConsensusInput { roundNo: number; at: string; openBranches: string[]; openQuestions: string[]; tag: string }
 export interface ClarifyHost {
   readonly groupId: string;
@@ -31,7 +35,7 @@ export interface ClarifyHost {
   caps?(): ClarifyCaps;
 }
 
-const REQUIREMENT_FRAME: ClarifyFrame = Object.freeze({ instruction: CLARIFY_INSTRUCTION_V3, contextName: "repository-overview" });
+const REQUIREMENT_FRAME: ClarifyFrame = Object.freeze({ instruction: CLARIFY_INSTRUCTION_V5, contextName: "repository-overview", deliveryOrder: true as const });
 /** Multi-directory projects spec §6.4: a multi group's clarify frame, its fenced context named `project-overview`. */
 const MULTI_DIR_FRAME: ClarifyFrame = Object.freeze({ instruction: CLARIFY_INSTRUCTION_MULTI_V1, contextName: "project-overview" });
 

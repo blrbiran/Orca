@@ -52,6 +52,18 @@ export function clarifyTier(c: ClassPair | null): ClarifyTier {
   if (c === null || c.scope === "large" || c.clarity === "vague") return "large";
   return c.scope === "small" && c.clarity === "clear" ? "small" : "medium";
 }
+/**
+ * Tester #548 (design 2026-12-01-delivery-order-at-consensus-design.md §3): the requirement's stated delivery order, as
+ * code numbered it -- the i-th unit the round's answer named is `U<i>`, and `after` and `independent` name ids. At most
+ * DELIVERY_ORDER_MAX_UNITS units (a bound, not a measured one: open question 2).
+ */
+export const DELIVERY_ORDER_MAX_UNITS = 20;
+export const deliveryUnitIdSchema = z.string().regex(/^U[1-9]\d*$/);
+export const deliveryOrderSchema = z.object({
+  units: z.array(z.object({ id: deliveryUnitIdSchema, name: nonempty, after: z.array(deliveryUnitIdSchema) }).strict()).min(1).max(DELIVERY_ORDER_MAX_UNITS),
+  independent: z.array(z.array(deliveryUnitIdSchema).min(2)),
+}).strict();
+export type DeliveryOrder = z.infer<typeof deliveryOrderSchema>;
 /** A round's classified output (spec §7.3): ids assigned by code, the slug decided by code. `classification`: round 1 only (clarify caps spec §3.1); absent on rounds written before it. */
 export const clarifyResultSchema = z.object({
   slug: z.string().regex(SLUG_PATTERN).nullable(),
@@ -60,6 +72,8 @@ export const clarifyResultSchema = z.object({
   statement: nonempty, acceptanceCriteria: z.array(criterionSchema),
   questions: z.array(questionSchema).max(MAX_QUESTIONS), frontierEmpty: z.boolean(), openBranches: z.array(nonempty),
   glossary: z.array(glossaryEntrySchema), adrs: z.array(adrSchema), classification: classificationSchema.optional(),
+  // Tester #548 §3: null is "no stated order"; absent is a round written before clarify v5, or a multi-directory round's.
+  deliveryOrder: z.union([z.null(), deliveryOrderSchema]).optional(),
 }).strict();
 /** Issue #125 (session f958ec3f): the most a failed call's `detail` keeps of ccloop's failureCause.detail. */
 /** Dogfood finding (1): ccloop's typed failure cause for a provider's exhausted usage quota (as task runs read it). */

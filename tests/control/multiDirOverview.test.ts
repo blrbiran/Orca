@@ -249,7 +249,9 @@ describe("a single-repository group's prompts are byte-equal to today's (M5, §6
       await clarify.until(() => clarify.round(1).state !== "drafting");
       const prompt = PROMPT_OF(clarify.fake.calls.accept[0]!);
       // Ruling: 「这次批准改写所有必要的判据」 (human, Orca session 2026-11-18): #341 L1 added a rule to the clarify instruction, so its head is version 4 (was 3).
-      expect(prompt.startsWith("Orca requirement clarification, instruction version 4.")).toBe(true);
+      // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a single-directory round is sent clarify v5 (v4 plus the
+      // delivery order); this still encodes that a single-repository group is sent the single instruction, newest version.
+      expect(prompt.startsWith("Orca requirement clarification, instruction version 5.")).toBe(true);
       expect(prompt).toContain("for one software repository");
       expect(prompt).toContain("<<<ORCA-DATA repository-overview ");
       expect(prompt).not.toContain("project-overview");

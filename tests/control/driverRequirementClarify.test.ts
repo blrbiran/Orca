@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyPanelShutdown } from "../../src/panel/controlLifecycle.js";
-import { CLARIFY_JSON_SCHEMA } from "../../src/control/requirementClarify.js";
+import { CLARIFY_JSON_SCHEMA_V5 } from "../../src/control/requirementClarify.js";
 import { readRequirementGroup, writeRound } from "../../src/control/requirementRecords.js";
 import { groupStopState } from "../../src/control/stopIntent.js";
 import { ControlError } from "../../src/control/errors.js";
@@ -20,7 +20,9 @@ describe("the clarify purpose on the single-call chain (N1 spec §7)", () => {
       expect(readRequirementGroup(x.store, "r").requirement.slug).toBe("markdown-export");
       expect(x.fake.calls.accept).toHaveLength(1);
       const sent = x.fake.calls.accept[0]!;
-      expect(sent).toMatchObject({ protocol: 3, inputCheckpoint: null, claim: { taskId: null, workItemId: "round-1" }, work: { kind: "single-call", responseSchema: CLARIFY_JSON_SCHEMA, maxOutputTokens: 64_000 } });
+      // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a single-directory round is sent the v5 schema (v4's plus the
+      // required, nullable deliveryOrder); this still encodes the call's protocol, claim, schema and output cap.
+      expect(sent).toMatchObject({ protocol: 3, inputCheckpoint: null, claim: { taskId: null, workItemId: "round-1" }, work: { kind: "single-call", responseSchema: CLARIFY_JSON_SCHEMA_V5, maxOutputTokens: 64_000 } });
       expect(sent.work.kind === "single-call" && sent.work.prompt).toContain("<<<ORCA-DATA repository-overview ");
       expect(sent.work.kind === "single-call" && sent.work.prompt).toContain("A note-taking tool.");
       const [run] = x.runs();

@@ -8,13 +8,15 @@ const WORDS = {
     none: "(none)", roundLine: "- round: ", atLine: "- at: ", openBranches: "- open branches:", openQuestions: "- open questions:", criterion: "Criterion", tasks: "Tasks",
     acceptedConflicts: "Accepted conflicts", acceptedDraft: "- accepted draft: ", acceptedBy: "- accepted by: ", provisional: " (provisional: the accepted split reported a conflict with this criterion)",
     context: "- context: ", decision: "- decision: ", consequences: "- consequences: ",
-    closingRound: "Closing round", closingFailed: (n: number, m: number) => `Closing round ${n} failed — the acceptance criteria above predate the answers of round ${m}` },
+    closingRound: "Closing round", closingFailed: (n: number, m: number) => `Closing round ${n} failed — the acceptance criteria above predate the answers of round ${m}`,
+    deliveryOrder: "Delivery order", noOrder: "(no stated order: the split may order the work freely)", after: " — after ", inParallel: "- in parallel: " },
   zh: { statement: "陈述", criteria: "验收标准", glossary: "术语", decisions: "决策（ADR）", rounds: "问答轮次", round: "轮次", consensus: "共识", split: "拆分",
     recommended: "- 推荐：", answer: "- 回答：", recommendedMark: "（推荐）", unanswered: "（未回答）", noQuestions: "（本轮无问题）", none: "（无）", roundLine: "- 轮次：", atLine: "- 时间：",
     openBranches: "- 暂缓的分支：", openQuestions: "- 未回答的问题：", criterion: "标准", tasks: "任务",
     acceptedConflicts: "已接受的冲突", acceptedDraft: "- 接受的草稿：", acceptedBy: "- 接受人：", provisional: "（暂定：已接受的拆分报告了与这条标准的冲突）",
     context: "- 背景：", decision: "- 决定：", consequences: "- 后果：",
-    closingRound: "收尾轮次", closingFailed: (n: number, m: number) => `收尾轮次 ${n} 失败——上面的验收标准写于第 ${m} 轮的回答之前` },
+    closingRound: "收尾轮次", closingFailed: (n: number, m: number) => `收尾轮次 ${n} 失败——上面的验收标准写于第 ${m} 轮的回答之前`,
+    deliveryOrder: "交付顺序", noOrder: "（未声明交付顺序：拆分可以自由安排工作的先后）", after: " — 在 ", afterEnd: " 之后", inParallel: "- 并行：" },
 } as const;
 
 export interface RequirementDocumentInput {
@@ -58,6 +60,16 @@ export function renderRequirementDocument(input: RequirementDocumentInput): stri
   const provisional = new Set((acceptedConflicts?.entries ?? []).map((entry) => entry.criterion));
   section(w.statement, latest === null ? [] : [latest.statement]);
   section(w.criteria, (latest?.acceptanceCriteria ?? []).map((c) => item("- ", `${c.id}: ${c.text}${provisional.has(c.id) ? w.provisional : ""}`)));
+  // Tester #548 §6: the latest round's stated order; null says none was stated; a round without the key (before clarify
+  // v5, or multi-directory) renders no section, so its document keeps its bytes.
+  const order = latest?.deliveryOrder;
+  if (order === null) out.push(`## ${w.deliveryOrder}`, "", w.noOrder, "");
+  else if (order !== undefined) {
+    section(w.deliveryOrder, [
+      ...order.units.map((unit) => item("- ", `${unit.id}: ${oneLine(unit.name)}${unit.after.length === 0 ? "" : `${w.after}${unit.after.join(", ")}${"afterEnd" in w ? w.afterEnd : ""}`}`)),
+      ...order.independent.map((group) => `${w.inParallel}${group.join(", ")}`),
+    ]);
+  }
   section(w.glossary, glossary.map((entry) => item("- ", `**${oneLine(entry.term)}**: ${entry.definition}`)));
   section(w.decisions, adrs.flatMap((adr) => [`### ${adr.id} ${oneLine(adr.title)}`, "", item(w.context, adr.context), item(w.decision, adr.decision), item(w.consequences, adr.consequences), ""]).slice(0, -1));
   out.push(`## ${w.rounds}`, "");

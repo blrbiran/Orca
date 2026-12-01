@@ -6,7 +6,7 @@ import { ControlError } from "./errors.js";
 import type { OutboxKind } from "./outboxKinds.js";
 import { activeChain, chainRounds, supersededForPrompt } from "./clarifyChain.js";
 import { requirementHost } from "./clarifyHost.js";
-import { buildClarifyPrompt, CLARIFY_JSON_SCHEMA, classifyClarifyOutput, closingCaps } from "./requirementClarify.js";
+import { buildClarifyPrompt, CLARIFY_JSON_SCHEMA, CLARIFY_JSON_SCHEMA_V5, classifyClarifyOutput, closingCaps } from "./requirementClarify.js";
 import { renderRequirementDocument } from "./requirementDocument.js";
 import { requirementDraftHash } from "./requirementDraftHash.js";
 import { buildManifests, withManifests } from "./requirementManifests.js";
@@ -343,8 +343,9 @@ function recordClarify(store: ControlStore, group: RequirementGroup, target: Req
   const earlierQuestionIds = rounds.filter((r) => chain.indexOf(r.roundNo) !== -1 && chain.indexOf(r.roundNo) < position).flatMap((r) => r.result?.questions.map((q) => q.id) ?? []);
   const roundNo = position === -1 ? round.roundNo : position + 1;
   // Tester #542 (R2.2): a closing round's output is held to the zero caps its prompt named; one that asks is invalid.
+  // Tester #548 (review A2): the delivery order is taken from the frame that asked for it (single-directory) only.
   const classified = classifyClarifyOutput(rawOutput, { roundNo, requirementId: group.requirement.requirementId, earlierQuestionIds, classification: clarifyLimits(store, group).effective,
-    ...(round.closing === true ? { caps: closingCaps(roundNo) } : {}) });
+    ...(round.closing === true ? { caps: closingCaps(roundNo) } : {}), ...(requirementHost(store, group).background().deliveryOrder === true ? { deliveryOrder: true as const } : {}) });
   round.calls = [...round.calls, failure !== null ? callOf(run, "failed", failure, detail, quota) : callOf(run, classified.ok ? "valid" : "invalid", classified.ok ? null : classified.reason)];
   if (classified.ok) {
     Object.assign(round, { result: classified.result, state: "awaiting-answers", lastInvalidReason: null });
@@ -425,7 +426,9 @@ async function prepareRequirementCall(
 export const CLARIFY_HANDLER: SingleCallHandler = {
   purpose: "clarify",
   async prepare(deps, run) {
-    return prepareRequirementCall(deps, run, CLARIFY_JSON_SCHEMA, (target) => readRound(deps.store, run.groupId, target.no).state === "drafting", (group, target, built) => {
+    // Tester #548 (review A2): the frame that asks for the delivery order is sent the schema that requires it.
+    const frame = requirementHost(deps.store, readRequirementGroup(deps.store, run.groupId)).background();
+    return prepareRequirementCall(deps, run, frame.deliveryOrder === true ? CLARIFY_JSON_SCHEMA_V5 : CLARIFY_JSON_SCHEMA, (target) => readRound(deps.store, run.groupId, target.no).state === "drafting", (group, target, built) => {
       const limits = clarifyLimits(deps.store, group);
       // Flow engine spec §10.3: the earlier rounds are the active chain's; the round is numbered by its chain position;
       // superseded rounds go in as earlier answers that may still apply, unless a revision excluded them.
@@ -435,7 +438,7 @@ export const CLARIFY_HANDLER: SingleCallHandler = {
       return buildClarifyPrompt({ idea: group.requirement.idea, contentLanguage: group.requirement.contentLanguage, overview: built,
         earlier: chainRounds(rounds).filter((r) => r.roundNo !== target.no), retryReason: round.lastInvalidReason,
         limits: { roundNo, classification: limits.effective, roundCap: limits.roundCap },
-        superseded: supersededForPrompt(rounds), frame: requirementHost(deps.store, group).background(),
+        superseded: supersededForPrompt(rounds), frame,
         // Tester #542 (R2.2): the closing round's call asks nothing and carries the note; every other round's bytes are as before.
         ...(round.closing === true ? { caps: closingCaps(roundNo), closing: true as const } : {}) });
     }, withoutStructure);

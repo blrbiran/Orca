@@ -36,7 +36,9 @@ export interface QueuedAnswer {
 }
 // A multi-dir group's split prompt has the multi instruction's head; a single-repository group's has V1's (M5).
 // Ruling: 「这次批准改写所有必要的判据」 (human, Orca session 2026-11-18): #341 L1 added a rule to the clarify instruction, so its head is version 4 (was 3).
-const HEADS = { clarify: ["Orca requirement clarification, instruction version 4."],
+// human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548 (review A8): a single-directory requirement
+// round is sent clarify v5 and a new split v10; v4 (multi-directory rounds) and split v5-v9 stay known.
+const HEADS = { clarify: ["Orca requirement clarification, instruction version 4.", "Orca requirement clarification, instruction version 5."],
   // Ruling: human approved rewriting all necessary criteria, Orca session 7753e97d, 2026-10-27 (split version 1 -> 2)
   // Ruling: 「这次批准改写所有必要的判据」 (human, tester feedback round 2026-10-28, controller a9f9d6de): split instruction version 2 -> 3 (#107); the fake still tells a split prompt by its head.
   // Ruling: 2026-11-17 #328, human approved necessary criterion rewrites; new single-repository calls use V6 for explicit Git history.
@@ -45,7 +47,7 @@ const HEADS = { clarify: ["Orca requirement clarification, instruction version 4
   // Ruling: human 「这次批准改写所有必要的判据」 (Orca session 3ba26002, 2026-11-19): multi-directory requirementConflicts (human 「同意」) add multi split v6; multi v5 stays known.
   // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): split instruction v9 (tester #385) adds the
   // optional deliveryGraph; v5-v8 and multi v5/v6 stay known.
-  split: ["Orca requirement split, instruction version 5.", "Orca requirement split, instruction version 6.", "Orca requirement split, instruction version 7.", "Orca requirement split, instruction version 8.", "Orca requirement split, instruction version 9.", "Orca requirement split (several directories), instruction version 5.", "Orca requirement split (several directories), instruction version 6."],
+  split: ["Orca requirement split, instruction version 5.", "Orca requirement split, instruction version 6.", "Orca requirement split, instruction version 7.", "Orca requirement split, instruction version 8.", "Orca requirement split, instruction version 9.", "Orca requirement split, instruction version 10.", "Orca requirement split (several directories), instruction version 5.", "Orca requirement split (several directories), instruction version 6."],
   estimate: ["You are estimating the budget"] } as const;
 const sha = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 

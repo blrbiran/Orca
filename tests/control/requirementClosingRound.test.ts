@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { CLARIFY_INSTRUCTION_MULTI_V1, CLOSING_NOTE, buildClarifyPrompt } from "../../src/control/requirementClarify.js";
+import { CLARIFY_INSTRUCTION_MULTI_V1, CLOSING_NOTE, CLOSING_NOTE_V5, buildClarifyPrompt } from "../../src/control/requirementClarify.js";
 import { latestRound, newRound, readRequirementGroup } from "../../src/control/requirementRecords.js";
 import { roundBodySchema } from "../../src/control/requirementSchemas.js";
 import { commandSuccessObjectSchema } from "../../src/control/webProtocol.js";
@@ -54,7 +54,9 @@ describe("a finished round with a text answer gets a closing round (#542 R2.5 C1
       const prompt = promptOf(x, 1);
       expect(prompt).toContain(TEXT);
       expect(prompt).toContain("Limits: round 2 of at most 2; in this round at most 0 questions, 0 glossary entries and 0 decisions.");
-      expect(prompt).toContain(CLOSING_NOTE);
+      // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548 (§2, review A2): the single-directory closing note also
+      // rewrites the delivery order (CLOSING_NOTE_V5); the multi note stays CLOSING_NOTE (C6 below).
+      expect(prompt).toContain(CLOSING_NOTE_V5);
     } finally { await x.dispose(); }
   });
 
@@ -151,8 +153,9 @@ describe("the closing call is held to zero caps (#542 R2.5 C5)", () => {
       expect(x.round(2).result!.questions).toEqual([]);
       // The retry is a closing call too: the note and the zero caps again, with the retry block after the note.
       const retry = promptOf(x, 2);
-      expect(retry.indexOf(CLOSING_NOTE)).toBeGreaterThan(-1);
-      expect(retry.indexOf(CLOSING_NOTE)).toBeLessThan(retry.indexOf("<<<ORCA-DATA retry"));
+      // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: the single-directory note is CLOSING_NOTE_V5.
+      expect(retry.indexOf(CLOSING_NOTE_V5)).toBeGreaterThan(-1);
+      expect(retry.indexOf(CLOSING_NOTE_V5)).toBeLessThan(retry.indexOf("<<<ORCA-DATA retry"));
     } finally { await x.dispose(); }
   });
 });
