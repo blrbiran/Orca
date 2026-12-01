@@ -1745,6 +1745,9 @@ export const en = {
     round: "Round {{n}}",
     // Flow engine spec §10.3 (Issue #76): rounds by their place on the active chain; a revision and what it replaced.
     roundRevised: "Round {{n}}, revised",
+    // Tester #542: the round that folds the last free-text answers into the criteria, and the same round when it failed.
+    roundClosing: "Closing round {{n}}",
+    roundClosingFailed: "Closing round {{n}} failed — the criteria still predate your answers in round {{m}}",
     revisedBecause: "Revised: {{reason}}",
     superseded: "Superseded round (stored as round {{n}})",
     revise: "Revise this round",

@@ -828,6 +828,11 @@ function FlowSteps(props: { view: View }): JSX.Element {
 
 function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId: string) => void; agents: AgentsViewV1 | null } & ModelLists & EditableDrafts): JSX.Element {
   const { t, i18n } = useTranslation();
+  // A round's label by its chain position. Tester #542: a closing round says so, and a failed one names the round before
+  // it (a closing round always directly follows it on the chain), whose criteria still predate the person's answers.
+  const roundLabel = (r: Round, position: number): string => r.closing !== true
+    ? t(r.revises === undefined ? "requirements.round" : "requirements.roundRevised", { n: position })
+    : r.state === "failed" ? t("requirements.roundClosingFailed", { n: position, m: position - 1 }) : t("requirements.roundClosing", { n: position });
   const { view } = props, groupId = view.summary.groupId;
   const editable: EditableDrafts = { drafts: props.drafts, onDraft: props.onDraft };
   // Ruling R1 (#219): an open revision is a draft of its round, keyed like that round's answers.
@@ -964,7 +969,7 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
           const later = chainOf(view).filter((entry) => entry.position > position).map((entry) => ({ roundNo: entry.round.roundNo, position: entry.position }));
           return (
             <details key={r.roundNo} className={roundBox} open={pending || (!answered && r === round)} data-tone={pending ? "warn" : undefined}>
-              <summary className={roundSummary}>{t(r.revises === undefined ? "requirements.round" : "requirements.roundRevised", { n: position })} · {enumText("roundState", r.state)}{r.result !== null ? ` · ${t("requirements.questionCount", { n: r.result.questions.length })}` : ""}</summary>
+              <summary className={roundSummary}>{roundLabel(r, position)} · {enumText("roundState", r.state)}{r.result !== null ? ` · ${t("requirements.questionCount", { n: r.result.questions.length })}` : ""}</summary>
               {r.reason !== undefined && <p>{t("requirements.revisedBecause", { reason: r.reason })}</p>}
               {pending && <RoundForm view={view} round={r} onCommand={props.onCommand} {...editable} />}
               {answered ? <AnsweredRound round={r} /> : !pending && r.answers?.map((a) => <p key={a.id}>{a.id}: {a.text}</p>)}
