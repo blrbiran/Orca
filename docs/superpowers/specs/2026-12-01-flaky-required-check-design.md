@@ -115,3 +115,35 @@ declaration write must clear the acceptance record, not merely set an answer, or
 Orca only. One new answer value (`webProtocol.ts:940` + panel schema), one new `LadderSkip` value, one extra field on the
 acceptance comparison record, five read sites, and the clear-on-record write. No ccloop change, no repin, no contract or
 `verify.json` shape change.
+## Review round 3 — 2026-12-01, independent reviewer against `c71998fd`
+
+Seven rules the field placement and clear-on-record still need. All were checked against HEAD by the reviewer and are
+binding on the implementation:
+
+1. **A declared red must not stop the full suite.** `runAcceptance` runs the adopted suite only when
+   `failure === null || attemptsByCommand.has(suite)` (`groupAcceptance.ts:404`); a declared red union command still
+   sets `failure` (`:400`) and the suite never runs. Rule: a declared red does not set `failure` for this gate, and a
+   criterion pins that the suite still runs.
+2. **Where `reason` is assigned.** Five places, not one: `:510`/`:540` (`baseline-unavailable`), `:528`
+   (`non-comparable`), `:548` (`new-failure`). Rule: a comparison carrying `knownFlaky` is never given a `reason` and
+   is never added to `missingBaselines` (`:491`) — #539's own case is green at base, so it has no base identities and
+   would otherwise trigger a base run and then `new-failure`.
+3. **The comparison schema is strict.** `acceptanceIdentityComparisonSchema` (`webProtocol.ts:1712-1722`) must learn
+   the field in the same change, or every panel/CLI view of a declared group fails to parse.
+4. **Two displays need a line of their own.** `verbs.ts:412` builds the `passed-relative` evidence from comparisons with
+   `reason === undefined` and base identities, so a declared-only red prints the wrong sentence; it needs its own
+   evidence line. `deliveredAcceptance.ts:129/133` falls back to `comparisons[0]` and counts any red exit as
+   unresolved; that stays harmless only because `acceptanceResultOf` honours the declaration, and the spec says so.
+5. **Reuse `failedRecord`** (`groupAcceptanceCommands.ts:29-37`) rather than writing a new clear: it clears only
+   `result === "failed"`, leaves `waived` and `test-change-pending` (which holds a person's `accept-test-changes`
+   disposition) alone, and covers a failed `deliveredAcceptance` tail the spec's tip-only wording would miss.
+6. **A check in flight when the declaration is recorded.** Clearing the record lets a check that started earlier settle
+   with a verdict computed without the declaration and write `failed` again. Either read the declaration at settle time,
+   or stamp the check entry with the declaration set it started under and discard it on mismatch. Criterion required.
+7. **"Continues" means the next command runs.** Post-merge (`runCheckSequence`, `driverLanding.ts:554`) and
+   accept-attempt (`acceptAttemptDriver.ts:240`) stop on the first red. A declared red must be recorded and the sequence
+   must go on to the following commands; the undeclared-control criterion puts the undeclared red **after** a declared
+   one so that skipping it is caught. The integration path's runner is not `runCheckSequence` and must be confirmed
+   before its criterion is written.
+
+The field placement and the clear/reuse rule themselves stand; these are the conditions under which they hold.
