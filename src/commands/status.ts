@@ -399,6 +399,20 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
     const { bytes, truncated } = await directorySize(path);
     parts.push(`${label} ${formatBytes(bytes)}${truncated ? " (partial: entry limit)" : ""}`);
   }
+  // Tester #560 (read-only half): the control database (with its WAL) and the copies Orca keeps beside it -- the profile
+  // carry-over backups `control.sqlite.bak.<ms>` and the pre-migration `control.sqlite.pre-v<N>-<ms>`, none ever pruned.
+  const { readdir, lstat } = await import("node:fs/promises");
+  let database = 0, backups = 0, backupBytes = 0;
+  for (const name of await readdir(stateDir).catch(() => [] as string[])) {
+    const isDb = name === "control.sqlite" || name === "control.sqlite-wal" || name === "control.sqlite-shm";
+    const isBackup = name.startsWith("control.sqlite.bak.") || name.startsWith("control.sqlite.pre-v");
+    if (!isDb && !isBackup) continue;
+    const info = await lstat(join(stateDir, name)).catch(() => null);
+    if (info === null || !info.isFile()) continue;
+    if (isDb) database += info.size;
+    else { backups += 1; backupBytes += info.size; }
+  }
+  parts.push(`database ${formatBytes(database)}`, `database backups ${backups} file${backups === 1 ? "" : "s"} ${formatBytes(backupBytes)}`);
   return { level: "ok", subject: "disk", fact: `${parts.join(", ")} (${stateDir})` };
 }
 

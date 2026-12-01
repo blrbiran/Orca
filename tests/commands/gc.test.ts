@@ -5,7 +5,7 @@
  * never --force). Rule 17: every path here is a temp state dir; nothing reads or writes the real ~/.orca.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -437,6 +437,25 @@ describe("orca status --disk (#366)", () => {
       expect(checks.map((check) => check.subject)).toEqual(["disk", "disk-top"]);
       expect(checks[0]!.fact).toContain("runs ");
       expect(checks[1]!.fact).toContain("run-big");
+    } finally { await h.dispose(); }
+  });
+
+  // Tester #560 (read-only half): the control database and the copies Orca keeps beside it (profile carry-over
+  // `control.sqlite.bak.<ms>`, pre-migration `control.sqlite.pre-v<N>-<ms>`) were in no disk line; every one is kept
+  // forever. They are reported, with their count; nothing is removed.
+  it("names the control database and the backups beside it, with their count", async () => {
+    const { h, stateDir } = await caseDir();
+    try {
+      writeFileSync(join(stateDir, "control.sqlite.bak.1700000000000"), Buffer.alloc(3000));
+      writeFileSync(join(stateDir, "control.sqlite.pre-v9-1700000000000"), Buffer.alloc(5000));
+      const disk = capture();
+      const args = parsed({ disk: true }, stateDir);
+      args.global.json = true;
+      expect(await runStatus(args, disk.io, [])).toBe(0);
+      const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
+      // mutation: leave the database out of the disk line -> red
+      expect(fact).toMatch(/database \S+/);
+      expect(fact).toContain("database backups 2 files 7.8K");
     } finally { await h.dispose(); }
   });
 });
