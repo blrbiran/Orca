@@ -89,8 +89,9 @@ describe("a prohibition's met carries a listing Orca can check (#544)", () => {
 });
 
 describe("a non-ASCII path's slice is found (#544 §2.4)", () => {
+  // The criterion names no file, so the guide is shown only as its diff slice (no full-content block to fall back on).
   it("a listing quoting a line of docs/指南.md passes on the first call (git writes the path raw)", async () => {
-    const w = await reviewWorld({ criteria: [{ id: "AC1", text: "docs/指南.md must not mention the policy module" }, { id: "AC2", text: "b says hello" }],
+    const w = await reviewWorld({ criteria: [{ id: "AC1", text: "the guide must not mention the policy module" }, { id: "AC2", text: "b says hello" }],
       harness: { files: (id): Record<string, string> => id === "a" ? { "docs/指南.md": "第一行\n" } : { b: "hello\n" } },
       answer: () => answer({ verdict: "met", inspected: [{ path: "docs/指南.md", occurrences: [{ line: 1, text: "第一行" }] }] }) });
     try {
