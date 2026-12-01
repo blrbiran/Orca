@@ -87,4 +87,19 @@ describe("group acceptance judges a red first run", { timeout: 120_000 }, () => 
       expect(record.identityComparisons).toMatchObject([{ command, reason: "intermittent-unidentified-touched" }]);
     } finally { await t.h.dispose(); }
   });
+
+  it("the same test red at the base and the tip with a different message is pre-existing (compared by file and test path)", async () => {
+    const tap = (message: string) => TAP.replace("error: AssertionError", `error: ${message}`);
+    const command = `if [ -f a ]; then printf '%s' '${tap("tip timeout")}'; else printf '%s' '${tap("base assertion")}'; fi; exit 1`;
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
+      await t.claim(); await t.claim();
+      setSuite(t, command);
+      await untilDeadline(t.driver(), () => group(t).status === "done");
+      const record = group(t).acceptance;
+      expect(record.result).toBe("passed-relative");
+      const comparison = record.identityComparisons[0];
+      expect(comparison.reason).toBeUndefined();
+      expect(comparison.tipIdentities[0].diagnosticHash).not.toBe(comparison.baseIdentities[0].diagnosticHash);
+    } finally { await t.h.dispose(); }
+  });
 });

@@ -109,4 +109,22 @@ describe("accept-attempt --accept-red (#539 revision 4)", { timeout: 120_000 }, 
       expect(await accept(two.t, two.runId, [FLAKE])).toMatchObject({ error: { code: "accept-red-unbound" } });
     } finally { await two.t.h.dispose(); }
   });
+
+  // Spec 2026-12-02 (V1-b): accept-attempt's checks are judged against the task's own diff. A check red on its first run
+  // and green on the re-run, whose failing test is not in the task's diff, is a pass: no --accept-red is needed.
+  it("a check red once and green on the re-run lands without --accept-red, and the proof says it passed", async () => {
+    const counter = `${process.env.TMPDIR ?? "/tmp"}/orca-accept-flaky-${process.pid}-${Date.now()}`;
+    const flaky = `n=$(( $(cat '${counter}' 2>/dev/null || echo 0) + 1 )); echo $n > '${counter}'; test $n -ge 2`;
+    const { t, runId, driver } = await blockedOnCheck({ taskId: "a", targetPaths: ["a"] }, { requiredChecks: [flaky] });
+    try {
+      await accept(t, runId, undefined);
+      await untilDeadline(driver, settled(t, runId));
+      expect(t.body(runId).operatorAcceptance).toMatchObject({ state: "landed" });
+      const row = t.h.store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind='acceptance'").get(`acceptance:${runId}`)!;
+      const proof = JSON.parse((await readArtifact(t.h.store, JSON.parse(String(row.body)).source)).toString());
+      expect(proof.checksPassed).toBe(true);
+      expect(proof.acceptedRed).toBeUndefined();
+      expect(proof.checks[0]).toMatchObject({ command: flaky, exit: "1", verdict: "pass", judgment: { classification: "intermittent-unidentified", exits: ["1", "0"] } });
+    } finally { await t.h.dispose(); }
+  });
 });

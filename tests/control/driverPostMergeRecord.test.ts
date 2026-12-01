@@ -129,3 +129,44 @@ describe("post-merge checks leave a record (tester follow-up E §4, #245)", { ti
   // `no-required-checks` and `no-task` have no criterion: a confirmed plan refuses a contract with no required checks
   // (control-plan-rejected:contract-shape) and every driver work run has a task, so neither is reachable from a fixture.
 });
+
+// Spec 2026-12-02 (test outcomes, Revision 1, V1-b, S7d): the post-merge check is judged against the task's OWN diff, so a
+// sibling task's flaky test does not block this task, while its own flaky test does. Each task adds tests/<task>.test.js;
+// the check is red on its first run in the merged tree only, naming either the sibling's test file (first parent side)
+// or this task's own (second parent side), and green on the re-run.
+describe("post-merge checks are judged against the task's own change (spec 2026-12-02)", { timeout: 90_000 }, () => {
+  const flaky = (side: "sibling" | "own") => {
+    const counter = `${process.env.TMPDIR ?? "/tmp"}/orca-pm-${side}-${process.pid}-${Date.now()}`;
+    const range = side === "sibling" ? "HEAD^2 HEAD" : "HEAD^1 HEAD";
+    return `if ! git rev-parse -q --verify HEAD^2 >/dev/null; then exit 0; fi; n=$(( $(cat '${counter}' 2>/dev/null || echo 0) + 1 )); echo $n > '${counter}'; `
+      + `if [ $n -gt 1 ]; then exit 0; fi; f=$(git diff --name-only ${range} -- tests | head -n 1); `
+      + `printf 'TAP version 13\\n# Subtest: %s\\n    not ok 1 - order\\n      ---\\n      error: boom\\n      ...\\n    1..1\\nnot ok 1 - %s\\n  ---\\n  error: 1 subtest failed\\n  failureType: subtestsFailed\\n  ...\\n# tests 1\\n# pass 0\\n# fail 1\\n' "$f" "$f"; exit 1`;
+  };
+  const files = (id: string) => ({ [id]: `${id}\n`, [`tests/${id.replace(/[^a-z0-9]/gi, "-")}.test.js`]: "// test\n" });
+
+  it("a sibling's flaky test: red, then green on the re-run, not in this task's diff -- landed, recorded as intermittent", async () => {
+    const check = flaky("sibling");
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { requiredChecks: [check], files }); try {
+      const ids = [await t.claim(), await t.claim()];
+      const driver = t.driver();
+      await untilDeadline(driver, () => ids.every((id) => LANDED.includes(t.body(id).state)), 40_000);
+      const record = ids.map((id) => t.body(id).drive.postMergeCheck).find((item) => item?.result === "passed" && item.commands.length > 0);
+      expect(record.commands.map((entry: { exit: string }) => entry.exit)).toEqual(["1", "0"]);
+      expect(record.intermittent).toMatchObject([{ command: check, classification: "intermittent", exits: ["1", "0"] }]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("its own flaky test: red, then green on the re-run, in this task's diff -- blocked, and the reason names it", async () => {
+    const check = flaky("own");
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { requiredChecks: [check], files }); try {
+      const ids = [await t.claim(), await t.claim()];
+      const driver = t.driver();
+      await untilDeadline(driver, () => ids.some((id) => t.body(id).state === "blocked"), 40_000);
+      const blocked = ids.find((id) => t.body(id).state === "blocked")!;
+      const drive = t.body(blocked).drive;
+      expect(drive.postMergeCheck).toMatchObject({ result: "failed" });
+      expect(drive.postMergeCheck.commands.map((entry: { exit: string }) => entry.exit)).toEqual(["1", "0"]);
+      expect(drive.blockedReason).toContain("intermittent, and the change owns it");
+    } finally { await t.h.dispose(); }
+  });
+});
