@@ -83,10 +83,13 @@ async function unlockChain(values: Map<string, string>, deps: ChainDeps): Promis
   if (state.kind === "held") {
     throw new ChainRejection("chain-running", `chain ${state.holder.chainId} is still running as pid ${state.holder.pid}; use \`orca dev chain stop\``);
   }
+  // #592: a person asking for unlock is the one case where an unverified holder may be set aside -- it is an explicit
+  // human act on the worktree, and it says which reading failed so the record keeps the reason.
+  const why = state.kind === "unverified" ? `its holder could not be checked (ps: ${state.errno})` : state.why;
   // Final review Minor-4: the record is read and validated first, so a refusal (exit 1) really leaves everything as it was.
   const record = state.holder === null ? null : await readChainRecord(repo, state.holder.chainId);
   await removeChainLock(repo);
-  deps.out(`orca chain: removed the chain lock (${state.why})\n`);
+  deps.out(`orca chain: removed the chain lock (${why})\n`);
   if (record === null) {
     deps.out("orca chain: the lock named no chain; no chain record was changed\n");
     return 0;
@@ -96,7 +99,7 @@ async function unlockChain(values: Map<string, string>, deps: ChainDeps): Promis
     return 0;
   }
   record.state = "stopped";
-  record.stop = { reason: "unlocked-by-human", category: "anomaly", at: deps.now().toISOString(), awaitingHuman: [], detail: state.why };
+  record.stop = { reason: "unlocked-by-human", category: "anomaly", at: deps.now().toISOString(), awaitingHuman: [], detail: why };
   await commitChainRecord(repo, record, commitMessage(record.chainId, "stopped, unlocked-by-human"));
   deps.out(`orca chain: recorded ${record.chainId} as stopped (unlocked-by-human)\n`);
   return 0;
