@@ -145,7 +145,8 @@ export function registerChainRoutes(
         ...(a.sessionTimeoutMin === undefined ? [] : ["--session-timeout-min", String(a.sessionTimeoutMin)]),
         "--chain-id", chainId, "--via", "panel",
       ];
-      const child = spawn(opts.chainTsxBin ?? join(ORCA_ROOT, "node_modules", ".bin", "tsx"), argv, {
+      const [command, prefix] = chainLauncher(opts.chainTsxBin);
+      const child = spawn(command, [...prefix, ...argv], {
         cwd: ORCA_ROOT,
         env: opts.chainEnv ?? process.env,
         detached: true,
@@ -202,4 +203,13 @@ export function registerChainRoutes(
       res.json({ chainId, stopRequested: true });
     })().catch(next);
   });
+}
+
+/**
+ * Tester #590 (product half): the chain supervisor was started through `node_modules/.bin/tsx`, a shim whose
+ * `#!/usr/bin/env node` needs `node` on PATH -- under launchd with an nvm-only node the panel's chain start failed with
+ * `chain-start-failed`. The default now runs tsx's CLI with this process's own node; a test override keeps its binary.
+ */
+export function chainLauncher(override: string | undefined): [string, string[]] {
+  return override !== undefined ? [override, []] : [process.execPath, [join(ORCA_ROOT, "node_modules", "tsx", "dist", "cli.mjs")]];
 }
