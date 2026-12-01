@@ -396,7 +396,10 @@ const FAKE_VITEST = String.raw`#!/usr/bin/env node
 const fs = require("fs");
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ tool: "vitest", argv: process.argv.slice(2), cwd: process.cwd() }) + "\n");
 const out = process.argv.find((a) => a.startsWith("--outputFile.json="));
-if (out && !process.env.FAKE_VITEST_NOJSON) fs.writeFileSync(out.slice("--outputFile.json=".length), process.env.FAKE_VITEST_JSON || JSON.stringify({ testResults: [] }));
+// Default: every test file named on the command line is reported (tester #612: a selected file vitest never reports
+// is a worker that never started, and fails the run).
+const named = () => ({ testResults: process.argv.slice(2).filter((a) => /\.test\.tsx?$/.test(a)).map((a) => ({ name: require("path").resolve(a), status: "passed", assertionResults: [] })) });
+if (out && !process.env.FAKE_VITEST_NOJSON) fs.writeFileSync(out.slice("--outputFile.json=".length), process.env.FAKE_VITEST_JSON || JSON.stringify(named()));
 process.exit(Number(process.env.FAKE_VITEST_EXIT || 0));
 `;
 const FAKE_TOOL = (name: string, exitVar: string) => String.raw`#!/usr/bin/env node
@@ -486,6 +489,27 @@ describe("running and exit", () => {
     const r = affected(repo, ["--base", "main"], { FAKE_LOG: log, FAKE_VITEST_NOJSON: "1" });
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("vitest wrote no JSON result");
+  });
+
+  // Tester #612: a full gate selected 293 web files and vitest reported 268; the 25 whose worker never started were in
+  // neither failed nor passed, only an "Errors 25" count. A selected file the report never names is listed and fails
+  // the run, even when vitest itself exits 0.
+  it("a selected file vitest never reports is named as never ran and fails the run", () => {
+    const { repo, log } = runRepo();
+    changeTest(repo);
+    const r = affected(repo, ["--base", "main"], { FAKE_LOG: log, FAKE_VITEST_JSON: JSON.stringify({ testResults: [] }) });
+    // mutation: no reconciliation of selected against reported -> exit 0 and no line, red
+    expect(r.code, r.out).not.toBe(0);
+    expect(r.out).toContain("test-affected: never ran: 1 root file(s) selected but absent from vitest's report");
+    expect(r.out).toContain("  never ran root tests/c/plain.test.ts");
+  });
+
+  it("a run that reports every selected file prints no never-ran line", () => {
+    const { repo, log } = runRepo();
+    changeTest(repo);
+    const r = affected(repo, ["--base", "main"], { FAKE_LOG: log });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).not.toContain("never ran");
   });
 
   it("an empty selection never invokes vitest, prints the zero line, and still runs the typecheck", () => {

@@ -36,7 +36,7 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { guardTestsFor } from "./guardTests.mjs";
 import { checkTestPrerequisites } from "./testPrerequisites.mjs";
-import { failureLines, loadFromUptime, summarizeFailures } from "./failureBuckets.mjs";
+import { failureLines, loadFromUptime, neverRanFiles, neverRanLines, summarizeFailures } from "./failureBuckets.mjs";
 
 const ROOT_TEST = /^tests\/.+\.test\.ts$/;
 const WEB_TEST = /^web\/tests\/.+\.test\.tsx?$/;
@@ -270,6 +270,14 @@ async function runSelection(kind, rootFiles, webFiles, typechecks) {
     if (rootFiles.length) suites.root = { files: rootFiles, status: runVitest("root", root, rootFiles) };
     if (webFiles.length) suites.web = { files: webFiles, status: runVitest("web", join(root, "web"), webFiles.map((f) => relative("web", f))) };
   }
+  // Tester #612: a selected file vitest never reported did not run; it fails the run even when vitest exited 0.
+  const neverRan = {};
+  for (const [suite, entry] of Object.entries(suites)) {
+    const report = reports.get(suite);
+    if (report === undefined) continue; // no JSON at all: runVitest already failed the suite
+    neverRan[suite] = neverRanFiles(entry.files, report, root);
+    if (neverRan[suite].length > 0 && entry.status === 0) entry.status = 1;
+  }
   for (const s of Object.values(suites)) statuses.push(s.status);
   const status = statuses.find((s) => s !== 0) ?? 0;
   writeFileSync(lastRunPath, JSON.stringify({ kind, at: new Date().toISOString(), head: git(["rev-parse", "HEAD"]).trim(), base: base ?? null, status, typecheckStatus, suites }, null, 2) + "\n");
@@ -285,6 +293,7 @@ async function runSelection(kind, rootFiles, webFiles, typechecks) {
   for (const report of reports.values()) {
     for (const line of failureLines(summarizeFailures(report, { load }))) console.log(line);
   }
+  for (const [suite, files] of Object.entries(neverRan)) for (const line of neverRanLines(suite, files)) console.log(line);
   return status;
 }
 
@@ -297,11 +306,10 @@ if (rerunFailed) {
     if (entry.status === 0) continue;
     const result = join(reportDir, `last-run.${suite}.json`);
     if (!existsSync(result)) fail(`--rerun-failed: the last run's ${suite} suite failed but left no vitest JSON at ${result}; cannot tell which files failed`);
-    const reported = JSON.parse(readFileSync(result, "utf8")).testResults ?? [];
-    const seen = new Set(reported.map((t) => relative(root, t.name)));
-    failed[suite].push(...reported.filter((t) => t.status === "failed").map((t) => relative(root, t.name)));
-    // A file the run selected but vitest never reported (a worker crash) failed as far as anyone can tell.
-    failed[suite].push(...entry.files.filter((f) => !seen.has(f)));
+    const report = JSON.parse(readFileSync(result, "utf8"));
+    failed[suite].push(...(report.testResults ?? []).filter((t) => t.status === "failed").map((t) => relative(root, t.name)));
+    // A file the run selected but vitest never reported (a worker crash) failed as far as anyone can tell (#612).
+    failed[suite].push(...neverRanFiles(entry.files, report, root));
   }
   console.log(`test-affected: --rerun-failed: a re-run of failed files, not a gate (last run: ${last.kind}, ${last.at}, HEAD ${last.head})`);
   if (last.typecheckStatus !== 0) console.log("test-affected: the last run's typecheck failed; a re-run does not repeat it: run npm run typecheck");

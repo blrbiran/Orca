@@ -14,6 +14,8 @@
  * the run was above `LOAD_THRESHOLD`, so an idle machine still reports every timeout as a failure. Nothing here changes
  * what vitest ran or what the exit status is.
  */
+import { relative } from "node:path";
+
 export const LOAD_THRESHOLD = 20;
 
 /** The shapes a wall-clock budget reports as. Kept together so a new message shape is one edit, not a grep. */
@@ -81,4 +83,25 @@ export function failureLines(summary) {
     lines.push(`  ${where} ${file.file}: ${parts.join(", ")}`);
   }
   return lines;
+}
+/**
+ * Tester #612: the files a suite selected that its vitest report never names -- a worker that never started
+ * (`Failed to start forks worker`, `Timeout waiting for worker to respond`) leaves no test result, only an
+ * `Errors N errors` count, so such a file was in neither failed nor passed. `selected` are root-relative paths (web ones
+ * keep their `web/` prefix); the report names absolute paths.
+ */
+export function neverRanFiles(selected, report, root) {
+  const seen = new Set((report?.testResults ?? []).map((result) => relative(root, result.name)));
+  return selected.filter((file) => !seen.has(file));
+}
+
+/** The report lines for a suite's never-ran files; none when every selected file was reported. */
+export function neverRanLines(suite, files) {
+  if (files.length === 0) return [];
+  return [
+    `test-affected: never ran: ${files.length} ${suite} file(s) selected but absent from vitest's report ` +
+      `(a worker that never started -- look for "Failed to start forks worker" above); they count as failed, ` +
+      `and npm test -- --rerun-failed re-runs them`,
+    ...files.map((file) => `  never ran ${suite} ${file}`),
+  ];
 }

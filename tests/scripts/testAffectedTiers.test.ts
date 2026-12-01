@@ -34,7 +34,10 @@ const FAKE_VITEST = String.raw`#!/usr/bin/env node
 const fs = require("fs");
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ tool: "vitest", argv: process.argv.slice(2), cwd: process.cwd(), lock: process.env.ORCA_GATE_LOCK }) + "\n");
 const out = process.argv.find((a) => a.startsWith("--outputFile.json="));
-if (out) fs.writeFileSync(out.slice("--outputFile.json=".length), process.env.FAKE_VITEST_JSON || JSON.stringify({ testResults: [] }));
+// Default: every test file named on the command line is reported (tester #612: a selected file vitest never reports
+// is a worker that never started, and fails the run).
+const named = () => ({ testResults: process.argv.slice(2).filter((a) => /\.test\.tsx?$/.test(a)).map((a) => ({ name: require("path").resolve(a), status: "passed", assertionResults: [] })) });
+if (out) fs.writeFileSync(out.slice("--outputFile.json=".length), process.env.FAKE_VITEST_JSON || JSON.stringify(named()));
 process.exit(Number(process.env.FAKE_VITEST_EXIT || 0));
 `;
 const RECORD = (tool: string) => `require("fs").appendFileSync(process.env.FAKE_LOG, JSON.stringify({ tool: "${tool}" }) + "\\n");\n`;
@@ -326,6 +329,23 @@ describe("--rerun-failed", () => {
     expect(added[0].argv!.filter((a) => a.endsWith(".test.ts"))).toEqual(["tests/a/util.test.ts"]);
     expect(again.out).toContain("--rerun-failed: a re-run of failed files, not a gate");
     expect(again.out).toContain("that was a re-run of failed files, not a gate (exit 0)");
+  });
+
+  it("a file the last run selected but vitest never reported is re-run (#612: a worker that never started)", () => {
+    const { repo, run, calls } = tierRepo();
+    write(repo, "tests/c/plain.test.ts", T("// changed"));
+    write(repo, "tests/a/util.test.ts", T("// changed"));
+    commit(repo);
+    // util.test.ts is absent from the report, as the tester's 25 web files were.
+    const report = JSON.stringify({ testResults: [{ name: join(repo, "tests/c/plain.test.ts"), status: "passed", assertionResults: [] }] });
+    const first = run(["--base", "main"], { FAKE_VITEST_JSON: report, FAKE_VITEST_EXIT: "1" });
+    expect(first.code).not.toBe(0);
+    const before = calls().length;
+    const again = run(["--rerun-failed"]);
+    const added = calls().slice(before);
+    // mutation: rerun only the files reported failed -> nothing to re-run, red
+    expect(added.map((c) => c.tool), again.out).toEqual(["vitest"]);
+    expect(added[0].argv!.filter((a) => a.endsWith(".test.ts"))).toEqual(["tests/a/util.test.ts"]);
   });
 
   it("without a previous report it refuses instead of running anything", () => {
