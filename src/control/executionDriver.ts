@@ -153,6 +153,8 @@ export interface ExecutionDriverDeps {
   memory?: { ccmemBin: string; env: NodeJS.ProcessEnv };
   /** Run-outcome writeback spec 2026-11-21 §3.2: drain the memory outbox from the pass. Off unless the panel enables it. */
   memoryOutcomes?: boolean;
+  /** Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): run the daily record prune's steps. Off unless the panel enables it. */
+  recordPrune?: boolean;
   /** CLI v2 spec §15.3: the ORCA_PERSON_DIR of a reconciliation or resolution `ccloop run` (runTask's option), and of the debug and criteria checks (review I1). */
   dispatchedPersonDir?: string;
   /** N1 spec §6: the ast-grep binary the overview's structure part runs; null = unavailable. */
@@ -2364,11 +2366,21 @@ export async function recordStepFailure(deps: ExecutionDriverDeps, context: Driv
   }
 }
 
+/**
+ * The task-result collector's owner of a run: its start envelope, execution and port; null when it has none.
+ * Tester #560 §2.3: a single call has no task results, and its envelope's prompt may be pruned once it is sealed; the
+ * collector ignores non-loop runs, so they are left here before the envelope is read.
+ */
+export function taskResultOwnerOf(options: Pick<ExecutionDriverDeps, "store" | "router">, runId: string) {
+  const run = readDriverRun(options.store, runId);
+  if (!run.drive?.envelopeHash || !run.executionId) return null;
+  const phase = (run as { phase?: unknown }).phase;
+  if (phase === "single-call" || phase === "estimate") return null;
+  return { input: readStartEnvelope(options.store, run), executionId: run.executionId, port: portFor(options, run) };
+}
+
 export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDriver {
- const taskResults=options.taskResults??createTaskResultCollector({store:options.store,admissionGate:options.admissionGate,resolve(runId){
-  const run=readDriverRun(options.store,runId);if(!run.drive?.envelopeHash||!run.executionId)return null;
-  return {input:readStartEnvelope(options.store,run),executionId:run.executionId,port:portFor(options,run)};
- }});
+ const taskResults=options.taskResults??createTaskResultCollector({store:options.store,admissionGate:options.admissionGate,resolve:(runId)=>taskResultOwnerOf(options,runId)});
  // Preserve the caller's live dependency getters and method owner; only retention is overlaid.
  const deps=new Proxy(options,{get(target,key){
   if(key==='taskResults')return taskResults;
@@ -2558,6 +2570,12 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
       try {
         if (await drainMemoryOutcomes(deps, deps.memory, (deps.now?.() ?? new Date()).getTime()) > 0) progressed = true;
       } catch (error) { process.stderr.write(`orca-driver: memory outcomes: ${logError(error)}\n`); }
+    }
+    // Tester #560 §2.6: one batch of the daily record prune per round, never counted as progress (batches go one per tick,
+    // other work interleaves); its failures are recorded in its own pass state, never thrown into the round.
+    if (deps.recordPrune === true) {
+      const { recordPruneStep } = await import("./recordPrune.js");
+      recordPruneStep(deps.store, (deps.now?.() ?? new Date()).getTime(), (fn) => write(deps, fn));
     }
     return progressed;
   };

@@ -56,7 +56,10 @@ const settingsSchema = z.object({ maxRunningGroups: z.number().int().min(1).max(
   agentTopUpCap: amountSchema.nullable().optional(),
   // Tester #174: a criteria-review judge's work-token grant over a contract with no token ceiling; absent is the built-in
   // CRITERIA_REVIEW_TOKEN_BUDGET (systemDebug.ts).
-  criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }).strict();
+  criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
+  // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily pass that prunes sealed single
+  // calls' prompts (recordPrune.ts); absent is on, false turns it off.
+  recordPrune: z.boolean().optional() }).strict();
 export type OrchestrationSettings = z.infer<typeof settingsSchema>;
 
 export function readGroupOrchestration(store: ControlStore, groupId: string): GroupOrchestration | null {

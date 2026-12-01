@@ -265,11 +265,15 @@ export const SETTINGS_ROWS: CommandDef[] = [
       { name: "agent-top-up-cap-off", type: "boolean", summary: "agents may not add work to a retry (the default)" },
       // Tester #174: a spend amount, so a person token on the socket.
       { name: "criteria-review-tokens", type: "integer", summary: "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)" },
+      // Tester #560: the panel's daily pass; what it loses is said here (spec 2026-12-02 control-db-row-reclaim §2.2).
+      { name: "record-prune", type: "string", summary: "on|off (default on): once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop" },
     ],
     route: () => "operator/set-orchestration-settings",
     payload: (c) => {
       const review = str(c, "criteria-review");
       if (review !== undefined && review !== "on" && review !== "off") throw invalid("--criteria-review wants on|off");
+      const prune = str(c, "record-prune");
+      if (prune !== undefined && prune !== "on" && prune !== "off") throw invalid("--record-prune wants on|off");
       const cap = str(c, "agent-top-up-cap");
       if (cap !== undefined && c.args.flags["agent-top-up-cap-off"] === true) throw invalid("give one of --agent-top-up-cap and --agent-top-up-cap-off");
       let parsedCap: unknown;
@@ -280,6 +284,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
         ...(c.args.flags["failover-off"] === true ? { failoverOrder: [] } : list(c, "failover-order").length === 0 ? {} : { failoverOrder: list(c, "failover-order") }),
         ...(c.args.flags["agent-top-up-cap-off"] === true ? { agentTopUpCap: null } : cap === undefined ? {} : { agentTopUpCap: parsedCap }),
         ...(c.args.flags["criteria-review-tokens"] === undefined ? {} : { criteriaReviewTokens: c.args.flags["criteria-review-tokens"] }),
+        ...(prune === undefined ? {} : { recordPrune: prune === "on" }),
       };
     } }),
 

@@ -23,11 +23,13 @@ export const META_ROWS: CommandDef[] = [
       { name: "include-uncleaned", type: "boolean", summary: "also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts" },
       // Tester #468: off by default. The dry run reads the store here (read-only); --apply asks the running panel to delete.
       { name: "include-artifacts", type: "boolean", summary: "also plan the stored artifacts (<stateDir>/artifacts) that only retired runs and archived groups name, and say what holds the rest, by reason and bytes. With --apply the panel deletes them (it must be running)" },
+      // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): plan only; the panel's daily pass is the writer.
+      { name: "include-records", type: "boolean", summary: "also show what the panel's daily record prune would drop: the prompt text of single calls that ended over 30 days ago (their digest and size are kept), what keeps the rest by reason, every control-database record kind by rows and bytes, and the last pass. Read-only even with --apply; `orca orchestration set --record-prune off` stops the pass" },
       { name: "group", type: "string", summary: "limit to one group's runs" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/gc.js")).runGc },
     exitCodes: { 0: "the plan ran (dry run, or applied)", 1: "refused here: no control store, or it cannot be read; with --include-artifacts --apply, no panel running (nothing removed)", 2: "--include-artifacts --apply: the panel refused (nothing removed)" },
-    examples: ["orca gc", "orca gc --older-than 7 --keep-last 3", "orca gc --apply --group my-group", "orca gc --apply --include-uncleaned --older-than 30", "orca gc --include-artifacts", "orca gc --include-artifacts --apply", "orca gc --json"], format: () => "",
+    examples: ["orca gc", "orca gc --older-than 7 --keep-last 3", "orca gc --apply --group my-group", "orca gc --apply --include-uncleaned --older-than 30", "orca gc --include-artifacts", "orca gc --include-records", "orca gc --include-artifacts --apply", "orca gc --json"], format: () => "",
   },
   {
     domain: "doctor", action: null, summary: "status's checks plus slower ones (agent CLIs on the service PATH, ~/.orca modes, stale sockets), with one fix line per failure (read-only)",

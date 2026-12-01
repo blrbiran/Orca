@@ -22,7 +22,7 @@ export function applySetOrchestrationSettings(deps: { store: ControlStore; admis
       apply: (context) => {
         const raw = context.rawCommand as SetOrchestrationSettingsCommand;
         if (raw.target.kind !== "orchestration") throw new ControlError("control-target-not-allowed");
-        const { maxRunningGroups, criteriaReview, quotaWait, failoverOrder, agentTopUpCap, criteriaReviewTokens } = raw.payload;
+        const { maxRunningGroups, criteriaReview, quotaWait, failoverOrder, agentTopUpCap, criteriaReviewTokens, recordPrune } = raw.payload;
         const current = readOrchestrationSettings(deps.store);
         // Protect-acceptance-criteria spec §5: a payload without `criteriaReview` keeps the stored default.
         const review = criteriaReview ?? current.criteriaReview;
@@ -37,12 +37,15 @@ export function applySetOrchestrationSettings(deps: { store: ControlStore; admis
         const cap = agentTopUpCap === undefined ? current.agentTopUpCap ?? null : agentTopUpCap;
         // Tester #174: the judge's grant likewise; omitted keeps the stored one, never set is the built-in default.
         const judgeTokens = criteriaReviewTokens ?? current.criteriaReviewTokens;
-        const next = { maxRunningGroups, ...(review === undefined ? {} : { criteriaReview: review }), ...(waiting === undefined ? {} : { quotaWait: waiting }), ...(order === undefined ? {} : { failoverOrder: order }), ...(current.checks === undefined ? {} : { checks: current.checks }), ...(current.flows === undefined ? {} : { flows: current.flows }), ...(cap === null ? {} : { agentTopUpCap: cap }), ...(judgeTokens === undefined ? {} : { criteriaReviewTokens: judgeTokens }) };
+        // Tester #560: the daily record prune likewise; omitted keeps the stored one, never set is on.
+        const prune = recordPrune ?? current.recordPrune;
+        const next = { maxRunningGroups, ...(review === undefined ? {} : { criteriaReview: review }), ...(waiting === undefined ? {} : { quotaWait: waiting }), ...(order === undefined ? {} : { failoverOrder: order }), ...(current.checks === undefined ? {} : { checks: current.checks }), ...(current.flows === undefined ? {} : { flows: current.flows }), ...(cap === null ? {} : { agentTopUpCap: cap }), ...(judgeTokens === undefined ? {} : { criteriaReviewTokens: judgeTokens }), ...(prune === undefined ? {} : { recordPrune: prune }) };
         if (current.maxRunningGroups === maxRunningGroups && (criteriaReview === undefined || criteriaReview === current.criteriaReview)
           && (quotaWait === undefined || JSON.stringify(waiting) === JSON.stringify(current.quotaWait ?? []))
           && (failoverOrder === undefined || JSON.stringify(order) === JSON.stringify(current.failoverOrder))
           && (agentTopUpCap === undefined || JSON.stringify(cap) === JSON.stringify(current.agentTopUpCap ?? null))
-          && (criteriaReviewTokens === undefined || criteriaReviewTokens === current.criteriaReviewTokens)) throw new ControlError("no-op-command");
+          && (criteriaReviewTokens === undefined || criteriaReviewTokens === current.criteriaReviewTokens)
+          && (recordPrune === undefined || recordPrune === current.recordPrune)) throw new ControlError("no-op-command");
         writeOrchestrationSettings(deps.store, next, context.nextCommandRevision);
         return { status: 200, body: {
           schema: "orca-command-success-v1", commandId: raw.commandId, actorId: raw.actorId,

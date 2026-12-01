@@ -97,7 +97,19 @@ export function writeCanonicalRecord(store: ControlStore, groupId: string, hash:
   store.db.prepare("INSERT INTO execution_snapshots(hash,group_id,body) VALUES (?,?,?) ON CONFLICT(hash) DO NOTHING")
     .run(hash, groupId, canonicalJson);
   const row = store.db.prepare("SELECT body FROM execution_snapshots WHERE hash=?").get(hash);
-  if (!row || String(row.body) !== canonicalJson) throw new ControlError("recovery-blocked");
+  if (!row || String(row.body) !== canonicalJson) throw new ControlError("recovery-blocked", row !== undefined && isPrunedBody(String(row.body), hash) ? `record-pruned:${hash}` : undefined);
+}
+
+/**
+ * Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.2): a record whose large field Orca pruned (recordPrune.ts)
+ * keeps its key and every other field; its body names the hash it stood for. It is never authority again: every strict
+ * read fails closed, by name.
+ */
+export const PRUNED_RECORD_SCHEMA = "orca-pruned-record-v1";
+export function isPrunedBody(body: string, hash: string): boolean {
+  if (!body.startsWith(`{"of":"${hash}",`)) return false;
+  try { const parsed = JSON.parse(body) as { schema?: unknown; of?: unknown }; return parsed.schema === PRUNED_RECORD_SCHEMA && parsed.of === hash; }
+  catch { return false; }
 }
 
 /** Read and re-hash a canonical authority record. Missing or damaged authority fails closed. */
@@ -112,6 +124,7 @@ export function readCanonicalRecord(store: ControlStore, hash: string, canonical
     if (stored === undefined) throw new ControlError("recovery-blocked");
     body = stored;
   }
+  if (isPrunedBody(body, hash)) throw new ControlError("recovery-blocked", `record-pruned:${hash}`);
   try {
     const parsed = JSON.parse(body);
     const bytes = canonicalBytes(parsed);

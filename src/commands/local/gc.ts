@@ -1,9 +1,10 @@
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { EntryRejection } from "../../entry/envelope.js";
 import { discoverSocketPath } from "../../entry/discovery.js";
 import { gcControl, GcRefusal, type GcResult } from "../../control/gc.js";
 import { formatBytes } from "../../control/diskUsage.js";
 import type { ArtifactReclaimResult } from "../../control/artifactReclaim.js";
+import type { RecordPruneDryRun } from "../../control/recordPrune.js";
 import { DISPATCHED_RUN_ENV } from "../../control/commandClient.js";
 import { printResponse } from "../output.js";
 import { projectsFilePath, readProjectsFile } from "../../panel/projectsFile.js";
@@ -83,7 +84,21 @@ function formatArtifacts(result: ArtifactReclaimResult): string[] {
   return lines;
 }
 
-export function formatGc(result: GcResult & { artifacts?: ArtifactReclaimResult }): string {
+/** Tester #560 §2.6: the records section -- always a plan; the panel's daily pass is the only writer. */
+export function formatRecords(result: RecordPruneDryRun): string[] {
+  const pass = result.lastPass;
+  const last = pass === null ? "never" : pass.completedAt === undefined ? `open since ${new Date(pass.startedAt).toISOString()}, ${pass.pruned} pruned so far`
+    : `${new Date(pass.completedAt).toISOString()}, ${pass.pruned} prompts, ${formatBytes(pass.bytes)}${pass.failure === undefined ? "" : `, failed: ${pass.failure.code}`}`;
+  const lines = [
+    `records: ${result.prunable} single-call prompts the daily prune would drop (${formatBytes(result.promptBytes)}; at most ${result.firstPass} in one pass); the daily prune is ${result.enabled ? "on" : "off (orca orchestration set --record-prune on)"}; last pass: ${last}`,
+  ];
+  if (result.skipped.length > 0) lines.push(`  kept by reason: ${result.skipped.map((entry) => `${entry.reason} ${entry.count} (${formatBytes(entry.bytes)})`).join(", ")}`);
+  lines.push("  record kinds (rows, bytes):");
+  for (const kind of result.kinds) lines.push(`    ${kind.kind} ${kind.rows} ${formatBytes(kind.bytes)}`);
+  return lines;
+}
+
+export function formatGc(result: GcResult & { artifacts?: ArtifactReclaimResult; records?: RecordPruneDryRun }): string {
   const lines: string[] = [];
   lines.push(result.dryRun ? "orca gc: dry run (nothing removed; pass --apply to delete)" : "orca gc: applied");
   if (result.skippedByReason.length > 0) {
@@ -104,6 +119,7 @@ export function formatGc(result: GcResult & { artifacts?: ArtifactReclaimResult 
   const worktrees = result.dryRun ? `${result.unregisterPlanned.length} worktree registrations to unregister` : `${result.unregistered.length} worktree registrations unregistered`;
   lines.push(`${result.planned.length} planned, ${result.removed.length} removed, ${result.skipped.length} skipped; ${verb} ${formatBytes(result.bytes)}; ${worktrees}`);
   if (result.artifacts !== undefined) lines.push(...formatArtifacts(result.artifacts));
+  if (result.records !== undefined) lines.push(...formatRecords(result.records));
   return `${lines.join("\n")}\n`;
 }
 
@@ -153,6 +169,7 @@ export async function runGc(args: ParsedArgs, io: CommandIo): Promise<number> {
     artifacts = answered;
   }
   let result: GcResult;
+  let records: RecordPruneDryRun | undefined;
   try {
     result = await gcControl({
       stateDir,
@@ -167,11 +184,16 @@ export async function runGc(args: ParsedArgs, io: CommandIo): Promise<number> {
       const { dryRunArtifactsAt } = await import("../../control/artifactReclaim.js");
       artifacts = await dryRunArtifactsAt(stateDir, artifactOptions(args));
     }
+    if (args.flags["include-records"] === true) {
+      const { dryRunRecordPruneAt } = await import("../../control/recordPrune.js");
+      try { records = dryRunRecordPruneAt(join(stateDir, "control.sqlite"), Date.now()); }
+      catch (error) { throw new GcRefusal("control-store-unreadable", `${join(stateDir, "control.sqlite")}: ${(error as Error).message}`); }
+    }
   } catch (error) {
     if (error instanceof GcRefusal) throw new EntryRejection(error.code, error.message);
     throw error;
   }
-  const body = { schema: "orca-gc-v1", ...result, ...(artifacts === undefined ? {} : { artifacts }) };
+  const body = { schema: "orca-gc-v1", ...result, ...(artifacts === undefined ? {} : { artifacts }), ...(records === undefined ? {} : { records }) };
   if (args.global.json) io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body })}\n`);
   else io.stdout(formatGc(body));
   return 0;

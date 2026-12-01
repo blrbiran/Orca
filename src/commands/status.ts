@@ -455,6 +455,9 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
     else { backups += 1; backupBytes += info.size; }
   }
   parts.push(`database ${formatBytes(database)}`, `database backups ${backups} file${backups === 1 ? "" : "s"} ${formatBytes(backupBytes)}`);
+  // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily record prune -- off, never run,
+  // or its last pass. Read with a read-only open, as schemaCheck reads the schema version.
+  parts.push(`last record prune: ${await recordPruneFact(join(stateDir, "control.sqlite"), formatBytes)}`);
   // Tester #468 (human ruling 2026-12-01): artifacts are never removed automatically; past ARTIFACTS_NUDGE_BYTES the line
   // names the explicit command whose dry run shows what it would free.
   if (artifactBytes >= ARTIFACTS_NUDGE_BYTES) {
@@ -477,6 +480,20 @@ export async function artifactsNudge(ctx: CheckContext): Promise<StatusCheck | n
   const size = await readArtifactsSize(stateDir);
   if (size === null || size.bytes < ARTIFACTS_NUDGE_BYTES) return null;
   return { level: "warn", subject: "artifacts", fact: `${formatBytes(size.bytes)}${size.truncated ? " or more" : ""} in ${join(stateDir, "artifacts")} (measured by the panel ${new Date(size.at).toISOString()}); next: orca gc --include-artifacts is a dry run listing what archived groups would free (--apply removes it)` };
+}
+
+/** Tester #560 §2.6: the daily record prune as `status --disk` says it. */
+export async function recordPruneFact(dbPath: string, formatBytes: (bytes: number) => string): Promise<string> {
+  if (!existsSync(dbPath)) return "no control store";
+  const { dryRunPassFacts } = await import("../control/recordPrune.js");
+  let facts: ReturnType<typeof dryRunPassFacts>;
+  try { facts = dryRunPassFacts(dbPath); } catch (error) { return `unknown (${message(error)})`; }
+  if (!facts.enabled) return "off (orca orchestration set --record-prune on)";
+  const pass = facts.lastPass;
+  if (pass === null) return "never";
+  if (pass.failure !== undefined) return `failed: ${pass.failure.code} at ${new Date(pass.failure.at).toISOString()}`;
+  if (pass.completedAt === undefined) return `in progress since ${new Date(pass.startedAt).toISOString()}, ${pass.pruned} prompts so far`;
+  return `${new Date(pass.completedAt).toISOString()}, ${pass.pruned} prompts, ${formatBytes(pass.bytes)}`;
 }
 
 /** The five largest run directories under `<stateDir>.runs`, named after their run ids. */
