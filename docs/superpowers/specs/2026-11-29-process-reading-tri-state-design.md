@@ -635,3 +635,20 @@ working files for both layouts, rather than asserting physical containment outsi
 This placement and its modes do not isolate against a child or other actor with the same UID and filesystem access; no
 such security guarantee is made. The crash-idempotent journal/chain-record reconciliation protocol and the guarded
 legacy panel recovery operation remain implementation and rollout prerequisites as stated in Review round 4.
+## Implementation status — 2026-12-01, session `68a5e25a`
+
+Slices 1-3 of §4.2 are implemented on Orca `main` (topics: `feat(service): a process read is known, absent or
+unavailable`, `feat(chain): a lock whose holder cannot be checked is unverified, not stale`, `feat(control): the store
+opens where ps is refused`). `src/service/processInfo.ts` has the tri-state reader (§4.1); the chain lock reads
+`unverified` and refuses to steal (§4.2 rows 1-2); the control store opens with `started: null` +
+`startTimeUnreadable` (row 3).
+
+**The fourth row is deliberately NOT implemented.** `leftoverProcesses` is written into the chain record, whose schema
+is `.strict()` with `leftoverProcesses: z.number().int().nonnegative()` (`src/chain/recordSchema.ts:23`) and committed
+to the worktree's `.git`. Making it `null` — what §4.2 asks — changes a published record format, which §6 criterion
+does not cover and which this round will not do unilaterally. Until that is decided, `runClaudeSession` under an
+unreadable `ps` still throws out of `groupMembers` (`claudeCode.ts:92`); the fix is the same tri-state reader plus a
+record-format decision, not a code detail.
+
+Also unverified at implementation time: criterion 4's "a `ps` that does not exist asserts ENOENT" holds for the reader
+(`tests/service/processReadingTriState.test.ts`) but has no end-to-end test through a real sandbox.
