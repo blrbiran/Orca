@@ -208,6 +208,19 @@ describe("group brief (issue 199)", () => {
     expect(out.stdout).not.toContain("waive-acceptance");
   });
 
+  // Tester #552: an accepted requirement's group stays `draft` until a person confirms its plan; the brief named no next
+  // step, so a CLI user who looked later did not know `group confirm` was what it waited for.
+  it("a draft group's brief names the confirm step; a running one does not", async () => {
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, state: "draft" } } });
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    // mutation: drop the draft line -> red
+    expect(out.stdout).toContain("next: orca group confirm g-alpha   (the task plan waits for a person to confirm it; orca proposal show g-alpha shows its budget first)");
+    const running = await fakePanel(routes);
+    // mutation: print it for every state -> red
+    expect((await cli(["group", "brief", "g-alpha"], running.dir)).stdout).not.toContain("orca group confirm");
+  });
+
   it("group brief shows a pending test change, its paths, and the person command", async () => {
     const acceptance = { tip: "a".repeat(40), result: "test-change-pending", commands: [], at: 1, problem: "test-change-pending",
       testChanges: { base: "b".repeat(40), paths: ["tests/a.test.ts"], weakeningSignals: [], digest: "d".repeat(64), pendingResult: "passed" } };

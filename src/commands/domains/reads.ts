@@ -878,7 +878,10 @@ export const READ_ROWS: CommandDef[] = [
         // spec §4.6: a working-tree group's record, as the brief carries it (absent for every other delivery).
         ...(typeof groupId === "string" ? workingTreeLines(groupId, body as KeptSummary, field(body, "integration") as WorkingTreeView | undefined, field(body, "checkoutPath")) : []),
         // Tester #381: the older estimate instruction group confirm warned about, kept.
-        ...groupInstructionLines(field(body, "estimatorInstruction"))].join("\n"); } }),
+        ...groupInstructionLines(field(body, "estimatorInstruction")),
+        // Tester #552: a draft group waits for a person to confirm its plan; the brief names that step.
+        ...(typeof groupId === "string" && field(body, "state") === "draft"
+          ? [`next: orca group confirm ${groupId}   (the task plan waits for a person to confirm it; orca proposal show ${groupId} shows its budget first)`] : [])].join("\n"); } }),
   read({ domain: "requirement", action: "show", summary: "a requirement's rounds, drafts and document", positionals: [GROUP], paths: (c) => [`groups/${ids(c, "group")}/requirement`],
     format: requirementShow }),
   read({ domain: "proposal", action: "show", summary: "the group's budget proposal: version, allocations, group limit, revision", positionals: [GROUP],
