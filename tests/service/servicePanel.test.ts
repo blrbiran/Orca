@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { controlSocketPath } from "../../src/panel/controlSocket.js";
+import { distFingerprint } from "../../src/service/distStamp.js";
 import { readPanelJson } from "../../src/service/instance.js";
 import { LOG_MAX_BYTES } from "../../src/service/logRotate.js";
 import { isProcessAlive, processStartTime } from "../../src/service/processInfo.js";
@@ -67,6 +68,11 @@ describe("orca panel run --service (spec §5)", () => {
     expect(JSON.parse(readFileSync(w.lock, "utf8"))).toEqual({ pid: json.body.pid, startTime: json.body.startTime });
     expect(json.body.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(json.body.socketPath).toBe(controlSocketPath(w.state));
+    // Tester #611: the panel records the checkout it runs from and that checkout's dist fingerprint (absent when the
+    // checkout has no dist, as a fresh worktree under tsx), which `orca status` compares with the dist on disk.
+    const checkout = join(import.meta.dirname, "..", "..");
+    expect(json.body.checkout).toBe(checkout);
+    expect(json.body.dist).toBe(distFingerprint(checkout) ?? undefined);
     // Accounts spec §3.2: the initial-password line names a file, never the password. Unconditional since the accounts
     // plan landed (its Task 3 creates the file; readFileSync throws if it is missing); mutation M-acc saw it red.
     const initial = join(w.controlDir, "initial-password");
