@@ -528,9 +528,13 @@ function categoryOf(snapshot: GroupReadSnapshot, work: { status?: unknown; curre
  */
 function taskCompletion(snapshot: GroupReadSnapshot, plan: ReturnType<typeof readArchivedPlan>["plan"]): {
   completion: { done: number; total: number }; counts: Record<WorkItemCategory, number> & { settling?: number };
+  /** Tester #547: every idle or waiting task waits (through its prerequisites, transitively) on a blocked task. */
+  allPendingBehindBlocked: boolean;
 } {
   let done = 0;
   const counts: Record<WorkItemCategory, number> & { settling?: number } = { idle: 0, running: 0, waiting: 0, blocked: 0, done: 0 };
+  const categories = new Map<string, WorkItemCategory>();
+  const prerequisites = new Map<string, string[]>();
   for (const task of plan.tasks) {
     type StoredWork = { status?: unknown; currentRunId?: unknown; dependsOn?: unknown };
     let work: StoredWork | null = null;
@@ -539,6 +543,8 @@ function taskCompletion(snapshot: GroupReadSnapshot, plan: ReturnType<typeof rea
     if (work !== null) {
       try {
         const category = categoryOf(snapshot, work);
+        categories.set(task.taskId, category);
+        prerequisites.set(task.taskId, Array.isArray(work.dependsOn) ? work.dependsOn.map(String) : []);
         // Tester #376: a running task whose current run landed (or settled before its commit marked the task done) waits for
         // its settle; it is counted as settling, not running. A count only, not a §6.1 category; present when non-zero.
         if (category === "running" && settlingRun(snapshot, work)) counts.settling = (counts.settling ?? 0) + 1;
@@ -546,7 +552,14 @@ function taskCompletion(snapshot: GroupReadSnapshot, plan: ReturnType<typeof rea
       } catch { /* in no count: the view names it */ }
     }
   }
-  return { completion: { done, total: plan.tasks.length }, counts };
+  const behindBlocked = (taskId: string, seen: Set<string>): boolean => {
+    if (seen.has(taskId)) return false;
+    seen.add(taskId);
+    return (prerequisites.get(taskId) ?? []).some((id) => categories.get(id) === "blocked" || behindBlocked(id, seen));
+  };
+  const allPendingBehindBlocked = [...categories].every(([taskId, category]) =>
+    (category !== "idle" && category !== "waiting") || behindBlocked(taskId, new Set()));
+  return { completion: { done, total: plan.tasks.length }, counts, allPendingBehindBlocked };
 }
 
 const SETTLING_RUN_STATES: ReadonlySet<string> = new Set(["landed", "settled"]);
@@ -1000,11 +1013,12 @@ export function readGroupSummaryFromSnapshot(store: ControlStore, groupId: strin
     },
   };
   const scheduleStart = scheduleStartOf(store, groupId, body as Record<string, unknown>);
-  // Tester #547: a stored `running`/`review` word can outlive all work; a blocked task with no running, settling, waiting or idle
-  // tasks is the group's current state. This is a projection only: guards continue to read the stored status.
+  // Tester #547: a stored `running`/`review` word can outlive all work; a blocked task with no running or settling tasks,
+  // whose idle and waiting tasks all wait (transitively) on a blocked one, is the group's current state. This is a
+  // projection only: guards continue to read the stored status.
   const escalating = escalation.filter((entry) => entry.state !== "exhausted").length;
   const blockedOnly = (counts?.blocked ?? 0) > escalating && (counts?.running ?? 0) === 0 && (counts?.settling ?? 0) === 0
-    && (counts?.waiting ?? 0) === 0 && (counts?.idle ?? 0) === 0;
+    && tally?.allPendingBehindBlocked === true;
   const terminal = terminalKindOf(body as Record<string, unknown>);
   const shownState = terminal ?? (blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
     ? "running" : body.status);

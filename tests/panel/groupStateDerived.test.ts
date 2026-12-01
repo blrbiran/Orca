@@ -52,6 +52,38 @@ describe("a group's shown state follows its work (#361 #376)", { timeout: 60_000
     } finally { await t.h.dispose(); }
   });
 
+  // Tester #547: successors waiting only on a blocked task cannot move; a stored `running` must not hide that the group
+  // waits for a person.
+  const setStatus = (t: Awaited<ReturnType<typeof driverHarness>>, statuses: Record<string, string>) => {
+    const group = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+    t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...group, status: "running" }));
+    for (const [taskId, status] of Object.entries(statuses)) {
+      const work = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id=?").get(taskId)!.body));
+      t.h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id='g' AND id=?").run(JSON.stringify({ ...work, status }), taskId);
+    }
+  };
+
+  it("#547 a blocked task whose successors wait only on it (transitively) is shown blocked", async () => {
+    const t = await driverHarness([{ taskId: "t0" }, { taskId: "t1", dependsOn: ["t0"] }, { taskId: "t2", dependsOn: ["t1"] }]); try {
+      setStatus(t, { t0: "blocked" });
+      const summary = readGroupSummary(t.h.store, "g");
+      expect(summary.counts).toMatchObject({ running: 0, idle: 0, waiting: 2, blocked: 1 });
+      // Mutation: require waiting=0 and idle=0 again (drop allPendingBehindBlocked) -> "running", red here.
+      expect(summary.state).toBe("blocked");
+      expect(summary.storedState).toBe("running");
+    } finally { await t.h.dispose(); }
+  });
+
+  it("#547 an idle task beside the blocked one keeps the stored state", async () => {
+    const t = await driverHarness([{ taskId: "t0" }, { taskId: "t1" }, { taskId: "t2", dependsOn: ["t0"] }]); try {
+      setStatus(t, { t0: "blocked" });
+      const summary = readGroupSummary(t.h.store, "g");
+      expect(summary.counts).toMatchObject({ running: 0, idle: 1, waiting: 1, blocked: 1 });
+      // Mutation: treat every waiting/idle task as behind a blocked one -> "blocked", red here.
+      expect(summary.state).toBe("running");
+    } finally { await t.h.dispose(); }
+  });
+
   // #361 review (I4): only a task under way derives `running`. A start queued with nothing claimed keeps the stored word;
   // executionPending already says a start is queued (and an archived group with a queued start read `running` before).
   it("a start queued with nothing claimed yet: state stays ready, executionPending says the start is queued", async () => {
