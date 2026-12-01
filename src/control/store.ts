@@ -10,7 +10,7 @@ import { initialSchema, migrateSchema, schemaVersion } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
 
-interface Owner { nonce:string; pid:number; started:string; host:string; path:string }
+interface Owner { nonce:string; pid:number; started:string|null; host:string; path:string; startTimeUnreadable?:string }
 function machineIdentity(): string {
   let raw: string;
   if (process.platform === "darwin") {
@@ -23,7 +23,9 @@ function machineIdentity(): string {
 function readOwner(path: string): Owner {
   assertRegular(path);
   const owner = JSON.parse(readFileSync(path,"utf8")) as Owner;
-  if (!owner.nonce || !Number.isSafeInteger(owner.pid) || owner.pid <= 0 || !owner.started || !owner.host || !owner.path) throw new ControlError("control-owner-invalid");
+  // #592: `started` may be null when ps could not be asked; the error text says how. An owner written before this
+  // change always has a string.
+  if (!owner.nonce || !Number.isSafeInteger(owner.pid) || owner.pid <= 0 || owner.started === undefined || !owner.host || !owner.path) throw new ControlError("control-owner-invalid");
   return owner;
 }
 function definitelyDead(pid: number): boolean {
@@ -66,7 +68,7 @@ export function readOnlySnapshot<T>(store: ControlStore, read: () => T): T {
   }
 }
 
-export async function openControlStore(options:{stateDir:string;recovery?:boolean;now?:()=>number}):Promise<ControlStore> {
+export async function openControlStore(options:{stateDir:string;recovery?:boolean;now?:()=>number;startTimeOf?:(pid:number)=>Promise<{kind:"known";value:string}|{kind:"absent"}|{kind:"unavailable";errno:string;detail:string}>}):Promise<ControlStore> {
   const [major,minor,patch] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && (minor < 13 || (minor === 13 && patch < 1)))) throw new ControlError("control-node-unsupported");
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -74,7 +76,16 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
   const host = machineIdentity();
   const lock = join(stateDir,"service-lock");
   const ownerFile = join(lock,"owner.json");
-  const owner:Owner = {nonce:randomUUID(),pid:process.pid,started:execFileSync("ps",["-p",String(process.pid),"-o","lstart="],{encoding:"utf8"}).trim(),host,path:stateDir};
+  // #592 criterion 1: an unreadable ps must not keep the store from opening. The owner then carries `started: null`
+  // plus the errno; recovery compares the nonce (it already re-reads the owner), which #592 spec §4.2 accepts.
+  const startReading = options.startTimeOf === undefined
+    ? (() => { try { return Promise.resolve({ kind: "known" as const, value: execFileSync("ps",["-p",String(process.pid),"-o","lstart="],{encoding:"utf8"}).trim() }); }
+               catch (error) { const code = (error as NodeJS.ErrnoException).code; return Promise.resolve({ kind: "unavailable" as const, errno: typeof code === "string" ? code : "OTHER", detail: (error as Error).message }); } })()
+    : options.startTimeOf(process.pid);
+  const startState = await startReading;
+  const owner:Owner = startState.kind === "known"
+    ? {nonce:randomUUID(),pid:process.pid,started:startState.value,host,path:stateDir}
+    : {nonce:randomUUID(),pid:process.pid,started:null,host,path:stateDir,startTimeUnreadable:startState.kind === "unavailable" ? startState.errno : "absent"};
   let recovered = false;
   try { mkdirSync(lock,{mode:0o700}); }
   catch (error) {
