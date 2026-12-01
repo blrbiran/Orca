@@ -2323,7 +2323,8 @@ export function readControlRecovery(store: ControlStore, epoch: string, options:
   const ceilingStops = ceilingStopRows(store);
   const unresolvedRuns = unresolvedRunRows(store);
   const integrationBlocked = integrationBlockedRows(store);
-  const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }) };
+  const failedRounds = failedRoundRows(store);
+  const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }), ...(failedRounds.length === 0 ? {} : { failedRounds }) };
   const parsed = recoveryViewSchema.safeParse(view);
   if (!parsed.success) return blocked(`recovery-view:${parsed.error.issues[0]?.message ?? "invalid"}`);
   return parsed.data;
@@ -2394,6 +2395,29 @@ function blockedCallRows(store: ControlStore): Array<{ groupId: string; runId: s
     out.push({ groupId: run.groupId, runId: run.runId, purpose, blockedAt: String(run.drive!.blockedAt),
       reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : null,
       next: settleable ? `${recoveryRetryCommand(run.runId)} --acknowledge ${SINGLE_CALL_SETTLE_ACKNOWLEDGE}` : recoveryRetryCommand(run.runId) });
+  }
+  return out;
+}
+
+/**
+ * Tester #604: a clarification round whose calls all failed ends `failed` with no draft and no blocked run, so no other
+ * row names it while `orca status` sends the person here. `recovery retry --group` re-drafts it in place (stopIntent.ts
+ * retryRequirementInTransaction); the same condition as the status line (reads.ts): no consensus, the latest round
+ * failed, and no draft but a rejected one.
+ */
+function failedRoundRows(store: ControlStore): Array<{ groupId: string; roundNo: number; reason: string | null; next: string }> {
+  const out: Array<{ groupId: string; roundNo: number; reason: string | null; next: string }> = [];
+  for (const row of store.db.prepare("SELECT id,body FROM groups ORDER BY rowid").all()) {
+    const groupId = String(row.id);
+    let body: Record<string, unknown>;
+    try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; }
+    if (!hasRequirementBlock(body as { requirement?: unknown }) || terminalKindOf(body) !== null) continue;
+    try {
+      if (readRequirementGroup(store, groupId).requirement.consensus !== null) continue;
+      const round = latestRound(store, groupId), draft = latestDraft(store, groupId);
+      if (round === null || round.state !== "failed" || (draft !== null && draft.state !== "rejected")) continue;
+      out.push({ groupId, roundNo: round.roundNo, reason: round.reasonCode ?? null, next: `orca recovery retry --group ${groupId}` });
+    } catch { continue; }
   }
   return out;
 }

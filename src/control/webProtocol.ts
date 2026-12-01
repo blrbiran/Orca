@@ -2774,6 +2774,8 @@ export const recoveryViewSchema = z
     // Tester #434: a delivery the integration record says was refused (a working-tree write the checkout would not take,
     // a prerequisite not written yet, a busy checkout), with the command that retries it. Absent when none is blocked.
     integrationBlocked: z.array(z.object({ groupId: idSchema, delivery: nonemptyString, reason: nonemptyString, next: nonemptyString }).strict()).optional(),
+    // Tester #604: a requirement whose latest clarification round failed with no draft, with the command that re-drafts it.
+    failedRounds: z.array(z.object({ groupId: idSchema, roundNo: positiveSafeInteger, reason: z.string().nullable(), next: nonemptyString }).strict()).optional(),
   })
   .strict()
   .superRefine((value, ctx) =>
