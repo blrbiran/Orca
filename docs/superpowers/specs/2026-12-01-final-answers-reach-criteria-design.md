@@ -101,3 +101,88 @@ Verdict "ready with amendments". The diagnosis stands; the mechanism needs these
    or scope them out explicitly.
 9. **Goldens**: multi-directory instructions, strict schemas, and the document's Rounds section (a closing round renders
    as a round with no questions; the web panel needs a closing label).
+
+## Revision 2 — 2026-12-01, session `eea3b4cf` (Claude Opus 5.5), after an independent review of design + round 1
+
+Human ruling (2026-12-01, this session, on the controller's recommendation): **the closing round never closes
+clarification by itself.** A second independent review (against `c6b118ca`) found the round-1 mechanism needed a path
+flag, a close inside settlement ordered after `writeRound`, and a special failure mode for path 1 ("finished, but nothing
+closes"); it proposed the uniform variant below, which removes all three. Where this section and §2–§4 or round 1
+disagree, this section wins. §1 (the defect) stands.
+
+### R2.1 Mechanism
+
+When the person ends a round with at least one `text` answer and that round would end clarification — path 1
+(`requirement answer --finish`), path 2 (the round's `frontierEmpty`, or the chain at its cap) — Orca does **not** take
+consensus and does **not** stop. It writes round n+1 with `closing: true` on its body and queues its call, in the same
+apply transaction as the answer (`writeRound` + `queueRequirementCall`, as the ordinary next round already is: no crash
+window). The closing call is an ordinary clarify call (same claim, budget, retry and recovery paths).
+
+Its result lands like any round: `awaiting-answers`, here with **zero questions** and the rewritten statement and
+acceptance criteria. The person reads them (`requirement show`, the panel) and ends clarification with the existing
+exits: `requirement answer --finish` with no answers (consensus over the closing round) or `requirement consensus`.
+Because the closing round has no `text` answers, finishing it never queues another closing round.
+
+- Round-1 amendment 1 (close inside settlement) is **dropped**: settlement is unchanged.
+- `closing` stays `z.literal(true).optional()` (round-1 amendment 2): no path flag is needed. Mirror it in
+  `web/src/controlTypes.ts` (`RoundBodyV1`) and in the round summary the views and `requirementRecoveryLines` read.
+- `recommended`-only rounds keep today's behaviour byte for byte, on both paths.
+- `requirement revise` (`requirementCommands.ts`, the frontier-empty/cap copy of a round's result) follows the same rule
+  when the copied round carries a `text` answer. Feedback intake is **out of scope** (its Q&A goes verbatim into the
+  second triage, so it does not have the defect). The flow host's clarify kind (`src/flow/kinds/clarify.ts`, path 2
+  only, its own classifier) is **deferred**, named here: it gets the same rule in a later slice.
+
+### R2.2 Prompt
+
+No new instruction version. `prepare` and `recordClarify` both read `round.closing` and pass the existing zero caps
+(`questions: 0`, `glossary: 0`, `adrs: 0`; `caps.rounds` = the closing round's chain position, so the limits line reads
+"round N of at most N") plus an appended note block in the `SUPERSEDED_NOTE` style: *"Closing round: the person has
+answered every question above. Rewrite the statement and acceptance criteria so that they agree with every answer, in
+the person's words where they gave their own; ask nothing; set frontierEmpty true."* The block is appended in both the
+single- and multi-directory frames. A result that asks a question anyway is an ordinary invalid output under the
+existing caps check and retry budget (no `closing-round-asked` rule).
+
+### R2.3 What the command and the reads say
+
+- Path 1's answer: `finished` is **left as it is** (strict `z.literal(true)` in webProtocol, the web type and work.ts):
+  on the closing path it is omitted; the answer carries `nextRoundNo: null` and `closingRoundNo: n+1`, and work.ts
+  prints its own line — *"round N+1 rewrites the statement and acceptance criteria from your answers; when it lands,
+  read them (orca requirement show <g>) and finish with orca requirement answer <g> --round N+1 --finish"* — with `next`
+  set to `orca requirement show <g>`. Path 2 answers the same way (with `closingRoundNo`).
+- `requirement show` and `group brief` print `clarification closing: round N folds your answers into the acceptance
+  criteria` while the closing round is drafting, and `closing round N is ready: read the rewritten criteria, then finish`
+  once it is awaiting answers.
+- A second `requirement answer` while the closing round is drafting is refused as today (`round-not-awaiting-answers`),
+  but the reason names it: `closing-round-in-flight:<N>`.
+- The document's Rounds section renders a closing round as a round with no questions (already `noQuestions`), headed
+  "closing round"; the web panel labels it the same.
+
+### R2.4 Cap accounting and failure
+
+- The closing round is a chain position like any round. Once it is answered, `requirement clarify-more` works as after
+  any stopped round (it requires an `answered` round). `stoppedAtCap` reads as today.
+- A closing round that fails (invalid after retries, quota, call failure, or interrupted by `revise`/stop) leaves the
+  latest round **with a result** as the answered round n, whose criteria predate the answers. `requirement show` and
+  `group brief` say so — `closing round N failed: the acceptance criteria are still the ones written before your answers
+  in round n` — and name the exits: `requirement clarify-more` (one more ordinary round) or `requirement consensus`
+  (accept them knowingly). A consensus taken in that state is recorded with `provisional: true` on the consensus, shown
+  in `requirement show` and the document.
+
+### R2.5 Criteria (replace §4)
+
+1. `--finish` with a `text` answer: no consensus; round n+1 exists with `closing: true` and a queued call; its prompt
+   carries the answers, zero caps and the closing note; the answer has `closingRoundNo: n+1`, no `finished`.
+   Mutation: close at once as today ⇒ red.
+2. The closing round's zero-question result lands `awaiting-answers` and **no consensus is taken by Orca**; a following
+   `--finish` takes consensus with `consensus.roundNo === n+1` (asserted on the consensus record, not on the document —
+   the document already renders the latest round with a result). Mutation: consensus over round n ⇒ red.
+3. `--finish` with only `recommended` answers: consensus at once, no new round, the answer byte-identical (golden).
+4. A frontier-empty (or cap) round with a `text` answer queues a closing round; with only `recommended` answers it does
+   not.
+5. A closing result that asks a question is invalid under the caps check (existing retry path).
+6. Other rounds' prompt bytes are unchanged, single- and multi-directory (goldens); the closing round's prompt carries
+   the note in both frames.
+7. `requirement show` and `group brief` print the closing lines in the drafting and ready states, and not otherwise.
+8. A second answer while the closing round drafts is refused with `closing-round-in-flight:<N>`.
+9. A failed closing round: show/brief print the failure line with both exits; consensus then is `provisional: true`.
+10. `requirement revise` that ends on a copied round with a `text` answer queues a closing round.
