@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { ARTIFACTS_SIZE_FILE } from "../../src/control/artifactsSizeCache.js";
 import { ccloopWorlds, raw, realBinary } from "../control/fixtures/ccloopWorld.js";
 
 /**
@@ -33,6 +34,20 @@ describe.skipIf(!realBinary)("the panel's pump delivers pending projections (#12
       // The positive observation: the projection was written by this pass (not merely marked delivered).
       expect(existsSync(handoff)).toBe(true);
       expect(readFileSync(handoff, "utf8")).not.toBe(before);
+    } finally { await w.teardown(); }
+  });
+
+  // Tester #468: the default `orca status` reads the artifacts size the panel measured; the pump is where it is measured.
+  it("a pump leaves the artifacts size measurement in the state directory", async () => {
+    const w = await world([{ taskId: "a", targetPaths: ["a.txt"] }], { a: { files: { "a.txt": "A\n" } } });
+    const runtime = await w.boot(); try {
+      const cache = join(runtime.store.stateDir, ARTIFACTS_SIZE_FILE);
+      await runtime.pump();
+      // The measurement runs off the pump (not awaited by it); give it a moment.
+      for (let i = 0; i < 100 && !existsSync(cache); i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+      // mutation: drop artifactsSizer.maybeRun() from the pump -> no file, red here.
+      expect(existsSync(cache)).toBe(true);
+      expect(JSON.parse(readFileSync(cache, "utf8"))).toMatchObject({ bytes: expect.any(Number), truncated: false });
     } finally { await w.teardown(); }
   });
 });

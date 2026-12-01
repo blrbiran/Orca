@@ -160,3 +160,19 @@ main `b27d71c9`). The text above is unchanged; where the implementation departs 
 The socket route refuses a run Orca dispatched (`control-dispatched-run-refused`); the CLI refuses `--apply` over MCP
 (`gc-artifacts-not-over-mcp`). No person token is required, matching `orca gc --apply`. With no panel the CLI answers
 `panel-not-running` before removing anything (the run trees included).
+
+## Correction: the default `orca status` names large artifacts (2026-12-02)
+
+Added 2026-12-02 by the implementing agent (Claude Opus 5.5, branch `fix/tester-small-batch-1202` from main `73538311`).
+The text above is unchanged. **Human ruling 2026-12-02** (relayed with the batch brief) overrides "`status --disk` stays
+file-system only / #366 default screen unchanged" for one line: the default `orca status` shows `warn artifacts: ...;
+next: orca gc --include-artifacts ...` when artifacts are at least 1 GiB.
+
+- Status never walks `artifacts/`. The panel measures it (the same `directorySize` as `status --disk`) off its pump, at
+  most once per 15 minutes, the first time on its first pump; status reads the answer. No answer (no panel yet, or a
+  failed write) prints nothing extra. `status --disk` is unchanged.
+- **Writer registered (Rule 17):** path `<stateDir>/artifacts-size.json` (inside the control state directory, so
+  `--control-state-dir` / `ORCA_CONTROL_DIR` redirect it); written by the panel process only
+  (`src/control/artifactsSizeCache.ts`, called from the pump in `src/panel/controlAssembly.ts`); mode 0600, through
+  `artifacts-size.json.tmp` and a rename. A failed write leaves at most that `.tmp` file and the previous answer, and is
+  written to the panel's stderr (`orca-control: artifacts size not measured: ...`).

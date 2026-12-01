@@ -1,4 +1,5 @@
 import { sweepWorkingTreeStaging } from "../control/workingTreeDelivery.js";
+import { createArtifactsSizer } from "../control/artifactsSizeCache.js";
 import type { PanelCorrections } from "../control/correctionCommands.js";
 import { advanceFlowRuns, recordRunError, startFlowRun } from "../flow/kernel.js";
 import { getFlowRun, listRunsWithOpenWork } from "../flow/store.js";
@@ -385,9 +386,12 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     try { await advanceFlowRuns(flow!.deps); flowFailure = null; }
     catch (error) { flowFailed(error instanceof Error ? error.message : String(error)); }
   };
+  // Tester #468: the artifacts size the default `orca status` reads, measured off the pump at most once per interval.
+  const artifactsSizer = createArtifactsSizer(store.stateDir);
   const pump = (): Promise<void> => {
     if (inFlight !== null) return inFlight;
     void correctionExporter?.maybeRun();
+    void artifactsSizer.maybeRun();
     // Through the admission gate like every other write, so a pass cannot slip a claim past a
     // shutdown that has already begun draining.
     // Kanban spec 2026-10-20 §3.1: with a driver, confirmed groups start on their own before the wakes are delivered (each

@@ -725,7 +725,10 @@ commands for that project. Archiving is refused while a schedule uses the entry.
 
 The control store grows with every run, and the largest part of it is removed only when you ask for it.
 `orca status --disk` reports the sizes (runs, workspaces, artifacts, staging) and, after it, a `disk-top` line naming
-the five largest run directories; it reads the file system only. What `gc` could reclaim is the dry run's answer:
+the five largest run directories; it reads the file system only. Without `--disk`, `orca status` adds one `warn artifacts`
+line when the panel's last measurement of `artifacts/` (taken at most every 15 minutes, kept in
+`<state dir>/artifacts-size.json`) is 1 GiB or more; status itself never walks the directory. What `gc` could reclaim is
+the dry run's answer:
 
 ```bash
 orca status --disk

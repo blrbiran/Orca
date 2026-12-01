@@ -463,6 +463,22 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
   return { level: "ok", subject: "disk", fact: `${parts.join(", ")} (${stateDir})` };
 }
 
+/**
+ * Tester #468 (human ruling 2026-12-02, over #366's "default screen unchanged"): the default screen warns when the
+ * panel's last measurement of `<stateDir>/artifacts` (artifactsSizeCache.ts) is at least ARTIFACTS_NUDGE_BYTES, naming
+ * the reclaim command. It never walks the directory; with no measurement, or one below the line, it adds nothing.
+ */
+export async function artifactsNudge(ctx: CheckContext): Promise<StatusCheck | null> {
+  const { discoverSocketPath } = await import("../entry/discovery.js");
+  const { readArtifactsSize } = await import("../control/artifactsSizeCache.js");
+  const { formatBytes } = await import("../control/diskUsage.js");
+  let stateDir: string;
+  try { stateDir = dirname(discoverSocketPath({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) })); } catch { return null; }
+  const size = await readArtifactsSize(stateDir);
+  if (size === null || size.bytes < ARTIFACTS_NUDGE_BYTES) return null;
+  return { level: "warn", subject: "artifacts", fact: `${formatBytes(size.bytes)}${size.truncated ? " or more" : ""} in ${join(stateDir, "artifacts")} (measured by the panel ${new Date(size.at).toISOString()}); next: orca gc --include-artifacts is a dry run listing what archived groups would free (--apply removes it)` };
+}
+
 /** The five largest run directories under `<stateDir>.runs`, named after their run ids. */
 export async function diskTopCheck(ctx: CheckContext): Promise<StatusCheck> {
   const { discoverSocketPath } = await import("../entry/discovery.js");
@@ -536,10 +552,22 @@ export function report(results: readonly StatusCheck[], args: ParsedArgs, io: Co
   return code;
 }
 
-export async function runStatus(args: ParsedArgs, io: CommandIo, checks: readonly Check[] = STATUS_CHECKS): Promise<number> {
+/** Lines the default screen adds only when they have something to say (tester #468); a test's own check list gets none. */
+export const STATUS_NUDGES: ReadonlyArray<(ctx: CheckContext) => Promise<StatusCheck | null>> = [artifactsNudge];
+
+export async function runStatus(args: ParsedArgs, io: CommandIo, checks: readonly Check[] = STATUS_CHECKS,
+  nudges: ReadonlyArray<(ctx: CheckContext) => Promise<StatusCheck | null>> = checks === STATUS_CHECKS ? STATUS_NUDGES : []): Promise<number> {
   // Issue #366: --disk appends its section; without it the screen is exactly the checks it was.
   const selected = args.flags.disk === true ? [...checks, diskCheck, diskTopCheck] : checks;
-  const results = await runChecks(selected, await contextOf(args, io));
+  const ctx = await contextOf(args, io);
+  const results = await runChecks(selected, ctx);
+  // Tester #468: --disk already measures and names the command; without it, the panel's cached size may add one warn line.
+  if (args.flags.disk !== true) {
+    for (const nudge of nudges) {
+      const line = await nudge(ctx).catch(() => null);
+      if (line !== null) results.push(line);
+    }
+  }
   // Fix advice is doctor's; status keeps its one-line-per-check shape.
   return report(results.map(({ fix: _fix, ...rest }) => rest), args, io, "orca-status-v1", false);
 }

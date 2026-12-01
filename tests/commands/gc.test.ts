@@ -5,7 +5,7 @@
  * never --force). Rule 17: every path here is a temp state dir; nothing reads or writes the real ~/.orca.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -462,6 +462,42 @@ describe("orca status --disk (#366)", () => {
       truncateSync(data, ARTIFACTS_NUDGE_BYTES);
       // mutation: never name the command -> undefined, red
       expect(await fixOf()).toContain("orca gc --include-artifacts");
+    } finally { await h.dispose(); }
+  });
+
+  // Tester #468 (human ruling 2026-12-02, over #366's unchanged default screen): the default `orca status` warns past the
+  // nudge size from the panel's cached measurement only -- it never walks artifacts/ itself.
+  it("the default screen warns from the panel's cached artifacts size, says nothing without one, and --disk is unchanged (#468)", async () => {
+    const { h, stateDir } = await caseDir();
+    try {
+      const { ARTIFACTS_NUDGE_BYTES, STATUS_NUDGES } = await import("../../src/commands/status.js");
+      const { ARTIFACTS_SIZE_FILE } = await import("../../src/control/artifactsSizeCache.js");
+      const plain = async (disk = false) => {
+        const run = capture();
+        const args = parsed(disk ? { disk: true } : {}, stateDir);
+        args.global.json = true;
+        expect(await runStatus(args, run.io, [], STATUS_NUDGES)).toBe(0);
+        return (JSON.parse(run.out().trim()) as { body: { checks: Array<{ level: string; subject: string; fact: string }> } }).body.checks;
+      };
+      // No measurement yet: nothing extra.
+      expect(await plain()).toEqual([]);
+      // A real 1 GiB (sparse) artifacts tree the panel has NOT measured: still nothing -- status does not walk it.
+      mkdirSync(join(stateDir, "artifacts", "sha256-x"), { recursive: true });
+      const { truncateSync } = await import("node:fs");
+      writeFileSync(join(stateDir, "artifacts", "sha256-x", "data"), "x");
+      truncateSync(join(stateDir, "artifacts", "sha256-x", "data"), ARTIFACTS_NUDGE_BYTES);
+      // mutation: measure the directory in status instead of reading the cache -> a warn line here, red.
+      expect(await plain()).toEqual([]);
+      // Below the line: nothing.
+      writeFileSync(join(stateDir, ARTIFACTS_SIZE_FILE), JSON.stringify({ bytes: ARTIFACTS_NUDGE_BYTES - 1, truncated: false, at: NOW }));
+      expect(await plain()).toEqual([]);
+      // At the line: one warn naming the dry run. Mutation: drop the nudge from runStatus -> [], red here.
+      writeFileSync(join(stateDir, ARTIFACTS_SIZE_FILE), JSON.stringify({ bytes: ARTIFACTS_NUDGE_BYTES, truncated: false, at: NOW }));
+      const warned = await plain();
+      expect(warned.map((check) => [check.level, check.subject])).toEqual([["warn", "artifacts"]]);
+      expect(warned[0]!.fact).toContain("orca gc --include-artifacts");
+      // --disk keeps its own line and adds no second one.
+      expect((await plain(true)).map((check) => check.subject)).toEqual(["disk", "disk-top"]);
     } finally { await h.dispose(); }
   });
 
