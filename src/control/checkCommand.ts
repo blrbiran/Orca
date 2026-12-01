@@ -6,7 +6,7 @@ import { parseFailureSummary } from "./failureNames.js";
 import { cutUtf8 } from "./noChange.js";
 import type { AcceptanceFailureAttempt, AcceptanceFailureIdentity, FailureIdentityParseStatus } from "./acceptanceFailureIdentity.js";
 import { sameSuiteRetryBranches } from "./fullSuiteRecognition.js";
-import { judgeObservations, parseTestOutcomes, type JudgedClassification } from "./testOutcomes.js";
+import { judgeObservations, parseTestOutcomes, type JudgedClassification } from "ccloop/test-outcomes";
 
 /**
  * One command Orca runs itself the way ccloop runs a contract's required checks (runLoop.js runRequiredChecks): `sh -lc` in

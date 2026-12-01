@@ -1,7 +1,7 @@
 import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { checkPassed, intermittentOf, runCheckObserved, runCheckRecorded, type CheckFailure, type CheckJudge, type IntermittentCheck, type ObservedCheck, type PostMergeOutcome } from "./checkCommand.js";
-import { testIdKey } from "./testOutcomes.js";
+import { testIdKey } from "ccloop/test-outcomes";
 import { acceptanceSetupDigest, readAcceptanceBaselineShape, readAcceptanceFailureIdentities, recordAcceptanceFailureIdentities, type AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
 import { existingTestChanges, type ExistingTestChanges } from "./acceptanceTestChanges.js";
 import { groupRepoId, isDirGroup } from "./dirGroup.js";

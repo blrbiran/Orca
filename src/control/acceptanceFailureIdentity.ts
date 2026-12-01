@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { ControlStore } from "./store.js";
 
-export type { AcceptanceFailureIdentity, FailureIdentityParse, FailureIdentityParseStatus } from "./testOutcomes.js";
-export { failureIdentitiesOf } from "./testOutcomes.js";
-import type { AcceptanceFailureIdentity, FailureIdentityParseStatus } from "./testOutcomes.js";
+export type { AcceptanceFailureIdentity, FailureIdentityParse, FailureIdentityParseStatus } from "ccloop/test-outcomes";
+export { failureIdentitiesOf } from "ccloop/test-outcomes";
+import type { AcceptanceFailureIdentity, FailureIdentityParseStatus } from "ccloop/test-outcomes";
 
 export interface AcceptanceFailureAttempt {
   exit: string;
