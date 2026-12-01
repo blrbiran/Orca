@@ -528,7 +528,8 @@ export async function evaluateSplit(deps: SingleCallPrepareDeps, run: SingleCall
   const goal = applyGoalPaths(parsed.data, probed.length === 0 ? new Set() : await creatableAt(repo, overview.commit, probed));
   const output = goal.output, added = goal.added;
   const plan = expandSplitDraft(output, { targetRepo: repo, ccloopBin: deps.ccloopBin, runsDir: deps.roots.runsRoot, groupId: run.groupId, statement: latest.statement, acceptanceCriteria: latest.acceptanceCriteria });
-  const validated = await validateSplitDraft({ output, plan, repo, commit: overview.commit, criterionIds: latest.acceptanceCriteria.map((criterion) => criterion.id), adrIds });
+  // Tester #548 §5: the order of the same round the criteria come from -- the latest chain round with a result.
+  const validated = await validateSplitDraft({ output, plan, repo, commit: overview.commit, criterionIds: latest.acceptanceCriteria.map((criterion) => criterion.id), adrIds, deliveryOrder: latest.deliveryOrder });
   // DR12: the hash is of the expanded plan, the bytes the person reviews.
   return { schemaValid: true, output, plan, draftHash: sha256Canonical(plan), impliedPathsAdded: added.length === 0 ? null : added, ...validated };
 }

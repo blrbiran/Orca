@@ -7,7 +7,7 @@ import { normalizeControlPlan } from "./planImport.js";
 import { isNpmLockfile, MAX_PACKAGE_BYTES, packageOf } from "./requirementManifests.js";
 import { deepFreeze, fence } from "./requirementClarify.js";
 import { GIT_READ_TIMEOUT_MS, overviewPathExists, readBlobs, treeOf, type TreeEntry } from "./requirementOverview.js";
-import type { DraftBody, MultiSplitOutput, SplitOutput } from "./requirementSchemas.js";
+import type { DeliveryOrder, DraftBody, MultiSplitOutput, SplitOutput } from "./requirementSchemas.js";
 import { buildGraph } from "../scheduler/graph.js";
 import { loadPlan, schedulerControlPlanSourceOf, type PlanFile } from "../scheduler/planFile.js";
 import { contains } from "../scheduler/pathTrie.js";
@@ -201,6 +201,20 @@ export const SPLIT_INSTRUCTION_V9 = SPLIT_INSTRUCTION_V8
   .replace(SPLIT_PROMPT_HEAD_V8, SPLIT_PROMPT_HEAD_V9)
   .replace(`${PARALLEL_RULE}\n`, `${PARALLEL_RULE}\n${DELIVERY_GRAPH_RULE}\n`)
   .replace("  \"notes\": anything the person should know about this split", "  \"deliveryGraph\": optional { \"units\": [ { \"unit\": a unit the requirement names, \"taskIds\": [ ], \"dependsOn\": [ ] } ], \"independent\": [ [ unit, unit ] ], \"finalVerification\": a task id or null },\n  \"notes\": anything the person should know about this split");
+
+/** The single-directory head a new split call sends since tester #548 (version 10). */
+export const SPLIT_PROMPT_HEAD_V10 = "Orca requirement split, instruction version 10.";
+/**
+ * Tester #548 (design 2026-12-01-delivery-order-at-consensus-design.md §4, review A3 and A6): the order the person agreed
+ * at consensus is rendered as the document's Delivery order section, and code checks the draft against it
+ * (deliveryOrderProblems), so the split names its units by the section's ids. The section's parallel groups are checked
+ * against the section itself, so they are not copied into `independent` (whose own wave check that order replaces).
+ */
+export const SPLIT_DELIVERY_ORDER_RULE = "- When the requirement's Delivery order section lists units, `deliveryGraph` is required: name each of its units by id (U1, U2, …) as `units[].unit`, give each at least one task, make every task of a unit wait (directly or through other tasks) for every task of each unit it follows, and add no dependency, direct or through other tasks, between units it says run in parallel; Orca checks the draft against that section. You may add units of your own for work the section does not name. Do not copy the section's parallel groups into `independent`.";
+/** Version 10 is version 9 plus the delivery-order rule; the V5-V9 bytes stay as they are. The schema is v9's. */
+export const SPLIT_INSTRUCTION_V10 = SPLIT_INSTRUCTION_V9
+  .replace(SPLIT_PROMPT_HEAD_V9, SPLIT_PROMPT_HEAD_V10)
+  .replace(`${DELIVERY_GRAPH_RULE}\n`, `${DELIVERY_GRAPH_RULE}\n${SPLIT_DELIVERY_ORDER_RULE}\n`);
 
 const str = { type: "string" }, strings = { type: "array", items: str };
 /**
@@ -753,7 +767,7 @@ function reachableDependencies(taskId: string, direct: ReadonlyMap<string, reado
   return reachable;
 }
 
-export function deliveryGraphProblems(output: SplitOutput): string[] {
+export function deliveryGraphProblems(output: SplitOutput, orderInForce = false): string[] {
   const graph = output.deliveryGraph;
   if (graph === undefined) return [];
   const reasons: string[] = [];
@@ -813,7 +827,8 @@ export function deliveryGraphProblems(output: SplitOutput): string[] {
       }
     }
   }
-  graph.independent.forEach((group, index) => {
+  // Tester #548 (review A3): with a stated order in force, deliveryOrderProblems checks the waves against it instead.
+  if (!orderInForce) graph.independent.forEach((group, index) => {
     if (index === 0) return;
     const previous = new Set(graph.independent[index - 1]);
     for (const name of group) {
@@ -845,7 +860,56 @@ export function deliveryGraphProblems(output: SplitOutput): string[] {
   return reasons;
 }
 
-export async function validateSplitDraft(input: { output: SplitOutput; plan: SplitPlanFile; repo: string; commit: string; criterionIds: readonly string[]; adrIds: readonly string[] }): Promise<SplitValidation> {
+/** Tester #548 §5: the tasks of each split unit the stated order names by id (`U<i>`), only tasks the split has. */
+function orderUnitTasks(output: SplitOutput, order: DeliveryOrder): Map<string, string[]> {
+  const ids = new Set(output.tasks.map((task) => task.taskId));
+  return new Map(order.units.map((entry) => [entry.id, output.deliveryGraph?.units.find((unit) => unit.unit === entry.id)?.taskIds.filter((id) => ids.has(id)) ?? []]));
+}
+/** Tester #548 §5 step 5: each pair of one stated parallel group, ids in number order (U9 before U10). */
+function parallelPairs(order: DeliveryOrder): Array<[string, string]> {
+  const byNumber = (a: string, b: string) => Number(a.slice(1)) - Number(b.slice(1));
+  return order.independent.flatMap((group) => {
+    const sorted = [...new Set(group)].sort(byNumber);
+    return sorted.flatMap((a, i) => sorted.slice(i + 1).map((b) => [a, b] as [string, string]));
+  });
+}
+/** Whether some task of `from` reaches some task of `to` through `direct` (task -> the tasks it waits for). */
+const anyReaches = (from: readonly string[], to: readonly string[], direct: ReadonlyMap<string, readonly string[]>): boolean =>
+  from.some((taskId) => { const reached = reachableDependencies(taskId, direct); return to.some((id) => reached.has(id)); });
+
+/**
+ * Tester #548 (design 2026-12-01-delivery-order-at-consensus-design.md §5): the draft against the order the requirement
+ * stated (frozen in the latest chain round with a result), not only against its own claim. A stated unit `U<i>` is the
+ * split unit named `U<i>`; the split may refine it into tasks and add units of its own. Containment, not equality: units
+ * the order neither orders nor groups are free. Absent or null (no stated order, or a round before clarify v5): nothing.
+ * The serialized half of step 5 needs the scheduler's implicit edges and runs in validateSplitDraft after buildGraph.
+ */
+export function deliveryOrderProblems(output: SplitOutput, order: DeliveryOrder | null | undefined): string[] {
+  if (order === null || order === undefined) return [];
+  if (output.deliveryGraph === undefined) return ["delivery-order-graph-missing"];
+  const reasons: string[] = [];
+  const tasksOf = orderUnitTasks(output, order);
+  for (const entry of order.units) if (tasksOf.get(entry.id)!.length === 0) reasons.push(`delivery-order-unit-missing:${entry.id}`);
+  const direct = new Map(output.tasks.map((task) => [task.taskId, task.dependsOn]));
+  // Step 4: checking the order's direct edges suffices -- with every unit holding a task, the closure carries the rest.
+  for (const entry of order.units) for (const before of entry.after) {
+    const later = tasksOf.get(entry.id) ?? [], earlier = tasksOf.get(before) ?? [];
+    if (later.length === 0 || earlier.length === 0) continue;
+    if (!later.every((taskId) => { const reached = reachableDependencies(taskId, direct); return earlier.every((id) => reached.has(id)); })) {
+      reasons.push(`delivery-order-missing:${before}:${entry.id}`);
+    }
+  }
+  // Step 5 (explicit half): no task of one unit of a parallel group reaches a task of another.
+  for (const [a, b] of parallelPairs(order)) {
+    const left = tasksOf.get(a) ?? [], right = tasksOf.get(b) ?? [];
+    if (anyReaches(left, right, direct) || anyReaches(right, left, direct)) reasons.push(`delivery-order-extra:${a}:${b}`);
+  }
+  return reasons;
+}
+
+export async function validateSplitDraft(input: { output: SplitOutput; plan: SplitPlanFile; repo: string; commit: string; criterionIds: readonly string[]; adrIds: readonly string[];
+  /** Tester #548: the order of the latest chain round with a result; absent or null checks nothing (old rounds, no stated order). */
+  deliveryOrder?: DeliveryOrder | null }): Promise<SplitValidation> {
   const reasons: string[] = [];
   const { output, plan } = input;
   const loaded = loadPlan(plan, "");
@@ -900,7 +964,10 @@ export async function validateSplitDraft(input: { output: SplitOutput; plan: Spl
   for (const task of output.tasks) for (const trace of task.traces) if (!known.has(trace)) reasons.push(`trace:${task.taskId}:${trace}`);
   for (const id of input.criterionIds) if (!output.tasks.some((task) => task.traces.includes(id))) reasons.push(`untraced:${id}`);
   // Split instruction v9 (tester #385): the draft against the delivery graph it claims.
-  for (const reason of deliveryGraphProblems(output)) reasons.push(reason);
+  const order = input.deliveryOrder ?? null;
+  for (const reason of deliveryGraphProblems(output, order !== null)) reasons.push(reason);
+  // Tester #548 §5: the draft against the order the requirement stated (steps 1-5, explicit edges).
+  for (const reason of deliveryOrderProblems(output, order)) reasons.push(reason);
   if (reasons.length > 0) return { ok: false, reasons, layers: null, implicitEdges: null };
   try {
     normalizeControlPlan({ ...schedulerControlPlanSourceOf(plan, plan.targetRepo), repoId: "requirement", planId: "requirement-draft" });
@@ -937,6 +1004,17 @@ export async function validateSplitDraft(input: { output: SplitOutput; plan: Spl
       }
     }
   }
+  // Tester #548 §5 step 5 (implicit half): units stated parallel that the scheduler must serialize because their tasks'
+  // writes overlap. Their explicit edges were refused above, so only write-set edges are left to find here.
+  if (order !== null && output.deliveryGraph !== undefined && order.independent.length > 0) {
+    const scheduled = new Map<string, string[]>();
+    for (const [from, to] of [...graph.explicit, ...graph.implicit.map((edge) => [edge.from, edge.to] as const)]) scheduled.set(to, [...(scheduled.get(to) ?? []), from]);
+    const tasksOf = orderUnitTasks(output, order);
+    for (const [a, b] of parallelPairs(order)) {
+      const left = tasksOf.get(a) ?? [], right = tasksOf.get(b) ?? [];
+      if (anyReaches(left, right, scheduled) || anyReaches(right, left, scheduled)) reasons.push(`delivery-order-serialized:${a}:${b}`);
+    }
+  }
   if (reasons.length > 0) return { ok: false, reasons, layers: null, implicitEdges: null };
   return { ok: true, reasons, layers: graph.layers, implicitEdges: graph.implicit.map((edge) => ({ from: edge.from, to: edge.to, conflicts: edge.conflicts.map((c) => ({ a: c.a.declared, b: c.b.declared })) })) };
 }
@@ -950,7 +1028,7 @@ export async function validateSplitDraft(input: { output: SplitOutput; plan: Spl
  * `project-overview`; absent, the bytes are the single-repository ones. With `multi`, `instructionVersion` is the multi
  * instruction's own: 5, or 6 (the default).
  */
-export function buildSplitPrompt(input: { document: string; overview: { canonicalJson: string; hash: string }; earlierDrafts: DraftBody[]; multi?: boolean; instructionVersion?: 5 | 6 | 7 | 8 | 9;
+export function buildSplitPrompt(input: { document: string; overview: { canonicalJson: string; hash: string }; earlierDrafts: DraftBody[]; multi?: boolean; instructionVersion?: 5 | 6 | 7 | 8 | 9 | 10;
   /** Review M1: the latest draft when a revision withdrew the consensus (consensusWithdrawn.lastDraftNo); feedback before it is not carried. */
   revisionBoundary?: number | null }): string {
   const nonce = input.overview.hash.slice(0, 16);
@@ -967,21 +1045,22 @@ export function buildSplitPrompt(input: { document: string; overview: { canonica
   const instruction = input.multi === true ? (input.instructionVersion === 5 ? SPLIT_INSTRUCTION_MULTI_V5 : SPLIT_INSTRUCTION_MULTI_V6)
     : input.instructionVersion === 5 ? SPLIT_INSTRUCTION_V5 : input.instructionVersion === 6 ? SPLIT_INSTRUCTION_V6
     : input.instructionVersion === 7 ? SPLIT_INSTRUCTION_V7 : input.instructionVersion === 8 ? SPLIT_INSTRUCTION_V8
-    : SPLIT_INSTRUCTION_V9;
+    : input.instructionVersion === 9 ? SPLIT_INSTRUCTION_V9 : SPLIT_INSTRUCTION_V10;
   const contextName = input.multi === true ? "project-overview" : "repository-overview";
   // Dogfood finding (3), single version 8 and multi version 6 only (older versions keep their bytes): a draft Orca drafts
   // again after code handed back a draft written after the person's feedback carries that feedback, the draft it was given
   // on, and the conflicts the revised draft reported.
   // v9 (tester #385) is v8 plus the delivery-graph rule; it carries the standing feedback (and the draft's conflicts)
   // exactly as v8 does.
-  const carries = instruction === SPLIT_INSTRUCTION_V8 || instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_MULTI_V6;
+  // v10 (tester #548) is v9 plus the delivery-order rule; it carries both as v9 does.
+  const carries = instruction === SPLIT_INSTRUCTION_V8 || instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_V10 || instruction === SPLIT_INSTRUCTION_MULTI_V6;
   const standing = carries && latest !== undefined && latest.feedback === null ? standingFeedback(input.earlierDrafts, input.revisionBoundary ?? null) : null;
   // Review M5: the revised draft's conflicts go with the carried feedback only (the spec correction's words).
   const conflicts = standing !== null ? conflictsOfDraft(latest!) : [];
   const revision = latest === undefined ? [] : [fence("earlier-draft", nonce, JSON.stringify({
     draftNo: latest.draftNo, tasks: latest.output?.tasks ?? null,
     // Tester #551: a v9 hand-back names units, so the model sees the unit graph it is asked to fix (older versions keep their bytes).
-    ...(instruction === SPLIT_INSTRUCTION_V9 && latest.output !== null && "deliveryGraph" in latest.output && latest.output.deliveryGraph !== undefined
+    ...((instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_V10) && latest.output !== null && "deliveryGraph" in latest.output && latest.output.deliveryGraph !== undefined
       ? { deliveryGraph: latest.output.deliveryGraph } : {}),
     feedback: standing?.feedback ?? latest.feedback,
     ...(standing === null ? {} : { feedbackOnDraft: standing.draftNo }),
@@ -1069,8 +1148,26 @@ function deliveryGraphMeaning(code: string, parts: readonly string[]): string | 
   }
 }
 
+/**
+ * Tester #548 §5: what each delivery-order code means. It sees only the code, so it names the ids and points at the
+ * requirement document's Delivery order section, where the order is written.
+ */
+function deliveryOrderMeaning(code: string, parts: readonly string[]): string | null {
+  const at = (index: number): string => parts[index] ?? "?";
+  const section = "the Delivery order section of the requirement document";
+  switch (code.slice("delivery-order-".length)) {
+    case "graph-missing": return `${section} lists units, but the draft has no \`deliveryGraph\`; add one that names each listed unit by its id (U1, U2, …) as \`units[].unit\``;
+    case "unit-missing": return `${section} lists unit \`${at(1)}\`, but no \`deliveryGraph\` unit is named \`${at(1)}\` or it has no task; name a unit \`${at(1)}\` and give it at least one task`;
+    case "missing": return `${section} says \`${at(2)}\` comes after \`${at(1)}\`, but not every task of \`${at(2)}\` waits (directly or through other tasks) for every task of \`${at(1)}\`; add the missing task dependencies`;
+    case "extra": return `${section} says \`${at(1)}\` and \`${at(2)}\` run in parallel, but a task of one waits (directly or through other tasks) for a task of the other; remove that dependency`;
+    case "serialized": return `${section} says \`${at(1)}\` and \`${at(2)}\` run in parallel, but their tasks list overlapping target paths, so Orca must run them one after the other; separate their target paths, or, when both must change one file, move that change into a unit of its own after both`;
+    default: return null;
+  }
+}
+
 export function explainSplitReason(reason: string): string | null {
   const parts = reason.split(":");
+  if (parts[0]?.startsWith("delivery-order-") === true) return deliveryOrderMeaning(parts[0], parts);
   // Tester #515/#551: a hand-back from the delivery graph had no words, so a model handed the same shape again. These
   // codes are one flat prefix (`delivery-graph-unit-order:a:b`), not a `delivery-graph:` head with a sub-code.
   if (parts[0]?.startsWith("delivery-graph-") === true) return deliveryGraphMeaning(parts[0], parts);

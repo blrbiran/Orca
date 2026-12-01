@@ -275,7 +275,9 @@ describe("a single-repository group's prompts are byte-equal to today's (M5, §6
       // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): tester #385 makes a new single-directory split
       // call send instruction version 9 (this criterion still encodes: a single-repository group is sent the single
       // instruction, at the newest version).
-      expect(envelope.work.prompt.startsWith("Orca requirement split, instruction version 9.")).toBe(true);
+      // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a new single-directory split call sends instruction v10
+      // (v9 plus the delivery-order rule; the schema is v9's, unchanged).
+      expect(envelope.work.prompt.startsWith("Orca requirement split, instruction version 10.")).toBe(true);
       expect(envelope.work.prompt).toContain("for one software repository");
       expect(envelope.work.prompt).toContain("<<<ORCA-DATA repository-overview ");
       expect(envelope.work.prompt).not.toContain("project-overview");

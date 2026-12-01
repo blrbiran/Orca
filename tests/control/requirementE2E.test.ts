@@ -6,7 +6,9 @@ import { resolveGroupSelections } from "../../src/control/agentFreeze.js";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
 import { normalizeControlPlan } from "../../src/control/planImport.js";
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../../src/control/queries.js";
-import { CLARIFY_PROMPT_HEAD } from "../../src/control/requirementClarify.js";
+// human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a single-directory round is sent clarify v5
+// and a new split call instruction v10, so the fake claude queue matches those heads (still: it answers the calls Orca sends).
+import { CLARIFY_PROMPT_HEAD_V5 as CLARIFY_PROMPT_HEAD } from "../../src/control/requirementClarify.js";
 import { readDraft, readRequirementGroup, readRound } from "../../src/control/requirementRecords.js";
 // Ruling: 「这次批准改写所有必要的判据」 (human, session 9982cf01, 2026-11-17): #328 made a new single-directory split call
 // send instruction version 6, so the fake claude queue must match that head or no draft ever arrives.
@@ -16,7 +18,7 @@ import { readDraft, readRequirementGroup, readRound } from "../../src/control/re
 // the fake claude queue matches that head (this criterion still encodes: the queue answers the split call Orca sends).
 // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): tester #385 makes a new single-directory split
 // call send instruction version 9; the fake claude queue matches that head (still: the queue answers the split call Orca sends).
-import { SPLIT_PROMPT_HEAD_V9 as SPLIT_PROMPT_HEAD } from "../../src/control/requirementSplit.js";
+import { SPLIT_PROMPT_HEAD_V10 as SPLIT_PROMPT_HEAD } from "../../src/control/requirementSplit.js";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
