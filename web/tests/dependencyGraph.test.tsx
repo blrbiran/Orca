@@ -303,4 +303,17 @@ describe("what a real DAG draws (#606)", () => {
     }
     expect(layoutDependencies([...dag].reverse())).toEqual(layoutDependencies(dag));
   });
+
+  // Tester #606 remainder: a skip-layer lane was placed below `count of tasks` rows of the layer, not below its lowest
+  // row. A layer whose one task sits at row 2 (index 2) then had its lane drawn through that task.
+  it("puts a skip-layer lane below the lowest row of the layer it crosses, not below its task count", () => {
+    const layout = { nodes: [{ taskId: "a", layer: 0, index: 0 }, { taskId: "m", layer: 1, index: 2 }, { taskId: "z", layer: 2, index: 0 }],
+      edges: [{ from: "a", to: "z" }], layers: 3, missing: 0, cycleEdges: 0, implied: 0 };
+    const geometry = graphGeometry(layout as never);
+    const m = geometry.nodes.find((node) => node.taskId === "m")!;
+    const lane = geometry.edges[0]!.segments.find((segment) => segment.kind === "line")!;
+    // mutation: place the lane by the layer's task count again -> it runs through m, red
+    expect(lane.from.y).toBeGreaterThan(m.y + m.h);
+    expect(geometry.height).toBeGreaterThan(lane.from.y);
+  });
 });

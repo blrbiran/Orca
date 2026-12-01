@@ -93,8 +93,9 @@ export function graphGeometry(layout: DependencyLayout): GraphGeometry {
     const slot = NODE_H / (ordered.length + 1);
     ordered.forEach((source, i) => arrivalY.set(`${source}\0${target}`, at.y + slot * (i + 1)));
   }
+  // Tester #606: rows below which a layer's lanes run -- its lowest row + 1, not its task count (rows can have gaps).
   const tasksIn = new Map<number, number>();
-  for (const node of layout.nodes) tasksIn.set(node.layer, (tasksIn.get(node.layer) ?? 0) + 1);
+  for (const node of layout.nodes) tasksIn.set(node.layer, Math.max(tasksIn.get(node.layer) ?? 0, node.index + 1));
   const lanesIn = new Map<number, number>();
   const edges = layout.edges.map((edge) => {
     const from = place.get(edge.from)!, to = place.get(edge.to)!;
