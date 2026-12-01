@@ -25,7 +25,7 @@ import type { ControlStore } from "./store.js";
  * new landing; any other failure is retried every round and logged once per distinct message per group.
  */
 export interface LandingWatchCheck {
-  controller: AbortController; tip: string; coveredRunIds: string[]; landedTaskIds: string[];
+  controller: AbortController; tip: string; coveredRunIds: string[]; landedTaskIds: string[]; notRun: string[];
   settled: { outcome: EveryCheckOutcome } | { error: unknown } | null; done: Promise<void>;
 }
 
@@ -65,7 +65,7 @@ async function watchGroup(deps: GroupAcceptanceDeps, checks: Map<string, Landing
       const current = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
       if (current === undefined) return;
       const fresh = JSON.parse(String(current.body)) as Record<string, unknown>;
-      const { record, turnedRed, turnedGreen } = nextLandingWatch(landingWatchOf(fresh), { tip: inFlight.tip, at: store.now(), coveredRunIds: inFlight.coveredRunIds, landedTaskIds: inFlight.landedTaskIds, outcome });
+      const { record, turnedRed, turnedGreen } = nextLandingWatch(landingWatchOf(fresh), { tip: inFlight.tip, at: store.now(), coveredRunIds: inFlight.coveredRunIds, landedTaskIds: inFlight.landedTaskIds, notRun: inFlight.notRun, outcome });
       fresh.landingWatch = record;
       store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(fresh), groupId);
       recordProjectionChange(store, [groupId]);
@@ -90,10 +90,13 @@ async function watchGroup(deps: GroupAcceptanceDeps, checks: Map<string, Landing
   const repo = deps.resolveRepository(groupRepoId(store, groupId));
   const tip = await workBranchTip(repo, groupId);
   if (tip === null) { recordWorkBranchMissing(deps, groupId, "landing watch"); return true; }
-  const { setup, checks: commands, timeoutMs } = acceptanceCommands(store, groupId, "all");
+  // Tester #603: only the checks (and setup) of tasks that have landed run; a later task's check names a file this tip
+  // does not have yet. Those are counted as not run, never read from their output.
+  const { setup, checks: commands, timeoutMs } = acceptanceCommands(store, groupId, [...new Set(landed.map((run) => run.taskId))]);
+  const notRun = acceptanceCommands(store, groupId, "all").checks.filter((command) => !commands.includes(command));
   const controller = new AbortController();
   const landedTaskIds = [...new Set(later.map((run) => run.taskId))];
-  const entry: LandingWatchCheck = { controller, tip, coveredRunIds: landed.map((run) => run.runId), landedTaskIds, settled: null, done: Promise.resolve() };
+  const entry: LandingWatchCheck = { controller, tip, coveredRunIds: landed.map((run) => run.runId), landedTaskIds, notRun, settled: null, done: Promise.resolve() };
   // The commands are the group's tasks'; they run as the group's landing watch, with the panel's empty person directory.
   const as = { runId: `landing-watch-${groupId}`, ...(deps.dispatchedPersonDir === undefined ? {} : { personDir: deps.dispatchedPersonDir }) };
   entry.done = runOnScratchTip(deps, repo, landingWatchPathOf(deps.roots, groupId, ++watchSeq), (name) => isLandingWatchPathOf(name, groupId), tip,

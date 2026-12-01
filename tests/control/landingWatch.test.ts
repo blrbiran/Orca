@@ -26,7 +26,7 @@ const watchRows = (t: Harness) => t.h.store.db.prepare("SELECT body FROM activit
 
 /**
  * a: guarded by `test ! -e broken`; b (after a) writes `broken`; d (after b) deletes it; c never finishes (its run waits for
- * a handoff that never comes), so the group is never all done, and c's own check (`test -e c-done`) is red from the start.
+ * a handoff that never comes), so the group is never all done, and c's own check (`test -e c-done`) never runs (#603).
  */
 async function world() {
   return driverHarness([
@@ -85,9 +85,13 @@ describe("#269: the landing watch", () => {
     const t = await world(); try {
       const driver = t.driver();
       await t.claim(); // a
-      // a landed and was watched: its check green; c's check red from the first watch, and no regression for it.
+      // a landed and was watched: its check green. Tester #603: c has not landed, so its check did not run -- not-run and
+      // counted, never red. Mutation: run every task's checks again (acceptanceCommands "all") -> "red", red here.
       await rounds(t, driver, () => states(t)[CHECK] === "green", false);
-      expect(states(t)["test -e c-done"]).toBe("red");
+      expect(states(t)["test -e c-done"]).toBe("not-run");
+      // Not run: c's check and b's/d's fixture default (`true`), none of them landed yet.
+      expect(landingWatchOf(groupBody(t))?.notRun).toBe(2);
+      expect(landingWatchOf(groupBody(t))?.commands.map((c) => c.command)).toEqual([CHECK]);
       expect(regressions(t)).toEqual([]);
       // b lands (claimed after a landed); d is not claimed until the regression is recorded.
       await rounds(t, driver, () => runOf(t, "b") !== null, true);

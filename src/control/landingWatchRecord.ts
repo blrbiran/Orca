@@ -19,8 +19,8 @@ export interface LandingWatch {
   /** Every landed run the record accounts for: a later landing is one not in this list. */
   coveredRunIds: string[];
   commands: EveryCheckOutcome["commands"];
-  /** Tester #603: how many commands of the last watch did not run (their file a later task creates); folded here, not
-   *  carried in `commands`, so a watch of unlanded tasks does not read as a screen of exit 1. Absent when none. */
+  /** Tester #603: how many commands of the last watch did not run (only tasks that landed have their checks run); a
+   *  count, not carried in `commands`, so a watch of unlanded tasks does not read as a screen of exit 1. Absent when none. */
   notRun?: number;
   states: Record<string, CheckState>;
   regressions: LandingRegression[];
@@ -32,23 +32,14 @@ export function landingWatchOf(body: unknown): LandingWatch | null {
 }
 
 /**
- * Tester #494: a check that failed because the file it names does not exist on this tip (a later task creates it) did not
- * run; it is `not-run`, not `red`, so it does not read as a current failure beside a green acceptance. A file a previously
- * green check can no longer find is still red (a regression): the check did run before, and the file is gone now.
+ * Tester #494/#603: a check of a task that has not landed is not run (its file is a later task's); it is `not-run` until it
+ * first runs, never `red`, so it does not read as a current failure beside a green acceptance. Every check that ran is
+ * read by its exit alone: a red one whose file is missing is red.
  */
-const missingFile = (checkTail: string | undefined): boolean => checkTail !== undefined && /Could not find|\bENOENT\b/.test(checkTail);
-
-export function nextLandingWatch(previous: LandingWatch | null, run: { tip: string; at: number; coveredRunIds: string[]; landedTaskIds: string[]; outcome: EveryCheckOutcome }): { record: LandingWatch; turnedRed: LandingRegression[]; turnedGreen: string[] } {
+export function nextLandingWatch(previous: LandingWatch | null, run: { tip: string; at: number; coveredRunIds: string[]; landedTaskIds: string[]; notRun: readonly string[]; outcome: EveryCheckOutcome }): { record: LandingWatch; turnedRed: LandingRegression[]; turnedGreen: string[] } {
   const states: Record<string, CheckState> = { ...(previous?.states ?? {}) };
-  const notRun: EveryCheckOutcome["commands"] = [];
-  for (const command of run.outcome.commands) {
-    states[command.command] = command.exit === "0" ? "green"
-      : missingFile(command.tail) && previous?.states[command.command] !== "green" ? "not-run" : "red";
-    if (states[command.command] !== "not-run") continue;
-    notRun.push(command);
-  }
-  // Tester #603: a not-run command is not a reading -- the file a later task creates -- so it is counted, not carried.
-  const carried = run.outcome.commands.filter((command) => states[command.command] !== "not-run");
+  for (const command of run.outcome.commands) states[command.command] = command.exit === "0" ? "green" : "red";
+  for (const command of run.notRun) states[command] ??= "not-run";
   const turnedRed: LandingRegression[] = [];
   const turnedGreen: string[] = [];
   const regressions: LandingRegression[] = [];
@@ -62,7 +53,7 @@ export function nextLandingWatch(previous: LandingWatch | null, run: { tip: stri
     turnedRed.push(regression);
     regressions.push(regression);
   }
-  return { record: { tip: run.tip, at: run.at, coveredRunIds: [...run.coveredRunIds], commands: carried, ...(notRun.length === 0 ? {} : { notRun: notRun.length }), states, regressions }, turnedRed, turnedGreen };
+  return { record: { tip: run.tip, at: run.at, coveredRunIds: [...run.coveredRunIds], commands: run.outcome.commands, ...(run.notRun.length === 0 ? {} : { notRun: run.notRun.length }), states, regressions }, turnedRed, turnedGreen };
 }
 
 /** The problems a record shows (Problems, `group show`): one per regression. */

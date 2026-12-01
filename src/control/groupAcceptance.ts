@@ -183,12 +183,14 @@ function tasksComplete(store: ControlStore, groupId: string): boolean {
 
 /**
  * The union the acceptance runs: setup first, then checks, each command once in first-seen order; the longest bound. The
- * done tasks' (acceptance), or every task's (`all`: the landing watch, tester follow-up G §6.2 A3).
+ * done tasks' (acceptance), every task's (`all`: the base check's setup, tester #508), or the named tasks' (the landing
+ * watch: the tasks that have landed, tester #603).
  */
-export function acceptanceCommands(store: ControlStore, groupId: string, which: "done" | "all" = "done"): { setup: string[]; checks: string[]; timeoutMs: number } {
+export function acceptanceCommands(store: ControlStore, groupId: string, which: "done" | "all" | readonly string[] = "done"): { setup: string[]; checks: string[]; timeoutMs: number } {
   const contracts = store.db.prepare("SELECT body FROM work_items WHERE group_id=? ORDER BY rowid").all(groupId)
     .map((row) => JSON.parse(String(row.body)) as { kind?: string; status?: string; taskId?: string | null })
-    .filter((work) => work.kind === "task" && (which === "all" || work.status === "done") && typeof work.taskId === "string")
+    .filter((work) => work.kind === "task" && typeof work.taskId === "string"
+      && (which === "all" || (which === "done" ? work.status === "done" : which.includes(work.taskId!))))
     .map((work) => readConfirmedTaskExecution(store, groupId, work.taskId!).contract);
   const checks: string[] = [];
   for (const contract of contracts) for (const command of contract.verification.requiredChecks) if (!checks.includes(command)) checks.push(command);
