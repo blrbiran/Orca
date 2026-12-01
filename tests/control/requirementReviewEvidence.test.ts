@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { readArchivedContract } from "../../src/control/queries.js";
 import { NAMED_FILE_MAX_BYTES } from "../../src/control/requirementReview.js";
 import { reviewLines } from "../../src/commands/domains/verbs.js";
+import { groupSummarySchema } from "../../src/control/webProtocol.js";
+import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import { git } from "./fixtures/driverHarness.js";
 
@@ -54,6 +56,17 @@ describe("a prohibition's met carries a listing Orca can check (#544)", () => {
       expect(w.review()!.rounds.at(-1)!.criteria[0]).toMatchObject({ verdict: "met", prohibition: true, inspected: [], unverified: ["prohibition-unlisted"] });
       expect(reviewLines("g", w.review() as never)).toEqual([expect.stringMatching(/^review: passed on /),
         "  AC1 met: a — checked: a's imports", "    inspected: nothing listed", "    unverified by Orca: prohibition-unlisted"]);
+      // The views read it through the strict wire schema, and a round recorded before #544 (no checked) still parses.
+      expect(groupSummarySchema.safeParse(readGroupSummary(w.t.h.store, "g")).success).toBe(true);
+      w.t.h.store.transaction(() => {
+        const body = JSON.parse(String(w.t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+        for (const round of body.requirementReview.rounds) for (const c of round.criteria) {
+          for (const e of c.evidence) delete e.checked;
+          delete c.prohibition; delete c.inspected; delete c.unverified;
+        }
+        w.t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(body));
+      });
+      expect(groupSummarySchema.safeParse(readGroupSummary(w.t.h.store, "g")).success).toBe(true);
     } finally { await w.t.h.dispose(); }
   }, 240_000);
 
