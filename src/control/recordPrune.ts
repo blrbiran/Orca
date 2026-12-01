@@ -55,6 +55,7 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/queries.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "plan and contract records" },
   "src/control/recordPrune.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 6, classes: ["prune"], why: "this module" },
   "src/control/requirementExport.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "requirement document record" },
+  "src/control/requirementReview.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["prompt-live"], why: "#544: the review's evaluate reads the prompt it sent, at settlement" },
   "src/control/retryAfter.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot record" },
   "src/control/retryGrant.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "dispatch envelope record" },
   "src/control/savedResultNoDispatch.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["loop-only"], why: "saved-result proof of a loop run" },
