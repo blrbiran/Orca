@@ -11,7 +11,8 @@ import { driverHarness, git } from "./fixtures/driverHarness.js";
 
 // Tester #174: the criteria-review judge's grant (over a contract with no token ceiling) was a constant. It is now the
 // orchestration setting `criteriaReviewTokens`; tester #419/#485 raised the built-in default from 200000 to 500000, because
-// one codex turn measured 200k-238k, so the old cap killed the judge before it could answer.
+// one codex turn measured 200k-238k, so the old cap killed the judge before it could answer; round 45 measured a codex
+// judge's plan + execute at 503k-521k, so it is 1000000 now (the size of a requirement call's grant).
 const TEST = "import { expect, it } from 'vitest';\nit('adds', () => {\n  expect(1 + 1).toBe(2);\n  expect(2 + 2).toBe(4);\n});\n";
 const WEAKENED = TEST.replace("  expect(2 + 2).toBe(4);\n", "");
 
@@ -43,10 +44,10 @@ async function judgeGrant(setting: number | undefined): Promise<{ grant: number 
 }
 
 describe("the criteria-review judge's grant is a setting (#174)", { timeout: 180_000 }, () => {
-  it("never set: the judge gets the built-in 500000, above one codex turn (#419/#485)", async () => {
-    // mutation: put the default back to 200000 -> the judge is blocked at its cap on a 237600-token turn, red
-    expect(CRITERIA_REVIEW_TOKEN_BUDGET).toBe(500_000);
-    expect(await judgeGrant(undefined)).toEqual({ grant: 500_000, budget: 500_000 });
+  it("never set: the judge gets the built-in 1000000, above a measured codex plan + execute (#419/#485)", async () => {
+    // mutation: put the default back to 500000 -> below the 521k a codex judge measured, red
+    expect(CRITERIA_REVIEW_TOKEN_BUDGET).toBe(1_000_000);
+    expect(await judgeGrant(undefined)).toEqual({ grant: 1_000_000, budget: 1_000_000 });
     expect(criteriaReviewWorkTokens(null, 237_600)).toBe(237_600);
   });
 

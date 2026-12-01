@@ -37,9 +37,11 @@ export const SYSTEM_DEBUG_TARGET_PATH = "**";
  * ceiling gave the judge an unlimited group -- a hidden, unbounded spend. A judge opened over such a contract gets this
  * finite work grant (and group limit) instead. A contract that states a budget keeps it unchanged.
  * Tester #419/#485: the built-in default was 200_000, below one measured codex turn (200k-238k), so the judge died at its
- * group cap without an answer. It is 500_000 now; the orchestration setting `criteriaReviewTokens` still overrides it.
+ * group cap without an answer. It was raised to 500_000; round 45 then measured a codex judge's plan + execute at
+ * 503k-521k, so it is 1_000_000 now (a requirement call's grant). The orchestration setting `criteriaReviewTokens`
+ * still overrides it.
  */
-export const CRITERIA_REVIEW_TOKEN_BUDGET = 500_000;
+export const CRITERIA_REVIEW_TOKEN_BUDGET = 1_000_000;
 /**
  * The judge's explicit grant when the source contract has no token ceiling; null when its own budget stands. `budget`: the
  * orchestration setting `criteriaReviewTokens` (#174), the built-in default when it was never set.

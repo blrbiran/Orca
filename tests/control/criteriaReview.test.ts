@@ -86,15 +86,16 @@ describe("the automatic reviewer of a flagged test change (spec §5)", { timeout
     } finally { await t.h.dispose(); }
   });
 
-  it("a judge turn over 200k completes under the 500k budget instead of dying at the group cap (#419/#485)", async () => {
+  it("a judge's plan + execute over 500k completes under the 1M budget instead of dying at the group cap (#419/#485)", async () => {
     // The measured codex turn was 237600 (mini-dogfood-20261125-1); at the old 200000 cap the judge blocked at the cap.
-    const w = await reviewWorld("justified", { expectationModel: true, workTokens: (id) => id === "debug" ? 237_600 : 10 }); const { t } = w; try {
+    // Round 45 (#485): a codex judge's plan + execute measured 503k-521k, over the 500000 default of the time.
+    const w = await reviewWorld("justified", { expectationModel: true, workTokens: (id) => id === "debug" ? 521_000 : 10 }); const { t } = w; try {
       await w.service.systemDebugPass();
       await w.driveJudge();
       expect((await w.service.systemDebugPass()).settled).toEqual([w.judgeId]);
-      // mutation: leave CRITERIA_REVIEW_TOKEN_BUDGET at 200000 -> the judge is blocked at the cap, this settle is empty, red
-      expect(readBudgetProposal(t.h.store, w.judgeId).allocations.find((a) => a.ownerKind === "task" && a.bucket === "work")?.amount.tokens).toBe(500_000);
-      expect(readGroupSummary(t.h.store, w.judgeId).systemDebug?.criteriaReviewBudget).toBe(500_000);
+      // mutation: leave CRITERIA_REVIEW_TOKEN_BUDGET at 500000 -> the judge is blocked at the cap, this settle is empty, red
+      expect(readBudgetProposal(t.h.store, w.judgeId).allocations.find((a) => a.ownerKind === "task" && a.bucket === "work")?.amount.tokens).toBe(1_000_000);
+      expect(readGroupSummary(t.h.store, w.judgeId).systemDebug?.criteriaReviewBudget).toBe(1_000_000);
       expect(readFlaggedDecision(t.h.store, w.decisionId)?.state).toBe("ratified");
     } finally { await t.h.dispose(); }
   });
