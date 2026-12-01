@@ -6,6 +6,7 @@ import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readF
 import { join } from "node:path";
 import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
+import { pruneOwnBackups } from "./backupRetention.js";
 import { initialSchema, migrateSchema, schemaVersion } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
@@ -151,6 +152,9 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
           connection.exec("BEGIN IMMEDIATE");
           try { migrateSchema(connection,version,options.now ?? Date.now); connection.exec("COMMIT"); }
           catch(error) { connection.exec("ROLLBACK"); throw error; }
+          // Tester #560: once the migration committed, keep the newest three pre-migration copies Orca wrote. A copy that
+          // cannot be removed stays (the person sees it in `orca status --disk`); it never fails the open.
+          pruneOwnBackups(stateDir, "migration");
         }
       }
     });

@@ -492,3 +492,19 @@ Additional acceptance gates, to be implemented and mutation-checked only in isol
    on success, query error and budget refusal. Inject restoration and rollback failures and require an explicit error,
    token invalidation and gate release. Mutation: set timeout before a successful BEGIN or claim transaction ownership
    before BEGIN succeeds; the relevant test fails.
+## Correction — backup files (2026-12-01, session `eea3b4cf`, Claude Opus 5.5)
+
+Human ruling this session: 「#560 自动清理备份要删你的文件 => 这轮允许清理」. This section covers only the **backup files**
+beside `control.sqlite`, not any database row; everything above about rows stands (no row reclamation is authorized).
+
+- **What is removed, by whom, when (Rule 17 registration).** `src/control/backupRetention.ts` `pruneOwnBackups`, called
+  (a) by `carryProfileBindings` after the carry-over's `meta` writes commit, for `control.sqlite.bak.<epoch ms>[-n]`, and
+  (b) by `openControlStore` after a schema migration commits, for `control.sqlite.pre-v<N>-<epoch ms>[-n]`. Each keeps the
+  newest three of its kind (by the epoch in the name, then the collision suffix) and unlinks older ones. Trigger: panel
+  start (carry-over with something to record) or a store open that migrates.
+- **What is never touched.** A name that is not Orca's own shape (a seconds epoch, a date, any other suffix — the copies
+  people and agents made by hand), anything that is not a regular file, and every copy when the step it protects fails.
+- **Failure residue.** A copy that cannot be unlinked stays; the carry-over reports it as a note, the migration path says
+  nothing and the copy shows in `orca status --disk`. Neither fails the step.
+- This supersedes "backups are never pruned" in the 2026-09-19 web-recoverable-control spec's #381 Correction and the
+  pre-migration backup registration in the 2026-10-22 flow phase-1 gaps spec §21, for these two name shapes only.

@@ -83,6 +83,21 @@ describe("schema step: plan library and schedules (C11)", () => {
     } finally { store.close(); await rm(root, { recursive: true, force: true }); }
   });
 
+  // Tester #560: after the migration commits, Orca keeps the newest three pre-migration copies it wrote.
+  it(`${predecessor} -> ${schemaVersion}: after the step commits, only the newest three pre-migration copies remain (#560)`, async () => {
+    const { root, dir } = await predecessorStore();
+    const { writeFile } = await import("node:fs/promises");
+    for (const name of ["control.sqlite.pre-v17-1792767839157", "control.sqlite.pre-v18-1792794108722", "control.sqlite.pre-v19-1792867129286", "control.sqlite.pre-v20-1793253479881"]) {
+      await writeFile(join(dir, name), "old");
+    }
+    const store = await openControlStore({ stateDir: dir, now: () => 1_795_900_000_000 });
+    try {
+      const backups = (await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-")).sort();
+      // mutation: no prune after the migration -> five copies, red
+      expect(backups).toEqual(["control.sqlite.pre-v19-1792867129286", "control.sqlite.pre-v20-1793253479881", `control.sqlite.pre-v${predecessor}-1795900000000`].sort());
+    } finally { store.close(); await rm(root, { recursive: true, force: true }); }
+  });
+
   it("the tables carry the §12 constraints: UNIQUE(schedule_id, slot), UNIQUE(entry_id, sha256), state and outcome CHECKs", async () => {
     const root = await mkdtemp(join(tmpdir(), "s20-"));
     const store = await openControlStore({ stateDir: join(root, "s") });

@@ -437,7 +437,8 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
     parts.push(`${label} ${formatBytes(bytes)}${truncated ? " (partial: entry limit)" : ""}`);
   }
   // Tester #560 (read-only half): the control database (with its WAL) and the copies Orca keeps beside it -- the profile
-  // carry-over backups `control.sqlite.bak.<ms>` and the pre-migration `control.sqlite.pre-v<N>-<ms>`, none ever pruned.
+  // carry-over backups `control.sqlite.bak.<ms>` and the pre-migration `control.sqlite.pre-v<N>-<ms>`; since 2026-12-01 Orca keeps the
+  // newest three of each kind it wrote (backupRetention.ts), and copies a person made under other names are listed, never removed.
   const { readdir, lstat } = await import("node:fs/promises");
   let database = 0, backups = 0, backupBytes = 0;
   for (const name of await readdir(stateDir).catch(() => [] as string[])) {

@@ -45,6 +45,20 @@ describe("profile binding carry-over at panel start (#381)", () => {
 
   // #381 review M1: the copy is staged in a 0700 directory and renamed into place, so it never exists under its name at
   // the umask's mode; the staging directory is gone afterwards. (The window itself is not observable from here.)
+  // Tester #560: a start that writes keeps only the newest three carry-over copies Orca wrote; a person's own copy stays.
+  it("after its writes commit, a start keeps the newest three carry-over copies and no person's copy is touched (#560)", async () => {
+    const at = 1_795_900_000_000;
+    const s = await store(at);
+    const { writeFile } = await import("node:fs/promises");
+    for (const name of ["control.sqlite.bak.1795000000001", "control.sqlite.bak.1795000000002", "control.sqlite.bak.1795000000003", "control.sqlite.bak.1794846678"]) {
+      await writeFile(join(s.stateDir, name), "old");
+    }
+    const carried = carryProfileBindings(s, [resolveProfile(profileSnapshot())]);
+    expect(carried.backup).toBe(join(s.stateDir, `control.sqlite.bak.${at}`));
+    // mutation: no prune after the carry-over -> five copies, red
+    expect(await backups(s)).toEqual(["control.sqlite.bak.1794846678", "control.sqlite.bak.1795000000002", "control.sqlite.bak.1795000000003", `control.sqlite.bak.${at}`]);
+  });
+
   it("stages the backup in a private directory it removes, and the copy is 0600 under a permissive umask", async () => {
     const s = await store();
     const previous = process.umask(0o000);

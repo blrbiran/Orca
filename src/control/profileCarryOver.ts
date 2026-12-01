@@ -10,11 +10,13 @@
  * Writes (Rule 17, registered in the 2026-09-19 spec's #381 Correction): rows `profileHashAlias:<legacy hash>` and
  * `profileSecretsSeen:<profileId>` in the control database's `meta` table -- no schema change -- each preceded by one
  * consistent copy `control.sqlite.bak.<epoch ms>` (0600, staged in a removed `.profile-carry-*` 0700 directory) beside
- * the database; backups are never pruned. Idempotent: a start that has nothing new to record writes nothing and copies
+ * the database; since tester #560 (2026-12-01) the newest three such copies are kept and older ones Orca wrote are
+ * removed after this start's writes commit (backupRetention.ts). Idempotent: a start that has nothing new to record writes nothing and copies
  * nothing.
  */
 import { chmodSync, existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { pruneOwnBackups } from "./backupRetention.js";
 import { canonicalBytes } from "./canonicalJson.js";
 import { legacyProfileHash, type FrozenProfile, type ProfileHashAliases } from "./profiles.js";
 import type { ControlStore } from "./store.js";
@@ -43,7 +45,8 @@ function changedNames(before: SecretEntry[], after: SecretEntry[]): string[] {
  * A consistent copy beside the database, under a name never reused (a numeric suffix finds a free one). #381 review M1:
  * the copy is written inside a fresh 0700 directory in the state directory, made 0600 there, and only then renamed into
  * place, so the backup never exists under its name at the umask's mode. The staging directory is removed either way.
- * Backups are never pruned: removing them is the person's decision.
+ * Tester #560: pruned to the newest three after the writes they protect commit (backupRetention.ts); a copy a person made
+ * under another name is never touched.
  */
 function backupControlDb(store: ControlStore, at: number): string {
   const base = join(store.stateDir, `control.sqlite.bak.${at}`);
@@ -87,6 +90,10 @@ export function carryProfileBindings(store: ControlStore, profiles: readonly Fro
     store.transaction(() => {
       for (const [key, value] of writes) store.db.prepare("INSERT OR REPLACE INTO meta(key,value) VALUES (?,?)").run(key, value);
     });
+    // Only after the writes the new copy protects have committed: a failed step keeps every copy.
+    for (const failure of pruneOwnBackups(store.stateDir, "carry-over").failed) {
+      notes.push(`orca-control: could not remove an old control-database backup ${failure.path}: ${failure.error}`);
+    }
   }
   const aliases = new Map<string, string>();
   for (const row of store.db.prepare("SELECT key, value FROM meta WHERE key LIKE ?").all(`${ALIAS}%`)) {
