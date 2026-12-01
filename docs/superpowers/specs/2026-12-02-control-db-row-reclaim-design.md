@@ -1,9 +1,9 @@
 # Reclaiming control-database rows: prune a sealed single call's prompt, never delete a record (#560, row half)
 
-Status: draft for independent review. Author: Claude Opus 5.5, subagent session of 2026-12-02, worktree
+Status: Revision 1 (review round 1) applied in place; implementation on the same branch. Author: Claude Opus 5.5, subagent session of 2026-12-02, worktree
 `.wt-orca-spec-544-560`, branch `docs/spec-544-560`. Written against Orca `main` at `73538311`
 (`docs(handoff): record session eea3b4cf -- ...`); every `file:line` below was read at that commit. Nothing here is
-implemented.
+implemented at that commit; the Revision 1 section at the end records what review round 1 changed and why.
 Inputs: tester #560; `2026-11-29-control-store-retention-design.md` — its original proposal, the Correction, Reviews
 1–3 (rejected row deletion; asked for a reachability design first) and the 2026-12-01 backup-file Correction (merged);
 `src/control/artifactReclaim.ts` (`ARTIFACT_HOLDER_TABLES`, `:61-…`), `src/control/backupRetention.ts`;
@@ -44,7 +44,7 @@ report its own.
 | start envelopes, `work.kind = loop` | 16 rows, 64,974 B | same |
 | state of the 31 single-call runs | all `active = 0`, `settled-restartable` | join `runs` on `json_extract(runs.body,'$.drive.envelopeHash') = hash` |
 | record bytes by the owning group's status | done 530,584; ready 1,419,321; clarifying 123,169; running 24,887; review 21,085 | join `groups` on `group_id` |
-| conservative mark-and-sweep (every 64-hex token in every column of every other table, then transitively inside reached records) | 185 reached (2,096,614 B); **2 unreferenced (22,432 B, 1.1 %)** | Python `sqlite3` with `mode=ro`, script in the session scratchpad (not kept) |
+| conservative mark-and-sweep (every 64-hex token in every column of every other table, then transitively inside reached records) | 185 reached (2,096,614 B); **2 unreferenced (22,432 B, 1.1 %)** | the Python 3 script in Appendix A, run with `python3 -I` |
 
 Three conclusions drive the design:
 
@@ -68,7 +68,8 @@ deletion. All of that stands.
 hash" (open-ended: any table, any token, archived groups, future readers) becomes "who reads this one field of this one
 record kind" — a finite set of call sites that code can enumerate and a test can keep complete (§2.4).
 
-## 2. Design
+
+## 2. Design (as revised by review round 1)
 
 ### 2.1 The one rule: `single-call-prompt`
 
@@ -76,185 +77,224 @@ A record is **prunable** when all of these hold (each a named skip reason when i
 
 | # | Guard | Skip reason |
 |---|---|---|
-| S1 | The record parses as a start envelope (`startEnvelopeSchema`) with `work.kind = "single-call"` and verifies against its hash (strict `readCanonicalRecord`). Anything else — other kinds, unknown schema, a body that does not verify, an already pruned record — is not this rule's. | `not-single-call-envelope`, `record-unverifiable` |
-| S2 | Exactly one `runs` row has `drive.envelopeHash` = this hash, and `envelope.claim.runId` is that row's id. (An envelope embeds its run id, so sharing is not expected; if it ever happens, skip.) | `envelope-shared`, `envelope-unowned` |
-| S3 | That run is `active = 0` and `isTerminalRunState(state)` (`budget.ts:65-67`). | `run-live` |
-| S4 | The run's `endedAt` is present and older than the retention age (default 30 days, the same default `orca gc` uses, `artifactReclaim.ts:354`). No `endedAt` ⇒ skip; no mtime fallback here. | `too-recent`, `no-ended-at` |
-| S5 | The run's usage is settled (`unknown.work` and `unknown.handoff` not `true`), and no outbox row with `delivered = 0` names the run id or the hash (same token matching as `artifactReclaim.ts`). | `usage-unsettled`, `outbox-pending` |
-| S6 | The prompt names no id of an existing `artifacts` row. The artifact pass treats every column of every table as a holder (`artifactReclaim.ts:19-30`); pruning a prompt must not silently retire an artifact's only holder. | `prompt-names-artifact` |
+| S1 | The body parses as a start envelope with `work.kind = "single-call"` and a string `work.prompt`, and verifies against its hash. Other kinds, unknown shapes, unverifiable bodies and already-pruned records are not this rule's. | `not-single-call-envelope`, `record-unverifiable` (an already-pruned record is not counted) |
+| S2 | Exactly one `runs` row has `drive.envelopeHash` = this hash, and `envelope.claim.runId` is that row's id. | `envelope-shared`, `envelope-unowned` |
+| S3 | That run is `active = 0` and its state is one of `settled-restartable`, `settled-failed`, `settled-unrecoverable`, `failed-before-provider`. **Not** `settled-recoverable` (`predecessorPriorFailures`, `priorFailures.ts:237-243`, reads a predecessor's envelope strictly) and not plain `settled` (not a single call's end state; skipped to stay narrow). | `run-live` |
+| S4 | The run's `endedAt` is present and older than 30 days (the `orca gc` default, `artifactReclaim.ts:354`). | `too-recent`, `no-ended-at` |
+| S5 | `unknown.work` and `unknown.handoff` are not `true`; no outbox row with `delivered = 0` names the run id or the hash. | `usage-unsettled`, `named-by-undelivered:<outbox kind>` |
 
-Group status is deliberately **not** a guard (§1.3, conclusion 3): the prompt's only reader is the run's own settlement
-(§2.4), and S3–S5 say that is over.
+Group status is deliberately not a guard (§1.3, conclusion 3).
+
+**Artifact holders (replaces the first version's S6 skip).** The artifact pass treats every column of every table as a
+holder (`artifactReclaim.ts:19-30`, index built in `readUniverse`, `:231-262`). Pruning keeps that plan identical by
+construction: at prune time the index keys the prompt names (`keysIn`, `:197`) are written into the pruned body as
+`names`, so the token scan finds the same keys afterwards. Not covered: an artifact created *after* the prune whose key
+only the old prompt text contained; such an artifact is held by its own run or group.
 
 ### 2.2 What pruning writes
 
-The row keeps its key (`hash`) and `group_id`. Its body becomes canonical JSON:
+Key (`hash`) and `group_id` unchanged; body becomes canonical JSON:
 
 ```
 { "schema": "orca-pruned-record-v1", "of": "<hash>", "rule": "single-call-prompt", "prunedAt": <ms>,
-  "removed": { "work.prompt": { "bytes": <utf-8 length>, "sha256": "<hex of the prompt>" } },
-  "record": <the original envelope, byte-for-byte except work.prompt = ""> }
+  "removed": { "work.prompt": { "bytes": <utf-8 length>, "sha256": "<hex>", "names": [<artifact index keys>] } },
+  "record": <the original envelope, every field equal, work.prompt = ""> }
 ```
 
-- Everything but the prompt text survives: claim, protocol, contract hash, response schema, `maxOutputTokens`,
-  `sourceDir`. `removed.sha256` is exactly the value ccloop's call record carries as `promptSha256`
-  (`executionDriver.ts:1737`), so "which prompt was sent" stays answerable by digest.
-- Integrity: the prune verified the original against `hash` inside the same transaction. Afterwards a pruned body is
-  checked for canonical form and `of = hash`; the original hash can no longer be recomputed. Stated as a loss.
-- **Loss contract (user-visible, in `orca gc` help and the spec):** for a single call that ended more than 30 days ago,
-  the exact prompt text is gone; its digest, size and everything else about the call remain. No view shows prompt text
-  today (§2.4), so no screen changes.
+`removed.sha256` is the value ccloop's call record carries as `promptSha256` (`executionDriver.ts:1737`). The prune
+verified the original against `hash` in its own transaction; afterwards a pruned body is checked only for `of = hash`.
+**Loss contract** (in `orca gc --help` and `orchestration set --help`): for a single call that ended more than 30 days
+ago, the prompt text is gone; digest, size and every other field remain. No view shows prompt text today.
 
 ### 2.3 Readers of a pruned record
 
-- `readCanonicalRecord` (strict, every existing caller): a pruned body with `of = hash` throws
-  `ControlError("recovery-blocked", "record-pruned:<hash>")` — fail closed as today, but **named**, so a misclassified
-  reader is diagnosable in one line instead of being a generic 423.
-- `readEnvelopeIdentity(store, hash)` (new): returns the envelope **typed without `work.prompt`** from either form. The
-  two identity readers switch to it: `taskResultStore.ts:86` and `panel/taskResults.ts:53` (they read `claim.ownerToken`,
-  `claim.runId`, `claim.generation` only).
-- `writeCanonicalRecord`: when the existing row is the pruned form of the same hash and the caller supplies the full
-  canonical bytes (which hash to the key), it **restores** the full body. A writer that has the bytes can always undo a
-  prune; today no writer re-writes a settled run's envelope, but the invariant costs three lines.
-- `readReviewRecord` (`checks/settings.ts:138-145`) scans a group's rows by `group_id` and keeps only
-  `orca-model-review-record-v1`; a pruned row has another schema and is skipped. No change.
+- `readCanonicalRecord` (every caller): a body that parses as `orca-pruned-record-v1` with `of = hash` throws
+  `ControlError("recovery-blocked", "record-pruned:<hash>")` — fail closed as before, but named.
+- `writeCanonicalRecord`: unchanged `ON CONFLICT DO NOTHING` + read-back; when the stored body is the pruned form the
+  mismatch throws `recovery-blocked` with the same `record-pruned:<hash>` detail. No restore-on-write.
+- The task-result collector's resolver (`executionDriver.ts:2368-2370`) read every run's envelope before the collector
+  checked `work.kind !== "loop"` (`taskResultCollector.ts:122-123`); it now returns null for a single-call or estimate run
+  **before** reading the envelope. Equivalent for the collector (it ignored non-loop runs) and for `flushTaskResults`'
+  identity check (both reads now say `absent`).
+- `taskResultStore.ts:86` and `panel/taskResults.ts:53` read identity only of runs with a task result, which the
+  collector stores only for loop runs; loop envelopes are never pruned. No change.
+- `readReviewRecord` (`checks/settings.ts:138-145`) keeps only `orca-model-review-record-v1` bodies; unaffected.
 
-### 2.4 Reachability as code: the reader registry and its forcing test
+### 2.4 Reachability as code: the read-site registry and its forcing test
 
-`src/control/recordPrune.ts` holds the rule and a checked-in table of **every site that reads this store**, by file, with
-a count and a class:
+`src/control/recordPrune.ts` exports `RECORD_READ_SITES`: per source file, the count of the tokens `readCanonicalRecord(`,
+`readStartEnvelope(` and `execution_snapshots`, with a class:
 
-| Class | Meaning | Sites at `73538311` |
-|---|---|---|
-| `prompt-live` | reads `work.prompt`; only reached while the run settles | `executionDriver.ts:1721-1737` (single-call settlement). Plus the #544 lint in `requirementReview.ts` `evaluate` once `2026-12-02-review-evidence-checked-design.md` lands — also at settlement. |
-| `envelope-live` | reads a start envelope for a live run (dispatch, inspect, collect, handoff, lost worker, saved-result) | the `readStartEnvelope(` calls in `executionDriver.ts`, `driverHandoff.ts`, `webService.ts:1909`; (`schedulerBridge.ts:34` uses `dispatch.ts:18` `readEnvelope`, which reads the `outbox` `start:<runId>` row, not this table); `savedResultRecovery.ts:38` and `savedResultNoDispatch.ts:25` (both refuse anything but `loop`); `priorFailures.ts:242` (a continuation's predecessor; single calls have none) |
-| `identity` | reads claim fields only; uses `readEnvelopeIdentity` | `taskResultStore.ts:86`, `panel/taskResults.ts:53` |
-| `other-kind` | reads a record kind this rule never touches | every other `readCanonicalRecord(` site (plans, contracts, documents, amendments, debug inputs, flow, estimates, dispatch envelopes) |
-| `raw-sql` | SQL on the table | `snapshot.ts:97/99/107`, `executionDriver.ts:1549` (existence of a debug input), `controlViews.ts:1136` (bulk plan/budget records), `controlViews.ts:1190` (owner by hash), `checks/settings.ts:139` |
+| Class | Meaning |
+|---|---|
+| `prompt-live` | reads `work.prompt`, only while the run settles: `executionDriver.ts` single-call settlement; `requirementReview.ts` `evaluate` (#544 L4) |
+| `envelope-live` | reads a start envelope for a run that is not sealed: driver, handoff, lost worker, saved result (loop only), `priorFailures.ts` (S3 excludes its case) |
+| `loop-only` | identity reads of loop envelopes (task results) |
+| `other-kind` | reads a record kind this rule never touches |
+| `raw-sql` | SQL naming the table: `snapshot.ts`, `executionDriver.ts:1549`, `controlViews.ts:1136/1190`, `checks/settings.ts:139`, `migrations.ts:44` (DDL) |
+| `holder-scan` | `artifactReclaim.ts:81` and its generic table scan — what the `names` carry-over protects |
+| `prune` | `recordPrune.ts` itself |
 
-The forcing test reads `src/**/*.ts` as text and counts, per file, occurrences of `readCanonicalRecord(`,
-`readStartEnvelope(`, `readEnvelopeIdentity(` and the string `execution_snapshots`; the counts must equal the table. A
-new reader anywhere fails the gate until someone classifies it — the same discipline as `artifactReclaim.test.ts`'s
-"every table and column of a fresh store is classified". The runtime net is §2.3's named fail-closed error.
+The test counts the tokens in every `src/**/*.ts` and compares with the table; a new site fails the gate until it is
+classified. Stated limit: a generic reader that enumerates `sqlite_master` and reads every table without naming this one
+is invisible to the count; the one that exists (`artifactReclaim.ts`) is listed by hand.
 
-What this proves and what it does not: it proves every reader **site** was classified by a person or agent who read it
-(Rule 5: the classification is code, reviewable in diff). It does not prove a `envelope-live` site can never be reached
-for a sealed run; if one is, the result is `record-pruned:<hash>`, loud and named, never wrong data. S4's 30 days makes
-that a month-old terminal run being revisited.
+What this proves: every site naming the store was classified in review. What it does not prove: that an `envelope-live`
+site is unreachable for a sealed run; if one is, it fails with `record-pruned:<hash>`, never with wrong data.
 
-### 2.5 Where views stand (the readers the caller named)
+### 2.5 Where views stand
 
 | View / path | Reads from this store | After pruning |
 |---|---|---|
-| `group show`, panel group summary, archived groups | plan, budget proposal, contracts (`controlViews.ts:914-1142`, `queries.ts:136-237`) | unchanged — other kinds |
-| `group brief` | review/acceptance from the group body; requirement document (`controlViews.ts:2218`) | unchanged |
-| requirement export | requirement document (`requirementExport.ts:256`) | unchanged |
-| accept-attempt / attempt review | derived contract (`panel/attemptReview.ts:107`) | unchanged |
-| recovery, saved-result verify | loop envelopes only (`savedResultRecovery.ts:38-39` refuses non-loop) | unchanged — loop envelopes are never pruned |
-| task results | envelope identity | unchanged — `readEnvelopeIdentity` |
-| `orca gc --include-artifacts` | every column as holders | unchanged plan — S6 |
+| `group show`, panel summary, archived groups | plan, budget proposal, contracts | unchanged — other kinds |
+| `group brief`, requirement export | requirement document | unchanged |
+| accept-attempt / attempt review | derived contract | unchanged |
+| recovery, saved-result verify | loop envelopes only | unchanged |
+| task results | loop envelope identity | unchanged |
+| `orca gc --include-artifacts` | every column as holders | identical plan (`names`) |
 | `run show`, activity, history | no envelope body | unchanged |
 
-### 2.6 When it runs
+### 2.6 When it runs: a daily pass in the panel, default on
 
-- **Phase 1 (this spec): explicit.** `orca gc --include-records` — dry run by default, the same shape and read path as
-  `--include-artifacts` (`commands/domains/meta.ts:15-30`; the CLI's read-only open at `gc.ts:97`, which `orca gc` has
-  used since #366 — no new open path). It prints prunable records and prompt bytes, and skipped records by reason with
-  their bytes. With `--apply` the **panel** prunes (`webService` method next to the artifact one, `:635-645`, under
-  `this.mutate`). `orca status --disk` names prunable prompt bytes and the command above a threshold, as #468 did for
-  artifacts (`status.ts:424`).
-- **Phase 2 (needs the human's ruling, Q1): automatic.** The panel runs the same apply once a day, bounded, behind a
-  setting that defaults on. Designed now so the ruling is one default.
-- **Bounds (both phases).** Batches of at most 100 records, one `store.transaction` each; every guard S1–S6 is
-  re-checked inside the batch's transaction (the plan is advice, the transaction decides); the event loop is yielded
-  between batches so ticks and commands interleave; at most 2,000 records per invocation, the remainder reported. A
-  crash leaves earlier batches pruned and the rest untouched; each batch writes one `activity` row (`records-pruned`:
-  count, bytes, first/last hash).
+- **Setting.** `recordPrune: boolean` in the orchestration settings body (`orchestration.ts:48`), absent = on; CLI
+  `orca orchestration set --max-running-groups N --record-prune on|off` (wire key `recordPrune`, optional, omitted keeps
+  the stored value — the `criteriaReview` pattern, `orchestrationCommands.ts`).
+- **Persisted pass state.** `meta` row `recordPrunePass` = `{startedAt, completedAt, pruned, bytes, remaining,
+  failure}` (JSON). Due when no pass is open and `completedAt` is absent or ≥ 24 h old; open while `startedAt` is set
+  and `completedAt` is not. Survives a restart, so a restart within 24 h of a completed pass starts none.
+- **Where.** The driver's round (`executionDriver.ts`, beside the memory-outcomes step) calls
+  `recordPruneStep` when the panel enabled it (`recordPrune: true` in the driver's deps, set by `controlAssembly.ts`,
+  as `memoryOutcomes` is) and the setting is on. One step = one batch of at most 100 records in one
+  `store.transaction`, every guard re-checked inside it against the store as it is; the step never reports progress,
+  so batches go one per round and other work interleaves. A pass ends after 2,000 records or when nothing is left.
+- **Failure.** The batch's exception is caught: the pass is closed with `failure: {at, code}` and the next attempt
+  waits the normal 24 h; stderr gets one line. Not a Problem. Not an activity row: `activity` rows require a group
+  (`group_id REFERENCES groups`) and the 500-per-group cap would evict a group's history to make room for housekeeping.
+- **Visible.** `orca status --disk` adds `last record prune: <when>, <n> prompts, <bytes>` (or `failed: <code>`, or
+  `off`, or `never`), read with the read-only open `schemaCheck` already uses.
+- **Dry run.** `orca gc --include-records` (read-only, `gc.ts:97`'s open) prints what a pass would prune, skips by
+  reason with bytes, and a by-kind table of every record kind (rows, bytes) — what the tester's machine must report
+  before #560 is called fixed (Q3). There is no `--apply` for records: the panel's pass is the only writer.
 
 ### 2.7 VACUUM policy
 
-- Pruning frees pages to the freelist. In NONE mode (observed locally) SQLite **reuses** them, so the file stops growing
-  until they are used up; it does not shrink. That alone answers "grows without bound" for the measured driver.
-- Returning bytes to the filesystem is explicit only: `orca gc --include-records --apply --compact`. The panel, after
-  pruning, checks free space on the database's filesystem ≥ 2 × the file size (VACUUM rewrites the file and the
-  rollback journal holds the original), then — once — runs `PRAGMA auto_vacuum = INCREMENTAL; VACUUM;` and records the
-  conversion in `meta` and `activity`. Precondition failed ⇒ refusal naming the bytes needed; nothing changed.
-- Once converted, every later prune pass (either phase) ends with `PRAGMA incremental_vacuum(<pages freed by this
-  pass>)`, which returns those pages without rewriting the file.
-- **Never an automatic VACUUM.** It holds the database exclusively and blocks the panel's synchronous connection for its
-  whole duration; that duration is unmeasured and criterion R13 measures it on a fixture instead of guessing.
-- `status --disk` reports freelist pages as "reusable inside the database", never as "freed disk" (the earlier
-  Review 1's wording requirement, kept).
+Pruning frees pages to the freelist; in NONE mode (observed) SQLite reuses them, so the file stops growing until they
+are used; it does not shrink. **No VACUUM, no auto_vacuum conversion, no free-space check in this delivery** (deferred,
+Q6): a VACUUM holds the database exclusively against the CLI's read-only readers (`gc.ts:97`, `status.ts:251`; the
+store's busy timeout, `store.ts:132`) and blocks the panel's synchronous `node:sqlite` connection for its duration.
 
 ### 2.8 Rule 17 registration
 
 Writes stay inside Orca's own control database (`<control dir>/control.sqlite`, redirected by `ORCA_CONTROL_DIR` /
-`--control-state-dir` in every test). Trigger: phase 1 `orca gc --include-records --apply [--compact]`; phase 2 the
-panel's daily pass. Residue on failure: none partial within a batch (one transaction); earlier batches stay pruned;
-`--compact` failure leaves the mode unchanged (VACUUM is transactional). No new files; no mode changes on existing files.
+`--control-state-dir` in every test): `execution_snapshots.body` of prunable records, and the `meta` row
+`recordPrunePass`. Trigger: the panel's daily pass while `recordPrune` is not off. Residue on failure: none within a
+batch (one transaction); earlier batches of the pass stay pruned; the `meta` row records the failure. No files.
 
 ## 3. Rejected alternatives
 
-1. **Delete rows of archived/done groups** (the 2026-11-29 proposal). Breaks archived-group reads (`recovery-blocked`,
-   423), first-writer `group_id` is not ownership, and Reviews 1–3's objections stand. Also misses most bytes (§1.3.3).
-2. **Mark-and-sweep of unreferenced records.** 1.1 % locally, and it needs a complete proof of every root (tokens in any
-   table, future readers) for that 1 %.
-3. **"Keep the latest snapshot per run/group."** Execution snapshots (`orca-execution-snapshot-v2`) are 8 rows / 69 KB
-   locally; superseded ones are still referenced. Not where the bytes are.
-4. **Compress bodies.** Changes the canonical bytes that each of the 44 `readCanonicalRecord(` call sites verifies; every read pays CPU; a
-   format migration of the whole table.
-5. **Stop storing prompts in envelopes for new runs** (a prompt artifact referenced by digest). Fixes growth at the
-   source, but changes what Orca hands ccloop through the port (Rule 16: ccloop's own contract and its in-flight work),
-   and leaves existing rows. Kept as Q5.
-6. **Retention on `commands`/`outbox`/`checkpoints`/`requirement_drafts`.** Each has replay, delivery or history
-   semantics catalogued in the 2026-11-29 Correction; each needs its own design. Out of scope (Q4).
-7. **Automatic VACUUM / converting at a migration.** Exclusive lock and up to 2× disk at a moment the person did not
-   choose; a migration failing on disk space would stop the panel from starting.
+1. **Delete rows of archived/done groups** (2026-11-29). Breaks archived-group reads; first-writer `group_id` is not
+   ownership; misses most bytes (§1.3.3).
+2. **Mark-and-sweep of unreferenced records.** 1.1 % locally, for a complete root proof.
+3. **"Keep the latest snapshot per run/group."** Execution snapshots are 8 rows / 69 KB locally and still referenced.
+4. **Compress bodies.** Changes the canonical bytes each of the 44 `readCanonicalRecord(` call sites verifies.
+5. **Stop embedding prompts in new envelopes.** Changes what Orca hands ccloop (Rule 16) and leaves existing rows (Q5).
+6. **Retention on `commands`/`outbox`/`checkpoints`/`requirement_drafts`.** Replay, delivery and history semantics
+   (2026-11-29 Correction); each needs its own design (Q4).
+7. **An explicit `--apply`, an identity reader for pruned envelopes, restore-on-write, `--compact`** (this spec's first
+   version). Cut in review round 1: the daily pass makes the explicit writer redundant; the identity readers only reach
+   loop envelopes; no writer re-writes a settled run's envelope; VACUUM's locking is its own design.
+8. **Automatic VACUUM / conversion at a migration.** Exclusive lock and up to 2× disk at a moment no one chose.
 
 ## 4. Rollout and compatibility
 
-- Phase 1 ships the rule, the pruned form, the strict/identity readers, the registry test, `gc --include-records`,
-  `status --disk`, `--compact`. No schema migration: the table, key and columns are unchanged.
-- **First use on the tester's machine is the dry run**, which reports by record kind (a `--by-kind` section listing
-  every kind's rows and bytes, prunable or not). If prompts are not the bulk there, Q3 applies before anyone claims
-  #560 fixed.
-- Older builds reading a pruned row: their strict read fails closed with the generic `recovery-blocked` (same as a
-  missing row today). Downgrade after pruning is not supported; stated.
-- Phase 2 after the Q1 ruling: a setting and the daily trigger; no other change.
+- One delivery: rule, pruned form, named fail-closed reads, collector resolver fix, registry test, daily pass with its
+  setting and persisted state, `status --disk` line, `gc --include-records` dry run with the by-kind table. No schema
+  migration (a `meta` row is data).
+- The first pass runs on the first driver round after the panel restarts on this build (the setting is absent = on).
+  Before restarting on the tester's machine, `orca gc --include-records` shows what it would do.
+- An older build reading a pruned row fails closed with the generic `recovery-blocked`. Downgrade after a pass is not
+  supported; stated.
 
 ## 5. Acceptance criteria
 
-Gate: `npm test` (Rule 18) exits 0 with these files selected; every fixture lives in a temp control dir (Rule 17). Each
-mutation is made in a `git clone --local` copy and must be seen red (Rule 9).
+Gate: `npm test` (Rule 18) exits 0 with these files selected; every fixture is a temp control dir (Rule 17). Each
+mutation is made in a `git clone --local` copy and seen red (Rule 9).
 
 | # | Criterion | Mutation that must turn it red |
 |---|---|---|
-| R1 | Guard table: a fixture with one record per guard failure (S1–S6, each reason) plus one prunable record ⇒ the plan prunes exactly the one and lists every other with its reason. | Remove any single guard (one mutation per guard; each must go red on its own fixture row). |
-| R2 | Pruned form: body is canonical; `of = hash`; `removed.bytes`/`sha256` match the original prompt; `record` equals the original with `work.prompt = ""` (canonical byte comparison); key and `group_id` unchanged. | Drop `work.responseSchema` from `record`; or write `of` as the run id. |
-| R3 | Strict read of a pruned record throws `recovery-blocked` with detail `record-pruned:<hash>` (`readStartEnvelope`, `readCanonicalRecord`, the bulk map path at `controlViews.ts:1136`). | Return the pruned record's `record` from the strict reader. |
-| R4 | Task results of a pruned run render identically before and after (string equality of the view; `sourceError` false). | Point `readEnvelopeIdentity` at the strict reader. |
-| R5 | Registry completeness: per-file counts of the four tokens equal the checked-in table. | Add one `readCanonicalRecord(` call in any `src` file. |
-| R6 | Views unchanged: for a done, an archived and an un-archived-again group, `group show`, `group brief`, the panel group summary, requirement export and attempt review produce identical output before and after an apply. | Extend the rule to `orca-control-plan-v1` records. |
-| R7 | Restore: `writeCanonicalRecord` with the full canonical bytes of a pruned hash restores the full body; a strict read then succeeds. | Keep `ON CONFLICT DO NOTHING` only. |
-| R8 | A prompt naming an existing artifact id is skipped (`prompt-names-artifact`) and the `--include-artifacts` plan is identical before and after the apply. | Remove S6. |
-| R9 | Dry run writes nothing: file bytes and directory entries of the control dir identical before and after `orca gc --include-records`. | Call the apply path from the dry run. |
-| R10 | Bounds: 250 eligible, batch 100, limit 200 ⇒ 200 pruned in two transactions, "50 remaining" reported; a command submitted between batches is admitted before the second batch commits. | Prune in one transaction. |
-| R11 | Re-check: a record made ineligible after planning (an undelivered outbox row naming its run is added between plan and apply) is not pruned. | Apply the planned list without re-checking S1–S6. |
-| R12 | NONE fixture: after apply, `freelist_count > 0`, file size unchanged, `status --disk` says "reusable inside the database". | Report freelist bytes as returned disk. |
-| R13 | `--compact`: with space, the mode becomes 2 and the file shrinks; a later prune pass shrinks it again via `incremental_vacuum`; with injected insufficient space ⇒ refusal, mode and bytes unchanged. Duration on a 100 MiB fixture is printed in the test log (measured, not asserted). | Skip the free-space precondition; or skip `incremental_vacuum` after conversion. |
-| R14 | `status --disk` names prunable prompt bytes and `orca gc --include-records` above the threshold, nothing below it. | Drop the threshold check. |
-| R15 | Shape scan (Rule 9 corollary 2) of these tests recorded in the plan. | — |
+| R1 | Guard table: one fixture record per skip reason (S1–S5, incl. `settled-recoverable`, and `named-by-undelivered:<kind>`) plus one prunable ⇒ the plan prunes exactly the one and names every other with its reason. | Remove any single guard (one mutation each). |
+| R2 | Pruned form: canonical; `of = hash`; `removed` bytes/sha256 match the original prompt; `record` equals the original with `work.prompt = ""`; key and `group_id` unchanged. | Drop a field from `record`; or write `of` as the run id. |
+| R3 | `readCanonicalRecord` and `readStartEnvelope` on a pruned record throw `recovery-blocked` `record-pruned:<hash>`; `writeCanonicalRecord` of the original over it throws the same. | Return the pruned `record` from the strict reader. |
+| R4 | Collector resolver returns null for a single-call run without reading its envelope: `flushTaskResults` on a pruned single-call run succeeds. | Read the envelope before the kind check. |
+| R5 | Registry: per-file token counts equal `RECORD_READ_SITES`. | Add one `readCanonicalRecord(` call in a `src` file. |
+| R6 | Views unchanged: `group show`/summary, `group brief` and requirement export of a group whose single-call prompts were pruned produce identical output before and after. | Extend the rule to `orca-control-plan-v1`. |
+| R7 | Artifact plan identical: a prompt naming an artifact id ⇒ `--include-artifacts` dry-run result equal before and after; `names` holds the key. | Omit `names`. |
+| R8 | Dry run writes nothing: control dir file bytes and entries equal before and after `orca gc --include-records`; output has the by-kind table. | Call the pass from the dry run. |
+| R9 | Batch bound: 250 eligible ⇒ step 1 prunes 100 in one transaction and the pass stays open with `remaining`; a single-call settlement transaction between steps commits; three steps close the pass after 250. | Prune the whole pass in one step. |
+| R10 | Pass cap: 2,100 eligible ⇒ the pass closes at 2,000. | Remove the cap. |
+| R11 | Re-check: a record made ineligible after the step's plan (outbox row added) is not pruned. | Prune the planned list without re-checking. |
+| R12 | Daily: a completed pass ⇒ a new driver (restart) within 24 h starts none; at 24 h it starts one. | Keep the pass state in memory. |
+| R13 | Setting off ⇒ no step writes anything; absent ⇒ on; `orchestration set --record-prune off` stores `false`, omitted keeps it. | Treat absent as off; or ignore the setting. |
+| R14 | Failure: an injected batch error closes the pass with `failure`, no Problem appears, `status --disk` prints `failed: <code>`. | Rethrow from the step. |
+| R15 | `status --disk` prints the last pass (`when`, count, bytes) from a fixture `meta` row. | Drop the line. |
 
-Not claimed: any byte figure for the tester's machine. Not claimed: that an `envelope-live` site is unreachable for a
-sealed run — only that it fails closed by name if it is.
+Review steps, not criteria: the Rule 9 corollary-2 scan; the registry's classifications are read in review.
 
-## 6. Open questions
+## 6. Tester criteria (#560) and where they stand
 
-- **Q1 (needs the human; irreversible)** Phase 2: prune automatically, daily, 30 days after a single call ended? The
-  #468 ruling was "不自动回收" for artifacts (files a person may open); prompts are internal inputs no view shows, and the
-  goal of this round is no deliberate intervention. Recommendation: yes, default on, with the setting to turn it off.
-- **Q2** Retention age 30 days (matches `orca gc`) vs shorter. Recommendation: 30.
-- **Q3** If the tester's dry run shows another kind dominating (e.g. `orca-repository-overview-v1`,
-  `budget-estimate-request-v1`), that kind gets its own rule and its own registry rows; this spec does not pre-approve it.
-- **Q4** `commands` is the second-largest table locally (901,120 B). Its replay/receipt semantics need their own design.
-- **Q5** Stop embedding prompts in new envelopes (rejected alternative 5) as a later, ccloop-coordinated change.
+| Tester criterion | Status after this delivery |
+|---|---|
+| 1. Old rows are deleted / the database shrinks | Not met as asked: no row is deleted and the file does not shrink (§2.7); growth from the measured driver stops. Why: deletion breaks archived-group reads (§1.4). |
+| 2. `status --disk` shows the database and its copies | Met earlier (`status.ts:443-457`); this delivery adds the last-pass line. |
+| 3. Archived groups stay readable | Met; R6. |
+| 4. A retention policy on `execution_snapshots` rows | Partly: a retention policy on the one field that holds the bytes measured here; rows kept. |
+
+## 7. Open questions
+
+- **Q1 (ruled by the controller: default on)** Kept here for the record.
+- **Q2** Retention age 30 days.
+- **Q3** The tester's composition: `orca gc --include-records` by-kind table first. Other prompt holders — flow call
+  contracts (`flow/calls.ts:157`, read at `:236`) — need their own rule and registry rows.
+- **Q4** `commands` is the second-largest table locally.
+- **Q5** Stop embedding prompts in new envelopes (ccloop-coordinated).
+- **Q6** Returning bytes to the filesystem (`auto_vacuum = INCREMENTAL` conversion, VACUUM, its locking and space
+  precondition).
+
+## Appendix A — the mark-and-sweep measurement script (§1.3)
+
+```python
+import sqlite3, re
+db = sqlite3.connect("file:<control dir>/control.sqlite?mode=ro", uri=True)
+HEX = re.compile(r"[a-f0-9]{64}")
+roots = set()
+for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+    if t == "execution_snapshots": continue
+    for row in db.execute(f'SELECT * FROM "{t}"'):
+        for v in row:
+            if isinstance(v, (str, bytes)):
+                roots.update(HEX.findall(v if isinstance(v, str) else v.decode("latin1")))
+recs = {h: b for h, b in db.execute("SELECT hash, body FROM execution_snapshots")}
+marked, stack = set(), [h for h in roots if h in recs]
+while stack:
+    h = stack.pop()
+    if h in marked: continue
+    marked.add(h); stack += [x for x in HEX.findall(recs[h]) if x in recs and x not in marked]
+print(len(recs), len(marked), sum(len(recs[h]) for h in recs if h not in marked))
+```
+
+## Revision 1 — review round 1 (2026-12-02, same session, Claude Opus 5.5)
+
+Review: `scratchpad/review-544-560.md` of the coordinating session. Controller decision: the daily prune is default on.
+The body was edited in place (not yet on `main`); the first version is in this branch's first commit (`de8d3e42`).
+
+| Finding | Resolution |
+|---|---|
+| 560-1 registry incomplete | `holder-scan` (artifactReclaim) and `migrations.ts` DDL added; the `sqlite_master` blind spot stated; the collector resolver checks the kind before reading (§2.3, §2.4); R4. |
+| 560-2 identity reader | Cut; identity readers reach loop envelopes only (§2.3). |
+| 560-3 restore-on-write | Cut; the read-back throw gains the `record-pruned` detail (§2.3); R3. |
+| 560-4 `--compact` | Deferred (§2.7, Q6). |
+| 560-5 phase 2 design | Setting, persisted pass state, failure handling, status line, criteria R9–R15 (§2.6). Deviation: failure is recorded in the pass state and `status --disk`, not as an activity row (activity needs a group and has a per-group cap). The explicit `--apply` is dropped. |
+| 560-6 S3/S5 | S3 lists the four end states, excludes `settled-recoverable`; S5 names the outbox kind (§2.1). |
+| 560-7 tester table | §6. |
+| 560-8 NITs | Measurement script inlined (Appendix A); the unreachable bulk-map R3 clause dropped; flow call contract prompts → Q3. |
+| (own) S6 skip | Replaced by carrying the prompt's artifact keys in `names`, so the artifact plan is identical by construction instead of prompts being skipped (§2.1); R7. |

@@ -1,9 +1,9 @@
 # A review's `met` says what was checked, and a prohibition's `met` shows what was inspected (#544, second half)
 
-Status: draft for independent review. Author: Claude Opus 5.5, subagent session of 2026-12-02, worktree
+Status: Revision 1 (review round 1) applied in place; implementation on the same branch. Author: Claude Opus 5.5, subagent session of 2026-12-02, worktree
 `.wt-orca-spec-544-560`, branch `docs/spec-544-560`. Written against Orca `main` at `73538311`
 (`docs(handoff): record session eea3b4cf -- ...`); every `file:line` below was read at that commit. Nothing here is
-implemented.
+implemented at that commit; the Revision 1 section at the end records what review round 1 changed and why.
 Inputs: tester #544 (`orca_archived_files/issue-20261023.md`, read with `issuemd show ... 544`); the first half,
 `2026-11-28-review-evidence-constraints-design.md` (prompt guidance only, merged); `docs/handoff/handoff.md` §3.最新
 ("#544（禁止 import 变成必需检查，要设计）").
@@ -49,11 +49,11 @@ So the fix is **auditability with a code-checked floor**, not a second opinion:
 3. the material includes the full current content of files a criterion names, so such a listing is possible for a file
    the group only modified (today only its diff hunks are shown).
 
-## 2. Design
+## 2. Design (as revised by review round 1)
 
-### 2.1 Answer schema v2
+### 2.1 Answer schema
 
-Per criterion (new keys in **bold**; all keys required, as today, because providers' strict structured output requires
+Per criterion (new keys in **bold**; every key required, as today, because providers' strict structured output requires
 every property):
 
 ```
@@ -64,170 +64,180 @@ every property):
 ```
 
 - `checked` — what was verified at that location, as a relation ("backoff.js imports only node:timers/promises; no
-  import of policy"), never "path exists". Non-empty after trim.
-- `prohibition` — the reviewer's own reading that the criterion forbids or limits something (Rule 5: classification is
-  the model's). Code adds a floor (§2.3); the reviewer can widen, never narrow, the set.
-- `inspected` — for a prohibition: each file or record looked at, and in it **every** occurrence bearing on the relation
-  (for an import prohibition: every import/require/use line of the subject file), quoted verbatim from the material
-  shown. An empty `occurrences` array means "searched this path and found none". For a non-prohibition criterion `[]` is
-  allowed.
+  import of policy"), never "path exists".
+- `prohibition` — the reviewer's reading that the criterion forbids or limits something (Rule 5). Code adds a floor
+  (§2.3); the floor can widen, never narrow, the set.
+- `inspected` — each file or record looked at and, in it, every occurrence bearing on the relation, verbatim from the
+  material shown. `occurrences: []` means "searched and found none". `[]` is allowed for a non-prohibition.
 
-The JSON schema carries no length keywords (the current one has none, for provider compatibility). Code cuts stored
-strings like it already cuts `checkConflict` (`cutUtf8`, `requirementReview.ts:992`): `checked` 300 B, occurrence `text`
-200 B, at most 10 inspected paths × 20 occurrences per criterion stored; the prompt states these limits. A listing cut
-by these limits is stored with `cut: true` and shown so.
+Limits (in the prompt; code keeps the first ones and marks the listing `cut: true` when it drops any): 5 inspected
+paths × 8 occurrences × 160 B of `text`; `checked` 300 B. Lint (§2.4) runs on the **uncut** answer; only the stored copy
+is cut. Worst case: 15 criteria × (5 × 8 × 160 B + evidence) stays far under `REVIEW_MAX_OUTPUT_TOKENS` (16,000,
+`requirementReview.ts:59`) only if criteria are few; the prompt asks for the listing on prohibition criteria only, and
+criterion A13 builds the worst-case answer for 15 prohibitions and asserts its serialized size against the cap's byte
+equivalent the plan states, so a breach is seen, not assumed.
 
-Contract id: `orca-requirement-review-contract-v1` → `-v2` at both claim sites (`requirementReview.ts:451`, `:902`).
+No contract-id bump: the id (`orca-requirement-review-contract-v1`) is written at `:451` and `:902` and read nowhere.
 
-### 2.2 Prompt changes (`buildReviewPrompt`, `requirementReview.ts:189-264`)
+### 2.2 Prompt
 
-- Replace the `verdict met` / `not-met` / `cannot-judge` lines (`:255-259`) with the v2 answer shape and these rules:
-  `checked` names the relation verified at that location; existence, size or hash alone are what they are and say so.
-- Add: "A criterion that forbids or limits something (must not, never, only, 不得, 禁止, 仅 …) is a prohibition: set
-  `prohibition: true`. To answer `met`, list in `inspected` every file or record you examined for it and, in each, every
-  occurrence relevant to the relation, copied verbatim from the material above (for an import rule: every import line of
-  the subject file). If the material does not show the subject's whole content, answer cannot-judge and name the file."
-- Keep the three 2026-11-28 guidance lines (direct vs transitive; cannot-judge on verdict-changing ambiguity).
-- New section **"Files the criteria name, in full at the reviewed tip"** (§2.4).
-- On a re-ask (§2.5) a section **"Orca refused your previous answer for this round"** naming each failure.
+- The `verdict met` / `not-met` / `cannot-judge` lines (`:255-259`) gain the v2 shape and: `checked` names the relation
+  verified; existence, size or hash alone are what they are and say so.
+- Added: "A criterion that forbids or limits something is a prohibition: set `prohibition: true`. Whatever the verdict,
+  list in `inspected` every file or record you examined for it and, in each, every occurrence relevant to the relation,
+  copied verbatim from the material above (for an import rule: every import line of the subject file); an empty list
+  says you searched and found none." The first version's "answer cannot-judge if the material does not show the
+  subject's whole content" sentence is **not** added (it would route ordinary cases to a person).
+- The three 2026-11-28 guidance lines stay.
+- New section "Files the criteria name, in full at the reviewed tip" (§2.5).
+- On a re-ask (§2.6), a section "Orca refused your previous answer for this round" naming each reason.
 
-### 2.3 Deterministic lint (code, in `classifyReviewOutput`)
+### 2.3 Prohibition floor (code)
 
-A criterion is a **prohibition** when the reviewer says so **or** its text matches `PROHIBITION_PATTERN`, one exported
-constant, case-insensitive, word-bounded for English:
-`must not|mustn't|shall not|should not|may not|cannot|can't|do not|does not|don't|doesn't|never|no longer|without|only|
-不得|不能|不可|不应|不允许|不准|不许|禁止|严禁|不要|勿|不再|只能|仅`. Over-matching costs the reviewer a listing; missing a
-case falls back to the reviewer's own flag — so the list errs wide. It is matched against the criterion text Orca
-shows (`reviewInputsOf`, `:267`), not the requirement prose.
+A criterion is a prohibition when the reviewer says so **or** its text matches `PROHIBITION_PATTERN` (one exported
+constant). Revised after measuring it on the 32 distinct criteria stored locally (`requirement_rounds`, see Revision 1,
+544-5): English `must not|mustn't|must never|shall not|should not|may not|do not|does not|don't|doesn't|never|unchanged|
+no existing`, Chinese `不得|不应|不允许|不准|不许|禁止|严禁|不要|只能|不(?:修改|改动|改|引入|依赖|调用|导入|写|删除|新增|包含)`,
+with `不仅` excluded. Dropped as too noisy: `only`, `without`, `no longer`, `cannot`, `仅`, `不再`, `不可`, `不能`, `勿`.
+On the 32 local criteria it flags exactly the two real prohibitions ("本次工作不修改 web/src …" and "test/cli.test.js and
+test/notes.test.js are unchanged …") and not "仅 owner 可用的控件 … 为什么不能操作"; that table is criterion A2.
 
-Rules, each an `invalid` reason naming the criterion:
+### 2.4 Lint (code) and what it does to a verdict
 
-| # | Rule | Reason |
+| # | Rule | Reason code |
 |---|---|---|
-| L1 | every evidence item's `checked` is non-empty after trim | `checked-empty:<id>` |
-| L2 | prohibition ∧ `met` ⇒ `inspected` non-empty | `prohibition-unlisted:<id>` |
-| L3 | every `inspected.path` is shown material: a changed file, a named-file section (§2.4), or one of `REVIEW_RECORD_PATHS` (`:90`); multi-directory paths use the existing `<key>:<path>` form (`dirEvidence`, `:93`) | `inspected-unshown:<id>:<path>` |
-| L4 | every occurrence's trimmed `text` (≥ 1 non-space char) is a substring of **that path's own segment** of the prompt — its diff block or its full-content block or its record section — not merely somewhere in the prompt | `occurrence-unshown:<id>:<path>` |
+| L1 | every evidence item's `checked` is non-empty after trim | `checked-empty` |
+| L2 | prohibition ∧ `met` ⇒ `inspected` non-empty | `prohibition-unlisted` |
+| L3 | every `inspected.path` names shown material: a segment of the prompt (§2.5) or one of `REVIEW_RECORD_PATHS` (`:90`); multi-directory paths keep `<key>:<path>` | `inspected-unshown` |
+| L4 | every occurrence's `text` is found in **that path's own segment**: whitespace runs collapsed on both sides; one leading diff marker (`+`/space) stripped from the quote; a trailing `…` or `...` makes it a prefix match; in a diff segment only `+` and context lines count (a quoted removed line does not); a full-content or records segment counts every line | `occurrence-unshown` |
 
-L4 reads the prompt Orca actually sent (the start envelope's `work.prompt`, read in `evaluate`,
-`requirementReview.ts:942-956`); segmentation is done by one function next to the builder (`reviewMaterialSegments`)
-that splits on the headers the builder itself writes, so builder and checker cannot drift silently (criterion A6).
+The **segments** come from the prompt Orca sent (`work.prompt` of the run's start envelope, read in `evaluate`):
+- each file's slice of a diff, starting at its `diff --git a/P b/P` line (P recovered by splitting the header in half,
+  valid because renames are off), keyed `P` or, under a `Directory <key> (…)` heading, `<key>:P`. The diff is now run
+  with `-c core.quotePath=false`, so non-ASCII paths are written raw; a path git still quotes (one with `"`, `\` or a
+  control character) has no segment and its listing is unverified, never refused;
+- each named-file block (§2.5), keyed by its path;
+- one records segment — the "What Orca recorded beyond the diff" lines and the acceptance-baseline lines — serving every
+  `orca:*` path.
 
-What code **cannot** check, stated so nobody claims it: that the listing is *complete* (that would need a parser per
-language, §3.1), or that a listed occurrence does or does not violate the relation. Code guarantees the `met` is grounded
-in material the reviewer was shown and shows the person exactly what was looked at.
+Code guarantees only that a listed path is shown material and that each listed occurrence is in it. It does **not**
+guarantee completeness (an empty listing of a shown path passes; the brief prints "backoff.js (0 lines — reviewer found
+none)") nor that an occurrence does or does not violate the relation.
 
-`not-met` and `cannot-judge` need no listing; if one is given, L3/L4 apply to it.
+**Effect** (Revision 1, 544-1/-7/-9): a lint failure never stops a group and never changes a verdict.
+1. On the round's **first** call, an answer that is `invalid` (any existing structural reason) **or** that has a lint
+   failure on a `met` criterion is asked again once through `askReviewAgain` (bound: exactly one run per round work item,
+   `:892`; shared with the shape re-ask; at most one extra paid call per round). The new call's contract carries
+   `reask: [{criterionId, reason}]` (copied by `askReviewAgain` like `note`), rendered as the refusal section.
+2. Otherwise — a second call, ask-again not possible, or failures only on `not-met`/`cannot-judge` criteria — every
+   verdict stands; each failing criterion is stored with `unverified: [reason codes]`, and occurrences that failed L4 are
+   dropped from the stored listing. Structural `invalid` on the second call keeps today's path (Problems, `why:
+   invalid`).
 
-### 2.4 Material: files the criteria name, in full
+`unverified` is display only: no new verdict, state, `why`, or Problems row; the done gate, automatic fix and
+`settleNotPassed` (`:1024`) read verdicts as before.
 
-Today a modified file appears only as diff hunks (`groupChanges`, `:789`), so a reviewer cannot list all of
-`backoff.js`'s imports when a hunk did not touch them — L2 would push every such case to cannot-judge and a person.
-New, language-agnostic, bounded:
+### 2.5 Material: files the criteria name, in full
 
-- Tokens of the criterion texts that look like paths (contain `/` or `.` with a 1–8 char extension) are matched against
-  the paths at the reviewed tip (`git ls-tree -r --name-only <tip>`; folder groups: the after-tree; multi-directory: each
-  member's tip with its key). A token matches a path exactly or as its basename. Orca's own runtime files are excluded as
-  today (`orcaOwnPaths`).
-- Each matched text file not already shown whole (a new file's diff is whole) gets a block with its full content at tip,
-  64 KiB per file, 128 KiB in total, taken from the diff budget's remainder first; a cut is stated in the block. Binary
-  files are named only, as today.
-- No match ⇒ no section. Nothing here parses code.
-
-### 2.5 What happens to a lint failure: ask once more, then a named cannot-judge
-
-1. First call of the round fails L1–L4 ⇒ the answer is refused and the round's call is **asked again once**, reusing
-   `askReviewAgain` (`:890-903`, bounded by "first call of the round", group not archived/stopping, still fundable). The
-   new call's contract carries `reask: [{criterionId, reason}]`, rendered as the §2.2 refusal section. Activity records
-   `asked-again` with the reasons, as the shape-failure path does (`:974-976`).
-2. Second failure (or ask-again not possible) ⇒ every other criterion keeps the reviewer's verdict; each failing
-   criterion is stored as `cannot-judge` with `missing: "orca: <reason>"` and `claimed: <reviewer's verdict>`. The round
-   then follows existing rules (any cannot-judge ⇒ round cannot-judge, `:124`; Problems with
-   `requirement-review-not-passed:cannot-judge`). Whole-answer `invalid` is reserved for the existing structural reasons.
-
-Why not straight to cannot-judge: a missing listing is usually an omission the model fixes when told; one re-ask keeps
-the person out of the loop in the common case at the cost of one review call. Why not loop: one bound, already used for
-shape failures, keeps cost predictable.
+A modified file appears only as diff hunks (`groupChanges`, `:789`), so without this L2 would leave `backoff.js`'s
+untouched import lines unlistable.
+- Path-like tokens of the criterion texts (containing `/`, or ending in `.<1–8 alnum>`) are matched against the paths at
+  the reviewed tip (`git ls-tree -r -z --name-only <tip>`) exactly or by basename; Orca's own runtime paths are excluded.
+- Order: criterion order, then path. Each matched text file is shown whole at tip unless the diff already shows it whole
+  (status `A` and the diff not cut). 64 KiB per file, 128 KiB in total, a cut stated in the block; binary files are
+  named only. This budget is separate from the diff's.
+- Repository and folder groups only. A multi-directory group gets no named-file section in this version (Revision 1,
+  544-10): its listings for files the hunks do not show end `unverified`, which is display only.
+- Each block: `=== Full content at the reviewed tip: <path> ===` … `=== end of <path> ===` (the segment key).
 
 ### 2.6 Records, views, compatibility
 
 - `CriterionVerdict` (`requirementReviewRecord.ts:16-21`): evidence items gain optional `checked`; the verdict gains
-  optional `prohibition`, `inspected`, `claimed`. **Optional** because rounds recorded before v2 lack them and must keep
-  parsing; the wire schema (`webProtocol.ts:1911-1914`) and `web/src/controlTypes.ts:801` gain the same optional keys —
-  the pattern #343 used for `fixableBy`.
-- `group brief` (`verbs.ts:606/613/621`): `AC4 met: src/retry-budget/backoff.js:1 — checked: <checked>`; a prohibition
-  adds `inspected: backoff.js (2 lines), explain.js (0)`; a downgraded one prints `cannot-judge (reviewer said met):
-  orca: prohibition-unlisted`. A pre-v2 round prints exactly as today.
-- Panel `RequirementReviewPanel.tsx`: the same, with the occurrences expandable.
-- **In-flight calls at upgrade.** The prompt and response schema are built in `prepare` at dispatch, so a call
-  dispatched after the upgrade is v2 whatever its contract id. Only a call dispatched before and answered after can
-  return a v1 shape; it fails the v2 schema. If the run's envelope `work.responseSchema` is not the current schema,
-  the reason is `contract-superseded` and it takes the §2.5 ask-again path; otherwise it is the existing `invalid`. No v1
-  parser is kept.
-- **Downgrade** (an older build reading v2 rounds) is not supported: the strict wire schema of older builds rejects the
-  new keys, as it did for `fixableBy` and `relativePass`. Stated, not mitigated.
-- ccloop: unchanged (the schema travels as data). No migration, no new table.
-- Cross-spec: L4 makes `evaluate` a reader of `work.prompt`. The companion spec
-  `2026-12-02-control-db-row-reclaim-design.md` prunes `work.prompt` only from sealed runs; `evaluate` runs at settlement,
-  so it is registered there as a live-run reader.
+  optional `prohibition`, `inspected` (with optional `cut`), `unverified`. Optional because earlier rounds lack them; the
+  wire schema (`webProtocol.ts:1911-1914`) and `web/src/controlTypes.ts` gain the same optional keys.
+- `group brief` (`verbs.ts`): every round that lists criteria prints `checked` after the first evidence path; a
+  prohibition adds `inspected: <path> (<n> lines)` per path, `(0 lines — reviewer found none)` for an empty one, and
+  `(cut)`; an unverified criterion adds `unverified by Orca: <reasons>`. The **passed** branch (`reviewLines`,
+  `verbs.ts:595`), which printed no criteria, now prints the prohibition criteria with the same lines (544-8).
+- Panel `RequirementReviewPanel.tsx`: `checked` after each evidence item; the listing; the unverified reasons.
+- The automatic fix task's findings (`fixTaskContract`, `:1112`) quote a not-met prohibition's listed occurrences, so
+  the fixer sees the offending line.
+- An older build reading new rounds is not supported (strict wire schema), as for `fixableBy`.
+- ccloop unchanged; no migration.
+- Cross-spec: `evaluate` now reads `work.prompt`; `2026-12-02-control-db-row-reclaim-design.md` registers it as a
+  live-run reader (it runs at settlement; prompts are pruned only from sealed runs).
 
 ## 3. Rejected alternatives
 
 1. **Compute an import graph (tester's criterion 1).** Orca reviews JS/TS (ESM, CJS, re-exports, `import()`, path
    aliases, bundler config), Python, Go, Rust, shell, docs, images and folders. A correct "directly or transitively"
-   graph needs each ecosystem's module resolution; a wrong graph produces a *confident* false verdict, worse than a model
-   judgment shown with its evidence. It also covers one relation: prohibitions are as often "must not contain secrets",
-   "must not call the network", "only touch `src/x`". And mapping prose to (subject, relation, object) is still the
-   model's job. Where a prohibition is mechanically checkable, the right place is the target repository's own toolchain
-   as a required check (open question Q1), not a parser in Orca.
-2. **`checked` optional / prompt-only.** That is the merged first half; the tester's 39th-round recheck found no change
-   in what the record shows. Strict providers also require every property, so "optional" means "nullable and ignored".
-3. **Lint the `checked` text for "path exists"-like phrases.** English-phrase matching on model prose is brittle and
-   trivially evaded; the structural listing (L2–L4) is checkable instead.
-4. **A new verdict `met-unverified`.** Adds a state to the done gate, Problems, panel and wire schema for what
-   `cannot-judge` already means.
-5. **A second, prohibition-only reviewer call.** Doubles the cost of every review that has a prohibition; the re-ask
-   costs a call only when the first answer was unlisted.
-6. **Send every changed file whole.** Unbounded prompt growth for large groups; §2.4 sends only what criteria name.
+   graph needs each ecosystem's module resolution; a wrong graph produces a *confident* false verdict. Prohibitions are
+   also "must not contain secrets", "only touch `src/x`", "不修改 web/src". Mapping prose to (subject, relation, object) is
+   still the model's job. A mechanically checkable prohibition belongs in the target repository's own toolchain as a
+   required check (deferred, Q1).
+2. **Prompt-only / optional `checked`.** That was the first half; the tester's recheck found no change in the record.
+3. **Lint `checked` prose for "path exists".** Brittle and trivially evaded; L2–L4 are structural.
+4. **Route a lint failure to cannot-judge** (this spec's first version). It stops the group for a person and suppresses
+   the automatic fix of the other criteria (`:124`, `:1040-1041`) — against the goal of no deliberate intervention.
+5. **A new verdict or state** (`met-unverified`). Done gate, Problems, panel and wire schema for a display fact.
+6. **A contract-id bump with a superseded-answer branch.** The id is never read; one re-ask rule covers an in-flight
+   old-shape answer like any other invalid first answer.
+7. **A second, prohibition-only reviewer call; sending every changed file whole.** Cost without a matching gain.
 
 ## 4. Rollout
 
-One branch: schema + zod + lint + prompt + named-file material + records/wire/web + brief, with the criteria below. No
-data migration. Takes effect after `npm run build`, `npm run build --workspace web`, `orca panel restart`. Rounds before
-the restart display unchanged. Issue #544 can move to "fixed, awaiting tester re-run" only after one real review of a
-prohibition criterion has been observed (Q3); the unit criteria do not prove model behaviour.
+One branch with the criteria below; no data migration. Takes effect after `npm run build`, `npm run build --workspace
+web`, `orca panel restart`. Earlier rounds display unchanged. #544 may be reported "fixed, awaiting re-run" only after one
+real review of a prohibition criterion is observed (Q3).
 
 ## 5. Acceptance criteria
 
-Gate: `npm test` (Rule 18, the selected files must include the ones named here) exits 0. Each criterion names the
-mutation that must turn it red, done in a `git clone --local` copy and seen red before the criterion counts (Rule 9).
+Gate: `npm test` (Rule 18) exits 0 with these files selected. Each mutation is made in a `git clone --local` copy and
+seen red (Rule 9).
 
-| # | Criterion (fixture, scripted reviewer answer) | Mutation that must turn it red |
+| # | Criterion | Mutation that must turn it red |
 |---|---|---|
-| A1 | An answer whose evidence lacks `checked` is `invalid` with `schema:…checked`; an all-whitespace `checked` is `checked-empty:<id>`. | Make `checked` optional in the zod schema; separately, drop the trim in L1. |
-| A2 | `PROHIBITION_PATTERN` table: every listed English/Chinese form (incl. "does not import", "只能", "仅") is a prohibition; "Adds a --json flag", "The report lists failures" are not. | Remove `不得` (and separately `only`) from the constant. |
-| A3 | #544 shape: AC4 "backoff.js … does not import the policy module"; first answer `met`, `checked: "path exists"`, `inspected: []`, `prohibition: false` ⇒ activity `asked-again` with `prohibition-unlisted:AC4`; a second call is claimed for the same round. | Delete L2, or let the reviewer's `prohibition: false` override the pattern. |
-| A4 | Same, second answer still unlisted ⇒ AC4 stored `cannot-judge`, `missing: "orca: prohibition-unlisted"`, `claimed: "met"`; other criteria keep their verdicts; round `cannot-judge`. | Store the reviewer's `met` on second failure; or invalidate the whole answer. |
-| A5 | Grounding: `inspected: backoff.js` with occurrence `import { normalizePolicy } from "./policy.js"` — text present in the prompt only inside `explain.js`'s block ⇒ `occurrence-unshown:AC4:src/retry-budget/backoff.js`. | Check L4 against the whole prompt instead of the path's segment. (The fixture places the text in another file's block precisely so this mutation goes red.) |
-| A6 | `reviewMaterialSegments(buildReviewPrompt(x))` returns one segment per changed file, named-file block and record for repository, folder and multi-directory inputs. | Rename a header in the builder only. |
-| A7 | A correctly listed `met` passes: `inspected: [{backoff.js, [import … "node:timers/promises"]}]`, text in backoff.js's block ⇒ round `passed`, brief shows `checked` and `inspected: backoff.js (1 line)`. | Make L4 reject when `occurrences` is non-empty (over-strict). |
-| A8 | Violation shape: subject imports the forbidden module; answer `not-met`, listing the line verbatim, `fixableBy: work` ⇒ round `not-met`, one fix task opened. | Require a listing to be empty for `not-met`. |
-| A9 | Named files: a criterion naming `backoff.js` for a **modified** file whose import lines are outside the diff hunks ⇒ prompt has a full-content block containing those lines; a 70 KiB file is cut at 64 KiB with the cut stated; no path token ⇒ no section. | Drop the section; or skip files that appear in the diff. |
-| A10 | In-flight: envelope `responseSchema` ≠ current and a v1-shaped answer ⇒ `contract-superseded`, asked again once; when ask-again is unavailable ⇒ round `invalid`. | Remove the superseded branch (first answer becomes plain `invalid`). |
-| A11 | A pre-v2 round (no `checked`/`inspected`) parses through the wire schema and renders in brief and panel exactly as today (string equality on brief lines). | Make `checked` required in `webProtocol.ts`. |
-| A12 | Shape scan (Rule 9 corollary 2): no assertion in these tests reads back a value the test itself wrote before the call under test. | — (review step; recorded in the plan). |
+| A1 | An answer without `checked` is `invalid` (`schema:…checked`); a whitespace `checked` on a `met` is `checked-empty`. | Make `checked` optional in the zod schema; drop L1's trim. |
+| A2 | `PROHIBITION_PATTERN` on the 32 measured criteria flags exactly the two real prohibitions; `不仅`, "read-only", "仅 owner 可用 … 不能操作" are not flagged; "must not import", "不得", "禁止" are. | Remove `不(?:修改…)`; or re-add `仅`. |
+| A3 | #544 shape: AC4 `met`, `checked: "path exists"`, `inspected: []`, `prohibition: false` on the first call ⇒ activity `asked-again` with `prohibition-unlisted:AC4`; a second call is claimed; its contract carries `reask`. | Delete L2; or let `prohibition: false` override the floor; or drop `reask` in `askReviewAgain`. |
+| A4 | Same on the second call ⇒ round `passed`, AC4 stays `met` with `unverified: ["prohibition-unlisted"]`; brief (passed branch) prints the unverified line. | Turn the unverified criterion into cannot-judge; or drop the passed-branch lines. |
+| A5 | Grounding: `inspected: backoff.js` quoting a line present only in `explain.js`'s diff slice ⇒ `occurrence-unshown` for AC4. | Match L4 against the whole prompt. |
+| A6 | A quoted **removed** (`-`) line of the path's own slice does not satisfy L4; whitespace/`+`-marker/trailing `…` variants of a present line do. | Count `-` lines; drop the normalisation. |
+| A7 | L3: an inspected path not in any segment nor a record ⇒ `inspected-unshown`. | Delete L3. |
+| A8 | Segments: a non-ASCII path's diff slice is found (`core.quotePath=false`); a multi-directory slice is keyed `<key>:P`; records segment serves `orca:acceptance`. | Drop `-c core.quotePath=false`. |
+| A9 | Not-met prohibition with one bad occurrence ⇒ verdict kept, fix task opened, bad occurrence dropped, `unverified: ["occurrence-unshown"]`, no re-ask; the fix goal quotes the good occurrence. | Invalidate on not-met lint; or omit the occurrence quote from the findings. |
+| A10 | Ask-again impossible (second run already on the work item) ⇒ unverified flags, no third call. | Remove the bound. |
+| A11 | Named files: a criterion naming `backoff.js` (modified, import lines outside the hunks) ⇒ full-content block; criterion order then path; a 70 KiB file cut at 64 KiB with the cut stated; total stops at 128 KiB; no token ⇒ no section. | Drop the section; or skip files present in the diff. |
+| A12 | Pre-v2 rounds parse through the wire schema and print in brief exactly as before; a `cut: true` listing prints `(cut)`. | Make `checked` required in `webProtocol.ts`; or drop the `(cut)` marker. |
+| A13 | Worst-case listing size for 15 prohibition criteria at the limits is computed and stays under the stated byte bound. | Raise the limits to 10 × 20 × 200 B. |
 
-Not claimed by any criterion: that a real model now judges #544-like cases correctly. Q3 covers that.
+Review steps, not criteria: the Rule 9 corollary-2 scan (no assertion reads back a value the test wrote before the
+call under test), recorded in the plan.
 
 ## 6. Open questions
 
-- **Q1** Should clarify/split turn a mechanically checkable prohibition into a required check in the target repo's own
-  tools (an `rg`, a lint rule, a test)? It would make the constraint executable without Orca knowing the language.
-  Recommendation: yes, as a separate issue after this lands; it changes the split prompt and the delivery plan, not the
-  review.
-- **Q2** `only`/`without`/`仅` widen the prohibition set a lot. Keep them (cost: listings and possibly re-asks) or start
-  narrow? Recommendation: keep, measure the re-ask rate in the activity log for two weeks.
-- **Q3** One paid real-provider review of the #544 fixture (both the compliant and the violating tip) before telling
-  the tester it is fixed. Needs the human's authorization for the paid run.
-- **Q4** The same `checked` field for `criteriaReview` and the final review? Out of scope here; they have their own
-  schemas.
+- **Q1 (deferred by the controller)** Turn mechanically checkable prohibitions into required checks at split time.
+- **Q2** Measure the re-ask rate from activity after two weeks; narrow or widen the floor then.
+- **Q3** One paid real-provider review of the #544 fixture before telling the tester it is fixed (needs the human).
+- **Q4** `checked` for `criteriaReview` and the final review: out of scope.
+- **Q5** Named-file material for multi-directory groups.
+
+## Revision 1 — review round 1 (2026-12-02, same session, Claude Opus 5.5)
+
+Review: `scratchpad/review-544-560.md` of the coordinating session (independent reviewer). Controller decision: v1 is
+the final review shape for this issue; turning prohibitions into required checks is deferred (Q1). The body above was
+edited in place (the spec was not yet on `main`); the first version is in this branch's first commit (`de8d3e42`).
+
+| Finding | Resolution |
+|---|---|
+| 544-1 BLOCKER lint ⇒ cannot-judge stops the group | Lint never changes a verdict; `unverified` flags, display only (§2.4). The cannot-judge prompt sentence dropped (§2.2). |
+| 544-2 BLOCKER segments relied on headers that do not exist | Segments from git's own `diff --git` lines with `core.quotePath=false`, Orca's own named-file markers, one records segment (§2.4). Unsegmentable paths ⇒ unverified, not refused. |
+| 544-3 L4 matching | Whitespace collapse, one marker stripped, `…` prefix, `+`/context only, lint on uncut text (§2.1, §2.4); A6. |
+| 544-4 empty listing passes | Stated; rendered "(0 lines — reviewer found none)" (§2.4, §2.6). |
+| 544-5 keyword floor noisy | Measured on 32 local criteria; list revised (§2.3); A2 uses that table. |
+| 544-6 output size | Limits 5 × 8 × 160 B; A13. |
+| 544-7 not-met lint | Keep verdict, drop bad occurrences, flag; no re-ask (§2.4); A9. |
+| 544-8 brief passed branch prints nothing | Passed branch prints prohibition criteria (§2.6); A4. |
+| 544-9 contract bump / superseded branch | Cut; one re-ask rule for any invalid or `met` lint failure on the first call (§2.1, §2.4). Old A10 removed. |
+| 544-10 missing criteria | L3 → A7; `reask` copy → A3; fallback → A10; ordering/budget → A11. Multi-directory named files deferred (Q5) instead of a budget split. |
+| 544-11 NITs | Fix findings quote occurrences (A9); old A12 relabelled a review step; `(cut)` → A12. |
