@@ -147,3 +147,86 @@ binding on the implementation:
    before its criterion is written.
 
 The field placement and the clear/reuse rule themselves stand; these are the conditions under which they hold.
+
+## Revision 4 — 2026-12-01, session `94b2f66d`: the human chose the per-run acceptance
+
+An independent review against `9fa7ad04` found the third revision not ready: a persistent `known-flaky` declaration on a
+command hides every later failure in it (it breaks #539's own criterion that `pass=400` is still refused), the ladder's
+level-1 re-dispatch has already been sent before anyone can declare, the answer path refuses most group kinds
+(`answerableGroup`), and nothing leads a person to the declare step. It proposed a per-run exit instead; **the human
+ruled (this session): implement the per-run exit; a persistent declaration waits until its repeated cost is observed.**
+Revisions 1–3 above are kept as written and are **not** implemented.
+
+### What a person does
+
+A task is `blocked` on `required-check-failed`. The person, having read the failure (the brief shows the final failed
+command, #605), runs:
+
+```
+orca task accept-attempt <g> <t> --run <r> --note <why> --accept-red "<command>" [--accept-red "<command>"…] --as-person
+```
+
+`--accept-red` names a confirmed required check of that task (exact string match against
+`contract.verification.requiredChecks`; anything else is refused by name, `accept-red-not-required:<command>`). It is
+person-only (the verb already is). Without it, accept-attempt is byte-identical to today.
+
+### What Orca does
+
+1. The accept-attempt check sequence (`runAcceptChecks`) runs setup, then every required check, as today. A red
+   **setup** command still stops and refuses. A red required check that the person named is **recorded and the
+   sequence goes on** to the next command (review round 3 rule 7); a red check the person did not name stops and
+   refuses as today. A named check that comes back green is simply green.
+2. The proof records `checksPassed: true` only when every check exited 0; otherwise `checksPassed: false` with
+   `acceptedRed: [{ command, exit, failures, failureIdentities? }]` — the failing tests the re-run actually observed are
+   bound into the proof and the decision ledger's evidence, so what was accepted is auditable.
+3. The acceptance applies to this run's landing only. Nothing is stored on the group, the task contract, the ladder,
+   post-merge, integration or group acceptance. A later group acceptance that is red on the same command is handled by
+   the existing exits (`preexisting-failure … relative` / `waive-acceptance`, both tip-bound).
+4. Discoverability: where the brief/show already prints the `accept-attempt` exit for a `required-check-failed` block
+   (#605), it adds one line: `or, if that check is known flaky: … --accept-red "<final failed command>"`. The CLI's
+   `accept-attempt` refusal for a red check names `--accept-red` with the failing command.
+
+### Criteria
+
+1. Undeclared control: a red required check without `--accept-red` refuses exactly as today (existing test stays green).
+2. Named red: the attempt lands; the proof has `checksPassed:false` and `acceptedRed[0].command` equal to the named
+   command with the observed failures; a later required check still runs (a second, unnamed red after it refuses —
+   mutation: stop on the named red ⇒ the second check never runs, red).
+3. A red setup command refuses even when named.
+4. A name that is not a confirmed required check is refused before any work (`accept-red-not-required`).
+5. The brief line for a `required-check-failed` block names `--accept-red` with the final failed command; absent when
+   the block is not `required-check-failed`.
+6. Strict schemas: the command payload and the stored `operatorAcceptance` learn the optional field in the same change;
+   a payload without it parses byte-identically (golden).
+
+### Not fixed (kept honest)
+
+ccloop's in-run retry of the first attempt still spends its tokens; the ladder's level-1 re-dispatch is unchanged.
+
+### Revision 4 — review amendments (independent reviewer, same session; binding on the implementation)
+
+Verdict "ready with amendments". Where these differ from the Revision 4 text above, these win; the text above is kept.
+
+- **A1 — bind to what was observed.** A named red is accepted only when the re-run's failure is no wider than the
+  failure ccloop's final verify reported for that same command (the card's `finalCheck`, #605): when both sides carry
+  failing test names (`failureIdentities` by file + test path, else `failures`), every re-run name must be among the
+  reported ones; when either side has none, only a non-zero numeric exit is accepted, never `timeout` or a signal. When
+  no final-verify record exists for the command, the named red is refused (`accept-red-unbound:<command>`). A different
+  failing test in the named command refuses (mutation criterion).
+- **A2 — where the record lives.** The decision ledger is written into the merge commit before the checks run on it, so
+  it records only the *named* commands (and its `chose`/`why_not` text gets an accepted-red branch). The observed
+  failures go into the proof artifact (`acceptedRed`) and the `attempt-accepted` activity body.
+  `checksPassed` is derived (true only when every check exited 0); a test pins that `checksPassed:false` with
+  `acceptedRed` still completes the task (`completeAcceptedAttempt` does not read it).
+- **A3 — schemas.** The strict schema that changes is the command payload (`acceptAttemptPayloadSchema`). The stored
+  `operatorAcceptance` is a TypeScript interface with a passthrough decode; it gains `acceptRed?: string[]`. The strict
+  view schema changes only if the view shows it (it does not in this change). **CLI only**; the web form is unchanged.
+- **A4 — the hint.** Shown on the card's `alternatives` line where `accept-attempt` is already offered for a
+  `required-check-failed` block, only when the final failed command is exactly one of the task's `requiredChecks`, and
+  shell-quoted. The driver re-validates each name against the contract it re-reads, refusing `accept-red-not-required`.
+- **A5 — downstream, honestly.** A later group acceptance that is red on the same command is **not** rescued by
+  `preexisting-failure … relative` (the base is green); `waive-acceptance` is the exit. A later task that shares the
+  command may block again and needs its own `--accept-red`. A post-merge block has no per-run exit. These are listed as
+  not fixed; no persistent declaration is added.
+- **A6 — extra criteria.** Driver re-validation; staged-but-not-swapped recovery re-runs with the same names; the
+  E-block (already-landed) path with a named red; the A1 mutation.
