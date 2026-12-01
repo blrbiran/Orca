@@ -23,9 +23,17 @@ describe("a requirement call settled before set-agent stays readable (#604)", ()
       expect(await x.service.requirementSetAgent(x.command("requirement-set-agent", { agent: { agent: "codex", model: RENAMED } })))
         .toMatchObject({ result: { kind: "requirement-agent-set", restarted: null } });
       expect(readRequirementGroup(x.store, "r").requirement.agentSlot.selection.model).toBe(RENAMED);
-      // mutation: compare a settled call with the current slot again -> recovery-blocked run-requirement-agent, red
+      // mutation: compare a settled call with the current slot only -> recovery-blocked run-requirement-agent, red
       const entry = readRunEntry(x.store, "e", runId);
       expect(entry.run).toMatchObject({ runId, phase: "single-call", purpose: "clarify", agent: { model: "fixture-model" } });
+      // mutation: skip recording the replaced slot -> the read above refuses, red
+      expect(readRequirementGroup(x.store, "r").requirement.priorAgentSlots?.map((slot) => slot.selection.model)).toEqual(["fixture-model"]);
+      // Still a guard: a settled call on an agent the requirement never had is refused by name.
+      const row = x.store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId) as { body: string };
+      const body = JSON.parse(row.body);
+      body.agent = { ...body.agent, model: "never-frozen" };
+      x.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), runId);
+      expect(() => readRunEntry(x.store, "e", runId)).toThrow(`run-requirement-agent:${runId}`);
     } finally { await x.dispose(); }
   }, 30_000);
 });

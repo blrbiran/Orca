@@ -25,6 +25,11 @@ export const requirementBlockSchema = z.object({
   title: z.string().min(1).optional(),
   contentLanguage: z.enum(["en", "zh"]), createdOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idea: z.string().min(1),
   profile: profileBindingSchema, agentSlot: frozenSlotSchema,
+  /**
+   * Tester #604: the slots `requirement set-agent` replaced, oldest first, so a call that ran on an earlier slot reads as
+   * that slot's history rather than a mismatch. Absent until the first set-agent (and on records written before it).
+   */
+  priorAgentSlots: z.array(frozenSlotSchema).min(1).optional(),
   /** DR8: the profile's estimatorPreflight.maxOutputTokens, frozen at open; every call of this requirement asks for it.
    * OMP single call (spec 2026-10-14 §4; Orca session 02f047f6, 2026-10-14): since then the larger of that and the agent's singleCallOutputCap. */
   maxOutputTokens: safeInteger.positive(),

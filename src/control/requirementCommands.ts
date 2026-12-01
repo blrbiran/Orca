@@ -253,7 +253,11 @@ export async function applyRequirementSetAgent(deps: RequirementCommandDeps, com
           }
         }
         const group = readRequirementGroup(store, id);
-        group.requirement = { ...group.requirement, agentSlot: frozen, maxOutputTokens: singleCallOutputBound(preflight.maxOutputTokens, slot.observation.resolution) };
+        // Tester #604: keep the slot being replaced, so the calls that ran on it stay readable as its history.
+        const replaced = canonicalBytes(group.requirement.agentSlot).equals(canonicalBytes(frozen)) ? [] : [group.requirement.agentSlot];
+        const priorAgentSlots = [...(group.requirement.priorAgentSlots ?? []), ...replaced];
+        group.requirement = { ...group.requirement, agentSlot: frozen, ...(priorAgentSlots.length === 0 ? {} : { priorAgentSlots }),
+          maxOutputTokens: singleCallOutputBound(preflight.maxOutputTokens, slot.observation.resolution) };
         group.agentOverrides = overrides;
         saveRequirementGroup(store, group);
         const wakeId = restarted === null ? null : queueRequirementCall(store, id, `set-agent-${context.nextCommandRevision}`);
