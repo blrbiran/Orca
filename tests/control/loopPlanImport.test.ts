@@ -20,7 +20,8 @@ describe("Web import of a loop task (spec §3.3, criterion 6)", () => {
     try {
       const task = readArchivedPlan(h.store, "g").plan.tasks[0]!;
       // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
-      expect(task.loop).toEqual({ schema: "orca-loop-recipe-v1", planId: "bugfix", planVersion: 4, chosenBy: "labels",
+      // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
+      expect(task.loop).toEqual({ schema: "orca-loop-recipe-v1", planId: "bugfix", planVersion: 5, chosenBy: "labels",
         inputs: { ...LOOP, nonGoals: [], relevantDocs: [], protectedPaths: [], maxFilesTouched: null } });
       const repoPath = JSON.parse(task.originalContractCanonicalJson).context.repoPath;
       expect(repoPath).toBe(join(h.root, "repo"));

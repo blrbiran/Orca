@@ -68,10 +68,15 @@ describe("the expansion is pure and pinned (criterion 1)", () => {
     const v3Expanded=expandRecipe("fix-login",REPO,{...result.recipe,planVersion:3});
     expect(v3Expanded.ok&&JSON.parse(v3Expanded.canonicalJson)).toEqual(v3);
     // Ruling: human 「这次批准改写所有必要的判据」 (Orca session ca534c51, 2026-11-18) -- #341 L2: the v4 expansion now ends with the pre-existing failure line; the v3 bytes above do not move.
-    expect(JSON.parse(result.canonicalJson)).toEqual({...v3,context:{...v3.context,constraints:[...BUGFIX_CONSTRAINTS,OFF_PLAN_TARGETS_CONSTRAINT,PREEXISTING_FAILURE_CONSTRAINT]},safetyPolicy:{...v3.safetyPolicy,allowlistPaths:[]}});
+    const v4 = {...v3,context:{...v3.context,constraints:[...BUGFIX_CONSTRAINTS,OFF_PLAN_TARGETS_CONSTRAINT,PREEXISTING_FAILURE_CONSTRAINT]},safetyPolicy:{...v3.safetyPolicy,allowlistPaths:[]}};
+    // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
+    // The v4 bytes now come from an explicit v4 recipe; the current (v5) expansion adds verification.intermittentChecks.
+    const v4Expanded=expandRecipe("fix-login",REPO,{...result.recipe,planVersion:4});
+    expect(v4Expanded.ok&&JSON.parse(v4Expanded.canonicalJson)).toEqual(v4);
+    expect(JSON.parse(result.canonicalJson)).toEqual({...v4,verification:{...v4.verification,intermittentChecks:"rerun-v1"}});
     expect(result.hash).toBe(sha256Canonical(JSON.parse(result.canonicalJson)));
     expect(result.recipe).toEqual({
-      schema: "orca-loop-recipe-v1", planId: "bugfix", planVersion: 4, chosenBy: "explicit",
+      schema: "orca-loop-recipe-v1", planId: "bugfix", planVersion: 5, chosenBy: "explicit",
       inputs: { goal: "fix login", successCondition: "the login test passes", targetPaths: ["src/auth/**", "tests/auth/**"], checks: ["npm test"], nonGoals: [], relevantDocs: [], protectedPaths: [], maxFilesTouched: null },
     });
   });
@@ -88,9 +93,10 @@ describe("the expansion is pure and pinned (criterion 1)", () => {
     // per plan, "newest" could not be told from "first").
     expect(loopPlanDefinition(plan, 1)).not.toBeNull();
     // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
-    expect(currentLoopPlanVersion(plan)).toBe(4);
-    expect(first.recipe.planVersion).toBe(4);
-    expect(loopPlanDefinition(plan, 5)).toBeNull();
+    // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
+    expect(currentLoopPlanVersion(plan)).toBe(5);
+    expect(first.recipe.planVersion).toBe(5);
+    expect(loopPlanDefinition(plan, 6)).toBeNull();
   });
 
   const changes: Array<[string, Partial<LoopPlanFileInput>]> = [
@@ -173,9 +179,10 @@ describe("refusals (criterion 3)", () => {
   it("refuses a recipe whose plan version the registry does not hold (versions are never invented, spec §2.2)", () => {
     // Rewritten under human ruling H19 (2026-10-01) for loop plans v2.
     // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
-    const recipe = { ...expanded("bugfix").recipe, planVersion: 5 };
+    // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
+    const recipe = { ...expanded("bugfix").recipe, planVersion: 6 };
     expect(expandRecipe("fix-login", REPO, recipe)).toEqual({ ok: false, reason: "unknown-plan" });
-    expect([loopPlanDefinition("bugfix", 5), currentLoopPlanVersion("yolo")]).toEqual([null, null]);
+    expect([loopPlanDefinition("bugfix", 6), currentLoopPlanVersion("yolo")]).toEqual([null, null]);
     expect([isLoopPlanId("bugfix"), isLoopPlanId("yolo")]).toEqual([true, false]);
   });
   it.each([["/etc/passwd"], ["src/../secrets"], ["src/*.ts"], ["src/*"], ["*"], ["**/x.ts"], ["src/**/x.ts"], ["src//a.ts"], ["./src/a.ts"], ["src/"]])(

@@ -107,6 +107,8 @@ const REGISTRY: readonly LoopPlanDefinition[] = [
   ...V1_PLANS.map((plan) => ({ ...plan, version: 3, ...V2_DEFAULTS, ...V2_CHANGES[plan.planId] })),
   // v4 (off-plan writes spec 2026-11-17 W2, #346): v3's plans, expanded with no allowlist (offPlanWrites below).
   ...V1_PLANS.map((plan) => ({ ...plan, version: 4, ...V2_DEFAULTS, ...V2_CHANGES[plan.planId] })),
+  // v5 (test outcomes spec 2026-12-02 §8.C, V1-c): v4's plans, their contracts opting into intermittentChecks below.
+  ...V1_PLANS.map((plan) => ({ ...plan, version: 5, ...V2_DEFAULTS, ...V2_CHANGES[plan.planId] })),
 ];
 
 /**
@@ -122,6 +124,16 @@ export function offPlanWrites(planVersion: number): boolean {
  * a check that is red before its change as a major decision with a fixed marker (preexistingFailure.ts reads it back).
  */
 export const PREEXISTING_FAILURE_CONSTRAINT = "If a required check already fails before you change anything, report it as a major decision whose question starts with \"Pre-existing failure:\" followed by the command, and say in \"chose\" what you did about it.";
+
+/**
+ * Test outcomes spec 2026-12-02 §8.C (V1-c): from version 5 a contract sets `verification.intermittentChecks: "rerun-v1"`,
+ * so ccloop's in-run verifier re-runs a red required check whole and judges it by the rule Orca's gates use
+ * (ccloop/test-outcomes) instead of spending an agent attempt on a flake. A version, not a default: older recipes keep
+ * re-expanding to their stored bytes (spec §2.2 above).
+ */
+export function intermittentChecks(planVersion: number): boolean {
+  return planVersion >= 5;
+}
 
 /** Spec §2.3: shared by every plan and version. The budget numbers equal TASK_WORK (estimator.ts); loopPlans.test.ts pins that. */
 const EXECUTION_POLICY = {
@@ -325,6 +337,7 @@ export function expandRecipe(taskId: string, repoPath: string, recipe: LoopRecip
       verifierType: plan.verifierType, rejectOn: [plan.rejectOn], evidenceRequired: [],
       requiredChecks: [...(plan.documentChecks ? inputs.targetPaths.map(documentCheck) : []), ...inputs.checks],
       ...(inputs.commandChecksDecideGoal === true ? { commandChecksDecideGoal: true } : {}),
+      ...(intermittentChecks(recipe.planVersion) ? { intermittentChecks: "rerun-v1" } : {}),
     },
     escalationAndExit: { escalationTargets: [], pauseOn: [], stopOn: [], terminalStates: [...TERMINAL_STATES] },
   };

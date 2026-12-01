@@ -25,7 +25,8 @@ describe("loop plan version 4 (#346 W2)", () => {
     const expanded = expandLoopPlan("t1", "/r", "standard", inputs);
     if (!expanded.ok) throw new Error(expanded.reason);
     const contract = expanded.contract as Contract;
-    expect(expanded.recipe.planVersion).toBe(4);
+    // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
+    expect(expanded.recipe.planVersion).toBe(5);
     // mutation: drop the `[]` branch in expandRecipe -> the allowlist is targetPaths again -> red
     expect(contract.safetyPolicy.allowlistPaths).toEqual([]);
     expect(contract.safetyPolicy.denylistPaths).toEqual(inputs.protectedPaths);
@@ -47,7 +48,8 @@ describe("loop plan version 4 (#346 W2)", () => {
   });
 
   it("makes version 4 every plan's current version, and only versions from 4 on write off-plan", () => {
-    for (const plan of LOOP_PLAN_IDS) expect([plan, currentLoopPlanVersion(plan)]).toEqual([plan, 4]);
+    // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
+    for (const plan of LOOP_PLAN_IDS) expect([plan, currentLoopPlanVersion(plan)]).toEqual([plan, 5]);
     expect([1, 2, 3, 4, 5].map(offPlanWrites)).toEqual([false, false, false, true, true]);
   });
 

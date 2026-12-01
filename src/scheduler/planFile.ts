@@ -242,6 +242,8 @@ export const taskContractSchema = z.object({
     verifierType: z.enum(["command", "agent"]), requiredChecks: z.array(z.string()).min(1),
     rejectOn: z.array(z.string()).min(1), evidenceRequired: z.array(z.string()).default([]),
     commandChecksDecideGoal: z.literal(true).optional(),
+    // Test outcomes spec 2026-12-02 §8.C (V1-c), mirroring ccloop's contract schema: optional, no default.
+    intermittentChecks: z.literal("rerun-v1").optional(),
   }).strict(),
   escalationAndExit: z.object({
     escalationTargets: z.array(z.string()).default([]), pauseOn: z.array(z.string()).default([]),
