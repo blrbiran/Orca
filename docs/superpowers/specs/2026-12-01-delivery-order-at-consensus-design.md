@@ -229,3 +229,39 @@ Each is a test that must be seen red under the named mutation (Rule 9), mutation
 2. Unit cap of 20 is a guess at a bound, not a measured one; a requirement naming more is refused and retried.
 3. Whether `independent` groups in `O` should also be required to appear as the split's `independent` (today they need not:
    §5 checks the tasks directly).
+
+## Review round 1 — 2026-12-01, independent reviewer against `f1755fb2` (binding; folded in by session `eea3b4cf`)
+
+Verdict "ready with amendments". All adopted; where they touch the text above, this section wins.
+
+- **A1 — the next round sees the order.** `earlierRounds` (`requirementClarify.ts:182-193`) projects the earlier rounds the
+  model reads; it gains the round's `deliveryOrder` **only when the key is present** (multi-directory, flow and v4 rounds
+  keep their bytes), and V5's `rounds` description line says so. Without it every round, including #542's zero-question
+  closing round, re-derives the order from prose.
+- **A2 — gated by frame.** The `deliveryOrder` option in `recordClarify` is derived from the same frame value that picks V5
+  and the V5 schema (`clarifyHost.ts:47`), so a multi-directory round is never asked for, nor refused for lacking, the key.
+  #542's closing note gains "and the delivery order" in the single-directory frame only.
+- **A3 — one wave check.** When the consensus round states an order, the §5 order check **replaces** the #501
+  `delivery-graph-layer` wave check (`requirementSplit.ts:816-824`); without an order the #501 check runs as today. v10's
+  rule tells the model not to copy the requirement's parallel groups into `independent`.
+- **A4 — schema spelling.** The key is sent as `anyOf: [{object…}, {type: "null"}]` (the shape codex already receives for
+  optional objects via `strictSingleCallSchema`), required, so `stripOptionalNulls` keeps an explicit null. Claude's
+  acceptance of it is unmeasured (open question 1 stands).
+- **A5 — no fixture migration (controller simplification).** The schema sent to the model requires the key; Orca's
+  classifier treats an **absent** key exactly as `null` ("no stated order"). The 131 existing clarify fixtures therefore
+  stay valid, and no criterion is rewritten for this.
+- **A6** — v10's rule reads "when the requirement's Delivery order section lists units" (the `null` line is a section too).
+- **A7 — criterion 7's fixture** is written from the tester's actual requirement text (units as the requirement names
+  them, with a written relabel table to U-ids), and the expected reasons are computed from that order; the
+  every-task-reaches-every-task reading must accept the tester's correct `rb` split, asserted alongside.
+- **A8** — criterion 12 gets a mutation for the standing-feedback branch (`requirementSplit.ts:977`) as well as `:984`;
+  `instructionVersion` widens to v10; `HEADS` (`tests/control/fixtures/requirementHarness.ts:39`) gains the v5 clarify and
+  v10 split heads.
+- **A9** — criterion 16's mutation: "pass the option for a multi-directory group in `recordClarify`".
+- **A10** — new criteria: the `rounds` block carries the previous order (mutation: drop it ⇒ red; multi and flow prompt
+  bytes unchanged, goldens); the multi-directory closing-note golden is unchanged by #548.
+- **Serialized reason text** names the way out when two parallel units must write one file: an integration unit after
+  both (otherwise the only exit is `revise`).
+- **In-flight calls**: a clarify round already at its retry limit when this ships fails instead of retrying; criterion 11
+  uses fixtures without a `deliveryGraph`.
+- **Sequencing**: implemented after #542 lands on main (same files).
