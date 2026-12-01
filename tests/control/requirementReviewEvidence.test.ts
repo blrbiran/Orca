@@ -88,6 +88,21 @@ describe("a prohibition's met carries a listing Orca can check (#544)", () => {
   }, 240_000);
 });
 
+describe("a non-ASCII path's slice is found (#544 §2.4)", () => {
+  it("a listing quoting a line of docs/指南.md passes on the first call (git writes the path raw)", async () => {
+    const w = await reviewWorld({ criteria: [{ id: "AC1", text: "docs/指南.md must not mention the policy module" }, { id: "AC2", text: "b says hello" }],
+      harness: { files: (id): Record<string, string> => id === "a" ? { "docs/指南.md": "第一行\n" } : { b: "hello\n" } },
+      answer: () => answer({ verdict: "met", inspected: [{ path: "docs/指南.md", occurrences: [{ line: 1, text: "第一行" }] }] }) });
+    try {
+      await w.runAll();
+      await w.t.until(w.driver, () => settled(w), 120);
+      for (let i = 0; i < 3; i += 1) await w.driver.round();
+      expect(reviewCalls(w)).toHaveLength(1);
+      expect(w.review()!.rounds.at(-1)!.criteria[0]).not.toHaveProperty("unverified");
+    } finally { await w.t.h.dispose(); }
+  }, 240_000);
+});
+
 describe("files a criterion names are shown whole (#544 §2.5)", () => {
   it("shows a modified named file at the tip, cut at its bound, and not a file the diff already shows whole", async () => {
     const big = `${"x".repeat(70 * 1024)}\n`;
