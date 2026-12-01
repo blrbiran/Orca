@@ -9,7 +9,7 @@ import { readArchivedContract, readWork } from "../../src/control/queries.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
 import { git } from "./fixtures/driverHarness.js";
 import { CRITERIA, reviewWorld, verdicts } from "./fixtures/reviewWorld.js";
-import { autoFixTokenCeiling, classifyReviewOutput, fixTaskContract, fixTaskPaths, requirementReviewResponseSchema } from "../../src/control/requirementReview.js";
+import { autoFixTokenCeiling, classifyReviewOutput, fixTaskContract, fixTaskPaths, PRE_EXISTING_TESTS_RULE, requirementReviewResponseSchema } from "../../src/control/requirementReview.js";
 
 /**
  * Tester follow-up G spec §3.4-§3.5 (human: 「自动在同一组里开一个修复任务（把复核的发现当说明）」): a review round with
@@ -368,6 +368,8 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       // mutation: cap a person's fix too (openFixTask without the `auto` test) -> 1,000,000, red
       expect(readWork(w.t.h.store, "g", "review-fix-1").grant.work.tokens).toBeNull();
       expect(readConfirmedTaskExecution(w.t.h.store, "g", "review-fix-1").contract.objective.successCondition).toBe("the requirement review finds criteria AC1, AC2 met");
+      // #498 criterion 1: a person's goal carries the test rule too. Mutation: drop PRE_EXISTING_TESTS_RULE from the goal -> red
+      expect(readConfirmedTaskExecution(w.t.h.store, "g", "review-fix-1").contract.objective.goal).toContain(PRE_EXISTING_TESTS_RULE);
     } finally { await w.t.h.dispose(); }
   }, 300000);
 
@@ -385,6 +387,8 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       expect(contract.context.targetPaths).toEqual(["a"]);
       // mutation: drop the stop-and-report line from fixTaskContract -> red
       expect(contract.objective.goal).toContain("If a criterion cannot be met by changing files, stop and report it in `decisions` instead of trying.");
+      // #498 criterion 1. Mutation: drop PRE_EXISTING_TESTS_RULE from fixTaskContract's goal -> red
+      expect(contract.objective.goal).toContain("Tests that are red or flaky at the base are pre-existing failures: report them in `decisions` as pre-existing, never edit them. Do not modify existing tests to make acceptance pass.");
       // mutation: do not record leftToPerson -> red
       expect(w.review()).toMatchObject({ state: "fixing", autoFixRounds: 1,
         rounds: [expect.objectContaining({ fixTaskId: "review-fix-1", fixBy: "auto", leftToPerson: ["AC2"] })] });

@@ -1096,6 +1096,8 @@ function fixSourceTaskId(store: ControlStore, groupId: string, round: ReviewRoun
   return ordered.find((id) => byId.get(id)!.dependencyTaskIds.every((dependency) => !byId.has(dependency))) ?? ordered[0] ?? tasks[0]!.taskId;
 }
 
+export const PRE_EXISTING_TESTS_RULE = "Tests that are red or flaky at the base are pre-existing failures: report them in `decisions` as pre-existing, never edit them. Do not modify existing tests to make acceptance pass.";
+
 /**
  * Task 9: the fix task's contract -- the round's unmet findings as its goal (or the person's `goal`), the files they name
  * as its write set (the tasks' write sets when they name none), the tasks' allow/deny lists, the group's union of setup and
@@ -1128,7 +1130,9 @@ export function fixTaskContract(store: ControlStore, groupId: string, round: Rev
     ...source,
     objective: { taskId, goal: [goal ?? ["The requirement review found these acceptance criteria not met; make them met:", ...findings].join("\n"), ...baseRedNote,
       // Tester #343 (spec S5): a cheap second line of defence behind the reviewer's fixableBy.
-      "If a criterion cannot be met by changing files, stop and report it in `decisions` instead of trying."].join("\n"),
+      "If a criterion cannot be met by changing files, stop and report it in `decisions` instead of trying.",
+      // Tester #498 criterion 1: a fix must not reach acceptance by editing the tests that judge it.
+      PRE_EXISTING_TESTS_RULE].join("\n"),
       successCondition: `the requirement review finds criteria ${(unmet.length > 0 ? unmet.map((c) => c.id) : criteria.map((c) => c.id)).join(", ")} met`, nonGoals: [] },
     context: { ...context, targetPaths, ...(commands.setup.length === 0 ? {} : { setupCommands: commands.setup }) },
     safetyPolicy: { ...source.safetyPolicy, allowlistPaths: fixTaskAllowlist(tasks.map((t) => t.safetyPolicy.allowlistPaths), targetPaths), denylistPaths: union(tasks.map((t) => t.safetyPolicy.denylistPaths)),
