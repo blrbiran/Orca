@@ -2147,19 +2147,37 @@ const DRIVEN = new Set(["starting", "start-pending", "accepted", "unknown", "col
  */
 export function driverRunIds(store: ControlStore): string[] {
   const ids: string[] = [];
-  for (const row of store.db.prepare("SELECT id,body FROM runs ORDER BY id").all()) {
-    const runId = String(row.id);
-    const run = JSON.parse(String(row.body)) as DriverRun;
-    // Single-call estimate spec §6.1, N1 spec §5.1: a single-call run the Web ledger claimed is the driver's too.
-    const ours = (run.phase === "work" && isWebWorkRun(store, runId)) || isSingleCallRun(store, runId);
-    if (!ours) continue;
-    if (DRIVEN.has(run.state) || (run.state === "settled" && run.drive !== undefined && (!run.drive.cleanedUp || run.drive.publishError !== null))
-      // Issue fixes spec §4.2(2): a settled-failed run until its evidence is archived and its workspace removed.
-      || (run.state === "settled-failed" && run.drive !== undefined && !run.drive.cleanedUp)
-      // Reviewed acceptance (spec 2026-11-11 §7): a settled-failed run whose owner's acceptance is still to be carried out.
-      || (run.state === "settled-failed" && run.drive !== undefined && acceptPending(run))) ids.push(runId);
+  for (const row of driverRunCandidates(store)) {
+    if (isDriverRun(store, row.id, JSON.parse(row.body) as DriverRun)) ids.push(row.id);
   }
   return ids;
+}
+
+/** The unchanged predicate: whether the driver can still move this run (spec §2.1 above, and its extensions). */
+export function isDriverRun(store: ControlStore, runId: string, run: DriverRun): boolean {
+  // Single-call estimate spec §6.1, N1 spec §5.1: a single-call run the Web ledger claimed is the driver's too.
+  const ours = (run.phase === "work" && isWebWorkRun(store, runId)) || isSingleCallRun(store, runId);
+  if (!ours) return false;
+  return DRIVEN.has(run.state) || (run.state === "settled" && run.drive !== undefined && (!run.drive.cleanedUp || run.drive.publishError !== null))
+    // Issue fixes spec §4.2(2): a settled-failed run until its evidence is archived and its workspace removed.
+    || (run.state === "settled-failed" && run.drive !== undefined && !run.drive.cleanedUp)
+    // Reviewed acceptance (spec 2026-11-11 §7): a settled-failed run whose owner's acceptance is still to be carried out.
+    || (run.state === "settled-failed" && run.drive !== undefined && acceptPending(run));
+}
+
+/**
+ * Tester #541: the rows `isDriverRun` could accept, chosen in SQL so a finished run's body is never decoded in JavaScript
+ * on a driver tick (the scan used to parse every run ever written, so idle CPU grew with history). A SUPERSET of the
+ * predicate, never a subset: a driven state, or a settled / settled-failed run with a drive that is not cleaned up, whose
+ * publish error is not null (absent counts, as in the predicate), or whose owner's acceptance is pending.
+ */
+export function driverRunCandidates(store: ControlStore): Array<{ id: string; body: string }> {
+  const driven = [...DRIVEN].map(() => "?").join(",");
+  return store.db.prepare(`SELECT id, body FROM runs WHERE json_extract(body,'$.state') IN (${driven})
+    OR (json_extract(body,'$.state') IN ('settled','settled-failed') AND json_type(body,'$.drive') = 'object'
+      AND (json_extract(body,'$.drive.cleanedUp') IS NOT 1 OR json_type(body,'$.drive.publishError') IS NOT 'null'
+        OR json_extract(body,'$.operatorAcceptance.state') = 'pending'))
+    ORDER BY id`).all(...DRIVEN).map((row) => ({ id: String(row.id), body: String(row.body) }));
 }
 
 /** How a blocked run's reason records a later error: the reason it was blocked for, then only the newest error. */
