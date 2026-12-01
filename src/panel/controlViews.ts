@@ -1710,8 +1710,11 @@ function runViews(store: ControlStore, groupId: string, graphVersion: number, pr
       const requirement = readRequirementGroup(store, groupId).requirement;
       if (run.taskId !== null || run.estimateId !== null || run.claimOrdinal !== null || run.handoffProfile !== null || run.purpose === undefined
         || !/^(round|draft)-[1-9]\d*$/.test(run.workItemId) || run.executionProfile.workKind !== "budget-estimate") return blocked(`run-requirement-identity:${runId}`);
-      if (!sameBinding(run.executionProfile, requirement.profile, "budget-estimate") || run.configHash !== requirement.agentSlot.configHash
-        || canonicalBytes(run.agent).compare(canonicalBytes(requirement.agentSlot.selection)) !== 0) return blocked(`run-requirement-agent:${runId}`);
+      // Tester #604: `requirement set-agent` re-freezes the slot for later calls; a call no longer active keeps the agent it
+      // ran on (its history), so only an active call is held to the current slot.
+      if (!sameBinding(run.executionProfile, requirement.profile, "budget-estimate")
+        || (Number(row.active) === 1 && (run.configHash !== requirement.agentSlot.configHash
+          || canonicalBytes(run.agent).compare(canonicalBytes(requirement.agentSlot.selection)) !== 0))) return blocked(`run-requirement-agent:${runId}`);
       profile = profileView(run.executionProfile);
     } else if (run.phase === "estimate") {
       if (run.taskId !== null || run.estimateId === null || run.claimOrdinal !== null || run.handoffProfile !== null
