@@ -1,116 +1,117 @@
-# A group can record that a check is known-flaky (#539, #508, #543, #564)
+# A group can record that a check is known-flaky (#539, #508, #543)
 
-Status: design, rewritten after an independent review (2026-12-01) found the first draft's mechanism wrong.
-Scope: #539 (a flaky-baseline task judged dead), #508/#543 (acceptance cannot express "no new failures"), #564
-(count shortfall on unverifiable evidence).
-Baseline: Orca `main` after `fix(test): a pin-only package.json…`; ccloop `main` at `e514dcb` (`#519/#520/#553` in the pin).
+Status: design, third revision. Two independent reviews against HEAD shaped it; both are cited where they changed it.
+Scope: #539 (a flaky-baseline task judged dead), #508/#543 (acceptance cannot express "no new failures").
+Baseline: Orca `main` after `fix(test): a pin-only package.json…`; Orca pins ccloop `cf4f9b4` (`package.json:40`; that pin is an ancestor of ccloop main `e514dcb`, so #519/#553 are in
+it and #520 is Orca's own repin).
 
-This revision was checked against HEAD after the review: `AcceptanceIdentityComparison.reason` is
-`"new-failure" | "non-comparable" | "baseline-unavailable" | "base-green"` (`groupAcceptanceRecord.ts:39`), the five
-re-run sites are as the review named them, and Orca's contract mirror is `.strict()` at `planFile.ts:241-245`.
+## What the first two drafts got wrong (kept so neither is re-proposed)
 
-## What the first draft got wrong (kept so it is not re-proposed)
+**Draft 1** put a per-command tolerance (`flakyChecks: [{command, observes:"count", tolerance}]`) in ccloop's contract.
+Review 1 measured: Orca re-runs the same checks at five sites and requires exit 0 (`driverLanding.ts:554`,
+`acceptAttemptDriver.ts:237`, `baseCheck.ts`, `groupAcceptance.ts:194`, `integrationCheck.ts:56`); Orca mirrors the
+contract with a strict schema (`planFile.ts:241-245`, re-parsed at `executionSnapshot.ts:230`); ccloop's `verify.json`
+readers are strict (`verifySavedResult.ts:150,175`); and `# tests N` does not carry the `472`/`473` values #539
+measured, nor the same-count ordering flake its re-review records.
 
-The first version put a per-command tolerance (`flakyChecks: [{command, observes: "count", tolerance: 1}]`) into
-ccloop's contract. The review measured four things that make it unworkable:
+**Draft 2** replaced the tolerance with a group-level `knownFlaky` record and proposed recording it as a new value on
+`AcceptanceIdentityComparison.reason`. Review 2 measured: `reason !== undefined` is what **six** existing readers treat
+as "this comparison is a problem" (`groupAcceptance.ts:233` gates `passed-relative` on it, `:546` skips rows that have
+one, `groupAcceptanceRecord.ts:184` and `verbs.ts:423` pick it as the failing command, `verbs.ts:353/412` print it,
+`deliveredAcceptance.ts:129-136` count it unresolved); the ladder is a sixth decision site that reads no group body
+(`ladderSkip.ts:71`); and #539's second attempt was ccloop's **in-run** retry, not Orca's.
 
-1. **Orca re-runs the same checks itself and requires exit 0**, at five sites: post-merge (`driverLanding.ts:554`),
-   accept-attempt (`acceptAttemptDriver.ts:237`), base check (`baseCheck.ts`), group acceptance
-   (`groupAcceptance.ts:194`) and integration (`integrationCheck.ts:56`). A command ccloop tolerates is hard-failed one
-   step later, so a contract-only tolerance moves the death, not removes it.
-2. **Orca duplicates ccloop's contract with a strict schema** (`scheduler/planFile.ts:241-245`, `.strict()`), re-parsed
-   and byte-compared (`executionSnapshot.ts:230`). A new contract key needs Orca's schema changed in lockstep; "Orca
-   unchanged" was false.
-3. **ccloop's own strict readers reject an extra key in `verify.json`** (`verifySavedResult.ts:150,175`, via
-   `codex/protocol.ts:35` `.strict()`), so `flakyObservations` there would break saved-result recovery.
-4. **The observation did not measure the case it was written for.** `# tests N` is the number of top-level tests; in
-   #539's own site the `472`/`473` are inner assertion values printed in the error, so a count tolerance never sees
-   them. And #539's 2026-11-30 re-review records the now-dominant form: a `start:left`/`start:right` **ordering** flake
-   with the *same* count. A count difference captures neither.
-5. `passed-relative` was described backwards, and the design named a test file that does not exist.
+## What the evidence supports
 
-## The shape the evidence supports
+#539's own record: attempt 1 fails, `safeToRetry` is true (first attempt, `runLoop.ts:255`), ccloop retries **inside the
+same run** (`runLoop.ts:2624`), the identical failure repeats, and the run ends `exhausted`. Orca sees the run only when
+it is over. So **the declaration cannot stop the attempt that cost 1.5M tokens** — that is ccloop's in-run retry. What
+Orca can control is everything after: the ladder re-dispatch, the acceptance verdict, the post-merge and integration
+checks, and whether a person has to hand-land the task.
 
-The thing a person actually knows is: *this check is flaky, and here is the evidence that the flakiness is known rather
-than new.* That is a **statement about a group**, not a property of a command's exit code, and Orca already has one
-place that is exactly this — `preexistingFailures` (#341): a check red at the base becomes one row a person answers
-(`allow-fix` / `relative` / `edit-requirement`). #539 is that mechanism seen from the other end.
+That is the honest scope, and it is still worth doing: today a declared-known flake strands the task with no exit.
 
-So the design is **not** a tolerance the verifier applies. It is:
+### The record reuses `preexistingFailures` (review 2, point 5)
 
-### 1. A group records a known-flaky check once, with evidence (Orca)
+`preexistingFailures` is already "a person records a per-command answer on the group body, with an answer command, a
+`brief` line and a review path" (`webProtocol.ts:940`, `preexistingFailure.ts:12`). #539 is that mechanism from the
+other end — a check the person knows is flaky vs one they know was already red. So there is **one** record with a fourth
+answer, not a second record:
 
-`orca group known-flaky <group> --command <c> --reason <text> --evidence <path> [--as-person]` records, on the group
-body, `knownFlaky: [{ command, reason, evidence, recordedBy, at }]`. Requirements:
+```
+preexistingFailureAnswers[command] = "allow-fix" | "relative" | "edit-requirement" | "known-flaky"
+```
 
-- person-only (`--as-person`); a check the agent declares flaky about itself is exactly #539's failure mode.
-- `--command` must be one of the group's confirmed `requiredChecks` (or a suite command acceptance will run); anything
-  else is refused by name — a declaration that names nothing is silently meaningless, which is worse than a refusal.
-- `--evidence` names a file in the repository (a prior red/green log, the issue number) and is stored, not judged.
-  #539's criterion 4 — "a genuinely new failure is still refused" — is what the **person** asserts by recording this,
-  not something a count comparison can infer.
+`known-flaky` additionally requires `--evidence <path>` and `--reason <text, required>`; the other three keep their
+current shape, so every existing row, brief line and review path is untouched. `webProtocol.ts:940` gains the value;
+the panel's answer enum learns it in the same change.
 
-### 2. Every place that judges the check reads the declaration (Orca), and says which rule it applied
+The row must still be **created** first: #539's check was red at tip and green at base, so it never entered
+`preexistingFailures` (that record is for red-at-base). Two ways to open it, both already present:
+- the base run coming back red (`baseCheck.ts`, `pre-existing-failure` source `base-check`), or
+- `orca group preexisting-failure <g> --command <c> --answer known-flaky --evidence <p> --reason <t> --as-person`
+  creating the row directly when the command is one of the group's confirmed `requiredChecks` or a suite command
+  acceptance will run — **the same scope rule in both places** (review 2, point 4).
 
-Five sites run checks; all of them consult `knownFlaky` for the group and, for a declared command whose run is red,
-record `outcome: "flaky-known"` with the recorded reason instead of `failure`:
+## The six decision sites, and what each does with `known-flaky`
 
-| site | today | with a declaration |
+| site | today | with `known-flaky` |
 |---|---|---|
-| task `requiredChecks` settle (`executionDriver.ts:1351`) | `blockRun` with `terminal:failed` | still blocks the **run** (ccloop ran it and said red; Orca does not override the verdict — see below) but the block carries `flakyKnown:<reason>` and `safeToRetry` stays as ccloop set it |
-| group acceptance (`groupAcceptance.ts`) | red union command ⇒ `new-failure` ⇒ `failed` | a declared command is excluded from the `new-failure` set and recorded as `flaky-known` (a new value on `AcceptanceIdentityComparison.reason`, `groupAcceptanceRecord.ts:39`); the group may then reach `passed-relative` |
-| post-merge / accept-attempt / integration | red ⇒ refusal | red command declared known-flaky ⇒ recorded `flaky-known`, the step continues |
+| task run settle (`executionDriver.ts:1351`) | `blockRun terminal:failed` | unchanged: ccloop ran it and said red; the block carries `knownFlaky` on the drive so the next line can see it |
+| **ladder** (`ladderSkip.ts:71`, via `systemDebug.ts:364`) | `retry-task` for a `required-check-failed` whose stored rejection is not `could-not-run` | new `LadderSkip` value `known-flaky`: no automatic re-dispatch; the task waits for a person's `task retry` or `task accept-attempt` |
+| group acceptance (`groupAcceptance.ts:233,481,546`) | a red tip command with no `reason` blocks `passed-relative`; `:546` short-circuits any row that already has one | the declaration is applied **before** the `non-comparable`/`base-green` branches assign a reason, as a separate `knownFlaky: {reason, evidence}` field that `reason` never sees (review 2, point 3) |
+| post-merge (`driverLanding.ts:554`) | red ⇒ `postMergeCheck` failed | red declared command ⇒ `flaky-known`, continues |
+| accept-attempt (`acceptAttemptDriver.ts:237`) | red ⇒ refuse | red declared command ⇒ `flaky-known`, accepts |
+| integration (`integrationCheck.ts:56`) | red ⇒ blocked | red declared command ⇒ `flaky-known`, continues |
 
-This is where the difference from the first draft lives: **the declaration changes how Orca reads a red result, at
-every site that reads one**, instead of trying to make one site stop producing red.
+`baseCheck.ts` is **not** in this table: it runs the command at the base and feeds `preexistingFailures`; a declaration
+does not change what the base says, only what a red tip means. (Review 2 asked for this to be stated; this is it.)
 
-### 3. ccloop needs no change
+**Why a separate field, not `reason`** (review 2, point 3): every reader above keys on `reason !== undefined`. A new
+`knownFlaky` field is invisible to all of them; each site that should honour it is changed explicitly, so nothing
+inherits a meaning it was not written for.
 
-The loop's verifier keeps its one passing shape (exit 0). A task whose product *is* a flaky-baseline recorder can be
-written to exit 0 and report the counts (the run's evidence is the recorded pair, not the exit code); if it cannot, the
-person declares the check and Orca's judgement — not ccloop's — carries it. This keeps `verify.json` and the contract
-byte-stable, so the strict readers on both sides and the `planFile` mirror need nothing.
+## Recording the declaration after a failed acceptance
 
-**Honest cost**: the *run* for such a task still ends `required-check-failed` (ccloop said so), so the budget for one
-attempt is spent. #539's "no attempt 2" is achieved — the retry is what the declaration stops — but "attempt 1 passes"
-is not, and the design says so rather than implying otherwise. A future ccloop change could let a declared check pass
-the run; that is a separate contract design with the five-site problem already measured.
+A recorded result for a tip short-circuits the next round (`groupAcceptance.ts:295,310`;
+`groupAcceptanceCommands.ts:13`), so a declaration recorded after the tip failed does nothing until someone runs
+`recheck-acceptance`. The design **clears the failed record for that tip when the declaration is recorded**, in the
+same transaction — a declaration is a new fact and the old verdict was computed without it. This is one line and one
+regression test; the alternative (telling a person to run a second command) is a trap.
 
-## Why not the tolerance, restated
+Checked at HEAD: the short-circuit is `recorded.tip === tip && recorded.testChanges?.digest === testChanges.digest`
+(`groupAcceptance.ts:310`), i.e. a row whose digest matches, and there is an earlier legacy-shaped one at `:295`. The
+declaration write must clear the acceptance record, not merely set an answer, or the next round returns false unchanged.
 
-A tolerance is a rule about *how much red is acceptable*, and it has to be re-implemented at six places (ccloop plus
-Orca's five), each able to disagree. A declaration is one record read by all of them, and it is auditable: the person,
-the reason and the evidence are on the group, visible in `group brief` and the review.
+## Flows this makes possible, and the one it does not
 
-## Alternatives considered
-
-1. **`allowedOutcomes` per test name** (#539's criterion 1). It requires the verifier to understand each runner's
-   per-test structure; ccloop parses none today and Orca's identity parser is node:test-TAP only (#558). Larger, and it
-   still leaves the other four Orca sites. Rejected for now; the declaration covers the same cases and can be refined
-   into this later without changing the record.
-2. **Let acceptance compare counts against a stored baseline** (the #564 direction). That answers "did we run fewer
-   tests", which is a different question from "is this red one of the known ones", and #564 already has its own
-   baseline table. Rejected as a substitute; the two coexist.
-3. **Fix the task so its test always exits 0.** Often possible, and the design should say so first — but #539's own
-   site shows a suite whose flake is in the runner's ordering, which the task cannot make green.
+- A task blocked on a declared check is retried or accepted by a person without the ladder burning a third run.
+- A group whose only red is declared reaches `passed-relative` instead of `failed`.
+- **Not fixed**: the task's first attempt and ccloop's in-run second attempt are still spent. A future ccloop change
+  (letting a declared check's `safeToRetry` be false, or the check pass) is a separate contract design; this one does
+  not touch ccloop, the contract, or `verify.json`.
 
 ## Acceptance
 
-1. `known-flaky` is person-only: without `--as-person` it is refused (`control-person-token-required`).
-2. A command not among the group's confirmed required checks is refused by name.
-3. Group acceptance: a red union command recorded as known-flaky produces `comparison.reason: "flaky-known"` (the new
-   value on the existing enum), the group reaches `passed-relative` when every red command is declared or otherwise
-   comparable, and a red command that is **not** declared is still `new-failure` / `failed`. The panel's strict schema
-   for the record learns the new value in the same change.
-4. The task run's block for a declared command carries `flakyKnown` and does not itself trigger an automatic retry.
-5. Post-merge, accept-attempt and integration record `flaky-known` for a declared red command and continue.
-6. `group brief` lists the group's known-flaky checks with their reason, so a person reading the group sees the
-   declaration that shaped its acceptance.
-7. A group with no declaration is byte-identical in every view and every refusal (goldens).
-8. Mutation per site: removing the declaration check at each of the five sites reds that site's criterion; the
-   "undeclared red is still a failure" criterion reds if the check is made unconditional.
+1. `known-flaky` is person-only (`--as-person`), needs `--reason` and `--evidence`, and a command that is neither a
+   confirmed required check nor a suite command acceptance will run is refused by name. (Shared scope rule, both the
+   create path and the answer path.)
+2. The ladder returns `known-flaky` for a declared command and sends no `retry-task`; the same candidate without the
+   declaration still returns `retry-task` (the undeclared control).
+3. Group acceptance: a declared red command is recorded under `knownFlaky`, not `reason`, and the group reaches
+   `passed-relative`; an undeclared red command is still `new-failure` / `failed`; `failedCommandOf`, the `brief`
+   problem row and `deliveredAcceptance`'s unresolved count are unchanged for a declared command (they never see it).
+4. Post-merge, accept-attempt and integration record `flaky-known` for a declared red command and continue; the
+   undeclared control still refuses at each.
+5. Recording a declaration on a tip that already has a failed acceptance clears that record; the next round judges the
+   tip again.
+6. `group brief` shows the declared answer with its reason and evidence in the existing pre-existing-failure line.
+7. A group with no `known-flaky` answer is byte-identical in every view, refusal and record (goldens).
+8. Mutation per site (ladder, acceptance, post-merge, accept-attempt, integration, the clear-on-record): removing the
+   `knownFlaky` read at each reds that site's criterion; making it unconditional reds the undeclared control.
 
 ## Rollout
 
-Orca only. No ccloop change, no repin, no contract or `verify.json` shape change. #539, #508 and #543 close as one
-mechanism; #564 keeps its own baseline table.
+Orca only. One new answer value (`webProtocol.ts:940` + panel schema), one new `LadderSkip` value, one extra field on the
+acceptance comparison record, five read sites, and the clear-on-record write. No ccloop change, no repin, no contract or
+`verify.json` shape change.
