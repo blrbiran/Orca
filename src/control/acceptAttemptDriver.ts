@@ -6,7 +6,7 @@ import { observeHistorySource, recordHistoryBinding } from "./historySource.js";
 import { landingSubject, landingTrailers, taskGoalOf } from "./landingMessage.js";
 import { readArtifact, within, writeArtifact } from "./archive.js";
 import { operatorAcceptanceOf, type OperatorAcceptance, type StagedAcceptance } from "./acceptAttempt.js";
-import { runCheckRecorded, type CheckFailure } from "./checkCommand.js";
+import { checkPassed, runCheckRecorded, taskChangeJudge, type CheckFailure, type TaskChange } from "./checkCommand.js";
 import { completeAcceptedAttempt } from "./checkpoints.js";
 import { classifyCriteriaChange, flagged } from "./criteriaProtection.js";
 import { groupRepoId } from "./dirGroup.js";
@@ -153,7 +153,7 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
     if (typeof drive.landedCommit === "string" && await isAncestor(targetRepo, drive.landedCommit, tip)) {
       const entry: AcceptCheck = { controller: new AbortController(), old: tip, next: tip, attemptSha: drive.landedCommit, pending: [], settled: null };
       checks.set(runId, entry);
-      void runAcceptChecks(deps, targetRepo, runId, tip, contract, entry.controller.signal, acceptRed)
+      void runAcceptChecks(deps, targetRepo, runId, tip, contract, entry.controller.signal, acceptRed, drive.base === null ? null : { base: drive.base, attemptSha })
         .then((settled) => { entry.settled = settled; }, (error: unknown) => { entry.settled = { error }; });
       return true;
     }
@@ -162,7 +162,7 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
     if (context?.stopped) return false;
     const entry: AcceptCheck = { controller: new AbortController(), old: tip, next: merged.next, attemptSha, pending: merged.pending, settled: null };
     checks.set(runId, entry);
-    void runAcceptChecks(deps, targetRepo, runId, merged.next, contract, entry.controller.signal, acceptRed)
+    void runAcceptChecks(deps, targetRepo, runId, merged.next, contract, entry.controller.signal, acceptRed, drive.base === null ? null : { base: drive.base, attemptSha })
       .then((settled) => { entry.settled = settled; }, (error: unknown) => { entry.settled = { error }; });
     return true;
   } finally {
@@ -242,7 +242,7 @@ type TaskContract = ReturnType<typeof readConfirmedTaskExecution>["contract"];
 
 /** As the post-merge check (driverLanding.ts), recording every command's exit and output: setup first, the first red stops. */
 async function runAcceptChecks(deps: ExecutionDriverDeps, targetRepo: string, runId: string, next: string, contract: TaskContract, signal: AbortSignal,
-  acceptRed: ReadonlySet<string> = new Set()): Promise<{ outcomes: CheckFailure[]; failure: CheckFailure | null }> {
+  acceptRed: ReadonlySet<string> = new Set(), change: TaskChange | null = null): Promise<{ outcomes: CheckFailure[]; failure: CheckFailure | null }> {
   const path = acceptCheckPathOf(deps.roots, runId);
   await removeOwnPath(targetRepo, deps.roots, path);
   await git(targetRepo, [...QUIET_GIT, "worktree", "add", "--detach", path, next]);
@@ -256,11 +256,12 @@ async function runAcceptChecks(deps: ExecutionDriverDeps, targetRepo: string, ru
       if (outcome.exit !== "0") return { outcomes, failure: outcome };
     }
     for (const command of contract.verification.requiredChecks) {
-      const outcome = await runCheckRecorded(path, command, timeoutMs, as, signal);
+      // Spec 2026-12-02 V1-b: judged against the task's own diff, so another task's flaky test does not block this one.
+      const outcome = await runCheckRecorded(path, command, timeoutMs, as, signal, taskChangeJudge(path, change));
       outcomes.push(outcome);
       // #539 Revision 4: a red the person named is recorded and the sequence goes on -- but only an ordinary non-zero
       // exit; a timeout, a signal or a command that could not run is never accepted.
-      if (outcome.exit !== "0" && !(acceptRed.has(command) && /^[1-9]\d*$/.test(outcome.exit))) return { outcomes, failure: outcome };
+      if (!checkPassed(outcome) && !(acceptRed.has(command) && /^[1-9]\d*$/.test(outcome.exit))) return { outcomes, failure: outcome };
     }
     return { outcomes, failure: null };
   } finally {
@@ -274,7 +275,7 @@ async function land(deps: ExecutionDriverDeps, run: DriverRun, intent: OperatorA
   const setup = outcomes.filter((o) => o.command.startsWith("setup: ")).map((o) => ({ ...o, command: o.command.slice("setup: ".length) }));
   const checks = outcomes.filter((o) => !o.command.startsWith("setup: "));
   // #539 Revision 4: derived, not asserted -- false when a named red was accepted; what was accepted is in acceptedRed.
-  const acceptedRed = checks.filter((o) => o.exit !== "0").map((o) => ({ command: o.command, exit: o.exit, ...(o.failures === undefined ? {} : { failures: o.failures }),
+  const acceptedRed = checks.filter((o) => !checkPassed(o)).map((o) => ({ command: o.command, exit: o.exit, ...(o.failures === undefined ? {} : { failures: o.failures }),
     ...(o.failureIdentities === undefined ? {} : { failureIdentities: o.failureIdentities }) }));
   const proofBody = {
     runId, checksPassed: acceptedRed.length === 0, ...(acceptedRed.length === 0 ? {} : { acceptedRed }), landing: checked.old === checked.next ? "already-landed" : "landed", commit: checked.next, review: "operator-reviewed",

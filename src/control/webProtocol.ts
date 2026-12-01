@@ -1717,6 +1717,11 @@ export { suiteCountEvidenceViewSchema } from "./suiteCountEvidenceProtocol.js";
 import { suiteCountEvidenceViewSchema } from "./suiteCountEvidenceProtocol.js";
 
 const acceptanceFailureIdentitySchema = z.object({ key: hashSchema, file: nonemptyString, testPath: z.array(nonemptyString), diagnosticHash: hashSchema }).strict();
+/** Spec 2026-12-02 V1-b: a check red first and green on a whole re-run, nothing owned by the change (checkCommand.ts). */
+export const intermittentCheckSchema = z.object({
+  command: nonemptyString, classification: z.enum(["intermittent", "intermittent-unidentified"]), exits: z.array(nonemptyString).min(2).max(3),
+  tests: z.array(z.object({ file: nonemptyString, testPath: z.array(nonemptyString) }).strict()).max(20),
+}).strict();
 const acceptanceIdentityComparisonSchema = z.object({
   command: nonemptyString, base: commitShaSchema.nullable(), setupDigest: hashSchema, reporter: z.literal("node-test-tap-v1"),
   baselineSource: z.enum(["stored", "collected", "unavailable"]),
@@ -1727,7 +1732,7 @@ const acceptanceIdentityComparisonSchema = z.object({
     reportedFailures: safeInteger.nullable().optional(), blockCount: safeInteger.optional(), tests: safeInteger.nullable().optional(), tail: z.string().max(2048).optional(),
   }).strict()),
   baseIdentities: z.array(acceptanceFailureIdentitySchema), tipIdentities: z.array(acceptanceFailureIdentitySchema),
-  reason: z.enum(["new-failure", "non-comparable", "baseline-unavailable", "base-green"]).optional(),
+  reason: z.enum(["new-failure", "non-comparable", "baseline-unavailable", "base-green", "intermittent-introduced", "intermittent-unidentified-touched"]).optional(),
 }).strict();
 const acceptanceTestChangesSchema = z.object({
   base: commitShaSchema.optional(), paths: z.array(nonemptyString), weakeningSignals: z.array(nonemptyString), digest: hashSchema,
@@ -1859,11 +1864,13 @@ export const groupSummarySchema = z
       tail: z.string().max(2048).optional(), at: safeInteger,
       waived: z.object({ by: nonemptyString, note: z.string(), at: safeInteger }).strict().optional(),
       identityComparisons: z.array(acceptanceIdentityComparisonSchema).optional(),
+      intermittent: z.array(intermittentCheckSchema).max(64).optional(),
       testChanges: acceptanceTestChangesSchema.optional(),
       problem: nonemptyString.optional(),
       // Full suite spec 2026-11-12 §4-§5 (#279): the project's full-suite command and its runs' exits (null: none set, with
       // the suggestion code detected); `warning` is `full-suite-not-set` or `full-suite-flaky:<command>`, never blocking.
-      fullSuite: z.object({ command: nonemptyString.nullable(), suggestion: nonemptyString.nullable(), exits: z.array(nonemptyString).max(2), flaky: z.boolean(),
+      // Spec 2026-12-02 V1-b: a red first run is re-run whole up to twice, so a suite records at most three exits.
+      fullSuite: z.object({ command: nonemptyString.nullable(), suggestion: nonemptyString.nullable(), exits: z.array(nonemptyString).max(3), flaky: z.boolean(),
         baseline: z.object({ tip: commitShaSchema, exits: z.array(nonemptyString).max(2), tail: z.string().max(2048).optional(), tests: safeInteger.nullable().optional() }).strict().optional(),
         tests: safeInteger.nullable().optional(), invocationTests: z.array(safeInteger.nullable()).optional(),
         baselineCount: z.object({ state: z.enum(["counted", "unavailable"]), tests: safeInteger.nullable(), source: z.enum(["base-suite", "failure-baseline"]).optional() }).strict().optional(),
@@ -1890,6 +1897,7 @@ export const groupSummarySchema = z
       tail: z.string().max(2048).optional(), at: safeInteger,
       waived: z.object({ by: nonemptyString, note: z.string(), at: safeInteger }).strict().optional(),
       identityComparisons: z.array(acceptanceIdentityComparisonSchema).optional(),
+      intermittent: z.array(intermittentCheckSchema).max(64).optional(),
       testChanges: acceptanceTestChangesSchema.optional(),
       evidence: z.object({
         cwd: nonemptyString.nullable(), head: nonemptyString.nullable(),
@@ -2392,6 +2400,7 @@ export const runViewSchema = z
       result: z.enum(["passed", "failed", "not-needed", "skipped"]), why: z.enum(["fast-forward", "tree-equal", "no-required-checks", "no-task", "stopped"]).optional(),
       attemptSha: commitShaSchema, mergedSha: commitShaSchema, oldTip: commitShaSchema,
       commands: z.array(z.object({ command: nonemptyString, exit: nonemptyString, ms: safeInteger }).strict()), tail: z.string().max(2048).optional(),
+      intermittent: z.array(intermittentCheckSchema).max(64).optional(),
     }).strict().optional(),
     unknownUsageSettlement: z.object({ generation: positiveSafeInteger, highWater: safeInteger, remaining: z.object({ work: budgetAmountSchema, handoff: amountSchema }).strict(), allowed: z.boolean(), refusalReason: nonemptyString.nullable(), acknowledge: z.enum(["charge-remaining-grant", "release-unmetered", "release-known-zero"]), settlement: usageSettlementSchema.optional(), approximateRefusal: nonemptyString.optional(),
       // Tester follow-up F §2 (#116): the explicit observed-floor form, offered beside `acknowledge` while the run is unsettled,

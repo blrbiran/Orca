@@ -53,8 +53,9 @@ describe("a group is accepted on its final tip before it is done (tester follow-
       const record = group(t).acceptance;
       expect(record.result).toBe("failed");
       expect(record.tip).toBe(tip(t));
-      expect(record.commands.map((c: { command: string; exit: string }) => [c.command, c.exit])).toEqual([[check, "1"]]);
-      expect(acceptanceCalls(log).map((path) => isGroupAcceptancePathOf(basename(path), "g"))).toEqual([true]);
+      // Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a red first run is re-run whole up to twice; this count encodes that.
+      expect(record.commands.map((c: { command: string; exit: string }) => [c.command, c.exit])).toEqual([[check, "1"], [check, "1"], [check, "1"]]);
+      expect(acceptanceCalls(log).map((path) => isGroupAcceptancePathOf(basename(path), "g"))).toEqual([true, true, true]);
       expect(scratchDirs(t)).toEqual([]);
       // One activity row, with the record as its body; and the group is not done.
       expect(acceptanceRows(t).map((row) => row.body)).toEqual([record]);
@@ -65,7 +66,7 @@ describe("a group is accepted on its final tip before it is done (tester follow-
       rmSync(flag);
       const restarted = t.driver();
       for (let i = 0; i < 5; i += 1) await restarted.round();
-      expect(acceptanceCalls(log)).toHaveLength(1);
+      expect(acceptanceCalls(log)).toHaveLength(3);
       expect(group(t).acceptance.result).toBe("failed");
       // A person's commit on orca/g moves the tip: the acceptance reruns on it by itself, passes, and the group is done.
       const fix = join(t.h.root, "fix");
@@ -77,7 +78,7 @@ describe("a group is accepted on its final tip before it is done (tester follow-
       const moved = tip(t);
       await untilDeadline(restarted, () => group(t).status === "done");
       expect(group(t).acceptance).toMatchObject({ result: "passed", tip: moved });
-      expect(acceptanceCalls(log)).toHaveLength(2);
+      expect(acceptanceCalls(log)).toHaveLength(4);
       expect(acceptanceRows(t).map((row) => row.body.result)).toEqual(["passed", "failed"]);
     } finally { await t.h.dispose(); }
   });
@@ -93,8 +94,9 @@ describe("a group is accepted on its final tip before it is done (tester follow-
       await untilDeadline(driver, () => group(t).acceptance !== undefined);
       const record = group(t).acceptance;
       expect(record.result).toBe("failed");
-      expect(record.commands.slice(0, 2).map((command: { command: string; exit: string }) => [command.command, command.exit])).toEqual([[first, "4"], [second, "0"]]);
-      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["first", "second"]);
+      // Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a red first run is re-run whole up to twice; this count encodes that.
+      expect(record.commands.slice(0, 4).map((command: { command: string; exit: string }) => [command.command, command.exit])).toEqual([[first, "4"], [first, "4"], [first, "4"], [second, "0"]]);
+      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["first", "first", "first", "second"]);
     } finally { await t.h.dispose(); }
   });
 

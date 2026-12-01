@@ -936,6 +936,8 @@ export const en = {
           "non-comparable": "The red output from {{command}} could not be compared with the base.",
           "baseline-unavailable": "No base result is available to compare {{command}}.",
           "base-green": "{{command}} passed on the base; the tip's failure is new.",
+          "intermittent-introduced": "{{command}} was red, then green on a re-run, but a failing test is in a file this group changed (or it changed test support).",
+          "intermittent-unidentified-touched": "{{command}} was red, then green on a re-run; its failing tests could not be read and this group changed test files.",
         },
         retry: "{{command}} invocation exits: {{exits}}. {{details}}",
         retryFailure: "Red branch: {{failures}} failures in {{blocks}} TAP blocks.",

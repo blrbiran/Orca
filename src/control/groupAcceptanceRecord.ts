@@ -6,6 +6,7 @@
 import { fullSuiteCommand } from "./fullSuite.js";
 import type { AcceptanceFailureAttempt, AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
 import type { SuiteCountBaseline } from "./acceptanceSuiteBaseline.js";
+import type { IntermittentCheck } from "./checkCommand.js";
 import type { ControlStore } from "./store.js";
 
 export type GroupAcceptanceResult = "passed" | "failed" | "passed-relative" | "not-needed" | "not-run" | "waived" | "test-change-pending";
@@ -36,7 +37,12 @@ export interface AcceptanceIdentityComparison {
   tipAttempts: AcceptanceIdentityAttempt[];
   baseIdentities: AcceptanceFailureIdentity[];
   tipIdentities: AcceptanceFailureIdentity[];
-  reason?: "new-failure" | "non-comparable" | "baseline-unavailable" | "base-green";
+  /**
+   * Spec 2026-12-02 (V1-b): `intermittent-introduced` -- a re-run was green, but a failing test is in a file the group
+   * changed (or the group changed test support); `intermittent-unidentified-touched` -- a re-run was green, some red run
+   * named no tests, and the group changed test files. Both are rejected whatever the base says.
+   */
+  reason?: "new-failure" | "non-comparable" | "baseline-unavailable" | "base-green" | "intermittent-introduced" | "intermittent-unidentified-touched";
 }
 export interface GroupAcceptance {
   /** The `orca/<g>` tip the record is for; null for not-run (no single tree). */
@@ -54,11 +60,16 @@ export interface GroupAcceptance {
   waived?: { by: string; note: string; at: number };
   /**
    * Full suite spec 2026-11-12 §4 (#279): the project's full-suite command this acceptance ran after the union (null: none
-   * set -- then `suggestion` is what code detected, never run), each run's exit (a red first run is run once more), and
-   * whether it is flaky: it passed only on the retry, or task runs had reported it red and both confirmation runs passed
-   * (#383). Absent on records written before it, and on not-run.
+   * set -- then `suggestion` is what code detected, never run), each run's exit (a red first run is re-run whole, up to
+   * twice, spec 2026-12-02 V1-b), and whether it is flaky: a re-run was green after a red first run. Records written
+   * before 2026-12-02 may say flaky for #383's reason (`reported`). Absent on records written before it, and on not-run.
    */
   fullSuite?: FullSuiteRecord;
+  /**
+   * Spec 2026-12-02 (V1-b): the checks that were red on their first run and green on a whole re-run of the unchanged command,
+   * with no failing test in a file the group changed -- not counted against acceptance, shown as information. Absent when none.
+   */
+  intermittent?: IntermittentCheck[];
   /** Parsed test identities behind every red acceptance command, including exact-key base evidence. */
   identityComparisons?: AcceptanceIdentityComparison[];
   /** Existing-test changes are separate from check execution; `pendingResult` preserves the underlying command outcome. */
@@ -203,6 +214,8 @@ export interface DeliveredAcceptance {
   why?: "same-tree" | "already-in-target" | "before-record";
   commands: Array<{ command: string; exit: string; ms: number }>;
   tail?: string;
+  /** Spec 2026-12-02 V1-b: as GroupAcceptance.intermittent. */
+  intermittent?: IntermittentCheck[];
   identityComparisons?: AcceptanceIdentityComparison[];
   testChanges?: AcceptanceTestChanges;
   evidence?: AcceptanceEvidence;

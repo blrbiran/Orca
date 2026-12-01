@@ -48,7 +48,9 @@ describe("post-merge checks leave a record (tester follow-up E §4, #245)", { ti
       expect(record.mergedSha).not.toBe(tip);
       expect(git(t.repo, "rev-parse", `${record.mergedSha}^1`)).toBe(tip);
       expect(git(t.repo, "rev-parse", `${record.mergedSha}^2`)).toBe(drive.attemptSha);
-      expect(record.commands).toHaveLength(1);
+      // Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a red first run is re-run whole up to twice; this count encodes that.
+      expect(record.commands).toHaveLength(3);
+      expect(record.commands.map((entry: { exit: string }) => entry.exit)).toEqual(["1", "1", "1"]);
       expect(record.commands[0].command).toBe(check);
       expect(record.commands[0].exit).toBe("1");
       expect(Number.isSafeInteger(record.commands[0].ms) && record.commands[0].ms >= 0).toBe(true);

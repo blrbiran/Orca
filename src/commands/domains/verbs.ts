@@ -331,6 +331,7 @@ interface AcceptanceView { tip: string | null; result: string; why?: string; com
   warning?: string; passedWithoutFullSuite?: true;
   fullSuite?: { command?: string | null; suggestion: string | null; baseline?: { tip: string; exits: string[]; tests?: number | null }; tests?: number | null; invocationTests?: Array<number | null>; baselineCount?: { state: "counted" | "unavailable"; tests: number | null; source?: "base-suite" | "failure-baseline" } };
   identityComparisons?: AcceptanceIdentityComparison[];
+  intermittent?: Array<{ command: string; classification: string; exits: string[]; tests: Array<{ file: string; testPath: string[] }> }>;
   evidence?: { shortfall?: { tests: number; baselineTests: number }; tests?: number | null; baselineTests?: number | null; suiteTests?: Array<number | null>; baselineCount?: { state: "counted" | "unavailable"; tests: number | null; source?: "base-suite" | "failure-baseline" }; trackedFiles?: number | null; testFiles?: number | null; cwd?: string | null } }
 
 /**
@@ -347,10 +348,19 @@ const ACCEPTANCE_REASON_TEXT: Record<NonNullable<AcceptanceIdentityComparison["r
   "non-comparable": "the red output could not be parsed",
   "baseline-unavailable": "no base result is available",
   "base-green": "the suite passed at the base",
+  "intermittent-introduced": "red, then green on a re-run, but a failing test is in a file this group changed (or the group changed test support) -- make it deterministic",
+  "intermittent-unidentified-touched": "red, then green on a re-run; the failing tests could not be read and this group changed test files",
 };
 
-function acceptanceDiagnosticLines(a: Pick<AcceptanceView, "identityComparisons" | "evidence" | "fullSuite">): string[] {
-  const lines: string[] = [];
+/** Spec 2026-12-02 V1-b: a check red first and green on a whole re-run, nothing owned -- information, never a problem. */
+function intermittentLines(intermittent: ReadonlyArray<{ command: string; classification: string; exits: string[]; tests: Array<{ file: string; testPath: string[] }> }> | undefined): string[] {
+  return (intermittent ?? []).map((item) => `intermittent (not counted): ${item.command} — exits ${item.exits.join(", ")}; ${item.classification === "intermittent"
+    ? `failing tests, none in a file this group changed: ${item.tests.slice(0, 5).map((test) => [test.file, ...test.testPath].join(" > ")).join("; ")}${item.tests.length > 5 ? ` (+${item.tests.length - 5})` : ""}`
+    : "the failing tests could not be read; this group changed no test file"}`);
+}
+
+function acceptanceDiagnosticLines(a: Pick<AcceptanceView, "identityComparisons" | "evidence" | "fullSuite"> & Partial<Pick<AcceptanceView, "intermittent">>): string[] {
+  const lines: string[] = [...intermittentLines(a.intermittent)];
   for (const comparison of a.identityComparisons ?? []) {
     if (comparison.reason !== undefined) lines.push(`comparison: ${comparison.command} — ${comparison.reason}: ${ACCEPTANCE_REASON_TEXT[comparison.reason]}`);
     if (comparison.tipAttempts.length > 1) {

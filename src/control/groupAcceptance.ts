@@ -1,6 +1,7 @@
 import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
-import { runCheckRecorded, type CheckFailure, type PostMergeOutcome } from "./checkCommand.js";
+import { checkPassed, intermittentOf, runCheckObserved, runCheckRecorded, type CheckFailure, type CheckJudge, type IntermittentCheck, type ObservedCheck, type PostMergeOutcome } from "./checkCommand.js";
+import { testIdKey } from "./testOutcomes.js";
 import { acceptanceSetupDigest, readAcceptanceBaselineShape, readAcceptanceFailureIdentities, recordAcceptanceFailureIdentities, type AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
 import { existingTestChanges, type ExistingTestChanges } from "./acceptanceTestChanges.js";
 import { groupRepoId, isDirGroup } from "./dirGroup.js";
@@ -16,7 +17,6 @@ import { git } from "../scheduler/gitExec.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import { acceptanceOf, groupBaseCommit, landedRunCount, landedTaskCount, maxLandingsWithoutAcceptance, type AcceptanceEvidence, type AcceptanceIdentityComparison, type FullSuiteRecord, type GroupAcceptance } from "./groupAcceptanceRecord.js";
 import { fullSuiteCommand, suggestFullSuiteCommand } from "./fullSuite.js";
-import { readPreexistingFailures } from "./preexistingFailure.js";
 import { loadSuiteCountBaselineOnce, type SuiteCountBaseline, type SuiteCountBaselineKey } from "./acceptanceSuiteBaseline.js";
 import type { ControlStore } from "./store.js";
 
@@ -42,10 +42,11 @@ import type { ControlStore } from "./store.js";
  * and logged once per distinct message per group, not every round.
  *
  * Full suite spec 2026-11-12 (#279): after a green union, the project's full-suite command (its integration-check command,
- * fullSuite.ts) runs once in the same tree and bound, once more if red: green on the retry passes as flaky, red twice
- * fails. With it set, one landing is checked too. With none set, nothing more runs and the record names the suggestion.
- * Tester #383 (2026-11-20): task runs that reported the suite red make a green first run insufficient -- it runs twice
- * anyway, and both greens are recorded flaky; the reports are evidence the suite has been red.
+ * fullSuite.ts) runs once in the same tree and bound. With it set, one landing is checked too. With none set, nothing more
+ * runs and the record names the suggestion.
+ * Spec 2026-12-02 (test outcomes, Revision 1, V1-b) replaces the suite's fixed second run and tester #383's rule: every
+ * check and the suite are judged (checkCommand.ts runCheckObserved) -- a red first run gets up to two whole re-runs of the
+ * unchanged command, and passes only when one exits 0 and no failing test is in a file the group changed.
  */
 export * from "./groupAcceptanceRecord.js";
 
@@ -67,8 +68,6 @@ export interface GroupAcceptanceCheck { controller: AbortController; tip: string
 /** The union's outcome and, after it, the full suite's: each of its runs' exits (empty when it did not run). */
 export interface AcceptanceOutcome extends PostMergeOutcome {
   suiteExits: string[];
-  /** Tester #383 (2026-11-20): task runs that had already reported this suite red when the check started. */
-  reported?: number;
   /** Tester #387 (2026-11-20): what the suite's last run said it ran (`# tests N`), null when it said nothing. */
   tests?: number | null;
   /** Tester #387: where the suite ran and what the tip tree held there (the base's counts are filled once it runs). */
@@ -284,6 +283,7 @@ async function acceptGroup(deps: GroupAcceptanceDeps, checks: Map<string, GroupA
     const completed: GroupAcceptance = { tip, result, commands, at: store.now(),
       ...(failure === null || failure.tail === "" ? {} : { tail: failure.tail }),
       ...(outcome.evidence === undefined ? {} : { evidence: outcome.evidence }),
+      ...(outcome.intermittent === undefined ? {} : { intermittent: outcome.intermittent }),
       ...(comparisons.length === 0 ? {} : { identityComparisons: comparisons }),
       fullSuite: fullSuiteRecord(inFlight.suite, repo, suiteExits, outcome) };
     const record = inFlight.testChanges === undefined ? completed : gateTestChanges(completed, inFlight.testChanges, inFlight.base);
@@ -323,39 +323,25 @@ async function acceptGroup(deps: GroupAcceptanceDeps, checks: Map<string, GroupA
   if (deps.stopped()) return false;
   const controller = new AbortController();
   const entry: GroupAcceptanceCheck = { controller, tip, suite, base, testChanges, settled: null, done: Promise.resolve() };
-  entry.done = runAcceptance(deps, repo, groupId, groupAcceptancePathOf(deps.roots, groupId, ++checkSeq), tip, baselineTip, setup, commands, suite, timeoutMs, controller.signal, reportedCount(store, groupId, body, suite))
+  entry.done = runAcceptance(deps, repo, groupId, groupAcceptancePathOf(deps.roots, groupId, ++checkSeq), tip, baselineTip, setup, commands, suite, timeoutMs, controller.signal)
     .then((outcome) => { entry.settled = { outcome }; }, (error: unknown) => { entry.settled = { error }; });
   checks.set(groupId, entry);
   return recorded !== null;
 }
 
 /**
- * Tester #383 (2026-11-20): how many task runs had already reported this same suite command red (by the person's
- * reading of the rows -- unanswered or answered, the report is what makes one green insufficient). The suite command is
- * matched exactly, or as the prefix of a longer reported command (`npm test -- --x`).
- */
-function reportedCount(store: ControlStore, groupId: string, body: Record<string, unknown>, suite: string | null): number {
-  if (suite === null) return 0;
-  try {
-    return readPreexistingFailures(store, groupId, body).filter((row) => row.command === suite || row.command.startsWith(`${suite} `)).reduce((n, row) => n + Math.max(1, row.reportedBy.length), 0);
-  } catch { return 0; }
-}
-
-/**
  * Full suite spec §3-§4: what the record says of the suite. Unset: the suggestion code detects in the repository's checkout
- * (never run; human: 「人采纳才用」). Set: each run's exit, and flaky when it passed only on the retry -- or when task runs
- * had already reported it red and both confirmation runs were green (tester #383: the reports are the evidence it has
- * been red, so two greens do not make it stable; human ruling 2026-11-20, P1).
+ * (never run; human: 「人采纳才用」). Set: each run's exit -- the first run, then the whole re-runs a red first run gets
+ * (spec 2026-12-02 Revision 1, V1-b) -- and flaky when a re-run came back green after a red first run. The #383 rule
+ * (task runs' reports force a second run of a green suite) is gone: the reports are not evidence about this tree.
  */
 function fullSuiteRecord(suite: string | null, repo: string, exits: string[], outcome?: AcceptanceOutcome): FullSuiteRecord {
-  const reported = outcome?.reported ?? 0;
   return {
     command: suite, suggestion: suite === null ? suggestFullSuiteCommand(repo) : null, exits,
-    flaky: exits.length === 2 && exits[1] === "0" && (exits[0] !== "0" || reported > 0),
+    flaky: exits.length > 1 && exits[0] !== "0" && exits.at(-1) === "0",
     ...(outcome?.tests === undefined || outcome.tests === null ? {} : { tests: outcome.tests }),
     ...(outcome?.evidence?.suiteTests === undefined ? {} : { invocationTests: outcome.evidence.suiteTests }),
     ...(outcome?.evidence?.baselineCount === undefined ? {} : { baselineCount: outcome.evidence.baselineCount }),
-    ...(reported === 0 ? {} : { reported }),
     ...(outcome?.baseline === undefined ? {} : { baseline: { tip: outcome.baseline.tip, exits: outcome.baseline.exits, ...(outcome.baseline.failure?.tail ? { tail: outcome.baseline.failure.tail } : {}), ...(outcome.baseline.tests === undefined || outcome.baseline.tests === null ? {} : { tests: outcome.baseline.tests }) } }),
   };
 }
@@ -366,11 +352,14 @@ export function nextAcceptancePath(roots: WorkspaceRoots, groupId: string): stri
 }
 
 /** Also D3's runner (deliveredAcceptance.ts): `baselineTip` null makes a red command non-comparable. */
-export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, groupId: string, path: string, tip: string, baselineTip: string | null, setup: string[], checks: string[], suite: string | null, timeoutMs: number, signal: AbortSignal, reported = 0): Promise<AcceptanceOutcome> {
+export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, groupId: string, path: string, tip: string, baselineTip: string | null, setup: string[], checks: string[], suite: string | null, timeoutMs: number, signal: AbortSignal): Promise<AcceptanceOutcome> {
   const as = { runId: `group-acceptance-${groupId}`, ...(deps.dispatchedPersonDir === undefined ? {} : { personDir: deps.dispatchedPersonDir }) };
   const setupDigest = acceptanceSetupDigest(setup);
   const repoId = groupRepoId(deps.store, groupId);
   const attemptsByCommand = new Map<string, Array<AcceptanceIdentityComparison["tipAttempts"][number] & { tail: string }>>();
+  // Spec 2026-12-02 V1-b: each check is judged; the verdict, not the first exit, is what the gate acts on.
+  const judged = new Map<string, CheckFailure>();
+  const intermittent: IntermittentCheck[] = [];
   const baseRuns = new Map<string, { exit: string; tail: string; failureIdentityStatus?: "complete" | "unsupported" | "ambiguous"; failureIdentities?: AcceptanceFailureIdentity[]; tests: number | null }>();
   const outcome: AcceptanceOutcome = { ...await runOnScratchTip(deps, repo, path, (name) => isGroupAcceptancePathOf(name, groupId), tip, async (tree) => {
     const evidence: AcceptanceEvidence = { cwd: tree, head: null, trackedFiles: null, testFiles: null, tests: null };
@@ -391,56 +380,39 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
       if (answer.exit !== "0") { failure = { ...answer, command: `setup: ${command}` }; setupFailed = true; break; }
     }
 
-    if (!setupFailed) for (const command of checks) {
-      const started = performance.now();
-      const answer = await runCheckRecorded(tree, command, timeoutMs, as, signal);
-      commands.push({ command, exit: answer.exit, ms: Math.round(performance.now() - started) });
-      const attempts = answer.identityAttempts ?? [{ exit: answer.exit,
-        ...(answer.failureIdentityStatus === undefined ? {} : { failureIdentityStatus: answer.failureIdentityStatus }),
-        ...(answer.failureIdentities === undefined ? {} : { failureIdentities: answer.failureIdentities }),
-      }];
-      attemptsByCommand.set(command, attempts.map((attempt) => ({ ...attempt, tail: answer.tail })));
-      if (answer.exit !== "0" && failure === null) failure = answer;
-    }
+    // The change being judged is the group's: its diff from the base, read in this scratch tree only after a green re-run.
+    const judge: CheckJudge | undefined = baselineTip === null ? undefined : {
+      changedPaths: async () => (await git(tree, ["diff", "--name-only", "-z", baselineTip, "HEAD"])).split("\0").filter((line) => line.length > 0),
+    };
+    const passedTests = new Map<string, number | null>();
+    const run = async (command: string): Promise<CheckFailure> => {
+      const observed: ObservedCheck = await runCheckObserved(tree, command, timeoutMs, as, signal, judge);
+      for (const each of observed.runs) commands.push({ command, exit: each.exit, ms: each.ms });
+      const answer = observed.answer;
+      attemptsByCommand.set(command, observed.attempts.map((attempt) => ({ ...attempt, tail: attempt.tail ?? answer.tail })));
+      judged.set(command, answer);
+      passedTests.set(command, observed.passedTests);
+      const passed = intermittentOf(answer);
+      if (passed !== null) intermittent.push(passed);
+      if (!checkPassed(answer) && failure === null) failure = answer;
+      return answer;
+    };
+    if (!setupFailed) for (const command of checks) await run(command);
 
     const suiteExits: string[] = [];
     let tests: number | null = null;
     if (!setupFailed && suite !== null && (failure === null || attemptsByCommand.has(suite))) {
-      let suiteAttempts = attemptsByCommand.get(suite);
-      if (suiteAttempts === undefined) {
-        const started = performance.now();
-        const answer = await runCheckRecorded(tree, suite, timeoutMs, as, signal);
-        commands.push({ command: suite, exit: answer.exit, ms: Math.round(performance.now() - started) });
-        const attempts = answer.identityAttempts ?? [{ exit: answer.exit,
-          ...(answer.failureIdentityStatus === undefined ? {} : { failureIdentityStatus: answer.failureIdentityStatus }),
-          ...(answer.failureIdentities === undefined ? {} : { failureIdentities: answer.failureIdentities }),
-        }];
-        suiteAttempts = attempts.map((attempt) => ({ ...attempt, tail: answer.tail }));
-        attemptsByCommand.set(suite, suiteAttempts);
-        if (answer.exit !== "0" && failure === null) failure = answer;
-      }
+      if (!attemptsByCommand.has(suite)) await run(suite);
+      const suiteAttempts = attemptsByCommand.get(suite)!;
       suiteExits.push(...suiteAttempts.map((attempt) => attempt.exit));
-      const suiteTests = (): number | null => {
-        const counts = suiteAttempts!.map((attempt) => attempt.tests ?? testsRan(attempt.tail)).filter((count): count is number => count !== null);
-        return counts.length === 0 ? null : Math.min(...counts);
-      };
-      tests = suiteTests();
-      if (suiteAttempts.length === 1 && (suiteAttempts[0]!.exit !== "0" || reported > 0)) {
-        const started = performance.now();
-        const answer = await runCheckRecorded(tree, suite, timeoutMs, as, signal);
-        commands.push({ command: suite, exit: answer.exit, ms: Math.round(performance.now() - started) });
-        const attempts = answer.identityAttempts ?? [{ exit: answer.exit,
-          ...(answer.failureIdentityStatus === undefined ? {} : { failureIdentityStatus: answer.failureIdentityStatus }),
-          ...(answer.failureIdentities === undefined ? {} : { failureIdentities: answer.failureIdentities }),
-        }];
-        const confirmationAttempts = attempts.map((attempt) => ({ ...attempt, tail: answer.tail }));
-        suiteAttempts.push(...confirmationAttempts);
-        suiteExits.push(...confirmationAttempts.map((attempt) => attempt.exit));
-        tests = suiteTests();
-      }
+      // #564 counts: a pass is counted from the run that decided it (the first run, or the green re-run); a red suite
+      // keeps the smallest count any run printed, as before.
+      const counts = suiteAttempts.map((attempt) => attempt.tests ?? testsRan(attempt.tail)).filter((count): count is number => count !== null);
+      tests = checkPassed(judged.get(suite)!) ? passedTests.get(suite) ?? (counts.length === 0 ? null : Math.min(...counts))
+        : counts.length === 0 ? null : Math.min(...counts);
     }
     return { failure, commands, suiteExits, tests, evidence };
-  }), ...(reported === 0 ? {} : { reported }) };
+  }), ...(intermittent.length === 0 ? {} : { intermittent }) };
   let suiteBaselineLoad: SuiteBaselineLoad | null = null;
   if (suite !== null && baselineTip !== null && attemptsByCommand.has(suite)) {
     try {
@@ -460,7 +432,9 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
   if (outcome.evidence !== undefined && suite !== null) outcome.evidence.suiteTests = invocationTests;
   if (outcome.evidence !== undefined) outcome.evidence.tests = outcome.tests;
 
-  const redCommands = [...attemptsByCommand.entries()].filter(([, attempts]) => attempts.some((attempt) => attempt.exit !== "0"));
+  // A judged check that passed (red first, green on a re-run, nothing owned) is not red: it is in `intermittent` instead.
+  const redCommands = [...attemptsByCommand.entries()].filter(([command, attempts]) => attempts.some((attempt) => attempt.exit !== "0")
+    && (judged.get(command) === undefined || !checkPassed(judged.get(command)!)));
   const comparisons: AcceptanceIdentityComparison[] = [];
   const missingBaselines: string[] = [];
   for (const [command, attempts] of redCommands) {
@@ -480,7 +454,11 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
       : suiteComparisonBaseline !== null
         ? suiteBaselineLoad?.commands.length ? "collected" : "stored"
         : "unavailable";
-    const reason = malformedTip ? "non-comparable"
+    // An intermittent test the change owns, or an unreadable intermittent red with test files touched: rejected whatever
+    // the base says (spec Revision 1, P3).
+    const judgedClass = judged.get(command)?.judgment?.classification;
+    const judgedReason = judgedClass === "intermittent-introduced" || judgedClass === "intermittent-unidentified-touched" ? judgedClass : undefined;
+    const reason = judgedReason !== undefined ? judgedReason : malformedTip ? "non-comparable"
       : baselineTip === null || (command === suite && suiteComparisonBaseline === null) ? "baseline-unavailable"
         : command === suite && baseIdentities.length === 0
           ? suiteComparisonBaseline!.exit === "0" ? "base-green" : "non-comparable"
@@ -491,7 +469,7 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
         ...(reportedFailures === undefined ? {} : { reportedFailures }), ...(blockCount === undefined ? {} : { blockCount }), ...(tests === undefined ? {} : { tests }), ...(tail === undefined ? {} : { tail }),
       })), baseIdentities, tipIdentities: [...tipIdentities.values()], ...(reason === undefined ? {} : { reason }),
     });
-    if (baselineTip !== null && command !== suite && baseIdentities.length === 0 && !malformedTip) missingBaselines.push(command);
+    if (baselineTip !== null && command !== suite && baseIdentities.length === 0 && !malformedTip && judgedReason === undefined) missingBaselines.push(command);
   }
 
   if (missingBaselines.length > 0 && baselineTip !== null) {
@@ -546,8 +524,9 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
 
   for (const comparison of comparisons) {
     if (comparison.reason !== undefined) continue;
-    const baseKeys = new Set(comparison.baseIdentities.map((identity) => identity.key));
-    if (comparison.tipIdentities.some((identity) => !baseKeys.has(identity.key))) comparison.reason = "new-failure";
+    // Spec 2026-12-02 §3.1: the same test, whatever its failure message (a flaky test's message varies).
+    const baseKeys = new Set(comparison.baseIdentities.map((identity) => testIdKey(identity.file, identity.testPath)));
+    if (comparison.tipIdentities.some((identity) => !baseKeys.has(testIdKey(identity.file, identity.testPath)))) comparison.reason = "new-failure";
   }
   outcome.identityComparisons = comparisons;
 

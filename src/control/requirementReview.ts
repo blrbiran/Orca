@@ -156,7 +156,11 @@ function directoryLines(directories: readonly ReviewDirectory[]): string[] {
  * Review of #383: `reported` is how many task runs had reported the suite red -- with every tip exit green the record is
  * flaky without ever having been red on this tip, and the prompt must not say otherwise.
  */
-export interface AcceptanceBaseline { command: string; tipExits: string[]; baseExits?: string[]; flaky?: boolean; reported?: number; tipTail?: string; baseTail?: string; tipIdentities?: AcceptanceFailureIdentity[]; baseIdentities?: AcceptanceFailureIdentity[] }
+/**
+ * `intermittent` (spec 2026-12-02 V1-b): acceptance judged the suite intermittent -- red first, green on a whole re-run, no
+ * failing test in a file the group changed -- and did not count it; the prompt says so instead of "flaky".
+ */
+export interface AcceptanceBaseline { command: string; tipExits: string[]; baseExits?: string[]; flaky?: boolean; intermittent?: { tests: Array<{ file: string; testPath: string[] }> }; reported?: number; tipTail?: string; baseTail?: string; tipIdentities?: AcceptanceFailureIdentity[]; baseIdentities?: AcceptanceFailureIdentity[] }
 
 function recordedFailureNames(identities: readonly AcceptanceFailureIdentity[] | undefined, tail: string | undefined): string {
   if (identities === undefined || identities.length === 0) return failureNamesLine(tail);
@@ -180,7 +184,9 @@ function acceptanceBaselineLines(baseline: AcceptanceBaseline): string[] {
       ? `Project-wide check ${JSON.stringify(baseline.command)} failed at the group's base and on this tip (tip: ${exitList(baseline.tipExits)}; base: ${exitList(baseline.baseExits!)}). This alone does not prove the failures are the same. Base failure: ${baseNames}. Tip failure: ${tipNames}.`
       : reportedGreen
         ? `Project-wide check ${JSON.stringify(baseline.command)}: task runs reported this suite red; both confirmation runs on this tip were green (exit(s) ${exitList(baseline.tipExits)}). No run of it at the group's base is recorded, so the relative-pass rule below does not apply to it. Recorded output: ${tipNames}.`
-        : `Project-wide check ${JSON.stringify(baseline.command)} was red on this tip (exit(s) ${exitList(baseline.tipExits)}${baseline.flaky === true ? "; it passed on the retry, so it is flaky" : ""}). ${baseline.baseIdentities?.length ? `Stored failures at the group's base: ${baseNames}.` : "No run of it at the group's base is recorded, so the relative-pass rule below does not apply to it."} Tip failure: ${tipNames}.`,
+        : baseline.intermittent !== undefined
+          ? `Project-wide check ${JSON.stringify(baseline.command)} was intermittent on this tip (exit(s) ${exitList(baseline.tipExits)}): red on its first run, green on a whole re-run of the unchanged command, and none of its failing tests is in a file this group changed. Acceptance did not count it against the group; it is information, not a defect of this change. Failing tests on the red run(s): ${recordedFailureNames(baseline.intermittent.tests.map((test) => ({ key: "", diagnosticHash: "", ...test })), undefined)}.`
+        : `Project-wide check ${JSON.stringify(baseline.command)} was red on this tip (exit(s) ${exitList(baseline.tipExits)}${baseline.flaky === true ? "; a re-run was green, but acceptance still counted the red (see the recorded outcome)" : ""}). ${baseline.baseIdentities?.length ? `Stored failures at the group's base: ${baseNames}.` : "No run of it at the group's base is recorded, so the relative-pass rule below does not apply to it."} Tip failure: ${tipNames}.`,
     hasIdentities
       ? "The named failures come from recorded TAP identities where available. Any output excerpt holds only the last 2 KB. Use the recorded acceptance outcome to decide the check."
       : "Those failures are the last 2 KB of each output only. If they end in the test runner's summary without the failing tests' names, the identities are unavailable -- say so in `missing` if it matters, but do not answer cannot-judge for that reason alone when acceptance has decided the check. Red on this tip with the same exits at the group's base was red before the group; the tip's and the base's failing tests do not have to be the same identities.",
@@ -638,6 +644,14 @@ export async function reviewFacts(repo: string, body: unknown, tip: string, stor
   if (accepted !== null && accepted.result === "not-run" && (accepted.why === "dir" || accepted.why === "multi-repo")) lines.push(NOT_RUN_ACCEPTANCE_LINE);
   else if (accepted !== null && (accepted.tip === tip || accepted.tip === null)) {
     lines.push(`Acceptance on the reviewed tip ${short(tip)}: ${accepted.result}${accepted.why === undefined ? "" : ` (${accepted.why})`}`, ...commandLines(accepted.commands));
+    // Spec 2026-12-02 V1-b: an intermittent check passed acceptance; the reviewer is told it was not counted, and why.
+    for (const comparison of accepted.identityComparisons ?? []) {
+      if (comparison.reason === "intermittent-introduced") lines.push(`  \`${cutUtf8(comparison.command, 300)}\` was intermittent and this group owns it (red first, green on a whole re-run, but a failing test is in a file this group changed, or the group changed test support): ${recordedFailureNames(comparison.tipIdentities, undefined)}. The fix is to make that test deterministic, not to retry it.`);
+      else if (comparison.reason === "intermittent-unidentified-touched") lines.push(`  \`${cutUtf8(comparison.command, 300)}\` was red first and green on a whole re-run; its failing tests could not be read, and this group changed test files, so acceptance counted it.`);
+    }
+    for (const item of accepted.intermittent ?? []) {
+      lines.push(`  intermittent, not counted against acceptance: \`${cutUtf8(item.command, 300)}\` exits ${item.exits.join(", ")} (red first, green on a whole re-run of the unchanged command; ${item.classification === "intermittent" ? `none of its failing tests is in a file this group changed: ${recordedFailureNames(item.tests.map((test) => ({ key: "", diagnosticHash: "", ...test })), undefined)}` : "its failing tests could not be read, and this group changed no test file"})`);
+    }
     const tipCount = countEvidence?.tip;
     if (tipCount?.state === "unverified") lines.push("  Suite test-count completeness was not verified.");
     else if (tipCount?.state === "evidence-unknown") lines.push("  Suite test-count evidence is unavailable.");
@@ -928,6 +942,7 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const suiteRed = suite !== undefined && suite.command !== null && (suite.flaky || suite.exits.some((exit) => exit !== "0"));
     const acceptanceBaseline: AcceptanceBaseline | undefined = suite === undefined || suite.command === null || !suiteRed ? undefined : {
       command: suite.command, tipExits: [...suite.exits], ...(suite.flaky ? { flaky: true } : {}),
+      ...((() => { const item = acceptance?.intermittent?.find((check) => check.command === suite.command); return item === undefined ? {} : { intermittent: { tests: item.tests } }; })()),
       ...(suite.reported === undefined ? {} : { reported: suite.reported }),
       ...(acceptance?.tail === undefined ? {} : { tipTail: cutUtf8(acceptance.tail, 2_000) }),
       ...(comparison === undefined ? {} : { tipIdentities: comparison.tipIdentities, baseIdentities: comparison.baseIdentities }),

@@ -192,9 +192,16 @@ describe("the prompt's rules for relative pass and off-plan writes (#391, #392)"
     expect(text).toContain("Recorded output:");
   });
 
-  it("a first-red-then-green flaky suite still says it was red and passed on the retry", () => {
+  // Spec 2026-12-02 §5: a flaky suite acceptance still counted (an owned flake) says the red was counted; one acceptance
+  // judged intermittent says it was not counted and is not this change's defect. The old wording ("passed on the retry,
+  // so it is flaky") encoded #383, which the human set aside.
+  it("a first-red-then-green suite says whether acceptance counted it", () => {
     const text = prompt({ acceptanceBaseline: { command: "npm test", tipExits: ["1", "0"], flaky: true, tipTail: TIP_TAIL } });
-    expect(text).toContain("was red on this tip (exit(s) 1, 0; it passed on the retry, so it is flaky)");
+    expect(text).toContain("was red on this tip (exit(s) 1, 0; a re-run was green, but acceptance still counted the red (see the recorded outcome))");
+    const intermittent = prompt({ acceptanceBaseline: { command: "npm test", tipExits: ["1", "0"], flaky: true, intermittent: { tests: [{ file: "test/a.test.js", testPath: ["order"] }] }, tipTail: TIP_TAIL } });
+    expect(intermittent).toContain('Project-wide check "npm test" was intermittent on this tip (exit(s) 1, 0)');
+    expect(intermittent).toContain("Acceptance did not count it against the group");
+    expect(intermittent).toContain("test/a.test.js: order");
     expect(text).not.toContain("task runs reported this suite red");
   });
 

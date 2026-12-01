@@ -778,6 +778,8 @@ export const zh: Translation<typeof en> = {
           "non-comparable": "{{command}} 的失败输出无法与起点比较。",
           "baseline-unavailable": "没有可用于比较 {{command}} 的起点结果。",
           "base-green": "{{command}} 在起点通过；末端提交上的失败是新问题。",
+          "intermittent-introduced": "{{command}} 先红后在重跑中变绿，但失败的测试位于本组改动的文件中（或本组改动了测试支撑文件）。",
+          "intermittent-unidentified-touched": "{{command}} 先红后在重跑中变绿；无法读出失败的测试，且本组改动了测试文件。",
         },
         retry: "{{command}} 两次运行退出码：{{exits}}。{{details}}",
         retryFailure: "失败分支：{{blocks}} 段 TAP 中报告 {{failures}} 条失败。",

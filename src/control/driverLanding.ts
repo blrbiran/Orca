@@ -34,7 +34,7 @@ import { netChangeSet } from "../scheduler/harvest.js";
 import { markersRemaining, materialiseConflict, pinConflictCommit, rebuildMergeCommit, synthesizeReconcileContractOf } from "../scheduler/reconcile.js";
 import { blockRun, describeError, groupRepoId, readDriverRun, savedReport, saveDriverRun, write, type DriverContext, type DriverRun, type ExecutionDriverDeps } from "./executionDriver.js";
 import { QUIET_GIT, compareAndSwap, conflictPathOf, extraLandingPathOf, incomingRefOf, landingPathOf, postMergeCheckPathOf, reconcileRunsDirOf, removeOwnPath, revParse, workBranchRef } from "./workspace.js";
-import { runCheckSequence, type CheckFailure, type PostMergeOutcome } from "./checkCommand.js";
+import { judgmentLine, runCheckSequence, taskChangeJudge, type CheckFailure, type PostMergeOutcome, type TaskChange } from "./checkCommand.js";
 import { recordActivity } from "./activity.js";
 import { landingOffPlanWrite, recordOffPlanWrite, type OffPlanWriteBody } from "./offPlanWrites.js";
 import { observeHistorySource, recordHistoryBinding } from "./historySource.js";
@@ -405,9 +405,9 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
     checks.delete(runId);
     if ("error" in checked.settled) throw checked.settled.error;
     if (checked.old === old) {
-      const { failure, commands } = checked.settled.outcome;
+      const { failure, commands, intermittent } = checked.settled.outcome;
       const record: PostMergeCheckRecord = { result: failure === null ? "passed" : "failed", attemptSha: drive.attemptSha!, mergedSha: checked.next, oldTip: old, commands,
-        ...(failure === null || failure.tail === "" ? {} : { tail: failure.tail }) };
+        ...(failure === null || failure.tail === "" ? {} : { tail: failure.tail }), ...(intermittent === undefined ? {} : { intermittent }) };
       if (failure !== null) { blockOnPostMergeCheck(deps, runId, postMergeBlockReason(runId, run.groupId, old, failure), record); return true; }
       // Read before the swap: the earlier round's fetch keeps the attempt reachable in targetRepo (its incoming ref).
       const offPlan = await landingOffPlanWrite(store, run, targetRepo, drive.base, drive.attemptSha);
@@ -462,7 +462,7 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
     if (await untestedMerge(landing, drive.attemptSha!, next)) {
       const contract = run.taskId === null ? null : readConfirmedTaskExecution(store, run.groupId, run.taskId).contract;
       if (contract !== null && contract.verification.requiredChecks.length > 0) {
-        startPostMergeCheck(deps, context, targetRepo, runId, old, next, contract);
+        startPostMergeCheck(deps, context, targetRepo, runId, old, next, contract, drive.base === null ? null : { base: drive.base, attemptSha: drive.attemptSha! });
         return "deferred";
       }
       notNeeded = run.taskId === null ? "no-task" : "no-required-checks";
@@ -510,12 +510,12 @@ async function untestedMerge(landing: string, attemptSha: string, merged: string
 
 type TaskContract = ReturnType<typeof readConfirmedTaskExecution>["contract"];
 
-function startPostMergeCheck(deps: ExecutionDriverDeps, context: DriverContext | undefined, targetRepo: string, runId: string, old: string, next: string, contract: TaskContract): void {
+function startPostMergeCheck(deps: ExecutionDriverDeps, context: DriverContext | undefined, targetRepo: string, runId: string, old: string, next: string, contract: TaskContract, change: TaskChange | null): void {
   // A round still running when stop() was called starts nothing stop() could no longer abort; the next driver merges again.
   if (context?.stopped) return;
   const entry: PostMergeCheck = { controller: new AbortController(), old, next, settled: null };
   postMergeChecksOf(context).set(runId, entry);
-  void runPostMergeCheck(deps, targetRepo, runId, next, contract, entry.controller.signal)
+  void runPostMergeCheck(deps, targetRepo, runId, next, contract, entry.controller.signal, change)
     .then((outcome) => { entry.settled = { outcome }; }, (error: unknown) => { entry.settled = { error }; });
 }
 
@@ -543,7 +543,7 @@ export function abortPostMergeChecks(deps: ExecutionDriverDeps, context: DriverC
   }
 }
 
-async function runPostMergeCheck(deps: ExecutionDriverDeps, targetRepo: string, runId: string, next: string, contract: TaskContract, signal: AbortSignal): Promise<PostMergeOutcome> {
+async function runPostMergeCheck(deps: ExecutionDriverDeps, targetRepo: string, runId: string, next: string, contract: TaskContract, signal: AbortSignal, change: TaskChange | null): Promise<PostMergeOutcome> {
   const path = postMergeCheckPathOf(deps.roots, runId);
   await removeOwnPath(targetRepo, deps.roots, path);
   await git(targetRepo, [...QUIET_GIT, "worktree", "add", "--detach", path, next]);
@@ -551,7 +551,7 @@ async function runPostMergeCheck(deps: ExecutionDriverDeps, targetRepo: string, 
   const as = { runId, ...(deps.dispatchedPersonDir === undefined ? {} : { personDir: deps.dispatchedPersonDir }) };
   try {
     // Task setup spec 2026-11-04 §4.6: a fresh worktree has no dependencies; a failed setup is named as `setup: <cmd>`.
-    return await runCheckSequence(path, contract.context.setupCommands ?? [], contract.verification.requiredChecks, contract.executionPolicy.perAttemptTimeoutMs, as, signal);
+    return await runCheckSequence(path, contract.context.setupCommands ?? [], contract.verification.requiredChecks, contract.executionPolicy.perAttemptTimeoutMs, as, signal, taskChangeJudge(path, change));
   } finally {
     await removeOwnPath(targetRepo, deps.roots, path).catch(() => undefined);
   }
@@ -572,7 +572,8 @@ function blockOnPostMergeCheck(deps: ExecutionDriverDeps, runId: string, reason:
 /** First line `post-merge-check-failed:<command>`; then the exit, the way out, and the end of its output, bounded. */
 function postMergeBlockReason(runId: string, groupId: string, old: string, failure: CheckFailure): string {
   const head = `post-merge-check-failed:${failure.command}`;
-  const how = `exited ${failure.exit} on the merge onto orca/${groupId} at ${old.slice(0, 12)}; orca/${groupId} did not move. `
+  const judged = judgmentLine(failure);
+  const how = `exited ${failure.exit} on the merge onto orca/${groupId} at ${old.slice(0, 12)}${judged}; orca/${groupId} did not move. `
     + `Fix the branch, then \`orca recovery retry --run ${runId}\` merges and checks again.`;
   const room = 2048 - head.length - how.length - 2;
   const tail = failure.tail === "" || room <= 0 ? "" : `\n${failure.tail.slice(-room)}`;

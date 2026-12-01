@@ -1,11 +1,12 @@
 import { dispatchedEnv, type DispatchedAs } from "./commandClient.js";
+import { git } from "../scheduler/gitExec.js";
 import { ChildTimeout, spawnRunChild } from "./integrationGit.js";
 import type { CheckRunCommand } from "./driveRecord.js";
 import { parseFailureSummary } from "./failureNames.js";
 import { cutUtf8 } from "./noChange.js";
 import type { AcceptanceFailureAttempt, AcceptanceFailureIdentity, FailureIdentityParseStatus } from "./acceptanceFailureIdentity.js";
-import { failureIdentitiesOf } from "./acceptanceFailureIdentity.js";
 import { sameSuiteRetryBranches } from "./fullSuiteRecognition.js";
+import { judgeObservations, parseTestOutcomes, type JudgedClassification } from "./testOutcomes.js";
 
 /**
  * One command Orca runs itself the way ccloop runs a contract's required checks (runLoop.js runRequiredChecks): `sh -lc` in
@@ -25,7 +26,50 @@ export interface CheckFailure {
   failureIdentities?: AcceptanceFailureIdentity[];
   failureIdentityStatus?: FailureIdentityParseStatus;
   identityAttempts?: AcceptanceFailureAttempt[];
+  /**
+   * Spec 2026-12-02 (test outcomes, Revision 1, V1-b): present only when the check was judged and its first run was red.
+   * `exit` stays the first run's exit; `verdict` is what the site acts on (`checkPassed`).
+   */
+  verdict?: "pass" | "fail";
+  judgment?: CheckJudgment;
 }
+
+/** What the whole re-runs showed, for the record and the views; bounded (20 tests, 240 bytes a name). */
+export interface CheckJudgment {
+  classification: JudgedClassification;
+  /** Every run's exit: the first run, then each whole re-run of the unchanged command. */
+  exits: string[];
+  tests: Array<{ file: string; testPath: string[] }>;
+  /** The failing tests in files the change touched (`intermittent-introduced`). */
+  owned?: Array<{ file: string; testPath: string[] }>;
+  /** The test and support files the change touched, when they decided the verdict. */
+  touchedTestFiles?: string[];
+}
+
+/** The verdict a site acts on: a judged check's `verdict`, else its exit. */
+export function checkPassed(answer: Pick<CheckFailure, "exit" | "verdict">): boolean {
+  return answer.verdict === undefined ? answer.exit === "0" : answer.verdict === "pass";
+}
+
+/**
+ * Opt-in judgment for one check (V1-b). `changedPaths` is the change's own paths -- the group's diff from its base, or the
+ * task's own diff for post-merge and accept-attempt; it is read only after a re-run came back green. Never passed for a
+ * setup command, a base run or the reproduce-first check.
+ */
+export interface CheckJudge { changedPaths: () => Promise<readonly string[]> }
+
+/** The task's own change: its attempt's base and commit. A judged check's ownership is this diff, not the group's (spec Revision 1). */
+export interface TaskChange { base: string; attemptSha: string }
+
+/** The judge a task-level check uses: the paths the task's own attempt changed, read in `cwd` (both commits are reachable). */
+export function taskChangeJudge(cwd: string, change: TaskChange | null): CheckJudge | undefined {
+  return change === null ? undefined : {
+    changedPaths: async () => (await git(cwd, ["diff", "--name-only", "-z", change.base, change.attemptSha])).split("\0").filter((line) => line.length > 0),
+  };
+}
+
+/** Whole re-runs of the unchanged command after a red first run (spec Revision 1: k = 2, each with the full bound). */
+export const WHOLE_RERUNS = 2;
 
 const TAIL_CHARS = 2048;
 const tail = (text: string): string => text.length <= TAIL_CHARS ? text : text.slice(text.length - TAIL_CHARS);
@@ -39,12 +83,15 @@ async function executeCheck(cwd: string, command: string, timeoutMs: number, as:
     const child = await spawnRunChild("sh", ["-lc", command], { cwd, timeoutMs, inheritEnv: true, env: dispatchedEnv(as), ...(signal ? { signal } : {}) });
     const output = `${child.stdout}\n${child.stderr}`.trim();
     const exit = String(child.code);
-    const parsed = failureIdentitiesOf(output, "node-test-tap-v1", cwd);
+    const parsed = parseTestOutcomes(output, cwd);
     const attempt: AcceptanceFailureAttempt = {
-      exit, reportedFailures: parsed.reportedFailures, blockCount: parsed.blockCount, tests: testsReported(output), tail: tail(output),
+      exit, reportedFailures: parsed.reportedFailures, blockCount: parsed.blockCount, tests: parsed.tests, tail: tail(output),
       ...(exit === "0" ? {} : { failureIdentityStatus: parsed.parseStatus, failureIdentities: parsed.identities }),
     };
-    const failures = exit === "0" ? [] : parseFailureSummary(output).failures.slice(0, 20).map((name) => cutUtf8(name, 240));
+    const summaryNames = exit === "0" ? [] : parseFailureSummary(output).failures;
+    // vitest, jest and pytest print no `not ok`/`✖` line; their parsed identities name the tests instead.
+    const names = summaryNames.length > 0 ? summaryNames : exit === "0" ? [] : parsed.identities.map((identity) => [identity.file, ...identity.testPath].join(" > "));
+    const failures = names.slice(0, 20).map((name) => cutUtf8(name, 240));
     return { output, answer: { command, exit, tail: tail(output), ...(failures.length === 0 ? {} : { failures }),
       ...(exit === "0" ? {} : { failureIdentities: parsed.identities, failureIdentityStatus: parsed.parseStatus }), identityAttempts: [attempt] } };
   } catch (error) {
@@ -55,24 +102,62 @@ async function executeCheck(cwd: string, command: string, timeoutMs: number, as:
   }
 }
 
-function testsReported(output: string): number | null {
-  const matches = [...output.matchAll(/^# tests (\d+)$/gm)];
-  return matches.length === 0 ? null : Number(matches[matches.length - 1]![1]);
-}
-
 interface ExecutedCommand { answer: CheckFailure; output: string }
 
 /**
  * Reviewed acceptance (spec 2026-11-11 §7): the same run, answering every command's exit and output tail -- a passing one
  * too, because an operator-reviewed acceptance records what each setup and check command printed. `exit` is "0" on a pass.
  */
-export async function runCheckRecorded(cwd: string, command: string, timeoutMs: number, as: DispatchedAs, signal?: AbortSignal): Promise<CheckFailure> {
-  const branches = sameSuiteRetryBranches(command);
-  if (branches === null) {
-    const { answer } = await executeCheck(cwd, command, timeoutMs, as, signal);
-    const { identityAttempts: _internalAttempts, ...recorded } = answer;
-    return recorded;
+export async function runCheckRecorded(cwd: string, command: string, timeoutMs: number, as: DispatchedAs, signal?: AbortSignal, judge?: CheckJudge): Promise<CheckFailure> {
+  return (await runCheckObserved(cwd, command, timeoutMs, as, signal, judge)).answer;
+}
+
+/** One check as the sites need it: the recorded answer, every run's attempts (with counts) and each run's exit and time. */
+export interface ObservedCheck {
+  answer: CheckFailure;
+  attempts: AcceptanceFailureAttempt[];
+  runs: Array<{ exit: string; ms: number }>;
+  /** The test count of the run that decided a pass (the first run, or the green re-run); null when none or not printed. */
+  passedTests: number | null;
+}
+
+export async function runCheckObserved(cwd: string, command: string, timeoutMs: number, as: DispatchedAs, signal?: AbortSignal, judge?: CheckJudge): Promise<ObservedCheck> {
+  const runs: Array<{ exit: string; ms: number; answer: CheckFailure }> = [];
+  const once = async (): Promise<void> => {
+    const started = performance.now();
+    const answer = await runOnce(cwd, command, timeoutMs, as, signal);
+    runs.push({ exit: answer.exit, ms: Math.round(performance.now() - started), answer });
+  };
+  await once();
+  const first = runs[0]!.answer;
+  if (judge !== undefined && first.exit !== "0") {
+    for (let rerun = 0; rerun < WHOLE_RERUNS && runs.at(-1)!.exit !== "0"; rerun += 1) await once();
   }
+  const attempts = runs.flatMap((run) => run.answer.identityAttempts ?? []);
+  const countOf = (answer: CheckFailure): number | null => answer.identityAttempts?.at(-1)?.tests ?? null;
+  // An exact `a || a` keeps its branches' attempts on the answer, as it always did (#558); a plain command never had them.
+  const { identityAttempts: _internalAttempts, ...stripped } = first;
+  const recorded: CheckFailure = sameSuiteRetryBranches(command) === null ? stripped : first;
+  if (judge === undefined || first.exit === "0") return { answer: recorded, attempts, runs: runs.map(({ exit, ms }) => ({ exit, ms })), passedTests: first.exit === "0" ? countOf(first) : null };
+  const greenIndex = runs.findIndex((run, index) => index > 0 && run.exit === "0");
+  let changed: readonly string[] | null = null;
+  if (greenIndex > 0) { try { changed = await judge.changedPaths(); } catch { changed = null; } }
+  const judged = judgeObservations(runs.map((run) => ({
+    exit: run.exit, timedOut: run.exit.startsWith("timeout "),
+    parse: { identities: run.answer.failureIdentities ?? [], parseStatus: run.answer.failureIdentityStatus ?? "unsupported", reportedFailures: null, blockCount: 0 },
+  })), greenIndex > 0 ? changed : []);
+  const bound = (identities: readonly AcceptanceFailureIdentity[]) => identities.slice(0, 20).map((identity) => ({ file: cutUtf8(identity.file, 240), testPath: identity.testPath.map((part) => cutUtf8(part, 240)) }));
+  const judgment: CheckJudgment = { classification: judged.classification, exits: runs.map((run) => run.exit), tests: bound(judged.identities),
+    ...(judged.owned.length === 0 ? {} : { owned: bound(judged.owned) }),
+    ...(judged.touchedTestFiles.length === 0 ? {} : { touchedTestFiles: judged.touchedTestFiles.slice(0, 20).map((path) => cutUtf8(path, 240)) }) };
+  return { answer: { ...recorded, verdict: judged.verdict, judgment }, attempts, runs: runs.map(({ exit, ms }) => ({ exit, ms })),
+    passedTests: judged.verdict === "pass" && greenIndex > 0 ? countOf(runs[greenIndex]!.answer) : null };
+}
+
+/** One run of the command as written (an exact `a || a` runs as its two branches, #558). Keeps `identityAttempts`. */
+async function runOnce(cwd: string, command: string, timeoutMs: number, as: DispatchedAs, signal?: AbortSignal): Promise<CheckFailure> {
+  const branches = sameSuiteRetryBranches(command);
+  if (branches === null) return (await executeCheck(cwd, command, timeoutMs, as, signal)).answer;
 
   const started = performance.now();
   const executions: ExecutedCommand[] = [];
@@ -102,7 +187,7 @@ export async function runCheckRecorded(cwd: string, command: string, timeoutMs: 
   };
 }
 
-/** Null when the command exits 0; a timeout is a failure and an abort is thrown. */
+/** Null when the command exits 0; a timeout is a failure and an abort is thrown. Never judged (integration, debug repro). */
 export async function runAsCheck(cwd: string, command: string, timeoutMs: number, as: DispatchedAs, signal?: AbortSignal): Promise<CheckFailure | null> {
   const outcome = await runCheckRecorded(cwd, command, timeoutMs, as, signal);
   return outcome.exit === "0" ? null : outcome;
@@ -118,24 +203,59 @@ export async function firstFailingSetup(cwd: string, commands: readonly string[]
   return null;
 }
 
-/** What a sequence of setup and check commands did: the first failure (null when all passed) and every command that ran. */
-export interface PostMergeOutcome { failure: CheckFailure | null; commands: CheckRunCommand[] }
+/**
+ * What a sequence of setup and check commands did: the first failure (null when all passed) and every command that ran --
+ * a judged check once per run, so its re-runs are listed with their own exits. `intermittent`: the judged checks that
+ * passed only on a re-run, absent when none did.
+ */
+export interface PostMergeOutcome { failure: CheckFailure | null; commands: CheckRunCommand[]; intermittent?: IntermittentCheck[] }
+
+/** A check that was red first and passed on a whole re-run (V1-b), as records and views carry it. */
+export interface IntermittentCheck { command: string; classification: "intermittent" | "intermittent-unidentified"; exits: string[]; tests: Array<{ file: string; testPath: string[] }> }
+
+/**
+ * One clause for a block reason or a refusal: why a judged red stayed red, naming the tests or files that decided it.
+ * Empty for an unjudged check, or a judged one that was red in every run (the exit already says that).
+ */
+export function judgmentLine(answer: Pick<CheckFailure, "judgment">): string {
+  const judgment = answer.judgment;
+  if (judgment === undefined || judgment.classification === "consistent") return "";
+  const names = (items: ReadonlyArray<{ file: string; testPath: string[] }>) => items.slice(0, 5).map((item) => [item.file, ...item.testPath].join(" > ")).join("; ");
+  const exits = `exits ${judgment.exits.join(", ")}`;
+  switch (judgment.classification) {
+    case "intermittent-introduced": return ` (${exits}: intermittent, and the change owns it -- ${judgment.owned !== undefined ? `failing tests in files it changed: ${names(judgment.owned)}` : `it changed test support: ${(judgment.touchedTestFiles ?? []).slice(0, 5).join(", ")}`}; make the test deterministic)`;
+    case "intermittent-unidentified-touched": return ` (${exits}: intermittent; the failing tests could not be read and the change touched test files: ${(judgment.touchedTestFiles ?? []).slice(0, 5).join(", ")})`;
+    case "unobserved": return ` (${exits}: a re-run hit the time bound before any came back green)`;
+    case "ownership-unavailable": return ` (${exits}: a re-run was green, but the change's own paths could not be read)`;
+    default: return "";
+  }
+}
+
+export function intermittentOf(answer: CheckFailure): IntermittentCheck | null {
+  const judgment = answer.judgment;
+  if (answer.verdict !== "pass" || judgment === undefined) return null;
+  if (judgment.classification !== "intermittent" && judgment.classification !== "intermittent-unidentified") return null;
+  return { command: answer.command, classification: judgment.classification, exits: judgment.exits, tests: judgment.tests };
+}
 
 /**
  * Setup commands, then checks, each as ccloop runs a required check; the first that does not exit 0 stops it. Every
  * command that ran is recorded with its exit and wall-clock time (tester follow-up E §4, #245); a setup command is named
  * `setup: <cmd>` there and in the failure.
  */
-export async function runCheckSequence(cwd: string, setup: readonly string[], checks: readonly string[], timeoutMs: number, as: Parameters<typeof runCheckRecorded>[3], signal?: AbortSignal): Promise<PostMergeOutcome> {
+export async function runCheckSequence(cwd: string, setup: readonly string[], checks: readonly string[], timeoutMs: number, as: Parameters<typeof runCheckRecorded>[3], signal?: AbortSignal, judge?: CheckJudge): Promise<PostMergeOutcome> {
   const commands: CheckRunCommand[] = [];
-  const steps = [...setup.map((command) => ({ command, name: `setup: ${command}` })), ...checks.map((command) => ({ command, name: command }))];
+  const intermittent: IntermittentCheck[] = [];
+  const steps = [...setup.map((command) => ({ command, name: `setup: ${command}`, setup: true })), ...checks.map((command) => ({ command, name: command, setup: false }))];
   for (const step of steps) {
-    const started = performance.now();
-    const answer = await runCheckRecorded(cwd, step.command, timeoutMs, as, signal);
-    commands.push({ command: step.name, exit: answer.exit, ms: Math.round(performance.now() - started) });
-    if (answer.exit !== "0") return { failure: { ...answer, command: step.name }, commands };
+    const observed = await runCheckObserved(cwd, step.command, timeoutMs, as, signal, step.setup ? undefined : judge);
+    for (const run of observed.runs) commands.push({ command: step.name, exit: run.exit, ms: run.ms });
+    const answer = observed.answer;
+    const passed = intermittentOf(answer);
+    if (passed !== null) intermittent.push(passed);
+    if (!checkPassed(answer)) return { failure: { ...answer, command: step.name }, commands, ...(intermittent.length === 0 ? {} : { intermittent }) };
   }
-  return { failure: null, commands };
+  return { failure: null, commands, ...(intermittent.length === 0 ? {} : { intermittent }) };
 }
 
 /** Tester follow-up G §6.2 (#269): every check's outcome, not only the first failure's; `tail` only for a non-zero exit. */

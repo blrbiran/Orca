@@ -124,6 +124,12 @@ export const postMergeCheckRecordSchema = z.object({
   why: z.enum([...POST_MERGE_NOT_NEEDED, "stopped"]).optional(),
   attemptSha: commitSchema, mergedSha: commitSchema, oldTip: commitSchema,
   commands: z.array(checkRunCommandSchema),
+  // Spec 2026-12-02 V1-b: required checks red first and green on a whole re-run, nothing in the task's own diff (as
+  // webProtocol.ts intermittentCheckSchema; not imported: this module reaches the store). Absent when none.
+  intermittent: z.array(z.object({
+    command: z.string().min(1), classification: z.enum(["intermittent", "intermittent-unidentified"]), exits: z.array(z.string().min(1)).min(2).max(3),
+    tests: z.array(z.object({ file: z.string().min(1), testPath: z.array(z.string().min(1)) }).strict()).max(20),
+  }).strict()).max(64).optional(),
   // The failing command's output tail, bounded as the block reason bounds it; on a failure only.
   tail: z.string().max(2048).optional(),
 }).strict();

@@ -142,6 +142,7 @@ export function classifyDeliveredAcceptance(target: { tip: string; commit: strin
     tip: target.tip, commit: target.commit, result, commands: outcome.commands, at,
     ...(outcome.failure === null || outcome.failure.tail === "" ? {} : { tail: outcome.failure.tail }),
     ...(comparisons.length === 0 ? {} : { identityComparisons: comparisons }),
+    ...(outcome.intermittent === undefined ? {} : { intermittent: outcome.intermittent }),
     ...(outcome.evidence === undefined ? {} : { evidence: outcome.evidence }),
     ...(waived === undefined ? {} : { waived }),
   };

@@ -135,9 +135,10 @@ describe("a relative pass in a review round (#377)", () => {
       withSuite(w);
       await w.runAll();
       await w.t.until(w.driver, () => w.review()?.state === "passed" || w.review()?.state === "not-passed" || w.review()?.state === "fixing", 120);
+      // Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a red first run is re-run whole up to twice; this count encodes that.
       // mutation: do not apply relativePasses in completeInTransaction -> fixing with review-fix-1, red
       expect(w.review()).toMatchObject({ state: "passed", autoFixRounds: 0, rounds: [expect.objectContaining({ result: "passed",
-        relativePass: [{ criterionId: "AC2", command: SUITE, tipExits: ["1", "1"], baseExits: ["1"] }] })] });
+        relativePass: [{ criterionId: "AC2", command: SUITE, tipExits: ["1", "1", "1"], baseExits: ["1"] }] })] });
       // The reviewer's answer is kept as it was given.
       expect(w.review()!.rounds[0]!.criteria[1]).toMatchObject({ id: "AC2", verdict: "not-met" });
       expect(fixes(w)).toEqual([]);
@@ -146,10 +147,10 @@ describe("a relative pass in a review round (#377)", () => {
       const summary = readGroupSummary(w.t.h.store, "g");
       // mutation: drop relativePass from webProtocol's round schema -> false, red
       expect(groupSummarySchema.safeParse(summary).success).toBe(true);
-      expect(summary.requirementReview?.rounds[0]?.relativePass).toEqual([{ criterionId: "AC2", command: SUITE, tipExits: ["1", "1"], baseExits: ["1"] }]);
+      expect(summary.requirementReview?.rounds[0]?.relativePass).toEqual([{ criterionId: "AC2", command: SUITE, tipExits: ["1", "1", "1"], baseExits: ["1"] }]);
       // mutation: drop the relative-pass lines from reviewLines -> red
       expect(reviewLines("g", w.review() as never)).toEqual([`review: passed on ${w.review()!.rounds[0]!.tip.slice(0, 12)} (round 1)`,
-        `  AC2 relative pass: \`${SUITE}\` exited 1, 1 on this tip and 1 at the group's base -- red before the group; not counted as not met`]);
+        `  AC2 relative pass: \`${SUITE}\` exited 1, 1, 1 on this tip and 1 at the group's base -- red before the group; not counted as not met`]);
     } finally { await w.t.h.dispose(); }
   }, 300000);
 

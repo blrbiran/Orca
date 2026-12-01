@@ -118,7 +118,9 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
     } finally { await t.h.dispose(); }
   });
 
-  it("#383: a suite task runs already reported red is run twice even when the first run is green, and the record says so", async () => {
+  // Spec 2026-12-02 §4.2 (the human set the #383 ruling aside, 2026-12-02): task-run reports are not evidence about this
+  // tree, so a green first run is one run and not flaky. This case used to encode the opposite (#383).
+  it("a suite task runs reported red is still run once when its first run is green (spec 2026-12-02 §4.2, replaces #383)", async () => {
     const s = suite("true");
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
       await t.claim(); await t.claim();
@@ -130,11 +132,10 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       await untilDeadline(driver, () => group(t).status === "done");
       const record = group(t).acceptance;
       expect(record.result).toBe("passed");
-      // Ruling: human approval, 2026-11-20 (P1) -- task runs reported this suite red, so two greens after that are a
-      // flaky suite, not a stable one. The old `flaky: false` here recorded exactly the state #383 reported.
-      expect(record.fullSuite).toMatchObject({ exits: ["0", "0"], flaky: true, reported: 1 });
-      expect(s.runs()).toHaveLength(3); // two green tip confirmations and one base count
-      expect(fullSuiteWarning(record)).toBe(`full-suite-reported-flaky:${s.command}`);
+      expect(record.fullSuite).toMatchObject({ exits: ["0"], flaky: false });
+      expect(record.fullSuite).not.toHaveProperty("reported");
+      expect(s.runs()).toHaveLength(2); // one green tip run and one base count
+      expect(fullSuiteWarning(record)).toBeNull();
     } finally { await t.h.dispose(); }
   });
 
@@ -259,7 +260,10 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
     } finally { await t.h.dispose(); }
   });
 
-  it("an unsupported red suite is not excused by a green retry", async () => {
+  // Spec 2026-12-02 §4 (unreadable red, then a green whole re-run, no test file changed): passes as
+  // intermittent-unidentified. This case used to encode #383's "not excused by a green retry"; the touched-test-file
+  // counterpart that still fails is in groupAcceptanceJudged.test.ts.
+  it("an unsupported red suite followed by a green re-run passes as intermittent-unidentified when no test file changed", async () => {
     const s = suite("test $n -ge 2");
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
       await t.claim(); await t.claim();
@@ -267,11 +271,11 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       const driver = t.driver();
       await untilDeadline(driver, () => group(t).acceptance !== undefined);
       const record = group(t).acceptance;
-      expect(record.result).toBe("failed");
+      expect(record.result).toBe("passed");
       expect(record.fullSuite).toMatchObject({ exits: ["1", "0"], flaky: true });
-      expect(record.identityComparisons).toMatchObject([{ command: s.command, baselineSource: "collected", reason: "non-comparable" }]);
-      expect(s.runs()).toHaveLength(3);
-      expect(group(t).status).not.toBe("done");
+      expect(record.identityComparisons).toBeUndefined();
+      expect(record.intermittent).toEqual([{ command: s.command, classification: "intermittent-unidentified", exits: ["1", "0"], tests: [] }]);
+      expect(s.runs()).toHaveLength(3); // red, green, and the base count
     } finally { await t.h.dispose(); }
   });
 
@@ -293,7 +297,7 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       // mutation: drop the cached tests/exit from the baseline lookup -> passed-relative, red
       expect(record.result).toBe("failed");
       expect(record.evidence?.shortfall).toEqual({ tests: 79, baselineTests: 552 });
-      expect(s.runs()).toHaveLength(2); // both are tip attempts; the cached baseline means no base run
+      expect(s.runs()).toHaveLength(3); // all three are tip runs (V1-b); the cached baseline means no base run
     } finally { await t.h.dispose(); }
   });
 
@@ -347,12 +351,15 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       const comparison = group(t).acceptance.identityComparisons[0];
       expect(group(t).acceptance.result).toBe("passed-relative");
       expect(comparison).toMatchObject({ command, base, baselineSource: "collected" });
-      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["tip", "tip", "base"]);
+      // Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a red first run is re-run whole up to twice; this count encodes that.
+      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["tip", "tip", "tip", "base"]);
     } finally { await t.h.dispose(); }
   });
 
-  it.each([["new failure", "failed", "new regression"], ["known failure", "passed-relative", "known flaky check"]] as const)(
-    "a red full-suite attempt followed by green keeps a %s identity as %s",
+  // Spec 2026-12-02 §4: red then green on a whole re-run, the failing test not in a file the group changed, passes as
+  // intermittent whatever the base had. These two cases used to encode #383 (a red attempt counted after a green retry).
+  it.each([["new failure", "passed", "new regression"], ["known failure", "passed", "known flaky check"]] as const)(
+    "a red full-suite attempt followed by green, with a %s identity, is %s as intermittent",
     async (_label, expectedResult, tipName) => {
       const knownOutput = tapFailure("known flaky check");
       const tipOutput = tapFailure(tipName);
@@ -371,9 +378,9 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
         const record = group(t).acceptance;
         expect(record.result).toBe(expectedResult);
         expect(record.fullSuite).toMatchObject({ exits: ["1", "0"], flaky: true });
-        expect(record.identityComparisons[0]).toMatchObject({ baselineSource: "collected", tipIdentities: [{ testPath: [tipName] }], baseIdentities: [{ testPath: ["known flaky check"] }] });
-        expect(record.identityComparisons[0].reason).toBe(expectedResult === "failed" ? "new-failure" : undefined);
-        expect(s.runs()).toHaveLength(3);
+        expect(record.identityComparisons).toBeUndefined();
+        expect(record.intermittent).toEqual([{ command: s.command, classification: "intermittent", exits: ["1", "0"], tests: [{ file: "tests/acceptance.test.js", testPath: [tipName] }] }]);
+        expect(s.runs()).toHaveLength(3); // red, green, and the base count
       } finally { await t.h.dispose(); }
     },
   );
@@ -388,13 +395,14 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       await untilDeadline(driver, () => group(t).acceptance !== undefined);
       const record = group(t).acceptance;
       expect(record.result).toBe("failed");
-      expect(commandsOf(t)).toEqual([["true", "0"], [s.command, "1"], [s.command, "1"], [`baseline: ${s.command}`, "0"]]);
-      expect(record.fullSuite).toMatchObject({ command: s.command, suggestion: null, exits: ["1", "1"], flaky: false, tests: 1,
-        invocationTests: [1, 1], baselineCount: { state: "unavailable", tests: null, source: "base-suite" } });
+      // Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a red first run is re-run whole up to twice; this count encodes that.
+      expect(commandsOf(t)).toEqual([["true", "0"], [s.command, "1"], [s.command, "1"], [s.command, "1"], [`baseline: ${s.command}`, "0"]]);
+      expect(record.fullSuite).toMatchObject({ command: s.command, suggestion: null, exits: ["1", "1", "1"], flaky: false, tests: 1,
+        invocationTests: [1, 1, 1], baselineCount: { state: "unavailable", tests: null, source: "base-suite" } });
       expect(record.fullSuite.baseline).toBeUndefined();
       expect(acceptanceProblem(record)).toBe(`group-acceptance-failed:${s.command}`);
-      // The baseline was still measured, once green at the base (so no retry there).
-      expect(s.runs()).toEqual(["tip", "tip", "base"]);
+      // The baseline was still measured, once green at the base (base runs are not judged, so no re-run there).
+      expect(s.runs()).toEqual(["tip", "tip", "tip", "base"]);
       for (let i = 0; i < 5; i += 1) await driver.round();
       expect(group(t).status).not.toBe("done");
     } finally { await t.h.dispose(); }
@@ -433,11 +441,12 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       await untilDeadline(driver, () => group(t).status === "done");
       const record = group(t).acceptance;
       expect(record.result).toBe("passed-relative");
-      expect(commandsOf(t)).toEqual([["true", "0"], [s.command, "1"], [s.command, "1"], [`baseline: ${s.command}`, "1"]]);
-      expect(record.fullSuite).toMatchObject({ command: s.command, exits: ["1", "1"], baseline: { tip: base, exits: ["1"] } });
+      // Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a red first run is re-run whole up to twice; this count encodes that.
+      expect(commandsOf(t)).toEqual([["true", "0"], [s.command, "1"], [s.command, "1"], [s.command, "1"], [`baseline: ${s.command}`, "1"]]);
+      expect(record.fullSuite).toMatchObject({ command: s.command, exits: ["1", "1", "1"], baseline: { tip: base, exits: ["1"] } });
       expect(fullSuiteWarning(record)).toBe(`full-suite-pre-existing:${s.command}`);
       expect(acceptanceProblem(record)).toBeNull();
-      expect(s.runs()).toEqual(["tip", "tip", "base"]);
+      expect(s.runs()).toEqual(["tip", "tip", "tip", "base"]);
     } finally { await t.h.dispose(); }
   });
 
@@ -456,7 +465,8 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       expect(record.result).toBe("failed");
       expect(record.fullSuite.baseline).toBeUndefined();
       expect(record.fullSuite.exits).toEqual([]);
-      expect(commandsOf(t).map(([, exit]) => exit)).toEqual(["7"]);
+      // Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a red first run is re-run whole up to twice; this count encodes that.
+      expect(commandsOf(t).map(([, exit]) => exit)).toEqual(["7", "7", "7"]);
       expect(s.runs()).toEqual([]);
       expect(acceptanceSatisfied(t.h.store, "g", group(t))).toBe(false);
     } finally { await t.h.dispose(); }

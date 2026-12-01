@@ -120,7 +120,8 @@ describe("the group acceptance pass's guards (tester follow-up F §5; E §5, #24
       expect(await acceptGroups(s.deps(() => true), s.checks)).toBe(false);
       expect(group(s.t).acceptance).toEqual(failed);
       expect(s.checks.size).toBe(0);
-      expect(lines(s.log).filter((line) => line.startsWith("start "))).toHaveLength(2);
+      // Spec 2026-12-02 (V1-b): the red check is re-run whole twice inside the same pass, so 2 + 2 starts.
+      expect(lines(s.log).filter((line) => line.startsWith("start "))).toHaveLength(4);
     } finally { await dispose(s); }
   });
 
