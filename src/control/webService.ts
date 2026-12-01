@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { autoConfirmCandidates, integrationConflictCandidates } from "./groupScans.js";
 import { applyFlowCommand, type FlowCommand } from "../flow/flowCommands.js";
 import { applyPlanLibraryCommand, type PlanLibraryCommand } from "./planLibrary/commands.js";
 import { applyScheduleCommand, type ScheduleCommand } from "./schedules/commands.js";
@@ -931,7 +932,8 @@ export class WebControlService {
   async autoConfirmUnlimitedPass(defaults: () => ImportDefaults | null = this.deps.defaults): Promise<{ confirmed: string[]; refused: Array<{ groupId: string; code: string }> }> {
     const confirmed: string[] = [], refused: Array<{ groupId: string; code: string }> = [];
     const current = defaults();
-    for (const row of this.store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all()) {
+    // Tester #541: only drafts with a plan (condition 1) and unreadable bodies, not every group ever made.
+    for (const row of autoConfirmCandidates(this.store)) {
       const groupId = String(row.id);
       let command: ConfirmCommand;
       try {
@@ -988,7 +990,8 @@ export class WebControlService {
    */
   async autoResolveIntegrationConflicts(): Promise<{ started: string[]; refused: Array<{ groupId: string; code: string }> }> {
     const started: string[] = [], refused: Array<{ groupId: string; code: string }> = [];
-    for (const row of this.store.db.prepare("SELECT id, revision, body FROM groups ORDER BY rowid").all()) {
+    // Tester #541: only groups whose integration is in conflict, not every group ever made.
+    for (const row of integrationConflictCandidates(this.store)) {
       const groupId = String(row.id);
       let integration: GroupIntegration | null;
       try { integration = readGroupIntegration(JSON.parse(String(row.body))); } catch { continue; }

@@ -1,5 +1,6 @@
 import {hasValidUsageSettlement,settlementArtifact as settlementArtifactBytes,singleCallUsageLowerBoundSchema} from "./usageSettlement.js";
 import { stackBaseOf } from "./groupEdges.js";
+import { replenishGroupCandidates } from "./groupScans.js";
 import { flowChildSkills, isFlowChildGroup } from "../flow/groups.js";
 import { groupRepoId, isDirGroup } from "./dirGroup.js";
 import { produceMemoryBundle } from "../memory/bundle.js";
@@ -2090,7 +2091,8 @@ export function replenishStartWakes(deps: Pick<ExecutionDriverDeps, "store" | "a
     let slotsTaken = runningGroupIds(store).filter(executing).length;
     const cap = readOrchestrationSettings(store).maxRunningGroups;
     // Each body is parsed once here (archivedWakePerformance's bound); a body that does not parse fails in its own savepoint.
-    const rows = store.db.prepare("SELECT id,body FROM groups ORDER BY id").all().map((row, index) => {
+    // Tester #541: only the groups this pass could arm (groupScans.ts), not every group ever made.
+    const rows = replenishGroupCandidates(store, DISPATCHABLE_GROUP_STATES).map((row, index) => {
       let parsed: { ok: true; body: unknown } | { ok: false; error: unknown };
       try { parsed = { ok: true, body: JSON.parse(String(row.body)) }; } catch (error) { parsed = { ok: false, error }; }
       return { groupId: String(row.id), parsed, index, admission: parsed.ok ? admissionOf(parsed.body) : { rank: 1, flowChild: false } };
