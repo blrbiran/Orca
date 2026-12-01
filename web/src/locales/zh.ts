@@ -2653,6 +2653,8 @@ export const zhErrors: Record<string, string> = {
   "accept-attempt-snapshot-partial": "这个运行的归档快照不完整，无法重建它的尝试。",
   "accept-attempt-pending": "对这个尝试的接受已经记录过了。",
   "accept-attempt-person-required": "接受尝试需要由所有者来做。",
+  "accept-red-not-required": "--accept-red 指定的检查不是该任务的必需检查之一；请按任务列出的原文填写。",
+  "accept-red-unbound": "--accept-red 只用于因必需检查失败而结束的运行；请不带它接受该尝试，或重试任务。",
   "run-abandon-not-running": "只有正在启动或运行中的运行才能放弃；已停下的运行请重试或关闭。",
   "run-abandon-unsupported": "这类运行不能放弃（只有任务的工作运行可以）。",
   "run-abandon-pending": "已经请求放弃这个运行；它停下后 Orca 会结算。",

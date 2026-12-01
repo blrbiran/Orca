@@ -2782,6 +2782,8 @@ export const enErrors: Record<string, string> = {
   "accept-attempt-snapshot-partial": "This run's archive snapshot is incomplete, so its attempt cannot be rebuilt.",
   "accept-attempt-pending": "An acceptance of this attempt is already recorded.",
   "accept-attempt-person-required": "Accepting an attempt is done by an owner.",
+  "accept-red-not-required": "--accept-red names a check that is not one of this task's required checks; name it exactly as the task lists it.",
+  "accept-red-unbound": "--accept-red is only for a run that failed a required check; accept this attempt without it, or retry the task.",
   "run-abandon-not-running": "Only a run that is starting or running can be abandoned; a stopped run is retried or closed instead.",
   "run-abandon-unsupported": "This kind of run cannot be abandoned (only a task's work run can).",
   "run-abandon-pending": "Abandoning this run is already requested; Orca settles it when it stops.",
