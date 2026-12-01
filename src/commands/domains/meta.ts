@@ -18,7 +18,7 @@ export const META_ROWS: CommandDef[] = [
     summary: "reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <stateDir>.workspaces/<runId>, and with --include-artifacts the stored artifacts only they name; dry run by default",
     positionals: [], flags: [
       { name: "apply", type: "boolean", summary: "actually delete (default: print what would be removed and how much it would free)" },
-      { name: "older-than", type: "integer", summary: "keep runs touched within this many days (default 30)" },
+      { name: "older-than", type: "integer", summary: "keep runs, and groups whose last run ended, within this many days (default 30; 0 = no age floor)" },
       { name: "keep-last", type: "integer", summary: "keep the newest N runs regardless of age" },
       { name: "include-uncleaned", type: "boolean", summary: "also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts" },
       // Tester #468: off by default. The dry run reads the store here (read-only); --apply asks the running panel to delete.

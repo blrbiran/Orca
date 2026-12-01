@@ -160,18 +160,29 @@ describe("orca gc --include-artifacts: every holder kind keeps what it names (#4
     } finally { await h.dispose(); }
   });
 
-  it("a retired holder alone lets go, and a group archived inside --older-than keeps its runs' artifacts", async () => {
+  // Rewritten under the human ruling of 2026-12-01 (session eea3b4cf, #468 「同意」: the age counts from when the group
+  // finished, not from the archive action; still only explicit gc, never automatic). The old criterion pinned that a group
+  // archived yesterday kept artifacts whose runs ended 90 days ago -- the tester's `--older-than 7` deleted nothing.
+  it("a retired holder alone lets go, and a group's age is when its last run ended, not when it was archived (#468)", async () => {
     const { h, store, control, plan } = await world();
     try {
       setRunBody(store, "run-old", { artifacts: [control] });
-      seedGroup(store, "g-fresh", NOW - DAY);
+      // Archived yesterday, finished 90 days ago: old enough.
+      seedGroup(store, "g-late-archive", NOW - DAY);
+      seedRun(store, "g-late-archive", "run-late-archive");
+      const lateArchive = blob(store, "archived late, finished long ago");
+      setRunBody(store, "run-late-archive", { artifacts: [lateArchive] });
+      // Archived 90 days ago, but another of its runs ended yesterday: the group finished yesterday.
+      seedGroup(store, "g-fresh", OLD);
       seedRun(store, "g-fresh", "run-fresh");
-      const fresh = blob(store, "fresh archive");
+      seedRun(store, "g-fresh", "run-fresh-last", { endedAt: NOW - DAY });
+      const fresh = blob(store, "group finished recently");
       setRunBody(store, "run-fresh", { artifacts: [fresh] });
       const result = plan();
-      expect(planned(result)).toEqual([control.artifactId]);
-      // mutation (ignore the archive mark's age) -> fresh is planned, red.
-      expect(skipOf(result, fresh.artifactId)?.reason).toBe("group-archived-recently");
+      // mutation (keep the archive mark's age) -> lateArchive is kept as group-archived-recently, red.
+      expect(planned(result).sort()).toEqual([control.artifactId, lateArchive.artifactId].sort());
+      // mutation (ignore the group's last run) -> fresh is planned, red.
+      expect(skipOf(result, fresh.artifactId)?.reason).toBe("group-ended-recently");
       // nothing named at all is kept, never guessed away
       const orphan = blob(store, "named by nothing");
       expect(skipOf(plan(), orphan.artifactId)?.reason).toBe("unreferenced");

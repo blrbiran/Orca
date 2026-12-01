@@ -421,6 +421,8 @@ export async function projectsCheck(ctx: CheckContext): Promise<StatusCheck> {
  * reads sizes only (no panel answer, no write), never follows a symbolic link, and bounds its recursive walk
  * (diskUsage.ts). `--apply` removals are `orca gc`'s; status only reports.
  */
+/** Tester #468: the artifacts size at which `status --disk` names the reclaim command. */
+export const ARTIFACTS_NUDGE_BYTES = 1024 ** 3;
 export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
   const { discoverSocketPath } = await import("../entry/discovery.js");
   const { directorySize, formatBytes } = await import("../control/diskUsage.js");
@@ -432,8 +434,10 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
     ["artifacts", join(stateDir, "artifacts")], ["staging", join(stateDir, "staging")],
   ];
   const parts: string[] = [];
+  let artifactBytes = 0;
   for (const [label, path] of roots) {
     const { bytes, truncated } = await directorySize(path);
+    if (label === "artifacts") artifactBytes = bytes;
     parts.push(`${label} ${formatBytes(bytes)}${truncated ? " (partial: entry limit)" : ""}`);
   }
   // Tester #560 (read-only half): the control database (with its WAL) and the copies Orca keeps beside it -- the profile
@@ -451,6 +455,11 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
     else { backups += 1; backupBytes += info.size; }
   }
   parts.push(`database ${formatBytes(database)}`, `database backups ${backups} file${backups === 1 ? "" : "s"} ${formatBytes(backupBytes)}`);
+  // Tester #468 (human ruling 2026-12-01): artifacts are never removed automatically; past ARTIFACTS_NUDGE_BYTES the line
+  // names the explicit command whose dry run shows what it would free.
+  if (artifactBytes >= ARTIFACTS_NUDGE_BYTES) {
+    return { level: "ok", subject: "disk", fact: `${parts.join(", ")} (${stateDir}); next: orca gc --include-artifacts is a dry run listing what archived groups that finished before --older-than would free (--apply removes it)` };
+  }
   return { level: "ok", subject: "disk", fact: `${parts.join(", ")} (${stateDir})` };
 }
 

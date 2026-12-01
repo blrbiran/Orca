@@ -373,6 +373,19 @@ export function planArtifactReclaim(input: ArtifactPlanInput): ArtifactPlan {
     touched.set(runId, at);
     runBasic.set(runId, null);
   }
+  // Tester #468 (human ruling 2026-12-01: age from when the group finished, not from the archive action): a group's end is
+  // the latest end of any of its runs; a group with no run whose end is known falls back to its archive mark.
+  const groupEnded = new Map<string, number>();
+  for (const [runId, row] of u.runs) {
+    const endedAt = typeof row.body.endedAt === "number" && Number.isFinite(row.body.endedAt) ? row.body.endedAt : input.runTouched?.get(runId);
+    if (endedAt !== undefined) groupEnded.set(row.groupId, Math.max(groupEnded.get(row.groupId) ?? endedAt, endedAt));
+  }
+  const groupAge = (groupId: string): Hold["reason"] | null => {
+    const ended = groupEnded.get(groupId);
+    if (ended !== undefined) return ended >= cutoff ? "group-ended-recently" : null;
+    const at = markAt(groupId);
+    return at === null || at >= cutoff ? "group-archived-recently" : null;
+  };
   const kept = new Set([...touched.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, keepLast).map(([runId]) => runId));
   const runHold = new Map<string, Hold | null>();
   for (const [runId, row] of u.runs) {
@@ -380,8 +393,8 @@ export function planArtifactReclaim(input: ArtifactPlanInput): ArtifactPlan {
     if (basic !== null) { runHold.set(runId, basic); continue; }
     if (kept.has(runId)) { runHold.set(runId, { reason: "keep-last", groupId: row.groupId }); continue; }
     if (touched.get(runId)! >= cutoff) { runHold.set(runId, { reason: "too-recent", groupId: row.groupId }); continue; }
-    const at = markAt(row.groupId);
-    if (at === null || at >= cutoff) { runHold.set(runId, { reason: "group-archived-recently", groupId: row.groupId }); continue; }
+    const young = groupAge(row.groupId);
+    if (young !== null) { runHold.set(runId, { reason: young, groupId: row.groupId }); continue; }
     runHold.set(runId, null);
   }
   const runsOfGroup = new Map<string, string[]>();
@@ -391,8 +404,8 @@ export function planArtifactReclaim(input: ArtifactPlanInput): ArtifactPlan {
     try { terminal = archivedMarkOf(row.body) === null ? "no" : "yes"; } catch { terminal = "invalid"; }
     if (terminal === "no") { groupHold.set(groupId, { reason: "group-not-archived", groupId }); continue; }
     if (terminal === "invalid") { groupHold.set(groupId, { reason: "group-archived-invalid", groupId }); continue; }
-    const at = markAt(groupId);
-    if (at === null || at >= cutoff) { groupHold.set(groupId, { reason: "group-archived-recently", groupId }); continue; }
+    const young = groupAge(groupId);
+    if (young !== null) { groupHold.set(groupId, { reason: young, groupId }); continue; }
     const held = (runsOfGroup.get(groupId) ?? []).map((runId) => runHold.get(runId)).find((hold) => hold !== null && hold !== undefined);
     groupHold.set(groupId, held === undefined ? null : { ...held, groupId });
   }

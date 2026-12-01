@@ -440,6 +440,31 @@ describe("orca status --disk (#366)", () => {
     } finally { await h.dispose(); }
   });
 
+  // Tester #468 (human ruling 2026-12-01): artifacts are never removed automatically, so a large artifacts directory names
+  // the explicit command; a small one does not.
+  it("names the artifacts reclaim command once artifacts pass the nudge size, and not before (#468)", async () => {
+    const { h, stateDir } = await caseDir();
+    try {
+      const { ARTIFACTS_NUDGE_BYTES } = await import("../../src/commands/status.js");
+      const { truncateSync, mkdirSync: mkdir } = await import("node:fs");
+      mkdir(join(stateDir, "artifacts", "sha256-x"), { recursive: true });
+      const data = join(stateDir, "artifacts", "sha256-x", "data");
+      writeFileSync(data, "x");
+      const fixOf = async () => {
+        const disk = capture();
+        const args = parsed({ disk: true }, stateDir);
+        args.global.json = true;
+        expect(await runStatus(args, disk.io, [])).toBe(0);
+        return (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
+      };
+      expect(await fixOf()).not.toContain("orca gc");
+      // Sparse: the logical size is what the line reports.
+      truncateSync(data, ARTIFACTS_NUDGE_BYTES);
+      // mutation: never name the command -> undefined, red
+      expect(await fixOf()).toContain("orca gc --include-artifacts");
+    } finally { await h.dispose(); }
+  });
+
   // Tester #560 (read-only half): the control database and the copies Orca keeps beside it (profile carry-over
   // `control.sqlite.bak.<ms>`, pre-migration `control.sqlite.pre-v<N>-<ms>`) were in no disk line; every one is kept
   // forever. They are reported, with their count; nothing is removed.

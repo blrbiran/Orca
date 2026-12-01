@@ -26,7 +26,7 @@ reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
 - `--apply`: actually delete (default: print what would be removed and how much it would free)
-- `--older-than <n>`: keep runs touched within this many days (default 30)
+- `--older-than <n>`: keep runs, and groups whose last run ended, within this many days (default 30; 0 = no age floor)
 - `--keep-last <n>`: keep the newest N runs regardless of age
 - `--include-uncleaned`: also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts
 - `--include-artifacts`: also plan the stored artifacts (<stateDir>/artifacts) that only retired runs and archived groups name, and say what holds the rest, by reason and bytes. With --apply the panel deletes them (it must be running)

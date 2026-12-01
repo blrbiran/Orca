@@ -60,8 +60,8 @@ function artifactNext(result: ArtifactReclaimResult): string[] {
   const lines: string[] = [];
   const notArchived = byReason.get("group-not-archived");
   if (notArchived !== undefined) lines.push(`    next: ${formatBytes(notArchived.bytes)} held by ${plural(notArchived.groups, "group", "groups")} not archived; archive them first: orca group archive <groupId>`);
-  const recent = [byReason.get("too-recent"), byReason.get("group-archived-recently")].filter((entry) => entry !== undefined);
-  if (recent.length > 0) lines.push(`    next: ${formatBytes(recent.reduce((sum, entry) => sum + entry.bytes, 0))} held by runs or archives newer than --older-than; a smaller --older-than plans them`);
+  const recent = [byReason.get("too-recent"), byReason.get("group-ended-recently"), byReason.get("group-archived-recently")].filter((entry) => entry !== undefined);
+  if (recent.length > 0) lines.push(`    next: ${formatBytes(recent.reduce((sum, entry) => sum + entry.bytes, 0))} held by runs or archives newer than --older-than; a smaller --older-than plans them (--older-than 0 sets no age floor)`);
   if (byReason.has("not-cleaned-up")) lines.push(`    next: pass --include-uncleaned to retire runs whose driver never finished cleaning`);
   if (byReason.has("published-since-panel-start")) lines.push(`    next: the running panel published (or reused) some of these since it started; a later gc after a panel restart can plan them`);
   if (result.scan.incomplete !== null) lines.push(`    nothing planned: a held artifact could not be read (${result.scan.incomplete}); gc never guesses what it names`);
