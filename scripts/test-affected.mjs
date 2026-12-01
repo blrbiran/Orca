@@ -586,7 +586,11 @@ directImporters("web", relatedWeb);
 for (const p of changed.filter((p) => CATALOGUE_SOURCES.test(p))) {
   for (const [suite, f] of CATALOGUE_TESTS) if (existsSync(join(root, f))) select(suite, [f], `${p} (catalogue table)`, p);
 }
-for (const { path: guarded, test: guard } of guardTestsFor(changed)) {
+// Tester #608: a pin-only `package.json` is not a version change, so it does not stale the generated references. #601's
+// guard row for `package.json` exists to catch a version bump; letting it see the pin's own package.json contradicted the
+// pin rows above. `guarded` stays the human-readable reason for the paths that do activate a guard.
+const guardPaths = changed.filter((p) => !(pinOnly && PIN_FILES.has(p)));
+for (const { path: guarded, test: guard } of guardTestsFor(guardPaths)) {
   if (existsSync(join(root, guard))) select("root", [guard], `${guarded} (guard: reads its output)`, guarded);
 }
 // A data file nothing names or imports may still be read by a test (a directory listing, a computed name): the whole

@@ -638,6 +638,20 @@ describe("a repin that changes only ccloop", () => {
     expect(r.files).toEqual(["root tests/a/other.test.ts", "root tests/a/util.test.ts", ...CCLOOP_TESTS]);
   });
 
+  // Tester #608: #601 put `package.json` in guardTests.mjs's table (a version bump stales the generated references), so a
+  // pin-only repin selected tests/commands/drift.test.ts on top of the real-ccloop rows and contradicted both rows above.
+  // A pin-only `package.json` is not a version change: the guard must not fire for it. mutation: let guardTestsFor see the
+  // pin's package.json -> both rows above gain `root tests/commands/drift.test.ts`.
+  it("a pin-only package.json does not select the generated-reference guard (tester #608)", () => {
+    const repo = pinnedRepo();
+    write(repo, "package.json", pkg("b".repeat(40)));
+    write(repo, "package-lock.json", lock("b".repeat(40)));
+    commit(repo);
+    const r = dry(repo);
+    expect(r.out).not.toContain("tests/commands/drift.test.ts");
+    expect(r.files).toEqual(CCLOOP_TESTS);
+  });
+
   it("a second dependency added beside the pin keeps the whole suite", () => {
     const repo = pinnedRepo();
     write(repo, "package.json", pkg("b".repeat(40), { dependencies: { ccloop: PIN("b".repeat(40)), "left-pad": "^1.0.0" } }));
