@@ -72,6 +72,11 @@ describe("a finished round with a text answer gets a closing round (#542 R2.5 C1
       // Asserted on the consensus record: the document already renders the latest round with a result either way.
       expect(readRequirementGroup(x.store, "r").requirement.consensus!.roundNo).toBe(2);
       expect(latestRound(x.store, "r")!.roundNo).toBe(2);
+      // Review of the #542 branch, item 4a (the end-to-end intent the #251 test had): the split is drafted from the
+      // person's own words. Mutation "the document's Rounds section renders only the latest round" -> red.
+      await x.until(() => x.fake.calls.accept.length === 3);
+      const split = x.fake.calls.accept[2]!;
+      expect(split.work.kind === "single-call" && split.work.prompt).toContain(TEXT);
     } finally { await x.dispose(); }
   });
 });

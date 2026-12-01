@@ -115,8 +115,10 @@ describe("requirement-revise (spec §10.3, C10)", () => {
     try {
       expect(x.service.requirementConsensus(x.command("requirement-consensus", { roundNo: 3 }))).toMatchObject({ result: { kind: "requirement-consensus" } });
       await x.until(() => x.store.db.prepare("SELECT state FROM requirement_drafts WHERE group_id='r' AND draft_no=1").get()!.state === "awaiting-review");
-      // At the cap the revision itself queues no call: chain [1, 2, 4] is 3 long.
-      expect(x.service.requirementRevise(x.command("requirement-revise", answersFor(x, 3, { 0: "changed" })))).toMatchObject({ result: { revises: 3, consensusWithdrawn: true, nextRoundNo: null } });
+      // At the cap no ordinary next round is queued: chain [1, 2, 4] is 3 long. Review of the #542 branch, item 4b: the
+      // copied row carries a text answer ("changed"), so its criteria predate it and closing round 5 is queued instead.
+      expect(x.service.requirementRevise(x.command("requirement-revise", answersFor(x, 3, { 0: "changed" })))).toMatchObject({ result: { revises: 3, consensusWithdrawn: true, nextRoundNo: null, closingRoundNo: 5, wakeId: expect.any(String) } });
+      expect(x.round(5)).toMatchObject({ state: "drafting", closing: true });
       const block = readRequirementGroup(x.store, "r").requirement;
       expect(block.consensus).toBeNull();
       expect(block.consensusWithdrawn).toMatchObject({ by: "human", revisedRound: 3 });
@@ -125,6 +127,19 @@ describe("requirement-revise (spec §10.3, C10)", () => {
       expect(block.consensusWithdrawn?.lastDraftNo).toBe(1);
       const draft = JSON.parse(String(x.store.db.prepare("SELECT body FROM requirement_drafts WHERE group_id='r' AND draft_no=1").get()!.body));
       expect(draft).toMatchObject({ state: "rejected", reasonCode: "requirement-revised" });
+    } finally { await x.dispose(); }
+  });
+
+  // Review of the #542 branch, item 4b: at the cap, a revision whose copied row has only recommended answers (here a
+  // changed glossary decision) queues no call at all, as before #542.
+  it("at the cap, a revision with only recommended answers queues no call", async () => {
+    const x = await threeRounds([]);
+    try {
+      const payload = answersFor(x, 3);
+      const sent = x.service.requirementRevise(x.command("requirement-revise", { ...payload, glossaryDecisions: payload.glossaryDecisions.map((d) => ({ ...d, accept: false })) })) as { result: Record<string, unknown> };
+      expect(sent.result).toMatchObject({ roundNo: 4, revises: 3, nextRoundNo: null, wakeId: null });
+      expect(sent.result).not.toHaveProperty("closingRoundNo");
+      expect(Math.max(...readRounds(x.store, "r").map((r) => r.roundNo))).toBe(4);
     } finally { await x.dispose(); }
   });
 
