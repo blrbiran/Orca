@@ -768,12 +768,14 @@ export function deliveryGraphProblems(output: SplitOutput): string[] {
     }
   }
   for (const task of output.tasks) if (!unitOf.has(task.taskId)) reasons.push(`delivery-graph-unit-unassigned:${task.taskId}`);
-  // A task may depend only on units its own unit's `dependsOn` names (a dependency inside the same unit is its own order).
+  // A task may depend only on units its own unit's `dependsOn` reaches (a dependency inside the same unit is its own
+  // order). Tester #551: the closure, not the direct list -- an edge to a unit two layers back that the unit already
+  // follows changes no order, and handing it back made the model redraft the same graph again and again.
+  const unitDependsOn = new Map(graph.units.map((entry) => [entry.unit, entry.dependsOn]));
   for (const task of output.tasks) {
     const unit = unitOf.get(task.taskId);
     if (unit === undefined) continue;
-    const graphUnit = graph.units.find((entry) => entry.unit === unit)!;
-    const allowed = new Set(graphUnit.dependsOn);
+    const allowed = reachableDependencies(unit, unitDependsOn);
     for (const dependency of task.dependsOn) {
       const depUnit = unitOf.get(dependency);
       if (depUnit === undefined || depUnit === unit) continue;
@@ -977,7 +979,11 @@ export function buildSplitPrompt(input: { document: string; overview: { canonica
   // Review M5: the revised draft's conflicts go with the carried feedback only (the spec correction's words).
   const conflicts = standing !== null ? conflictsOfDraft(latest!) : [];
   const revision = latest === undefined ? [] : [fence("earlier-draft", nonce, JSON.stringify({
-    draftNo: latest.draftNo, tasks: latest.output?.tasks ?? null, feedback: standing?.feedback ?? latest.feedback,
+    draftNo: latest.draftNo, tasks: latest.output?.tasks ?? null,
+    // Tester #551: a v9 hand-back names units, so the model sees the unit graph it is asked to fix (older versions keep their bytes).
+    ...(instruction === SPLIT_INSTRUCTION_V9 && latest.output !== null && "deliveryGraph" in latest.output && latest.output.deliveryGraph !== undefined
+      ? { deliveryGraph: latest.output.deliveryGraph } : {}),
+    feedback: standing?.feedback ?? latest.feedback,
     ...(standing === null ? {} : { feedbackOnDraft: standing.draftNo }),
     ...(conflicts.length === 0 ? {} : { requirementConflicts: conflicts }),
     handedBackFor: [...latest.reasons.map(withMeaning), ...later.flatMap((draft) => draft.reasons.map((reason) => `draft ${draft.draftNo}: ${withMeaning(reason)}`))] }))];

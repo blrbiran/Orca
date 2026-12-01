@@ -140,3 +140,12 @@ or a contract field), and #501 stays partially resolved until then. Criterion:
 Each task in a unit must reach all tasks in each predecessor unit named by `dependsOn`. A named predecessor with no tasks cannot enforce delivery order. Both checks apply with an empty `independent` list. Units in an independent group may not reach one another through the declared unit graph. The effective schedule is checked for dependencies between those peers when it contains implicit write-set edges. A reason names the affected tasks. The scheduling guarantee for overlapping writes still applies.
 
 The single-repository v9 prompt states these checks. An explicit delivery dependency is a valid reason to add a task edge. The earlier paragraphs' scope limit still applies: the validator takes the declaration as input and does not infer dependencies from prose or from a unit name's numbering. It cannot recover an edge that the model omitted from both graphs. An older in-flight v9 answer is checked against the current validator when it settles and may be handed back with the new explanation.
+
+## Correction — 2026-12-01, session `94b2f66d` (tester #551/#515)
+
+`delivery-graph-edge` (§3, criterion 3) now reads the **transitive closure** of the task's unit `dependsOn`, not the
+direct list: an edge to a unit two layers back that the unit already follows changes no order, and handing it back
+made the model redraft the same graph repeatedly (6–9 identical hand-backs, ~344k tokens in the tester's record). An
+edge to a unit the unit does not reach is still handed back. A v9 `earlier-draft` block also carries the earlier draft's
+`deliveryGraph` (the reasons name units the model otherwise cannot see); v5–v8 bytes are unchanged. The original text
+above is kept as written.

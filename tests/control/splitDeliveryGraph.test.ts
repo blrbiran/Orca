@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildSplitPrompt, deliveryGraphProblems, explainSplitReason, SPLIT_INSTRUCTION_V8, SPLIT_INSTRUCTION_V9, withoutEmptySetup } from "../../src/control/requirementSplit.js";
 import type { SplitOutput } from "../../src/control/requirementSchemas.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
+import { newDraft } from "../../src/control/requirementRecords.js";
+const newDraftFor = (draftNo: number) => newDraft(draftNo, 0);
 
 // Split instruction v9 (spec 2026-11-23-split-instruction-v9-design.md, tester #385): the answer states the delivery
 // graph the requirement gave it, and validateSplitDraft keeps the draft to that claim. Code cannot read prose, so the
@@ -172,5 +174,34 @@ describe("declared unit order (#534 #548)", () => {
     expect(explainSplitReason("delivery-graph-task-order:second:schema")).toContain("task `second`");
     expect(explainSplitReason("delivery-graph-edge:second:first")).toContain("dependsOn");
     expect(explainSplitReason("delivery-graph-layer:apply:Stage 2")).toContain("previous wave");
+  });
+});
+
+// Tester #551/#515: a task naming a unit two layers back (already reached through its own unit's order) was handed back
+// with delivery-graph-edge, though the edge changes nothing; and the hand-back carried only the earlier draft's tasks,
+// so the model rewrote a unit graph it could not see. The edge rule now reads the unit graph's closure, and a v9
+// revision carries the earlier draft's deliveryGraph.
+describe("a redundant edge to an earlier layer, and the graph in the hand-back (#551)", () => {
+  const chain: SplitOutput["deliveryGraph"] = {
+    units: [{ unit: "T1", taskIds: ["a"], dependsOn: [] }, { unit: "T2", taskIds: ["b"], dependsOn: ["T1"] }, { unit: "T3", taskIds: ["c"], dependsOn: ["T2"] }],
+    independent: [], finalVerification: null,
+  };
+  it("accepts an edge to a unit the task's unit reaches transitively", () => {
+    // mutation: allow only the unit's direct dependsOn again -> delivery-graph-edge:c:a, red
+    expect(deliveryGraphProblems(draft([task("a"), task("b", ["a"]), task("c", ["b", "a"])], chain))).toEqual([]);
+  });
+  it("still refuses an edge to a unit the task's unit does not reach", () => {
+    const later: SplitOutput["deliveryGraph"] = { ...chain!, units: [{ unit: "T1", taskIds: ["a"], dependsOn: [] }, { unit: "T2", taskIds: ["b"], dependsOn: [] }] };
+    // mutation: allow every cross-unit edge -> no problem, red
+    expect(deliveryGraphProblems(draft([task("a"), task("b", ["a"])], later))).toContain("delivery-graph-edge:b:a");
+  });
+  it("a v9 revision carries the earlier draft's deliveryGraph; a v8 one keeps its bytes", () => {
+    const overview = { canonicalJson: "{}", hash: "a".repeat(64) };
+    const earlier = { ...newDraftFor(1), state: "invalid", output: draft([task("a")], chain), reasons: ["delivery-graph-layer:a:T1"] } as never;
+    const v9 = buildSplitPrompt({ document: "D.", overview, earlierDrafts: [earlier], instructionVersion: 9 });
+    // mutation: drop the graph from the earlier-draft block -> red
+    expect(v9).toContain('"deliveryGraph":{"units":[{"unit":"T1"');
+    const v8 = buildSplitPrompt({ document: "D.", overview, earlierDrafts: [earlier], instructionVersion: 8 });
+    expect(v8).not.toContain('"deliveryGraph"');
   });
 });
