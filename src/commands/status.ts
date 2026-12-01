@@ -173,7 +173,28 @@ export async function webBuildCheck(ctx: CheckContext): Promise<StatusCheck> {
     // cares which file changed, not when it was touched.
     return { level: "warn", subject: "web", fact: `stale: the sources' content no longer matches ${stampPath} (bundle ${recorded.slice(0, 19)}, sources ${current.slice(0, 19)}). Run ${fix}.`, fix };
   }
+  // Tester #523 residual: a rebuild without `orca panel restart` left the panel serving the bundle it loaded at start,
+  // while this check read the (fresh) disk. The panel serves its own build-stamp.json; a different digest is named.
+  // No panel, or one that does not answer, says nothing here (panelHttpCheck reports it).
+  const served = await servedBundleDigest(ctx);
+  if (served !== null && served !== recorded) {
+    return { level: "warn", subject: "web", fact: `the running panel serves an older bundle (${served.slice(0, 19)}) than the one built at ${index} (${recorded.slice(0, 19)})`, fix: "orca panel restart" };
+  }
   return { level: "ok", subject: "web", fact: `bundle present at ${index}, built from the sources it sits beside` };
+}
+
+/** The build stamp digest the running panel serves; null when there is no panel or it does not answer with one. */
+async function servedBundleDigest(ctx: CheckContext): Promise<string | null> {
+  try {
+    const { servicePaths } = await import("../service/paths.js");
+    const { readPanelJson } = await import("../service/instance.js");
+    const read = readPanelJson(servicePaths(envOf(ctx)).panelJson);
+    if (read.kind !== "valid") return null;
+    const response = await fetch(`${read.body.url}/build-stamp.json`, { signal: AbortSignal.timeout(3_000) });
+    if (response.status !== 200) return null;
+    const digest = ((await response.json()) as { digest?: unknown } | null)?.digest;
+    return typeof digest === "string" && digest.length > 0 ? digest : null;
+  } catch { return null; }
 }
 
 /** `web/build-stamp.mjs`'s digest, computed the same way, loaded lazily so `src/` keeps no static edge to a script. */

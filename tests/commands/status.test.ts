@@ -141,6 +141,36 @@ describe("orca status (spec §8)", () => {
     expect(await check!(ctx)).toMatchObject({ level: "ok" });
   });
 
+  it("a running panel serving an older bundle than the one on disk is named, with the restart (#523)", async () => {
+    // The tester's residual: `npm run build` without `orca panel restart` -- status read the disk (fresh) and said ok,
+    // while the panel kept the bundle it loaded at start. The panel serves its build-stamp.json; status compares the two.
+    const { home, env } = sandbox();
+    mkdirSync(join(home, "web", "src"), { recursive: true });
+    mkdirSync(join(home, "web", "dist"));
+    copyFileSync(join(CHECKOUT, "web", "build-stamp.mjs"), join(home, "web", "build-stamp.mjs"));
+    writeFileSync(join(home, "web", "src", "page.tsx"), "source");
+    writeFileSync(join(home, "web", "dist", "index.html"), "build");
+    await writeBuildStamp(home);
+    const onDisk = (JSON.parse(readFileSync(join(home, "web", "dist", "build-stamp.json"), "utf8")) as { digest: string }).digest;
+    let served = "sha256:older";
+    const { createServer } = await import("node:http");
+    const server = createServer((req, res) => {
+      if (req.url === "/build-stamp.json") res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ v: 1, digest: served }));
+      else res.writeHead(200).end("ok");
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      const port = (server.address() as { port: number }).port;
+      mkdirSync(env.ORCA_PANEL_DIR!, { recursive: true });
+      writeFileSync(join(env.ORCA_PANEL_DIR!, "panel.json"), JSON.stringify({ pid: 1, startTime: "x", url: `http://127.0.0.1:${port}`, socketPath: null, version: "0" }));
+      const check = STATUS_CHECKS.find((candidate) => candidate.name === "webBuildCheck")!;
+      // mutation: compare only the disk -> ok, red
+      expect(await check({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("the running panel serves an older bundle"), fix: "orca panel restart" });
+      served = onDisk;
+      expect(await check({ env, checkout: home })).toMatchObject({ level: "ok" });
+    } finally { await new Promise<void>((done) => server.close(() => done())); }
+  });
+
   it("a source edit that leaves the mtime untouched is still stale, because the comparison is content (#523)", async () => {
     // The tester's exact failure: `git checkout` rewrites a file's mtime, so a clock comparison answers the wrong way in
     // both directions. This pins the direction the old criterion could not: same size, same mtime, different bytes.
