@@ -31,6 +31,15 @@ describe("shared full-suite recognition (#580)", () => {
     "npm test -- --reporter=dot",
     "npm test --silent",
     "npm test && true",
+    // #580 remainder: more runners and any test:<name> script. Mutation: drop one form -> its row is red.
+    "npx jest",
+    "bun test",
+    "python -m pytest",
+    "python3 -m pytest -q",
+    "uv run pytest",
+    "npm run test:all",
+    "pnpm run test:ci",
+    "yarn run test:full",
   ])("accepts the full-suite form %s consistently in the graph gate and requirement hint", (command) => {
     expect(deliveryGraphProblems(commandOutput(command))).toEqual([]);
     expect(deliveryProblems(GENERIC_DOC, { tasks: [{ ...VALID_SPLIT.tasks[0]!, taskId: "final", checks: [command], dependsOn: [] }], notes: "" })).toEqual([]);
@@ -47,6 +56,11 @@ describe("shared full-suite recognition (#580)", () => {
     "npm test && npm run lint",
     "bash -c \"npm test\"",
     "echo 'npm test'",
+    "npx jest src/a.test.js",
+    "bun test || true",
+    "uv run pytest; true",
+    "python -m pytest -k one",
+    "npm run test:e2e -- --grep one",
   ])("does not accept a narrowed, failure-masking, or indirect suite form: %s", (command) => {
     const reasons = deliveryGraphProblems(commandOutput(command));
     expect(reasons.some((reason) => reason.startsWith("delivery-graph-final-verification:final"))).toBe(true);
