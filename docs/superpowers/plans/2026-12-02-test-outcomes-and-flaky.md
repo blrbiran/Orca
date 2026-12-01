@@ -52,10 +52,50 @@ first-run-only flake ⇒ approved with `attemptsUsed === 1`, untracked new inter
 recovery reads the field. Then Orca: repin, set the field in `planFile.ts:241` and `loopPlans.ts:150`/`:210`, import
 `ccloop/test-outcomes`, delete `src/control/testOutcomes.ts`. Needs the human for ccloop's merge and push and the repin.
 
-## Gate
+## Gate (measured on the tree of `fix(control): close three gaps the mutations found …`)
 
-(filled in after the run)
+Command: `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/claude-ccloop-pin-1202/dist/cli.js npm test > gate3.log 2>&1` (the pin
+build is a checkout of `cf4f9b4`). Result, copied from its output: 114 test files selected (93 root, 21 web); root 93/93
+files, 873/873 tests; web 21/21 files, 246/246 tests; 0 skipped; exit 0; **50 files deferred to `npm run test:full`**
+(listed by name in the gate's output). Load at start 61.61, at end 35.97 (the gate's own `uptime`).
 
-## Mutations
+Of the 50 deferred, these 11 were run separately on the same tree (`node_modules/.bin/vitest run …`, same env): 
+`driverPostMergeCheck`, `groupAcceptanceCommands`, `groupAcceptanceBranchMissing`, `requirementReviewAcceptanceGate`,
+`workBranchMissingPasses`, `deliveredAcceptance`, `acceptAttemptLanding`, `landingWatch`, `debugRepro`,
+`preexistingFailure`, `acceptanceTestChangesE2E` — 11/11 files, 131/131 tests, exit 0. **The other 39 deferred files were
+not run** (full gate is for release, Rule 18). An earlier run of `acceptanceFailureIdentity.test.ts` red once on
+"shares one timeout budget across retry branches" (`timeout 999 ms` on the first branch) at load average 123; it passed
+when re-run alone (rerun, not a gate) and in both gates.
 
-(filled in after the runs)
+## Mutations (each in `git clone --local` → `/tmp/claude-mut-flaky-1`, one edit, target files run, edit restored)
+
+Runner: `scratchpad/tools/mutate.py` (exact old/new strings; refuses an edit that is not unique). After every run the
+clone's `git diff` and `git diff --cached` were 0 bytes. M1–M23 ran on the tree of `test(control): the judged sites …`;
+M4, M13 (redefined) and M24 were re-run on the final tree after their gaps were fixed. The worktree was never mutated.
+
+| # | mutation (deleting edit) | target tests | result |
+|---|---|---|---|
+| M1 | vitest: drop "named tests == runner's failure count" | testOutcomes | red (2) |
+| M2 | vitest: ignore `Errors N` | testOutcomes | red (1) |
+| M3 | jest: ignore the coverage-threshold line | testOutcomes | red (1) |
+| M4 | jest: ignore `● Test suite failed to run` | testOutcomes | **survived first** (the suite-count guard also caught the fixture); a derived case with the counts agreeing was added → red (1) |
+| M5 | pytest: ignore `error(s)` | testOutcomes | red (1) |
+| M6 | identity file need not exist | testOutcomes | red (1) |
+| M7 | two non-TAP dialects allowed | testOutcomes | red (1) |
+| M8 | ownership by file dropped | testOutcomes, checkJudge, groupAcceptanceJudged, driverPostMergeRecord | red (5) |
+| M9 | test support ignored | testOutcomes | red (1) |
+| M10 | unreadable + touched branch removed | testOutcomes, checkJudge, groupAcceptanceJudged | red (3) |
+| M11 | identities from run 0 only | testOutcomes, checkJudge | red (1) |
+| M12 | no whole re-runs (`WHOLE_RERUNS = 0`) | checkJudge, groupAcceptanceJudged | red (11) |
+| M13 | first version: "run 0's green counts" **survived** — the condition was dead (run 0 is never green when judged), so it was removed and the precondition documented; redefined: "a green re-run not required" | testOutcomes, checkJudge | red (5) |
+| M14 | unknown ownership treated as none | testOutcomes, checkJudge | red (2) |
+| M15 | acceptance ignores the verdict | groupAcceptanceJudged | red (1) |
+| M16 | acceptance drops the judged reason | groupAcceptanceJudged | red (2) |
+| M17 | base compared by the diagnostic-including key | groupAcceptanceJudged | red (1) |
+| M18 | acceptance judge not passed | groupAcceptanceJudged | red (3) |
+| M19 | post-merge ownership from the whole merged tree, not the task's diff | driverPostMergeRecord | red (1) |
+| M20 | post-merge judge not passed | driverPostMergeRecord | red (3) |
+| M21 | accept-attempt judge not passed | acceptAttemptAcceptRed | red (1) |
+| M22 | setup judged in a sequence | checkJudge | red (1) |
+| M23 | `intermittent` not written to the acceptance record | groupAcceptanceJudged | red (1) |
+| M24 | the module imports an Orca file (bare `import`) | testOutcomes | **survived first** (the guard's regex missed bare imports); regex fixed → red (1) |
