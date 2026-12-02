@@ -20,3 +20,25 @@ describe("accept-attempt --accept-red (#539)", () => {
     expect(JSON.stringify(payloadOf(["--run", "r1", "--note", "flaky"]))).toBe('{"taskId":"a","runId":"r1","note":"flaky"}');
   });
 });
+
+// Tester #478 criterion 5: `accept-attempt --run <a run that is not the task's current one>` was refused with no next step.
+// The hint names the current run and the command for it; with no other current run to name, where to look.
+// Mutation (seen red): drop the `accept-attempt-run-not-current` branch of the hint -> undefined, red.
+describe("accept-attempt refused run-not-current names the current run (#478)", () => {
+  const hintFor = async (currentRunId: string | null, run = "run-old") => {
+    const args = parseArgs(def, ["g", "a", "--run", run, "--note", "n"]);
+    const context = { args, ids: { group: "g", task: "a" }, read: async (path: string) => {
+      expect(path).toBe("groups/g");
+      return { workItems: [{ taskId: "a", currentRunId }] };
+    } };
+    return await def.hint!({ code: "accept-attempt-run-not-current", message: "accept-attempt-run-not-current:blocked" }, context as never);
+  };
+  it("names the task's current run and the command that accepts it", async () => {
+    expect(await hintFor("run-new")).toBe("the task's current run is run-new; once it has stopped: orca task accept-attempt g a --run run-new --note '<why>' (orca run show run-new shows it)");
+  });
+  it("with no other current run, says where to look", async () => {
+    for (const current of [null, "run-old"]) {
+      expect(await hintFor(current)).toBe("only the task's latest run, while the task is blocked on it, can have its attempt accepted; orca group brief g names what the task waits on");
+    }
+  });
+});

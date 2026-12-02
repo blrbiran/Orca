@@ -15,6 +15,18 @@ import { SYSTEM_LABELS } from "../../control/labels.js";
 import { field, text } from "./format.js";
 
 /**
+ * Tester #478: `accept-attempt` on a run that is no longer the task's current one was refused with no way on. The hint names
+ * the current run (read from the group view) and the command for it; with none to name, where to look.
+ */
+async function notCurrentRunHint(c: WriteContext | undefined): Promise<string> {
+  const current = c === undefined ? null : await workItem(c).then((item) => item.currentRunId, () => null);
+  if (c === undefined || current === null || current === str(c, "run")) {
+    return `only the task's latest run, while the task is blocked on it, can have its attempt accepted; orca group brief ${c === undefined ? "<group>" : group(c)} names what the task waits on`;
+  }
+  return `the task's current run is ${current}; once it has stopped: orca task accept-attempt ${group(c)} ${task(c)} --run ${current} --note '<why>' (orca run show ${current} shows it)`;
+}
+
+/**
  * Tester #206: a stale saved-result source leaves a person one way to land the attempt: `task accept-attempt`. Named only
  * when the view says that verb could take this run (acceptAttempt.ts preconditions: a work run, not a recovery, failed or
  * exhausted, no acceptance pending or landed, not a dir or multi group, not stopped or archived); a run still `blocked`
@@ -1118,7 +1130,8 @@ export const WORK_ROWS: CommandDef[] = [
     ],
     route: (c) => `groups/${group(c)}/accept-attempt`,
     payload: (c) => ({ taskId: task(c), runId: str(c, "run"), note: str(c, "note"), ...(list(c, "accept-red").length === 0 ? {} : { acceptRed: list(c, "accept-red") }) }),
-    hint: (error) => error.code === "accept-attempt-run-not-settled"
+    hint: async (error, c) => error.code === "accept-attempt-run-not-current" ? notCurrentRunHint(c)
+      : error.code === "accept-attempt-run-not-settled"
       ? "close the run's accounting first (orca group close-run, or orca task settle-usage), then accept its attempt"
       : error.code === "accept-red-not-required" ? "--accept-red takes one of the task's required checks exactly as listed (orca group brief names the one that failed)"
       : error.code === "accept-red-unbound" ? "--accept-red is for a run that failed a required check; accept this attempt without it, or retry the task"
