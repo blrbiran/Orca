@@ -86,4 +86,22 @@ describe("group brief (#402)", () => {
     expect(out.stdout).not.toContain("waits for your answer");
     expect(out.stdout).toContain("a review-rerun would use this answer");
   });
+
+  // Tester #599: after answering, the brief names the step that makes the answer count, from the group's own state --
+  // recheck only when the acceptance failed (it refuses otherwise), review-rerun only when the review did not pass (it
+  // refuses otherwise). Mutations (each seen red): drop the recheck step -> case 1 red; drop the rerun step -> cases 1 and
+  // 2 red; name both unconditionally -> case 3 red.
+  it.each([
+    [{ result: "failed", tip: "abc", commands: [] }, { state: "not-passed", rounds: [] }, "; then orca group recheck g-alpha, then orca group review-rerun g-alpha --note '<after answering the pre-existing failure>'"],
+    [undefined, { state: "not-passed", rounds: [] }, "; then orca group review-rerun g-alpha --note '<after answering the pre-existing failure>'"],
+    [undefined, undefined, ""],
+  ])("names what to run after answering (acceptance %j, review %j)", async (acceptance, requirementReview, after) => {
+    const p = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF,
+      ...(acceptance === undefined ? {} : { acceptance }), ...(requirementReview === undefined ? {} : { requirementReview }),
+      preexistingFailuresWaiting: [{ command: "npm test", answerable: true, reportedBy: 1 }] } } });
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout.split("\n")).toContain(
+      `A pre-existing failure waits for your answer: npm test; orca group preexisting-failure g-alpha --command "npm test" --answer <allow-fix|relative|edit-requirement> --as-person${after}`);
+  });
 });

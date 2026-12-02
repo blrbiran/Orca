@@ -223,8 +223,15 @@ async function groupIds(context: WriteContext): Promise<string[]> {
 
 /** Tester #402: an unanswered pre-existing failure, as the brief names it, with the command that answers it. */
 type PreexistingWaitingEntry = ReturnType<typeof import("../../control/preexistingFailure.js").preexistingFailureWaiting>[number];
-function preexistingFailureWaitingLines(entries: unknown, groupId: string | undefined): string[] {
+function preexistingFailureWaitingLines(entries: unknown, groupId: string | undefined, state: { acceptance?: string; review?: string } = {}): string[] {
   if (!Array.isArray(entries)) return [];
+  // Tester #599: what to run after answering, from the group's own state -- a failed acceptance is rechecked (recheck
+  // refuses one that did not fail), and a review that did not pass is rerun so it reads the answer (rerun refuses any
+  // other review state). A review yet to run reads the answer by itself, so nothing more is named then.
+  const g = groupId ?? "<group>";
+  const steps = [...(state.acceptance === "failed" ? [`orca group recheck ${g}`] : []),
+    ...(state.review === "not-passed" ? [`orca group review-rerun ${g} --note '<after answering the pre-existing failure>'`] : [])];
+  const afterAnswering = steps.length === 0 ? "" : `; then ${steps.join(", then ")}`;
   const naming = (command: string): string => /^`([^`]+)`/.exec(command)?.[1] ?? command;
   const answerCommand = (command: string): string =>
     `orca group preexisting-failure ${groupId ?? "<group>"} --command "${naming(command)}" --answer <allow-fix|relative|edit-requirement> --as-person`;
@@ -234,7 +241,7 @@ function preexistingFailureWaitingLines(entries: unknown, groupId: string | unde
     const line = onlyRerunUsesIt === true
       ? `A pre-existing failure is recorded; a review-rerun would use this answer: ${report}; ${answerCommand(command)}`
       : answerable
-        ? `A pre-existing failure waits for your answer: ${report}; ${answerCommand(command)}`
+        ? `A pre-existing failure waits for your answer: ${report}; ${answerCommand(command)}${afterAnswering}`
         : `A pre-existing failure is reported for information only (no requirement review to answer): ${report}`;
     return [line, ...(explanations ?? []).flatMap((by) => {
       const lines = stripVTControlCharacters(by.said).replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "").split(/\r\n|\r|\n/);
@@ -900,7 +907,8 @@ export const READ_ROWS: CommandDef[] = [
         // Pre-existing failures spec L4 (#341): what Orca already knows was red at this group's base.
         ...knownRedAtBaseLines(field(body, "knownRedAtBase")),
         // Tester #402: the rows that wait for an answer, with the command that answers each.
-        ...preexistingFailureWaitingLines(field(body, "preexistingFailuresWaiting"), typeof groupId === "string" ? groupId : undefined),
+        ...preexistingFailureWaitingLines(field(body, "preexistingFailuresWaiting"), typeof groupId === "string" ? groupId : undefined,
+          { acceptance: acceptance?.result, review: (field(body, "requirementReview") as { state?: string } | undefined)?.state }),
         // Tester #365(a): where a kept delivery's files are, from the brief's own delivery (absent: nothing said).
         // Working-tree delivery spec §4.2 item 3: the first-use question, before the kept lines.
         ...(typeof groupId === "string" ? deliveryQuestionLines(groupId, body as KeptSummary, field(body, "delivery") as string | undefined, field(body, "projectDeliveryChosen")) : []),
