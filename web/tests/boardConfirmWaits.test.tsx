@@ -46,7 +46,11 @@ describe("a draft whose automatic confirm waits for a person (#552)", () => {
     const texts = async (language: string): Promise<string[]> => {
       await i18n.changeLanguage(language);
       render(<BoardView groups={groups} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} onPrepare={vi.fn()} />);
-      const seen = codes.map((code) => within(screen.getByTestId(`board-card-g-${code}`)).getByTestId("board-card-confirm-waits").textContent ?? "");
+      // The reason alone, without the button's own label (which is translated either way).
+      const seen = codes.map((code) => {
+        const line = within(screen.getByTestId(`board-card-g-${code}`)).getByTestId("board-card-confirm-waits");
+        return (line.textContent ?? "").replace(within(line).getByRole("button").textContent ?? "", "").trim();
+      });
       cleanup();
       return seen;
     };
@@ -56,7 +60,9 @@ describe("a draft whose automatic confirm waits for a person (#552)", () => {
       for (const text of [...en, ...zh]) expect(text).not.toContain("board.card");
       expect(new Set(en).size).toBe(codes.length);
       expect(new Set(zh).size).toBe(codes.length);
-      expect(zh[0]).toContain("确认");
+      // A zh key that is missing falls back to the English line: each zh line must be its own.
+      // mutation: drop one zh reason -> that card shows the English line, red here
+      expect(codes.filter((_, index) => zh[index] === en[index])).toEqual([]);
     } finally { await i18n.changeLanguage("en"); }
   });
 });

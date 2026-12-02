@@ -12,7 +12,7 @@ import { newRound, writeRound } from "../../src/control/requirementRecords.js";
 
 const h = createHarness();
 afterAll(() => h.dispose());
-const {panelFixture,confirm,overview,seedZeroQuestion} = createOverviewFixtures(h);
+const {panelFixture,confirm,overview,seedZeroQuestion,finishEstimate} = createOverviewFixtures(h);
 // Tester #393(a): the overview answers what moved since a changeSeq, as the summary does. An unchanged since is the
 // same tiny shape the summary returns; a reset (a since ahead of the store) is a complete answer.
 describe("summary needs-you reuses the overview pass (tester #393b)", () => {
@@ -51,15 +51,20 @@ describe("summary awaitingConfirm (tester #552)", () => {
     const summaryOf = async (path: string) => ((await json(await get(panel, path))) as { groups: Array<{ groupId: string; needsYou?: boolean }> })
       .groups.find((group) => group.groupId === GROUP)!;
     const confirmStep = async () => (await overview(panel)).steps.find((step) => step.groupId === GROUP && step.kind === "confirm-review");
+    const budgetRows = async () => (await overview(panel)).steps.filter((step) => step.groupId === GROUP && step.kind === "budget-review");
+    // The queued estimate holds the budget row back; once it is in, the draft has its plain budget row.
+    await finishEstimate(panel);
     expect((await summaryOf("/api/control/summary")).needsYou).toBe(false);
     expect(await confirmStep()).toBeUndefined();
+    expect(await budgetRows()).toHaveLength(1);
     panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',1000000) WHERE id=?").run(GROUP);
     // Mutation: drop the confirm-review row from the overview pass -> needsYou false and no row, red.
     expect((await summaryOf("/api/control/summary")).needsYou).toBe(true);
     expect((await summaryOf("/api/control/groups")).needsYou).toBe(true);
     expect(await confirmStep()).toMatchObject({ reason: "limited", destination: { kind: "group", groupId: GROUP, region: "preparation" } });
     // The person's one step is the confirm on the preparation region; the plain budget row is not said twice.
-    expect((await overview(panel)).steps.filter((step) => step.groupId === GROUP && step.kind === "budget-review")).toEqual([]);
+    // Mutation: keep the budget row beside the confirm row -> one row here, red.
+    expect(await budgetRows()).toEqual([]);
   });
 });
 describe("incremental overview read", () => {
