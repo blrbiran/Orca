@@ -94,6 +94,16 @@ export const CLARIFY_INSTRUCTION_V5 = CLARIFY_INSTRUCTION_V3
   .replace("\n## Size and limits\n", `\n## Delivery order\n\n${DELIVERY_ORDER_RULE}\n\n## Size and limits\n`)
   .replace("  \"questions\": [ { \"key\"", "  \"deliveryOrder\": null, or { \"units\": [ { \"key\": a short key unique in this answer, \"name\": the unit as the requirement names it, \"after\": [ keys of units this one must follow ] } ], \"independent\": [ [ keys of units stated to run in parallel ] ] } -- the whole order; it replaces the previous one,\n  \"questions\": [ { \"key\"");
 
+/**
+ * Spec 2026-12-02-multi-dir-delivery-order-design.md §2.1 (#548 remainder, human ruling option B): version 5's text for a
+ * project of several directories -- the same one-sentence replacement MULTI_V1 makes on V3, so its head reads version 5
+ * and it carries v5's Delivery order rule, answer line and `rounds` line. MULTI_V1 keeps its bytes.
+ */
+export const CLARIFY_INSTRUCTION_MULTI_V2 = CLARIFY_INSTRUCTION_V5.replace(
+  "for one software repository",
+  "for a project made of several directories (repositories or folders), listed in order; the first is the primary",
+);
+
 export function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) { for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child); Object.freeze(value); }
   return value;
@@ -285,7 +295,10 @@ export const SUPERSEDED_NOTE = "Earlier answers that may still apply: the person
  * It rides with zero caps; `frontierEmpty` true is required, since a zero-question answer with an open frontier is invalid.
  */
 export const CLOSING_NOTE = "Closing round: the person has answered every question above. Rewrite the statement and acceptance criteria so that they agree with every answer, in the person's words where they gave their own; ask nothing; set frontierEmpty true.";
-/** Tester #548 §2 (review A2): the single-directory frame's closing note also rewrites the delivery order; the multi note is #542's. */
+/**
+ * Tester #548 §2 (review A2): the closing note of a frame that asks for the delivery order also rewrites it. Since the
+ * 2026-12-02 multi-directory spec that is the multi frame too; only a frame without the flag keeps #542's note.
+ */
 export const CLOSING_NOTE_V5 = CLOSING_NOTE.replace("Rewrite the statement and acceptance criteria so", "Rewrite the statement, acceptance criteria and delivery order so");
 
 /** Tester #542 (R2.2): a closing round's caps -- nothing asked or proposed; `rounds` is its chain position, so the limits line names it as the last. */

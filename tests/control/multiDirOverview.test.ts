@@ -96,7 +96,10 @@ describe("the overview across directories (M5, §6.3)", () => {
       // The composed prompt: the multi instruction and the fenced project overview, both members inside.
       const prompt = x.promptOf(0);
       // Ruling: 「这次批准改写所有必要的判据」 (human, Orca session 2026-11-18): #341 L1 added a rule to the clarify instruction, so its head is version 4 (was 3).
-      expect(prompt.startsWith("Orca requirement clarification, instruction version 4.")).toBe(true);
+      // human 2026-12-02 (controller, session b1bc857e), spec 2026-12-02-multi-dir-delivery-order-design.md Revision 1 R1.2:
+      // a multi round now states the delivery order (clarify multi v2, whose head is v5's); it still encodes: a multi
+      // group gets the several-directories instruction and the project overview.
+      expect(prompt.startsWith("Orca requirement clarification, instruction version 5.")).toBe(true);
       expect(prompt).toContain("for a project made of several directories (repositories or folders), listed in order; the first is the primary");
       expect(prompt).toContain("<<<ORCA-DATA project-overview ");
       expect(prompt).not.toContain("<<<ORCA-DATA repository-overview ");

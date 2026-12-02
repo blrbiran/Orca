@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { flowClarifyInstruction } from "../../src/control/clarifyHost.js";
 import {
-  buildClarifyPrompt, CLARIFY_INSTRUCTION_MULTI_V1, CLARIFY_INSTRUCTION_V3, CLARIFY_JSON_SCHEMA, CLARIFY_JSON_SCHEMA_V5, CLARIFY_PROMPT_HEAD,
+  buildClarifyPrompt, CLARIFY_INSTRUCTION_MULTI_V1, CLARIFY_INSTRUCTION_MULTI_V2, CLARIFY_INSTRUCTION_V3, CLARIFY_JSON_SCHEMA, CLARIFY_JSON_SCHEMA_V5, CLARIFY_PROMPT_HEAD,
   CLARIFY_INSTRUCTION_V5, CLARIFY_PROMPT_HEAD_V5, classifyClarifyOutput, CLOSING_NOTE, CLOSING_NOTE_V5, DELIVERY_ORDER_RULE,
 } from "../../src/control/requirementClarify.js";
 import { newRound } from "../../src/control/requirementRecords.js";
@@ -210,19 +210,55 @@ describe("only the single-directory requirement host takes the key (#548 criteri
     } finally { await x.dispose(); }
   });
 
-  // Criterion 4's mutation "route the multi frame to V5" -> the head and schema below are v5's, red.
-  // Criterion 16 / A9's mutation "pass the option for a multi-directory group in recordClarify" -> the first answer
-  // (with the key) is accepted, red.
-  it("a multi-directory round is sent the v4 head and old schema, refuses the key, and stores no deliveryOrder", async () => {
-    const x = await multiHarness({ answers: [{ purpose: "clarify", output: withOrder(ORDER) }, { purpose: "clarify", output: ROUND_ONE }] });
+  // human 2026-12-02 (relayed by the controller, session b1bc857e): option B -- multi-directory requirements state the
+  // order too. This replaces 12-01 criterion 16 and criterion 4's "a multi round with the v4 head" (spec
+  // 2026-12-02-multi-dir-delivery-order-design.md Revision 1, R1.2): a multi round now gets clarify multi v2 (v5's text with
+  // the several-directories sentence) and the v5 schema, and its order is stored with ids, as a single-directory round's is.
+  // M1 mutation "leave deliveryOrder off MULTI_DIR_FRAME" -> the v4 head and schema are sent and the key refused, red.
+  // M2 mutation "point MULTI_DIR_FRAME at CLARIFY_INSTRUCTION_V5" -> the several-directories sentence is missing, red.
+  it("a multi-directory round is sent multi v2 (v5 head, several directories) and the v5 schema, and stores the order with ids", async () => {
+    const x = await multiHarness({ answers: [{ purpose: "clarify", output: withOrder(ORDER) }] });
     try {
       await x.open();
       await x.until(() => x.round(1).state === "awaiting-answers");
-      expect(x.promptOf(0).split("\n", 1)[0]).toBe(CLARIFY_PROMPT_HEAD);
-      expect(schemaAt(x, 0)).toEqual(CLARIFY_JSON_SCHEMA);
-      expect(x.round(1).calls.map((call) => call.outcome)).toEqual(["invalid", "valid"]);
-      expect(x.round(1).calls[0]!.reason).toMatch(/^schema::Unrecognized key/);
-      expect(x.round(1).result).not.toHaveProperty("deliveryOrder");
+      const prompt = x.promptOf(0);
+      expect(prompt.split("\n", 1)[0]).toBe(CLARIFY_PROMPT_HEAD_V5);
+      expect(prompt.startsWith(`${CLARIFY_INSTRUCTION_MULTI_V2}\n`)).toBe(true);
+      expect(prompt).toContain("for a project made of several directories (repositories or folders), listed in order; the first is the primary");
+      expect(prompt).not.toContain("for one software repository");
+      expect(prompt).toContain("<<<ORCA-DATA project-overview ");
+      expect(prompt).toContain(`## Delivery order\n\n${DELIVERY_ORDER_RULE}`);
+      expect(schemaAt(x, 0)).toEqual(CLARIFY_JSON_SCHEMA_V5);
+      expect(x.round(1).calls.map((call) => call.outcome)).toEqual(["valid"]);
+      expect(x.round(1).result!.deliveryOrder).toEqual(STORED);
+    } finally { await x.dispose(); }
+  });
+
+  // M1 (omission rules on the multi frame). Mutation "leave deliveryOrder off MULTI_DIR_FRAME" -> the explicit null is
+  // refused as an unknown key, red. The text check pins multi v2 as v5 with exactly the one sentence replaced.
+  it("a multi round with an explicit null stores null; multi v2 is v5 with one sentence replaced", async () => {
+    const x = await multiHarness({ answers: [{ purpose: "clarify", output: withOrder(null) }] });
+    try {
+      await x.open();
+      await x.until(() => x.round(1).state === "awaiting-answers");
+      expect(x.round(1).result!.deliveryOrder).toBeNull();
+    } finally { await x.dispose(); }
+    expect(CLARIFY_INSTRUCTION_MULTI_V2.replace("for a project made of several directories (repositories or folders), listed in order; the first is the primary", "for one software repository"))
+      .toBe(CLARIFY_INSTRUCTION_V5);
+  });
+
+  // M10 (narrowed by Revision 1). Mutation "leave deliveryOrder off MULTI_DIR_FRAME" -> the closing prompt carries
+  // CLOSING_NOTE (statement and criteria only), red.
+  it("a multi closing round's prompt asks for the delivery order too (CLOSING_NOTE_V5)", async () => {
+    const x = await multiHarness({ answers: [{ purpose: "clarify", output: withOrder(ORDER) }, { purpose: "clarify", output: ROUND_TWO }] });
+    try {
+      await x.open();
+      await x.until(() => x.round(1).state === "awaiting-answers");
+      const result = x.round(1).result!;
+      x.service.answerRequirement(x.command("requirement-answer", { roundNo: 1, finish: true, glossaryDecisions: result.glossary.map((e) => ({ id: e.id, accept: true })), adrDecisions: result.adrs.map((a) => ({ id: a.id, accept: true })),
+        answers: result.questions.map((q, i) => (i === 0 ? { id: q.id, kind: "text", text: "Keep the CLI after the store" } : { id: q.id, kind: "recommended" })) }));
+      await x.until(() => x.fake.calls.accept.length > 1);
+      expect(x.promptOf(1)).toContain(CLOSING_NOTE_V5);
     } finally { await x.dispose(); }
   });
 });

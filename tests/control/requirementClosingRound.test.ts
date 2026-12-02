@@ -55,7 +55,8 @@ describe("a finished round with a text answer gets a closing round (#542 R2.5 C1
       expect(prompt).toContain(TEXT);
       expect(prompt).toContain("Limits: round 2 of at most 2; in this round at most 0 questions, 0 glossary entries and 0 decisions.");
       // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548 (§2, review A2): the single-directory closing note also
-      // rewrites the delivery order (CLOSING_NOTE_V5); the multi note stays CLOSING_NOTE (C6 below).
+      // rewrites the delivery order (CLOSING_NOTE_V5); since the 2026-12-02 multi-directory spec (Revision 1 R1.2) so does a
+      // multi round's. Only a frame without the flag (C6's explicit CLARIFY_INSTRUCTION_MULTI_V1 frame below) keeps CLOSING_NOTE.
       expect(prompt).toContain(CLOSING_NOTE_V5);
     } finally { await x.dispose(); }
   });

@@ -343,7 +343,7 @@ function recordClarify(store: ControlStore, group: RequirementGroup, target: Req
   const earlierQuestionIds = rounds.filter((r) => chain.indexOf(r.roundNo) !== -1 && chain.indexOf(r.roundNo) < position).flatMap((r) => r.result?.questions.map((q) => q.id) ?? []);
   const roundNo = position === -1 ? round.roundNo : position + 1;
   // Tester #542 (R2.2): a closing round's output is held to the zero caps its prompt named; one that asks is invalid.
-  // Tester #548 (review A2): the delivery order is taken from the frame that asked for it (single-directory) only; an
+  // Tester #548 (review A2): the delivery order is taken from a frame that asked for it (single-directory, and multi-directory since the 2026-12-02 spec) only; an
   // answer that omits it keeps the previous chain round's (review of the branch, item 2).
   const previousDeliveryOrder = rounds.filter((r) => chain.indexOf(r.roundNo) !== -1 && chain.indexOf(r.roundNo) < position && r.result !== null)
     .sort((a, b) => chain.indexOf(a.roundNo) - chain.indexOf(b.roundNo)).at(-1)?.result?.deliveryOrder ?? null;
