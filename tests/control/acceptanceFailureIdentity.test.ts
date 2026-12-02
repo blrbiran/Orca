@@ -223,6 +223,11 @@ describe("acceptance failure identities", () => {
     expect(answer.identityAttempts?.[0]?.failureIdentityStatus).toBe("unsupported");
   });
 
+  // Tester #595 criterion 3: the budget was 1,000 ms against a first branch that sleeps 250 ms, so npm's start-up under
+  // load used up the rest and the second branch was refused with the whole budget ("timeout 1000 ms", red). The budget
+  // is now 20x the first branch's sleep -- room for a loaded machine's process start -- and the assertion is relative.
+  // The second branch sleeps past the budget and is killed at what remains, so this criterion takes about BUDGET_MS.
+  const FIRST_BRANCH_MS = 250, BUDGET_MS = 5_000;
   it("shares one timeout budget across retry branches", async () => {
     const dir = await workdir();
     const counter = join(dir, "count");
@@ -231,17 +236,20 @@ describe("acceptance failure identities", () => {
       `const counter = ${JSON.stringify(counter)};`,
       `let count = 0; try { count = Number(readFileSync(counter, "utf8")); } catch {}`,
       `writeFileSync(counter, String(count + 1));`,
-      `if (count === 0) { await new Promise((resolve) => setTimeout(resolve, 250)); process.stdout.write("TAP version 13\\n# tests 1\\n# pass 0\\n# fail 1\\n"); process.exitCode = 1; }`,
-      `else await new Promise((resolve) => setTimeout(resolve, 1500));`,
+      `if (count === 0) { await new Promise((resolve) => setTimeout(resolve, ${FIRST_BRANCH_MS})); process.stdout.write("TAP version 13\\n# tests 1\\n# pass 0\\n# fail 1\\n"); process.exitCode = 1; }`,
+      `else await new Promise((resolve) => setTimeout(resolve, ${BUDGET_MS * 2}));`,
     ].join("\n");
     await writeFile(join(dir, "package.json"), JSON.stringify({ scripts: { test: "node runner.mjs" } }));
     await writeFile(join(dir, "runner.mjs"), runner);
 
-    const answer = await runCheckRecorded(dir, "npm test || npm test", 1000, { runId: "run-retry-budget" });
+    const answer = await runCheckRecorded(dir, "npm test || npm test", BUDGET_MS, { runId: "run-retry-budget" });
     expect(answer.identityAttempts?.[0]?.exit).toBe("1");
     const timedOut = /^timeout (\d+) ms$/.exec(answer.identityAttempts?.[1]?.exit ?? "");
     expect(timedOut).not.toBeNull();
-    expect(Number(timedOut![1])).toBeLessThan(1000);
+    // Relative, not absolute: the second branch gets what the first left of the one budget, so its timeout is the budget
+    // less at least the first branch's own sleep. A branch given a budget of its own would show BUDGET_MS here (red).
+    expect(Number(timedOut![1])).toBeGreaterThan(0);
+    expect(Number(timedOut![1])).toBeLessThanOrEqual(BUDGET_MS - FIRST_BRANCH_MS);
   });
 
   it("hashes the body of a block-scalar diagnostic, so two different messages are different identities", () => {
