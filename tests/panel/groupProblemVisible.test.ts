@@ -64,7 +64,9 @@ describe("a not-passed requirement review is a group problem (#359)", { timeout:
       setReview(t.h.store, review);
       const summary = readGroupSummary(t.h.store, "g");
       // mutation: groupProblemOf's own not-fixable list ([accept, rerun]) -> no requirement-open first, red here
+      // #542 (spec 2026-12-02 edit-accepted-criterion-lite R1.4): amending the left criterion follows the new requirement.
       expect(summary.groupProblem?.next).toEqual(["orca requirement open --idea '<the requirement, with the plan changed>'",
+        "orca requirement amend-criterion g --ac c1 --text '<corrected criterion>' --note '<why>' --as-person",
         "orca group review-accept g --note '<why accept as is>'", "orca group review-rerun g --note '<what to look at>'"]);
       const shown = reviewLines("g", summary.requirementReview as Parameters<typeof reviewLines>[1]).filter((line) => /^(next|  or): /.test(line)).map((line) => line.replace(/^(next|  or): /, "").replace(/  \(.*\)$/, ""));
       expect(shown).toEqual(summary.groupProblem?.next);

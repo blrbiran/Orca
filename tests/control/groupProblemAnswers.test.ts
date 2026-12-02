@@ -10,8 +10,10 @@ describe("review answers after confirm (#392)", () => {
     const answers = reviewAnswers("g", "not-fixable-by-work", [{ id: "AC1", by: "plan" }, { id: "AC2", by: "person" }]);
     // mutation: keep the old `orca requirement feedback` first step -> red
     expect(answers.some((command) => command.includes("requirement feedback"))).toBe(false);
+    // #542 (spec 2026-12-02 edit-accepted-criterion-lite R1.4): the amend step sits after the new requirement.
     expect(answers).toEqual([
       "orca requirement open --idea '<the requirement, with the plan changed>'",
+      "orca requirement amend-criterion g --ac AC1 --text '<corrected criterion>' --note '<why>' --as-person",
       "orca group review-accept g --note '<why accept as is>'",
       "orca group review-rerun g --note '<what to look at>'",
     ]);
@@ -19,6 +21,7 @@ describe("review answers after confirm (#392)", () => {
 
   it("no plan criterion, and the other reviews, keep their existing answers", () => {
     expect(reviewAnswers("g", "not-fixable-by-work", [{ id: "AC2", by: "person" }])).toEqual([
+      "orca requirement amend-criterion g --ac AC2 --text '<corrected criterion>' --note '<why>' --as-person",
       "orca group review-accept g --note '<why accept as is>'", "orca group review-rerun g --note '<what to look at>'"]);
     expect(reviewAnswers("g", "failed", [])).toEqual([
       "orca group review-fix g --goal '<what to fix>'", "orca group review-rerun g --note '<what to look at>'",
@@ -47,6 +50,7 @@ describe("a person-only check conflict does not lead with review-fix (#599)", ()
     // mutation: remove the person-only branch -> review-fix is first again, red
     expect(answers.some((command) => command.includes("review-fix"))).toBe(false);
     expect(answers).toEqual([
+      "orca requirement amend-criterion g --ac AC12 --text '<corrected criterion>' --note '<why>' --as-person",
       "orca group review-accept g --note '<why accept as is>'",
       "orca group review-rerun g --note '<what to look at>'",
     ]);
@@ -60,5 +64,27 @@ describe("a person-only check conflict does not lead with review-fix (#599)", ()
   it("a failed review with no criterion keeps review-fix, and a work-repairable conflict is unaffected", () => {
     expect(reviewAnswers("g", "failed", [])[0]).toBe("orca group review-fix g --goal '<what to fix>'");
     expect(reviewAnswers("g", "check-conflict", [])[0]).toBe("orca group review-fix g --goal '<what to fix>'");
+  });
+});
+
+/**
+ * #542 criterion 3 (spec 2026-12-02 edit-accepted-criterion-lite §2.5, Revision 1 R1.4): the tester's run ended with
+ * `AC1 (plan)` left and three next steps, none of which changed the criterion that was itself wrong. Every review shape that
+ * leaves a criterion to the plan or a person now offers amending it; one with nothing left does not.
+ */
+describe("the amend-criterion step (#542)", () => {
+  const AMEND = (id: string) => `orca requirement amend-criterion g --ac ${id} --text '<corrected criterion>' --note '<why>' --as-person`;
+  // Mutation "remove the amend line" -> each of these is missing it, red.
+  it("is offered for a plan criterion, a person criterion and a person-only check conflict", () => {
+    expect(reviewAnswers("g", "not-fixable-by-work", [{ id: "AC1", by: "plan" }])).toContain(AMEND("AC1"));
+    expect(reviewAnswers("g", "not-fixable-by-work", [{ id: "AC3", by: "person" }])[0]).toBe(AMEND("AC3"));
+    expect(reviewAnswers("g", "check-conflict", [{ id: "AC12", by: "plan" }])).toContain(AMEND("AC12"));
+    expect(reviewAnswers("g", "check-conflict", [{ id: "AC12", by: "person" }])[0]).toBe(AMEND("AC12"));
+  });
+
+  it("is not offered when no criterion is left to the plan or a person", () => {
+    for (const why of ["failed", "check-conflict", "not-fixable-by-work", "test-change-only"]) {
+      expect(reviewAnswers("g", why, []).some((command) => command.includes("amend-criterion"))).toBe(false);
+    }
   });
 });

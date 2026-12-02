@@ -270,6 +270,26 @@ describe("group brief (issue 199)", () => {
     expect(plain.stdout).not.toContain("accepted conflicts");
   });
 
+  // #542 A9 (spec 2026-12-02 edit-accepted-criterion-lite §2.5): an amended criterion shows both texts, the person and the
+  // review round it followed, in group brief and requirement show; nothing without amendments.
+  it("group brief and requirement show print each criterion amendment with both texts", async () => {
+    const criterionAmendments = [{ n: 1, ac: "AC1", from: "rb-json runs after rb-report", text: "rb-json stays parallel", note: "my answer said so",
+      by: "user:owner", at: "2026-12-02T01:02:03.000Z", afterRound: 2 }];
+    const line = "AC1 amended #1 after review round 2 by user:owner at 2026-12-02T01:02:03.000Z: \"rb-json runs after rb-report\" -> \"rb-json stays parallel\" (my answer said so); the requirement document keeps the accepted text";
+    const amended = await fakePanel({ ...routes,
+      "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, requirement: { roundNo: 1, criterionAmendments } } },
+      "GET groups/g-alpha/requirement": { status: 200, body: { schema: "orca-requirement-view-v1", requirement: { criterionAmendments }, drafts: [] } } });
+    // mutation: drop the line from reads.ts (brief, or show) -> red
+    const brief = await cli(["group", "brief", "g-alpha"], amended.dir);
+    expect(brief.code, brief.stderr).toBe(0);
+    expect(brief.stdout).toContain(line);
+    const show = await cli(["requirement", "show", "g-alpha"], amended.dir);
+    expect(show.code, show.stderr).toBe(0);
+    expect(show.stdout).toContain(line);
+    const clean = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, requirement: { roundNo: 1 } } } });
+    expect((await cli(["group", "brief", "g-alpha"], clean.dir)).stdout).not.toContain("amended #");
+  });
+
   it("keeps group show's full body unchanged", async () => {
     const p = await fakePanel(routes);
     const out = await cli(["group", "show", "g-alpha", "--json"], p.dir);

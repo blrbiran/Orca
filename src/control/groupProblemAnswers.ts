@@ -43,9 +43,12 @@ export function reviewAnswers(groupId: string, why: string | undefined, left: Re
   // (requirementReview.ts leftToPersonOf), so the caller passes what it knows: `workFixable` true keeps review-fix. When the
   // caller does not say, a conflict with a person criterion and no plan criterion is read as person-only, the reported shape.
   const workFixable = options.workFixable ?? false;
-  if (why === "check-conflict" && plan.length === 0 && left.length > 0 && !workFixable) return [accept, rerun];
-  if (why !== "not-fixable-by-work") return [`orca group review-fix ${groupId} --goal '<what to fix>'`, ...plan, rerun, accept];
-  return [...plan, accept, rerun];
+  // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.5, Revision 1 R1.4): a criterion left to the plan or a person
+  // may itself be wrong; a person corrects its text (the accepted text is kept), then reruns the review.
+  const amend = left.length === 0 ? [] : [`orca requirement amend-criterion ${groupId} --ac ${left[0]!.id} --text '<corrected criterion>' --note '<why>' --as-person`];
+  if (why === "check-conflict" && plan.length === 0 && left.length > 0 && !workFixable) return [...amend, accept, rerun];
+  if (why !== "not-fixable-by-work") return [`orca group review-fix ${groupId} --goal '<what to fix>'`, ...plan, ...amend, rerun, accept];
+  return [...plan, ...amend, accept, rerun];
 }
 
 /** Follow-up E §5 (#241): a failed acceptance is rechecked; only command failures are waivable, never a measured test-count shortfall. */

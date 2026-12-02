@@ -77,13 +77,15 @@ describe("group show names the requirement review (tester follow-up G §3.3)", (
     const at = lines.indexOf("problem: requirement-review-not-passed:not-fixable-by-work");
     expect(at).toBeGreaterThanOrEqual(0);
     // mutation: drop the not-fixable-by-work branch in reviewLines -> the generic review-fix lines, red
-    expect(lines.slice(at, at + 8)).toEqual([
+    // #542 (spec 2026-12-02 edit-accepted-criterion-lite R1.4): amending the left criterion is offered after the new requirement.
+    expect(lines.slice(at, at + 9)).toEqual([
       "problem: requirement-review-not-passed:not-fixable-by-work",
       "review: s",
       "  AC1 not-met: every task names files",
       "  AC2 not-met: the person must pick one",
       "left to a person (no change to files can meet them): AC1 (plan), AC2 (person)",
       "next: orca requirement open --idea '<the requirement, with the plan changed>'  (AC1: a new requirement whose plan is changed)",
+      "  or: orca requirement amend-criterion g-alpha --ac AC1 --text '<corrected criterion>' --note '<why>' --as-person",
       "  or: orca group review-accept g-alpha --note '<why accept as is>'  (AC2: only a person can decide)",
       "  or: orca group review-rerun g-alpha --note '<what to look at>'",
     ]);

@@ -9,7 +9,7 @@ import { readRounds } from "../../src/control/requirementRecords.js";
 import { AMENDED_CRITERIA_NOTE, reviewInputsOf } from "../../src/control/requirementReview.js";
 import { saveReview } from "../../src/control/requirementReview.js";
 import type { RequirementReview } from "../../src/control/requirementReviewRecord.js";
-import { readRequirementView } from "../../src/panel/controlViews.js";
+import { readGroupSummary, readRequirementView } from "../../src/panel/controlViews.js";
 import { reviewWorld, verdicts, type ReviewWorld } from "./fixtures/reviewWorld.js";
 
 /**
@@ -73,6 +73,8 @@ describe("amend one accepted criterion (#542)", () => {
         by: "user:owner", at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), afterRound: 1 }]);
       // `requirement show --json` carries both texts (the view's requirement).
       expect(readRequirementView(w.t.h.store, "epoch", "g").requirement.criterionAmendments).toEqual(criterionAmendments);
+      // ... and so does the summary `group brief` reads (Revision 1 R1.6). Mutation "drop the field at controlViews.ts" -> red.
+      expect(readGroupSummary(w.t.h.store, "g").requirement?.criterionAmendments).toEqual(criterionAmendments);
       // A5b: what lint and relative passes read (Revision 1 R1.1). Mutation "reviewInputsOf skips amendments" -> red.
       expect(reviewInputsOf(w.t.h.store, "g", after).criteria).toEqual([
         { id: "AC1", text: NEW_TEXT, amended: { from: "a.txt says hello", n: 1, by: "user:owner", note: "my answer said so" } },
