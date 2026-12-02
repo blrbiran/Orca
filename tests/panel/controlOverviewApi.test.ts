@@ -43,6 +43,24 @@ describe("summary awaitingConfirm (tester #552)", () => {
     expect((await reasonOf("/api/control/summary"))!.awaitingConfirm).toBe("limited");
     expect((await reasonOf("/api/control/groups"))!.awaitingConfirm).toBe("limited");
   });
+
+  // #552 (human ruling: one needs-you rule): such a draft is the person's in the server's own rule -- the summary's
+  // needsYou (the board's needs-you column) and an Overview problem row agree -- while a draft Orca will confirm is not.
+  it("a draft whose automatic confirm waits for a person needs you in the summary and the overview; one Orca confirms does not", async () => {
+    const { panel } = await panelFixture();
+    const summaryOf = async (path: string) => ((await json(await get(panel, path))) as { groups: Array<{ groupId: string; needsYou?: boolean }> })
+      .groups.find((group) => group.groupId === GROUP)!;
+    const confirmStep = async () => (await overview(panel)).steps.find((step) => step.groupId === GROUP && step.kind === "confirm-review");
+    expect((await summaryOf("/api/control/summary")).needsYou).toBe(false);
+    expect(await confirmStep()).toBeUndefined();
+    panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',1000000) WHERE id=?").run(GROUP);
+    // Mutation: drop the confirm-review row from the overview pass -> needsYou false and no row, red.
+    expect((await summaryOf("/api/control/summary")).needsYou).toBe(true);
+    expect((await summaryOf("/api/control/groups")).needsYou).toBe(true);
+    expect(await confirmStep()).toMatchObject({ reason: "limited", destination: { kind: "group", groupId: GROUP, region: "preparation" } });
+    // The person's one step is the confirm on the preparation region; the plain budget row is not said twice.
+    expect((await overview(panel)).steps.filter((step) => step.groupId === GROUP && step.kind === "budget-review")).toEqual([]);
+  });
 });
 describe("incremental overview read", () => {
   it("serves only the groups that moved, the tiny shape when none did, and everything when the since is ahead", async () => {

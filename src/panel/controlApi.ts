@@ -306,6 +306,8 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   // the control config's defaults are unknown, and every unlimited draft would read as defaults-missing: no field then.
   const awaitingConfirm = <T extends { groupId: string; state?: string }>(groups: T[]) =>
     deps.service === undefined ? groups : withAwaitingConfirm(deps.store, deps.service.deps.defaults(), groups);
+  // #552: the same defaults, for the needs-you rule's confirm-review row (controlOverview.ts); undefined without the service.
+  const confirmDefaults = () => deps.service?.deps.defaults();
 
   app.get("/api/control/summary", asyncRoute((req, res) => {
     let since: number | null;
@@ -318,7 +320,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     // request-scoped cache makes both readers decode each group's stored bodies once.
     const cache: GroupSourceCache = new Map();
     const summary = readControlSummary(deps.store, deps.epoch, since, false, cache);
-    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache), summary.groups)) });
+    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache, confirmDefaults()), summary.groups)) });
   }));
 
   // Tester #393(a): `?sinceChangeSeq=` answers only what moved, as the summary does; unchanged is the same tiny shape.
@@ -329,7 +331,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       sendControlError(res, 400, "query-invalid", "sinceChangeSeq must be a canonical decimal safe integer");
       return;
     }
-    res.json(readControlOverview(deps.store, deps.epoch, since));
+    res.json(readControlOverview(deps.store, deps.epoch, since, undefined, confirmDefaults()));
   }));
 
   // Accounts spec §5.3: every principal reads usage (the permission table's reading is open to every row).
@@ -358,7 +360,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   app.get("/api/control/groups", (_req, res) => {
     const cache: GroupSourceCache = new Map();
     const summary = readControlSummary(deps.store, deps.epoch, null, true, cache);
-    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, null, cache), summary.groups)) });
+    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults()), summary.groups)) });
   });
 
   // N1 spec §11.2: a requirement's details; its group view is refused while it is clarifying (DR25).

@@ -313,13 +313,14 @@ describe("orca status (spec §8)", () => {
     const { env } = sandbox();
     const p = await fakePanel({
       "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [
-        { groupId: "g-limited", state: "draft", counts: { blocked: 0 }, stopState: null, needsYou: false, awaitingConfirm: "limited" },
+        // #552: the server's one needs-you rule now names such a draft itself (controlOverview.ts confirm-review).
+        { groupId: "g-limited", state: "draft", counts: { blocked: 0 }, stopState: null, needsYou: true, awaitingConfirm: "limited" },
         { groupId: "g-auto", state: "draft", counts: { blocked: 0 }, stopState: null, needsYou: false },
       ] } },
       "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [] } },
     });
     const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
-    // mutation: ignore awaitingConfirm in the count -> level ok and "0 needing you", red.
+    // mutation: ignore needsYou in the count -> level ok and "0 needing you", red. (#552: the count is the server's flag.)
     expect(check).toMatchObject({ level: "warn", subject: "work" });
     // mutation: drop the reason list -> no "(g-limited ...)", red.
     expect(check.fact).toContain("2 groups, 0 blocked tasks, 0 stopped, 0 refused persistently, 0 recovery blockers, 1 needing you (g-limited has a token limit, so Orca does not confirm it: confirm to start: orca group confirm g-limited)");

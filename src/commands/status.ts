@@ -120,10 +120,10 @@ export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   // Tester #359 review (I2): a group the server's needs-you rule names (controlOverview.ts withNeedsYou: a failed group or
   // delivered acceptance, a review that did not pass, a blocked task ...) waits on a person. Where the panel could not
   // read that rule for a group (no `needsYou`), its group-level problem stands in.
-  // Tester #552: a draft whose automatic confirm a person must take over (the panel's `awaitingConfirm`) needs them too,
-  // and the line says why; a draft Orca will confirm itself carries no such field and is not counted.
+  // Tester #552: a draft whose automatic confirm a person must take over is in that rule now (its confirm-review row), so
+  // it is counted once, through `needsYou`; its `awaitingConfirm` only says why. A draft Orca will confirm carries neither.
   const confirming = groups.filter((group) => group.awaitingConfirm !== undefined);
-  const needsYou = groups.filter((group) => group.awaitingConfirm !== undefined || (group.needsYou ?? (group.groupProblem !== undefined && group.groupProblem !== null))).length;
+  const needsYou = groups.filter((group) => group.needsYou ?? (group.groupProblem !== undefined && group.groupProblem !== null)).length;
   const waits = confirming.map((group) => `${group.groupId ?? "?"} ${CONFIRM_WAIT_TEXT[group.awaitingConfirm!] ?? `waits for a person (${group.awaitingConfirm})`}: orca group confirm ${group.groupId ?? "<groupId>"}`);
   const facts = [`${groups.length} group${groups.length === 1 ? "" : "s"}`, `${blocked} blocked task${blocked === 1 ? "" : "s"}`, `${stopped} stopped`, `${refused} refused persistently`, `${blockers} recovery blocker${blockers === 1 ? "" : "s"}`, `${needsYou} needing you${waits.length === 0 ? "" : ` (${waits.join("; ")})`}`];
   const needing = blocked > 0 || stopped > 0 || refused > 0 || blockers > 0 || needsYou > 0 || dispatchBlocked;

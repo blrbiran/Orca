@@ -105,6 +105,8 @@ export type GroupSummaryV1 = {
   recoveryBlockerCount: number;
   /** Tester follow-up K: the server's one needs-you rule (the rows Overview lists); absent where it could not read the group. */
   needsYou?: boolean;
+  /** Tester #552: on a draft whose automatic confirm a person must take over, why (src/control/autoConfirm.ts PERSON_CONFIRM_CODES). */
+  awaitingConfirm?: "limited" | "delivery-scheme" | "defaults-missing" | "proposal-not-editable" | "already-attempted" | "correction-debug";
   /** Labels and progress spec §4.1: tasks done out of the plan's tasks. Optional so literal fixtures need no edit. */
   completion?: { done: number; total: number };
   /** N1 spec §11.2: present on a group that carries a requirement block. */
@@ -1397,7 +1399,7 @@ export type OverviewDestinationV1 =
   | { kind: "recovery" };
 export interface OverviewStepV1 {
   key: string; groupId: string | null; repoId: string | null; taskId: string | null; runId: string | null;
-  kind: "requirement-answer" | "requirement-review" | "requirement-attention" | "budget-review" | "start-review" | "task-attention" | "stop-review" | "recovery-review" | "integration-review" | "acceptance-warning" | "review-note";
+  kind: "requirement-answer" | "requirement-review" | "requirement-attention" | "budget-review" | "start-review" | "task-attention" | "stop-review" | "recovery-review" | "integration-review" | "acceptance-warning" | "review-note" | "confirm-review";
   reason: string; ownerRequired: boolean; destination: OverviewDestinationV1;
 }
 export interface OverviewIssueV1 { groupId: string | null; repoId: string | null; reason: string }

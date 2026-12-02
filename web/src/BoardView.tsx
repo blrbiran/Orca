@@ -36,6 +36,8 @@ export interface BoardViewProps {
   scope: GroupScope;
   repoLabel?: (repoId: string) => string;
   onOpen: (group: GroupSummaryV1) => void;
+  /** Tester #552: a needs-you draft's "Open to confirm" -- the group's preparation region, where the confirm button is. */
+  onPrepare?: (group: GroupSummaryV1) => void;
   onCommand: (action: ControlAction) => void;
   /** Tester #94: a card menu's archive and unarchive, through the same channel as a Tasks card (App's sendGroupCardAction). */
   onGroupAction?: (groupId: string, verb: GroupCardVerb, repoId: string) => void;
@@ -83,10 +85,12 @@ function needsYouReason(group: GroupSummaryV1): "refused" | "stopping" | "blocke
   // Issue #218: a pause is not why a card needs you (the stop-state badge already says it); the real reason follows.
   if (group.stopState != null && group.stopState !== "handoff-complete" && group.stopState !== "paused") return "stopping";
   if ((group.counts?.blocked ?? 0) > 0 || group.state === "blocked") return "blocked";
+  // Tester #552: a draft whose automatic confirm waits for the person -- its own line says why, not "recovery".
+  if (group.awaitingConfirm !== undefined) return null;
   return "recovery";
 }
 
-function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope: string; repoText: string; now: number; onOpen: () => void; onDragging?: (group: GroupSummaryV1 | null) => void;
+function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope: string; repoText: string; now: number; onOpen: () => void; onPrepare?: () => void; onDragging?: (group: GroupSummaryV1 | null) => void;
   onAction?: BoardViewProps["onGroupAction"]; onCommand: (action: ControlAction) => void; refusal?: ControlRefusal }): JSX.Element {
   const { t } = useTranslation();
   const { group } = props;
@@ -211,6 +215,13 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
       {group.stopState !== null && <span className={`badge ${cardBadge}`}>{enumText("stopState", group.stopState)}</span>}
       {waiting !== null && <p className="detail-note">{waiting}</p>}
       {reason !== null && <p className="detail-note" data-testid="board-card-reason">{t(`board.card.reason.${reason}` as const)}</p>}
+      {/* Tester #552: why Orca leaves this draft's confirm to the person, and the way to the confirm button. */}
+      {group.awaitingConfirm !== undefined && needsAttention(group) && (
+        <p className="detail-note" data-tone="warn" data-testid="board-card-confirm-waits">
+          {t(`board.card.confirmWaits.${group.awaitingConfirm}` as const)}{" "}
+          <button type="button" className="btn-quiet" onClick={props.onPrepare ?? props.onOpen}>{t("board.card.openToConfirm")}</button>
+        </p>
+      )}
       {facts !== undefined && (
         // Issue #84: the budget's figures short (K/M/B), the exact ones in the title. Tester #438: once anything is
         // reserved, used/limit alone reads as free budget, so the card names the reserve and what a claim actually sees.
@@ -328,7 +339,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
                 <h3>{t(`board.column.${column}` as const)} <span className="nav-count">{cards.length + flowCards.length}</span></h3>
                 {decided !== null && "verb" in decided && <p className="mb-1.5 text-xs text-accent" data-testid={`board-drop-hint-${column}`}>{t(`board.dropHint.${decided.verb}` as const)}</p>}
                 <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                  {cards.map((group) => <BoardCard key={group.groupId} group={group} epoch={props.epoch} advisoryScope={JSON.stringify(props.scope)} repoText={label(group.repoId)} now={now} onOpen={() => props.onOpen(group)} onDragging={setDragging}
+                  {cards.map((group) => <BoardCard key={group.groupId} group={group} epoch={props.epoch} advisoryScope={JSON.stringify(props.scope)} repoText={label(group.repoId)} now={now} onOpen={() => props.onOpen(group)} onPrepare={props.onPrepare === undefined ? undefined : () => props.onPrepare!(group)} onDragging={setDragging}
                     onAction={props.onGroupAction} onCommand={props.onCommand} {...(props.groupRefusals?.[group.groupId] === undefined ? {} : { refusal: props.groupRefusals[group.groupId] })} />)}
                   {flowCards.map((run) => <FlowCard key={run.flowRunId} run={run} onOpen={() => props.onOpenFlow?.(run.flowRunId)} />)}
                 </ul>

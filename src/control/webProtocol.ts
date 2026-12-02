@@ -2047,7 +2047,7 @@ export const overviewDestinationSchema = z.discriminatedUnion("kind", [
 ]);
 export const overviewStepSchema = z.object({
   key: nonemptyString, groupId: idSchema.nullable(), repoId: idSchema.nullable(), taskId: idSchema.nullable(), runId: idSchema.nullable(),
-  kind: z.enum(["requirement-answer", "requirement-review", "requirement-attention", "budget-review", "start-review", "task-attention", "stop-review", "recovery-review", "integration-review", "acceptance-warning", "review-note"]),
+  kind: z.enum(["requirement-answer", "requirement-review", "requirement-attention", "budget-review", "start-review", "task-attention", "stop-review", "recovery-review", "integration-review", "acceptance-warning", "review-note", "confirm-review"]),
   reason: nonemptyString, ownerRequired: z.boolean(), destination: overviewDestinationSchema,
 }).strict();
 export const overviewIssueSchema = z.object({ groupId: idSchema.nullable(), repoId: idSchema.nullable(), reason: nonemptyString }).strict();

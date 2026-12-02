@@ -1989,6 +1989,9 @@ export function App(): JSX.Element {
               if (group.state === "clarifying") { setSelectedRequirement(group.groupId); navigate({ kind: "requirement", section: "requirements", groupId: group.groupId }); void readRequirement(group.groupId); return; }
               setSelectedGroup(group.groupId); navigate({ kind: "group", section: "tasks", groupId: group.groupId, region: null, taskId: null });
             }}
+            // Tester #552: a draft whose confirm waits for the person opens at its preparation region (the confirm button),
+            // as the requirement page's "go to preparation" does.
+            onPrepare={(group) => { const request = ++navigationSeq.current; setOverviewFocus({ target: { kind: "group", groupId: group.groupId, region: "preparation", taskId: null, runId: null }, request }); setSelectedGroup(group.groupId); navigate({ kind: "group", section: "tasks", groupId: group.groupId, region: "preparation", taskId: null }); void readControlGroup(group.groupId); }}
             onCommand={(action) => { void sendControl(action); }}
             // Tester #94: a card menu archives as a Tasks card does, and a refused card action is said on its card.
             onGroupAction={(groupId, verb, repoId) => { void sendGroupCardAction(groupId, verb, repoId); }} groupRefusals={control.refusals} />

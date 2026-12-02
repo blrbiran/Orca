@@ -9,13 +9,15 @@ import { readSpendCapBlock } from "../control/spendCaps.js";
 import { fullSuiteCommand } from "../control/fullSuite.js";
 import { deliveredAcceptanceProblem } from "../control/groupAcceptanceRecord.js";
 import { hasRequirementBlock } from "../control/requirementRecords.js";
+import { awaitingPersonConfirm } from "../control/autoConfirm.js";
+import type { ImportDefaults } from "../control/planImport.js";
 import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type OverviewDestinationV1 } from "../control/webProtocol.js";
 import { BUSY_WORK, decodeRecoveryBlockerRow, readOverviewGroupSource, type GroupSourceCache } from "./controlViews.js";
 
 type Source = NonNullable<ReturnType<typeof readOverviewGroupSource>>;
 const UNKNOWN_RUN = new Set(["unknown", "attempt-unknown", "attempt-proof-invalid"]);
 const PRIORITY: Record<OverviewStepV1["kind"], number> = {
-  "requirement-attention": 0, "task-attention": 0, "stop-review": 0, "recovery-review": 0, "integration-review": 0,
+  "requirement-attention": 0, "task-attention": 0, "stop-review": 0, "recovery-review": 0, "integration-review": 0, "confirm-review": 0,
   "requirement-answer": 1, "requirement-review": 1, "budget-review": 2, "start-review": 3, "acceptance-warning": 4,
   // #337 §5.5: a noted review is shown like an acceptance warning -- a row, never "needs you".
   "review-note": 4,
@@ -50,28 +52,32 @@ type Add = (kind: OverviewStepV1["kind"], groupId: string | null, repoId: string
  *  - a blocked task the escalation ladder is still debugging or rerunning is Orca's, not yet theirs (an exhausted
  *    ladder is theirs again);
  *  - a group stopped at a spend cap waits for their top-up, so it is theirs;
- *  - a blocked group, a start refused again and again, and a failed final acceptance are theirs too.
+ *  - a blocked group, a start refused again and again, and a failed final acceptance are theirs too;
+ *  - #552 (human ruling): a draft whose automatic confirm waits for a person (autoConfirm.ts PERSON_CONFIRM_CODES) is
+ *    theirs -- a `confirm-review` row; a draft Orca will confirm itself is not.
+ * `confirmDefaults` are the control config's import defaults the automatic confirm reads; undefined (no service, so the
+ * defaults are unknown) leaves drafts out of the rule rather than reading every unlimited draft as defaults-missing.
  */
-const PROBLEM_KINDS: ReadonlySet<OverviewStepV1["kind"]> = new Set(["requirement-attention", "task-attention", "stop-review", "recovery-review", "integration-review"]);
+const PROBLEM_KINDS: ReadonlySet<OverviewStepV1["kind"]> = new Set(["requirement-attention", "task-attention", "stop-review", "recovery-review", "integration-review", "confirm-review"]);
 
 /**
  * The summary's `needsYou` for one group, from the overview's own problem rows. Undefined when a stored fact the
  * overview needs does not read (the overview lists that group as an issue instead); the page then keeps its fallback.
  */
-export function groupNeedsYou(store: ControlStore, groupId: string, cache?: GroupSourceCache): boolean | undefined {
+export function groupNeedsYou(store: ControlStore, groupId: string, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null): boolean | undefined {
   try {
     const source = readOverviewGroupSource(store, groupId, cache);
     if (source === null) return false;
     let problem = false;
-    groupSteps(store, source, (kind) => { if (PROBLEM_KINDS.has(kind)) problem = true; });
+    groupSteps(store, source, (kind) => { if (PROBLEM_KINDS.has(kind)) problem = true; }, confirmDefaults);
     return problem;
   } catch { return undefined; }
 }
 
 /** The summaries with `needsYou` set by the rule above (absent where the overview could not read the group). */
-export function withNeedsYou<T extends { groupId: string }>(store: ControlStore, groups: T[]): Array<T & { needsYou?: boolean }> {
+export function withNeedsYou<T extends { groupId: string }>(store: ControlStore, groups: T[], confirmDefaults?: ImportDefaults | null): Array<T & { needsYou?: boolean }> {
   return groups.map((group) => {
-    const needsYou = groupNeedsYou(store, group.groupId);
+    const needsYou = groupNeedsYou(store, group.groupId, undefined, confirmDefaults);
     return needsYou === undefined ? group : { ...group, needsYou };
   });
 }
@@ -91,7 +97,7 @@ export function withNeedsYouFromOverview<T extends { groupId: string }>(overview
   });
 }
 
-function groupSteps(store: ControlStore, source: Source, add: Add) {
+function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaults: ImportDefaults | null | undefined) {
     const { summary, body, proposal, estimates, workItems, runs, blockers } = source;
     const { groupId, repoId } = summary;
     const workById = new Map(workItems.map(work => [work.workItemId, work]));
@@ -205,7 +211,11 @@ function groupSteps(store: ControlStore, source: Source, add: Add) {
     }
     const estimateLaunching = estimates.some(row => ["running", "start-unknown"].includes(String(row.state)));
     const estimateInFlight = estimates.some(row => ["queued", "running", "start-unknown"].includes(String(row.state)));
-    if (proposal?.state === "editable" && !estimateInFlight) {
+    // #552: the confirm a person must take over, at the preparation region where its button is; it is that draft's one
+    // step, so the plain budget row below is not said beside it.
+    const confirmCode = confirmDefaults === undefined ? null : awaitingPersonConfirm(store, body as Record<string, unknown>, confirmDefaults);
+    if (confirmCode !== null) add("confirm-review", groupId, repoId, confirmCode, groupDestination("preparation"), `confirm:${proposal?.proposalVersion ?? ""}`);
+    if (proposal?.state === "editable" && !estimateInFlight && confirmCode === null) {
       // §9.2 (M-3): a fired group's waiting fire names why it waits; the step stays the budget review at the budget region.
       const scheduled = scheduledWaitingReason(store, groupId, body);
       add("budget-review", groupId, repoId, scheduled ?? "proposal-editable", groupDestination("preparation"), `proposal:${proposal.proposalVersion}`, null, null, integration !== null);
@@ -237,7 +247,7 @@ function overviewGroupIds(store: ControlStore, changes: ReturnType<typeof readPr
 
 /** Synchronous, request-local stored facts only. Navigation never asserts command eligibility. `sinceChangeSeq`: only
  * the groups that moved since it, or -- when none did -- the tiny empty shape the summary also answers. */
-export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache): OverviewV1 {
+export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null): OverviewV1 {
   const state = readProjectionState(store);
   const changes = sinceChangeSeq === null ? null : readProjectionChanges(store, sinceChangeSeq);
   const changed = overviewGroupIds(store, changes);
@@ -262,7 +272,7 @@ export function readControlOverview(store: ControlStore, epoch: string, sinceCha
       repoId = source.summary.repoId;
       if (source.summary.archived) continue;
       // Build into the request-local map, rolling back this group's rows if a later stored fact is corrupt.
-      groupSteps(store, source, add);
+      groupSteps(store, source, add, confirmDefaults);
       const problem = [...steps.values()].some(step => step.groupId === groupId && PROBLEM_KINDS.has(step.kind));
       groups.push({ ...source.summary, needsYou: problem });
     } catch (error) {

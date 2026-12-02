@@ -258,7 +258,7 @@ export const en = {
     noProgress: "No active groups. Start one with New requirement or Import plan above.", nextMark: "Next", noAttention: "Nothing needs your attention.", viewAllDecisions: "View all {{n}} decisions", tasks: "Tasks: {{done}} / {{total}}", taskProgress: "Plan task completion",
     requirementProgress: "Requirement round {{round}} · {{questions}} open questions", taskCountsUnavailable: "Task counts unavailable", goalReview: "goal review is in progress", tasksBlocked: "tasks are blocked", deliverySeparate: "Git delivery is separate", completed: "Completed ({{n}})",
     source: { progress: "Progress", decisions: "Decisions", recovery: "Recovery" }, status: { loading: "loading", available: "available", stale: "stale", unavailable: "unavailable" },
-    step: { "requirement-answer": "Answer requirement", "requirement-review": "Review split", "requirement-attention": "Review requirement problem", "budget-review": "Review budget", "start-review": "Review start", "task-attention": "Review task problem", "stop-review": "Review stopped work", "recovery-review": "Review recovery", "integration-review": "Review integration", "acceptance-warning": "Check full suite", "review-note": "Read review note", "decision-review": "Review decision", "command-unknown": "Check command outcome" },
+    step: { "requirement-answer": "Answer requirement", "requirement-review": "Review split", "requirement-attention": "Review requirement problem", "budget-review": "Review budget", "start-review": "Review start", "task-attention": "Review task problem", "stop-review": "Review stopped work", "recovery-review": "Review recovery", "integration-review": "Review integration", "acceptance-warning": "Check full suite", "review-note": "Read review note", "confirm-review": "Confirm to start", "decision-review": "Review decision", "command-unknown": "Check command outcome" },
     usageSettlement: "Settle usage",
     forTask: "task {{taskId}}",
   },
@@ -316,6 +316,16 @@ export const en = {
       groupProblem: "Group problem: {{code}}. To answer it:",
       copyCommand: "Copy command",
       reason: { refused: "its automatic start keeps being refused", paused: "paused", stopping: "a stop is still settling", blocked: "a task is blocked", recovery: "recovery needs you" },
+      // Tester #552: the same reasons `orca status` names (src/commands/status.ts CONFIRM_WAIT_TEXT).
+      confirmWaits: {
+        limited: "Has a token limit, so Orca does not confirm it.",
+        "delivery-scheme": "Delivers by a scheme a person approves.",
+        "defaults-missing": "Orca cannot confirm it without estimator defaults.",
+        "proposal-not-editable": "Has a budget proposal Orca cannot confirm.",
+        "already-attempted": "Orca's automatic confirm was refused.",
+        "correction-debug": "A debug group: check its write set first.",
+      },
+      openToConfirm: "Open to confirm",
     },
     graph: {
       region: "Group graph",
