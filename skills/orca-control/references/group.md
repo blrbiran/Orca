@@ -19,7 +19,7 @@ orca group list --json --fields state,completion,counts
 
 ## `orca group show <group> [--runs <runs>]`
 
-one group's full view (large; poll with group brief, and read runs with --runs summary first)
+one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view
 
 - What it does: reads from the panel (no write).
 - Who may: open over the socket (a flag marked human-only still needs a person token).
@@ -29,15 +29,21 @@ one group's full view (large; poll with group brief, and read runs with --runs s
 ```
 orca group show g1
 orca group show g1 --runs summary --json
+orca group show g1 --json | jq .body.summary.acceptance.tip
 ```
 
 ## `orca group brief <group>`
 
-one group's state, completion, counts and blockers, without the full view
+one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`
 
 - What it does: reads from the panel (no write).
 - Who may: open over the socket (a flag marked human-only still needs a person token).
 - `<group>`: a group id or a unique prefix
+
+```
+orca group brief g1
+orca group brief g1 --json | jq .body.acceptance.tip
+```
 
 ## `orca group import [<plan>] [--group <group>] [--estimator-profile <estimator-profile>] [--estimate-mode <estimate-mode>] [--library <library>] [--version <version>]`
 

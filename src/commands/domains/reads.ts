@@ -858,9 +858,9 @@ export const READ_ROWS: CommandDef[] = [
       return keep === null ? body : { ...body, groups: body.groups.map((g) => Object.fromEntries(Object.entries(g).filter(([key]) => key === "groupId" || keep.includes(key)))) };
     },
     format: groupList }),
-  read({ domain: "group", action: "show", summary: "one group's full view (large; poll with group brief, and read runs with --runs summary first)", positionals: [GROUP],
+  read({ domain: "group", action: "show", summary: "one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view", positionals: [GROUP],
     flags: [{ name: "runs", type: "string", summary: `${RUNS_MODES.join(" or ")}: full (default) prints each run's whole entry; summary prints one compact entry per run (${RUN_SUMMARY_FIELDS.join(", ")})` }],
-    examples: ["orca group show g1", "orca group show g1 --runs summary --json"],
+    examples: ["orca group show g1", "orca group show g1 --runs summary --json", "orca group show g1 --json | jq .body.summary.acceptance.tip"],
     paths: (c) => { runsMode(c); return [`groups/${ids(c, "group")}`]; },
     compose: async ([view], c) => {
       fullShowGroup = runsMode(c) === "full" ? ids(c, "group") : null;
@@ -888,7 +888,8 @@ export const READ_ROWS: CommandDef[] = [
     format: (body) => [formatWithUnestimated(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...evidenceMissingLines((body as GroupView).summary.groupId, (body as GroupView).runs), ...largeShowTip(body)].join("\n") }),
   // Issue #199: the summary route answers the compact body itself, so a poll ships neither the full view's plan and
   // runs nor a clarifying group's refusal (its full view is refused; its summary is not).
-  read({ domain: "group", action: "brief", summary: "one group's state, completion, counts and blockers, without the full view", positionals: [GROUP],
+  read({ domain: "group", action: "brief", summary: "one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`", positionals: [GROUP],
+    examples: ["orca group brief g1", "orca group brief g1 --json | jq .body.acceptance.tip"],
     paths: (c) => [`groups/${ids(c, "group")}/brief`],
     compose: async ([brief], c) => {
       // #616: the advisory only decorates the text view; under --json its result was discarded, so it is not read.

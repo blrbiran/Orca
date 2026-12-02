@@ -160,6 +160,22 @@ describe("suite count evidence endpoint", () => {
     expect(groupBriefV1Schema.safeParse(paired.brief).success).toBe(true);
   });
 
+  // #618: the documented paths -- show `.body.summary.<key>`, brief `.body.<key>` -- name the same value for every key of
+  // the group view's summary, through the real routes.
+  it("the brief carries the group view's summary flattened, value for value", async () => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-brief-flat", paths);
+    expect((await command(panel, "/api/control/groups/import-plan", {
+      commandId: "brief-flat-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    })).status).toBe(201);
+    panel.store.db.prepare("UPDATE groups SET body=json_set(body, '$.acceptance', json(?)) WHERE id=?").run(JSON.stringify({ tip: "a".repeat(40), result: "passed", commands: [], at: 1 }), GROUP);
+    const shown = await json(await get(panel, `/api/control/groups/${GROUP}`)) as { summary: Record<string, unknown> };
+    const brief = await json(await get(panel, `/api/control/groups/${GROUP}/brief`)) as Record<string, unknown>;
+    expect((shown.summary.acceptance as { tip: string }).tip).toBe("a".repeat(40));
+    expect((brief.acceptance as { tip: string }).tip).toBe("a".repeat(40));
+    expect(Object.fromEntries(Object.keys(shown.summary).map((key) => [key, brief[key]]))).toEqual(shown.summary);
+  });
+
   it("keeps the existing group response unchanged while providing a separate advisory", async () => {
     const paths = await h.workspace();
     const panel = await h.boot("epoch-count-evidence", paths);
