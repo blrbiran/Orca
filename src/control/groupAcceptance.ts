@@ -114,11 +114,12 @@ async function loadSuiteBaseline(
         if (answer.exit !== "0") return null;
       }
       const started = performance.now();
-      const answer = await runCheckRecorded(tree, key.command, timeoutMs, as, signal);
+      const observed = await runCheckObserved(tree, key.command, timeoutMs, as, signal);
+      const answer = observed.answer;
       commands.push({ command: `baseline: ${key.command}`, exit: answer.exit, ms: Math.round(performance.now() - started) });
       if (!/^\d+$/.test(answer.exit)) return null;
 
-      const tests = testsRan(answer.tail);
+      const tests = countedTests(observed);
       if (answer.exit !== "0" && answer.failureIdentityStatus === "complete" && (answer.failureIdentities?.length ?? 0) > 0) {
         deps.write(() => recordAcceptanceFailureIdentities(deps.store, {
           ...key, identities: answer.failureIdentities!, source: "group-acceptance", groupId,
@@ -497,7 +498,9 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
         }
         for (const command of missingBaselines) {
           const started = performance.now();
-          const answer = await runCheckRecorded(tree, command, timeoutMs, as, signal);
+          const observed = await runCheckObserved(tree, command, timeoutMs, as, signal);
+          const answer = observed.answer;
+          const tests = countedTests(observed);
           baselineCommands.push({ command: `baseline: ${command}`, exit: answer.exit, ms: Math.round(performance.now() - started) });
           const comparison = comparisons.find((item) => item.command === command)!;
           comparison.baselineSource = "collected";
@@ -505,11 +508,11 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
             deps.write(() => recordAcceptanceFailureIdentities(deps.store, {
               repoId, base: baselineTip, command, setupDigest, reporter: "node-test-tap-v1", identities: answer.failureIdentities!,
               source: "group-acceptance", groupId, runId: as.runId, at: deps.store.now(),
-              tests: testsRan(answer.tail), exit: answer.exit,
+              tests, exit: answer.exit,
             }));
             comparison.baseIdentities = readAcceptanceFailureIdentities(deps.store, { repoId, base: baselineTip, command, setupDigest, reporter: "node-test-tap-v1" });
           } else if (answer.exit !== "0") comparison.reason = "non-comparable";
-          baseRuns.set(command, { exit: answer.exit, tail: answer.tail, tests: testsRan(answer.tail),
+          baseRuns.set(command, { exit: answer.exit, tail: answer.tail, tests,
             ...(answer.failureIdentityStatus === undefined ? {} : { failureIdentityStatus: answer.failureIdentityStatus }),
             ...(answer.failureIdentities === undefined ? {} : { failureIdentities: answer.failureIdentities }),
           });
@@ -563,6 +566,15 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
 export function testsRan(tail: string): number | null {
   const found = /^# tests (\d+)$/m.exec(tail);
   return found === null ? null : Number(found[1]);
+}
+
+/**
+ * A base run's count, read as the tip's is (`attempt.tests ?? testsRan(attempt.tail)`): the shared outcome reader's count for
+ * the run's last attempt, else a `# tests N` line. Session f2558b8e (2026-12-03): reading only that line left a node 24
+ * `node --test` base (spec reporter in a pipe) uncounted while its tip was counted.
+ */
+function countedTests(observed: ObservedCheck): number | null {
+  return observed.attempts.at(-1)?.tests ?? testsRan(observed.answer.tail);
 }
 
 /** Tester #387: the file shapes a test runner discovers (node:test's own `test/` walk plus the usual suffixes). */

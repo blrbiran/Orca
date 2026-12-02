@@ -206,6 +206,39 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
     } finally { await t.h.dispose(); }
   });
 
+  it("the base suite is counted by the same reader as the tip, not only from a `# tests N` line (session f2558b8e)", async () => {
+    // Orca session f2558b8e (2026-12-03): node 24 prints its spec reporter into a pipe, so a `node --test` base printed no
+    // `# tests N`; the tip's count came from the shared outcome reader but the base's only from that line, so the base was
+    // `unavailable` and #387's shortfall rule could not fire. A pytest summary stands in for any output the reader counts.
+    const s = suiteAtBase(`if [ -f a ]; then echo '===== 79 passed in 0.10s ====='; else echo '===== 552 passed in 0.20s ====='; fi; true`);
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
+      await t.claim(); await t.claim();
+      setSuite(t, s.command);
+      const driver = t.driver();
+      await untilDeadline(driver, () => group(t).acceptance !== undefined);
+      const record = group(t).acceptance;
+      expect(record.fullSuite).toMatchObject({ invocationTests: [79], baselineCount: { state: "counted", tests: 552, source: "base-suite" } });
+      expect(record.evidence).toMatchObject({ baselineTests: 552, shortfall: { tests: 79, baselineTests: 552 } });
+      expect(record.result).toBe("failed");
+      expect(s.runs()).toEqual(["tip", "base"]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("a red base whose failing tests cannot be read keeps its count from the same reader (session f2558b8e)", async () => {
+    // As above, red at both: the failing tests are unreadable (a summary with no FAILED line, as node's spec reporter gives
+    // none Orca can place), so the base is re-run for the comparison and its record keeps the count that run printed.
+    const s = suiteAtBase(`if [ -f a ]; then echo '===== 1 failed, 78 passed in 0.10s ====='; else echo '===== 1 failed, 551 passed in 0.20s ====='; fi; exit 1`);
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
+      await t.claim(); await t.claim();
+      setSuite(t, s.command);
+      const driver = t.driver();
+      await untilDeadline(driver, () => group(t).acceptance !== undefined);
+      const record = group(t).acceptance;
+      expect(record.fullSuite).toMatchObject({ invocationTests: [79, 79, 79], baseline: { exits: ["1"], tests: 552 } });
+      expect(record.result).toBe("failed");
+    } finally { await t.h.dispose(); }
+  });
+
   it("reuses a durable exact-key count without rerunning the base suite", async () => {
     const s = suiteAtBase(`if [ -f a ]; then echo '# tests 79'; else echo '# tests 552'; fi; true`);
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
