@@ -37,7 +37,7 @@
   "dependencies": {
     "@ast-grep/cli": "0.45.3",
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "ccloop": "github:blrbiran/ccloop#bce944a623e475ebcabae83a341a49035136aba3",
+    "ccloop": "github:blrbiran/ccloop#ec9e6577be3c72827333ee8fb2ee9db4f680c10d",
     "express": "^5.1.0",
     "yaml": "2.9.0",
     "zod": "^3.23.8"
