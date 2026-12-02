@@ -69,7 +69,17 @@ export function readOnlySnapshot<T>(store: ControlStore, read: () => T): T {
   }
 }
 
-export async function openControlStore(options:{stateDir:string;recovery?:boolean;now?:()=>number;startTimeOf?:(pid:number)=>Promise<{kind:"known";value:string}|{kind:"absent"}|{kind:"unavailable";errno:string;detail:string}>}):Promise<ControlStore> {
+/**
+ * Spec 2026-12-02-control-db-retention-remainder-design.md, Revision 1 R1.5: an existing store (auto_vacuum NONE) becomes
+ * INCREMENTAL. A full in-place rewrite (up to about twice the file in temporary disk), so it runs only right after a schema
+ * migration committed -- the panel is down and holds the service lock -- and never inside a transaction: there `VACUUM`
+ * fails and the pragma does not persist.
+ */
+export function convertToIncrementalVacuum(db: DatabaseSync): void {
+  db.exec("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;");
+}
+
+export async function openControlStore(options:{stateDir:string;recovery?:boolean;now?:()=>number;convertAutoVacuum?:(db:DatabaseSync)=>void;startTimeOf?:(pid:number)=>Promise<{kind:"known";value:string}|{kind:"absent"}|{kind:"unavailable";errno:string;detail:string}>}):Promise<ControlStore> {
   const [major,minor,patch] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && (minor < 13 || (minor === 13 && patch < 1)))) throw new ControlError("control-node-unsupported");
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -131,6 +141,9 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
     privateIO(() => {
       connection.exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; PRAGMA journal_mode=DELETE;");
       if (!connection.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get()) {
+        // R1.5: a new store is born INCREMENTAL (only possible before its first table), so its free pages can be returned
+        // by `PRAGMA incremental_vacuum` (the record prune's batches) without a rewrite.
+        connection.exec("PRAGMA auto_vacuum=INCREMENTAL");
         connection.exec("BEGIN IMMEDIATE");
         try {
           connection.exec(initialSchema);
@@ -155,6 +168,13 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
           // Tester #560: once the migration committed, keep the newest three pre-migration copies Orca wrote. A copy that
           // cannot be removed stays (the person sees it in `orca status --disk`); it never fails the open.
           pruneOwnBackups(stateDir, "migration");
+          // R1.5: an existing NONE store converts once, here -- after COMMIT and after the old copies were rotated away. A
+          // failure is not the open's: SQLite rolls the VACUUM back, the store stays NONE (status --disk says so) and the
+          // next migration tries again.
+          if (Number(connection.prepare("PRAGMA auto_vacuum").get()?.auto_vacuum) === 0) {
+            try { (options.convertAutoVacuum ?? convertToIncrementalVacuum)(connection); }
+            catch (error) { process.stderr.write(`orca-control: auto_vacuum conversion failed: ${(error as Error).message}\n`); }
+          }
         }
       }
     });
