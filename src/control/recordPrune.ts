@@ -185,6 +185,9 @@ export function pruneRecordBatch(store: Pick<ControlStore, "db">, input: { now: 
     const changed = store.db.prepare("UPDATE execution_snapshots SET body=? WHERE hash=? AND body=?").run(next, candidate.hash, body).changes;
     if (Number(changed) === 1) { pruned += 1; bytes += Buffer.byteLength(body, "utf8") - Buffer.byteLength(next, "utf8"); }
   }
+  // Retention-remainder spec R1.5: in an INCREMENTAL store the pages this batch freed go back to the file system, in the
+  // same transaction; in a NONE store this is a no-op and SQLite reuses them for later inserts.
+  if (pruned > 0) store.db.exec("PRAGMA incremental_vacuum");
   return { pruned, bytes, remaining: plan.total - pruned };
 }
 

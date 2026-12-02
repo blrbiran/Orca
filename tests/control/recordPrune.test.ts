@@ -5,7 +5,7 @@
  * in its name. Rule 17: every store is a temp directory; nothing reads or writes the real ~/.orca.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { canonicalBytes } from "../../src/control/canonicalJson.js";
@@ -190,6 +190,22 @@ describe("the daily pass (§2.6)", () => {
       expect(recordPruneStep(s, NOW + 2)).toMatchObject({ pruned: 49, remaining: 0, completed: true });
       expect(prunedCount(s)).toBe(249);
       expect(JSON.parse(bodyOf(s, String(s.db.prepare("SELECT json_extract(body,'$.drive.envelopeHash') AS h FROM runs WHERE id='r00249'").get()!.h))).work.prompt).toBe("p249");
+    } finally { await h.dispose(); }
+  });
+
+  it("returns the pages a batch freed to the file system in an incremental store (retention remainder R1.5)", async () => {
+    // Why: rows shrink but the file would not; a born-incremental store gives the bytes back in the batch's transaction.
+    // mutation (remove the batch's PRAGMA incremental_vacuum) -> red: free pages stay and the file does not shrink.
+    const h = await world();
+    try {
+      const s = h.store, path = join(s.stateDir, "control.sqlite");
+      s.transaction(() => { for (let i = 0; i < 40; i += 1) seedCall(s, `big${i}`, { prompt: `p${i} ${"y".repeat(20_000)}`, inTransaction: true }); });
+      const pragma = (name: string) => Number(Object.values(s.db.prepare(`PRAGMA ${name}`).get() as object)[0]);
+      expect(pragma("auto_vacuum")).toBe(2);
+      const before = statSync(path).size;
+      expect(recordPruneStep(s, NOW)).toMatchObject({ pruned: 40 });
+      expect(pragma("freelist_count")).toBe(0);
+      expect(statSync(path).size).toBeLessThan(before - 40 * 15_000);
     } finally { await h.dispose(); }
   });
 
