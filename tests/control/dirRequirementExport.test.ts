@@ -7,6 +7,7 @@
  * replaced. Dispatch then works in a worktree of the (bare) vault at the work branch; a dir group whose work branch is
  * absent blocks A2 as `dir-base-missing` and never creates one.
  */
+import { AsyncResource } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -150,8 +151,11 @@ describe("exporting a dir group's requirement document into the vault (D4)", () 
     try {
       const real = realpathSync(x.folder).normalize("NFC");
       let exported: Promise<boolean> | undefined;
+      // #594: the export is another caller, so it starts in a context outside the holder's section (a take started
+      // inside a section holding the key is refused as a re-entry, dirLock.ts).
+      const fromOutside = AsyncResource.bind(<T>(start: () => T): T => start());
       await withDirLock(real, async () => {
-        exported = exportPendingRequirements(deps(x));
+        exported = fromOutside(() => exportPendingRequirements(deps(x)));
         await new Promise((resolve) => setTimeout(resolve, 1500));
         // Still waiting on the lock: no base, the export not recorded.
         expect(ref("refs/orca/group/r/base")).toBeNull();

@@ -8,6 +8,8 @@
  * Not re-entrant (tester #594): a take of a key from inside its own held section would wait on itself forever. The keys
  * the current async context holds are tracked, and such a take throws `dir-lock-reentered:<key>` instead of hanging. A
  * hold ends with its section: work the section started that takes the key after the section returned waits as usual.
+ * A take started inside the section while it still holds the key is refused even when the section does not await it
+ * (the lock cannot tell the two apart); a caller meant to queue behind the section starts outside its async context.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 

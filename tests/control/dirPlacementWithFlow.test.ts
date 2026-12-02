@@ -14,6 +14,7 @@
  * its vault and the group; the flow world is built over the same root, store and folder, so `openVault` resolves the
  * same vault. Rule 17 holds through both fixtures (their env paths are under the world's root).
  */
+import { AsyncResource } from "node:async_hooks";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -80,10 +81,13 @@ describe("one folder, a flow run and a dir group (D8)", { timeout: 30_000 }, () 
       const from = events.length;
       let competing: Promise<void> | null = null;
       let competingEntered = false;
+      // #594: the competing caller is another holder, so it starts in a context outside the pass's section (a take
+      // started inside a section holding the key is refused as a re-entry, dirLock.ts).
+      const fromOutside = AsyncResource.bind(<T>(start: () => T): T => start());
       expect(await s.w.place((point) => {
         // Every hook fires inside the pass's one lock.
         expect(dirLockHeld(key)).toBe(1);
-        if (point === "after-journal" && competing === null) competing = withDirLock(key, async () => { competingEntered = true; });
+        if (point === "after-journal" && competing === null) competing = fromOutside(() => withDirLock(key, async () => { competingEntered = true; }));
       })).toBe(true);
       await competing!;
       expect(competingEntered).toBe(true);
