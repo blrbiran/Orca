@@ -140,12 +140,17 @@ export const requirementConflictSchema = z.object({ criterion: conflictText, fee
 /**
  * Split instruction v9 (spec 2026-11-23-split-instruction-v9-design.md): the delivery graph the requirement stated, as
  * the split claims it carried it. Optional and never defaulted, so a draft without one stores and hashes as v8 did.
+ * Orca session f2558b8e (2026-12-03 paid acceptance): inside a graph, what SPLIT_JSON_SCHEMA_V9 leaves optional -- a
+ * unit's `dependsOn`, `independent`, `finalVerification` -- defaults to its empty value, which every reader already
+ * takes as "no constraint". v10 tells the model not to copy the order's parallel groups into `independent`, so a model
+ * that omitted it was refused `schema:deliveryGraph.independent:Required`. Absent only: a null where a list is meant
+ * is still refused. A parsed graph always has all three, so stored drafts and hashes do not change shape.
  */
-const deliveryUnitSchema = z.object({ unit: nonempty, taskIds: z.array(nonempty), dependsOn: z.array(nonempty) }).strict();
+const deliveryUnitSchema = z.object({ unit: nonempty, taskIds: z.array(nonempty), dependsOn: z.array(nonempty).default([]) }).strict();
 export const deliveryGraphSchema = z.object({
   units: z.array(deliveryUnitSchema),
-  independent: z.array(z.array(nonempty)),
-  finalVerification: nonempty.nullable(),
+  independent: z.array(z.array(nonempty)).default([]),
+  finalVerification: nonempty.nullable().default(null),
 }).strict();
 // D4: optional and never defaulted, so a draft without conflicts stores, shows and hashes as before.
 export const splitOutputSchema = z.object({ tasks: z.array(splitTaskSchema).min(1), notes: z.string(), historyExpectation: historyExpectationSchema.optional(),

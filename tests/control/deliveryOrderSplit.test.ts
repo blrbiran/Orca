@@ -231,3 +231,42 @@ describe("the split is checked against the frozen order (#548 criteria 6, 9b, 12
 // session b1bc857e), option B -- a multi split is checked against the order through each task's `unit` (spec
 // 2026-12-02-multi-dir-delivery-order-design.md, Revision 1 R1.2). Its replacement is tests/control/multiDirDeliveryOrder.test.ts
 // (M3-M7); the same fixture shape, with no task naming a unit, is now handed back `delivery-order-unit-untasked` there (M6).
+
+/**
+ * Orca session f2558b8e paid acceptance (2026-12-03): the v10 rule tells the model not to copy the Delivery order
+ * section's parallel groups into `independent`, and the JSON schema it is given requires only `units` (and each unit's
+ * `unit`, `taskIds`). Zod required `independent`, `finalVerification` and each unit's `dependsOn` anyway, so a model that
+ * followed the rule and omitted `independent` was refused `schema:deliveryGraph.independent:Required` -- two of three
+ * drafts, then a hand-run `orca recovery retry`. Omitted, each is its empty value: the draft must be judged exactly as
+ * the same draft with the empties written out, not skipped -- so a draft that breaks the order is still handed back.
+ */
+describe("a deliveryGraph omitting what the split schema leaves optional is judged as with explicit empties", () => {
+  const omitted = (output: SplitOutput) => ({ ...output, deliveryGraph: { units: output.deliveryGraph!.units.map(({ unit: name, taskIds }) => ({ unit: name, taskIds })) } });
+  const settle = async (output: unknown, value: DeliveryOrder) => {
+    const x = await requirementHarness({ answers: [{ purpose: "split", output: output as SplitOutput }], startAt: "split" });
+    try {
+      stateOrder(x, value);
+      await x.until(() => readDraft(x.store, "r", 1).state !== "drafting");
+      // The draft hash is of the expanded plan, which names this harness's own directories, so two harnesses differ there;
+      // the stored output is what the plan is expanded from.
+      const { state, reasons, output: stored, draftHash } = readDraft(x.store, "r", 1);
+      return { state, reasons, output: stored, hashed: draftHash !== null };
+    } finally { await x.dispose(); }
+  };
+
+  it("a matching draft awaits review, stored as the explicit one", async () => {
+    const parallel = order([[], []], [["U1", "U2"]]);
+    const explicit = await settle(PARALLEL, parallel);
+    // mutation: drop the defaults on deliveryGraphSchema -> state "invalid", reason schema:deliveryGraph.independent:Required -> red
+    const bare = await settle(omitted(PARALLEL), parallel);
+    expect(explicit.state).toBe("awaiting-review");
+    expect(bare).toEqual(explicit);
+  });
+
+  it("a mismatching draft is still handed back with the same reason", async () => {
+    const explicit = await settle(PARALLEL, SERIAL_ORDER);
+    const bare = await settle(omitted(PARALLEL), SERIAL_ORDER);
+    expect(delivery(bare.reasons)).toEqual(["delivery-order-missing:U1:U2"]);
+    expect(bare).toEqual(explicit);
+  });
+});

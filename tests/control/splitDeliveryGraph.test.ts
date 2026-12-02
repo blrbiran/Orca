@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSplitPrompt, deliveryGraphProblems, explainSplitReason, SPLIT_INSTRUCTION_V8, SPLIT_INSTRUCTION_V9, withoutEmptySetup } from "../../src/control/requirementSplit.js";
-import type { SplitOutput } from "../../src/control/requirementSchemas.js";
+import { splitOutputSchema, type SplitOutput } from "../../src/control/requirementSchemas.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 import { newDraft } from "../../src/control/requirementRecords.js";
 const newDraftFor = (draftNo: number) => newDraft(draftNo, 0);
@@ -108,6 +108,26 @@ describe("a draft is checked against the delivery graph it claims (#385)", () =>
       units: [{ unit: "T1", taskIds: ["a"], dependsOn: [] }], independent: [], finalVerification: "a",
     });
     expect(deliveryGraphProblems(output)).toEqual([]);
+  });
+});
+
+describe("what the split schema requires of a deliveryGraph still fails when missing (session f2558b8e)", () => {
+  // `independent`, `finalVerification` and a unit's `dependsOn` default to their empty values (the JSON schema the model
+  // is given leaves them optional); `units`, and each unit's `unit` and `taskIds`, it requires -- a graph without them
+  // says nothing checkable, so it stays a schema refusal, as evaluateSplit reads the answer.
+  const parse = (deliveryGraph: unknown) => splitOutputSchema.safeParse(withoutEmptySetup({ tasks: VALID_SPLIT.tasks, notes: "", deliveryGraph }));
+  const issue = (deliveryGraph: unknown) => { const r = parse(deliveryGraph); return r.success ? null : `${r.error.issues[0]!.path.join(".")}:${r.error.issues[0]!.message}`; };
+  const id = VALID_SPLIT.tasks[0]!.taskId;
+  it("fills the three optional keys with their empty values", () => {
+    const r = parse({ units: [{ unit: "U1", taskIds: [id] }] });
+    expect(r.success && r.data.deliveryGraph).toEqual({ units: [{ unit: "U1", taskIds: [id], dependsOn: [] }], independent: [], finalVerification: null });
+  });
+  it("refuses a graph with no units, a unit with no taskIds or no name, and a null where a list is meant", () => {
+    // mutation: default `units` (or `taskIds`) too -> the matching line is null, red
+    expect(issue({ independent: [] })).toBe("deliveryGraph.units:Required");
+    expect(issue({ units: [{ unit: "U1" }] })).toBe("deliveryGraph.units.0.taskIds:Required");
+    expect(issue({ units: [{ taskIds: [id] }] })).toBe("deliveryGraph.units.0.unit:Required");
+    expect(issue({ units: [{ unit: "U1", taskIds: [id] }], independent: null })).toBe("deliveryGraph.independent:Expected array, received null");
   });
 });
 
