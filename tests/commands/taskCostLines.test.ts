@@ -57,6 +57,53 @@ describe("group brief (#321 C)", () => {
   });
 });
 
+// Tester #539: "I spent 1.5M extra tokens on a retry and only task show tells me why" -- the brief an orchestrating agent
+// polls names each task's retries too: on a flagged task's cost line, else on a line of its own; in --json as taskRetries.
+describe("group brief's retries (#539)", () => {
+  const results = (tasks: Array<{ taskId: string; runs: unknown[] }>) => ({ status: 200, body: { schema: "orca-group-results-v1", groupId: "g-alpha", tasks } });
+  const retried = (checkRetries: unknown[]) => ({ runId: "r", attempts: [{ attempt: 1, checkRetries }, { attempt: 2 }] });
+  const GROUP_RESULTS = results([
+    { taskId: "T8", runs: [retried([{ rejectCategory: "required-check-failed", command: "npm test", count: 2 }]), retried([{ rejectCategory: "required-check-failed", command: "npm test", count: 1 }])] },
+    { taskId: "y", runs: [retried([{ rejectCategory: "verifier-rejected", command: null, count: 1 }])] },
+    { taskId: "z", runs: [{ runId: "rz", attempts: [{ attempt: 1 }] }] },
+  ]);
+
+  it("puts a flagged task's retries on its cost line and another retried task's on its own line, and in --json", async () => {
+    const p = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, costOutliers: [T8] } },
+      "GET groups/g-alpha/results": GROUP_RESULTS });
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    const lines = out.stdout.split("\n");
+    // mutation: pass no retries to the brief's taskCostLine -> T8_LINE alone, red
+    expect(lines).toContain(`${T8_LINE}; retried after required-check-failed: npm test ×3`);
+    // mutation: drop the line for a retried task that is not flagged -> red
+    expect(lines).toContain("retries: task y: retried after verifier-rejected ×1");
+    // A flagged task is not said twice; a task never retried gets no line.
+    expect(lines.filter((line) => line.includes("task T8"))).toHaveLength(1);
+    expect(out.stdout).not.toContain("task z");
+    const json = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+    expect(json.code, json.stderr).toBe(0);
+    // mutation: attach taskRetries to the text body only -> absent under --json, red
+    expect(json.json().body.taskRetries).toEqual([
+      { taskId: "T8", retries: [{ rejectCategory: "required-check-failed", command: "npm test", count: 3 }] },
+      { taskId: "y", retries: [{ rejectCategory: "verifier-rejected", command: null, count: 1 }] },
+    ]);
+  });
+
+  it("adds nothing when the results do not read (an older panel, a group without a plan) or nothing was retried", async () => {
+    for (const extra of [{}, { "GET groups/g-alpha/results": results([{ taskId: "z", runs: [{ runId: "rz", attempts: [{ attempt: 1 }] }] }]) }]) {
+      const p = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, costOutliers: [T8] } }, ...extra });
+      const out = await cli(["group", "brief", "g-alpha"], p.dir);
+      expect(out.code, out.stderr).toBe(0);
+      expect(out.stdout.split("\n")).toContain(T8_LINE);
+      expect(out.stdout).not.toContain("retries:");
+      const json = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+      expect(json.code, json.stderr).toBe(0);
+      expect(Object.hasOwn(json.json().body, "taskRetries")).toBe(false);
+    }
+  });
+});
+
 describe("task show (#321 C)", () => {
   const ended = (runId: string, taskId: string, tokens: number, minutes: number) => ({ runId, taskId, state: "landed", startedAt: 0, endedAt: minutes * MIN, used: { tokens, activeMs: minutes * MIN, attempts: 1, sessions: 1 } });
   const GROUP = {

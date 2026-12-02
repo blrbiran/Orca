@@ -5,7 +5,7 @@
  * a notice, nothing to press. On its last attempt a running task's progress says one more failure ends the run. Named
  * mutations are at each assertion.
  */
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
@@ -103,6 +103,52 @@ describe("a task costing a multiple of its group (#321 C)", () => {
     mount(group(4_000_000));
     await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "问题" })); });
     expect(within(screen.getByRole("tabpanel", { name: "问题" })).getByText(/x 花费高于同组（token 为中位数的 4\.0 倍）：2 次运行 · 10 分钟 · 4M token。仅为提示/)).toBeTruthy();
+  });
+});
+
+// Tester #539: "I spent 1.5M extra tokens on a retry and only task show tells me why" -- the panel's cost line and the
+// Problems row say it too, from the task's runs' saved results, as task show and group brief do.
+describe("what a task was retried after (#539)", () => {
+  const answers: Record<string, unknown> = {
+    "/api/control/runs/run-x0/results": { schema: "orca-run-results-v1", runId: "run-x0", groupId: "g", taskId: "x",
+      attempts: [{ attempt: 1, checkRetries: [{ rejectCategory: "required-check-failed", command: "npm test", count: 2 }] }, { attempt: 2 }] },
+    "/api/control/runs/run-x/results": { schema: "orca-run-results-v1", runId: "run-x", groupId: "g", taskId: "x",
+      attempts: [{ attempt: 1, checkRetries: [{ rejectCategory: "required-check-failed", command: "npm test", count: 1 }, { rejectCategory: "verifier-rejected", command: null, count: 1 }] }] },
+    // An answer for another task is not this task's retry.
+    "/api/control/runs/run-a/results": { schema: "orca-run-results-v1", runId: "run-a", groupId: "g", taskId: "x",
+      attempts: [{ attempt: 1, checkRetries: [{ rejectCategory: "required-check-failed", command: "other", count: 9 }] }] },
+  };
+  const reads: string[] = [];
+  beforeEach(() => {
+    reads.length = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const path = String(input); reads.push(path);
+      return path in answers ? new Response(JSON.stringify(answers[path]), { status: 200, headers: { "content-type": "application/json" } })
+        : new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+  });
+  it("names each check with its count on the task's cost line and its Problems row", async () => {
+    mount(group(4_000_000));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "x" })); });
+    // mutation: drop <TaskRetries> from TaskCostLine -> no line, red
+    // mutation: read every run of the group, not the task's -> run-a's "other ×9" joins, red
+    await waitFor(() => expect(screen.getByTestId("task-cost-retries-x").textContent)
+      .toBe("Retried after: a required check failed (npm test) ×3; the verifier rejected the work ×1"));
+    expect(reads.filter((path) => path.endsWith("/results")).sort()).toEqual(["/api/control/runs/run-x/results", "/api/control/runs/run-x0/results"]);
+    // A task never retried gets no line.
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "a" })); });
+    expect(screen.queryByTestId("task-cost-retries-a")).toBeNull();
+    await act(async () => { fireEvent.click(problemsTab()); });
+    // mutation: drop <TaskRetries> from CostOutlierRows -> red
+    await waitFor(() => expect(screen.getByRole("tabpanel", { name: "Problems" }).querySelector('[data-cost-task-id="x"] [data-testid="task-cost-retries-x"]')?.textContent)
+      .toContain("a required check failed (npm test) ×3"));
+  });
+
+  it("speaks Chinese", async () => {
+    await i18n.changeLanguage("zh");
+    mount(group(4_000_000));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "x" })); });
+    await waitFor(() => expect(screen.getByTestId("task-cost-retries-x").textContent).toMatch(/^重试原因：.+（npm test）×3；.+ ×1$/));
   });
 });
 

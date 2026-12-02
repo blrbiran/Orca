@@ -792,6 +792,11 @@ export const en = {
       reasonTime: "{{times}}× the median time",
       reasonJoin: " and ",
       lastAttempt: " (the last: one more failure ends this run)",
+      // Tester #539: the checks the task was retried after, summed over its runs (as task show and group brief say them).
+      retries: "Retried after: {{list}}",
+      retry: "{{category}} ×{{count}}",
+      retryCommand: "{{category}} ({{command}}) ×{{count}}",
+      retryJoin: "; ",
     },
     // Tester follow-up G spec §2.3-§2.5: a task's budget state in a group whose task amounts are expectations.
     budgetState: {

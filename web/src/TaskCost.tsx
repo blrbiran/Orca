@@ -1,9 +1,12 @@
+import { useEffect, useState } from "react";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { GroupViewV1 } from "./controlTypes.js";
 import i18n from "./i18n.js";
+import { fetchRunResults } from "./resultApi.js";
 import { shortTokens } from "./TokenInput.js";
-import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, costRunOfView, taskCosts, type CostReason, type TaskCost } from "../../src/control/taskCost.js";
+import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, costRunOfView, sumCheckRetries, taskCosts, type CostReason, type TaskCost } from "../../src/control/taskCost.js";
+import type { CheckRetry } from "../../src/control/taskResultProtocol.js";
 
 /**
  * Tester #321 part C: what each task has cost over all its runs, against the group median over its finished peers -- the
@@ -45,23 +48,59 @@ export function costLineText(cost: TaskCost): string {
   return i18n.t("control.taskCost.line", { own: ownText(cost), against });
 }
 
+/**
+ * Tester #539: the checks a task was retried after, summed over its runs' saved results as `orca task show` and `orca group
+ * brief` sum them (taskCost.ts sumCheckRetries). Read once per change of the task's runs (their state or attempts), not
+ * polled; a run whose results do not read, or answer for another run, adds nothing.
+ */
+export function useTaskRetries(view: GroupViewV1, taskId: string): CheckRetry[] {
+  const runs = view.runs.filter((run) => run.taskId === taskId);
+  const key = JSON.stringify([view.epoch, view.summary.groupId, taskId, runs.map((run) => [run.runId, run.generation, run.state, run.used.attempts])]);
+  const [state, setState] = useState<{ key: string; retries: CheckRetry[] } | null>(null);
+  useEffect(() => {
+    const [, groupId, , owned] = JSON.parse(key) as [string, string, string, Array<[string]>];
+    if (owned.length === 0) return;
+    const controller = new AbortController();
+    void Promise.all(owned.map(([runId]) => fetchRunResults(runId, controller.signal)
+      .then((answer) => (answer.runId === runId && answer.groupId === groupId && answer.taskId === taskId ? answer : null), () => null)))
+      .then((answers) => { if (!controller.signal.aborted) setState({ key, retries: sumCheckRetries(answers.flatMap((answer) => (answer === null ? [] : [answer]))) }); });
+    return () => controller.abort();
+  }, [key, taskId]);
+  return state?.key === key ? state.retries : [];
+}
+
+const retryText = (retry: CheckRetry): string => {
+  const category = i18n.exists(`control.failureCause.label.${retry.rejectCategory}`) ? i18n.t(`control.failureCause.label.${retry.rejectCategory}` as never) as string : retry.rejectCategory;
+  return retry.command === null ? i18n.t("control.taskCost.retry", { category, count: retry.count }) : i18n.t("control.taskCost.retryCommand", { category, command: retry.command, count: retry.count });
+};
+
+/** Tester #539: what the task was retried after, each check with its count; nothing when it was not retried. */
+export function TaskRetries(props: { view: GroupViewV1; taskId: string }): JSX.Element | null {
+  useTranslation();
+  const retries = useTaskRetries(props.view, props.taskId);
+  if (retries.length === 0) return null;
+  return <p data-testid={`task-cost-retries-${props.taskId}`}>{i18n.t("control.taskCost.retries", { list: retries.map(retryText).join(i18n.t("control.taskCost.retryJoin")) })}</p>;
+}
+
 /** The Problems rows: one per flagged task. Listed, not counted on the tab (review ruling 2026-11-18, as GroupAllowances). */
-export function CostOutlierRows(props: { costs: readonly TaskCost[] }): JSX.Element {
+export function CostOutlierRows(props: { costs: readonly TaskCost[]; view: GroupViewV1 }): JSX.Element {
   useTranslation();
   return <>{props.costs.map((cost) => (
     <div key={cost.taskId} data-cost-task-id={cost.taskId}>
       <p data-tone="warn">{flaggedText(cost)}</p>
+      <TaskRetries view={props.view} taskId={cost.taskId} />
     </div>
   ))}</>;
 }
 
-/** The task detail's cost line, and the flagged sentence when the task is flagged. */
-export function TaskCostLine(props: { cost: TaskCost | undefined }): JSX.Element | null {
+/** The task detail's cost line, the flagged sentence when the task is flagged, and what it was retried after (#539). */
+export function TaskCostLine(props: { cost: TaskCost | undefined; view: GroupViewV1 }): JSX.Element | null {
   useTranslation();
   const { cost } = props;
   if (cost === undefined) return null;
   return <>
     <p className="num" data-testid={`task-cost-${cost.taskId}`}>{costLineText(cost)}</p>
     {cost.reasons.length > 0 && <p data-tone="warn" data-testid={`task-cost-flagged-${cost.taskId}`}>{flaggedText(cost)}</p>}
+    <TaskRetries view={props.view} taskId={cost.taskId} />
   </>;
 }

@@ -336,7 +336,7 @@ export function TaskDetail(props: TaskDetailProps): JSX.Element {
         {t("control.task.progress", { progress: progressText(item.progress) })}
         {item.progress?.lastTransitionAt ? <span title={item.progress.lastTransitionAt}>{t("control.task.lastTransition", { at: localDateTime(item.progress.lastTransitionAt) })}</span> : ""}
       </p>
-      <TaskCostLine cost={props.cost} />
+      <TaskCostLine cost={props.cost} view={view} />
       <LoopPlanCard view={view} item={item} drafts={drafts} onDraft={onDraft} onCommand={onCommand} workspaceMode={props.workspaceMode} archived={archived} />
       {item.currentRunId !== null && <RunActivity key={item.currentRunId} runId={item.currentRunId} changeSeq={view.changeSeq} onLadderSkipped={(runId, reason) => setLadderSkip({ runId, reason })} />}
       <SavedResultEntry view={view} item={item} onCommand={onCommand} archived={archived} />

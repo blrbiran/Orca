@@ -1015,7 +1015,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
       </div>)}
       {/* Tester #321 part C: a task costing a multiple of the group median, or running long; nothing is paused by it. Listed
           here, not counted as a problem (review ruling 2026-11-18, as GroupAllowances above). */}
-      <CostOutlierRows costs={costOutliers} />
+      <CostOutlierRows costs={costOutliers} view={view} />
       {/* Tester #349: a Codex session ccloop could not delete; listed here, not counted as a problem (as the cost notice). */}
       <SessionCleanupRows runs={view.runs} />
       {view.runs.filter(run => isProblemRun(run) || run.runId === props.focus?.runId).map(run => <div key={run.runId} data-problem-run-id={run.runId} tabIndex={-1}>

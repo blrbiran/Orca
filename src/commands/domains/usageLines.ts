@@ -65,7 +65,7 @@ const COST_REASON_WORDS: Record<CostReason, (cost: TaskCost) => string> = {
 /**
  * Tester #321 part C: one task's cost over all its runs against the group median (taskCost.ts), for `group brief` (each
  * flagged task) and `task show` (the task). A flagged task says so, and that nothing was paused: the line is a notice.
- * Tester #539: `retries` (task show), the checks the task was retried after (sumCheckRetries), each with its count.
+ * Tester #539: `retries` (task show; group brief, a flagged task), the checks the task was retried after (sumCheckRetries), each with its count.
  */
 export function taskCostLine(cost: TaskCost, retries: readonly CheckRetry[] = []): string {
   // Unknown usage is not 0 (review ruling 2026-11-18): it is said to be unknown.
@@ -74,19 +74,15 @@ export function taskCostLine(cost: TaskCost, retries: readonly CheckRetry[] = []
     ? `${cost.comparable} finished task${cost.comparable === 1 ? "" : "s"} to compare with, ${COST_MIN_COMPARABLE_TASKS} needed for a median`
     : `group median excluding this task, over ${cost.comparable} finished tasks: ${count(Math.round(cost.medianTokens))} tokens, ${minutes(cost.medianMs)}`;
   const flagged = cost.reasons.map((reason) => COST_REASON_WORDS[reason](cost));
-  const retried = retries.map((retry) => `; retried after ${retry.rejectCategory}${retry.command === null ? "" : `: ${retry.command}`} ×${retry.count}`).join("");
-  return `cost: task ${cost.taskId}: ${own}; ${against}${flagged.length === 0 ? "" : `; flagged: ${flagged.join(", ")} (a notice: nothing was paused or stopped)`}${retried}`;
+  return `cost: task ${cost.taskId}: ${own}; ${against}${flagged.length === 0 ? "" : `; flagged: ${flagged.join(", ")} (a notice: nothing was paused or stopped)`}${retriedText(retries)}`;
 }
 
-/** Tester #539: each run's results' per-attempt `checkRetries`, summed per category and command, first seen order. */
-export function sumCheckRetries(results: ReadonlyArray<{ attempts?: ReadonlyArray<{ checkRetries?: readonly CheckRetry[] }> }>): CheckRetry[] {
-  const sums = new Map<string, CheckRetry>();
-  for (const retry of results.flatMap((result) => (result.attempts ?? []).flatMap((attempt) => attempt.checkRetries ?? []))) {
-    const key = JSON.stringify([retry.rejectCategory, retry.command]);
-    const seen = sums.get(key);
-    sums.set(key, seen === undefined ? { ...retry } : { ...seen, count: seen.count + retry.count });
-  }
-  return [...sums.values()];
+const retriedText = (retries: readonly CheckRetry[]): string =>
+  retries.map((retry) => `; retried after ${retry.rejectCategory}${retry.command === null ? "" : `: ${retry.command}`} ×${retry.count}`).join("");
+
+/** Tester #539: the brief's line for a task retried after a check that is not flagged for cost (a flagged one says it on its cost line). */
+export function taskRetryLine(taskId: string, retries: readonly CheckRetry[]): string {
+  return `retries: task ${taskId}: ${retriedText(retries).slice(2)}`;
 }
 
 /** The group view's runs under way whose agent reports at phase end, and the newest time any of them booked usage. */

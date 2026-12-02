@@ -642,6 +642,10 @@ export const zh: Translation<typeof en> = {
       reasonTime: "时长为中位数的 {{times}} 倍",
       reasonJoin: "、",
       lastAttempt: "（最后一次：再失败这次运行就会结束）",
+      retries: "重试原因：{{list}}",
+      retry: "{{category}} ×{{count}}",
+      retryCommand: "{{category}}（{{command}}）×{{count}}",
+      retryJoin: "；",
     },
     budgetState: {
       hardCap: "硬上限 {{tokens}} token（由人设定；没有暂停线）",

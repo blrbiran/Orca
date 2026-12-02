@@ -5,6 +5,7 @@
  * detail), `orca group brief` (server side, from stored runs) and `orca task show` (from the group view), so the three
  * cannot disagree on a figure or a threshold. Pure: the caller passes `now`.
  */
+import type { CheckRetry } from "./taskResultProtocol.js";
 
 /**
  * A task is flagged at this multiple of the group median, in tokens or in time. The tester's suggestion (#321: "3×
@@ -146,4 +147,18 @@ export function viewTaskCost(runs: ReadonlyArray<CostViewRun | { used?: undefine
 /** The tasks flagged: the Problems rows, and `group brief`'s `costOutliers`. */
 export function costOutliers(runs: readonly CostRun[], now: number): TaskCost[] {
   return taskCosts(runs, now).filter((cost) => cost.reasons.length > 0);
+}
+
+/**
+ * Tester #539: each run's results' per-attempt `checkRetries` (panel/taskResults.ts), summed per category and command,
+ * first seen order. Here, beside the cost, so `task show`, `group brief` and the panel's cost line sum them alike.
+ */
+export function sumCheckRetries(results: ReadonlyArray<{ attempts?: ReadonlyArray<{ checkRetries?: readonly CheckRetry[] }> }>): CheckRetry[] {
+  const sums = new Map<string, CheckRetry>();
+  for (const retry of results.flatMap((result) => (result.attempts ?? []).flatMap((attempt) => attempt.checkRetries ?? []))) {
+    const key = JSON.stringify([retry.rejectCategory, retry.command]);
+    const seen = sums.get(key);
+    sums.set(key, seen === undefined ? { ...retry } : { ...seen, count: seen.count + retry.count });
+  }
+  return [...sums.values()];
 }

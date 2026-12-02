@@ -1457,6 +1457,8 @@ export interface ResultAttemptV1 {
         stage: 'execution' | 'verification';
         verification: ResultVerificationV1;
     }>;
+    /** Tester #539: the checks this attempt was retried after (panel/taskResults.ts); absent when none or from older servers. */
+    checkRetries?: Array<{ rejectCategory: string; command: string | null; count: number }>;
 }
 export type ResultRunViewV1 = RunViewV1 & {
     blockedReason: string | null;
