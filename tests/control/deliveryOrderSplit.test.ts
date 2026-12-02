@@ -5,7 +5,6 @@ import type { DeliveryOrder, DraftBody, SplitOutput } from "../../src/control/re
 import {
   buildSplitPrompt, deliveryGraphProblems, deliveryOrderProblems, explainSplitReason, SPLIT_INSTRUCTION_V9, SPLIT_INSTRUCTION_V10, SPLIT_PROMPT_HEAD_V10,
 } from "../../src/control/requirementSplit.js";
-import { multiHarness } from "./fixtures/multiRequirement.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { ISSUE_88_SPLIT, ROUND_ONE, VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 
@@ -228,20 +227,7 @@ describe("the split is checked against the frozen order (#548 criteria 6, 9b, 12
   });
 });
 
-describe("a multi-directory group's split is never checked against an order (#548 criterion 16, §8)", () => {
-  const MULTI_SPLIT = { notes: "", tasks: [
-    { taskId: "notes", title: "Write the notes", labels: [], goal: "Document the notes.", successCondition: "README mentions notes.",
-      writes: [{ dir: "posts", targetPaths: ["README.md"], checks: ["true"] }], dependsOn: [], traces: ["AC1"] },
-    { taskId: "both", title: "Export from both", labels: [], goal: "Export a note.", successCondition: "Both files are written.",
-      writes: [{ dir: "posts", targetPaths: ["notes/p1.md"], checks: ["true"] }, { dir: "alpha", targetPaths: ["src/a.ts"], checks: ["true"] }], dependsOn: ["notes"], traces: ["AC2"] },
-  ] };
-  // Mutation "check the multi split too" -> delivery-order-graph-missing (a multi split has no deliveryGraph), red.
-  it("a multi split with an order on its round (which a multi round never writes) has no delivery-order reason", async () => {
-    const x = await multiHarness({ answers: [{ purpose: "split", output: MULTI_SPLIT }], startAt: "split" });
-    try {
-      stateOrder(x as unknown as Harness, SERIAL_ORDER);
-      await x.until(() => readDraft(x.store, "r", 1).state !== "drafting");
-      expect(readDraft(x.store, "r", 1)).toMatchObject({ state: "awaiting-review", reasons: [] });
-    } finally { await x.dispose(); }
-  });
-});
+// Criterion 16 ("a multi group's split never reports a delivery-order- reason") is retired: human 2026-12-02 (controller,
+// session b1bc857e), option B -- a multi split is checked against the order through each task's `unit` (spec
+// 2026-12-02-multi-dir-delivery-order-design.md, Revision 1 R1.2). Its replacement is tests/control/multiDirDeliveryOrder.test.ts
+// (M3-M7); the same fixture shape, with no task naming a unit, is now handed back `delivery-order-unit-untasked` there (M6).

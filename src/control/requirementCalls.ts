@@ -22,7 +22,7 @@ import {
 import { AGENT_QUOTA_REASON, CALL_DETAIL_MAX_BYTES, MAX_AUTO_RETRIES, multiSplitOutputSchema, QUOTA_CAUSE, REQUIREMENT_CALL_GRANT, splitOutputSchema, type CallRecord, type DraftBody, type RequirementWaiting } from "./requirementSchemas.js";
 import { parseResetAt } from "./quotaRest.js";
 import {
-  buildSplitPrompt, expandMultiSplitDraft, expandSplitDraft, SPLIT_JSON_SCHEMA_V9, SPLIT_JSON_SCHEMA_MULTI_V6, validateMultiSplitDraft, validateSplitDraft, withoutEmptyConflicts, withoutEmptySetup,
+  buildSplitPrompt, expandMultiSplitDraft, expandSplitDraft, SPLIT_JSON_SCHEMA_V9, SPLIT_JSON_SCHEMA_MULTI_V7, validateMultiSplitDraft, validateSplitDraft, withoutEmptyConflicts, withoutNullTaskUnit, withoutEmptySetup,
   type SplitPlanFile,
 } from "./requirementSplit.js";
 import { assertCallUsageBooked, closeSingleCall, insertSingleCallRun, verifyStoppedSingleCall, type StoppedSingleCallRun } from "./singleCallLedger.js";
@@ -470,7 +470,8 @@ export interface SplitEvaluation extends Omit<DraftBody, "draftNo" | "state" | "
 async function evaluateMultiSplit(deps: SingleCallPrepareDeps, run: SingleCallRunRow, multi: FrozenMultiDir, rawOutput: unknown): Promise<SplitEvaluation> {
   // Multi instruction version 6: an empty or null requirementConflicts (and a null feedback) is folded away as the single
   // split's is; a multi task has no setup, so that half of the fold is not applied.
-  const parsed = multiSplitOutputSchema.safeParse(withoutEmptyConflicts(rawOutput));
+  // Multi instruction v7 (spec 2026-12-02 Revision 1 S4): a task's `unit: null` is folded away too.
+  const parsed = multiSplitOutputSchema.safeParse(withoutNullTaskUnit(withoutEmptyConflicts(rawOutput)));
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     return { schemaValid: false, ok: false, output: null, plan: null, draftHash: null, reasons: [`schema:${issue?.path.join(".") ?? ""}:${issue?.message ?? "invalid"}`], layers: null, implicitEdges: null, impliedPathsAdded: null };
@@ -492,7 +493,9 @@ async function evaluateMultiSplit(deps: SingleCallPrepareDeps, run: SingleCallRu
   const expanded = expandMultiSplitDraft(parsed.data, { targetRepo: dirs[0]!.path, ccloopBin: deps.ccloopBin, runsDir: deps.roots.runsRoot, groupId: run.groupId,
     statement: latest.statement, successConditions: latest.acceptanceCriteria.map((criterion) => criterion.text), acceptanceCriteria: latest.acceptanceCriteria, dirs });
   const validated = await validateMultiSplitDraft({ output: parsed.data, plan: expanded.plan, contracts: expanded.contracts, expandReasons: expanded.reasons, paths, commits,
-    criterionIds: latest.acceptanceCriteria.map((criterion) => criterion.id), adrIds });
+    criterionIds: latest.acceptanceCriteria.map((criterion) => criterion.id), adrIds,
+    // Spec 2026-12-02 §2.3 item 3: the order of the same round the criteria come from, as the single path's.
+    deliveryOrder: latest.deliveryOrder });
   // DR12: the hash is of the expanded plan, the bytes the person reviews; a draft with a reason keeps neither.
   // ERRATUM (2026-11-14, multi-directory draft hash): it also binds the output used to rebuild secondary contracts.
   return validated.ok
@@ -565,8 +568,9 @@ export const SPLIT_HANDLER: SingleCallHandler = {
     // Multi-directory projects spec §6.4: a multi group's split names writes per directory, in the multi schema.
     const multi = multiDirOf(readRequirementGroup(deps.store, run.groupId)) !== null;
     // Split instruction v9 (tester #385): a single-repository split now claims the delivery graph it was given; a multi
-    // group keeps its own instruction (multi v6), which has no single deliveryGraph.
-    return prepareRequirementCall(deps, run, multi ? SPLIT_JSON_SCHEMA_MULTI_V6 : SPLIT_JSON_SCHEMA_V9, (target) => readDraft(deps.store, run.groupId, target.no).state === "drafting", (group, target, built) =>
+    // group keeps its own instruction (multi v7 since the 2026-12-02 spec: a task's `unit`, no deliveryGraph), and is sent
+    // its schema -- without it no agent could write `unit` under additionalProperties:false (Revision 1 W1).
+    return prepareRequirementCall(deps, run, multi ? SPLIT_JSON_SCHEMA_MULTI_V7 : SPLIT_JSON_SCHEMA_V9, (target) => readDraft(deps.store, run.groupId, target.no).state === "drafting", (group, target, built) =>
       buildSplitPrompt({
         document: renderRequirementDocument({ groupId: run.groupId, requirement: group.requirement, rounds: chainRounds(readRounds(deps.store, run.groupId)), acceptedSplit: null }),
         overview: built, earlierDrafts: readDrafts(deps.store, run.groupId).filter((draft) => draft.draftNo < target.no), ...(multi ? { multi: true } : {}),

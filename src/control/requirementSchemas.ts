@@ -160,6 +160,10 @@ export const multiSplitWriteSchema = z.object({ dir: nonempty, targetPaths: z.ar
 export const multiSplitTaskSchema = z.object({
   taskId: nonempty, title: nonempty, labels: z.array(z.string()), loopPlan: nonempty.optional(), goal: nonempty, successCondition: nonempty,
   writes: z.array(multiSplitWriteSchema).min(1), dependsOn: z.array(nonempty), traces: z.array(nonempty),
+  // Spec 2026-12-02-multi-dir-delivery-order-design.md §2.2 with Revision 1 S5/S6 (multi instruction v7): the one Delivery
+  // order unit the task does, by id. Optional and never defaulted, so a stored multi draft parses and hashes as before; any
+  // non-empty label is accepted -- one the order lacks is an extra unit, free, as the single path's is.
+  unit: nonempty.optional(),
 }).strict().superRefine((task, context) => {
   const seen = new Set<string>();
   task.writes.forEach((write, index) => {

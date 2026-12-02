@@ -5,7 +5,7 @@ import { readDraft } from "../../src/control/requirementRecords.js";
 import { multiSplitOutputSchema, type DraftBody, type MultiSplitOutput } from "../../src/control/requirementSchemas.js";
 import {
   buildSplitPrompt, FEEDBACK_STANDS_RULE, REQUIREMENT_CONFLICTS_RULE, RUNTIME_DATA_RULE, SPLIT_INSTRUCTION_MULTI_V5, SPLIT_INSTRUCTION_MULTI_V6,
-  SPLIT_JSON_SCHEMA_MULTI, SPLIT_JSON_SCHEMA_MULTI_V6, SPLIT_JSON_SCHEMA_V7, SPLIT_PROMPT_HEAD_MULTI_V6,
+  SPLIT_INSTRUCTION_MULTI_V7, SPLIT_JSON_SCHEMA_MULTI, SPLIT_JSON_SCHEMA_MULTI_V6, SPLIT_JSON_SCHEMA_MULTI_V7, SPLIT_JSON_SCHEMA_V7, SPLIT_PROMPT_HEAD_MULTI_V6, SPLIT_PROMPT_HEAD_MULTI_V7,
 } from "../../src/control/requirementSplit.js";
 import { runtimeDataPaths } from "../../src/control/splitImpliedPaths.js";
 import { readRequirementView } from "../../src/panel/controlViews.js";
@@ -77,7 +77,9 @@ describe("multi-directory split instruction version 6", () => {
   it("is what a multi prompt is built with by default; a version the multi instruction never had is refused", () => {
     const prompt = buildSplitPrompt({ document: "D.", overview: OVERVIEW, earlierDrafts: [], multi: true });
     // mutation: buildSplitPrompt keeps SPLIT_INSTRUCTION_MULTI_V5 for multi -> red
-    expect(prompt.startsWith(`${SPLIT_INSTRUCTION_MULTI_V6}\n\n`)).toBe(true);
+    // human 2026-12-02 (controller, session b1bc857e), spec 2026-12-02-multi-dir-delivery-order-design.md Revision 1 R1.2: the default is multi v7 (v6 plus a task's `unit`); v6 stays resolvable by number.
+    expect(prompt.startsWith(`${SPLIT_INSTRUCTION_MULTI_V7}\n\n`)).toBe(true);
+    expect(buildSplitPrompt({ document: "D.", overview: OVERVIEW, earlierDrafts: [], multi: true, instructionVersion: 6 }).startsWith(`${SPLIT_INSTRUCTION_MULTI_V6}\n\n`)).toBe(true);
     expect(prompt).toContain("<<<ORCA-DATA project-overview ");
     // mutation: map an unknown multi version to version 6 silently -> red
     expect(() => buildSplitPrompt({ document: "D.", overview: OVERVIEW, earlierDrafts: [], multi: true, instructionVersion: 8 })).toThrow(/split-instruction-unknown/);
@@ -124,8 +126,10 @@ describe("a multi group's split, end to end (multi v6)", () => {
       await x.until(() => readDraft(x.store, "r", 1).state === "awaiting-review");
       const envelope = x.fake.calls.accept[0]! as { work: { prompt: string; responseSchema: unknown } };
       // mutation: SPLIT_HANDLER.prepare still sends SPLIT_JSON_SCHEMA_MULTI -> red
-      expect(envelope.work.responseSchema).toEqual(SPLIT_JSON_SCHEMA_MULTI_V6);
-      expect(envelope.work.prompt.startsWith(`${SPLIT_PROMPT_HEAD_MULTI_V6}\n`)).toBe(true);
+      // human 2026-12-02 (controller, session b1bc857e), spec 2026-12-02-multi-dir-delivery-order-design.md Revision 1 R1.2: a new call sends multi v7 and its schema, which keeps v6's requirementConflicts.
+      expect(envelope.work.responseSchema).toEqual(SPLIT_JSON_SCHEMA_MULTI_V7);
+      expect((SPLIT_JSON_SCHEMA_MULTI_V7 as { properties: Record<string, unknown> }).properties.requirementConflicts).toEqual((SPLIT_JSON_SCHEMA_MULTI_V6 as { properties: Record<string, unknown> }).properties.requirementConflicts);
+      expect(envelope.work.prompt.startsWith(`${SPLIT_PROMPT_HEAD_MULTI_V7}\n`)).toBe(true);
       expect(await x.service.requirementDraftFeedback(x.command("requirement-draft-feedback", { draftNo: 1, feedback: FEEDBACK }))).toMatchObject({ result: { kind: "requirement-draft-rejected" } });
       const state = (n: number) => { try { return readDraft(x.store, "r", n).state; } catch { return "none"; } };
       await x.until(() => state(3) !== "none" && state(3) !== "drafting");

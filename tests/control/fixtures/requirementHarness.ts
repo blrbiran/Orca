@@ -47,7 +47,8 @@ const HEADS = { clarify: ["Orca requirement clarification, instruction version 4
   // Ruling: human 「这次批准改写所有必要的判据」 (Orca session 3ba26002, 2026-11-19): multi-directory requirementConflicts (human 「同意」) add multi split v6; multi v5 stays known.
   // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): split instruction v9 (tester #385) adds the
   // optional deliveryGraph; v5-v8 and multi v5/v6 stay known.
-  split: ["Orca requirement split, instruction version 5.", "Orca requirement split, instruction version 6.", "Orca requirement split, instruction version 7.", "Orca requirement split, instruction version 8.", "Orca requirement split, instruction version 9.", "Orca requirement split, instruction version 10.", "Orca requirement split (several directories), instruction version 5.", "Orca requirement split (several directories), instruction version 6."],
+  // human 2026-12-02 (controller, session b1bc857e), spec 2026-12-02-multi-dir-delivery-order-design.md Revision 1 R1.2: multi split v7 (a task's `unit`); multi v5/v6 stay known.
+  split: ["Orca requirement split, instruction version 5.", "Orca requirement split, instruction version 6.", "Orca requirement split, instruction version 7.", "Orca requirement split, instruction version 8.", "Orca requirement split, instruction version 9.", "Orca requirement split, instruction version 10.", "Orca requirement split (several directories), instruction version 5.", "Orca requirement split (several directories), instruction version 6.", "Orca requirement split (several directories), instruction version 7."],
   estimate: ["You are estimating the budget"] } as const;
 const sha = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 

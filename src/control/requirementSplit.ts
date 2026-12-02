@@ -282,6 +282,20 @@ export const SPLIT_INSTRUCTION_MULTI_V6 = SPLIT_INSTRUCTION_MULTI_V5
   .replace(`${IMPLIED_PATH_RULE}\n`, `${IMPLIED_PATH_RULE}\n${RUNTIME_DATA_RULE.replace("in `targetPaths`", "in `writes[].targetPaths`")}\n`)
   .replace("  \"notes\": anything the person should know about this split", "  \"requirementConflicts\": optional [ { \"criterion\": an acceptance criterion's id or a short quote, \"feedback\": optional, the feedback words that caused it, \"why\": what in this draft does not meet it } ],\n  \"notes\": anything the person should know about this split");
 
+/** The multi-directory head a new split call sends since multi instruction version 7. */
+export const SPLIT_PROMPT_HEAD_MULTI_V7 = "Orca requirement split (several directories), instruction version 7.";
+/**
+ * Spec 2026-12-02-multi-dir-delivery-order-design.md §2.2 (#548 remainder, human ruling option B) with Revision 1 S6: the
+ * single v10 rule's words (SPLIT_DELIVERY_ORDER_RULE) with a task's `unit` in place of `deliveryGraph`; Orca checks the
+ * draft against the requirement's Delivery order section (deliveryOrderProblems over unitView).
+ */
+export const SPLIT_MULTI_UNIT_RULE = "- When the requirement's Delivery order section lists units, give each task that does a listed unit's work `unit`: that unit's id (U1, U2, …). A task has at most one `unit`; work of two listed units is two tasks. Each listed unit needs at least one task. Make every task of a unit wait (directly or through other tasks) for every task of each unit it follows, and add no dependency, direct or through other tasks, between units the section says run in parallel; Orca checks the draft against that section. A task doing work the section does not name has no `unit`.";
+/** Multi instruction version 7: multi v6 plus the unit rule (after PARALLEL_RULE) and the task's `unit` answer key. V5/V6 keep their bytes. */
+export const SPLIT_INSTRUCTION_MULTI_V7 = SPLIT_INSTRUCTION_MULTI_V6
+  .replace(SPLIT_PROMPT_HEAD_MULTI_V6, SPLIT_PROMPT_HEAD_MULTI_V7)
+  .replace(`${PARALLEL_RULE}\n`, `${PARALLEL_RULE}\n${SPLIT_MULTI_UNIT_RULE}\n`)
+  .replace("\"dependsOn\": [ ], \"traces\": [ ] } ],", "\"dependsOn\": [ ], \"traces\": [ ], \"unit\": optional, the id of the Delivery order unit this task does } ],");
+
 /** N1 spec §8.1 as a hand-written JSON Schema, in the keyword subset clarify uses; everything else is splitOutputSchema's and validateSplitDraft's. */
 export const SPLIT_JSON_SCHEMA: Readonly<Record<string, unknown>> = deepFreeze({
   type: "object", additionalProperties: false, required: ["tasks", "notes"],
@@ -339,6 +353,12 @@ export const SPLIT_JSON_SCHEMA_MULTI_V6: Readonly<Record<string, unknown>> = dee
   ...SPLIT_JSON_SCHEMA_MULTI,
   properties: { ...(SPLIT_JSON_SCHEMA_MULTI.properties as object), requirementConflicts: (SPLIT_JSON_SCHEMA_V7.properties as Record<string, unknown>).requirementConflicts },
 });
+/** Multi instruction version 7: v6 plus a task's optional `unit`, not required (as `loopPlan`). */
+export const SPLIT_JSON_SCHEMA_MULTI_V7: Readonly<Record<string, unknown>> = deepFreeze((() => {
+  const v6 = structuredClone(SPLIT_JSON_SCHEMA_MULTI_V6) as { properties: { tasks: { items: { properties: Record<string, unknown> } } } };
+  v6.properties.tasks.items.properties.unit = str;
+  return v6;
+})());
 
 /**
  * Task setup spec §4.2: codex's strict projection makes every optional key required (ccloop strictSingleCall.ts); its
@@ -368,6 +388,19 @@ export function withoutEmptyConflicts(raw: unknown): unknown {
       const { feedback: _null, ...rest } = entry as Record<string, unknown>;
       return rest;
     }) };
+}
+/**
+ * Multi instruction v7 (spec 2026-12-02 Revision 1 S4): a task's `unit: null` is folded away before the schema. ccloop's
+ * codex projection already strips such a null and claude omits an optional key, so this is defence in depth for an agent
+ * with neither -- as the single path's `deliveryGraph: null` fold is.
+ */
+export function withoutNullTaskUnit(raw: unknown): unknown {
+  if (raw === null || typeof raw !== "object" || !Array.isArray((raw as { tasks?: unknown }).tasks)) return raw;
+  return { ...(raw as object), tasks: (raw as { tasks: unknown[] }).tasks.map((task) => {
+    if (task === null || typeof task !== "object" || (task as { unit?: unknown }).unit !== null) return task;
+    const { unit: _null, ...rest } = task as Record<string, unknown>;
+    return rest;
+  }) };
 }
 /**
  * Split instruction v9 (tester #385): the `deliveryGraph` half of the same fold. Codex's strict projection makes an
@@ -653,6 +686,8 @@ export async function validateMultiSplitDraft(input: {
   expandReasons: readonly string[];
   paths: ReadonlyMap<string, string>; commits: ReadonlyMap<string, string>;
   criterionIds: readonly string[]; adrIds: readonly string[];
+  /** Spec 2026-12-02 §2.3: the order of the latest chain round with a result; absent or null checks nothing (multi v1 rounds, no stated order). */
+  deliveryOrder?: DeliveryOrder | null;
 }): Promise<SplitValidation> {
   const reasons: string[] = [];
   const { output, plan } = input, keys = [...input.paths.keys()];
@@ -719,6 +754,9 @@ export async function validateMultiSplitDraft(input: {
   const known = new Set([...input.criterionIds, ...input.adrIds]);
   for (const task of output.tasks) for (const trace of task.traces) if (!known.has(trace)) reasons.push(`trace:${task.taskId}:${trace}`);
   for (const id of input.criterionIds) if (!output.tasks.some((task) => task.traces.includes(id))) reasons.push(`untraced:${id}`);
+  // Spec 2026-12-02 §2.3: the draft against the stated order, through each task's `unit` (explicit edges).
+  const order = input.deliveryOrder ?? null, view = unitView(output);
+  for (const reason of deliveryOrderProblems(view, order)) reasons.push(multiOrderReason(reason));
   if (reasons.length > 0) return { ok: false, reasons, layers: null, implicitEdges: null };
   try {
     normalizeControlPlan({ ...schedulerControlPlanSourceOf(plan, plan.targetRepo), repoId: "requirement", planId: "requirement-draft" });
@@ -733,6 +771,10 @@ export async function validateMultiSplitDraft(input: {
   } catch (error) {
     return { ok: false, reasons: [`graph:${error instanceof Error ? error.message : String(error)}`], layers: null, implicitEdges: null };
   }
+  // Spec 2026-12-02 §2.3 item 4 (Revision 1 S8): units stated parallel whose writes overlap in one directory; a draft with
+  // such a reason is handed back with no layers, as any other.
+  const serialized = deliveryOrderSerialized(graph, view, order);
+  if (serialized.length > 0) return { ok: false, reasons: serialized, layers: null, implicitEdges: null };
   return { ok: true, reasons, layers: graph.layers, implicitEdges: graph.implicit.map((edge) => ({ from: edge.from, to: edge.to, conflicts: edge.conflicts.map((c) => ({ a: c.a.declared, b: c.b.declared })) })) };
 }
 
@@ -864,7 +906,15 @@ export function deliveryGraphProblems(output: SplitOutput, orderInForce = false)
  * Tester #548 §5: the tasks of the split units the stated order names by id (`U<i>`), only tasks the split has. Every
  * split unit of that name counts (review of the branch, item 3), so a second one cannot hide a missing edge.
  */
-function orderUnitTasks(output: SplitOutput, order: DeliveryOrder): Map<string, string[]> {
+/**
+ * Spec 2026-12-02-multi-dir-delivery-order-design.md §2.3: what the order check reads -- task ids, their `dependsOn`, and
+ * the units naming tasks. A single split is one as it stands; a multi split's comes from unitView.
+ */
+export interface OrderView {
+  tasks: ReadonlyArray<{ taskId: string; dependsOn: readonly string[] }>;
+  deliveryGraph?: { units: ReadonlyArray<{ unit: string; taskIds: readonly string[] }> };
+}
+function orderUnitTasks(output: OrderView, order: DeliveryOrder): Map<string, string[]> {
   const ids = new Set(output.tasks.map((task) => task.taskId));
   return new Map(order.units.map((entry) => [entry.id, (output.deliveryGraph?.units ?? []).filter((unit) => unit.unit === entry.id).flatMap((unit) => unit.taskIds).filter((id) => ids.has(id))]));
 }
@@ -887,7 +937,7 @@ const anyReaches = (from: readonly string[], to: readonly string[], direct: Read
  * the order neither orders nor groups are free. Absent or null (no stated order, or a round before clarify v5): nothing.
  * The serialized half of step 5 needs the scheduler's implicit edges and runs in validateSplitDraft after buildGraph.
  */
-export function deliveryOrderProblems(output: SplitOutput, order: DeliveryOrder | null | undefined): string[] {
+export function deliveryOrderProblems(output: OrderView, order: DeliveryOrder | null | undefined): string[] {
   if (order === null || order === undefined) return [];
   if (output.deliveryGraph === undefined) return ["delivery-order-graph-missing"];
   const reasons: string[] = [];
@@ -909,6 +959,43 @@ export function deliveryOrderProblems(output: SplitOutput, order: DeliveryOrder 
   }
   return reasons;
 }
+
+/**
+ * Tester #548 §5 step 5 (implicit half): units stated parallel that the scheduler must serialize because their tasks'
+ * writes overlap. Their explicit edges were refused before the graph, so only write-set edges are left to find here.
+ * Shared by the single and multi validators (spec 2026-12-02 §2.3 item 4); a multi graph's write sets are qualified by
+ * directory, so two units are serialized only by overlapping paths in one directory.
+ */
+function deliveryOrderSerialized(graph: Pick<ReturnType<typeof buildGraph>, "explicit" | "implicit">, view: OrderView, order: DeliveryOrder | null): string[] {
+  if (order === null || view.deliveryGraph === undefined || order.independent.length === 0) return [];
+  const scheduled = new Map<string, string[]>();
+  for (const [from, to] of [...graph.explicit, ...graph.implicit.map((edge) => [edge.from, edge.to] as const)]) scheduled.set(to, [...(scheduled.get(to) ?? []), from]);
+  const tasksOf = orderUnitTasks(view, order);
+  const reasons: string[] = [];
+  for (const [a, b] of parallelPairs(order)) {
+    const left = tasksOf.get(a) ?? [], right = tasksOf.get(b) ?? [];
+    if (anyReaches(left, right, scheduled) || anyReaches(right, left, scheduled)) reasons.push(`delivery-order-serialized:${a}:${b}`);
+  }
+  return reasons;
+}
+
+/**
+ * Spec 2026-12-02 §2.3 item 2 with Revision 1 S7: a multi split's tasks grouped by their `unit`, as the order check reads
+ * units. Always a graph (`units: []` when no task names one), so a listed unit with no task is `unit-missing` per unit,
+ * never `graph-missing`.
+ */
+export function unitView(output: MultiSplitOutput): OrderView {
+  const units = new Map<string, string[]>();
+  for (const task of output.tasks) if (task.unit !== undefined) units.set(task.unit, [...(units.get(task.unit) ?? []), task.taskId]);
+  return { tasks: output.tasks, deliveryGraph: { units: [...units].map(([unit, taskIds]) => ({ unit, taskIds })) } };
+}
+/**
+ * Spec 2026-12-02 §2.4 with Revision 1 S7: the multi caller's one renamed code. The single meaning of
+ * `delivery-order-unit-missing` names `deliveryGraph`, which a multi split does not have, so a multi hand-back says
+ * `delivery-order-unit-untasked`; every other code and its meaning is shared.
+ */
+const multiOrderReason = (reason: string): string =>
+  reason.startsWith("delivery-order-unit-missing:") ? `delivery-order-unit-untasked:${reason.slice("delivery-order-unit-missing:".length)}` : reason;
 
 export async function validateSplitDraft(input: { output: SplitOutput; plan: SplitPlanFile; repo: string; commit: string; criterionIds: readonly string[]; adrIds: readonly string[];
   /** Tester #548: the order of the latest chain round with a result; absent or null checks nothing (old rounds, no stated order). */
@@ -1007,17 +1094,7 @@ export async function validateSplitDraft(input: { output: SplitOutput; plan: Spl
       }
     }
   }
-  // Tester #548 §5 step 5 (implicit half): units stated parallel that the scheduler must serialize because their tasks'
-  // writes overlap. Their explicit edges were refused above, so only write-set edges are left to find here.
-  if (order !== null && output.deliveryGraph !== undefined && order.independent.length > 0) {
-    const scheduled = new Map<string, string[]>();
-    for (const [from, to] of [...graph.explicit, ...graph.implicit.map((edge) => [edge.from, edge.to] as const)]) scheduled.set(to, [...(scheduled.get(to) ?? []), from]);
-    const tasksOf = orderUnitTasks(output, order);
-    for (const [a, b] of parallelPairs(order)) {
-      const left = tasksOf.get(a) ?? [], right = tasksOf.get(b) ?? [];
-      if (anyReaches(left, right, scheduled) || anyReaches(right, left, scheduled)) reasons.push(`delivery-order-serialized:${a}:${b}`);
-    }
-  }
+  for (const reason of deliveryOrderSerialized(graph, output, order)) reasons.push(reason);
   if (reasons.length > 0) return { ok: false, reasons, layers: null, implicitEdges: null };
   return { ok: true, reasons, layers: graph.layers, implicitEdges: graph.implicit.map((edge) => ({ from: edge.from, to: edge.to, conflicts: edge.conflicts.map((c) => ({ a: c.a.declared, b: c.b.declared })) })) };
 }
@@ -1029,7 +1106,7 @@ export async function validateSplitDraft(input: { output: SplitOutput; plan: Spl
  * nonce is the overview hash's).
  * Multi-directory projects spec §6.4: `multi` uses the multi instruction and fences the composed overview as
  * `project-overview`; absent, the bytes are the single-repository ones. With `multi`, `instructionVersion` is the multi
- * instruction's own: 5, or 6 (the default).
+ * instruction's own: 5, 6, or 7 (the default).
  */
 export function buildSplitPrompt(input: { document: string; overview: { canonicalJson: string; hash: string }; earlierDrafts: DraftBody[]; multi?: boolean; instructionVersion?: 5 | 6 | 7 | 8 | 9 | 10;
   /** Review M1: the latest draft when a revision withdrew the consensus (consensusWithdrawn.lastDraftNo); feedback before it is not carried. */
@@ -1041,11 +1118,12 @@ export function buildSplitPrompt(input: { document: string; overview: { canonica
   const withTasks = sent.filter((draft) => draft.output !== null).at(-1);
   const latest = withTasks ?? sent.at(-1);
   const later = withTasks === undefined ? [] : sent.filter((draft) => draft.draftNo > withTasks.draftNo);
-  // Multi instruction version 6: a multi prompt has its own numbering, 5 or 6 (the default); no other version exists there.
-  if (input.multi === true && input.instructionVersion !== undefined && input.instructionVersion !== 5 && input.instructionVersion !== 6) {
+  // Multi instruction version 6: a multi prompt has its own numbering, 5, 6 or 7 (the default since the 2026-12-02
+  // multi-directory delivery-order spec); no other version exists there.
+  if (input.multi === true && input.instructionVersion !== undefined && input.instructionVersion !== 5 && input.instructionVersion !== 6 && input.instructionVersion !== 7) {
     throw new ControlError("recovery-blocked", `split-instruction-unknown:multi:${input.instructionVersion}`);
   }
-  const instruction = input.multi === true ? (input.instructionVersion === 5 ? SPLIT_INSTRUCTION_MULTI_V5 : SPLIT_INSTRUCTION_MULTI_V6)
+  const instruction = input.multi === true ? (input.instructionVersion === 5 ? SPLIT_INSTRUCTION_MULTI_V5 : input.instructionVersion === 6 ? SPLIT_INSTRUCTION_MULTI_V6 : SPLIT_INSTRUCTION_MULTI_V7)
     : input.instructionVersion === 5 ? SPLIT_INSTRUCTION_V5 : input.instructionVersion === 6 ? SPLIT_INSTRUCTION_V6
     : input.instructionVersion === 7 ? SPLIT_INSTRUCTION_V7 : input.instructionVersion === 8 ? SPLIT_INSTRUCTION_V8
     : input.instructionVersion === 9 ? SPLIT_INSTRUCTION_V9 : SPLIT_INSTRUCTION_V10;
@@ -1055,8 +1133,10 @@ export function buildSplitPrompt(input: { document: string; overview: { canonica
   // on, and the conflicts the revised draft reported.
   // v9 (tester #385) is v8 plus the delivery-graph rule; it carries the standing feedback (and the draft's conflicts)
   // exactly as v8 does.
-  // v10 (tester #548) is v9 plus the delivery-order rule; it carries both as v9 does.
-  const carries = instruction === SPLIT_INSTRUCTION_V8 || instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_V10 || instruction === SPLIT_INSTRUCTION_MULTI_V6;
+  // v10 (tester #548) is v9 plus the delivery-order rule; it carries both as v9 does. Multi v7 (spec 2026-12-02) is multi
+  // v6 plus the unit rule; it carries both as multi v6 does.
+  const carries = instruction === SPLIT_INSTRUCTION_V8 || instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_V10 || instruction === SPLIT_INSTRUCTION_MULTI_V6
+    || instruction === SPLIT_INSTRUCTION_MULTI_V7;
   const standing = carries && latest !== undefined && latest.feedback === null ? standingFeedback(input.earlierDrafts, input.revisionBoundary ?? null) : null;
   // Review M5: the revised draft's conflicts go with the carried feedback only (the spec correction's words).
   const conflicts = standing !== null ? conflictsOfDraft(latest!) : [];
@@ -1160,6 +1240,8 @@ function deliveryOrderMeaning(code: string, parts: readonly string[]): string | 
   const section = "the Delivery order section of the requirement document";
   switch (code.slice("delivery-order-".length)) {
     case "graph-missing": return `${section} lists units, but the draft has no \`deliveryGraph\`; add one that names each listed unit by its id (U1, U2, …) as \`units[].unit\``;
+    // Spec 2026-12-02 §2.4 (Revision 1 S7): the multi split's name for unit-missing; it has `unit` on tasks, no deliveryGraph.
+    case "unit-untasked": return `${section} lists unit \`${at(1)}\`, but no task has \`unit: ${at(1)}\`; give that unit at least one task`;
     case "unit-missing": return `${section} lists unit \`${at(1)}\`, but no \`deliveryGraph\` unit is named \`${at(1)}\` or it has no task; name a unit \`${at(1)}\` and give it at least one task`;
     case "missing": return `${section} says \`${at(2)}\` comes after \`${at(1)}\`, but not every task of \`${at(2)}\` waits (directly or through other tasks) for every task of \`${at(1)}\`; add the missing task dependencies`;
     case "extra": return `${section} says \`${at(1)}\` and \`${at(2)}\` run in parallel, but a task of one waits (directly or through other tasks) for a task of the other; remove that dependency`;
