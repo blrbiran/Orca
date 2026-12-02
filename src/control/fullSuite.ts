@@ -36,3 +36,17 @@ export function suggestFullSuiteCommand(dir: string): string | null {
   if (readText(dir, "Cargo.toml") !== null) return "cargo test";
   return null;
 }
+
+/**
+ * Tester #551: the full suite a group's requirement names that no task's checks run (recorded at accept as
+ * `requirement.namedSuite`, requirementDelivery.ts), while this project sets no full-suite command and no person accepted
+ * the group without it -- acceptance would then never run the suite the requirement names. Null otherwise (no requirement,
+ * none named, the project's command set, or the person's `withoutFullSuite` recorded). Orca never runs the named suite
+ * itself (spec §3 ruling: a suite is used only once a person adopts it); this only makes a person decide.
+ */
+export function unsetNamedSuite(store: ControlStore, group: Record<string, unknown>): string | null {
+  const requirement = group.requirement as { repoId?: unknown; namedSuite?: { command?: unknown; withoutFullSuite?: unknown } } | undefined;
+  const named = requirement?.namedSuite;
+  if (named === undefined || named.withoutFullSuite !== undefined || typeof named.command !== "string" || typeof requirement!.repoId !== "string") return null;
+  return fullSuiteCommand(store, requirement!.repoId) === null ? named.command : null;
+}

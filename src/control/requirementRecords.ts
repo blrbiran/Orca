@@ -54,7 +54,14 @@ export const requirementBlockSchema = z.object({
    * round count when it was written. Absent until the first amendment.
    */
   criterionAmendments: z.array(criterionAmendmentSchema).min(1).optional(),
-  document: z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), recordHash: z.string().regex(/^[a-f0-9]{64}$/), frozenAt: canonicalTimestampSchema }).strict().nullable(),
+  /**
+   * #551: the full suite the requirement names and no task of the accepted draft runs (requirementDelivery.ts), recorded at
+   * accept; `withoutFullSuite`, the person who accepted it while the project set no full-suite command (fullSuite.ts
+   * unsetNamedSuite). Absent when the requirement names none, and on records written before it.
+   */
+  namedSuite: z.object({ command: z.string().min(1),
+    withoutFullSuite: z.object({ by: z.string().min(1), at: canonicalTimestampSchema }).strict().optional() }).strict().optional(),
+  document:z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), recordHash: z.string().regex(/^[a-f0-9]{64}$/), frozenAt: canonicalTimestampSchema }).strict().nullable(),
   export: requirementExportSchema,
   /** Clarify caps spec 2026-10-21 §3.1, §3.3: the person's class, and the round number "one more round" granted up to. Absent on older blocks (§3.4). */
   classOverride: classPairSchema.optional(),

@@ -23,6 +23,8 @@ import type { ExecutionProfileRouter, FrozenProfile } from "./profiles.js";
 import { activeChain, chainRounds, reviseRound } from "./clarifyChain.js";
 import { routedAttributionFor } from "./commandClient.js";
 import { renderRequirementDocument } from "./requirementDocument.js";
+import { deliveryProblems } from "./requirementDelivery.js";
+import { fullSuiteCommand } from "./fullSuite.js";
 import {
   clarifyLimits, insertClarifyingGroup, latestDraft, latestRound, newDraft, newRound, queueRequirementCall, readDraft, readRequirementGroup, readRounds, saveRequirementGroup,
   writeDraft, writeRound,
@@ -538,6 +540,16 @@ export async function applyRequirementDraftAccept(
         // stored output, because accept rebuilds secondary directory contracts from that output.
         if (requirementDraftHash(draft.plan, draft.output) !== command.payload.draftHash) throw new ControlError("plan-version-conflict", "draft-hash");
         if (deps.store.db.prepare("SELECT id FROM runs WHERE group_id=? AND active=1").get(id) || dimensions.some((d) => group.reserved[d] !== 0)) invalid("call-in-flight");
+        // #551: a requirement naming a full suite no task runs, in a project with no full-suite command, would be accepted
+        // without that suite ever running; the person says so (`withoutFullSuite`) or sets the command first. The hint is
+        // read from the document the person reviewed (requirement show's: the live one, before the freeze below).
+        const named = deliveryProblems(renderRequirementDocument({ groupId: id, requirement: group.requirement, rounds: chainRounds(readRounds(deps.store, id)), acceptedSplit: null }), draft.output)
+          .find((entry) => entry.problem === "missing-full-suite")?.command;
+        if (named !== undefined) {
+          const unset = fullSuiteCommand(deps.store, group.requirement.repoId) === null;
+          if (unset && command.payload.withoutFullSuite !== true) throw new ControlError("requirement-full-suite-unset", named);
+          group.requirement = { ...group.requirement, namedSuite: { command: named, ...(unset ? { withoutFullSuite: { by: command.actorId, at: now.toISOString() } } : {}) } };
+        }
         // #557: the accepted draft's own report that it does not meet the requirement as written is kept beside the
         // accepted draft number and actor, so the person's decision stays readable after acceptance.
         const conflicts = draft.output.requirementConflicts ?? [];

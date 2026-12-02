@@ -1019,6 +1019,9 @@ export const confirmPayloadSchema = z
     // Tester #479: the person accepts a group limit below its authored goal-review and handoff allocations (otherwise
     // refused limit-below-allocations). Absent adds no bytes, so every other confirm hashes as before.
     acceptShortfall: z.literal(true).optional(),
+    // Tester #551: the person confirms a group whose requirement names a full suite no task runs while the project sets no
+    // full-suite command (otherwise refused requirement-full-suite-unset). Absent adds no bytes.
+    withoutFullSuite: z.literal(true).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -1193,7 +1196,9 @@ export const requirementConsensusPayloadSchema = z.object({ roundNo: positiveSaf
 export const requirementDraftFeedbackPayloadSchema = z.object({
   draftNo: positiveSafeInteger, feedback: nonemptyString.refine((text) => Buffer.byteLength(text, "utf8") <= IDEA_MAX_BYTES, "feedback-too-large"),
 }).strict();
-export const requirementDraftAcceptPayloadSchema = z.object({ draftNo: positiveSafeInteger, draftHash: hashSchema }).strict();
+// Tester #551: `withoutFullSuite`, the person accepts a requirement naming a full suite no task runs while the project sets
+// no full-suite command (refused requirement-full-suite-unset otherwise). Absent adds no bytes.
+export const requirementDraftAcceptPayloadSchema = z.object({ draftNo: positiveSafeInteger, draftHash: hashSchema, withoutFullSuite: z.literal(true).optional() }).strict();
 /**
  * Tester follow-up K (#284, #265): a person applies one of the draft's code-made hints -- drop every listed parallel
  * candidate's dependsOn edge, or add one implied path to the task's targets -- and Orca re-validates the edited split
@@ -1759,7 +1764,7 @@ const acceptanceTestChangesSchema = z.object({
 }).strict();
 
 /** Tester #552: the automatic-confirm blockers a person must act on (autoConfirm.ts says why each is, or is not, here). */
-export const AWAITING_CONFIRM_CODES = ["limited", "delivery-scheme", "defaults-missing", "proposal-not-editable", "already-attempted", "correction-debug"] as const;
+export const AWAITING_CONFIRM_CODES = ["limited", "delivery-scheme", "defaults-missing", "proposal-not-editable", "already-attempted", "correction-debug", "full-suite-unset"] as const;
 
 export const groupSummarySchema = z
   .object({

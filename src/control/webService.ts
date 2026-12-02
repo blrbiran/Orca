@@ -115,6 +115,7 @@ import { DISPATCHED_PERSON_DIRNAME, commandClientFor, commandContextFor, command
 import { applyApprovePendingDecision, applyRatifyFlaggedDecision, applyRejectPendingDecision, prepareApproval, prepareRejection, type ApprovePendingDecisionCommand, type ApprovePrepared, type RatifyFlaggedDecisionCommand, type RejectPendingDecisionCommand, type RejectPrepared } from "./decisionCommands.js";
 import { readCorrections } from "../corrections/store.js";
 import { autoConfirmBlocker, autoConfirmCommandId, selectionOperatorOf, workingTreeDefaultCopy } from "./autoConfirm.js";
+import { unsetNamedSuite } from "./fullSuite.js";
 import { autoStartPass, ORCHESTRATION_ACTOR, readOrchestrationSettings, recordConfirmed, type PrerequisiteReader } from "./orchestration.js";
 import { applySetOrchestrationSettings, type SetOrchestrationSettingsCommand } from "./orchestrationCommands.js";
 import { applyAddGroupDependency, applyRemoveGroupDependency, prerequisiteDone, waitingPrerequisites, type AddGroupDependencyCommand, type RemoveGroupDependencyCommand } from "./groupEdges.js";
@@ -2564,6 +2565,11 @@ export class WebControlService {
             const { allocationTokens } = authoredAllocationTokens(proposal);
             if (allocationTokens > limitTokens) throw new ControlError("limit-below-allocations", `${allocationTokens}>${limitTokens}`);
           }
+          // Tester #551: a requirement naming a full suite no task runs, in a project with no full-suite command, is confirmed
+          // only when the person says so -- acceptance would never run that suite. Orca's automatic confirm waits for a
+          // person on it (autoConfirm.ts condition 12), so it never sends this.
+          const unsetSuite = rawGroup === undefined ? null : unsetNamedSuite(this.store, JSON.parse(String(rawGroup.body)) as Record<string, unknown>);
+          if (unsetSuite !== null && payload.withoutFullSuite !== true) throw new ControlError("requirement-full-suite-unset", unsetSuite);
           if(featureError)throw featureError;
           if(!optionalSupported)throw new ControlError("control-token-policy-unsupported");
           if ((payload.profileIds.estimator === null) !== (payload.profileHashes.estimator === null)) throw new ControlError("control-estimator-unconfigured");

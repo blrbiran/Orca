@@ -327,6 +327,21 @@ describe("orca status (spec §8)", () => {
     expect(check.fact).not.toContain("g-auto");
   });
 
+  // Tester #551: a draft whose requirement names a full suite no task runs, in a project with none set, says so and names
+  // the confirm that goes on without it (a plain confirm is refused requirement-full-suite-unset).
+  it("names the suite's way on for a draft held by full-suite-unset (#551)", async () => {
+    const { env } = sandbox();
+    const p = await fakePanel({
+      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [
+        { groupId: "g-suite", state: "draft", counts: { blocked: 0 }, stopState: null, needsYou: true, awaitingConfirm: "full-suite-unset" },
+      ] } },
+      "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [] } },
+    });
+    const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
+    // mutation: drop the full-suite-unset text or the --without-full-suite suffix -> red
+    expect(check.fact).toContain("1 needing you (g-suite names a full suite no task runs, and this project sets no full-suite command (orca check set integration-check --command '<the suite>' --as-person): or confirm without it: orca group confirm g-suite --without-full-suite)");
+  });
+
   it("does not report archived groups as live work needing attention (#222)", async () => {
     const { env } = sandbox();
     const p = await fakePanel({

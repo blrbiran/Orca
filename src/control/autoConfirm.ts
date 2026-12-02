@@ -1,6 +1,7 @@
 import { archivedMarkOf } from "./archivedMark.js";
 import { canonicalBytes } from "./canonicalJson.js";
 import { groupRepoId } from "./dirGroup.js";
+import { unsetNamedSuite } from "./fullSuite.js";
 import { integrationChosen, readGroupIntegration, readIntegrationDefault } from "./integrationScheme.js";
 import type { ImportDefaults } from "./planImport.js";
 import { readBudgetProposal } from "./queries.js";
@@ -18,9 +19,9 @@ import { AWAITING_CONFIRM_CODES } from "./webProtocol.js";
 export type AutoConfirmBlockerCode =
   | "not-draft" | "limited" | "archived" | "stopped" | "stop-intent" | "flow-child" | "system-debug" | "correction-debug"
   | "proposal-not-editable" | "delivery-scheme" | "estimate-running" | "defaults-missing" | "already-attempted"
-  | "not-person-created";
+  | "not-person-created" | "full-suite-unset";
 export type AutoConfirmBlocker = {
-  condition: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 11;
+  condition: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 11 | 12;
   code: AutoConfirmBlockerCode;
   /** Condition 9 only: the error code of the booked row (e.g. "auto-confirm-selections-unresolved"); absent if it succeeded. */
   booked?: string;
@@ -106,6 +107,9 @@ const CHECKS: ReadonlyArray<readonly [AutoConfirmBlocker["condition"], Check]> =
     return !attempt.booked ? null : { condition: 9, code: "already-attempted", ...(attempt.code === null ? {} : { booked: attempt.code }) };
   }],
   [11, (store, group) => personCreated(store, group) ? null : { condition: 11, code: "not-person-created" }],
+  // Tester #551: a requirement naming a full suite no task runs, in a project with no full-suite command, that no person
+  // accepted without it -- only a person decides (set the command, or confirm withoutFullSuite); Orca does not run it.
+  [12, (store, group) => unsetNamedSuite(store, group) === null ? null : { condition: 12, code: "full-suite-unset" }],
 ];
 
 /**
@@ -139,7 +143,8 @@ export function autoConfirmView(store: ControlStore, group: Body, proposalVersio
  *    approves a publishing delivery per group), `defaults-missing` (no estimator defaults until a person sets them),
  *    `proposal-not-editable` (the pass never confirms such a proposal), `already-attempted` (Orca's one attempt for this
  *    proposal version was booked, refused; it does not try again), `correction-debug` (a person checks the debug plan's
- *    write set before confirming it, debugPlan.ts);
+ *    write set before confirming it, debugPlan.ts), `full-suite-unset` (#551: the requirement names a full suite no
+ *    task runs and the project sets none; a person sets it or confirms withoutFullSuite);
  *  - not counted -- something else moves it, or another line already says so: `estimate-running` (resolves itself),
  *    `not-draft` (not waiting for a confirm), `archived` (not live work), `stopped` / `stop-intent` (the status line counts
  *    stopped groups already; a resume, not a confirm, is their next step), `flow-child` (its flow confirms it),

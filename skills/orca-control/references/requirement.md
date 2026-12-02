@@ -91,7 +91,7 @@ split an accepted requirement again as a new group (before confirm): the clarifi
 orca requirement resplit g-1 --text "the two modules do not import each other; run them in parallel"
 ```
 
-## `orca requirement accept <group> [--despite-conflicts]`
+## `orca requirement accept <group> [--despite-conflicts] [--without-full-suite]`
 
 accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts
 
@@ -99,6 +99,7 @@ accept the current draft: the group becomes a draft task group; a draft reportin
 - Who may: open over the socket (a flag marked human-only still needs a person token).
 - `<group>`: a group id or a unique prefix
 - `--despite-conflicts`: accept a draft whose split reports it does not meet the requirement as written
+- `--without-full-suite`: go on although the requirement names a full suite no task runs and this project sets no full-suite command (refused requirement-full-suite-unset otherwise)
 
 ## `orca requirement apply-parallel <group> [--pair <pair>] [--all]`
 

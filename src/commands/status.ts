@@ -90,6 +90,8 @@ const CONFIRM_WAIT_TEXT: Readonly<Record<string, string>> = {
   "proposal-not-editable": "has a budget proposal Orca cannot confirm (orca proposal show): confirm to start",
   "already-attempted": "was refused by Orca's automatic confirm (orca group show says why): confirm to start",
   "correction-debug": "is a debug group: check its write set, then confirm to start",
+  // Tester #551: the confirm this one needs carries --without-full-suite (the hint below adds it).
+  "full-suite-unset": "names a full suite no task runs, and this project sets no full-suite command (orca check set integration-check --command '<the suite>' --as-person): or confirm without it",
 };
 
 /** Issue #182: the work layer, not the service. Blocked tasks, stopped groups and recovery blockers are a warning
@@ -124,7 +126,7 @@ export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   // it is counted once, through `needsYou`; its `awaitingConfirm` only says why. A draft Orca will confirm carries neither.
   const confirming = groups.filter((group) => group.awaitingConfirm !== undefined);
   const needsYou = groups.filter((group) => group.needsYou ?? (group.groupProblem !== undefined && group.groupProblem !== null)).length;
-  const waits = confirming.map((group) => `${group.groupId ?? "?"} ${CONFIRM_WAIT_TEXT[group.awaitingConfirm!] ?? `waits for a person (${group.awaitingConfirm})`}: orca group confirm ${group.groupId ?? "<groupId>"}`);
+  const waits = confirming.map((group) => `${group.groupId ?? "?"} ${CONFIRM_WAIT_TEXT[group.awaitingConfirm!] ?? `waits for a person (${group.awaitingConfirm})`}: orca group confirm ${group.groupId ?? "<groupId>"}${group.awaitingConfirm === "full-suite-unset" ? " --without-full-suite" : ""}`);
   const facts = [`${groups.length} group${groups.length === 1 ? "" : "s"}`, `${blocked} blocked task${blocked === 1 ? "" : "s"}`, `${stopped} stopped`, `${refused} refused persistently`, `${blockers} recovery blocker${blockers === 1 ? "" : "s"}`, `${needsYou} needing you${waits.length === 0 ? "" : ` (${waits.join("; ")})`}`];
   const needing = blocked > 0 || stopped > 0 || refused > 0 || blockers > 0 || needsYou > 0 || dispatchBlocked;
   if (!needing) return { level: "ok", subject: "work", fact: facts.join(", ") };

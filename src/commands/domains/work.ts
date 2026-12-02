@@ -15,6 +15,19 @@ import { SYSTEM_LABELS } from "../../control/labels.js";
 import { field, text } from "./format.js";
 
 /**
+ * Tester #551: a requirement names a full suite no task runs and this project sets no full-suite command, so acceptance would
+ * never run it. The two ways on: set the project's command (it then runs at acceptance), or go on without it, on purpose.
+ */
+const WITHOUT_FULL_SUITE = { name: "without-full-suite", type: "boolean" as const, summary: "go on although the requirement names a full suite no task runs and this project sets no full-suite command (refused requirement-full-suite-unset otherwise)" };
+function fullSuiteUnsetNext(error: { code: string; message: string }, again: string): string[] | undefined {
+  if (error.code !== "requirement-full-suite-unset") return undefined;
+  const prefix = `${error.code}:`;
+  const suite = error.message.startsWith(prefix) ? error.message.slice(prefix.length) : "";
+  const command = suite === "" || suite === "the full suite" ? "<the full-suite command>" : suite;
+  return [`orca check set integration-check --command '${command.replace(/'/g, "'\\''")}' --as-person`, `${again} --without-full-suite`];
+}
+
+/**
  * Tester #478: `accept-attempt` on a run that is no longer the task's current one was refused with no way on. The hint names
  * the current run (read from the group view) and the command for it; with none to name, where to look.
  */
@@ -703,8 +716,9 @@ export const WORK_ROWS: CommandDef[] = [
   // #351 addendum (spec D2): a draft whose split reports it does not meet the requirement as written is accepted only on
   // purpose (the Web's "Accept anyway"); the refusal is the CLI's own, the payload is the same either way.
   verb({ domain: "requirement", action: "accept", summary: "accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts", verb: "requirement-draft-accept", positionals: [GROUP],
-    flags: [{ name: "despite-conflicts", type: "boolean", summary: "accept a draft whose split reports it does not meet the requirement as written" }],
+    flags: [{ name: "despite-conflicts", type: "boolean", summary: "accept a draft whose split reports it does not meet the requirement as written" }, WITHOUT_FULL_SUITE],
     route: (c) => `groups/${group(c)}/requirement/accept`,
+    next: (error, c) => fullSuiteUnsetNext(error, `orca requirement accept ${group(c)}`),
     payload: async (c) => {
       const d = await latestDraft(c);
       if (d.draftHash === null) throw await noDraftRefusal(c, d);
@@ -712,7 +726,7 @@ export const WORK_ROWS: CommandDef[] = [
       if (conflicts > 0 && c.args.flags["despite-conflicts"] !== true) {
         throw new EntryRejection("requirement-draft-conflicts", `draft ${d.draftNo} reports ${conflicts} conflict(s) with the requirement as written (orca requirement show ${group(c)}); send feedback, or pass --despite-conflicts to accept it as it stands`);
       }
-      return { draftNo: d.draftNo, draftHash: d.draftHash };
+      return { draftNo: d.draftNo, draftHash: d.draftHash, ...(c.args.flags["without-full-suite"] === true ? { withoutFullSuite: true } : {}) };
     },
     formatWith: async (body, c) => {
       const result = (body as { result?: { kind?: unknown; estimateId?: string | null; estimateState?: string } } | null)?.result;
@@ -862,11 +876,13 @@ export const WORK_ROWS: CommandDef[] = [
       { name: "goal-review-profile", type: "string", summary: "bind the goal-review profile" },
       { name: "handoff-at-context-tokens", type: "integer", summary: "optional: hand off at this many context tokens (not active: no installed agent reports context usage)" },
       { name: "accept-shortfall", type: "boolean", summary: "confirm although the group's token limit is below its goal-review and handoff allocations (refused limit-below-allocations otherwise)" },
+      WITHOUT_FULL_SUITE,
     ],
     route: (c) => `groups/${group(c)}/confirm`, payload: (c) => confirmPayload(c),
     // Tester #479: the two ways past a limit below the allocations it pays first.
     next: (error, c) => error.code === "limit-below-allocations"
-      ? [`orca group set-limit ${group(c)} --limit <at least the allocations> --as-person`, `orca group confirm ${group(c)} --accept-shortfall`] : undefined }),
+      ? [`orca group set-limit ${group(c)} --limit <at least the allocations> --as-person`, `orca group confirm ${group(c)} --accept-shortfall`]
+      : fullSuiteUnsetNext(error, `orca group confirm ${group(c)}`) }),
     // Session 3cfc2e73 D3: the confirm result carries no allocations; the lines come from the view the payload read.
     format: (body: unknown) => { const lines = confirmNote; confirmNote = []; return lines.length === 0 ? text(body) : `${text(body)}\n${lines.join("\n")}`; } }),
   queuedFormat(empty("group", "start", "start a confirmed group (one confirmed with --hold); at the running-group cap it is queued", "start", "start")),
@@ -1332,5 +1348,6 @@ async function confirmPayload(c: WriteContext): Promise<unknown> {
     ...(view.integration === undefined ? {} : { integrationHash: view.integration.schemeHash }),
     ...(c.args.flags.hold === true ? { hold: true } : {}),
     ...(c.args.flags["accept-shortfall"] === true ? { acceptShortfall: true } : {}),
+    ...(c.args.flags["without-full-suite"] === true ? { withoutFullSuite: true } : {}),
   };
 }

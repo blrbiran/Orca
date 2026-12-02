@@ -61,7 +61,7 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 - `orca group brief <group>` — one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`
 - `orca group import [<plan>] [--group <group>] [--estimator-profile <estimator-profile>] [--estimate-mode <estimate-mode>] [--library <library>] [--version <version>]` — import a registered plan, or a plan library version (--library), as a new draft group
 - `orca group estimate <group> [--estimator-profile <estimator-profile>] [--mode <mode>]` — ask the estimator for budgets at the current proposal version
-- `orca group confirm <group> [--hold] [--budget-mode <budget-mode>] [--worker-profile <worker-profile>] [--handoff-profile <handoff-profile>] [--goal-review-profile <goal-review-profile>] [--handoff-at-context-tokens <handoff-at-context-tokens>] [--accept-shortfall]` — confirm the task plan as shown now; it starts when a slot is free unless --hold
+- `orca group confirm <group> [--hold] [--budget-mode <budget-mode>] [--worker-profile <worker-profile>] [--handoff-profile <handoff-profile>] [--goal-review-profile <goal-review-profile>] [--handoff-at-context-tokens <handoff-at-context-tokens>] [--accept-shortfall] [--without-full-suite]` — confirm the task plan as shown now; it starts when a slot is free unless --hold
 - `orca group start <group>` — start a confirmed group (one confirmed with --hold); at the running-group cap it is queued
 - `orca group pause <group>` — stop dispatching new runs (running ones finish)
 - `orca group resume <group>` — dispatch again after a pause
@@ -102,7 +102,7 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 - `orca requirement revise <group> --round <round> --file <file>` — revise an answered clarification round (a new round; at most one clarify call)
 - `orca requirement feedback <group> --text <text>` — ask for a new draft of the split
 - `orca requirement resplit <group> --text <text> [--group <group>]` — split an accepted requirement again as a new group (before confirm): the clarification is copied, the new split gets the feedback, this group is archived
-- `orca requirement accept <group> [--despite-conflicts]` — accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts
+- `orca requirement accept <group> [--despite-conflicts] [--without-full-suite]` — accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts
 - `orca requirement apply-parallel <group> [--pair <pair>] [--all]` — drop the dependsOn edges of the parallel-candidate pairs a person names (--pair, repeatable) or of all of them (--all); the result is the next draft
 - `orca requirement add-implied-path <group> --task <task> --path <path>` — add a path the current draft lists as implied to that task's target paths; the result is the next draft
 - `orca requirement narrow-path <group> --task <task> --path <path> --to <to>` — replace one of a task's target paths in the current draft with paths inside it; the result is the next draft

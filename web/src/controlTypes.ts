@@ -106,7 +106,7 @@ export type GroupSummaryV1 = {
   /** Tester follow-up K: the server's one needs-you rule (the rows Overview lists); absent where it could not read the group. */
   needsYou?: boolean;
   /** Tester #552: on a draft whose automatic confirm a person must take over, why (src/control/autoConfirm.ts PERSON_CONFIRM_CODES). */
-  awaitingConfirm?: "limited" | "delivery-scheme" | "defaults-missing" | "proposal-not-editable" | "already-attempted" | "correction-debug";
+  awaitingConfirm?: "limited" | "delivery-scheme" | "defaults-missing" | "proposal-not-editable" | "already-attempted" | "correction-debug" | "full-suite-unset";
   /** Labels and progress spec §4.1: tasks done out of the plan's tasks. Optional so literal fixtures need no edit. */
   completion?: { done: number; total: number };
   /** N1 spec §11.2: present on a group that carries a requirement block. */

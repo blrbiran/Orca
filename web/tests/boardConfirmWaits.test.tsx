@@ -41,7 +41,8 @@ describe("a draft whose automatic confirm waits for a person (#552)", () => {
   });
 
   it("says each reason the summary can carry, in English and Chinese", async () => {
-    const codes = ["limited", "delivery-scheme", "defaults-missing", "proposal-not-editable", "already-attempted", "correction-debug"] as const;
+    // Tester #551 adds full-suite-unset (a requirement naming a full suite no task runs, with none set for the project).
+    const codes = ["limited", "delivery-scheme", "defaults-missing", "proposal-not-editable", "already-attempted", "correction-debug", "full-suite-unset"] as const;
     const groups = codes.map((code) => draft(`g-${code}`, { needsYou: true, awaitingConfirm: code }));
     const texts = async (language: string): Promise<string[]> => {
       await i18n.changeLanguage(language);

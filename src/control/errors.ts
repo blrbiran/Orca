@@ -353,6 +353,9 @@ export const durableCommandErrorStatuses = {
   "usage-pause-group-headroom": 422,
   // Tester #479: a person's confirm with a finite group limit below the authored goal-review + handoff allocations.
   "limit-below-allocations": 422,
+  // Tester #551: a requirement names a full suite no task runs and the project sets no full-suite command; accept and a
+  // person's confirm need `withoutFullSuite` (the detail is the suite's command).
+  "requirement-full-suite-unset": 422,
   "hard-cap-needs-tokens": 422,
   "continuation-budget-unavailable": 422,
   "continuation-predecessor-unrecoverable": 422,
