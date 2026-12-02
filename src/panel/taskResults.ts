@@ -6,7 +6,7 @@ import { readArchivedPlan } from '../control/queries.js';
 import { readCanonicalRecord } from '../control/snapshot.js';
 import { sha256Canonical } from '../control/canonicalJson.js';
 import { readTaskResultState, readTaskResultCurrentAttemptFact, type TaskResultObservation } from '../control/taskResultStore.js';
-import { safeTaskResultPath, taskResultIdentitySchema, taskResultManifestSchema, taskResultVerification, type TaskResultManifestV1, type TaskResultVerification } from '../control/taskResultProtocol.js';
+import { safeTaskResultPath, taskResultIdentitySchema, taskResultManifestSchema, taskResultVerification, verificationRetryFacts, type TaskResultManifestV1, type TaskResultVerification } from '../control/taskResultProtocol.js';
 import { resultExplanationContentSchema, resultVerificationSchema, runResultsSchema, groupResultsSchema, type RunResultsV1, type GroupResultsV1, type GroupViewV1 } from '../control/webProtocol.js';
 import { readControlGroup } from './controlViews.js';
 import { readSavedResultArtifact, resultOutputId } from './taskResultOutputs.js';
@@ -23,7 +23,9 @@ interface ResultAuthority {
 }
 const savedResultStateSchema = z.object({
     schema: z.literal('orca-task-result-store-v1'), currentAttemptFact: z.unknown().optional(), identity: taskResultIdentitySchema.nullable(), revision: safeInteger, sourceRevision: safeInteger, currentAttempt: safeInteger, observations: z.array(z.object({
-        manifestRef: artifactSchema, manifest: taskResultManifestSchema, verification: resultVerificationSchema
+        // Tester #539: the collector also keeps a failed required check's display command (taskResultVerificationFacts);
+        // without it here, every run whose check failed read as a damaged source with no attempts.
+        manifestRef: artifactSchema, manifest: taskResultManifestSchema, verification: resultVerificationSchema, failingCommand: z.string().optional()
     }).strict()), status: z.enum(['available', 'missing', 'unsupported', 'stale', 'unavailable']), reason: z.string().max(256).nullable()
 }).strict();
 const refuse = () => new ControlError('recovery-blocked', 'task-result-identity-invalid');
@@ -110,6 +112,8 @@ export async function readRunResults(store: ControlStore, runId: string, context
         const observations: RunResultsV1['attempts'][number]['observations'] = [];
         let snapshotRevision: number | null = null;
         let execution: 'complete' | 'partial' | 'unavailable' = 'unavailable', verification: TaskResultVerification = 'unavailable', verifierBypassed = false;
+        // Tester #539: the attempt's newest completed verification's retry facts (verificationRetryFacts).
+        let retryFacts: ReturnType<typeof verificationRetryFacts> = null;
         try {
             const manifest = await ownedResultManifest(store, a, latest);
             explanation = {
@@ -144,8 +148,11 @@ export async function readRunResults(store: ControlStore, runId: string, context
                 const m = await ownedResultManifest(store, a, observation);
                 if (snapshotRevision === null && m.stage === 'execution' && m.executionRef !== null)
                     snapshotRevision = m.revision;
-                if (m.verificationRef)
-                    actual = taskResultVerification(m, await readSavedResultArtifact(store, m.verificationRef));
+                if (m.verificationRef) {
+                    const bytes = await readSavedResultArtifact(store, m.verificationRef);
+                    actual = taskResultVerification(m, bytes);
+                    retryFacts = verificationRetryFacts(bytes) ?? retryFacts;
+                }
             }
             catch { }
             observations.push({
@@ -158,7 +165,12 @@ export async function readRunResults(store: ControlStore, runId: string, context
             verification = 'not-run';
         if (verification === 'in-progress' && (attempt !== currentAttempt || a.run.outcome || !['running', 'starting'].includes(a.run.state)))
             verification = 'unavailable';
+        // Tester #539: its in-attempt re-runs of red checks, then the rejection it was retried after when a later attempt
+        // followed (one is observed, or ccloop's current attempt is later).
+        const laterAttempt = a.observations.some(o => o.manifest.attempt > attempt) || (currentAttempt !== null && currentAttempt > attempt);
+        const checkRetries = retryFacts === null ? [] : [...retryFacts.reruns, ...(retryFacts.rejection !== null && laterAttempt ? [{ ...retryFacts.rejection, count: 1 }] : [])].slice(0, 32);
         attempts.push({
+            ...(checkRetries.length === 0 ? {} : { checkRetries }),
             attempt, current: attempt === currentAttempt, revision: latest.manifest.revision,
             snapshotRevision, execution, verification, explanation, outputs: latest.manifest.outputs.map(o => ({
                 outputId: resultOutputId(runId, attempt, o.id), path: o.path, label: o.label, origin: o.origin, status: safeTaskResultPath(o.path) ? o.status : 'unsafe', byteLength: o.byteLength

@@ -17,7 +17,7 @@ import { goalPathLine, impliedPathAddedLine, impliedPathLine, requirementUnitLin
 import { deliveryProblemLine, type DeliveryProblem } from "../../control/requirementDelivery.js";
 import { explainSplitReason } from "../../control/requirementSplit.js";
 import { AGENT_QUOTA_REASON } from "../../control/requirementSchemas.js";
-import { phaseEndBudgetLines, runUsageLines, taskCostLine, type UsageRun } from "./usageLines.js";
+import { phaseEndBudgetLines, runUsageLines, sumCheckRetries, taskCostLine, type UsageRun } from "./usageLines.js";
 import { viewTaskCost, type TaskCost } from "../../control/taskCost.js";
 import { shellQuote } from "../../level/invocation.js";
 import { runUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
@@ -912,7 +912,7 @@ export const READ_ROWS: CommandDef[] = [
         ...criteriaReviewLines(field(body, "criteriaReviews") as Parameters<typeof criteriaReviewLines>[0],
           (field(body, "requirementReview") as { state?: string } | undefined)?.state === "passed"),
         // Tester #321 part C: each task costing a multiple of the group median, or running long, in words.
-        ...costs.map(taskCostLine),
+        ...costs.map((cost) => taskCostLine(cost)),
         // Tester #348 review: each run the read schema cannot decode, with its task.
         ...unreadableRunLines(field(body, "unreadableRuns")),
         // Pre-existing failures spec L4 (#341): what Orca already knows was red at this group's base.
@@ -950,18 +950,23 @@ export const READ_ROWS: CommandDef[] = [
       const lines = proposalNote; proposalNote = []; return lines.length === 0 ? text(document) : `${text(document)}\n${lines.join("\n")}`;
     } }),
   read({ domain: "task", action: "show", summary: "one task of a group and its runs", positionals: [GROUP, TASK], paths: (c) => [`groups/${ids(c, "group")}`],
-    compose: ([view], c) => {
+    compose: async ([view], c) => {
       const v = view as GroupView;
       // Tester #321 part C: the task's cost over all its runs against the group median (only-add; absent without runs).
       const cost = viewTaskCost(v.runs as Parameters<typeof viewTaskCost>[0], ids(c, "task"), Date.now());
-      return { schema: "orca-task-show-v1", groupId: v.summary.groupId, revision: v.summary.commandRevision, task: v.workItems.find((w) => w.taskId === ids(c, "task")), runs: v.runs.filter((r) => r.taskId === ids(c, "task")),
-        ...(cost === null ? {} : { cost }) };
+      const runs = v.runs.filter((r) => r.taskId === ids(c, "task"));
+      // Tester #539: the checks the task was retried after, from each of its runs' results (only-add; a run whose results do
+      // not read, as on an older panel, adds nothing).
+      const results = await Promise.all(runs.map((run) => c.read(`runs/${encodeURIComponent(String(run.runId))}/results`).catch(() => ({}))));
+      const retries = sumCheckRetries(results as Parameters<typeof sumCheckRetries>[0]);
+      return { schema: "orca-task-show-v1", groupId: v.summary.groupId, revision: v.summary.commandRevision, task: v.workItems.find((w) => w.taskId === ids(c, "task")), runs,
+        ...(cost === null ? {} : { cost }), ...(retries.length === 0 ? {} : { retries }) };
     },
     // Tester follow-up F §4 (empty-result): the task's current run, when its attempt changed nothing, in words.
     format: (body) => {
-      const b = body as { groupId?: string; task?: NoChangeItem; runs?: Array<EmptyResultRun & { offPlanWrites?: OffPlanWrite }>; cost?: TaskCost };
+      const b = body as { groupId?: string; task?: NoChangeItem; runs?: Array<EmptyResultRun & { offPlanWrites?: OffPlanWrite }>; cost?: TaskCost; retries?: Parameters<typeof taskCostLine>[1] };
       const current = (b.runs ?? []).filter((run) => run.runId === b.task?.currentRunId);
-      const lines = [...emptyResultLines(current), ...noChangeLines(b.groupId ?? "?", b.task === undefined ? [] : [b.task], current), ...(b.cost === undefined ? [] : [taskCostLine(b.cost)]),
+      const lines = [...emptyResultLines(current), ...noChangeLines(b.groupId ?? "?", b.task === undefined ? [] : [b.task], current), ...(b.cost === undefined ? [] : [taskCostLine(b.cost, b.retries)]),
         // Tester #348 review: this task's runs the read schema cannot decode.
         ...unreadableRunLines((b.task as { unreadableRuns?: unknown } | undefined)?.unreadableRuns), ...current.flatMap(offPlanWriteLines)];
       return lines.length === 0 ? text(body) : `${text(body)}\n${lines.join("\n")}`;

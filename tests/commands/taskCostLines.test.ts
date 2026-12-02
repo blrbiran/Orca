@@ -27,6 +27,14 @@ describe("the cost line (#321 C)", () => {
       .toBe("cost: task T8: 1 run, 55 min, 14,503,083 tokens; 2 finished tasks to compare with, 3 needed for a median; flagged: over 30 min (a notice: nothing was paused or stopped)");
   });
 
+  // Tester #539 (criterion 5): a task whose check was red and retried says so on its cost line, per check, with the count.
+  it("names the checks the task was retried after (#539)", () => {
+    const retries = [{ rejectCategory: "required-check-failed", command: "npm test", count: 3 }, { rejectCategory: "verifier-rejected", command: null, count: 1 }];
+    // mutation: drop the retries from the line -> T8_LINE alone, red
+    expect(taskCostLine(T8, retries)).toBe(`${T8_LINE}; retried after required-check-failed: npm test ×3; retried after verifier-rejected ×1`);
+    expect(taskCostLine(T8, [])).toBe(T8_LINE);
+  });
+
   it("says unknown usage is unknown, never a number of tokens (review ruling 2026-11-18)", () => {
     // mutation: drop the `cost.tokens === null` branch -> "null tokens" -> red
     expect(taskCostLine({ ...T8, tokens: null, tokensMultiple: null, reasons: ["time-multiple"] }))
@@ -66,5 +74,26 @@ describe("task show (#321 C)", () => {
     const human = await cli(["task", "show", "g-alpha", "x"], p.dir);
     // mutation: drop the cost line from the format -> red
     expect(human.stdout.split("\n")).toContain("cost: task x: 2 runs, 10 min, 4,000,000 tokens; group median excluding this task, over 3 finished tasks: 1,000,000 tokens, 5 min; flagged: 4.0x the median tokens (a notice: nothing was paused or stopped)");
+  });
+
+  // Tester #539: the retries come from each of the task's runs' results (`checkRetries` per attempt), summed per check.
+  it("sums the retries over the task's runs into --json and the cost line (#539)", async () => {
+    const attempt = (checkRetries?: unknown[]) => ({ attempt: 1, ...(checkRetries === undefined ? {} : { checkRetries }) });
+    const results = (runId: string, attempts: unknown[]) => ({ status: 200, body: { schema: "orca-run-results-v1", runId, groupId: "g-alpha", taskId: "x", attempts } });
+    const p = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha": { status: 200, body: GROUP },
+      "GET runs/run-x0/results": results("run-x0", [attempt([{ rejectCategory: "required-check-failed", command: "npm test", count: 2 }]), attempt()]),
+      "GET runs/run-x/results": results("run-x", [attempt([{ rejectCategory: "required-check-failed", command: "npm test", count: 1 }, { rejectCategory: "verifier-rejected", command: null, count: 1 }])]),
+      // Another task's run is not read into this task's line.
+      "GET runs/run-a/results": results("run-a", [attempt([{ rejectCategory: "required-check-failed", command: "other", count: 9 }])]) });
+    const json = await cli(["task", "show", "g-alpha", "x", "--json"], p.dir);
+    expect(json.code, json.stderr).toBe(0);
+    // mutation: drop the retries read from the compose -> absent, red
+    expect(json.json().body.retries).toEqual([{ rejectCategory: "required-check-failed", command: "npm test", count: 3 }, { rejectCategory: "verifier-rejected", command: null, count: 1 }]);
+    expect((await cli(["task", "show", "g-alpha", "x"], p.dir)).stdout).toContain("(a notice: nothing was paused or stopped); retried after required-check-failed: npm test ×3; retried after verifier-rejected ×1");
+    // A panel without the results read (or none retried): no key, and the line as before.
+    const plain = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha": { status: 200, body: GROUP } });
+    const none = await cli(["task", "show", "g-alpha", "x", "--json"], plain.dir);
+    expect(none.code, none.stderr).toBe(0);
+    expect(Object.hasOwn(none.json().body, "retries")).toBe(false);
   });
 });

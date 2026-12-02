@@ -13,6 +13,51 @@ const approved = (value: boolean) => ({
 const view = (f: Awaited<ReturnType<typeof resultFixture>>) => readRunResults(f.store, f.runId, context);
 const mutateState = (f: Awaited<ReturnType<typeof resultFixture>>, fn: (state: any) => void) => { const state = readTaskResultState(f.store, f.runId)!; fn(state); f.store.db.prepare('UPDATE outbox SET body=? WHERE id=?').run(JSON.stringify(state), 'task-results:' + f.runId); };
 describe('admitted run and group result facts', { timeout: 30000 }, () => {
+    // Tester #539 (criterion 5): a task retried because a check was red cost more than its one run shows. Each attempt names
+    // the checks retried: ccloop's whole re-runs of a red required check inside the attempt (verify.json `checkOutcomes`,
+    // plan v5 intermittent checks) and, when a later attempt followed, the rejection it was retried after.
+    it('names the checks each attempt retried: in-attempt re-runs and the rejection a later attempt followed (#539)', async () => {
+        const f = await resultFixture();
+        try {
+            const outcome = (command: string, exits: string[]) => ({ command, exits, verdict: exits.at(-1) === '0' ? 'pass' : 'fail', classification: 'intermittent', tests: [], owned: [], touchedTestFiles: [] });
+            const rejected = { ...approved(false), rejectCategory: 'required-check-failed', failingCommand: 'npm test', checkOutcomes: [outcome('npm test', ['1', '1', '1']), outcome('node --test a.js', ['1', '0'])] };
+            const passed = { ...approved(true), checkOutcomes: [outcome('npm test', ['1', '0'])] };
+            await f.capture([f.manifest()]);
+            await f.capture([{ ...f.manifest(2), stage: 'verification' as const, verificationRef: f.add(rejected) }]);
+            const first = await view(f);
+            // A failed required check's stored observation carries its command (the collector's failingCommand): it reads as
+            // an available source with the failed attempt, not as damage.
+            // mutation: drop failingCommand from savedResultStateSchema -> source unavailable, no attempts, red
+            expect([first.source.status, first.attempts.map(a => a.verification)]).toEqual(['available', ['failed']]);
+            // mutation: count the rejection while no later attempt followed it -> a third entry here, red
+            expect(first.attempts[0].checkRetries).toEqual([
+                { rejectCategory: 'required-check-failed', command: 'npm test', count: 2 }, { rejectCategory: 'required-check-failed', command: 'node --test a.js', count: 1 }]);
+            await f.capture([f.manifest(3, 2), { ...f.manifest(4, 2), stage: 'verification' as const, verificationRef: f.add(passed) }]);
+            const r = await view(f);
+            // mutation: drop the checkOutcomes reading -> only the rejection entry, red
+            expect(r.attempts[0].checkRetries).toEqual([
+                { rejectCategory: 'required-check-failed', command: 'npm test', count: 2 }, { rejectCategory: 'required-check-failed', command: 'node --test a.js', count: 1 },
+                // mutation: drop the attempt-level rejection -> absent, red
+                { rejectCategory: 'required-check-failed', command: 'npm test', count: 1 }]);
+            expect(r.attempts[1].checkRetries).toEqual([{ rejectCategory: 'required-check-failed', command: 'npm test', count: 1 }]);
+            expect(runResultsSchema.safeParse(r).success).toBe(true);
+        }
+        finally {
+            await f.dispose();
+        }
+    });
+    it('an attempt that retried nothing carries no checkRetries (#539)', async () => {
+        const f = await resultFixture();
+        try {
+            await f.capture([f.manifest()]);
+            await f.capture([{ ...f.manifest(2), stage: 'verification' as const, verificationRef: f.add({ ...approved(true), checkOutcomes: [] }) }]);
+            // mutation: always write the key -> [] present, red
+            expect(Object.hasOwn((await view(f)).attempts[0], 'checkRetries')).toBe(false);
+        }
+        finally {
+            await f.dispose();
+        }
+    });
     it('isolates rejected attempt from later approval and exposes exact immutable observation history', async () => {
         const f = await resultFixture();
         try {

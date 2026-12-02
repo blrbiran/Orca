@@ -85,6 +85,30 @@ export function taskResultVerificationFacts(manifest: TaskResultManifestV1, byte
         return { verification: 'unavailable' };
     }
 }
+/** One check an attempt was retried after (tester #539): a red required check re-run, or the rejection a later attempt followed. */
+export type CheckRetry = { rejectCategory: string; command: string | null; count: number };
+const checkOutcomesSchema = z.array(z.object({ command: z.string(), exits: z.array(z.string()) }).passthrough());
+/**
+ * Tester #539: what a completed verification says about checks retried -- `reruns`, ccloop's whole re-runs of a red
+ * required check inside the attempt (its `checkOutcomes`, written only under plan v5's intermittentChecks "rerun-v1"; the
+ * count is the re-runs after the red first run), and `rejection`, when it did not approve. Null for anything that is not a
+ * completed verification. Commands are display text (requiredCheckDisplay).
+ */
+export function verificationRetryFacts(bytes: Buffer): { rejection: Omit<CheckRetry, 'count'> | null; reruns: CheckRetry[] } | null {
+    try {
+        const completed = completedVerificationSchema.safeParse(JSON.parse(bytes.toString('utf8')));
+        if (!completed.success) return null;
+        const outcomes = checkOutcomesSchema.safeParse((completed.data as { checkOutcomes?: unknown }).checkOutcomes ?? []);
+        const reruns = (outcomes.success ? outcomes.data : []).filter(o => o.exits.length > 1)
+            .map(o => ({ rejectCategory: 'required-check-failed', command: requiredCheckDisplay(o.command) ?? null, count: o.exits.length - 1 }));
+        const { approved, rejectCategory, failingCommand } = completed.data;
+        const category = requiredCheckDisplay(rejectCategory)?.slice(0, 200) ?? 'unknown';
+        return { rejection: approved ? null : { rejectCategory: category, command: failingCommand === null ? null : requiredCheckDisplay(failingCommand) ?? null }, reruns };
+    }
+    catch {
+        return null;
+    }
+}
 /** Source-observed attempt freshness is independent of admitted evidence/capture cursor. */
 export const taskResultCurrentAttemptFactSchema = z.object({
     schema: z.literal('orca-task-result-current-attempt-v1'), identity: taskResultIdentitySchema, revision: safe, currentAttempt: safe,

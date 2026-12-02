@@ -3458,7 +3458,9 @@ export const resultAttemptSchema = z.object({
     attempt: positiveSafeInteger, current: z.boolean(), revision: positiveSafeInteger,
     snapshotRevision: positiveSafeInteger.nullable(), execution: z.enum(['complete', 'partial', 'unavailable']), verification: resultVerificationSchema, explanation: resultExplanationSchema, outputs: z.array(resultOutputMetadataSchema).max(64), observations: z.array(z.object({
         revision: positiveSafeInteger, stage: z.enum(['execution', 'verification']), verification: resultVerificationSchema
-    }).strict())
+    }).strict()),
+    // Tester #539: the checks this attempt was retried after (panel/taskResults.ts); absent when none.
+    checkRetries: z.array(z.object({ rejectCategory: z.string().min(1).max(200), command: z.string().max(512).nullable(), count: positiveSafeInteger }).strict()).min(1).max(32).optional()
 }).strict();
 export const runResultsSchema = z.object({
     schema: z.literal('orca-run-results-v1'), epoch: nonemptyString, changeSeq: safeInteger, runId: idSchema, groupId: idSchema, taskId: idSchema.nullable(), generation: positiveSafeInteger, executionId: idSchema.nullable(), run: runViewSchema, currentAttempt: safeInteger.nullable(), captureRevision: safeInteger, source: z.object({ status: z.enum(['available', 'missing', 'unsupported', 'stale', 'unavailable']), reason: z.string().max(256).nullable() }).strict(), availability: z.enum(['available', 'partial', 'missing', 'unavailable']), currentExplanation: resultExplanationSchema, attempts: z.array(resultAttemptSchema)
