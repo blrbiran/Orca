@@ -2,7 +2,7 @@
  * Board spec 2026-10-03 D1: where each task of a group sits in the drawn dependency graph. Pure code (Rule 5): a task's
  * layer is the length of the longest dependency path to it, and inside a layer tasks are ordered by id -- then, from the
  * second layer on, by barycenter (#232): the mean row of the tasks each one depends on, ties by id, so edges between
- * layers cross less. Pure and deterministic: the same items give the same layout whatever their order. A dependency on
+ * layers cross less; #606 refines that with upward and downward sweeps and neighbour swaps. Pure and deterministic: the same items give the same layout whatever their order. A dependency on
  * a task the view does not carry is not drawn but counted, and an edge that would close a cycle (the server refuses
  * one; the page must still not hang) is dropped and counted, so the graph never hides either silently.
  * #271: by default the drawing is the transitive reduction -- an edge A->C is not drawn when A reaches C through another
@@ -80,18 +80,52 @@ export function layoutDependencies(items: ReadonlyArray<{ taskId: string; depend
   // #232: one downward barycenter pass. Layer 0 keeps id order; each later layer is ordered by the mean row of its drawn
   // dependencies (all in earlier layers, so already placed), ties by id.
   const row = new Map<string, number>();
-  const dependenciesOf = new Map<string, string[]>();
-  for (const edge of drawn) dependenciesOf.set(edge.to, [...(dependenciesOf.get(edge.to) ?? []), edge.from]);
-  const nodes: LayoutNode[] = [];
-  for (const at of [...byLayer.keys()].sort((left, right) => left - right)) {
-    const barycenter = (taskId: string): number => {
-      const rows = (dependenciesOf.get(taskId) ?? []).map((dependency) => row.get(dependency)!);
-      return rows.length === 0 ? 0 : rows.reduce((sum, value) => sum + value, 0) / rows.length;
-    };
-    const ordered = at === 0 ? [...byLayer.get(at)!] : [...byLayer.get(at)!].sort((left, right) => barycenter(left) - barycenter(right) || compareText(left, right));
-    ordered.forEach((taskId, index) => row.set(taskId, index));
-    for (const taskId of ordered) nodes.push({ taskId, layer: at, index: row.get(taskId)! });
+  const dependenciesOf = new Map<string, string[]>(), dependentsOf = new Map<string, string[]>();
+  for (const edge of drawn) {
+    dependenciesOf.set(edge.to, [...(dependenciesOf.get(edge.to) ?? []), edge.from]);
+    dependentsOf.set(edge.from, [...(dependentsOf.get(edge.from) ?? []), edge.to]);
   }
+  const order = new Map<number, string[]>();
+  const layerKeys = [...byLayer.keys()].sort((left, right) => left - right);
+  const place = (at: number, ordered: string[]) => { order.set(at, ordered); ordered.forEach((taskId, index) => row.set(taskId, index)); };
+  const barycenter = (taskId: string, neighbours: Map<string, string[]>): number => {
+    const rows = (neighbours.get(taskId) ?? []).map((other) => row.get(other)!);
+    return rows.length === 0 ? row.get(taskId) ?? 0 : rows.reduce((sum, value) => sum + value, 0) / rows.length;
+  };
+  for (const at of layerKeys) {
+    place(at, at === 0 ? [...byLayer.get(at)!] : [...byLayer.get(at)!].sort((left, right) => barycenter(left, dependenciesOf) - barycenter(right, dependenciesOf) || compareText(left, right)));
+  }
+  // #606: the single downward pass cannot see what comes after a layer, and ties fall to id order. A few deterministic
+  // rounds of an upward sweep (mean row of a task's dependents), a downward sweep, and swaps of neighbours in a layer
+  // that uncross edges; the ordering with the fewest crossings between adjacent layers is kept (the earliest on a tie),
+  // so the result never crosses more than the downward pass. Ties in a sweep keep the current order.
+  const crossings = (): number => {
+    const adjacent = drawn.filter((edge) => layer.get(edge.to) === layer.get(edge.from)! + 1);
+    let count = 0;
+    adjacent.forEach((left, i) => adjacent.slice(i + 1).forEach((right) => {
+      if (layer.get(left.from) === layer.get(right.from) && (row.get(left.from)! - row.get(right.from)!) * (row.get(left.to)! - row.get(right.to)!) < 0) count += 1;
+    }));
+    return count;
+  };
+  const sweep = (layers: number[], neighbours: Map<string, string[]>) => {
+    for (const at of layers) place(at, [...order.get(at)!].sort((left, right) => barycenter(left, neighbours) - barycenter(right, neighbours) || row.get(left)! - row.get(right)!));
+  };
+  let best = { count: crossings(), order: new Map(order) };
+  for (let round = 0; round < 4 && best.count > 0; round += 1) {
+    sweep([...layerKeys].reverse().slice(1), dependentsOf);
+    sweep(layerKeys.slice(1), dependenciesOf);
+    for (const at of layerKeys) {
+      for (let index = 0; index + 1 < order.get(at)!.length; index += 1) {
+        const before = crossings(), current = order.get(at)!, swapped = [...current];
+        [swapped[index], swapped[index + 1]] = [swapped[index + 1]!, swapped[index]!];
+        place(at, swapped);
+        if (crossings() >= before) place(at, current);
+      }
+    }
+    if (crossings() < best.count) best = { count: crossings(), order: new Map(order) };
+  }
+  for (const [at, ordered] of best.order) place(at, ordered);
+  const nodes: LayoutNode[] = layerKeys.flatMap((at) => order.get(at)!.map((taskId, index) => ({ taskId, layer: at, index })));
   nodes.sort((left, right) => compareText(left.taskId, right.taskId));
   const key = (edge: { from: string; to: string }): string => `${edge.from}\0${edge.to}`;
   drawn.sort((left, right) => (key(left) < key(right) ? -1 : 1));

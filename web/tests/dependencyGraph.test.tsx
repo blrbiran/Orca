@@ -83,6 +83,36 @@ describe("ordering a layer to cross fewer edges (#232)", () => {
     expect(rows(layout, 1)).toEqual(["p", "q", "r"]);
     expect(layoutDependencies([...items].reverse())).toEqual(layout);
   });
+
+  // #606: one downward pass cannot see the layers after a layer, and its ties fall to id order. On this 5x3 mesh (each
+  // task depends on two of the three before it; omitted per layer: [0,0,1], [0,0,2], [2,1,1], [1,0,0]) the downward pass
+  // alone crossed 12 pairs of adjacent-layer edges (measured on 916a29ab's layout); the upward and downward sweeps with
+  // neighbour swaps cross 4, without moving any task to another layer.
+  it("crosses fewer edges on a mesh with up and down sweeps and neighbour swaps, every task in the same layer (#606)", () => {
+    const omitted = [[0, 0, 1], [0, 0, 2], [2, 1, 1], [1, 0, 0]];
+    const items = [0, 1, 2, 3, 4].flatMap((layer) => [0, 1, 2].map((i) => deps(`t${layer}${i}`,
+      ...(layer === 0 ? [] : [0, 1, 2].filter((j) => j !== omitted[layer - 1]![i]).map((j) => `t${layer - 1}${j}`)))));
+    const layout = layoutDependencies(items);
+    // mutation: drop the sweeps and swaps (the downward pass alone) -> 12 crossings, red
+    expect(crossings(layout)).toHaveLength(4);
+    // The layers are unchanged: each task stays in the layer its longest dependency path gives it.
+    expect(layout.nodes.map((node) => [node.taskId, node.layer])).toEqual(items.map((item) => [item.taskId, Number(item.taskId[1])]));
+    expect([0, 1, 2, 3, 4].map((layer) => rows(layout, layer).length)).toEqual([3, 3, 3, 3, 3]);
+    // Deterministic: the same layout whatever order the view sends the tasks in.
+    expect(layoutDependencies([...items].reverse())).toEqual(layout);
+  });
+
+  // #606: a denser mesh (found by a seeded search) on which each part is needed: the full layout crosses 6 pairs; the
+  // downward pass alone 15, without the upward sweep 12, without the neighbour swaps 8, and keeping the last round rather
+  // than the one with the fewest crossings 8 (each measured with only that part removed from this layout, 2026-12-03).
+  it("needs each part: the upward sweep, the neighbour swaps and keeping the fewest-crossings round (#606)", () => {
+    const spec = [[[], [], [], []], [[1, 2], [0, 1, 2], [0, 3], [0, 1]], [[], [0, 1, 2, 3], [0, 2, 3], [0]], [[3], [0], [2], [3]], [[], [0, 2, 3], [1, 2], []]];
+    const items = spec.flatMap((tasks, layer) => tasks.map((dependsOn, i) => deps(`t${layer}${i}`, ...dependsOn.map((j) => `t${layer - 1}${j}`))));
+    const layout = layoutDependencies(items);
+    // mutation: drop the upward sweep -> 12; the neighbour swaps -> 8; keep the last round -> 8; all -> 15: red
+    expect(crossings(layout)).toHaveLength(6);
+    expect(layoutDependencies([...items].reverse())).toEqual(layout);
+  });
 });
 
 describe("the drawn graph (spec B1, D2)", () => {
