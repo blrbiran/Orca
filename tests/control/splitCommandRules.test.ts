@@ -112,6 +112,30 @@ describe("#135: a node -e check that require()s in an ES module package", () => 
     expect(out.reasons).toEqual([]);
     expect(out.ok).toBe(true);
   });
+
+  // Orca session f2558b8e paid acceptance (2026-12-03): `node -e` code is CommonJS whatever package.json's "type" says,
+  // so a require() of a Node built-in loads in an ES module package too (the run saw the check below print and exit 0
+  // there). Handing it back cost the person a retry; only a require() of something else -- a repository file, a package,
+  // a computed name -- is what the type-module package can break.
+  it("accepts a require() of a Node built-in there, with or without the node: prefix", async () => {
+    const PAID_RUN_CHECK = "node -e \"const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));const b=p.bin&&p.bin.textstats;if(!b||b.replace(/^\\.\\//,'')!=='bin/textstats.js')process.exit(1);if(p.dependencies||p.devDependencies)process.exit(1)\"";
+    for (const check of [PAID_RUN_CHECK, "node -e \"require('fs').statSync('src/a.js')\"", "node -p 'require(\"node:path\").sep'",
+      "node -e \"require( 'fs/promises' ); require(\\\"node:os\\\")\""]) {
+      const out = await validate("esm", draft({ checks: [check] }));
+      // mutation: drop the built-in exemption (any require( is judged) -> check-module-system:T1 -> red
+      expect(out.reasons, check).toEqual([]);
+      expect(out.ok, check).toBe(true);
+    }
+  });
+
+  it("still hands back a require() of anything but a built-in, even beside a built-in one", async () => {
+    for (const check of ["node -e \"require('node:fs'); require('./src/a.js')\"", "node -e \"const m='./src/a.js'; require(m)\"",
+      "node -e \"require('left-pad')\"", "node -e \"require('test')\"", "node -e \"require(`node:fs`)\""]) {
+      const out = await validate("esm", draft({ checks: [check] }));
+      // mutation: judge only the first require( call -> the first check passes, red
+      expect(out.reasons, check).toEqual(["check-module-system:T1"]);
+    }
+  });
 });
 
 describe("#136: a check that inspects git history or the diff", () => {
@@ -158,6 +182,13 @@ describe("the multi-directory split, per write's directory", () => {
       { dir: "main", targetPaths: ["src/a.js"], checks: ["npm test"] },
       { dir: "other", targetPaths: ["src/a.js"], checks: [requireCheck] },
     ]));
+    expect(out.reasons).toEqual([]);
+    expect(out.ok).toBe(true);
+  });
+
+  it("accepts a require() of a Node built-in in the module directory too", async () => {
+    const out = await validateMulti(multi([{ dir: "main", targetPaths: ["src/a.js"], checks: ["node -e \"require('node:fs').statSync('src/a.js')\""] }]));
+    // mutation: keep the old any-require( test in validateMultiSplitDraft -> check-module-system:t:main -> red
     expect(out.reasons).toEqual([]);
     expect(out.ok).toBe(true);
   });

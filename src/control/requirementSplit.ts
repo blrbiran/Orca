@@ -1,3 +1,4 @@
+import { isBuiltin } from "node:module";
 import { posix } from "node:path";
 import { ControlError } from "./errors.js";
 import { SYSTEM_LABELS } from "./labels.js";
@@ -569,8 +570,20 @@ function documentDeliverable(task: { loopPlan?: string; labels: string[] }): boo
 const docsOnlySuite = (targetPaths: readonly string[], checks: readonly string[], documentTask: boolean): boolean =>
   (documentTask || (targetPaths.length > 0 && targetPaths.every(documentationPath))) && checks.some(runsRepositorySuite);
 
-/** Issue #135 (session f958ec3f): a check that evaluates code with `node -e/--eval/-p/--print` and calls `require(`. */
-const NODE_EVAL_REQUIRE = /\bnode\b[^;&|]*?\s(?:-e|-p|-pe|--eval|--print)(?:\s|=)[\s\S]*\brequire\s*\(/;
+/** Issue #135 (session f958ec3f): a check that evaluates code with `node -e/--eval/-p/--print`; group 1 is what follows. */
+const NODE_EVAL = /\bnode\b[^;&|]*?\s(?:-e|-p|-pe|--eval|--print)(?:\s|=)([\s\S]*)/;
+/** A `require(` call; group 2 is its argument when that is one quoted string (a shell-escaped quote allowed). */
+const REQUIRE_CALL = /\brequire\s*\(\s*(?:\\?(['"])([^'"\\]*)\\?\1\s*\))?/g;
+/**
+ * Issue #135: such a check that calls `require(` on anything but a Node built-in. Orca session f2558b8e (2026-12-03 paid
+ * acceptance): `node -e` code is CommonJS whatever package.json's "type" says, so `require('node:fs')` or
+ * `require('fs')` loads in an ES module package; only a repository file, a package or a computed name is what the
+ * package's type decides, so a built-in alone no longer hands the check back.
+ */
+const nodeEvalRequires = (check: string): boolean => {
+  const code = NODE_EVAL.exec(check)?.[1];
+  return code !== undefined && [...code.matchAll(REQUIRE_CALL)].some((call) => call[2] === undefined || !isBuiltin(call[2]));
+};
 
 /**
  * Issue #135: the `type` of the package.json at the tree's root, read from the commit as the manifests are; null when
@@ -739,7 +752,7 @@ export async function validateMultiSplitDraft(input: {
   // #135: a write's checks run in its directory, so that directory's root package.json says what require() would load.
   for (const task of output.tasks) for (const write of orderWrites(task.writes, keys)) {
     const path = input.paths.get(write.dir), commit = input.commits.get(write.dir);
-    if (path === undefined || commit === undefined || !write.checks.some((check) => NODE_EVAL_REQUIRE.test(check))) continue;
+    if (path === undefined || commit === undefined || !write.checks.some((check) => nodeEvalRequires(check))) continue;
     const tree = await treeOf(path, commit).catch(() => null);
     if (tree !== null && (await rootPackageType(path, commit, tree)) === "module") reasons.push(`check-module-system:${task.taskId}:${write.dir}`);
   }
@@ -1042,7 +1055,7 @@ export async function validateSplitDraft(input: { output: SplitOutput; plan: Spl
     for (const task of output.tasks) for (const command of new Set(task.setup ?? [])) if (needsRootNpmLockfile(command)) reasons.push(`setup-lockfile:${task.taskId}:${command}`);
   }
   // #135: CHECK_SOURCE_RULE in code -- a `node -e` check that require()s, where the root package.json says type module.
-  const requiring = output.tasks.filter((task) => task.checks.some((check) => NODE_EVAL_REQUIRE.test(check)));
+  const requiring = output.tasks.filter((task) => task.checks.some((check) => nodeEvalRequires(check)));
   if (requiring.length > 0 && committedTree !== null && (await rootPackageType(input.repo, input.commit, committedTree)) === "module") {
     for (const task of requiring) reasons.push(`check-module-system:${task.taskId}`);
   }
@@ -1267,7 +1280,7 @@ export function explainSplitReason(reason: string): string | null {
     case "ledger-path": return "only the task's first writes entry (its primary directory) may name `.decisions` as a target path";
     case "bugfix-test-scope": return "this bugfix uses reproduce-first but its writable target paths include no regression test; add a test path or choose a loop without reproduce-first";
     case "setup-lockfile": return "this setup command runs `npm ci`, or an `npm install` that writes package-lock.json, but the repository root commits no package-lock.json or npm-shrinkwrap.json: `npm ci` fails without one, and a setup that creates the lockfile is refused; omit `setup` if nothing needs installing, else use `npm install --no-package-lock`";
-    case "check-module-system": return "this check runs `node -e` (or `--eval`, `-p`) with `require(`, but the package.json of the directory it runs in says \"type\": \"module\", so the repository's files are ES modules that require() cannot load as the check expects; run the repository's own test scripts (as `manifests` lists them), or load modules with `node --input-type=module -e` and `await import(...)`";
+    case "check-module-system": return "this check runs `node -e` (or `--eval`, `-p`) with `require(` of something other than a Node built-in, but the package.json of the directory it runs in says \"type\": \"module\", so the repository's files are ES modules that require() cannot load as the check expects; run the repository's own test scripts (as `manifests` lists them), or load modules with `node --input-type=module -e` and `await import(...)`";
     case "check-git-state": return "this check reads git history or the diff (`git diff --name-only`, `git diff --stat`, `git rev-parse` or `git log`), so it tests what was committed rather than the delivered files, and fails once an earlier task has landed; check the delivered files or run the repository's tests instead (`git diff --exit-code`, asserting a formatter changed nothing, is fine), and do not write verify-only tasks";
     case "check-docs-only-suite": return "this task's deliverable is a document (its plan is design or investigate) or every target path of this task is documentation, but a required check runs the repository-wide test suite (such as `npm test`, `pytest` or `go test ./...`), which this task cannot repair if it fails in source it may not change; check the delivered documents instead (for example `test -s README.md` or `grep -q '<heading>' docs/guide.md`), or run only a test that reads them; the repository-wide suite belongs to a task that changes source";
     case "check-write-scope": return "the task's check names a committed test file outside the task's targetPaths, so the task could not change that test to make the check pass (another task writing it does not count); add the file (or its directory as `<directory>/**`) to this task's targetPaths, or check only files this task may write";
