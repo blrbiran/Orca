@@ -95,6 +95,11 @@ export function formatRecords(result: RecordPruneDryRun): string[] {
   if (result.skipped.length > 0) lines.push(`  kept by reason: ${result.skipped.map((entry) => `${entry.reason} ${entry.count} (${formatBytes(entry.bytes)})`).join(", ")}`);
   lines.push("  record kinds (rows, bytes):");
   for (const kind of result.kinds) lines.push(`    ${kind.kind} ${kind.rows} ${formatBytes(kind.bytes)}`);
+  // Retention-remainder spec §3.1: every table, so a person sees where the file's bytes are and which of them stay for good.
+  const db = result.database;
+  lines.push(`  database: ${db.pageCount} pages of ${formatBytes(db.pageSize)}, ${db.freePages} free (${formatBytes(db.freeBytes)}), auto_vacuum ${db.autoVacuum}`);
+  lines.push("  database tables (rows, bytes, retention):");
+  for (const table of db.tables) lines.push(`    ${table.table} ${table.rows} ${table.bytes === null ? "bytes unavailable" : formatBytes(table.bytes)} ${table.retention}`);
   return lines;
 }
 

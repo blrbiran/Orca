@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
 import { keysIn, readUniverse } from "./artifactReclaim.js";
 import { canonicalBytes } from "./canonicalJson.js";
+import { databaseReadout, type DatabaseReadout } from "./databaseReadout.js";
 import { readOrchestrationSettings } from "./orchestration.js";
 import { PRUNED_RECORD_SCHEMA } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
@@ -262,15 +263,18 @@ export function recordKindTable(db: Db): Array<{ kind: string; rows: number; byt
     .map((row) => ({ kind: String(row.kind), rows: Number(row.n), bytes: Number(row.b ?? 0) }));
 }
 
-/** `orca gc --include-records`: what the next pass would prune, every skip by reason, the by-kind table, the last pass. */
-export interface RecordPruneDryRun { prunable: number; promptBytes: number; firstPass: number; skipped: PruneSkip[]; kinds: Array<{ kind: string; rows: number; bytes: number }>; lastPass: RecordPrunePass | null; enabled: boolean }
+/**
+ * `orca gc --include-records`: what the next pass would prune, every skip by reason, the by-kind table, the last pass, and
+ * (retention-remainder spec §3.1) every table of the store with its rows, bytes and retention class, and the page facts.
+ */
+export interface RecordPruneDryRun { prunable: number; promptBytes: number; firstPass: number; skipped: PruneSkip[]; kinds: Array<{ kind: string; rows: number; bytes: number }>; lastPass: RecordPrunePass | null; enabled: boolean; database: DatabaseReadout }
 
 export function dryRunRecordPrune(db: Db, now: number): RecordPruneDryRun {
   const plan = planRecordPrune(db, { now });
   let enabled = false;
   const row = db.prepare("SELECT body FROM orchestration_settings WHERE singleton=1").get() as { body: unknown } | undefined;
   if (row !== undefined) { try { enabled = (JSON.parse(String(row.body)) as { recordPrune?: unknown }).recordPrune === true; } catch { enabled = true; } }
-  return { prunable: plan.total, promptBytes: plan.promptBytes, firstPass: Math.min(plan.total, RECORD_PRUNE_PASS_LIMIT), skipped: plan.skipped, kinds: recordKindTable(db), lastPass: readRecordPrunePass(db), enabled };
+  return { prunable: plan.total, promptBytes: plan.promptBytes, firstPass: Math.min(plan.total, RECORD_PRUNE_PASS_LIMIT), skipped: plan.skipped, kinds: recordKindTable(db), lastPass: readRecordPrunePass(db), enabled, database: databaseReadout(db) };
 }
 
 /** Read-only, as dryRunArtifactsAt opens the store (gc.ts's open): never a write, never a new file. */

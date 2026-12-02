@@ -5,7 +5,7 @@ export const META_ROWS: CommandDef[] = [
   {
     domain: "status", action: null, summary: "one screen: is the panel answering, what work waits on a person, and the facts around it (read-only, starts nothing)",
     positionals: [], flags: [
-      { name: "disk", type: "boolean", summary: "also report disk use: the run/workspace roots, artifacts and staging, and the five largest run directories" },
+      { name: "disk", type: "boolean", summary: "also report disk use: the run/workspace roots, artifacts and staging, the control database, its backups, pages (free pages, auto_vacuum mode) and suite baselines, and the five largest run directories" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../status.js")).runStatus },
     exitCodes: { 0: "every check ok (warnings allowed)", 1: "a check failed" },
@@ -24,7 +24,7 @@ export const META_ROWS: CommandDef[] = [
       // Tester #468: off by default. The dry run reads the store here (read-only); --apply asks the running panel to delete.
       { name: "include-artifacts", type: "boolean", summary: "also plan the stored artifacts (<stateDir>/artifacts) that only retired runs and archived groups name, and say what holds the rest, by reason and bytes. With --apply the panel deletes them (it must be running)" },
       // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): plan only; the panel's daily pass is the writer.
-      { name: "include-records", type: "boolean", summary: "also show what the panel's daily record prune would drop: the prompt text of single calls that ended over 30 days ago (their digest and size are kept), what keeps the rest by reason, every control-database record kind by rows and bytes, and the last pass. Read-only even with --apply; `orca orchestration set --record-prune off` stops the pass" },
+      { name: "include-records", type: "boolean", summary: "also show what the panel's daily record prune would drop: the prompt text of single calls that ended over 30 days ago (their digest and size are kept), what keeps the rest by reason, every control-database record kind by rows and bytes, the last pass, and every control-database table with its rows, bytes and retention class (kept, capped, pruned-field, owner-deletes, state) plus the page facts (free pages, auto_vacuum mode). Read-only even with --apply; `orca orchestration set --record-prune off` stops the pass" },
       { name: "group", type: "string", summary: "limit to one group's runs" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/gc.js")).runGc },

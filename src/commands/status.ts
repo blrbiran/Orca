@@ -458,6 +458,9 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
   // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily record prune -- off, never run,
   // or its last pass. Read with a read-only open, as schemaCheck reads the schema version.
   parts.push(`last record prune: ${await recordPruneFact(join(stateDir, "control.sqlite"), formatBytes)}`);
+  // Retention-remainder spec §3.1 / #591 criterion 3: the page facts (free pages are what a VACUUM could return) and the
+  // suite baselines, which are kept for the life of the store.
+  parts.push(await databasePagesFact(join(stateDir, "control.sqlite"), formatBytes));
   // Tester #468 (human ruling 2026-12-01): artifacts are never removed automatically; past ARTIFACTS_NUDGE_BYTES the line
   // names the explicit command whose dry run shows what it would free.
   if (artifactBytes >= ARTIFACTS_NUDGE_BYTES) {
@@ -494,6 +497,15 @@ export async function recordPruneFact(dbPath: string, formatBytes: (bytes: numbe
   if (pass.failure !== undefined) return `failed: ${pass.failure.code} at ${new Date(pass.failure.at).toISOString()}`;
   if (pass.completedAt === undefined) return `in progress since ${new Date(pass.startedAt).toISOString()}, ${pass.pruned} prompts so far`;
   return `${new Date(pass.completedAt).toISOString()}, ${pass.pruned} prompts, ${formatBytes(pass.bytes)}`;
+}
+
+/** Retention-remainder spec §3.1: the control database's page facts as `status --disk` says them. Read-only open. */
+export async function databasePagesFact(dbPath: string, formatBytes: (bytes: number) => string): Promise<string> {
+  if (!existsSync(dbPath)) return "database pages: no control store";
+  const { databaseFactsAt } = await import("../control/databaseReadout.js");
+  let facts: ReturnType<typeof databaseFactsAt>;
+  try { facts = databaseFactsAt(dbPath); } catch (error) { return `database pages: unknown (${message(error)})`; }
+  return `database pages ${facts.pageCount} of ${formatBytes(facts.pageSize)}, free ${facts.freePages} (${formatBytes(facts.freeBytes)}), auto_vacuum ${facts.autoVacuum}, suite baselines ${facts.suiteBaselines.rows} (${facts.suiteBaselines.retention})`;
 }
 
 /** The five largest run directories under `<stateDir>.runs`, named after their run ids. */

@@ -10,7 +10,7 @@ one screen: is the panel answering, what work waits on a person, and the facts a
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
-- `--disk`: also report disk use: the run/workspace roots, artifacts and staging, and the five largest run directories
+- `--disk`: also report disk use: the run/workspace roots, artifacts and staging, the control database, its backups, pages (free pages, auto_vacuum mode) and suite baselines, and the five largest run directories
 - Exit codes: 0 every check ok (warnings allowed); 1 a check failed.
 
 ```
@@ -30,7 +30,7 @@ reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <
 - `--keep-last <n>`: keep the newest N runs regardless of age
 - `--include-uncleaned`: also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts
 - `--include-artifacts`: also plan the stored artifacts (<stateDir>/artifacts) that only retired runs and archived groups name, and say what holds the rest, by reason and bytes. With --apply the panel deletes them (it must be running)
-- `--include-records`: also show what the panel's daily record prune would drop: the prompt text of single calls that ended over 30 days ago (their digest and size are kept), what keeps the rest by reason, every control-database record kind by rows and bytes, and the last pass. Read-only even with --apply; `orca orchestration set --record-prune off` stops the pass
+- `--include-records`: also show what the panel's daily record prune would drop: the prompt text of single calls that ended over 30 days ago (their digest and size are kept), what keeps the rest by reason, every control-database record kind by rows and bytes, the last pass, and every control-database table with its rows, bytes and retention class (kept, capped, pruned-field, owner-deletes, state) plus the page facts (free pages, auto_vacuum mode). Read-only even with --apply; `orca orchestration set --record-prune off` stops the pass
 - `--group <group>`: limit to one group's runs
 - Exit codes: 0 the plan ran (dry run, or applied); 1 refused here: no control store, or it cannot be read; with --include-artifacts --apply, no panel running (nothing removed); 2 --include-artifacts --apply: the panel refused (nothing removed).
 
