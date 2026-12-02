@@ -917,7 +917,12 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
       <section aria-label={t("requirements.understanding")}>
         <h4>{t("requirements.understanding")}</h4>
         <p>{latest?.statement ?? t("requirements.nothingYet")}</p>
-        <h5>{t("requirements.criteria")}</h5><ul>{(latest?.acceptanceCriteria ?? []).map((c) => <li key={c.id}>{c.id}: {c.text}</li>)}</ul>
+        {/* #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.5): an amended criterion shows its current text, with the
+            accepted text and the person's reason under it. */}
+        <h5>{t("requirements.criteria")}</h5><ul>{(latest?.acceptanceCriteria ?? []).map((c) => {
+          const last = (view.requirement.criterionAmendments ?? []).filter((a) => a.ac === c.id).at(-1);
+          return <li key={c.id}>{c.id}: {last?.text ?? c.text}{last !== undefined && <p role="note" data-testid={`requirement-criterion-amended-${c.id}`}>{t("requirements.criterionAmended", { n: last.n, by: last.by, at: last.at, from: c.text, note: last.note })}</p>}</li>;
+        })}</ul>
         {/* Tester #548: the latest round states no delivery order after an earlier one stated one, so the split will be free. */}
         {view.summary.requirement?.deliveryOrderDropped !== undefined && <p role="note" data-tone="warn" data-testid="requirement-delivery-order-dropped">{t("requirements.deliveryOrderDropped", { n: view.summary.requirement.deliveryOrderDropped.stated, m: view.summary.requirement.deliveryOrderDropped.latest })}</p>}
         {/* Issue #83: the supporting detail folds away under one summary. */}

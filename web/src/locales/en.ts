@@ -1761,6 +1761,7 @@ export const en = {
     roundClosing: "Closing round {{n}}",
     roundClosingFailed: "Closing round {{n}} failed — the criteria still predate your answers in round {{m}}",
     // Tester #548: the latest round states no delivery order after round n stated one.
+    criterionAmended: "Amended after acceptance (#{{n}}, by {{by}} at {{at}}); the accepted text was “{{from}}”. Why: {{note}}",
     deliveryOrderDropped: "Delivery order: round {{n}} stated one, round {{m}} (latest) states none — the split will be free; answer or revise if the order still holds.",
     revisedBecause: "Revised: {{reason}}",
     superseded: "Superseded round (stored as round {{n}})",
