@@ -5,7 +5,7 @@
  * store here is a temp directory; nothing reads or writes the real ~/.orca.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openTestStore } from "./fixtures/store.js";
@@ -263,6 +263,25 @@ describe("the holder classification covers the store (#468)", () => {
       // and nothing besides sqlite's own tables and views holds data the scan does not read
       expect(h.store.db.prepare("SELECT name, type FROM sqlite_master WHERE type NOT IN ('table','index','trigger')").all()).toEqual([]);
     } finally { await h.dispose(); }
+  });
+});
+
+describe("each table's retention class is true of the code (#560, #591 criterion 3; spec 2026-12-02 retention remainder R1.6)", () => {
+  it("no table classed kept is named by a DELETE FROM anywhere in src", () => {
+    // Why: `kept` is the policy #591 asked to be explicit -- "Orca never deletes a row". A class that the code contradicts is
+    // the debt the review found ("the rest kept" while nine tables had lifecycle deletes).
+    // mutation (class group_edges, or any deleted-from table, as kept) -> red.
+    const files: string[] = [];
+    const walk = (dir: string) => { for (const entry of readdirSync(dir, { withFileTypes: true })) { const path = join(dir, entry.name); if (entry.isDirectory()) walk(path); else if (path.endsWith(".ts")) files.push(path); } };
+    walk(join(import.meta.dirname, "../../src"));
+    const deleted = new Map<string, string>();
+    for (const file of files) for (const match of readFileSync(file, "utf8").matchAll(/DELETE FROM ([a-z_]+)/g)) deleted.set(match[1]!, file);
+    expect(deleted.size).toBeGreaterThan(5); // the scan itself found the deleters
+    const contradicted = [...deleted].filter(([table]) => ARTIFACT_HOLDER_TABLES[table]?.retention === "kept").map(([table, file]) => `${table} (${file})`);
+    expect(contradicted).toEqual([]);
+    // and the classes the record prune, the activity cap and gc --apply rely on are the ones written
+    expect(ARTIFACT_HOLDER_TABLES.execution_snapshots!.retention).toBe("pruned-field");
+    expect(ARTIFACT_HOLDER_TABLES.acceptance_suite_baselines!.retention).toBe("kept");
   });
 });
 

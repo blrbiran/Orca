@@ -43,11 +43,21 @@ const HEX64 = /^[a-f0-9]{64}$/;
 
 /** Who owns a holder row: the first non-null owner column decides; with `all`, every non-null one must be retired. */
 type Owner = { kind: "run" | "group" | "flow"; column: string };
-export type HolderTable =
+/**
+ * Tester #560 / #591 criterion 3 (spec 2026-12-02-control-db-retention-remainder-design.md, Revision 1 R1.6): what happens to
+ * a table's rows over the life of the store. A statement, not a deleter: nothing reads it to delete rows.
+ *  - kept: Orca never deletes a row (a test fails when a `DELETE FROM` names a kept table);
+ *  - capped: a bound deletes the oldest rows;
+ *  - pruned-field: rows stay, one field is pruned (recordPrune.ts);
+ *  - owner-deletes: a person's command deletes (`orca gc --include-artifacts --apply`);
+ *  - state: a row is current state and is deleted when that state ends.
+ */
+export type TableRetention = "kept" | "capped" | "pruned-field" | "owner-deletes" | "state";
+export type HolderTable = { retention: TableRetention } & (
   | { kind: "artifact-index"; columns: readonly string[] }
   | { kind: "global"; columns: readonly string[] }
   | { kind: "owned"; owners: readonly Owner[]; all?: boolean; columns: readonly string[] }
-  | { kind: "outbox"; columns: readonly string[] };
+  | { kind: "outbox"; columns: readonly string[] });
 
 const run = (column: string): Owner => ({ kind: "run", column });
 const group = (column: string): Owner => ({ kind: "group", column });
@@ -60,67 +70,67 @@ const flow = (column: string): Owner => ({ kind: "flow", column });
  */
 export const ARTIFACT_HOLDER_TABLES: Readonly<Record<string, HolderTable>> = {
   // Baselines belong to the repository/base, and remain usable after their original group is archived.
-  acceptance_failure_baselines: { kind: "global", columns: ["repo_id", "base", "command", "setup_digest", "reporter", "identity", "file", "test_path_json", "diagnostic_hash", "source", "group_id", "run_id", "first_seen_at", "last_seen_at", "tests", "exit"] },
+  acceptance_failure_baselines: { kind: "global", retention: "kept", columns: ["repo_id", "base", "command", "setup_digest", "reporter", "identity", "file", "test_path_json", "diagnostic_hash", "source", "group_id", "run_id", "first_seen_at", "last_seen_at", "tests", "exit"] },
   // #564: the suite-count baseline belongs to the repository/base and stays usable after its original group is archived.
-  acceptance_suite_baselines: { kind: "global", columns: ["repo_id", "base", "command", "setup_digest", "reporter", "state", "tests", "exit", "source", "observed_at"] },
-  artifacts: { kind: "artifact-index", columns: ["id", "hash", "body"] },
-  activity: { kind: "owned", owners: [run("run_id"), group("group_id")], columns: ["seq", "group_id", "task_id", "run_id", "at", "kind", "body"] },
-  agent_preferences: { kind: "global", columns: ["operator_id", "revision", "doc_json"] },
-  agent_update_outbox: { kind: "global", columns: ["operator_id", "command_id", "raw_hash", "raw_command_json", "request_json", "principal", "client", "state", "receipt_json"] },
-  agent_update_state: { kind: "global", columns: ["operator_id", "revision"] },
-  attempt_evidence: { kind: "owned", owners: [run("run_id")], columns: ["run_id", "generation", "phase", "provider_attempt_ordinal", "kind", "body"] },
-  base_check_results: { kind: "owned", owners: [run("run_id"), group("group_id")], columns: ["repo_id", "base", "command", "result", "tail", "why", "group_id", "task_id", "run_id", "requested_at", "at", "attempts"] },
-  budget_proposals: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "proposal_version", "body"] },
-  check_state: { kind: "global", columns: ["repo_id", "kind", "target", "body"] },
-  checkpoints: { kind: "owned", owners: [run("run_id")], columns: ["id", "run_id", "hash", "body"] },
-  commands: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "id", "payload_hash", "result", "ledger_version", "scope_kind", "scope_id", "actor_id", "verb", "target_json", "expected_revision", "raw_request_json", "raw_request_hash", "effective_payload_json", "effective_payload_hash", "authority_command_json", "authority_command_hash", "original_status", "body_json", "response_bytes", "command_revision", "projection_seq", "client", "principal", "person_principal"] },
-  context_latches: { kind: "owned", owners: [run("run_id")], columns: ["run_id", "generation", "reason", "request_id"] },
-  context_observations: { kind: "owned", owners: [run("run_id")], columns: ["run_id", "generation", "sequence", "body"] },
-  effect_records: { kind: "owned", owners: [flow("flow_run_id")], columns: ["id", "flow_run_id", "step_key", "seq", "effect_kind", "class", "level", "policy", "state", "payload_hash", "remote_ref", "by", "via", "created_at", "updated_at"] },
-  estimates: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "id", "estimate_version", "state", "body"] },
-  execution_snapshots: { kind: "owned", owners: [group("group_id")], columns: ["hash", "group_id", "body"] },
-  flagged_decisions: { kind: "owned", owners: [run("run_id"), group("group_id")], columns: ["decision_id", "group_id", "run_id", "source", "state", "body"] },
-  flow_decisions: { kind: "owned", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "grade", "step_key", "body", "by"] },
-  flow_feedback: { kind: "owned", owners: [flow("flow_run_id")], columns: ["flow_run_id", "message_seq", "state", "body", "updated_at"] },
-  flow_messages: { kind: "owned", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "request_id", "kind", "target", "body", "by", "via", "state", "reason", "at"] },
-  flow_runs: { kind: "owned", owners: [group("group_id")], columns: ["id", "group_id", "template_ref", "template_sha256", "workspace", "vault_id", "params_sha256", "pool_tokens", "pool_drawn", "state", "revision", "body"] },
-  flow_templates: { kind: "global", columns: ["layer", "id", "version", "sha256", "path", "published_by", "published_at"] },
-  funded_allowances: { kind: "owned", owners: [run("run_id")], columns: ["run_id", "group_id", "work_item_id", "body"] },
-  group_edges: { kind: "owned", owners: [group("from_group"), group("to_group")], all: true, columns: ["from_group", "to_group", "body"] },
-  group_orchestration: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "body"] },
-  groups: { kind: "owned", owners: [group("id")], columns: ["id", "revision", "graph_version", "body", "projection_seq"] },
-  handoff_request_joins: { kind: "global", columns: ["request_id", "joined_request_id", "body"] },
-  handoff_requests: { kind: "owned", owners: [run("run_id")], columns: ["id", "group_id", "run_id", "state", "body"] },
-  meta: { kind: "global", columns: ["key", "value"] },
-  orchestration_settings: { kind: "global", columns: ["singleton", "revision", "body"] },
-  outbox: { kind: "outbox", columns: ["id", "kind", "body", "delivered"] },
-  pending_decisions: { kind: "owned", owners: [run("run_id"), group("group_id")], columns: ["id", "group_id", "run_id", "ledger_run", "entry_index", "state", "body"] },
-  plan_library: { kind: "global", columns: ["id", "project_id", "name", "state", "body"] },
-  plan_library_versions: { kind: "global", columns: ["entry_id", "version", "sha256", "doc", "origin", "by", "via", "at"] },
-  projection_journal: { kind: "owned", owners: [group("group_id")], columns: ["change_seq", "group_id", "projection_seq"] },
-  projection_state: { kind: "global", columns: ["singleton", "change_seq", "oldest_retained_seq"] },
-  recovery_blockers: { kind: "owned", owners: [run("run_id"), group("group_id")], columns: ["id", "group_id", "run_id", "scope", "code", "body"] },
-  repository_settings: { kind: "global", columns: ["repo_id", "body"] },
-  requirement_drafts: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "draft_no", "state", "body"] },
-  requirement_rounds: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "step_key", "exec_seq", "round_no", "state", "body"] },
-  rerun_plans: { kind: "owned", owners: [flow("flow_run_id")], columns: ["flow_run_id", "plan_no", "state", "candidates", "proposal", "chosen", "by", "via"] },
-  runs: { kind: "owned", owners: [run("id")], columns: ["id", "group_id", "work_item_id", "generation", "active", "body"] },
-  schedule_fires: { kind: "owned", owners: [flow("flow_run_id"), group("group_id")], columns: ["schedule_id", "seq", "slot", "at", "outcome", "reason", "flow_run_id", "group_id", "by", "via", "body"] },
-  scheduler_wakes: { kind: "owned", owners: [group("group_id")], columns: ["id", "group_id", "kind", "body", "delivered"] },
-  schedules: { kind: "global", columns: ["id", "project_id", "kind", "revision", "removed", "body"] },
-  spend_cap_blocks: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "body"] },
-  spend_caps: { kind: "global", columns: ["scope", "period", "tokens", "updated_at", "updated_by"] },
-  spend_settings: { kind: "global", columns: ["singleton", "revision"] },
-  sqlite_sequence: { kind: "global", columns: ["name", "seq"] },
-  step_executions: { kind: "owned", owners: [flow("flow_run_id")], columns: ["flow_run_id", "step_key", "seq", "kind", "kind_version", "state", "definition_hash", "base_commit", "ran_on", "fingerprint", "output_kind", "output_ref", "output_hash", "read_set_hash", "reasons", "plan_no", "child_group_id", "by", "via", "created_at", "updated_at", "body"] },
-  step_heads: { kind: "owned", owners: [flow("flow_run_id")], columns: ["flow_run_id", "step_key", "active_seq"] },
-  stop_intents: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "mode", "revision", "body"] },
-  token_policies: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "work_item_id", "mode", "tokens"] },
-  usage_calendar: { kind: "global", columns: ["singleton", "time_zone", "week_start"] },
-  usage_events: { kind: "owned", owners: [run("run_id")], columns: ["run_id", "seq", "payload_hash", "body"] },
-  usage_ledger: { kind: "owned", owners: [run("run_id"), group("group_id")], columns: ["id", "applied_at", "group_id", "repo_id", "run_id", "source", "model", "input", "output", "cache_read", "cache_write", "tokens", "quality", "reasoning", "cache_write_5m", "cache_write_1h", "requests", "max_request_input", "phase", "task_id", "agent_kind", "installation_id", "basis"] },
-  work_grant_top_ups: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "work_item_id", "from_run_id", "body"] },
-  work_items: { kind: "owned", owners: [group("group_id")], columns: ["group_id", "id", "target_version", "body"] },
+  acceptance_suite_baselines: { kind: "global", retention: "kept", columns: ["repo_id", "base", "command", "setup_digest", "reporter", "state", "tests", "exit", "source", "observed_at"] },
+  artifacts: { kind: "artifact-index", retention: "owner-deletes", columns: ["id", "hash", "body"] },
+  activity: { kind: "owned", retention: "capped", owners: [run("run_id"), group("group_id")], columns: ["seq", "group_id", "task_id", "run_id", "at", "kind", "body"] },
+  agent_preferences: { kind: "global", retention: "kept", columns: ["operator_id", "revision", "doc_json"] },
+  agent_update_outbox: { kind: "global", retention: "kept", columns: ["operator_id", "command_id", "raw_hash", "raw_command_json", "request_json", "principal", "client", "state", "receipt_json"] },
+  agent_update_state: { kind: "global", retention: "kept", columns: ["operator_id", "revision"] },
+  attempt_evidence: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "generation", "phase", "provider_attempt_ordinal", "kind", "body"] },
+  base_check_results: { kind: "owned", retention: "kept", owners: [run("run_id"), group("group_id")], columns: ["repo_id", "base", "command", "result", "tail", "why", "group_id", "task_id", "run_id", "requested_at", "at", "attempts"] },
+  budget_proposals: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "proposal_version", "body"] },
+  check_state: { kind: "global", retention: "kept", columns: ["repo_id", "kind", "target", "body"] },
+  checkpoints: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["id", "run_id", "hash", "body"] },
+  commands: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "id", "payload_hash", "result", "ledger_version", "scope_kind", "scope_id", "actor_id", "verb", "target_json", "expected_revision", "raw_request_json", "raw_request_hash", "effective_payload_json", "effective_payload_hash", "authority_command_json", "authority_command_hash", "original_status", "body_json", "response_bytes", "command_revision", "projection_seq", "client", "principal", "person_principal"] },
+  context_latches: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "generation", "reason", "request_id"] },
+  context_observations: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "generation", "sequence", "body"] },
+  effect_records: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["id", "flow_run_id", "step_key", "seq", "effect_kind", "class", "level", "policy", "state", "payload_hash", "remote_ref", "by", "via", "created_at", "updated_at"] },
+  estimates: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "id", "estimate_version", "state", "body"] },
+  execution_snapshots: { kind: "owned", retention: "pruned-field", owners: [group("group_id")], columns: ["hash", "group_id", "body"] },
+  flagged_decisions: { kind: "owned", retention: "kept", owners: [run("run_id"), group("group_id")], columns: ["decision_id", "group_id", "run_id", "source", "state", "body"] },
+  flow_decisions: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "grade", "step_key", "body", "by"] },
+  flow_feedback: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "message_seq", "state", "body", "updated_at"] },
+  flow_messages: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "request_id", "kind", "target", "body", "by", "via", "state", "reason", "at"] },
+  flow_runs: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["id", "group_id", "template_ref", "template_sha256", "workspace", "vault_id", "params_sha256", "pool_tokens", "pool_drawn", "state", "revision", "body"] },
+  flow_templates: { kind: "global", retention: "kept", columns: ["layer", "id", "version", "sha256", "path", "published_by", "published_at"] },
+  funded_allowances: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "group_id", "work_item_id", "body"] },
+  group_edges: { kind: "owned", retention: "state", owners: [group("from_group"), group("to_group")], all: true, columns: ["from_group", "to_group", "body"] },
+  group_orchestration: { kind: "owned", retention: "state", owners: [group("group_id")], columns: ["group_id", "body"] },
+  groups: { kind: "owned", retention: "kept", owners: [group("id")], columns: ["id", "revision", "graph_version", "body", "projection_seq"] },
+  handoff_request_joins: { kind: "global", retention: "kept", columns: ["request_id", "joined_request_id", "body"] },
+  handoff_requests: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["id", "group_id", "run_id", "state", "body"] },
+  meta: { kind: "global", retention: "state", columns: ["key", "value"] },
+  orchestration_settings: { kind: "global", retention: "kept", columns: ["singleton", "revision", "body"] },
+  outbox: { kind: "outbox", retention: "kept", columns: ["id", "kind", "body", "delivered"] },
+  pending_decisions: { kind: "owned", retention: "kept", owners: [run("run_id"), group("group_id")], columns: ["id", "group_id", "run_id", "ledger_run", "entry_index", "state", "body"] },
+  plan_library: { kind: "global", retention: "kept", columns: ["id", "project_id", "name", "state", "body"] },
+  plan_library_versions: { kind: "global", retention: "kept", columns: ["entry_id", "version", "sha256", "doc", "origin", "by", "via", "at"] },
+  projection_journal: { kind: "owned", retention: "capped", owners: [group("group_id")], columns: ["change_seq", "group_id", "projection_seq"] },
+  projection_state: { kind: "global", retention: "kept", columns: ["singleton", "change_seq", "oldest_retained_seq"] },
+  recovery_blockers: { kind: "owned", retention: "state", owners: [run("run_id"), group("group_id")], columns: ["id", "group_id", "run_id", "scope", "code", "body"] },
+  repository_settings: { kind: "global", retention: "kept", columns: ["repo_id", "body"] },
+  requirement_drafts: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "draft_no", "state", "body"] },
+  requirement_rounds: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "step_key", "exec_seq", "round_no", "state", "body"] },
+  rerun_plans: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "plan_no", "state", "candidates", "proposal", "chosen", "by", "via"] },
+  runs: { kind: "owned", retention: "kept", owners: [run("id")], columns: ["id", "group_id", "work_item_id", "generation", "active", "body"] },
+  schedule_fires: { kind: "owned", retention: "kept", owners: [flow("flow_run_id"), group("group_id")], columns: ["schedule_id", "seq", "slot", "at", "outcome", "reason", "flow_run_id", "group_id", "by", "via", "body"] },
+  scheduler_wakes: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["id", "group_id", "kind", "body", "delivered"] },
+  schedules: { kind: "global", retention: "kept", columns: ["id", "project_id", "kind", "revision", "removed", "body"] },
+  spend_cap_blocks: { kind: "owned", retention: "state", owners: [group("group_id")], columns: ["group_id", "body"] },
+  spend_caps: { kind: "global", retention: "state", columns: ["scope", "period", "tokens", "updated_at", "updated_by"] },
+  spend_settings: { kind: "global", retention: "kept", columns: ["singleton", "revision"] },
+  sqlite_sequence: { kind: "global", retention: "kept", columns: ["name", "seq"] },
+  step_executions: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "step_key", "seq", "kind", "kind_version", "state", "definition_hash", "base_commit", "ran_on", "fingerprint", "output_kind", "output_ref", "output_hash", "read_set_hash", "reasons", "plan_no", "child_group_id", "by", "via", "created_at", "updated_at", "body"] },
+  step_heads: { kind: "owned", retention: "state", owners: [flow("flow_run_id")], columns: ["flow_run_id", "step_key", "active_seq"] },
+  stop_intents: { kind: "owned", retention: "state", owners: [group("group_id")], columns: ["group_id", "mode", "revision", "body"] },
+  token_policies: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "work_item_id", "mode", "tokens"] },
+  usage_calendar: { kind: "global", retention: "kept", columns: ["singleton", "time_zone", "week_start"] },
+  usage_events: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "seq", "payload_hash", "body"] },
+  usage_ledger: { kind: "owned", retention: "kept", owners: [run("run_id"), group("group_id")], columns: ["id", "applied_at", "group_id", "repo_id", "run_id", "source", "model", "input", "output", "cache_read", "cache_write", "tokens", "quality", "reasoning", "cache_write_5m", "cache_write_1h", "requests", "max_request_input", "phase", "task_id", "agent_kind", "installation_id", "basis"] },
+  work_grant_top_ups: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "work_item_id", "from_run_id", "body"] },
+  work_items: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "id", "target_version", "body"] },
 };
 
 export interface ArtifactReclaimOptions {
