@@ -1,6 +1,6 @@
 /**
- * Tester #560 §2.6: the daily record prune's switch is the orchestration setting `recordPrune` -- absent is on, a person's
- * `orca orchestration set --record-prune off` stores false, and a later set that omits it keeps what was stored (the
+ * Tester #560 §2.6: the daily record prune's switch is the orchestration setting `recordPrune` -- absent is off (spec Revision 2), a
+ * person's `orca orchestration set --record-prune on|off` stores true|false, and a later set that omits it keeps what was stored (the
  * criteriaReview pattern). Rule 17: a temp store.
  */
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import { WebControlService } from "../../src/control/webService.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
 
 describe("the recordPrune orchestration setting", () => {
-  it("is absent (on) until set; off is stored; an omitted value keeps it", async () => {
+  it("is absent (off) until set; off is stored; an omitted value keeps it", async () => {
     const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]);
     try {
       const service = new WebControlService(h.deps);

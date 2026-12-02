@@ -25,4 +25,4 @@ how many groups run at once; the reviewer default; quota-wait installations; the
 - `--agent-top-up-cap <agent-top-up-cap>`: the most agents may add to one group's tasks by `task retry --work`, summed per group, as JSON {tokens,activeMs,attempts,sessions}
 - `--agent-top-up-cap-off`: agents may not add work to a retry (the default)
 - `--criteria-review-tokens <n>`: the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)
-- `--record-prune <record-prune>`: on|off (default on): once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop
+- `--record-prune <record-prune>`: on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop

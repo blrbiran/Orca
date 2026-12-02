@@ -19,7 +19,7 @@ import type { ControlStore } from "./store.js";
  * complete, so a new reader is classified before it ships.
  *
  * The panel runs one batch per driver round while a daily pass is open (recordPruneStep); `orca gc --include-records` only
- * plans (planRecordPrune, read-only). The orchestration setting `recordPrune` (absent: on) turns the pass off.
+ * plans (planRecordPrune, read-only). The orchestration setting `recordPrune` turns the pass on; absent is off (Revision 2).
  */
 export const DAY_MS = 86_400_000;
 export const RECORD_PRUNE_AGE_MS = 30 * DAY_MS;
@@ -204,9 +204,9 @@ function savePass(db: Db, pass: RecordPrunePass): void {
   db.prepare("INSERT INTO meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(RECORD_PRUNE_META_KEY, JSON.stringify(pass));
 }
 
-/** The pass is on unless a person turned it off (`orca orchestration set --record-prune off`). */
+/** The pass is off unless a person turned it on (`orca orchestration set --record-prune on`); spec Revision 2. */
 export function recordPruneEnabled(store: Pick<ControlStore, "db">): boolean {
-  return readOrchestrationSettings(store as ControlStore).recordPrune !== false;
+  return readOrchestrationSettings(store as ControlStore).recordPrune === true;
 }
 
 /**
@@ -264,9 +264,9 @@ export interface RecordPruneDryRun { prunable: number; promptBytes: number; firs
 
 export function dryRunRecordPrune(db: Db, now: number): RecordPruneDryRun {
   const plan = planRecordPrune(db, { now });
-  let enabled = true;
+  let enabled = false;
   const row = db.prepare("SELECT body FROM orchestration_settings WHERE singleton=1").get() as { body: unknown } | undefined;
-  if (row !== undefined) { try { enabled = (JSON.parse(String(row.body)) as { recordPrune?: unknown }).recordPrune !== false; } catch { enabled = true; } }
+  if (row !== undefined) { try { enabled = (JSON.parse(String(row.body)) as { recordPrune?: unknown }).recordPrune === true; } catch { enabled = true; } }
   return { prunable: plan.total, promptBytes: plan.promptBytes, firstPass: Math.min(plan.total, RECORD_PRUNE_PASS_LIMIT), skipped: plan.skipped, kinds: recordKindTable(db), lastPass: readRecordPrunePass(db), enabled };
 }
 
@@ -284,9 +284,9 @@ export function dryRunPassFacts(dbPath: string): { enabled: boolean; lastPass: R
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
     db.exec("PRAGMA busy_timeout=5000");
-    let enabled = true;
+    let enabled = false;
     const row = db.prepare("SELECT body FROM orchestration_settings WHERE singleton=1").get() as { body: unknown } | undefined;
-    if (row !== undefined) { try { enabled = (JSON.parse(String(row.body)) as { recordPrune?: unknown }).recordPrune !== false; } catch { enabled = true; } }
+    if (row !== undefined) { try { enabled = (JSON.parse(String(row.body)) as { recordPrune?: unknown }).recordPrune === true; } catch { enabled = true; } }
     return { enabled, lastPass: readRecordPrunePass(db) };
   } finally { db.close(); }
 }

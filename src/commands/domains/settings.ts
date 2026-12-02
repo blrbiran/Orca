@@ -266,7 +266,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
       // Tester #174: a spend amount, so a person token on the socket.
       { name: "criteria-review-tokens", type: "integer", summary: "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)" },
       // Tester #560: the panel's daily pass; what it loses is said here (spec 2026-12-02 control-db-row-reclaim §2.2).
-      { name: "record-prune", type: "string", summary: "on|off (default on): once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop" },
+      { name: "record-prune", type: "string", summary: "on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop" },
     ],
     route: () => "operator/set-orchestration-settings",
     payload: (c) => {

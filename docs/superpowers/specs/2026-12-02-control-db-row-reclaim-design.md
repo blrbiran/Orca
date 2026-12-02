@@ -301,3 +301,22 @@ The body was edited in place (not yet on `main`); the first version is in this b
 | 560-7 tester table | §6. |
 | 560-8 NITs | Measurement script inlined (Appendix A); the unreachable bulk-map R3 clause dropped; flow call contract prompts → Q3. |
 | (own) S6 skip | Replaced by carrying the prompt's artifact keys in `names`, so the artifact plan is identical by construction instead of prompts being skipped (§2.1); R7. |
+
+## Revision 2 — the daily pass is off by default (2026-12-02, Orca session `b1bc857e`, Claude Opus 5.5)
+
+Human ruling, this session: "按你的建议做" on the controller's recommendation to turn the daily pass off by default.
+This supersedes Q1 ("ruled by the controller: default on") and §2.6's "default on"; the text above is kept as written.
+
+- **Why.** The pass prunes irreversibly, yet with no VACUUM (§2.7) the database file does not shrink — freed pages are only
+  reused — and the one local measurement (§1.3) is a 2 MB table. The tester's by-kind readout (`orca gc --include-records`)
+  has not come back, so the benefit is unmeasured while the cost (a prompt nobody can read again) is certain.
+- **What changes.** `recordPrune` absent is off (an unreadable settings row still fails the pass by name, as before, and
+  `status --disk` shows that failure rather than `off`); only an explicit `orca orchestration set --record-prune on`
+  (stored `true`) lets the panel's step run. `recordPruneEnabled`, `dryRunRecordPrune` and `dryRunPassFacts` read
+  `=== true`. `status --disk` and `orca gc --include-records` print `off (orca orchestration set --record-prune on)` for an
+  absent setting. Nothing else in §2 changes: the rule, the pruned form, the read sites and the registry are as written.
+- **Already pruned.** The human's own panel ran one pass under the old default before this revision
+  (`orca status --disk`, 2026-12-02 08:1x CST: `last record prune: 2026-12-01T18:04:49.742Z, 5 prompts, 910.9K`); those five
+  prompts are gone (the digest and size remain), as §2.2 says.
+- **Reconsider when** the tester's by-kind table shows prompt text is a large share of a large database; turning the pass on
+  then should come with Q6 (returning bytes to the filesystem), or it buys slower growth only.

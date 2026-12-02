@@ -58,7 +58,7 @@ const settingsSchema = z.object({ maxRunningGroups: z.number().int().min(1).max(
   // CRITERIA_REVIEW_TOKEN_BUDGET (systemDebug.ts).
   criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily pass that prunes sealed single
-  // calls' prompts (recordPrune.ts); absent is on, false turns it off.
+  // calls' prompts (recordPrune.ts); absent is off, true turns it on (spec Revision 2).
   recordPrune: z.boolean().optional() }).strict();
 export type OrchestrationSettings = z.infer<typeof settingsSchema>;
 

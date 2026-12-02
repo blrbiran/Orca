@@ -46,10 +46,16 @@ function seedCall(store: ControlStore, runId: string, options: { prompt?: string
 }
 const bodyOf = (store: ControlStore, hash: string) => String(store.db.prepare("SELECT body FROM execution_snapshots WHERE hash=?").get(hash)!.body);
 
-async function world() {
+/** Spec Revision 2: the daily pass is off unless a person turns it on, so the world these tests prune in has it on. */
+async function world(prune: boolean | null = true) {
   const h = await openTestStore({ now: () => NOW });
   seedGroup(h.store, "g");
+  if (prune !== null) setSettings(h.store, JSON.stringify({ maxRunningGroups: 3, recordPrune: prune }));
   return h;
+}
+
+function setSettings(s: { db: { prepare(sql: string): { run(...args: unknown[]): unknown } } }, body: string): void {
+  s.db.prepare("INSERT INTO orchestration_settings(singleton,revision,body) VALUES (1,1,?) ON CONFLICT(singleton) DO UPDATE SET body=excluded.body").run(body);
 }
 
 describe("the prune rule takes only a sealed single call's envelope (§2.1)", () => {
@@ -216,16 +222,20 @@ describe("the daily pass (§2.6)", () => {
     } finally { await h.dispose(); }
   });
 
-  it("does nothing while the setting is off; absent is on", async () => {
-    const h = await world();
+  it("does nothing while the setting is off or absent; only an explicit on prunes (Revision 2)", async () => {
+    const h = await world(null);
     try {
       const s = h.store;
       seedCall(s, "r1");
-      s.db.prepare("INSERT INTO orchestration_settings(singleton,revision,body) VALUES (1,1,?)").run(JSON.stringify({ maxRunningGroups: 3, recordPrune: false }));
+      // Revision 2: no settings row at all is off -- a fresh install never drops a prompt nobody asked it to drop.
+      expect(recordPruneStep(s, NOW)).toBeNull();
+      setSettings(s, JSON.stringify({ maxRunningGroups: 3 }));
+      expect(recordPruneStep(s, NOW)).toBeNull();
+      setSettings(s, JSON.stringify({ maxRunningGroups: 3, recordPrune: false }));
       expect(recordPruneStep(s, NOW)).toBeNull();
       expect(prunedCount(s)).toBe(0);
       expect(readRecordPrunePass(s.db)).toBeNull();
-      s.db.prepare("UPDATE orchestration_settings SET body=?").run(JSON.stringify({ maxRunningGroups: 3 }));
+      setSettings(s, JSON.stringify({ maxRunningGroups: 3, recordPrune: true }));
       expect(recordPruneStep(s, NOW)).toMatchObject({ pruned: 1 });
     } finally { await h.dispose(); }
   });
@@ -235,7 +245,7 @@ describe("the daily pass (§2.6)", () => {
     try {
       const s = h.store;
       seedCall(s, "r1");
-      s.db.prepare("INSERT INTO orchestration_settings(singleton,revision,body) VALUES (1,1,?)").run("{not json");
+      setSettings(s, "{not json");
       const out = recordPruneStep(s, NOW);
       expect(out).toMatchObject({ failed: expect.any(String) });
       const pass = readRecordPrunePass(s.db)!;
@@ -256,7 +266,9 @@ describe("what a person sees (§2.6)", () => {
       recordPruneStep(s, NOW);
       expect(await recordPruneFact(db, formatBytes)).toMatch(/^2026-12-02T12:00:00\.000Z, 1 prompts, /);
       expect((await diskCheck({ env: {}, stateDirFlag: s.stateDir, checkout: s.stateDir })).fact).toContain("last record prune: 2026-12-02T12:00:00.000Z, 1 prompts, ");
-      s.db.prepare("INSERT INTO orchestration_settings(singleton,revision,body) VALUES (1,1,?)").run(JSON.stringify({ maxRunningGroups: 3, recordPrune: false }));
+      setSettings(s, JSON.stringify({ maxRunningGroups: 3, recordPrune: false }));
+      expect(await recordPruneFact(db, formatBytes)).toBe("off (orca orchestration set --record-prune on)");
+      setSettings(s, JSON.stringify({ maxRunningGroups: 3 }));
       expect(await recordPruneFact(db, formatBytes)).toBe("off (orca orchestration set --record-prune on)");
     } finally { await h.dispose(); }
   });
@@ -271,6 +283,8 @@ describe("what a person sees (§2.6)", () => {
       const result = dryRunRecordPruneAt(join(s.stateDir, "control.sqlite"), NOW);
       expect(snapshot()).toEqual(before);
       expect(result).toMatchObject({ prunable: 1, enabled: true, lastPass: null });
+      setSettings(s, JSON.stringify({ maxRunningGroups: 3 }));
+      expect(dryRunRecordPruneAt(join(s.stateDir, "control.sqlite"), NOW).enabled).toBe(false);
       expect(result.kinds.map((k) => k.kind)).toContain("start-envelope:single-call");
     } finally { await h.dispose(); }
   });
