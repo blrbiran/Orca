@@ -498,9 +498,7 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
         }
         for (const command of missingBaselines) {
           const started = performance.now();
-          const observed = await runCheckObserved(tree, command, timeoutMs, as, signal);
-          const answer = observed.answer;
-          const tests = countedTests(observed);
+          const answer = await runCheckRecorded(tree, command, timeoutMs, as, signal);
           baselineCommands.push({ command: `baseline: ${command}`, exit: answer.exit, ms: Math.round(performance.now() - started) });
           const comparison = comparisons.find((item) => item.command === command)!;
           comparison.baselineSource = "collected";
@@ -508,11 +506,11 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
             deps.write(() => recordAcceptanceFailureIdentities(deps.store, {
               repoId, base: baselineTip, command, setupDigest, reporter: "node-test-tap-v1", identities: answer.failureIdentities!,
               source: "group-acceptance", groupId, runId: as.runId, at: deps.store.now(),
-              tests, exit: answer.exit,
+              tests: testsRan(answer.tail), exit: answer.exit,
             }));
             comparison.baseIdentities = readAcceptanceFailureIdentities(deps.store, { repoId, base: baselineTip, command, setupDigest, reporter: "node-test-tap-v1" });
           } else if (answer.exit !== "0") comparison.reason = "non-comparable";
-          baseRuns.set(command, { exit: answer.exit, tail: answer.tail, tests,
+          baseRuns.set(command, { exit: answer.exit, tail: answer.tail, tests: testsRan(answer.tail),
             ...(answer.failureIdentityStatus === undefined ? {} : { failureIdentityStatus: answer.failureIdentityStatus }),
             ...(answer.failureIdentities === undefined ? {} : { failureIdentities: answer.failureIdentities }),
           });
