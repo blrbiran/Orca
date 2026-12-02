@@ -115,8 +115,9 @@ describe("test configuration inside larger files (#562)", () => {
   const VITE_NO_TEST = "export default { build: { outDir: 'dist' } };\n";
   const base = { ...BASE, "package.json": PKG({}), "pyproject.toml": PYPROJECT, "setup.cfg": SETUP_CFG, "vite.config.ts": VITE, "web/vite.config.ts": VITE_NO_TEST };
 
-  // Mutations (each seen red): drop the jest/vitest field comparison -> package.json "none"; drop the sectioned branch ->
-  // every counter-example below flags "modified"; drop the sectioned paths from definesChecks -> the three sectioned "flags" cases are "none".
+  // Mutations (each seen red): drop the jest/vitest field comparison -> the package.json "flags" case is "none"; drop the
+  // sectioned branch -> the pyproject, setup.cfg and vite counter-examples below flag; drop the sectioned paths from
+  // definesChecks -> the three sectioned "flags" cases are "none".
   it.each([
     ["package.json's jest block narrowed", { "package.json": PKG({ jest: { testMatch: ["nothing"] } }) }],
     ["pyproject.toml's [tool.pytest.ini_options] narrowed", { "pyproject.toml": PYPROJECT.replace("testpaths = [\"tests\"]", "testpaths = [\"none\"]") }],
