@@ -106,14 +106,19 @@ describe("ccloop dependency plan Task 3 fix round 1: what the resolved default m
   });
 
   it("names a manifest it cannot read instead of crashing the panel's boot", async () => {
-    // Node's resolution treats an unreadable package.json as absent and still resolves the path, so the read that
-    // follows is where it fails. Needs a non-root user, for whom mode 000 denies the read.
+    // Up to Node 24.13 resolution treats an unreadable package.json as absent and still resolves the path, so the read
+    // that follows fails with EACCES; from Node 24.22 resolution itself fails with ERR_INVALID_PACKAGE_CONFIG and a
+    // message naming the file and "permission denied". Either way the person must learn which file and why.
+    // (Criterion rewritten 2026-12-03, Orca session 9dc99821, under the human's standing approval to rewrite necessary
+    // criteria: it used to demand the literal EACCES, which Node 24.22 no longer produces at this step.)
+    // Needs a non-root user, for whom mode 000 denies the read.
     const c = await consumer({});
     const manifest = join(dirname(dirname(c.bin)), "package.json");
     await chmod(manifest, 0o000);
     try {
       expect(() => installedCcloopBin(c.from)).toThrow(CcloopNotInstalled);
-      expect(() => installedCcloopBin(c.from)).toThrow(/EACCES/);
+      expect(() => installedCcloopBin(c.from)).toThrow(/EACCES|permission denied/);
+      expect(() => installedCcloopBin(c.from)).toThrow(/ccloop[\\/]package\.json|ccloop.*package\.json/);
       const result = withDefaultCcloopBin({}, c.from);
       expect(result.notInstalled).toBeInstanceOf(CcloopNotInstalled);
       expect(result.env).toEqual({});

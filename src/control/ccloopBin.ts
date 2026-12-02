@@ -30,7 +30,10 @@ export function installedCcloopBin(from: string = import.meta.url): string {
   try {
     manifestPath = createRequire(from).resolve("ccloop/package.json");
   } catch (error) {
-    throw new CcloopNotInstalled(from, String((error as NodeJS.ErrnoException).code ?? error));
+    const code = (error as NodeJS.ErrnoException).code;
+    // Node 24.22 fails resolution itself on an unreadable package.json (ERR_INVALID_PACKAGE_CONFIG); its message is the
+    // only place that names the file and why ("permission denied"), so it travels with the code.
+    throw new CcloopNotInstalled(from, code === "ERR_INVALID_PACKAGE_CONFIG" ? `${code}: ${(error as Error).message}` : String(code ?? error));
   }
   let manifest: { bin?: { ccloop?: unknown } };
   try {
