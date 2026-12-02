@@ -28,6 +28,22 @@ describe("summary needs-you reuses the overview pass (tester #393b)", () => {
     expect(served.groups.filter(group => group.needsYou === true).map(group => group.groupId)).toEqual([GROUP]);
   });
 });
+// Tester #552 (human ruling 2026-12-02): the summary the CLI's status reads names, on a draft waiting for its confirm,
+// why the automatic confirm leaves it to a person; a group past its confirm carries no such field.
+describe("summary awaitingConfirm (tester #552)", () => {
+  it("a draft Orca will confirm carries no reason; one with a token limit carries it in the summary and the group list", async () => {
+    const { panel } = await panelFixture();
+    const reasonOf = async (path: string) => ((await json(await get(panel, path))) as { groups: Array<{ groupId: string; state?: string; awaitingConfirm?: string }> })
+      .groups.find((group) => group.groupId === GROUP);
+    // The fixture's import is a person's unlimited-token draft: Orca confirms it itself, so nobody is asked.
+    expect(await reasonOf("/api/control/summary")).toMatchObject({ state: "draft" });
+    expect((await reasonOf("/api/control/summary"))!.awaitingConfirm).toBeUndefined();
+    panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',1000000) WHERE id=?").run(GROUP);
+    // Mutation: drop the route's awaitingConfirm wrapping (either route) -> undefined, red.
+    expect((await reasonOf("/api/control/summary"))!.awaitingConfirm).toBe("limited");
+    expect((await reasonOf("/api/control/groups"))!.awaitingConfirm).toBe("limited");
+  });
+});
 describe("incremental overview read", () => {
   it("serves only the groups that moved, the tiny shape when none did, and everything when the since is ahead", async () => {
     const { panel } = await panelFixture(); seedZeroQuestion(panel, "zero-questions");

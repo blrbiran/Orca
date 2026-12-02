@@ -4,6 +4,7 @@ import { asFlowControlError, dirProjectOf, registeredDirProject } from "../flow/
 import { FLOW_VAULT_REPO_PREFIX } from "../flow/groups.js";
 import { readResultOutputBytes } from './taskResultOutputs.js';
 import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview.js";
+import { withAwaitingConfirm } from "../control/autoConfirm.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
 import { groupRepoId } from "../control/executionDriver.js";
 import { fundingPreview, limitCheck } from "../control/fundedAllowance.js";
@@ -301,6 +302,11 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     res.json(controlConfigSchema.parse({ ...base, epoch: deps.epoch, errorCatalog: controlErrorCatalog() }));
   }));
 
+  // Tester #552: a draft whose automatic confirm a person must take over says why (autoConfirm.ts). Without the service
+  // the control config's defaults are unknown, and every unlimited draft would read as defaults-missing: no field then.
+  const awaitingConfirm = <T extends { groupId: string; state?: string }>(groups: T[]) =>
+    deps.service === undefined ? groups : withAwaitingConfirm(deps.store, deps.service.deps.defaults(), groups);
+
   app.get("/api/control/summary", asyncRoute((req, res) => {
     let since: number | null;
     try { since = sinceChangeSeq(req); }
@@ -312,7 +318,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     // request-scoped cache makes both readers decode each group's stored bodies once.
     const cache: GroupSourceCache = new Map();
     const summary = readControlSummary(deps.store, deps.epoch, since, false, cache);
-    res.json({ ...summary, groups: withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache), summary.groups) });
+    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache), summary.groups)) });
   }));
 
   // Tester #393(a): `?sinceChangeSeq=` answers only what moved, as the summary does; unchanged is the same tiny shape.
@@ -352,7 +358,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   app.get("/api/control/groups", (_req, res) => {
     const cache: GroupSourceCache = new Map();
     const summary = readControlSummary(deps.store, deps.epoch, null, true, cache);
-    res.json({ ...summary, groups: withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, null, cache), summary.groups) });
+    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, null, cache), summary.groups)) });
   });
 
   // N1 spec §11.2: a requirement's details; its group view is refused while it is clarifying (DR25).

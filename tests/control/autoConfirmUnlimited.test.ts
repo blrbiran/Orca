@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
 import { ControlError } from "../../src/control/errors.js";
 import { hasPersonAuthority, principalLabel, type Principal } from "../../src/panel/permissions.js";
-import { autoConfirmBlocker, autoConfirmCommandId } from "../../src/control/autoConfirm.js";
+import { autoConfirmBlocker, autoConfirmCommandId, awaitingPersonConfirm, withAwaitingConfirm } from "../../src/control/autoConfirm.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { readGroupOrchestration } from "../../src/control/orchestration.js";
 import { readBudgetProposal, readEstimateRecord } from "../../src/control/queries.js";
@@ -410,5 +410,46 @@ describe("H4: the automatic confirm of unlimited-token groups", () => {
     const h = await unlimited(); try {
       expect(readControlGroup(h.store, "epoch", "g").autoConfirm).toEqual({ eligible: true, refusedCode: null });
     } finally { await h.dispose(); }
+  });
+});
+
+/**
+ * Tester #552 (human ruling 2026-12-02): a draft waiting for `orca group confirm` is counted as needing a person only
+ * when the automatic confirm is blocked for a reason a person must act on; a draft Orca will confirm (or that an
+ * estimate will move) is not. The predicate is the pass's own (`autoConfirmBlocker`); only the choice of codes is new.
+ */
+describe("#552: which waiting drafts need a person", () => {
+  it("a limited group, a delivery scheme and missing defaults need a person; an unlimited draft Orca will confirm does not", async () => {
+    const limited = await webFixture(undefined, [{ taskId: "a" }], { importContext: PERSON, ...PLAN_AGENT }); try {
+      // mutation: drop "limited" from the counted codes -> null, red.
+      expect(awaitingPersonConfirm(limited.store, body(limited), defaultsOf(limited))).toBe("limited");
+    } finally { await limited.dispose(); }
+    const scheme = await unlimited({ integration: { delivery: "push-branch", trigger: "task", target: "main", remote: "origin" } }); try {
+      expect(awaitingPersonConfirm(scheme.store, body(scheme), defaultsOf(scheme))).toBe("delivery-scheme");
+    } finally { await scheme.dispose(); }
+    const free = await unlimited(); try {
+      // mutation: count every blocked draft, or every draft -> a code here, red.
+      expect(awaitingPersonConfirm(free.store, body(free), defaultsOf(free))).toBeNull();
+      expect(awaitingPersonConfirm(free.store, body(free), null)).toBe("defaults-missing");
+    } finally { await free.dispose(); }
+  });
+
+  it("a running estimate, an agent's own import and a group that is no longer a draft are not counted", async () => {
+    const running = await unlimited(); try {
+      const service = new WebControlService(running.deps);
+      expect(await service.claimEstimate("g", await running.requestEstimate(service))).not.toBeNull();
+      expect(autoConfirmBlocker(running.store, body(running), defaultsOf(running))).toEqual({ condition: 7, code: "estimate-running" });
+      // mutation: count estimate-running -> "estimate-running", red.
+      expect(awaitingPersonConfirm(running.store, body(running), defaultsOf(running))).toBeNull();
+    } finally { await running.dispose(); }
+    const agent = await unlimited({ importContext: { client: "web", principal: "agent:cli" } }); try {
+      expect(autoConfirmBlocker(agent.store, body(agent), defaultsOf(agent))).toEqual({ condition: 11, code: "not-person-created" });
+      expect(awaitingPersonConfirm(agent.store, body(agent), defaultsOf(agent))).toBeNull();
+    } finally { await agent.dispose(); }
+    const limited = await webFixture(undefined, [{ taskId: "a" }], { importContext: PERSON, ...PLAN_AGENT }); try {
+      // A summary that is not a draft gets no field, whatever its stored body says; a draft one gets the code.
+      expect(withAwaitingConfirm(limited.store, defaultsOf(limited), [{ groupId: "g", state: "draft" }, { groupId: "g", state: "ready" }]))
+        .toEqual([{ groupId: "g", state: "draft", awaitingConfirm: "limited" }, { groupId: "g", state: "ready" }]);
+    } finally { await limited.dispose(); }
   });
 });

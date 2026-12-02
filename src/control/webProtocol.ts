@@ -1743,6 +1743,9 @@ const acceptanceTestChangesSchema = z.object({
   disposition: z.object({ tip: commitShaSchema, digest: hashSchema, by: nonemptyString, note: nonemptyString, at: safeInteger }).strict().optional(),
 }).strict();
 
+/** Tester #552: the automatic-confirm blockers a person must act on (autoConfirm.ts says why each is, or is not, here). */
+export const AWAITING_CONFIRM_CODES = ["limited", "delivery-scheme", "defaults-missing", "proposal-not-editable", "already-attempted", "correction-debug"] as const;
+
 export const groupSummarySchema = z
   .object({
     groupId: idSchema,
@@ -1762,6 +1765,9 @@ export const groupSummarySchema = z
     // Tester follow-up K, item 1: the one needs-you rule (src/panel/controlOverview.ts, PROBLEM_KINDS): true exactly when
     // Overview gives this group a problem row. Optional: absent where the overview could not read the group.
     needsYou: z.boolean().optional(),
+    // Tester #552: on a draft waiting for `orca group confirm` whose automatic confirm a person must take over, why
+    // (autoConfirm.ts PERSON_CONFIRM_CODES). Absent everywhere else, and on a draft Orca will confirm itself.
+    awaitingConfirm: z.enum(AWAITING_CONFIRM_CODES).optional(),
     // Labels and progress spec §4.1 (§8 R14, R19): tasks done out of the plan's tasks. Optional on the wire so older
     // fixtures still parse; the server always gives it. The group view's `summary` is this same object (finding F7).
     completion: z.object({ done: safeInteger, total: safeInteger }).strict().optional(),

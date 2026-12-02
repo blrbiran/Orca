@@ -7,6 +7,7 @@ import { readBudgetProposal } from "./queries.js";
 import { readStopIntent } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
 import { readSystemDebugMark } from "./systemDebug.js";
+import { AWAITING_CONFIRM_CODES } from "./webProtocol.js";
 
 /**
  * Tester round 2 spec §7.2 (ruling H4): an unlimited-token group a person created is confirmed by Orca (`orca-auto`) once
@@ -128,4 +129,44 @@ export function autoConfirmBlocker(store: ControlStore, group: Body, defaults: I
 export function autoConfirmView(store: ControlStore, group: Body, proposalVersion: number): { eligible: boolean; refusedCode: string | null } {
   const eligible = CHECKS.filter(([condition]) => [2, 3, 4, 6, 11].includes(condition)).every(([, check]) => check(store, group, null) === null);
   return { eligible, refusedCode: bookedErrorCode(store, groupIdOf(group), autoConfirmCommandId(proposalVersion)).code };
+}
+
+/**
+ * Tester #552 (human ruling 2026-12-02: count it, no change to the automatic confirm): a draft that waits for
+ * `orca group confirm` needs a person only when the automatic confirm is blocked for a reason a person must act on.
+ * Each blocker code, decided by what moves the group next:
+ *  - counted -- only a person moves it: `limited` (auto-confirm is for unlimited groups), `delivery-scheme` (an owner
+ *    approves a publishing delivery per group), `defaults-missing` (no estimator defaults until a person sets them),
+ *    `proposal-not-editable` (the pass never confirms such a proposal), `already-attempted` (Orca's one attempt for this
+ *    proposal version was booked, refused; it does not try again), `correction-debug` (a person checks the debug plan's
+ *    write set before confirming it, debugPlan.ts);
+ *  - not counted -- something else moves it, or another line already says so: `estimate-running` (resolves itself),
+ *    `not-draft` (not waiting for a confirm), `archived` (not live work), `stopped` / `stop-intent` (the status line counts
+ *    stopped groups already; a resume, not a confirm, is their next step), `flow-child` (its flow confirms it),
+ *    `system-debug` (Orca's own system-debug pass confirms it), `not-person-created` (the agent that created it holds the
+ *    confirm; counting it would flash every agent's import-then-confirm).
+ */
+export const PERSON_CONFIRM_CODES = AWAITING_CONFIRM_CODES;
+export type PersonConfirmCode = typeof PERSON_CONFIRM_CODES[number];
+
+/** The person-actionable blocker of a draft waiting for its confirm, or null (not a draft, or Orca will move it). */
+export function awaitingPersonConfirm(store: ControlStore, group: Body, defaults: ImportDefaults | null): PersonConfirmCode | null {
+  if (group.status !== "draft") return null;
+  const blocker = autoConfirmBlocker(store, group, defaults);
+  return blocker !== null && (PERSON_CONFIRM_CODES as readonly string[]).includes(blocker.code) ? blocker.code as PersonConfirmCode : null;
+}
+
+/**
+ * The summaries with `awaitingConfirm` set on each draft whose automatic confirm a person must take over. A group whose
+ * stored facts do not read gets no field (the overview lists it as an issue already).
+ */
+export function withAwaitingConfirm<T extends { groupId: string; state?: string }>(store: ControlStore, defaults: ImportDefaults | null, groups: T[]): Array<T & { awaitingConfirm?: PersonConfirmCode }> {
+  return groups.map((group) => {
+    if (group.state !== "draft") return group;
+    try {
+      const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(group.groupId);
+      const code = row === undefined ? null : awaitingPersonConfirm(store, JSON.parse(String(row.body)) as Body, defaults);
+      return code === null ? group : { ...group, awaitingConfirm: code };
+    } catch { return group; }
+  });
 }
