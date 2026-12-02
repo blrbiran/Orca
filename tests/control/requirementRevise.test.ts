@@ -130,6 +130,25 @@ describe("requirement-revise (spec §10.3, C10)", () => {
     } finally { await x.dispose(); }
   });
 
+  // #515 criterion 1: consensus after a revision queues the next draft (onConsensus numbers it latest + 1), and the
+  // command's own answer must name that draft. It said `draftNo: 1` whatever was queued, so after a revise it named the
+  // first draft, which the revision had already closed. Mutation (seen red): answer `draftNo: 1` again -> red.
+  it("a consensus after a revision answers the draft it queued, not draft 1", async () => {
+    const x = await threeRounds([{ purpose: "split", output: SPLIT }]);
+    try {
+      expect(x.service.requirementConsensus(x.command("requirement-consensus", { roundNo: 3 }))).toMatchObject({ result: { kind: "requirement-consensus", draftNo: 1 } });
+      await x.until(() => x.store.db.prepare("SELECT state FROM requirement_drafts WHERE group_id='r' AND draft_no=1").get()!.state === "awaiting-review");
+      const payload = answersFor(x, 3);
+      expect(x.service.requirementRevise(x.command("requirement-revise", { ...payload, glossaryDecisions: payload.glossaryDecisions.map((d) => ({ ...d, accept: false })) })))
+        .toMatchObject({ result: { roundNo: 4, consensusWithdrawn: true, wakeId: null } });
+      const first = String(x.store.db.prepare("SELECT body FROM requirement_drafts WHERE group_id='r' AND draft_no=1").get()!.body);
+      expect(x.service.requirementConsensus(x.command("requirement-consensus", { roundNo: 4 }))).toMatchObject({ result: { kind: "requirement-consensus", roundNo: 4, draftNo: 2 } });
+      expect(JSON.parse(String(x.store.db.prepare("SELECT body FROM requirement_drafts WHERE group_id='r' AND draft_no=2").get()!.body))).toMatchObject({ state: "drafting" });
+      // The earlier draft is left as the revision closed it.
+      expect(String(x.store.db.prepare("SELECT body FROM requirement_drafts WHERE group_id='r' AND draft_no=1").get()!.body)).toBe(first);
+    } finally { await x.dispose(); }
+  });
+
   // Review of the #542 branch, item 4b: at the cap, a revision whose copied row has only recommended answers (here a
   // changed glossary decision) queues no call at all, as before #542.
   it("at the cap, a revision with only recommended answers queues no call", async () => {

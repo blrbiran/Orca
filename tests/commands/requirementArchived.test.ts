@@ -56,6 +56,19 @@ describe("requirement writes on an archived group (#132)", () => {
     expect(w.posts()).toEqual([]);
   });
 
+  // Tester #515 (2026-12-02): an exhausted split had two exits -- accept said `recovery retry`, brief and show said
+  // `revise`. Retry re-drafts the same requirement the validation refused; revise changes it, so all three name revise.
+  // Mutation (seen red): restore the recovery-retry sentence for split-validation-exhausted -> red.
+  it("accept on an exhausted split names the same revise exit as brief and show", async () => {
+    const w = await world({}, view(false, { roundNo: 1, draftNo: 3 }, [{ draftNo: 3, state: "failed", reasonCode: "split-validation-exhausted", draftHash: null }]));
+    const out = await cli(["requirement", "accept", "g-alpha", "--json"], w.dir);
+    expect([out.code, out.json().body.error.code]).toEqual([1, "requirement-no-draft"]);
+    const error = JSON.stringify(out.json().body.error);
+    expect(error).toContain("orca requirement revise g-alpha --round 1 --file <path>");
+    expect(error).not.toContain("recovery retry");
+    expect(w.posts()).toEqual([]);
+  });
+
   it("with a draft present the CLI still sends, so the panel's own archive gate answers", async () => {
     const w = await world({}, view(true, { roundNo: 1, draftNo: 1 }, [{ draftNo: 1, state: "awaiting-review", draftHash: H.draft }]));
     await cli(["requirement", "accept", "g-alpha", "--json"], w.dir);

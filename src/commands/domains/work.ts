@@ -134,10 +134,10 @@ function answerSetHint(error: { code: string; message: string }): string | undef
 }
 /**
  * Tester #515 (form D): a draft with no output says WHY. A failed draft's output was rejected and never stored, which is not
- * "has no output yet" (that reads as still drafting), and its way out is a retry, not waiting. A draft that is still drafting
+ * "has no output yet" (that reads as still drafting), and its way out is a retry (a revise for an exhausted split), not waiting. A draft that is still drafting
  * keeps the old sentence.
  */
-function noDraftOutput(groupId: string, d: RequirementView["drafts"][number]): string {
+function noDraftOutput(groupId: string, d: RequirementView["drafts"][number], roundNo: number | null = null): string {
   if (d.state !== "failed") return `draft ${d.draftNo} has no output yet`;
   // A failed draft failed for one of three reasons, and they need different next steps: the agent's quota ran out (retry is
   // pointless until it resets -- panel's agentQuotaOf carries the same distinction), the split CALL failed (no output was
@@ -145,10 +145,17 @@ function noDraftOutput(groupId: string, d: RequirementView["drafts"][number]): s
   // Tester #515 review (2026-12-01): the recovery exit goes in the message, not after a literal "next: ". The phrase a
   // person copies is "orca recovery retry --group <group>" -- the same command shape the other refusals print.
   const reason = d.reasonCode;
-  if (reason === "split-validation-exhausted") return `draft ${d.draftNo} failed: every split answer was refused validation, so it has nothing to accept; fix the requirement, or retry with orca recovery retry --group ${groupId}`;
+  // Tester #515 (2026-12-02): one exit for an exhausted split, the one group brief and requirement show name. A recovery
+  // retry re-drafts the same requirement, which the same validation refused three times (the dogfood run then failed six
+  // times with byte-identical reasons); revise changes the requirement the next draft is split from.
+  if (reason === "split-validation-exhausted") return `draft ${d.draftNo} failed: every split answer was refused validation, so it has nothing to accept; change the requirement with orca requirement revise ${groupId} --round ${roundNo ?? "<round>"} --file <path> (include every round id orca requirement show ${groupId} lists)`;
   if (reason === "split-call-failed") return `draft ${d.draftNo} failed: its split call returned no output, so it has nothing to accept; retry it with orca recovery retry --group ${groupId}`;
   if (reason === AGENT_QUOTA_REASON) return `draft ${d.draftNo} failed: the agent's usage quota ran out before it answered, so retrying now fails the same way; wait for it to reset, or switch the requirement's agent (orca requirement set-agent ${groupId}), then orca recovery retry --group ${groupId}`;
   return `draft ${d.draftNo} failed, so it has nothing to accept; retry it with orca recovery retry --group ${groupId}`;
+}
+async function noDraftRefusal(c: WriteContext, d: RequirementView["drafts"][number]): Promise<EntryRejection> {
+  const view = await requirement(c);
+  return missing(c, view, "requirement-no-draft", noDraftOutput(group(c), d, view.summary.requirement?.roundNo ?? null));
 }
 async function latestDraft(c: WriteContext): Promise<RequirementView["drafts"][number]> {
   const view = await requirement(c);
@@ -692,7 +699,7 @@ export const WORK_ROWS: CommandDef[] = [
     route: (c) => `groups/${group(c)}/requirement/accept`,
     payload: async (c) => {
       const d = await latestDraft(c);
-      if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(group(c), d));
+      if (d.draftHash === null) throw await noDraftRefusal(c, d);
       const conflicts = d.output?.requirementConflicts?.length ?? 0;
       if (conflicts > 0 && c.args.flags["despite-conflicts"] !== true) {
         throw new EntryRejection("requirement-draft-conflicts", `draft ${d.draftNo} reports ${conflicts} conflict(s) with the requirement as written (orca requirement show ${group(c)}); send feedback, or pass --despite-conflicts to accept it as it stands`);
@@ -719,7 +726,7 @@ export const WORK_ROWS: CommandDef[] = [
       { name: "all", type: "boolean", summary: "drop every listed candidate's edge (the old one-shot behaviour)" }],
     payload: async (c) => {
       const d = await latestDraft(c);
-      if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(group(c), d));
+      if (d.draftHash === null) throw await noDraftRefusal(c, d);
       const pairs = list(c, "pair").map(pairOf), all = c.args.flags["all"] === true;
       if (all && pairs.length > 0) throw invalid("--all and --pair cannot be combined; name the pairs to drop, or ask for all of them");
       return { draftNo: d.draftNo, draftHash: d.draftHash,
@@ -730,7 +737,7 @@ export const WORK_ROWS: CommandDef[] = [
   verb({ domain: "requirement", action: "add-implied-path", summary: "add a path the current draft lists as implied to that task's target paths; the result is the next draft", verb: "requirement-draft-edit", positionals: [GROUP],
     flags: [{ name: "task", type: "string", required: true, summary: "the task whose success condition names the path" }, { name: "path", type: "string", required: true, summary: "the path, as requirement show lists it" }],
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(group(c), d)); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "add-implied-path", taskId: str(c, "task"), path: str(c, "path") } }; },
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "add-implied-path", taskId: str(c, "task"), path: str(c, "path") } }; },
     examples: ["orca requirement add-implied-path g1 --task cli --path README.md"], ...acceptedSplit }),
   // Tester #335: a broad claim (src/**) the current draft shares between tasks no dependency orders serialises them; the
   // person narrows the claim to the paths inside it the task writes. Orca re-validates the split as the next draft.
@@ -738,14 +745,14 @@ export const WORK_ROWS: CommandDef[] = [
     flags: [{ name: "task", type: "string", required: true, summary: "the task whose target path is narrowed" }, { name: "path", type: "string", required: true, summary: "the target path as the draft lists it (for example src/**)" },
       { name: "to", type: "string", repeatable: true, required: true, summary: "a path inside it the task writes (repeatable)" }],
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(group(c), d)); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "narrow-target-path", taskId: str(c, "task"), path: str(c, "path"), to: list(c, "to") } }; },
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "narrow-target-path", taskId: str(c, "task"), path: str(c, "path"), to: list(c, "to") } }; },
     examples: ["orca requirement show g1   # lists 'run one after the other only because their target paths overlap'", "orca requirement narrow-path g1 --task velocity --path 'src/**' --to src/report/velocity.js"], ...acceptedSplit }),
   // Tester #380: a task the split gave a sibling's file (so their write sets intersect and the pair runs one after the
   // other) loses that one target path. Orca re-validates the split as the next draft; the last path is never dropped.
   verb({ domain: "requirement", action: "drop-path", summary: "remove one of a task's target paths in the current draft (never its last); the result is the next draft", verb: "requirement-draft-edit", positionals: [GROUP],
     flags: [{ name: "task", type: "string", required: true, summary: "the task whose target path is removed" }, { name: "path", type: "string", required: true, summary: "the target path as the draft lists it" }],
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw missing(c, await requirement(c), "requirement-no-draft", noDraftOutput(group(c), d)); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "drop-target-path", taskId: str(c, "task"), path: str(c, "path") } }; },
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "drop-target-path", taskId: str(c, "task"), path: str(c, "path") } }; },
     examples: ["orca requirement show g1   # health-model lists src/health/report.js, which only health-report writes", "orca requirement drop-path g1 --task health-model --path src/health/report.js"], ...acceptedSplit }),
   verb({ domain: "requirement", action: "classify", summary: "set the requirement's class (it sets the clarification caps)", verb: "requirement-classify", positionals: [GROUP],
     flags: [{ name: "scope", type: "string", required: true, summary: "small|medium|large" }, { name: "clarity", type: "string", required: true, summary: "the clarity class" }],

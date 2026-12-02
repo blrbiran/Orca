@@ -433,7 +433,7 @@ export function applyRequirementClassify(deps: RequirementCommandDeps, command: 
 
 const CONSENSUS_ROUND_STATES: readonly string[] = ["answered", "awaiting-answers", "failed", "interrupted"];
 
-/** Spec §11.1 item 3 (DR10): the person agrees; open branches and unanswered questions go into the document. Draft 1 is queued. */
+/** Spec §11.1 item 3 (DR10): the person agrees; open branches and unanswered questions go into the document. The next draft (draft 1 the first time) is queued. */
 export function applyRequirementConsensus(deps: RequirementCommandDeps, command: RequirementConsensusCommand): Result {
   return admitted(deps, () => applyWebCommand<Result>(deps.store, {
     rawCommand: command, expand: () => ({ ...command, schema: "orca-authority-command-v1" }),
@@ -448,7 +448,8 @@ export function applyRequirementConsensus(deps: RequirementCommandDeps, command:
       // (settlement, interruption) closes the run in the same transaction. Should that ever stop holding, consensus must not start a draft
       // beside a call still in flight, so this refuses rather than trusting the round state.
       const wakeId = closeClarification(deps, group, round, `consensus-${context.nextCommandRevision}`);
-      return commandSuccess(context, { kind: "requirement-consensus", roundNo: round.roundNo, draftNo: 1, wakeId });
+      // #515: the draft consensus queued (onConsensus numbers it latest + 1) -- 1 only the first time, not after a revise.
+      return commandSuccess(context, { kind: "requirement-consensus", roundNo: round.roundNo, draftNo: latestDraft(deps.store, id)!.draftNo, wakeId });
     },
   }).body);
 }
