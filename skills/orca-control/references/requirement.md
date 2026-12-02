@@ -21,7 +21,7 @@ open a requirement from an idea; the group id is generated unless --group names 
 - `--idea <idea>` (required): what to build
 - `--group <group>`: the new group's id
 - `--language <language>`: en|zh: the requirement's content language
-- `--limit <limit>`: the requirement's budget as JSON {tokens,activeMs,attempts,sessions} — human-only: needs a person token
+- `--limit <limit>`: a token count, or the requirement's budget as JSON {tokens,activeMs,attempts,sessions} (a partial one takes the default for the rest: {"tokens":null,"activeMs":14400000,"attempts":40,"sessions":40}) — human-only: needs a person token
 - `--agent <agent>`: the installation that runs this requirement's agent calls (orca agent list); default: your agent preferences, else the one installed agent when exactly one is
 
 ```

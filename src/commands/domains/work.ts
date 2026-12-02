@@ -10,7 +10,7 @@ import {
   adoptFullSuiteLine, ceilingStopNext, checkpointOf, type ClarifyRoundView, config, contextHandoffLines, DELIVERY_FOR_LATER, DELIVERY_NOT_CHOSEN, type EstimateHistory, FULL_SUITE_NOT_SET, currentRun, file, fillRoundAnswer, fundingLines, historyLines, withFunding, group, GROUP, type GroupView, groupView, invalid, json, list, newGroupId, profileBinding, str, task, TASK, softCeilingLines, unestimatedLines, verb, workItem,
 } from "./verbs.js";
 import { SCHEME_FLAGS, schemeFromFlags } from "./settings.js";
-import { AGENT_QUOTA_REASON } from "../../control/requirementSchemas.js";
+import { AGENT_QUOTA_REASON, REQUIREMENT_LIMIT_DEFAULT } from "../../control/requirementSchemas.js";
 import { SYSTEM_LABELS } from "../../control/labels.js";
 import { field, text } from "./format.js";
 
@@ -470,14 +470,16 @@ const LIMIT_DIMENSIONS = ["tokens", "activeMs", "attempts", "sessions"] as const
 type LimitAmount = GroupView["ledger"]["groupLimit"];
 const limitCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
+/** What fills the axes a partial `requirement open --limit` leaves out (an open without --limit gets the same default). */
+const OPEN_LIMIT_FILLS = "the requirement's default fills the rest";
 /**
  * Tester #386 (b): `--limit` takes the whole budget object, a partial one (the group's current limit fills what it leaves
  * out), or a bare token count. The merge happens here, on this side of the socket, so the panel's budgetAmountSchema stays
  * strict on the wire; an object that names an unknown field, or merges to a value the schema would refuse, is refused here
  * with the field that is wrong.
  */
-export function mergedLimit(raw: string, current: LimitAmount): LimitAmount {
-  const wanted = `--limit wants a budget object {"tokens":<n|null>,"activeMs":<n>,"attempts":<n>,"sessions":<n>}, a partial one of it (the group's current limit fills the rest), or a token count`;
+export function mergedLimit(raw: string, current: LimitAmount, fills = "the group's current limit fills the rest"): LimitAmount {
+  const wanted = `--limit wants a budget object {"tokens":<n|null>,"activeMs":<n>,"attempts":<n>,"sessions":<n>}, a partial one of it (${fills}), or a token count`;
   let parsed: unknown;
   try { parsed = JSON.parse(raw) as unknown; } catch { throw invalid(wanted); }
   if (typeof parsed === "number") {
@@ -492,7 +494,7 @@ export function mergedLimit(raw: string, current: LimitAmount): LimitAmount {
   const invalidFields = LIMIT_DIMENSIONS.filter((dimension) => dimension in patch
     && (dimension === "tokens" ? patch[dimension] !== null && !limitCount(patch[dimension]) : !limitCount(patch[dimension])));
   for (const dimension of LIMIT_DIMENSIONS) if (dimension in patch && !invalidFields.includes(dimension)) merged[dimension] = patch[dimension];
-  if (invalidFields.length > 0) throw invalid(`--limit: invalid ${invalidFields.join(", ")} (tokens takes a non-negative safe integer or null; the other dimensions take a non-negative safe integer)`);
+  if (invalidFields.length > 0) throw invalid(`--limit: invalid ${invalidFields.join(", ")} (tokens takes a non-negative safe integer or null; the other dimensions take a non-negative safe integer; ${fills})`);
   const incomplete = LIMIT_DIMENSIONS.filter((dimension) => dimension === "tokens" ? merged.tokens !== null && !limitCount(merged.tokens) : !limitCount(merged[dimension]));
   if (incomplete.length > 0) throw invalid(`--limit: the merged limit has no usable value for ${incomplete.join(", ")}; pass ${incomplete.join(" and ")} so the group limit is complete`);
   return merged as unknown as LimitAmount;
@@ -620,14 +622,16 @@ export const WORK_ROWS: CommandDef[] = [
     flags: [
       { name: "idea", type: "string", required: true, summary: "what to build" }, { name: "group", type: "string", summary: "the new group's id" },
       { name: "language", type: "string", summary: "en|zh: the requirement's content language" },
-      { name: "limit", type: "string", humanOnly: true, summary: "the requirement's budget as JSON {tokens,activeMs,attempts,sessions}" },
+      // Paid acceptance (session f2558b8e): a partial --limit is merged here, as group set-limit's is (#386 b), with the
+      // default an open without --limit gets; the panel's budgetAmountSchema stays strict on the wire.
+      { name: "limit", type: "string", humanOnly: true, summary: `a token count, or the requirement's budget as JSON {tokens,activeMs,attempts,sessions} (a partial one takes the default for the rest: ${JSON.stringify(REQUIREMENT_LIMIT_DEFAULT)})` },
       // Issue #143: the Web's agent picker (RequirementsPanel.tsx) sends payload.agent; the CLI could not.
       { name: "agent", type: "string", summary: "the installation that runs this requirement's agent calls (orca agent list); default: your agent preferences, else the one installed agent when exactly one is" },
     ],
     scopeId: (c) => newGroupIdOnce(c), route: () => "requirements",
     payload: async (c) => ({
       groupId: newGroupIdOnce(c), repoId: (await c.project()).repoId, idea: str(c, "idea"),
-      ...(str(c, "language") === undefined ? {} : { contentLanguage: str(c, "language") }), ...(str(c, "limit") === undefined ? {} : { limit: json(c, "limit") }),
+      ...(str(c, "language") === undefined ? {} : { contentLanguage: str(c, "language") }), ...(str(c, "limit") === undefined ? {} : { limit: mergedLimit(str(c, "limit")!, { ...REQUIREMENT_LIMIT_DEFAULT }, OPEN_LIMIT_FILLS) }),
       ...(str(c, "agent") === undefined ? {} : { agent: { agent: str(c, "agent") } }),
     }),
     hint: async (error, c) => {
