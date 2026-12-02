@@ -501,6 +501,25 @@ export function mergedLimit(raw: string, current: LimitAmount, fills = "the grou
 }
 
 /**
+ * Paid acceptance (session f2558b8e, 2026-12-03): accept replaces the requirement's limit with the accepted plan's (N1 spec
+ * §9.1: its allocations plus the clarifying spend). A person's own numbers changing is said: each changed axis from -> to,
+ * the axes kept, and the set-limit that asks for the person's values again. Nothing when no axis changed or the result
+ * predates the field.
+ */
+function acceptLimitLines(groupId: string, change: { before: LimitAmount; after: LimitAmount } | undefined): string[] {
+  if (change === undefined) return [];
+  const shown = (value: number | null): string => value === null ? "unlimited" : String(value);
+  const changed = LIMIT_DIMENSIONS.filter((d) => change.before[d] !== change.after[d]);
+  if (changed.length === 0) return [];
+  const kept = LIMIT_DIMENSIONS.filter((d) => !changed.includes(d));
+  const own = JSON.stringify(Object.fromEntries(changed.map((d) => [d, change.before[d]])));
+  return [
+    `limit: accepting replaced the requirement's limit with the accepted plan's (its task and review allocations plus what clarifying used): ${changed.map((d) => `${d} ${shown(change.before[d])} -> ${shown(change.after[d])}`).join(", ")}${kept.length === 0 ? "" : `; kept: ${kept.map((d) => `${d} ${shown(change.after[d])}`).join(", ")}`}`,
+    `to set your own values again: orca group set-limit ${groupId} --limit '${own}' --as-person   (refused, naming the smallest limit that fits, if the plan needs more)`,
+  ];
+}
+
+/**
  * Tester #499: a set-limit the group cannot hold is refused with each short dimension and its gap
  * (`group-budget-unavailable:attempts:+20`) -- that refusal's message carries the detail. The next line stays a whole
  * command a person can paste: the limit they asked for with each short dimension raised by its gap, the smallest limit
@@ -746,10 +765,10 @@ export const WORK_ROWS: CommandDef[] = [
       return { draftNo: d.draftNo, draftHash: d.draftHash, ...(c.args.flags["without-full-suite"] === true ? { withoutFullSuite: true } : {}) };
     },
     formatWith: async (body, c) => {
-      const result = (body as { result?: { kind?: unknown; estimateId?: string | null; estimateState?: string } } | null)?.result;
-      const printed = text(body);
-      if (result?.kind !== "requirement-draft-accepted") return printed;
+      const result = (body as { result?: { kind?: unknown; estimateId?: string | null; estimateState?: string; limitChange?: { before: LimitAmount; after: LimitAmount } } } | null)?.result;
+      if (result?.kind !== "requirement-draft-accepted") return text(body);
       const id = group(c);
+      const printed = [text(body), ...acceptLimitLines(id, result.limitChange)].join("\n");
       const strict = "Strict mode currently blocks ordinary task launch with strict-proof-unimplemented.";
       if (result.estimateState === "queued") {
         const estimate = result.estimateId == null ? "the estimate" : `estimate ${result.estimateId}`;

@@ -3078,6 +3078,9 @@ const commandResultSchema = z.discriminatedUnion("kind", [
       estimateState: z.enum(["queued", "blocked-capability", "input-too-large", "none"]),
       documentSha256: hashSchema,
       exportWakeId: nonemptyString,
+      // Paid acceptance (session f2558b8e): the requirement's limit accept replaced (§9.1) and the one it set; absent on
+      // a result retained before this field.
+      limitChange: z.object({ before: budgetAmountSchema, after: budgetAmountSchema }).strict().optional(),
     })
     .strict(),
   z

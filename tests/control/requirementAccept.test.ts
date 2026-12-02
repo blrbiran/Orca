@@ -10,6 +10,7 @@ import { renderRequirementDocument } from "../../src/control/requirementDocument
 import { readDraft, readRequirementGroup, readRound, readRounds, saveRequirementGroup, writeDraft, writeRound } from "../../src/control/requirementRecords.js";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { assertKnownConservation, readWebGroup } from "../../src/control/webService.js";
+import { commandSuccessSchema } from "../../src/control/webProtocol.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { FIXTURE_OTHER_AGENT_ID } from "./fixtures/agents.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
@@ -83,6 +84,22 @@ describe("requirement-draft-accept (N1 spec §9.1)", () => {
       expect(group.limit).toEqual(add(complex1mDefaults(2).limit, before));
       expect(proposal.groupLimit).toEqual(group.limit);
       expect(() => assertKnownConservation(x.store, group, proposal)).not.toThrow();
+    } finally { await x.dispose(); }
+  });
+
+  // Paid acceptance run (session f2558b8e, 2026-12-03): a person opened with activeMs 14400000, attempts 16, sessions 16;
+  // accept replaced them (§9.1: the import formula plus the clarifying spend) and said nothing. The replacement is the
+  // spec's; the silence was not. The result names the limit it replaced and the one it set, so the CLI (and --json)
+  // can say what changed. Mutation: drop limitChange from the result -> red; report the after limit as before -> red.
+  it("names the limit it replaced and the one it set, in a result the strict schema accepts", async () => {
+    const x = await reviewed();
+    try {
+      const before = readWebGroup(x.store, "r").limit;
+      const answer = await accept(x);
+      const after = readWebGroup(x.store, "r").limit;
+      expect(after).not.toEqual(before);
+      expect(answer).toMatchObject({ result: { kind: "requirement-draft-accepted", limitChange: { before, after } } });
+      expect(commandSuccessSchema.safeParse(answer).success).toBe(true);
     } finally { await x.dispose(); }
   });
 

@@ -654,12 +654,16 @@ export async function applyRequirementDraftAccept(
           deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(imported), id);
         }
         writeDraft(deps.store, id, { ...draft, state: "accepted" });
+        // Paid acceptance (session f2558b8e): §9.1 replaces the requirement's limit with the import formula plus the
+        // clarifying spend; the result names both, so the person is told what changed instead of finding it later.
+        const limitAfter = (JSON.parse(String(deps.store.db.prepare("SELECT body FROM groups WHERE id=?").get(id)!.body)) as { limit: BudgetAmount }).limit;
         // 3. The export has git side effects, so the driver performs it (DR14).
         const exportWakeId = `scheduler-wake:${id}:requirement-export`;
         deps.store.db.prepare("INSERT INTO scheduler_wakes(id,group_id,kind,body,delivered) VALUES (?,?,'requirement-export',?,0) ON CONFLICT(id) DO NOTHING")
           .run(exportWakeId, id, canonicalBytes({ groupId: id }).toString("utf8"));
         deps.beforeCommit?.();
-        return commandSuccess(context, { kind: "requirement-draft-accepted", draftNo: draft.draftNo, estimateId, estimateState: preflight?.state ?? "none", documentSha256, exportWakeId });
+        return commandSuccess(context, { kind: "requirement-draft-accepted", draftNo: draft.draftNo, estimateId, estimateState: preflight?.state ?? "none", documentSha256, exportWakeId,
+          limitChange: { before: { ...(group.limit as BudgetAmount) }, after: limitAfter } });
       },
     }).body;
   } finally { release?.(); }
