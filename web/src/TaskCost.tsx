@@ -62,7 +62,7 @@ export function useTaskRetries(view: GroupViewV1, taskId: string): CheckRetry[] 
     if (owned.length === 0) return;
     const controller = new AbortController();
     void Promise.all(owned.map(([runId]) => fetchRunResults(runId, controller.signal)
-      .then((answer) => (answer.runId === runId && answer.groupId === groupId && answer.taskId === taskId ? answer : null), () => null)))
+      .then((answer) => (answer?.runId === runId && answer.groupId === groupId && answer.taskId === taskId ? answer : null), () => null)))
       .then((answers) => { if (!controller.signal.aborted) setState({ key, retries: sumCheckRetries(answers.flatMap((answer) => (answer === null ? [] : [answer]))) }); });
     return () => controller.abort();
   }, [key, taskId]);

@@ -91,7 +91,8 @@ describe("group brief's retries (#539)", () => {
   });
 
   it("adds nothing when the results do not read (an older panel, a group without a plan) or nothing was retried", async () => {
-    for (const extra of [{}, { "GET groups/g-alpha/results": results([{ taskId: "z", runs: [{ runId: "rz", attempts: [{ attempt: 1 }] }] }]) }]) {
+    const extras: Array<Parameters<typeof fakePanel>[0]> = [{}, { "GET groups/g-alpha/results": results([{ taskId: "z", runs: [{ runId: "rz", attempts: [{ attempt: 1 }] }] }]) }];
+    for (const extra of extras) {
       const p = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, costOutliers: [T8] } }, ...extra });
       const out = await cli(["group", "brief", "g-alpha"], p.dir);
       expect(out.code, out.stderr).toBe(0);

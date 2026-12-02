@@ -906,7 +906,7 @@ export const READ_ROWS: CommandDef[] = [
     format: (body) => { const note = field(body, "phaseEndUsage") as { runIds: string[]; asOf: number | null } | undefined;
       const groupId = field(body, "groupId"), acceptance = field(body, "acceptance") as Parameters<typeof acceptanceLines>[1];
       const costs = (field(body, "costOutliers") as TaskCost[] | undefined) ?? [];
-      const retries = new Map(((field(body, "taskRetries") as Array<{ taskId: string; retries: Parameters<typeof taskCostLine>[1] }> | undefined) ?? []).map((task) => [task.taskId, task.retries]));
+      const retries = new Map(((field(body, "taskRetries") as Array<{ taskId: string; retries: Parameters<typeof taskRetryLine>[1] }> | undefined) ?? []).map((task) => [task.taskId, task.retries]));
       return [...firstFailureLines(body), ...reviewFixProblemLines(body), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
         // Tester follow-up K, item 2: the acceptance line show prints, with its full-suite warning.
         ...(typeof groupId === "string" ? acceptanceLines(groupId, acceptance, (field(body, "requirementReview") as { state?: string } | undefined)?.state) : []),
@@ -919,7 +919,7 @@ export const READ_ROWS: CommandDef[] = [
           (field(body, "requirementReview") as { state?: string } | undefined)?.state === "passed"),
         // Tester #321 part C: each task costing a multiple of the group median, or running long, in words.
         // Tester #539: a flagged task's retries on its cost line; another retried task's on a line of its own.
-        ...costs.map((cost) => taskCostLine(cost, retries.get(cost.taskId))),
+        ...costs.map((cost) => taskCostLine(cost, retries.get(cost.taskId) ?? [])),
         ...[...retries].filter(([taskId]) => !costs.some((cost) => cost.taskId === taskId)).map(([taskId, checks]) => taskRetryLine(taskId, checks)),
         // Tester #348 review: each run the read schema cannot decode, with its task.
         ...unreadableRunLines(field(body, "unreadableRuns")),

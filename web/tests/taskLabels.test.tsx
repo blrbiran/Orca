@@ -262,7 +262,9 @@ describe("the task detail panel (spec §4.2)", () => {
       fireEvent.click(within(list).getByRole("button", { name: "Download ev-2" }));
       await vi.waitFor(() => expect(downloads).toEqual(["ev-2"]));
       // Accounts spec §3.4: both GETs carry no header of the page's own; the browser sends the session cookie.
-      expect(requests.filter((request) => !request.url.endsWith("/transcripts"))).toEqual([{ url: "/api/control/runs/run-a/activity", headers: undefined }, { url: "/api/control/runs/run-a/evidence", headers: undefined }, { url: "/api/control/runs/run-a/evidence/ev-2", headers: undefined }]);
+      // Tester #539: the cost line's read of the task's results (TaskCost.tsx) is not this test's subject; it is left out as
+      // the transcripts read is.
+      expect(requests.filter((request) => !request.url.endsWith("/transcripts") && !request.url.endsWith("/results"))).toEqual([{ url: "/api/control/runs/run-a/activity", headers: undefined }, { url: "/api/control/runs/run-a/evidence", headers: undefined }, { url: "/api/control/runs/run-a/evidence/ev-2", headers: undefined }]);
     });
   });
 });
