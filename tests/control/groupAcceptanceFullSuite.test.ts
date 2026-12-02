@@ -279,6 +279,26 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
     } finally { await t.h.dispose(); }
   });
 
+  // #543/#564, spec 2026-12-02 §4.2: a passing suite is counted from the run that decided it. A red first run that stopped
+  // early (jest --bail, pytest -x) prints a small count; taking the smallest count over all runs would turn an intermittent
+  // pass into a shortfall against the base, a failure no waiver answers.
+  it("a red run that stopped early, then a green re-run: counted from the green run, so no shortfall", async () => {
+    const s = suiteAtBase(`if [ -f a ]; then if [ $n -eq 1 ]; then echo '# tests 3'; exit 1; fi; echo '# tests 552'; else echo '# tests 552'; fi; true`);
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
+      await t.claim(); await t.claim();
+      setSuite(t, s.command);
+      const driver = t.driver();
+      await untilDeadline(driver, () => group(t).acceptance !== undefined);
+      const record = group(t).acceptance;
+      // mutation: count a passing suite by the smallest count of any run -> tests 3, shortfall, failed, red
+      expect(record.result).toBe("passed");
+      expect(record.fullSuite).toMatchObject({ exits: ["1", "0"], flaky: true, tests: 552, invocationTests: [3, 552] });
+      expect(record.evidence).toMatchObject({ tests: 552, baselineTests: 552 });
+      expect(record.evidence.shortfall).toBeUndefined();
+      expect(s.runs()).toEqual(["tip", "tip", "base"]);
+    } finally { await t.h.dispose(); }
+  });
+
   it("#387: a cached baseline keeps the base's test count, so a short tip run is still failed", async () => {
     const tipOutput = tapFailure("known flaky check", 79);
     const s = suite(`printf '%s' '${tipOutput}'; exit 1`);

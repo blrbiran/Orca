@@ -406,9 +406,11 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
       const suiteAttempts = attemptsByCommand.get(suite)!;
       suiteExits.push(...suiteAttempts.map((attempt) => attempt.exit));
       // #564 counts: a pass is counted from the run that decided it (the first run, or the green re-run); a red suite
-      // keeps the smallest count any run printed, as before.
-      const counts = suiteAttempts.map((attempt) => attempt.tests ?? testsRan(attempt.tail)).filter((count): count is number => count !== null);
-      tests = checkPassed(judged.get(suite)!) ? passedTests.get(suite) ?? (counts.length === 0 ? null : Math.min(...counts))
+      // keeps the smallest count any run printed, as before. Re-runs stop at the first green run, so a pass's deciding run
+      // is the last attempt; a red run's count never stands in for it (#543: a red run that stopped early).
+      const perAttempt = suiteAttempts.map((attempt) => attempt.tests ?? testsRan(attempt.tail));
+      const counts = perAttempt.filter((count): count is number => count !== null);
+      tests = checkPassed(judged.get(suite)!) ? passedTests.get(suite) ?? perAttempt.at(-1) ?? null
         : counts.length === 0 ? null : Math.min(...counts);
     }
     return { failure, commands, suiteExits, tests, evidence };
@@ -427,10 +429,11 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
   const suiteBaseline = suiteBaselineLoad?.baseline ?? null;
   const suiteAttempts = suite === null ? [] : attemptsByCommand.get(suite) ?? [];
   const invocationTests = suiteAttempts.map((attempt) => attempt.tests ?? testsRan(attempt.tail));
-  const knownInvocationTests = invocationTests.filter((tests): tests is number => tests !== null);
-  outcome.tests = knownInvocationTests.length === 0 ? null : Math.min(...knownInvocationTests);
+  // #543/#564 (spec 2026-12-02 §4.2): `outcome.tests` keeps the count computed in the scratch tree -- the deciding run's
+  // when the suite passed. The smallest count over all runs would let a red run that stopped early (jest --bail,
+  // pytest -x) turn an intermittent pass into a shortfall.
   if (outcome.evidence !== undefined && suite !== null) outcome.evidence.suiteTests = invocationTests;
-  if (outcome.evidence !== undefined) outcome.evidence.tests = outcome.tests;
+  if (outcome.evidence !== undefined) outcome.evidence.tests = outcome.tests ?? null;
 
   // A judged check that passed (red first, green on a re-run, nothing owned) is not red: it is in `intermittent` instead.
   const redCommands = [...attemptsByCommand.entries()].filter(([command, attempts]) => attempts.some((attempt) => attempt.exit !== "0")
