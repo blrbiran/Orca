@@ -75,6 +75,8 @@ export type RequirementSummaryV1 = {
   agentQuota?: { detail: string | null; resetAt: number | null; next: string };
   /** #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted. */
   acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> };
+  /** #542: a person's amendments of accepted criteria, in order. */
+  criterionAmendments?: CriterionAmendmentV1[];
   /** Tester #542: only while clarification is open and the latest round is a closing round; `closingAfter` only when it failed. */
   closing?: true;
   closingAfter?: number;
@@ -391,6 +393,8 @@ export type RequirementViewV1 = {
     resplitAs?: { groupId: string; at: string };
     /** #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted. */
     acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> };
+    /** #542: a person's amendments of accepted criteria, in order (the document keeps the accepted text). */
+    criterionAmendments?: CriterionAmendmentV1[];
   };
   /** approximateRuns: spec 2026-11-03 soft-mode approximate usage -- runs whose usage is a booked floor; absent from older servers. */
   ledger: { limit: BudgetAmount; used: Amount; reserved: Amount; usageUnknown: boolean; approximateRuns?: number };
@@ -1027,7 +1031,7 @@ export type CommandSuccessV1 = {
   commandId: string;
   actorId: string;
   verb: "import-plan" | "proposal-edit" | "estimate" | "confirm" | "start" | "pause-dispatch" | "handoff-stop" | "resume-dispatch" | "resume-from-handoff" | "set-limit" | "continue-task" | "add-live-note" | "usage-pause-decide" | "recovery-retry" | "retry-task" | "verify-saved-result" | "settle-unknown-usage" | "settle-approximate-usage" | "close-run" | "accept-attempt" | "abandon-run" | "reopen-task" | "accept-no-change" | "shutdown" | "set-workspace-mode" | "set-agent-preferences" | "apply-agent-update" | "proposal-set-agent" | "set-task-labels" | "set-task-loop"
-    | "requirement-open" | "requirement-answer" | "requirement-consensus" | "requirement-draft-feedback" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-clarify-more" | "requirement-classify" | "requirement-revise" | "requirement-set-agent" | "requirement-resplit"
+    | "requirement-open" | "requirement-answer" | "requirement-consensus" | "requirement-draft-feedback" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-clarify-more" | "requirement-classify" | "requirement-revise" | "requirement-set-agent" | "requirement-amend-criterion" | "requirement-resplit"
     | "set-spend-cap" | "clear-spend-cap" | "set-usage-calendar" | "set-integration-scheme" | "set-criteria-review" | "set-group-integration" | "retry-integration" | "integrate-now" | "resolve-integration-conflict" | "recheck-acceptance" | "waive-acceptance" | "accept-test-changes" | "answer-preexisting-failure" | "review-accept" | "review-rerun" | "review-fix"
     | "set-spend-cap" | "clear-spend-cap" | "set-usage-calendar" | "set-integration-scheme" | "set-criteria-review" | "set-group-integration" | "retry-integration" | "integrate-now" | "resolve-integration-conflict" | "recheck-acceptance" | "waive-acceptance" | "accept-test-changes" | "allow-request" | "revoke-allowance"
     | "archive-group" | "unarchive-group" | "close-group" | "unclose-group" | "approve-pending-decision" | "reject-pending-decision" | "ratify-flagged-decision" | "set-orchestration-settings" | "add-group-dependency" | "remove-group-dependency" | "correction-debug-open" | "system-debug-open"
@@ -1150,6 +1154,8 @@ export type CommandSuccessV1 = {
     | { kind: "requirement-revised"; roundNo: number; revises: number; consensusWithdrawn: boolean; nextRoundNo: number | null; wakeId: string | null; closingRoundNo?: number }
     // Tester #379: the old group archived, the new group's next draft (a split call) queued.
     | { kind: "requirement-resplit"; groupId: string; newGroupId: string; draftNo: number; wakeId: string }
+    // #542: the criterion amended and the amendment's number.
+    | { kind: "requirement-criterion-amended"; groupId: string; ac: string; n: number }
     // Issue #236: the re-frozen agent slot, and the blocked round or draft drafted again (null: nothing was blocked).
     | { kind: "requirement-agent-set"; selection: AgentSelectionV1; configHash: string; restarted: { roundNo: number; wakeId: string } | { draftNo: number; wakeId: string } | null }
     | { kind: "requirement-draft-accepted"; draftNo: number; estimateId: string | null; estimateState: "queued" | "blocked-capability" | "input-too-large" | "none"; documentSha256: string; exportWakeId: string }
@@ -1719,3 +1725,6 @@ export type PlanLibraryImportPayloadV1 = {
 export interface SessionCleanupEntryV1 { threadId: string; home: string; state: "failed" | "retry-failed"; detail: string;
   /** The delete's recorded argv and the HOME it ran with (a ccloop that sends them); the manual command uses both. */
   command?: string[]; userHome?: string }
+
+/** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.3): one amendment of an accepted criterion's text. */
+export type CriterionAmendmentV1 = { n: number; ac: string; from: string; text: string; note: string; by: string; at: string; afterRound: number };

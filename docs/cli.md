@@ -109,6 +109,7 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 - `orca requirement drop-path <group> --task <task> --path <path>` — remove one of a task's target paths in the current draft (never its last); the result is the next draft
 - `orca requirement classify <group> --scope <scope> --clarity <clarity>` — set the requirement's class (it sets the clarification caps)
 - `orca requirement set-agent <group> [--agent <agent>] [--model <model>]` — re-select the requirement's agent; a round or draft blocked on the old one is drafted again
+- `orca requirement amend-criterion <group> --ac <ac> --text <text> --note <note>` — correct one accepted acceptance criterion's text after a review that did not pass (a person's act; the accepted text is kept) (person token)
 
 ### `orca proposal`
 

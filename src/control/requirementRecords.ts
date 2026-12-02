@@ -18,6 +18,13 @@ import {
   type ClarifyTier, type Classification, type ClassPair, type DraftBody, type RoundBody,
 } from "./requirementSchemas.js";
 
+/** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.3): one amendment of an accepted criterion's text. */
+export const criterionAmendmentSchema = z.object({
+  n: safeInteger.positive(), ac: z.string().min(1), from: z.string().min(1), text: z.string().min(1), note: z.string().min(1), by: z.string().min(1),
+  at: canonicalTimestampSchema, afterRound: safeInteger.nonnegative(),
+}).strict();
+export type CriterionAmendment = z.infer<typeof criterionAmendmentSchema>;
+
 /** N1 spec §4.1: the requirement block a clarifying group (and later the group it became) carries. */
 export const requirementBlockSchema = z.object({
   requirementId: z.string().regex(/^[a-f0-9]{32}$/), repoId: idSchema, slug: z.string().regex(SLUG_PATTERN).nullable(),
@@ -41,6 +48,12 @@ export const requirementBlockSchema = z.object({
    */
   acceptedConflicts: z.object({ draftNo: safeInteger.positive(), acceptedAt: canonicalTimestampSchema, acceptedBy: z.string().min(1),
     entries: z.array(z.object({ criterion: z.string().min(1), feedback: z.string().min(1).optional(), why: z.string().min(1) }).strict()).min(1) }).strict().optional(),
+  /**
+   * #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.3): a person's amendments of one acceptance criterion's text after
+   * acceptance, append-only, in order (`n` 1..). `from` is the criterion's text before this entry; `afterRound` the review's
+   * round count when it was written. Absent until the first amendment.
+   */
+  criterionAmendments: z.array(criterionAmendmentSchema).min(1).optional(),
   document: z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), recordHash: z.string().regex(/^[a-f0-9]{64}$/), frozenAt: canonicalTimestampSchema }).strict().nullable(),
   export: requirementExportSchema,
   /** Clarify caps spec 2026-10-21 §3.1, §3.3: the person's class, and the round number "one more round" granted up to. Absent on older blocks (§3.4). */

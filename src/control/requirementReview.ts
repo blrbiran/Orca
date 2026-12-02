@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
 import { frozenWorkAgent } from "./agentFreeze.js";
+import { amendmentsOf, currentCriteria, type CurrentCriterion } from "./criterionAmendments.js";
 import { binaryFacts } from "./binaryFacts.js";
 import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
@@ -229,7 +230,9 @@ function acceptanceBaselineLines(baseline: AcceptanceBaseline): string[] {
       : "Those failures are the last 2 KB of each output only. If they end in the test runner's summary without the failing tests' names, the identities are unavailable -- say so in `missing` if it matters, but do not answer cannot-judge for that reason alone when acceptance has decided the check. Red on this tip with the same exits at the group's base was red before the group; the tip's and the base's failing tests do not have to be the same identities.",
   ];
 }
-export function buildReviewPrompt(input: { idea: string; statement: string; criteria: ReadonlyArray<{ id: string; text: string }>; openBranches: readonly string[];
+/** #542 Revision 1 R1.5: the plan and accepted-conflict sections keep the accepted text; this says which text decides. */
+export const AMENDED_CRITERIA_NOTE = "Criteria marked amended were changed after acceptance; where the accepted plan or the accepted conflicts below quote a criterion's accepted text, the current text above decides.";
+export function buildReviewPrompt(input: { idea: string; statement: string; criteria: ReadonlyArray<CurrentCriterion>; openBranches: readonly string[];
   /** #542: the person's own text answers from the active clarification chain. */
   humanAnswers?: ReadonlyArray<{ id: string; question: string; answer: string; recommendedAnswer: string }>;
   /** #557: the conflicts the person accepted with the plan. */
@@ -271,7 +274,10 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
     `Agreed statement: ${input.statement}`,
     ...(input.openBranches.length === 0 ? [] : [`Left open on purpose (not part of this requirement): ${input.openBranches.join("; ")}`]),
     "Acceptance criteria:",
-    ...input.criteria.map((c) => `- ${c.id}: ${c.text}`),
+    // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.5, Revision 1 R1.5): an amended criterion names its accepted text.
+    ...input.criteria.flatMap((c) => [`- ${c.id}: ${c.text}`, ...(c.amended === undefined ? []
+      : [`  (amended after acceptance by ${c.amended.by}: ${JSON.stringify(c.amended.note)}; the accepted text was: ${JSON.stringify(c.amended.from)}. Judge against the current text.)`])]),
+    ...(input.criteria.some((c) => c.amended !== undefined) ? [AMENDED_CRITERIA_NOTE] : []),
     // #542: the person's own text answers are decisions the review must not silently replace with the model's recommendation.
     ...(input.humanAnswers === undefined || input.humanAnswers.length === 0 ? [] : ["",
       "Human answers from clarification (the person's own decisions; they outrank the model's recommendation when they conflict):",
@@ -320,14 +326,23 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
   ].join("\n");
 }
 
+function latestCriteriaRound(rounds: ReturnType<typeof readRounds>) {
+  const latest = rounds.filter((round) => round.result !== null).at(-1)?.result ?? null;
+  if (latest === null || latest.acceptanceCriteria.length === 0) throw new ControlError("recovery-blocked", "requirement-review-criteria-missing");
+  return latest;
+}
+/** #542: the criteria the review judges against -- the latest chain round's, with a person's amendments applied. */
+export function reviewCriteriaOf(store: ControlStore, groupId: string, body: unknown): CurrentCriterion[] {
+  return currentCriteria(latestCriteriaRound(chainRounds(readRounds(store, groupId))).acceptanceCriteria, amendmentsOf(body));
+}
+
 /** §3.2: the requirement's words and its acceptance criteria -- the newest round of the clarification chain that has a result. */
-export function reviewInputsOf(store: ControlStore, groupId: string, body: unknown): { idea: string; statement: string; criteria: Array<{ id: string; text: string }>; openBranches: string[];
+export function reviewInputsOf(store: ControlStore, groupId: string, body: unknown): { idea: string; statement: string; criteria: CurrentCriterion[]; openBranches: string[];
   plan: ReviewPlan | null; humanAnswers: Array<{ id: string; question: string; answer: string; recommendedAnswer: string }>;
   acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> } } {
   const requirement = (body as { requirement?: { idea?: unknown; consensus?: { openBranches?: unknown } | null; acceptedConflicts?: unknown } }).requirement;
   const rounds = chainRounds(readRounds(store, groupId));
-  const latest = rounds.filter((round) => round.result !== null).at(-1)?.result ?? null;
-  if (latest === null || latest.acceptanceCriteria.length === 0) throw new ControlError("recovery-blocked", "requirement-review-criteria-missing");
+  const latest = latestCriteriaRound(rounds);
   const openBranches = Array.isArray(requirement?.consensus?.openBranches) ? requirement!.consensus!.openBranches as string[] : latest.openBranches;
   // #542: only the active chain's rounds reach here, so a superseded round's answer never masquerades as current intent.
   const humanAnswers = rounds.flatMap((round) => {
@@ -340,7 +355,8 @@ export function reviewInputsOf(store: ControlStore, groupId: string, body: unkno
   });
   const accepted = requirement?.acceptedConflicts as { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> } | undefined;
   return { idea: typeof requirement?.idea === "string" ? requirement.idea : latest.statement, statement: latest.statement,
-    criteria: latest.acceptanceCriteria.map((c) => ({ id: c.id, text: c.text })), openBranches, plan: reviewPlanOf(store, groupId, body), humanAnswers, ...(accepted === undefined ? {} : { acceptedConflicts: accepted }) };
+    // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.4): the accepted criteria with a person's amendments applied.
+    criteria: currentCriteria(latest.acceptanceCriteria, amendmentsOf(body)), openBranches, plan: reviewPlanOf(store, groupId, body), humanAnswers, ...(accepted === undefined ? {} : { acceptedConflicts: accepted }) };
 }
 
 /** The accepted split's tasks as data (its draft when stored, else the archived contracts), in dependency order. */

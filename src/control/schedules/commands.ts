@@ -20,6 +20,7 @@ import { canonicalPlanDoc, docFromArchivedPlan } from "../planLibrary/codec.js";
 import { appendVersion, insertEntry } from "../planLibrary/store.js";
 import { initialiseState, SCHEDULE_ID, SCHEDULE_LIMIT, validateStart, type ScheduleBody, type ScheduleStart } from "./model.js";
 import { insertSchedule, liveScheduleCount, markRemoved, markRemovedUnparsed, readSchedule, readScheduleState, writeSchedule, type ScheduleRow } from "./store.js";
+import { refuseAmendedSource } from "../criterionAmendments.js";
 
 export const SCHEDULE_VERBS = ["schedule-set", "schedule-enable", "schedule-remove", "schedule-resume", "schedule-from-group"] as const;
 export type ScheduleCommand = Extract<RawAuthorityCommandV1, { verb: (typeof SCHEDULE_VERBS)[number] }>;
@@ -172,6 +173,8 @@ function fromGroup(deps: ScheduleDeps, context: WebCommandContext, command: Extr
   // Multi-directory projects spec §5.1: a scheduled group runs on one folder. The source group's own body says it is a
   // multi group, which the plan read would not name (its repoId is the multi project id, which knownRepository accepts).
   if (isMultiGroup(deps.store, groupId)) throw new ControlError("flow-project-multi-dir-unsupported", groupId);
+  // #542 (spec 2026-12-02 edit-accepted-criterion-lite Revision 1 R1.2): the copied plan would carry the accepted criteria.
+  refuseAmendedSource(deps.store, groupId);
   const payload = command.payload;
   const scheduleId = checkId(payload.scheduleId);
   if (readSchedule(deps.store, scheduleId) !== null) throw new ControlError("control-argument-invalid", "schedule-exists");

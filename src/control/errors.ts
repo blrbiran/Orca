@@ -307,6 +307,13 @@ export const durableCommandErrorStatuses = {
   "no-change-not-acceptable": 409,
   // Tester follow-up G spec §3.5: a review exit on a review that is not `not-passed` (the detail names its state).
   "requirement-review-not-open": 409,
+  // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2, §2.6-§2.7, R1.10): amend-criterion's refusals; a review-fix
+  // after an amendment before the next round settled; a library or schedule copy of a group whose criteria were amended.
+  "requirement-criterion-unknown": 422,
+  "requirement-criterion-unchanged": 409,
+  "requirement-amend-person-required": 409,
+  "requirement-review-stale": 409,
+  "requirement-criterion-amended": 409,
   // CLI v2 spec §14 R2: retry-task named a run that is no longer the task's current run (the detail names the run sent).
   "task-run-moved": 409,
   "saved-result-unavailable":409,

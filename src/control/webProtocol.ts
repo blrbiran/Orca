@@ -686,6 +686,8 @@ export const commandVerbSchema = z.enum([
   "requirement-set-agent",
   // Tester #379: split an accepted, unconfirmed requirement again as a new group; the old group is archived.
   "requirement-resplit",
+  // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2): a person amends one accepted criterion's text (append-only).
+  "requirement-amend-criterion",
   "set-spend-cap",
   "clear-spend-cap",
   "set-usage-calendar",
@@ -902,6 +904,15 @@ export const acceptNoChangePayloadSchema = z.object({ taskId: idSchema, runId: i
 /** Tester follow-up E §5 (#241): why the person accepts a group whose acceptance failed on its tip. */
 /** Tester follow-up G spec §3.5: a review exit's note (≤2048 UTF-8 bytes), and a hand fix's goal (≤4096 bytes) and optional write set. */
 export const reviewNotePayloadSchema = z.object({ note: noChangeNoteSchema }).strict();
+/** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.5): one stored amendment as the summary and the view carry it. */
+export const criterionAmendmentViewSchema = z.object({ n: positiveSafeInteger, ac: nonemptyString, from: nonemptyString, text: nonemptyString,
+  note: nonemptyString, by: nonemptyString, at: canonicalTimestampSchema, afterRound: safeInteger }).strict();
+/** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2): the criterion, its corrected text and why (each ≤2048 UTF-8 bytes). */
+export const requirementAmendCriterionPayloadSchema = z.object({
+  ac: z.string().min(1).max(64),
+  text: z.string().refine((text) => text.trim().length > 0, "text-empty").refine((text) => Buffer.byteLength(text, "utf8") <= 2048, "text-over-2048-bytes"),
+  note: noChangeNoteSchema,
+}).strict();
 export const reviewFixPayloadSchema = z.object({
   goal: z.string().refine((goal) => goal.trim().length > 0, "goal-empty").refine((goal) => Buffer.byteLength(goal, "utf8") <= 4096, "goal-over-4096-bytes"),
   paths: z.array(z.string().min(1).max(1024)).max(64).optional(),
@@ -1477,6 +1488,7 @@ const rawAuthorityCommandVariants = z.discriminatedUnion("verb", [
   z.object({ ...rawCommandFields, verb: z.literal("requirement-revise"), target: groupCommandTargetSchema, payload: requirementRevisePayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("requirement-set-agent"), target: groupCommandTargetSchema, payload: requirementSetAgentPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("requirement-resplit"), target: groupCommandTargetSchema, payload: requirementResplitPayloadSchema }).strict(),
+  z.object({ ...rawCommandFields, verb: z.literal("requirement-amend-criterion"), target: groupCommandTargetSchema, payload: requirementAmendCriterionPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("set-spend-cap"), target: spendCommandTargetSchema, payload: setSpendCapPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("clear-spend-cap"), target: spendCommandTargetSchema, payload: clearSpendCapPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("set-usage-calendar"), target: spendCommandTargetSchema, payload: setUsageCalendarPayloadSchema }).strict(),
@@ -1598,6 +1610,7 @@ const effectiveAuthorityCommandVariants = z.discriminatedUnion("verb", [
   z.object({ ...effectiveCommandFields, verb: z.literal("requirement-revise"), target: groupCommandTargetSchema, payload: requirementRevisePayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("requirement-set-agent"), target: groupCommandTargetSchema, payload: requirementSetAgentPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("requirement-resplit"), target: groupCommandTargetSchema, payload: requirementResplitPayloadSchema }).strict(),
+  z.object({ ...effectiveCommandFields, verb: z.literal("requirement-amend-criterion"), target: groupCommandTargetSchema, payload: requirementAmendCriterionPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("set-spend-cap"), target: spendCommandTargetSchema, payload: setSpendCapPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("clear-spend-cap"), target: spendCommandTargetSchema, payload: clearSpendCapPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("set-usage-calendar"), target: spendCommandTargetSchema, payload: setUsageCalendarPayloadSchema }).strict(),
@@ -1706,6 +1719,8 @@ export const requirementSummarySchema = z.object({
   // conflict-free acceptance and for groups written before this record existed.
   acceptedConflicts: z.object({ draftNo: positiveSafeInteger, acceptedAt: nonemptyString, acceptedBy: nonemptyString,
     entries: z.array(z.object({ criterion: nonemptyString, feedback: nonemptyString.optional(), why: nonemptyString }).strict()).min(1) }).strict().optional(),
+  // #542: a person's amendments of accepted criteria, in order; absent until the first.
+  criterionAmendments: z.array(criterionAmendmentViewSchema).min(1).optional(),
   // Tester #542: present only while clarification is open and the latest round is a closing round; `closingAfter`, only
   // when that closing round failed -- the answered round whose criteria are still the ones written before its answers.
   closing: z.literal(true).optional(), closingAfter: positiveSafeInteger.optional(),
@@ -2063,6 +2078,8 @@ export const requirementViewSchema = z.object({
     // #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted.
     acceptedConflicts: z.object({ draftNo: positiveSafeInteger, acceptedAt: canonicalTimestampSchema, acceptedBy: nonemptyString,
       entries: z.array(z.object({ criterion: nonemptyString, feedback: nonemptyString.optional(), why: nonemptyString }).strict()).min(1) }).strict().optional(),
+    // #542: a person's amendments of accepted criteria, in order; absent until the first.
+    criterionAmendments: z.array(criterionAmendmentViewSchema).min(1).optional(),
   }).strict(),
   ledger: z.object({ limit: budgetAmountSchema, used: amountSchema, reserved: amountSchema, usageUnknown: z.boolean(), approximateRuns: safeInteger.nonnegative().optional() }).strict(),
   rounds: z.array(roundBodySchema),
@@ -3039,6 +3056,8 @@ const commandResultSchema = z.discriminatedUnion("kind", [
     closingRoundNo: positiveSafeInteger.optional() }).strict(),
   // Tester #379: the old group archived, the new group's next draft (a split call) queued.
   z.object({ kind: z.literal("requirement-resplit"), groupId: idSchema, newGroupId: idSchema, draftNo: positiveSafeInteger, wakeId: nonemptyString }).strict(),
+  // #542: the criterion amended and the amendment's number; the review is run again by review-rerun.
+  z.object({ kind: z.literal("requirement-criterion-amended"), groupId: idSchema, ac: nonemptyString, n: positiveSafeInteger }).strict(),
   // Issue #236: the slot frozen in its place, and the blocked round or draft drafted again (null: nothing was blocked).
   z.object({ kind: z.literal("requirement-agent-set"), selection: agentSelectionSchema, configHash: hashSchema,
     restarted: z.union([z.object({ roundNo: positiveSafeInteger, wakeId: nonemptyString }).strict(), z.object({ draftNo: positiveSafeInteger, wakeId: nonemptyString }).strict()]).nullable() }).strict(),

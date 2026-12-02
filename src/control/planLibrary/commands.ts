@@ -23,6 +23,7 @@ import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from
 import { schedulerControlPlanSourceOf } from "../../scheduler/planFile.js";
 import { canonicalPlanDoc, docFromArchivedPlan, docFromSource } from "./codec.js";
 import { appendVersion, archiveEntry, insertEntry, readEntry, type LibraryOrigin } from "./store.js";
+import { refuseAmendedSource } from "../criterionAmendments.js";
 
 export const PLAN_LIBRARY_VERBS = ["plan-library-save", "plan-library-import", "plan-library-archive"] as const;
 export type PlanLibraryCommand = Extract<RawAuthorityCommandV1, { verb: (typeof PLAN_LIBRARY_VERBS)[number] }>;
@@ -97,6 +98,7 @@ function foldAgentLayer(plan: PartialSelection | undefined, panel: PanelPartialS
 
 /** §5.3 (a), (b): the document, its project and origin from Orca's own data. Nothing is accepted or changed. */
 function savedSource(store: ControlStore, source: Extract<PlanLibraryCommand, { verb: "plan-library-save" }>["payload"]["source"]): { projectId: string; raw: unknown; origin: LibraryOrigin } {
+  refuseAmendedSource(store, source.groupId);
   if (source.kind === "group") {
     const archived = readArchivedPlan(store, source.groupId);
     return { projectId: archived.plan.repoId, raw: docFromArchivedPlan(effectiveSavedPlan(store, source.groupId, archived.plan)), origin: { kind: "group", groupId: source.groupId, planHash: archived.planHash } };

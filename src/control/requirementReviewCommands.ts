@@ -2,7 +2,8 @@ import { recordActivity } from "./activity.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { commandPrincipalFor, settlingPersonFor } from "./commandClient.js";
 import { ControlError } from "./errors.js";
-import { openFixTask, saveReview } from "./requirementReview.js";
+import { openFixTask, reviewCriteriaOf, saveReview } from "./requirementReview.js";
+import { readRequirementGroup, saveRequirementGroup } from "./requirementRecords.js";
 import { reviewOf, terminalExhaustedReviewFix, type RequirementReview } from "./requirementReviewRecord.js";
 import { commandSuccess } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
@@ -18,6 +19,7 @@ import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from
 export type ReviewAcceptCommand = Extract<RawAuthorityCommandV1, { verb: "review-accept" }>;
 export type ReviewRerunCommand = Extract<RawAuthorityCommandV1, { verb: "review-rerun" }>;
 export type ReviewFixCommand = Extract<RawAuthorityCommandV1, { verb: "review-fix" }>;
+export type RequirementAmendCriterionCommand = Extract<RawAuthorityCommandV1, { verb: "requirement-amend-criterion" }>;
 
 /**
  * #337 §5.7: `review-accept` also answers a `noted` review (a folder or multi-directory group's, which does not hold the group);
@@ -74,6 +76,10 @@ export function applyReviewFix(deps: { store: ControlStore }, command: ReviewFix
       const groupId = command.target.groupId, review = notPassed(deps.store, groupId), by = principalOf(command);
       const last = review.rounds.at(-1);
       if (last === undefined) throw new ControlError("requirement-review-not-open", "no-round");
+      // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.6): the last round was judged against a criterion text a
+      // person has since amended; a fix built from its findings would pair them with the new text. Rerun first.
+      const amended = readRequirementGroup(deps.store, groupId).requirement.criterionAmendments?.at(-1);
+      if (amended !== undefined && review.rounds.length === amended.afterRound) throw new ControlError("requirement-review-stale", "amended");
       const opened = openFixTask(deps.store, groupId, last, by, command.payload.goal, command.payload.paths);
       // Follow-up L: say what refused the fix task (it used to be a bare recovery-blocked:review-fix).
       if ("refused" in opened) throw new ControlError(opened.refused === "unfunded" ? "group-budget-unavailable" : "recovery-blocked", `review-fix:${opened.detail}`);
@@ -82,6 +88,34 @@ export function applyReviewFix(deps: { store: ControlStore }, command: ReviewFix
       saveReview(deps.store, groupId, { ...rest, rounds, state: "fixing" });
       recordActivity(deps.store, { groupId, kind: "requirement-review", body: { action: "fix-opened", by, taskId: opened.taskId, goal: command.payload.goal } });
       return commandSuccess(context, { kind: "review-fix-opened", groupId, taskId: opened.taskId });
+    },
+  }).body;
+}
+
+/**
+ * #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.1-§2.3): a person amends one accepted criterion's text, append-only,
+ * on a `not-passed` review only (no round can read the old text mid-flight there). The accepted round, the frozen document
+ * and the plan are untouched; the next round (`review-rerun`) judges against the amended text.
+ */
+export function applyRequirementAmendCriterion(deps: { store: ControlStore }, command: RequirementAmendCriterionCommand): CommandSuccessV1 | CommandErrorBodyV1 {
+  return applyWebCommand<CommandSuccessV1 | CommandErrorBodyV1>(deps.store, {
+    rawCommand: command, expand: () => ({ ...command, schema: "orca-authority-command-v1" }),
+    apply: (context) => {
+      const groupId = command.target.groupId, { ac, text, note } = command.payload;
+      const by = settlingPersonFor(command.commandId);
+      if (by === null) throw new ControlError("requirement-amend-person-required");
+      const review = notPassed(deps.store, groupId);
+      const group = readRequirementGroup(deps.store, groupId);
+      const criteria = reviewCriteriaOf(deps.store, groupId, group);
+      const target = criteria.find((c) => c.id === ac);
+      if (target === undefined) throw new ControlError("requirement-criterion-unknown", `${ac} (criteria: ${criteria.map((c) => c.id).join(", ")})`);
+      if (target.text === text) throw new ControlError("requirement-criterion-unchanged", ac);
+      const old = group.requirement.criterionAmendments ?? [];
+      const n = old.length + 1;
+      saveRequirementGroup(deps.store, { ...group, requirement: { ...group.requirement, criterionAmendments: [...old,
+        { n, ac, from: target.text, text, note, by, at: new Date(deps.store.now()).toISOString(), afterRound: review.rounds.length }] } });
+      recordActivity(deps.store, { groupId, kind: "requirement-review", body: { action: "criterion-amended", ac, n, by } });
+      return commandSuccess(context, { kind: "requirement-criterion-amended", groupId, ac, n });
     },
   }).body;
 }

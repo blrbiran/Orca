@@ -185,3 +185,18 @@ re-select the requirement's agent; a round or draft blocked on the old one is dr
 orca requirement set-agent g-1 --model tokenswitch/mode-x
 orca requirement set-agent g-1 --agent codex-main --model gpt-5
 ```
+
+## `orca requirement amend-criterion <group> --ac <ac> --text <text> --note <note>`
+
+correct one accepted acceptance criterion's text after a review that did not pass (a person's act; the accepted text is kept)
+
+- What it does: sends control verb `requirement-amend-criterion`.
+- Who may: a person: needs a person token over the socket (`orca auth login`, then `--as-person`).
+- `<group>`: a group id or a unique prefix
+- `--ac <ac>` (required): the criterion's id (AC1, ...)
+- `--text <text>` (required): the corrected criterion (at most 2048 bytes)
+- `--note <note>` (required): why the accepted text was wrong (at most 2048 bytes)
+
+```
+orca requirement amend-criterion g1 --ac AC1 --text 'rb-json stays in layer 4 and writes src/retry-budget/report-json.js' --note 'my clarification answer said so' --as-person
+```

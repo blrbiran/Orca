@@ -635,6 +635,8 @@ function requirementSummaryFromSnapshot(store: ControlStore, groupId: string, sn
     ...agentQuotaOf(groupId, group.requirement.consensus === null ? round : draft),
     // #557: the conflicts the person accepted with the plan, so a brief or card shows them without the draft history.
     ...(group.requirement.acceptedConflicts === undefined ? {} : { acceptedConflicts: group.requirement.acceptedConflicts }),
+    // #542: a person's amendments of accepted criteria, so a brief or card shows both texts.
+    ...(group.requirement.criterionAmendments === undefined ? {} : { criterionAmendments: group.requirement.criterionAmendments }),
     ...closingOf(store, groupId, group.requirement.consensus === null, round),
     ...deliveryOrderDroppedOf(store, groupId),
   };
@@ -2241,7 +2243,9 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
       // Tester #379: the link both ways between a requirement and the group it was re-split as.
       ...(requirement.resplitOf === undefined ? {} : { resplitOf: requirement.resplitOf }), ...(requirement.resplitAs === undefined ? {} : { resplitAs: requirement.resplitAs }),
       // #557: the conflicts the person accepted with the plan.
-      ...(requirement.acceptedConflicts === undefined ? {} : { acceptedConflicts: requirement.acceptedConflicts }) },
+      ...(requirement.acceptedConflicts === undefined ? {} : { acceptedConflicts: requirement.acceptedConflicts }),
+      // #542: a person's amendments of accepted criteria (the document keeps the accepted text).
+      ...(requirement.criterionAmendments === undefined ? {} : { criterionAmendments: requirement.criterionAmendments }) },
     // Spec 2026-11-03 soft-mode approximate usage: how many of the group's runs count a booked floor, not a reported figure.
     ledger: { limit: group.limit, used: group.used, reserved: group.reserved, usageUnknown: group.ledger.usageUnknown,
       approximateRuns: Number(store.db.prepare("SELECT count(*) AS n FROM runs WHERE group_id=? AND json_extract(body,'$.usageApproximate') IS NOT NULL").get(groupId)!.n) },

@@ -109,6 +109,8 @@ const ROWS: ReadonlyArray<{ entry: string; payload: Record<string, unknown>; tie
   { entry: "abandon-run", payload: { runId: "run-1", note: "cannot succeed" }, tier: "token", member: V },
   // Tester follow-up E §5 (#241): accepting a failed group acceptance is a person's act (socket tier token).
   { entry: "waive-acceptance", payload: { note: "known flake" }, tier: "token", member: V },
+  // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2): amending an accepted criterion is a person's act, as the waiver.
+  { entry: "requirement-amend-criterion", payload: { ac: "AC1", text: "corrected", note: "why" }, tier: "token", member: V },
   { entry: "accept-test-changes", payload: { note: "reviewed tests", tip: "a".repeat(40), digest: "b".repeat(64) }, tier: "token", member: V },
   // Pre-existing failures spec L2 (#341): human-only, socket tier token, as waive-acceptance.
   { entry: "answer-preexisting-failure", payload: { command: "npm test", answer: "relative" }, tier: "token", member: V },

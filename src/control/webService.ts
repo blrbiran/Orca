@@ -62,7 +62,7 @@ import { prepareResolution } from "./integrationResolve.js";
 import { controlWorkspaceRoots } from "./workspace.js";
 import { applyRecheckAcceptance, applyWaiveAcceptance, applyAcceptTestChanges, type AcceptTestChangesCommand, type RecheckAcceptanceCommand, type WaiveAcceptanceCommand } from "./groupAcceptanceCommands.js";
 import { applyReopenTask, type ReopenTaskCommand } from "./reopenTask.js";
-import { applyReviewAccept, applyReviewFix, applyReviewRerun, type ReviewAcceptCommand, type ReviewFixCommand, type ReviewRerunCommand } from "./requirementReviewCommands.js";
+import { applyRequirementAmendCriterion, applyReviewAccept, applyReviewFix, applyReviewRerun, type RequirementAmendCriterionCommand, type ReviewAcceptCommand, type ReviewFixCommand, type ReviewRerunCommand } from "./requirementReviewCommands.js";
 import { applyAcceptNoChange, writeAcceptNoChangeProof, type AcceptNoChangeCommand } from "./acceptNoChange.js";
 import { applyAllowRequest, applyRevokeAllowance, type AllowRequestCommand, type RevokeAllowanceCommand } from "./allowanceCommands.js";
 import { activeAllowances, applyDecisionAllowances, pathsCovered, type GroupAllowance } from "./groupAllowances.js";
@@ -2057,6 +2057,10 @@ export class WebControlService {
   /** Tester follow-up G spec §3.5: a requirement review that did not pass -- accept it as is, run it again, or fix by hand. */
   reviewAccept(command: ReviewAcceptCommand): WebCommandResult {
     return this.mutate(() => applyReviewAccept({ store: this.store }, command)) as WebCommandResult;
+  }
+  /** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2): a person amends one accepted criterion's text. */
+  requirementAmendCriterion(command: RequirementAmendCriterionCommand): WebCommandResult {
+    return this.mutate(() => applyRequirementAmendCriterion({ store: this.store }, command)) as WebCommandResult;
   }
   reviewRerun(command: ReviewRerunCommand): WebCommandResult {
     return this.mutate(() => applyReviewRerun({ store: this.store }, command)) as WebCommandResult;

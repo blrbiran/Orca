@@ -292,12 +292,17 @@ A `retryable: true` error may be sent again with the same command id; anything e
 | `report-identity-conflict` | 409 |
 | `report-path-conflict` | 409 |
 | `requirement-already-accepted` | 422 |
+| `requirement-amend-person-required` | 409 |
+| `requirement-criterion-amended` | 409 |
+| `requirement-criterion-unchanged` | 409 |
+| `requirement-criterion-unknown` | 422 |
 | `requirement-export-pending` | 422 |
 | `requirement-limit-too-low` | 422 |
 | `requirement-not-accepted` | 422 |
 | `requirement-not-split` | 422 |
 | `requirement-resplit-group-edges` | 409 |
 | `requirement-review-not-open` | 409 |
+| `requirement-review-stale` | 409 |
 | `resume-artifact-conflict` | 409 |
 | `resume-bundle-exists` | 409 |
 | `resume-handoff-invalid` | 422 |

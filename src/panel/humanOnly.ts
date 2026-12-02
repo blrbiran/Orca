@@ -62,6 +62,9 @@ export const VERB_ACCESS: Readonly<Record<CommandVerbV1, "any" | "human-only" | 
   "requirement-revise": "any",
   // Issue #236: as every requirement verb.
   "requirement-set-agent": "any",
+  // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2): moving the bar a delivered group is judged against is the
+  // same class of act as waive-acceptance, not as revise.
+  "requirement-amend-criterion": "human-only",
   // Accounts spec §3.5, §6.1: the spend caps bound every group, and the calendar moves their period boundaries.
   "set-spend-cap": "human-only",
   "clear-spend-cap": "human-only",
@@ -283,6 +286,8 @@ export const SOCKET_TIER: Readonly<Record<string, SocketTier | ((payload: Payloa
   "abandon-run": "token",
   // Tester follow-up E §5 (#241): an owner on the Web, or the socket agent with an owner's person token.
   "waive-acceptance": "token",
+  // #542: as waive-acceptance -- an owner on the Web, or the socket agent with an owner's person token.
+  "requirement-amend-criterion": "token",
   "accept-test-changes": "token",
   // Pre-existing failures spec L2 (#341): an owner on the Web, or the socket agent with an owner's person token.
   "answer-preexisting-failure": "token",

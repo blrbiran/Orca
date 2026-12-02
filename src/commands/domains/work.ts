@@ -272,6 +272,14 @@ function resplitEdgesOf(error: { code: string; message: string }): { prerequisit
   const ids = (role: string) => parts.get(role)?.split(",").filter((id) => id.length > 0) ?? [];
   return { prerequisites: ids("prerequisites"), dependents: ids("dependents") };
 }
+/** #542: an amendment names the review rerun that judges against it (the rerun stays explicit, spec §2.6). */
+const amendFormat = (row: CommandDef): CommandDef => ({ ...row, format: (body) => {
+  const result = (body as { result?: { kind?: unknown; groupId?: unknown; ac?: unknown; n?: unknown } } | null)?.result;
+  if (result?.kind !== "requirement-criterion-amended") return row.format(body);
+  const groupId = String(result.groupId);
+  return `amended ${String(result.ac)} (#${String(result.n)}) on ${groupId}; the accepted text is kept on record\nnext: orca group review-rerun ${groupId} --note '<what changed>'`;
+} });
+
 /** Tester #379: a re-split names the new group and that this one is archived. */
 const resplitFormat = (row: CommandDef): CommandDef => ({ ...row, format: (body) => {
   const result = (body as { result?: { kind?: unknown; groupId?: unknown; newGroupId?: unknown; draftNo?: unknown } } | null)?.result;
@@ -771,6 +779,17 @@ export const WORK_ROWS: CommandDef[] = [
       return { agent: { ...(agent === undefined ? {} : { agent }), ...(model === undefined ? {} : { model }) } };
     },
     examples: ["orca requirement set-agent g-1 --model tokenswitch/mode-x", "orca requirement set-agent g-1 --agent codex-main --model gpt-5"] }),
+  // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2): a person corrects one accepted criterion after a review that
+  // did not pass; the accepted text stays on record and the review is run again explicitly.
+  amendFormat(verb({ domain: "requirement", action: "amend-criterion", summary: "correct one accepted acceptance criterion's text after a review that did not pass (a person's act; the accepted text is kept)",
+    verb: "requirement-amend-criterion", positionals: [GROUP], access: "token",
+    flags: [
+      { name: "ac", type: "string", required: true, summary: "the criterion's id (AC1, ...)" },
+      { name: "text", type: "string", required: true, summary: "the corrected criterion (at most 2048 bytes)" },
+      { name: "note", type: "string", required: true, summary: "why the accepted text was wrong (at most 2048 bytes)" },
+    ],
+    route: (c) => `groups/${group(c)}/requirement/criteria/amend`, payload: (c) => ({ ac: str(c, "ac"), text: str(c, "text"), note: str(c, "note") }),
+    examples: ["orca requirement amend-criterion g1 --ac AC1 --text 'rb-json stays in layer 4 and writes src/retry-budget/report-json.js' --note 'my clarification answer said so' --as-person"] })),
 
   // --- group
   estimateFormat(verb({ domain: "group", action: "import", summary: "import a registered plan, or a plan library version (--library), as a new draft group", verb: "import-plan",
