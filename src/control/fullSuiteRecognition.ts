@@ -7,18 +7,27 @@ export interface FullSuiteCommand {
 
 const normalize = (command: string): string => command.trim().replace(/[\t ]+/g, " ");
 
+/**
+ * #580: flags that change how a whole run is reported or scheduled, never which tests it selects (no name/path filters,
+ * no `--passWithNoTests`, no `--bail`).
+ */
+const RUN_FLAGS = "--reporter=(?:dot|spec|tap|verbose)|--runInBand|-i|--ci|--silent|--verbose";
+/** #580: a runner called directly or through the package manager's binary lookup (`npx`, `pnpm [exec]`, `yarn`, `bunx`). */
+const PACKAGE_RUNNER = "(?:(?:npx|bunx|yarn|pnpm(?: exec)?) )?";
+
 function directInvocation(command: string): FullSuiteCommand | null {
   const value = normalize(command);
   if (/[\r\n;'"`$<>|]/.test(value) || value.includes("&&") || value.includes("||")) return null;
 
-  // #580: any `test:<name>` script, as the project names its full run (test:full, test:all, test:ci, ...).
-  const npm = /^(npm|pnpm|yarn) (?:run )?test(?::[A-Za-z0-9][\w-]*)?(?: --silent)?(?: -- --reporter=(?:dot|spec|tap|verbose))?$/.exec(value);
+  // #580: any `test:<name>` script, as the project names its full run (test:full, test:all, test:ci, ...), with flags
+  // passed through `--` that change only how the whole run is reported or scheduled (RUN_FLAGS), never what it selects.
+  const npm = new RegExp(`^(npm|pnpm|yarn) (?:run )?test(?::[A-Za-z0-9][\\w-]*)?(?: --silent)?(?: --(?: (?:${RUN_FLAGS}))+)?$`).exec(value);
   if (npm !== null) {
     const runner = npm[1] === "npm" ? "npm-test" : npm[1] === "pnpm" ? "pnpm-test" : "yarn-test";
     return { runner, command: value };
   }
-  if (/^npx vitest run(?: --reporter=(?:dot|default|verbose))?$/.test(value)) return { runner: "vitest", command: value };
-  if (value === "npx jest") return { runner: "jest", command: value };
+  if (new RegExp(`^${PACKAGE_RUNNER}vitest run(?: (?:--reporter=(?:dot|default|verbose)|--silent))*$`).test(value)) return { runner: "vitest", command: value };
+  if (new RegExp(`^${PACKAGE_RUNNER}jest(?: (?:${RUN_FLAGS}))*$`).test(value)) return { runner: "jest", command: value };
   if (value === "bun test") return { runner: "bun-test", command: value };
   if (/^node --test(?: --test-reporter=(?:tap|spec|dot))?$/.test(value)) return { runner: "node-test", command: value };
   if (/^(?:python3? -m |uv run )?pytest(?: -q| --quiet)?$/.test(value)) return { runner: "pytest", command: value };

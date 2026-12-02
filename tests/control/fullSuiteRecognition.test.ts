@@ -40,6 +40,19 @@ describe("shared full-suite recognition (#580)", () => {
     "npm run test:all",
     "pnpm run test:ci",
     "yarn run test:full",
+    // #580 remainder (2026-12-02): a runner through the package manager's binary lookup, and flags that change only how the
+    // whole run reports or schedules. Mutations (each seen red): drop PACKAGE_RUNNER's optional prefix -> `pnpm vitest
+    // run`/`yarn vitest run`/`npx jest --ci` red; drop the `--` flags from the npm form -> `npm test -- --runInBand` red.
+    "vitest run",
+    "pnpm vitest run",
+    "yarn vitest run",
+    "npx vitest run --silent",
+    "npx jest --ci",
+    "jest --ci --runInBand",
+    "pnpm jest",
+    "npm test -- --runInBand",
+    "npm test -- --ci --silent",
+    "npm test -- --reporter=dot --silent",
   ])("accepts the full-suite form %s consistently in the graph gate and requirement hint", (command) => {
     expect(deliveryGraphProblems(commandOutput(command))).toEqual([]);
     expect(deliveryProblems(GENERIC_DOC, { tasks: [{ ...VALID_SPLIT.tasks[0]!, taskId: "final", checks: [command], dependsOn: [] }], notes: "" })).toEqual([]);
@@ -61,6 +74,16 @@ describe("shared full-suite recognition (#580)", () => {
     "uv run pytest; true",
     "python -m pytest -k one",
     "npm run test:e2e -- --grep one",
+    // #580: the widened forms still refuse filters, a pass-with-no-tests, and shell control (`||`, `;`, `|`, `$`).
+    "vitest run src/a.test.ts",
+    "pnpm vitest run -t one",
+    "npx jest --passWithNoTests",
+    "npx jest --ci --testPathPattern=a",
+    "npm test -- --runInBand --testNamePattern=one",
+    "vitest run || true",
+    "npx jest --ci; exit 0",
+    "pnpm vitest run | tee out.txt",
+    "npm test -- --ci $FLAGS",
   ])("does not accept a narrowed, failure-masking, or indirect suite form: %s", (command) => {
     const reasons = deliveryGraphProblems(commandOutput(command));
     expect(reasons.some((reason) => reason.startsWith("delivery-graph-final-verification:final"))).toBe(true);
