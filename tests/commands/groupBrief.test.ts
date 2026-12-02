@@ -108,7 +108,8 @@ describe("group brief (issue 199)", () => {
 
   it("does not mistake a server error for an older panel just because its code says route-not-found", async () => {
     const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 500, body: { error: { code: "route-not-found", message: "server error" } } } });
-    const out = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+    // #616: the advisory is read for the text view only (--json no longer reads it), so this runs without --json.
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code).toBe(0);
     expect(out.stderr).toContain("500");
     expect(out.stderr).not.toContain("unsupported panel");
@@ -121,19 +122,32 @@ describe("group brief (issue 199)", () => {
     [500, "control-internal-error", "control-internal-error"],
   ])("preserves a primary brief when an optional read answers %i %s", async (status, code, expected) => {
     const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status, body: { error: { code, message: "refused" } } } });
-    const out = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+    // #616: the advisory is read for the text view only, so the primary brief is checked as printed text.
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code).toBe(0);
-    expect(out.json().body).toEqual({ schema: "orca-group-brief-v1", ...VIEW.summary });
+    expect(out.stdout).toContain("g-alpha"); // #616
     expect(out.stderr).toContain(expected);
   });
 
-  it("keeps a successful JSON brief when the separate advisory is unauthorized", async () => {
+  it("keeps a successful text brief when the separate advisory is unauthorized", async () => {
     const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 401, body: { error: { code: "login-required", message: "expired" } } } });
-    const out = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
+    // #616: the advisory is read for the text view only, so this runs without --json.
+    const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code).toBe(0);
-    expect(out.json().body).toEqual({ schema: "orca-group-brief-v1", ...VIEW.summary });
+    expect(out.stdout).toContain("g-alpha"); // #616
     expect(out.stderr).toContain("login-required");
     expect(p.requests.some((request) => request.path.includes("suite-count-evidence"))).toBe(true);
+  });
+
+  // #616: under --json the advisory's result was discarded, yet its failure still printed "suite-count advisory
+  // unavailable" on every poll. A JSON reader gets the primary body and no advisory read at all.
+  it.each(["brief", "show"] as const)("group %s --json neither reads the advisory nor reports it unavailable", async (action) => {
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 500, body: { error: { code: "control-internal-error", message: "boom" } } } });
+    const out = await cli(["group", action, "g-alpha", "--json"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.json().body).toEqual(action === "brief" ? { schema: "orca-group-brief-v1", ...VIEW.summary } : VIEW);
+    expect(out.stderr).not.toContain("suite-count advisory unavailable");
+    expect(p.requests.some((request) => request.path.includes("suite-count-evidence"))).toBe(false);
   });
   it("returns only the group summary fields, not the full view", async () => {
     const p = await fakePanel(routes);

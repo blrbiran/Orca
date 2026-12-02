@@ -17,6 +17,7 @@ import {
   commandSuccessSchema,
   controlConfigSchema,
   controlSummarySchema,
+  groupBriefV1Schema,
   recoveryViewSchema,
   type BudgetEstimateV1,
 } from "../../src/control/webProtocol.js";
@@ -138,6 +139,25 @@ describe("suite count evidence endpoint", () => {
       expect(paired.brief.orchestration?.state).toBe("backoff");
       expect(paired.brief.costOutliers?.[0]?.ms).toBe(1_800_000);
     } finally { panel.store.now = prior; }
+  });
+
+  // #616: the paired route parses the brief strictly, so a key the brief producer emits that the schema lacks turned
+  // every `group brief`/`group show` into "suite-count advisory unavailable: 500" -- and dropped the "agent said" lines.
+  it("answers 200 for a brief whose waiting pre-existing failure carries what the agent said", async () => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-count-said", paths);
+    expect((await command(panel, "/api/control/groups/import-plan", {
+      commandId: "count-said-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    })).status).toBe(201);
+    panel.store.db.prepare("INSERT INTO activity(group_id,task_id,run_id,kind,body,at) VALUES (?,?,?,'preexisting-failure',?,1)")
+      .run(GROUP, "a", "run-said", JSON.stringify({ taskId: "a", runId: "run-said", command: "npm test", chose: "continued", said: "flaky network" }));
+    const plain = await json(await get(panel, `/api/control/groups/${GROUP}/brief`)) as { preexistingFailuresWaiting?: Array<{ explanations?: unknown }> };
+    expect(plain.preexistingFailuresWaiting?.[0]?.explanations).toEqual([{ taskId: "a", runId: "run-said", said: "flaky network" }]);
+    const response = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence?include=brief-v1`);
+    expect(response.status).toBe(200);
+    const paired = await json(response) as { brief: unknown };
+    expect(paired.brief).toEqual(plain);
+    expect(groupBriefV1Schema.safeParse(paired.brief).success).toBe(true);
   });
 
   it("keeps the existing group response unchanged while providing a separate advisory", async () => {

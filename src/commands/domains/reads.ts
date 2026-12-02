@@ -865,8 +865,10 @@ export const READ_ROWS: CommandDef[] = [
     compose: async ([view], c) => {
       fullShowGroup = runsMode(c) === "full" ? ids(c, "group") : null;
       const shown = runsMode(c) === "full" ? view : { ...(view as object), runs: (view as { runs: Array<Record<string, unknown>> }).runs.map(runSummary) };
+      // #616: the advisory only decorates the text view; under --json its result was discarded, so it is not read.
+      if (c.args.global.json) return shown;
       const pair = await readCountPair(c);
-      if (pair === null || c.args.global.json) return shown;
+      if (pair === null) return shown;
       const original = view as { epoch?: unknown; summary?: unknown };
       const { groupBriefV1Schema } = await import("../../control/webProtocol.js");
       const summary = groupBriefV1Schema.safeParse({ schema: "orca-group-brief-v1", ...(original.summary as object) });
@@ -889,8 +891,10 @@ export const READ_ROWS: CommandDef[] = [
   read({ domain: "group", action: "brief", summary: "one group's state, completion, counts and blockers, without the full view", positionals: [GROUP],
     paths: (c) => [`groups/${ids(c, "group")}/brief`],
     compose: async ([brief], c) => {
+      // #616: the advisory only decorates the text view; under --json its result was discarded, so it is not read.
+      if (c.args.global.json) return brief;
       const pair = await readCountPair(c);
-      return pair !== null && !c.args.global.json ? Object.defineProperty(pair.brief, suiteCountNotice, { value: countNoticeLines(pair) }) : brief;
+      return pair !== null ? Object.defineProperty(pair.brief, suiteCountNotice, { value: countNoticeLines(pair) }) : brief;
     },
     // Tester #285: the brief names the runs under way whose agent reports usage only at phase end (controlApi.ts).
     format: (body) => { const note = field(body, "phaseEndUsage") as { runIds: string[]; asOf: number | null } | undefined;

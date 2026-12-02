@@ -2592,7 +2592,9 @@ export const groupBriefV1Schema = groupSummarySchema.extend({
     tokensMultiple: z.number().nullable(), timeMultiple: z.number().nullable(), reasons: z.array(z.enum(["tokens-multiple", "time-multiple", "long-running"])) }).strict()).optional(),
   unreadableRuns: z.array(z.object({ runId: idSchema, workItemId: idSchema, taskId: idSchema.nullable(), reason: nonemptyString }).strict()).optional(),
   knownRedAtBase: z.array(z.object({ command: nonemptyString, base: commitShaSchema, source: z.enum(["acceptance", "base-check"]), groupId: idSchema, taskId: idSchema.optional(), at: safeInteger }).strict()).optional(),
-  preexistingFailuresWaiting: z.array(z.object({ command: nonemptyString, answerable: z.boolean(), onlyRerunUsesIt: z.boolean().optional(), reportedBy: safeInteger, verificationNote: z.string().optional() }).strict()).optional(),
+  preexistingFailuresWaiting: z.array(z.object({ command: nonemptyString, answerable: z.boolean(), onlyRerunUsesIt: z.boolean().optional(), reportedBy: safeInteger, verificationNote: z.string().optional(),
+    // #616: what each reporting agent said (preexistingFailureWaiting); absent when none said anything.
+    explanations: z.array(z.object({ taskId: idSchema, runId: idSchema, said: z.string() }).strict()).optional() }).strict()).optional(),
   delivery: nonemptyString.optional(), estimatorInstruction: z.object({ used: positiveSafeInteger, newest: positiveSafeInteger }).strict().optional(),
   integration: groupIntegrationViewSchema.optional(), projectDeliveryChosen: z.literal(false).optional(), checkoutPath: nonemptyString.optional(),
 }).strict();
