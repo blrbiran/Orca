@@ -496,8 +496,34 @@ describe("orca status --disk (#366)", () => {
       const warned = await plain();
       expect(warned.map((check) => [check.level, check.subject])).toEqual([["warn", "artifacts"]]);
       expect(warned[0]!.fact).toContain("orca gc --include-artifacts");
+      // With no done group left unmarked, the line says nothing about archiving.
+      expect(warned[0]!.fact).not.toContain("not archived");
       // --disk keeps its own line and adds no second one.
       expect((await plain(true)).map((check) => check.subject)).toEqual(["disk", "disk-top"]);
+    } finally { await h.dispose(); }
+  });
+
+  // Tester #468 (human-approved 2026-12-02): gc's artifact half keeps everything a group without a terminal mark holds, so
+  // the warning counts the groups that ended (`done`) but are neither archived nor closed, and names the command that
+  // marks one. A running group, and a done group already archived or closed, are not counted.
+  it("the artifacts warning counts done groups that are not archived or closed and names the command (#468)", async () => {
+    const { h, stateDir } = await caseDir();
+    try {
+      const { ARTIFACTS_NUDGE_BYTES, STATUS_NUDGES } = await import("../../src/commands/status.js");
+      const { ARTIFACTS_SIZE_FILE } = await import("../../src/control/artifactsSizeCache.js");
+      writeFileSync(join(stateDir, ARTIFACTS_SIZE_FILE), JSON.stringify({ bytes: ARTIFACTS_NUDGE_BYTES, truncated: false, at: NOW }));
+      seedGroup(h, "g-done-1", false);
+      seedGroup(h, "g-done-2", false);
+      seedGroup(h, "g-archived", true);
+      h.store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g-closed", 1, 1, JSON.stringify({ status: "done", archived: { at: NOW, actor: "human", kind: "closed" } }));
+      h.store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g-running", 1, 1, JSON.stringify({ status: "running" }));
+      const run = capture();
+      const args = parsed({}, stateDir);
+      args.global.json = true;
+      expect(await runStatus(args, run.io, [], STATUS_NUDGES)).toBe(0);
+      const checks = (JSON.parse(run.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks;
+      // mutation: drop the status='done' filter -> 3 (the running group counted), red; drop the archived filter -> 4, red.
+      expect(checks[0]!.fact).toContain("; 2 done groups are not archived or closed, so gc keeps their artifacts: orca group close <groupId> (or orca group archive <groupId>) first");
     } finally { await h.dispose(); }
   });
 
