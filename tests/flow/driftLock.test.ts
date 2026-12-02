@@ -13,6 +13,9 @@
  * as `held: 2` instead of as a slow test. `tests/flow/explicitTimeouts.test.ts` keeps a new 5 s budget from returning.
  * ERRATUM (2026-11-30, session a07c0d29): a truly nested take waits before emitting its enter event, so `held > 1` does
  * not detect that deadlock. The timeout guard is still useful; a discriminating nesting criterion remains open (#594).
+ * #594 criterion 2 (2026-12-02): the lock now tracks the keys its own async context holds, and a nested take of one of
+ * them throws `dir-lock-reentered:<key>` before it waits -- the "re-entry" suite below takes it truly nested and needs
+ * that named refusal, not a timeout.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +24,7 @@ import { absorbDrift, loadRun, vaultOf } from "../../src/flow/kernel.js";
 import { childGroupIdOf } from "../../src/flow/kinds/work.js";
 import { getFlowRun, updateFlowRunBody } from "../../src/flow/store.js";
 import { readHead } from "../../src/flow/vault/compose.js";
-import { dirLockProbe, withDirLock, type DirLockEvent } from "../../src/flow/vault/dirLock.js";
+import { DirLockReenteredError, dirLockHeld, dirLockProbe, withDirLock, type DirLockEvent } from "../../src/flow/vault/dirLock.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
 
@@ -104,5 +107,48 @@ describe("D15: flow drift under the folder's lock (§11.2)", () => {
       expect(noNesting(events)).toEqual([...pair(key), ...pair(key)]);
       expect((getFlowRun(w.store, flowRunId)!.body as { pendingCopyBack?: unknown }).pendingCopyBack).toBeUndefined();
     } finally { dirLockProbe.observe = undefined; await w.dispose(); }
+  });
+});
+
+/**
+ * Tester #594 criterion 2: a take nested inside its own key's held section would wait on itself forever. It must fail at
+ * once and by name, and nothing else the lock allows may start failing: other keys nest, sequential takes queue, and
+ * work a section left running that takes the key after the section returned just waits its turn.
+ */
+describe("withDirLock re-entry (#594)", () => {
+  const key = "/folders/re-entry";
+  // Bounds the nested take: without the named refusal it never settles, and the criterion reads that as "hung".
+  const settled = <T>(promise: Promise<T>): Promise<T | "hung"> =>
+    Promise.race([promise, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), 1_000))]);
+
+  it("a take of a held key from inside its section throws dir-lock-reentered:<key> instead of hanging", async () => {
+    let nested: unknown = null;
+    await withDirLock(key, async () => {
+      nested = await settled(withDirLock(key, async () => "inner ran")).catch((error: unknown) => error);
+    });
+    expect(nested).toBeInstanceOf(DirLockReenteredError);
+    expect((nested as Error).message).toBe(`dir-lock-reentered:${key}`);
+    expect(dirLockHeld(key)).toBe(0); // the refused take queued nothing: the next take gets the lock
+    expect(await settled(withDirLock(key, async () => "next"))).toBe("next");
+  });
+
+  it("the refusal also reaches a take nested deeper, under another key", async () => {
+    const nested = await withDirLock(key, () => withDirLock(`${key}-other`, () => withDirLock(key, async () => "inner ran")).catch((error: unknown) => error));
+    expect((nested as Error).message).toBe(`dir-lock-reentered:${key}`);
+  });
+
+  it("different keys nest, and takes of one key one after another both run", async () => {
+    expect(await withDirLock(key, () => withDirLock(`${key}-other`, async () => "both"))).toBe("both");
+    const order: string[] = [];
+    await Promise.all([withDirLock(key, async () => { order.push("first"); }), withDirLock(key, async () => { order.push("second"); })]);
+    expect(order).toEqual(["first", "second"]);
+  });
+
+  it("work a section left behind that takes the key after the section returned waits its turn, not refused", async () => {
+    let later!: Promise<string>;
+    await withDirLock(key, async () => {
+      later = new Promise<void>((resolve) => setTimeout(resolve, 20)).then(() => withDirLock(key, async () => "later ran"));
+    });
+    expect(await settled(later)).toBe("later ran");
   });
 });
