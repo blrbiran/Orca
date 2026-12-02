@@ -273,6 +273,16 @@ describe("what a person sees (§2.6)", () => {
     } finally { await h.dispose(); }
   });
 
+  it("with no settings row at all, the dry run and status --disk both say off (Revision 2)", async () => {
+    const h = await world(null);
+    try {
+      const s = h.store, db = join(s.stateDir, "control.sqlite");
+      seedCall(s, "r1");
+      expect(dryRunRecordPruneAt(db, NOW)).toMatchObject({ prunable: 1, enabled: false });
+      expect(await recordPruneFact(db, formatBytes)).toBe("off (orca orchestration set --record-prune on)");
+    } finally { await h.dispose(); }
+  });
+
   it("the dry run changes no byte of the control directory and lists every record kind", async () => {
     const h = await world();
     try {
