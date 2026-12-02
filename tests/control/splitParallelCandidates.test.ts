@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildSplitPrompt } from "../../src/control/requirementSplit.js";
 import { readDraft } from "../../src/control/requirementRecords.js";
-import { parallelCandidates } from "../../src/control/splitParallel.js";
+import type { DeliveryOrder } from "../../src/control/requirementSchemas.js";
+import { parallelCandidates, parallelJudgement } from "../../src/control/splitParallel.js";
 import { readRequirementView } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
@@ -101,5 +102,56 @@ describe("the split's parallel candidates (#384)", () => {
     // instruction version 9; the parallel rule still rides the current call.
     // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: the default single-directory split is v10 (v9 plus the delivery-order rule); same intent, newest version.
     expect(prompt.split("\n", 1)[0]).toBe("Orca requirement split, instruction version 10.");
+  });
+});
+
+// Handoff open item (session f2558b8e, 2026-12-03; tester #548/#617/#501): a candidate is an edge whose pair the overlap
+// keeps ordered once the declaration is dropped -- but both delivery checks read the declared dependsOn closure only: the
+// requirement's frozen Delivery order (deliveryOrderProblems) and a single split's own unit graph (#534). Dropping an edge
+// either needs hands the edited draft back. Before this fix such an edge was offered anyway (requirement show, the
+// panel's "Drop these edges") and apply-parallel then failed with the validator's reasons. Now it is no candidate; it is
+// kept, with the reasons dropping it would add.
+describe("parallel candidates against the delivery checks", () => {
+  const unit = (name: string, taskIds: string[], dependsOn: string[] = []) => ({ unit: name, taskIds, dependsOn });
+  const order = (after: string[][]): DeliveryOrder => ({ units: after.map((a, i) => ({ id: `U${i + 1}`, name: `unit ${i + 1}`, after: a })), independent: [] });
+  const graph = (units: ReturnType<typeof unit>[]) => ({ units, independent: [], finalVerification: null });
+  // A valid v10 shape: each cross-unit task edge is claimed by its unit (#551), and each unit waits for its claim (#534).
+  const UNITS = { ...OVERLAP, deliveryGraph: graph([unit("U1", ["core"]), unit("U2", ["later"], ["U1"]), unit("U3", ["more"], ["U1"])]) };
+
+  it("single split: an edge the stated order needs is kept naming it first; one only the draft's unit graph needs is kept too", () => {
+    // mutation: deliveryReasons skips deliveryOrderProblems -> core -> later kept with the unit-graph reason only, red
+    expect(parallelJudgement(UNITS, order([[], ["U1"], []]))).toEqual({ candidates: [], kept: [
+      { before: "core", after: "later", reasons: ["delivery-order-missing:U1:U2", "delivery-graph-task-order:later:U1"] },
+      { before: "core", after: "more", reasons: ["delivery-graph-task-order:more:U1"] },
+    ] });
+    // No stated order: the draft's own unit graph still refuses both drops (#534 runs whether or not an order is in force).
+    // mutation: deliveryReasons skips deliveryGraphProblems -> both listed as candidates, red
+    expect(parallelCandidates(UNITS, null)).toEqual([]);
+    expect(parallelJudgement(UNITS, null).kept.map((k) => k.reasons)).toEqual([["delivery-graph-task-order:later:U1"], ["delivery-graph-task-order:more:U1"]]);
+  });
+
+  it("a split with no unit graph and no stated order lists every overlap candidate, as before; an edge inside one unit stays a candidate", () => {
+    expect(parallelJudgement(OVERLAP, null)).toEqual({ candidates: [{ before: "core", after: "later" }, { before: "core", after: "more" }], kept: [] });
+    expect(parallelCandidates(OVERLAP)).toEqual([{ before: "core", after: "later" }, { before: "core", after: "more" }]);
+    const oneUnit = { ...OVERLAP, deliveryGraph: graph([unit("U1", ["core", "later", "more"])]) };
+    expect(parallelCandidates(oneUnit, order([[]]))).toEqual([{ before: "core", after: "later" }, { before: "core", after: "more" }]);
+  });
+
+  it("only reasons the drop adds count: a reason the draft already has does not keep an unrelated edge", () => {
+    // U2 (later) after U3 (more) is stated, and the draft already misses it. Dropping core -> later or core -> more adds no
+    // new reason of the order's; the unit graph here claims nothing across units, so both stay candidates.
+    // mutation: compare against [] instead of the draft's own reasons -> both kept, red
+    const flat = { ...OVERLAP, deliveryGraph: graph([unit("U1", ["core"]), unit("U2", ["later"]), unit("U3", ["more"])]) };
+    expect(parallelJudgement(flat, order([[], ["U3"], []]))).toEqual({ candidates: [{ before: "core", after: "later" }, { before: "core", after: "more" }], kept: [] });
+  });
+
+  it("multi-directory: a task's `unit` names its stated unit; only the stated order keeps an edge, and none without one", () => {
+    const multi = (taskId: string, unitId: string, targetPaths: string[], dependsOn: string[]) =>
+      ({ taskId, title: taskId, labels: ["feature"], goal: "g", successCondition: "s", writes: [{ dir: "d1", targetPaths, checks: ["true"] }], dependsOn, traces: ["AC1"], unit: unitId });
+    const output = { tasks: [multi("core", "U1", ["lib/**"], []), multi("reads", "U2", ["lib/r.ts"], ["core"]), multi("more", "U3", ["lib/m.ts"], ["core"])], notes: "" };
+    // mutation: read units from deliveryGraph only (a multi split has none) -> core -> reads listed, red
+    expect(parallelJudgement(output, order([[], ["U1"], []]))).toEqual({ candidates: [{ before: "core", after: "more" }],
+      kept: [{ before: "core", after: "reads", reasons: ["delivery-order-missing:U1:U2"] }] });
+    expect(parallelJudgement(output, null)).toEqual({ candidates: [{ before: "core", after: "reads" }, { before: "core", after: "more" }], kept: [] });
   });
 });

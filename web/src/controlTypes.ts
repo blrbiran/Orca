@@ -1150,7 +1150,7 @@ export type CommandSuccessV1 = {
     | { kind: "requirement-answered"; roundNo: number; nextRoundNo: number | null; wakeId: string | null; finished?: true; closingRoundNo?: number }
     | { kind: "requirement-consensus"; roundNo: number; draftNo: number; wakeId: string }
     | { kind: "requirement-draft-rejected"; draftNo: number; nextDraftNo: number; wakeId: string }
-    | { kind: "requirement-draft-edited"; draftNo: number; nextDraftNo: number }
+    | { kind: "requirement-draft-edited"; draftNo: number; nextDraftNo: number; keptForDelivery?: Array<{ before: string; after: string; reasons: string[] }> }
     | { kind: "requirement-clarify-more"; roundNo: number; nextRoundNo: number; wakeId: string }
     | { kind: "requirement-classified"; scope: RequirementScopeV1; clarity: RequirementClarityV1 }
     | { kind: "requirement-revised"; roundNo: number; revises: number; consensusWithdrawn: boolean; nextRoundNo: number | null; wakeId: string | null; closingRoundNo?: number }

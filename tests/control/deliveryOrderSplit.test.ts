@@ -5,6 +5,7 @@ import type { DeliveryOrder, DraftBody, SplitOutput } from "../../src/control/re
 import {
   buildSplitPrompt, deliveryGraphProblems, deliveryOrderProblems, explainSplitReason, SPLIT_INSTRUCTION_V9, SPLIT_INSTRUCTION_V10, SPLIT_PROMPT_HEAD_V10,
 } from "../../src/control/requirementSplit.js";
+import { readRequirementView } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { ISSUE_88_SPLIT, ROUND_ONE, VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 
@@ -192,17 +193,36 @@ describe("the split is checked against the frozen order (#548 criteria 6, 9b, 12
     expect(SPLIT_INSTRUCTION_V10.replace(SPLIT_PROMPT_HEAD_V10, "Orca requirement split, instruction version 9.").replace(/- When the requirement's Delivery order section lists units[^\n]*\n/, "")).toBe(SPLIT_INSTRUCTION_V9);
   });
 
-  // Criterion 13. Mutation "evaluateSplit passes no order" -> the edit is accepted as draft 2, red.
-  it("a draft edit that drops an edge the order needs is refused", async () => {
-    const overlap = draft([task("core", [], ["src/**"]), task("later", ["core"], ["src/later.ts"])], [unit("U1", ["core"]), unit("U2", ["later"], ["U1"])]);
+  // Criterion 13, rewritten (human 「这次批准改写所有必要的判据」, Orca session f2558b8e, 2026-12-03). Was: apply-parallel --all
+  // on the edge U2 needs is refused by the re-validation (draft-edit-invalid:...delivery-order-missing:U1:U2), with the
+  // mutation "evaluateSplit passes no order" -> accepted as draft 2. That pinned the refusal but also the bug the handoff
+  // lists ("parallelCandidates 不认交付顺序要求的边"): the edge was still offered as a parallel candidate (requirement show,
+  // the panel's "Drop these edges"), and the refusal came only from the validator. Same intent -- an edit never loses an
+  // edge the stated order needs -- now enforced where the edge is offered: it is no candidate, and --pair on it is refused
+  // naming the stated pair first. The mutation "evaluateSplit passes no order" stays covered by criterion 6 above (the
+  // same function judges the model's split); the multi-directory file covers --all dropping the edges it can.
+  it("an edge the order needs is not offered, and --pair on it is refused naming the stated pair", async () => {
+    // A valid v10 shape: each unit claims the unit its tasks wait for, so the unit graph keeps core -> more too (#534).
+    const overlap = draft([task("core", [], ["src/**"]), task("later", ["core"], ["src/later.ts"]), task("more", ["core"], ["src/more.ts"])],
+      [unit("U1", ["core"]), unit("U2", ["later"], ["U1"]), unit("U3", ["more"], ["U1"])]);
     const x = await requirementHarness({ answers: [{ purpose: "split", output: overlap }], startAt: "split" });
+    const editDraft = (change: Record<string, unknown>) =>
+      x.service.editRequirementDraft(x.command("requirement-draft-edit", { draftNo: 1, draftHash: readDraft(x.store, "r", 1).draftHash, edit: change }));
     try {
-      stateOrder(x, SERIAL_ORDER);
+      stateOrder(x, order([[], ["U1"], []]));
       await x.until(() => readDraft(x.store, "r", 1).state !== "drafting");
-      expect(readDraft(x.store, "r", 1)).toMatchObject({ state: "awaiting-review", reasons: [] });
-      const refused = await x.service.editRequirementDraft(x.command("requirement-draft-edit", { draftNo: 1, draftHash: readDraft(x.store, "r", 1).draftHash, edit: { kind: "apply-parallel-candidates", all: true } }));
-      // The split's own graph also says U2 follows U1, so #534's task-order reason comes first; the order's reason is named too.
-      expect(refused).toMatchObject({ error: { code: "group-state-invalid", message: expect.stringMatching(/^group-state-invalid:draft-edit-invalid:.*\bdelivery-order-missing:U1:U2$/) } });
+      const before = readDraft(x.store, "r", 1);
+      expect(before).toMatchObject({ state: "awaiting-review", reasons: [] });
+      // Before the fix: [core -> later, core -> more], each refused by the re-validation once applied.
+      expect(readRequirementView(x.store, "e", "r").drafts[0]!.parallelCandidates).toEqual([]);
+      // mutation: applyRequirementDraftEdit passes editedSplit no order -> only the unit graph's reason is named, red
+      expect(await editDraft({ kind: "apply-parallel-candidates", pairs: [{ before: "core", after: "later" }] })).toMatchObject({ error: { code: "group-state-invalid",
+        message: "group-state-invalid:draft-edit-delivery-edge:core:later:delivery-order-missing:U1:U2; delivery-graph-task-order:later:U1" } });
+      // mutation: drop the kept count from the no-candidates refusal -> the plain message, red
+      expect(await editDraft({ kind: "apply-parallel-candidates", all: true }))
+        .toMatchObject({ error: { code: "group-state-invalid", message: "group-state-invalid:draft-edit-no-parallel-candidates:delivery-kept:2" } });
+      expect(readDraft(x.store, "r", 1)).toEqual(before);
+      expect(() => readDraft(x.store, "r", 2)).toThrow();
     } finally { await x.dispose(); }
   });
 

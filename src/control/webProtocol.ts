@@ -3056,7 +3056,9 @@ const commandResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("requirement-consensus"), roundNo: positiveSafeInteger, draftNo: positiveSafeInteger, wakeId: nonemptyString }).strict(),
   z.object({ kind: z.literal("requirement-draft-rejected"), draftNo: positiveSafeInteger, nextDraftNo: positiveSafeInteger, wakeId: nonemptyString }).strict(),
   // Tester follow-up K: the edited split, re-validated, is the next draft, awaiting review (no call was made).
-  z.object({ kind: z.literal("requirement-draft-edited"), draftNo: positiveSafeInteger, nextDraftNo: positiveSafeInteger }).strict(),
+  // Handoff open item (session f2558b8e): with --all, the overlap-ordered edges left because the delivery checks need them.
+  z.object({ kind: z.literal("requirement-draft-edited"), draftNo: positiveSafeInteger, nextDraftNo: positiveSafeInteger,
+    keptForDelivery: z.array(z.object({ before: nonemptyString, after: nonemptyString, reasons: z.array(nonemptyString).min(1) }).strict()).min(1).optional() }).strict(),
   z.object({ kind: z.literal("requirement-clarify-more"), roundNo: positiveSafeInteger, nextRoundNo: positiveSafeInteger, wakeId: nonemptyString }).strict(),
   z.object({ kind: z.literal("requirement-classified"), scope: z.enum(SCOPES), clarity: z.enum(CLARITIES) }).strict(),
   z.object({ kind: z.literal("requirement-revised"), roundNo: positiveSafeInteger, revises: positiveSafeInteger, consensusWithdrawn: z.boolean(), nextRoundNo: positiveSafeInteger.nullable(), wakeId: nonemptyString.nullable(),

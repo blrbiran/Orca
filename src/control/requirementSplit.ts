@@ -8,12 +8,13 @@ import { normalizeControlPlan } from "./planImport.js";
 import { isNpmLockfile, MAX_PACKAGE_BYTES, packageOf } from "./requirementManifests.js";
 import { deepFreeze, fence } from "./requirementClarify.js";
 import { GIT_READ_TIMEOUT_MS, overviewPathExists, readBlobs, treeOf, type TreeEntry } from "./requirementOverview.js";
-import type { DeliveryOrder, DraftBody, MultiSplitOutput, SplitOutput } from "./requirementSchemas.js";
+import type { DeliveryOrder, DraftBody, MultiSplitOutput, RoundBody, SplitOutput } from "./requirementSchemas.js";
 import { buildGraph } from "../scheduler/graph.js";
 import { loadPlan, schedulerControlPlanSourceOf, type PlanFile } from "../scheduler/planFile.js";
 import { contains } from "../scheduler/pathTrie.js";
 import { normalizeClaim, qualifiedWriteSetOf } from "../scheduler/writeSet.js";
 import { recognizeFullSuiteCommand } from "./fullSuiteRecognition.js";
+import { chainRounds } from "./clarifyChain.js";
 
 export const SPLIT_PROMPT_HEAD = "Orca requirement split, instruction version 5.";
 /** Multi-directory projects spec §6.4: the multi instruction's own head line. */
@@ -942,6 +943,10 @@ function parallelPairs(order: DeliveryOrder): Array<[string, string]> {
 /** Whether some task of `from` reaches some task of `to` through `direct` (task -> the tasks it waits for). */
 const anyReaches = (from: readonly string[], to: readonly string[], direct: ReadonlyMap<string, readonly string[]>): boolean =>
   from.some((taskId) => { const reached = reachableDependencies(taskId, direct); return to.some((id) => reached.has(id)); });
+
+/** Tester #548: the order a split is checked against -- that of the latest chain round with a result, as evaluateSplit reads it. */
+export const deliveryOrderInForce = (rounds: readonly RoundBody[]): DeliveryOrder | null =>
+  chainRounds(rounds).filter((round) => round.result !== null).at(-1)?.result?.deliveryOrder ?? null;
 
 /**
  * Tester #548 (design 2026-12-01-delivery-order-at-consensus-design.md §5): the draft against the order the requirement

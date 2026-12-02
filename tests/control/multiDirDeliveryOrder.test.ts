@@ -5,6 +5,7 @@ import {
   buildSplitPrompt, explainSplitReason, SPLIT_INSTRUCTION_MULTI_V6, SPLIT_INSTRUCTION_MULTI_V7, SPLIT_JSON_SCHEMA_MULTI_V6, SPLIT_JSON_SCHEMA_MULTI_V7,
   SPLIT_MULTI_UNIT_RULE, SPLIT_PROMPT_HEAD_MULTI_V6, SPLIT_PROMPT_HEAD_MULTI_V7,
 } from "../../src/control/requirementSplit.js";
+import { readRequirementView } from "../../src/panel/controlViews.js";
 import { multiHarness } from "./fixtures/multiRequirement.js";
 
 /**
@@ -145,5 +146,47 @@ describe("a multi split against the stated order (M3-M7)", () => {
     });
     expect(laterNull.draft).toMatchObject({ state: "awaiting-review", reasons: [] });
     expect((await judged(PARALLEL, "absent")).draft).toMatchObject({ state: "awaiting-review", reasons: [] });
+  });
+});
+
+// Handoff open item (session f2558b8e, 2026-12-03; #548/#617/#501): an overlap-ordered edge the stated order needs was
+// offered as a parallel candidate, and apply-parallel on it failed only at the re-validation (delivery-order-missing). A
+// multi split has no unit graph of its own, so the stated order is the only delivery check that keeps an edge here.
+describe("apply-parallel against the stated order (multi-directory)", () => {
+  const OVERLAP = split(task("core", { path: "notes/**", unit: "U1" }), task("reads", { path: "notes/r.md", dependsOn: ["core"], unit: "U2" }),
+    task("more", { path: "notes/m.md", dependsOn: ["core"], unit: "U3" }));
+  const edit = (x: Multi, change: Record<string, unknown>) =>
+    x.service.editRequirementDraft(x.command("requirement-draft-edit", { draftNo: 1, draftHash: readDraft(x.store, "r", 1).draftHash, edit: change }));
+
+  it("the edge U2 needs is not offered, --pair on it is refused naming U1:U2, and --all drops the rest and reports it kept", async () => {
+    const x = await multiHarness({ answers: [{ purpose: "split", output: OVERLAP }], startAt: "split" });
+    try {
+      stateOrder(x, order([[], ["U1"], []]));
+      await x.until(() => readDraft(x.store, "r", 1).state !== "drafting");
+      expect(readDraft(x.store, "r", 1)).toMatchObject({ state: "awaiting-review", reasons: [] });
+      // mutation: the view passes parallelCandidates no order -> core -> reads listed too, red
+      expect(readRequirementView(x.store, "e", "r").drafts[0]!.parallelCandidates).toEqual([{ before: "core", after: "more" }]);
+      // mutation: editedSplit ignores the order -> refused later as draft-edit-invalid:delivery-order-missing:U1:U2, red
+      expect(await edit(x, { kind: "apply-parallel-candidates", pairs: [{ before: "core", after: "reads" }] }))
+        .toMatchObject({ error: { code: "group-state-invalid", message: "group-state-invalid:draft-edit-delivery-edge:core:reads:delivery-order-missing:U1:U2" } });
+      expect(readDraft(x.store, "r", 1)).toMatchObject({ state: "awaiting-review", feedback: null });
+      // mutation: drop keptForDelivery from the result -> red
+      expect(await edit(x, { kind: "apply-parallel-candidates", all: true })).toMatchObject({ result: { kind: "requirement-draft-edited", draftNo: 1, nextDraftNo: 2,
+        keptForDelivery: [{ before: "core", after: "reads", reasons: ["delivery-order-missing:U1:U2"] }] } });
+      expect(Object.fromEntries((readDraft(x.store, "r", 2).output as MultiSplitOutput).tasks.map((t) => [t.taskId, t.dependsOn]))).toEqual({ core: [], reads: ["core"], more: [] });
+      expect(readDraft(x.store, "r", 2)).toMatchObject({ state: "awaiting-review", reasons: [] });
+      // mutation: drop the kept clause from the note -> the plain note, red
+      expect(readDraft(x.store, "r", 1).feedback).toBe("person edit: dropped dependsOn core -> more (parallel candidates); kept 1 the delivery checks need: core -> reads (delivery-order-missing:U1:U2)");
+    } finally { await x.dispose(); }
+  });
+
+  it("without a stated order every overlap candidate is offered, as before", async () => {
+    const x = await multiHarness({ answers: [{ purpose: "split", output: OVERLAP }], startAt: "split" });
+    try {
+      stateOrder(x, null);
+      await x.until(() => readDraft(x.store, "r", 1).state !== "drafting");
+      expect(readRequirementView(x.store, "e", "r").drafts[0]!.parallelCandidates).toEqual([{ before: "core", after: "reads" }, { before: "core", after: "more" }]);
+      expect(await edit(x, { kind: "apply-parallel-candidates", all: true })).not.toHaveProperty("result.keptForDelivery");
+    } finally { await x.dispose(); }
   });
 });

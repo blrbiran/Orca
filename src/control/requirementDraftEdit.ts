@@ -4,12 +4,12 @@ import { requirementDraftHash } from "./requirementDraftHash.js";
 import { ControlError } from "./errors.js";
 import { multiDirOf } from "./multiGroup.js";
 import { evaluateSplit, type SplitEvaluation } from "./requirementCalls.js";
-import { latestDraft, readDraft, readDrafts, readRequirementGroup, writeDraft } from "./requirementRecords.js";
-import type { DraftBody, MultiSplitOutput, SplitOutput } from "./requirementSchemas.js";
-import type { SplitPlanFile } from "./requirementSplit.js";
+import { latestDraft, readDraft, readDrafts, readRequirementGroup, readRounds, writeDraft } from "./requirementRecords.js";
+import type { DeliveryOrder, DraftBody, MultiSplitOutput, SplitOutput } from "./requirementSchemas.js";
+import { deliveryOrderInForce, type SplitPlanFile } from "./requirementSplit.js";
 import type { SingleCallPrepareDeps, SingleCallRunRow } from "./singleCallPurposes.js";
 import { impliedPathsOutsideTargets } from "./splitImpliedPaths.js";
-import { parallelCandidates, type ParallelCandidate } from "./splitParallel.js";
+import { parallelJudgement, type DeliveryKept, type ParallelCandidate } from "./splitParallel.js";
 import { contains } from "../scheduler/pathTrie.js";
 import { normalizeClaim } from "../scheduler/writeSet.js";
 import { commandSuccess, readRunBody, readStopIntent } from "./stopIntent.js";
@@ -49,16 +49,23 @@ function reviewed(store: ControlStore, groupId: string, payload: RequirementDraf
  * implied path added to the task's targets (#265) -- in a multi split, to the task's write in the directory the path's
  * first writer lists it in (a new write there when it has none). Returns the edited output and the line the superseded
  * draft keeps as its feedback.
+ * Handoff open item (session f2558b8e; #548/#617/#501): `order` is the requirement's stated Delivery order. An
+ * overlap-ordered edge the delivery checks need (parallelJudgement) is no candidate: `--pair` on it is refused naming the
+ * reasons the re-validation would give, and `--all` leaves it, returning it as `kept`.
  */
-export function editedSplit(output: Output, edit: Edit): { output: Output; note: string } {
+export function editedSplit(output: Output, edit: Edit, order: DeliveryOrder | null = null): { output: Output; note: string; kept?: DeliveryKept[] } {
   const copy = structuredClone(output) as Output;
   const tasks = copy.tasks as Array<Output["tasks"][number]>;
   if (edit.kind === "apply-parallel-candidates") {
-    const candidates = parallelCandidates(output);
-    if (candidates.length === 0) return invalid("draft-edit-no-parallel-candidates");
+    const { candidates, kept } = parallelJudgement(output, order);
+    const named = edit.all === true ? undefined : (edit.pairs ?? []).map((pair) => kept.find((k) => k.before === pair.before && k.after === pair.after)).find((k) => k !== undefined);
+    if (named !== undefined) return invalid(`draft-edit-delivery-edge:${named.before}:${named.after}:${named.reasons.join("; ")}`);
+    if (candidates.length === 0) return invalid(kept.length === 0 ? "draft-edit-no-parallel-candidates" : `draft-edit-no-parallel-candidates:delivery-kept:${kept.length}`);
     const selected = selectedPairs(edit, candidates);
     for (const task of tasks) task.dependsOn = task.dependsOn.filter((before) => !selected.some((pair) => pair.after === task.taskId && pair.before === before));
-    return { output: copy, note: `person edit: dropped dependsOn ${selected.map((pair) => `${pair.before} -> ${pair.after}`).join(", ")} (parallel candidates)` };
+    const note = `person edit: dropped dependsOn ${selected.map((pair) => `${pair.before} -> ${pair.after}`).join(", ")} (parallel candidates)`;
+    if (edit.all !== true || kept.length === 0) return { output: copy, note };
+    return { output: copy, kept, note: `${note}; kept ${kept.length} the delivery checks need: ${kept.map((k) => `${k.before} -> ${k.after} (${k.reasons.join(", ")})`).join(", ")}` };
   }
   if (edit.kind === "narrow-target-path") return narrowedSplit(copy, edit);
   if (edit.kind === "drop-target-path") return droppedSplit(copy, edit);
@@ -159,10 +166,10 @@ export async function applyRequirementDraftEdit(deps: RequirementDraftEditDeps, 
     const replay = preflightWebCommand<Result>(deps.store, command);
     if (replay) return replay.body;
     const id = command.target.groupId;
-    let edited: { output: Output; note: string }, evaluation: SplitEvaluation;
+    let edited: ReturnType<typeof editedSplit>, evaluation: SplitEvaluation;
     try {
       const draft = reviewed(deps.store, id, command.payload);
-      edited = editedSplit(draft.output, command.payload.edit);
+      edited = editedSplit(draft.output, command.payload.edit, deliveryOrderInForce(readRounds(deps.store, id)));
       const stored = draft.plan as unknown as SplitPlanFile;
       const multi = multiDirOf(readRequirementGroup(deps.store, id)) !== null;
       if (multi && deps.resolveRepository === undefined) throw new ControlError("control-target-not-allowed");
@@ -186,7 +193,7 @@ export async function applyRequirementDraftEdit(deps: RequirementDraftEditDeps, 
         writeDraft(deps.store, id, { ...readDraft(deps.store, id, draft.draftNo), state: "rejected", waiting: null, feedback: edited.note });
         writeDraft(deps.store, id, { draftNo: draft.draftNo + 1, state: "awaiting-review", autoRetry: 0, waiting: null, feedback: null, output: evaluation.output, plan: evaluation.plan as Record<string, unknown> | null,
           draftHash: evaluation.draftHash, reasons: evaluation.reasons, layers: evaluation.layers, implicitEdges: evaluation.implicitEdges, impliedPathsAdded: evaluation.impliedPathsAdded, reasonCode: null, calls: [] });
-        return commandSuccess(context, { kind: "requirement-draft-edited", draftNo: draft.draftNo, nextDraftNo: draft.draftNo + 1 });
+        return commandSuccess(context, { kind: "requirement-draft-edited", draftNo: draft.draftNo, nextDraftNo: draft.draftNo + 1, ...(edited.kept === undefined ? {} : { keptForDelivery: edited.kept }) });
       },
     }).body;
   } finally { release?.(); }

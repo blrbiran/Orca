@@ -95,7 +95,7 @@ import { allTasksDone, prerequisiteDoneFrom, prerequisitesOf, waitingPrerequisit
 import { overlapSerialized, parallelCandidates } from "../control/splitParallel.js";
 import { goalPathsOutsideTargets, impliedPathsOutsideTargets, requirementUnitProblems, runtimeDataPaths } from "../control/splitImpliedPaths.js";
 import { deliveryProblems } from "../control/requirementDelivery.js";
-import { feedbackAfterRedraft } from "../control/requirementSplit.js";
+import { deliveryOrderInForce, feedbackAfterRedraft } from "../control/requirementSplit.js";
 import { requirementDraftHash } from "../control/requirementDraftHash.js";
 import { runUsageDetail } from "../control/usageQuery.js";
 import { usageBookedAt, usageBreakdownOf } from "../control/runUsageView.js";
@@ -2254,6 +2254,7 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
     // Tester #265: and each task whose success condition names a file only another task may write -- a hint only.
     // Tester #345: and each path a task's goal names that no task may write and the split did not add -- a hint only.
     drafts: drafts.map(({ plan, ...rest }) => {
+      const order = deliveryOrderInForce(rounds);
       // A previously stored multi-directory draft may carry the old plan-only hash. Present the new review hash, but
       // leave the record untouched: a command still carrying the old hash is rejected and the person reviews this view.
       const shown = plan !== null && rest.output !== null && multiDirOf(group) !== null && rest.draftHash === sha256Canonical(plan)
@@ -2263,7 +2264,8 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
       // Review M3: both only on the draft awaiting review (the one the person decides on); review M1: not across a revision.
       const reviewing = shown.output !== null && shown.layers !== null && shown.state === "awaiting-review";
       const carry = reviewing ? feedbackAfterRedraft(drafts, shown.draftNo, requirement.consensusWithdrawn?.lastDraftNo ?? null) : null;
-      return shown.output !== null && shown.layers !== null ? { ...shown, parallelCandidates: parallelCandidates(shown.output), impliedPathsOutsideTargets: impliedPathsOutsideTargets(shown.output),
+      // Handoff open item (session f2558b8e): an edge the stated Delivery order or the draft's unit graph needs is no candidate.
+      return shown.output !== null && shown.layers !== null ? { ...shown, parallelCandidates: parallelCandidates(shown.output, order), impliedPathsOutsideTargets: impliedPathsOutsideTargets(shown.output),
         goalPathsOutsideTargets: goalPathsOutsideTargets(shown.output), overlapSerialized: overlapSerialized(shown.output),
         requirementUnits: requirementUnitProblems(document, shown.output),
         // Tester #385 (second shape): the requirement asked for a full suite no task runs -- a hint only.

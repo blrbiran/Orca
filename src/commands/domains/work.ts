@@ -212,6 +212,19 @@ const applyParallelRefusals = {
     if (error.message === "group-state-invalid:draft-edit-no-pairs-selected")
       return `name the pairs to drop: orca requirement apply-parallel ${name} --pair <before>:<after> (repeatable; requirement show lists each as before ∥ after), or --all to drop every candidate`;
     if (error.message === "group-state-invalid:draft-edit-pairs-and-all") return `name the pairs with --pair, or drop every candidate with --all -- not both`;
+    // Handoff open item (session f2558b8e; #548/#617/#501): an overlap-ordered edge the delivery checks need is kept.
+    const keptPrefix = "group-state-invalid:draft-edit-no-parallel-candidates:delivery-kept:";
+    if (error.message.startsWith(keptPrefix))
+      return `no edge can be dropped: ${error.message.slice(keptPrefix.length)} overlap-ordered edge(s) are kept because the requirement's Delivery order or the draft's unit graph needs them (--pair <before>:<after> on one names why)`;
+    const edgePrefix = "group-state-invalid:draft-edit-delivery-edge:";
+    if (error.message.startsWith(edgePrefix)) {
+      const [before, after, ...rest] = error.message.slice(edgePrefix.length).split(":");
+      const reasons = rest.join(":");
+      const why = reasons.startsWith("delivery-order-")
+        ? `the requirement's Delivery order needs ${after} to wait for ${before} (requirement show prints the order); to change the order, revise the clarification round that stated it: orca requirement revise ${name} --round <n> --file <answers.json>`
+        : `the draft's own unit graph needs ${after} to wait for ${before}; orca requirement feedback ${name} --text "<what should run in parallel>" asks for a split whose units do not`;
+      return `${before} -> ${after} is not a parallel candidate: dropping it would hand the draft back (${reasons}); ${why}`;
+    }
     if (error.message.startsWith("group-state-invalid:draft-edit-not-a-parallel-candidate:"))
       return `that pair is not a candidate on this draft; requirement show lists the candidates as before ∥ after, and --pair takes before:after`;
     return await acceptedSplit.hint(error);

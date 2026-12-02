@@ -89,6 +89,28 @@ describe("draft-edit refusals name the edit that does apply (#379-381 review)", 
     expect(out.stderr).toContain("orca requirement drop-path g-alpha --task <task> --path <file> on the one that only reads it");
   });
 
+  // Handoff open item (session f2558b8e, 2026-12-03; #548/#617/#501): an edge the delivery checks need is no candidate. The
+  // refusal says which check needs it and the step that changes that check -- revise for the stated order, feedback for
+  // the draft's own unit graph -- never to drop the edge some other way.
+  it("apply-parallel on an edge the Delivery order or the unit graph needs says which one, and what changes it", async () => {
+    const run = async (message: string) => {
+      const w = await world({}, refused("edit", message, "group-state-invalid"));
+      const out = await cli(["requirement", "apply-parallel", "g-alpha", "--pair", "core:later"], w.dir);
+      expect(out.code).toBe(2);
+      return out.stderr;
+    };
+    // mutation: drop the delivery-edge hint -> the generic group-state-invalid line, red
+    const stated = await run("group-state-invalid:draft-edit-delivery-edge:core:later:delivery-order-missing:U1:U2; delivery-graph-task-order:later:U1");
+    expect(stated).toContain("core -> later is not a parallel candidate: dropping it would hand the draft back (delivery-order-missing:U1:U2; delivery-graph-task-order:later:U1)");
+    expect(stated).toContain("orca requirement revise g-alpha --round <n> --file <answers.json>");
+    // mutation: always name revise -> the unit-graph refusal names revise, red
+    const claimed = await run("group-state-invalid:draft-edit-delivery-edge:core:more:delivery-graph-task-order:more:U1");
+    expect(claimed).toContain("the draft's own unit graph needs more to wait for core; orca requirement feedback g-alpha");
+    // mutation: drop the delivery-kept hint -> the drop-path hint for no candidates, red
+    expect(await run("group-state-invalid:draft-edit-no-parallel-candidates:delivery-kept:2"))
+      .toContain("no edge can be dropped: 2 overlap-ordered edge(s) are kept because the requirement's Delivery order or the draft's unit graph needs them");
+  });
+
   it("requirement show names drop-path for a pair ordered by one file both tasks list, not for a broad overlap", async () => {
     const view = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5 }, rounds: [], drafts: [{
       draftNo: 2, state: "awaiting-review", layers: [["health-model"], ["health-report"]], output: { tasks: [{ taskId: "health-model" }, { taskId: "health-report" }] },
