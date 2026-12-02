@@ -223,7 +223,7 @@ async function groupIds(context: WriteContext): Promise<string[]> {
 
 /** Tester #402: an unanswered pre-existing failure, as the brief names it, with the command that answers it. */
 type PreexistingWaitingEntry = ReturnType<typeof import("../../control/preexistingFailure.js").preexistingFailureWaiting>[number];
-function preexistingFailureWaitingLines(entries: unknown, groupId: string | undefined, state: { acceptance?: string; review?: string } = {}): string[] {
+function preexistingFailureWaitingLines(entries: unknown, groupId: string | undefined, state: { acceptance?: string; review?: string; archived?: boolean } = {}): string[] {
   if (!Array.isArray(entries)) return [];
   // Tester #599: what to run after answering, from the group's own state -- a failed acceptance is rechecked (recheck
   // refuses one that did not fail), and a review that did not pass is rerun so it reads the answer (rerun refuses any
@@ -238,8 +238,12 @@ function preexistingFailureWaitingLines(entries: unknown, groupId: string | unde
   return (entries as PreexistingWaitingEntry[]).flatMap(({ command, answerable, onlyRerunUsesIt, verificationNote, explanations }) => {
     const report = verificationNote === undefined ? command : `${command} (${verificationNote})`;
     // Tester #504: a finished group's row is recorded, not waited on; the answer command stays reachable for a rerun.
+    // Paid acceptance (session f2558b8e): only a review that did not pass can be rerun, and an archived group is not; on
+    // any other finished group nothing would read an answer, so the row is a fact with no command to answer it.
     const line = onlyRerunUsesIt === true
-      ? `A pre-existing failure is recorded; a review-rerun would use this answer: ${report}; ${answerCommand(command)}`
+      ? state.review === "not-passed" && state.archived !== true
+        ? `A pre-existing failure is recorded; a review-rerun would use this answer: ${report}; ${answerCommand(command)}${afterAnswering}`
+        : `A pre-existing failure is recorded (the group is finished${state.archived === true ? " and archived" : state.review === undefined ? "" : `, its requirement review ${state.review}`}; no review will read an answer): ${report}`
       : answerable
         ? `A pre-existing failure waits for your answer: ${report}; ${answerCommand(command)}${afterAnswering}`
         : `A pre-existing failure is reported for information only (no requirement review to answer): ${report}`;
@@ -931,7 +935,7 @@ export const READ_ROWS: CommandDef[] = [
         ...knownRedAtBaseLines(field(body, "knownRedAtBase")),
         // Tester #402: the rows that wait for an answer, with the command that answers each.
         ...preexistingFailureWaitingLines(field(body, "preexistingFailuresWaiting"), typeof groupId === "string" ? groupId : undefined,
-          { acceptance: acceptance?.result, review: (field(body, "requirementReview") as { state?: string } | undefined)?.state }),
+          { acceptance: acceptance?.result, review: (field(body, "requirementReview") as { state?: string } | undefined)?.state, archived: field(body, "archived") === true }),
         // Tester #365(a): where a kept delivery's files are, from the brief's own delivery (absent: nothing said).
         // Working-tree delivery spec §4.2 item 3: the first-use question, before the kept lines.
         ...(typeof groupId === "string" ? deliveryQuestionLines(groupId, body as KeptSummary, field(body, "delivery") as string | undefined, field(body, "projectDeliveryChosen")) : []),

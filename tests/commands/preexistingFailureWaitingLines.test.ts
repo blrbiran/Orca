@@ -11,11 +11,14 @@ const BRIEF = { schema: "orca-group-brief-v1", groupId: "g-alpha", state: "revie
 const WAITING = [
   { command: "`npm test` reports unrelated queue flakes", answerable: true, reportedBy: 1 },
   { command: "`npm run lint` fails on generated files", answerable: false, reportedBy: 2 },
-  // Tester #504: on a finished group the row is recorded; only a review rerun would read an answer, and the answer
-  // command stays reachable.
+  // Tester #504: on a finished group the row is recorded; only a review rerun would read an answer.
   { command: "`npm run build` failed at the base", answerable: false, onlyRerunUsesIt: true, reportedBy: 1 },
 ];
-const RECORDED = "A pre-existing failure is recorded; a review-rerun would use this answer: `npm run build` failed at the base; orca group preexisting-failure g-alpha --command \"npm run build\" --answer <allow-fix|relative|edit-requirement> --as-person";
+// Paid acceptance (session f2558b8e, 2026-12-03): #504 kept the answer command on every finished group "for a rerun", but
+// review-rerun takes only a review that did not pass, so a done group whose review passed (or an archived one) printed a
+// command whose answer nothing would ever read. This brief carries no not-passed review: the row is a fact, no command.
+// (Criterion rewritten with that fix; #504's intent -- a finished row never says it waits -- is asserted unchanged below.)
+const RECORDED = "A pre-existing failure is recorded (the group is finished; no review will read an answer): `npm run build` failed at the base";
 
 describe("group brief (#402)", () => {
   it("removes terminal control sequences from reported explanations", async () => {
@@ -68,9 +71,9 @@ describe("group brief (#402)", () => {
       "A pre-existing failure is reported for information only (no requirement review to answer): `npm run lint` fails on generated files",
       RECORDED,
     ]));
-    // #504: a finished group's row never says it waits, and it keeps the answer command available.
+    // #504: a finished group's row never says it waits; with no review to rerun it names no answer command either.
     expect(RECORDED).not.toContain("waits for your answer");
-    expect(RECORDED).toContain("orca group preexisting-failure g-alpha");
+    expect(RECORDED).not.toContain("orca group preexisting-failure");
     expect(out.stdout).not.toContain("edit-requirement>\"");
     const plain = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: BRIEF } });
     expect((await cli(["group", "brief", "g-alpha"], plain.dir)).stdout).not.toContain("pre-existing failure");
@@ -84,7 +87,33 @@ describe("group brief (#402)", () => {
     expect(out.code, out.stderr).toBe(0);
     // mutation: print the waiting line whenever the entry is unanswered -> "waits for your answer", red
     expect(out.stdout).not.toContain("waits for your answer");
-    expect(out.stdout).toContain("a review-rerun would use this answer");
+    expect(out.stdout).toContain("A pre-existing failure is recorded");
+  });
+
+  // Paid acceptance (session f2558b8e, 2026-12-03): a done group whose review passed, and an archived one, printed
+  // `orca group preexisting-failure ... --answer ...` beside `"answerable":false`; review-rerun refuses both, so that
+  // answer would never be read. The fact stays (what was red, who reported it); the answer command is named only while a
+  // review that did not pass can be rerun to read it, with the rerun step after it.
+  const doneBrief = (extra: Record<string, unknown>) => fakePanel({ "GET summary": { status: 200, body: { ...SUMMARY, groups: [{ ...SUMMARY.groups[0], state: "done" }] } },
+    "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, state: "done", ...extra,
+      preexistingFailuresWaiting: [{ command: "npm test", answerable: false, onlyRerunUsesIt: true, reportedBy: 1, explanations: [{ taskId: "T1", runId: "run-1", said: "flaky on the base" }] }] } } });
+  it.each([
+    ["review passed", { requirementReview: { state: "passed", rounds: [] }, archived: false }, "A pre-existing failure is recorded (the group is finished, its requirement review passed; no review will read an answer): npm test"],
+    ["archived, review not passed", { requirementReview: { state: "not-passed", rounds: [] }, archived: true }, "A pre-existing failure is recorded (the group is finished and archived; no review will read an answer): npm test"],
+  ])("a finished group with no review to rerun (%s) keeps the fact and names no answer command", async (_label, extra, line) => {
+    const out = await cli(["group", "brief", "g-alpha"], (await doneBrief(extra)).dir);
+    expect(out.code, out.stderr).toBe(0);
+    // mutation: keep the answer command on every finished row (the #504 line) -> red
+    expect(out.stdout).not.toContain("orca group preexisting-failure");
+    expect(out.stdout.split("\n")).toContain(line);
+    expect(out.stdout).toContain("Reported explanation for npm test by task T1 (run run-1): flaky on the base");
+  });
+
+  it("a finished group whose review did not pass keeps the answer command, then the rerun that reads it", async () => {
+    const out = await cli(["group", "brief", "g-alpha"], (await doneBrief({ requirementReview: { state: "not-passed", rounds: [] }, archived: false })).dir);
+    expect(out.code, out.stderr).toBe(0);
+    // mutation: drop the answer command on every finished row -> red
+    expect(out.stdout.split("\n")).toContain("A pre-existing failure is recorded; a review-rerun would use this answer: npm test; orca group preexisting-failure g-alpha --command \"npm test\" --answer <allow-fix|relative|edit-requirement> --as-person; then orca group review-rerun g-alpha --note '<after answering the pre-existing failure>'");
   });
 
   // Tester #599: after answering, the brief names the step that makes the answer count, from the group's own state --
