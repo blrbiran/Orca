@@ -2,12 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import type { AgentSelection } from "../../src/control/agentSelection.js";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { FIXTURE_AGENT_ID, FIXTURE_OTHER_AGENT_ID, fixtureConfigHashOf } from "./fixtures/agents.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { FIXTURE_AGENT, profileSnapshot, webFixture } from "./fixtures/web.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Audit 2026-09-26 (seat B, findings K1-K4): every fixture resolver answered ONE constant configHash for every
 // selection, so a production slip that hands a task another task's configHash (or the reconciliation a worker's) was
@@ -133,11 +133,4 @@ describe("per-task configHash, with a distinct configHash per selection (audit 2
 });
 
 /** As driverReconcile.test.ts: the reconciliation is a background process, so progress is wall-clock time. */
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await driver.round();
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });

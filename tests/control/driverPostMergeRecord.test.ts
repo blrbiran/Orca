@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { readRunActivity } from "../../src/control/activity.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Tester follow-up E §4 (#245): only a failed post-merge check (ruling R2) left anything behind, in the block reason, so a
 // person could not tell a landing whose merged tree was re-checked and passed from one that needed no check. Every landing
@@ -12,14 +12,7 @@ import { driverHarness, git } from "./fixtures/driverHarness.js";
 const LANDED = ["landed", "settled"];
 
 // Off-round check: wall-clock deadline, as driverPostMergeCheck.test.ts measures it.
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "round-first" });
 
 const isAncestor = (repo: string, commit: string, of: string): boolean => {
   try { git(repo, "merge-base", "--is-ancestor", commit, of); return true; } catch { return false; }

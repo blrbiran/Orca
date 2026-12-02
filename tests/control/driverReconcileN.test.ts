@@ -1,13 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { readDriverRun, type ExecutionDriver } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/executionDriver.js";
 import { otherSideOfWeb } from "../../src/control/driverLanding.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import type { WebFixtureTask } from "./fixtures/web.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Handoff delivery spec §5.2 (human ruling "parallel is not only two"; controller decisions N1, N2) and
 // §11 I7 / §13.2 I-6: a landing that conflicts with several landed tasks is reconciled against all of them
@@ -16,14 +17,7 @@ import type { WebFixtureTask } from "./fixtures/web.js";
 const LANDED = ["landed", "settled"];
 // The reconciliation is a background process: its progress is wall-clock time, not rounds (execution
 // driver deviation, Task 6 fix round 1, m3). Rounds 50 ms apart for at most 20 s.
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await driver.round();
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
 async function harness(tasks: readonly WebFixtureTask[], files: (id: string) => Record<string, string>, reconcile: { files: Record<string, string>; holdMs?: number }) {
   const t = await driverHarness(tasks, { files });

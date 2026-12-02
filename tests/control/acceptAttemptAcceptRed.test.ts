@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readRunActivity } from "../../src/control/activity.js";
 import { readArtifact } from "../../src/control/archive.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { readWork } from "../../src/control/queries.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import type { WebFixtureTask } from "./fixtures/web.js";
+import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 /**
  * #539, spec 2026-12-01-flaky-required-check-design.md Revision 4 (human ruling: a per-run exit, not a persistent
@@ -34,14 +34,7 @@ const accept = async (t: T, runId: string, acceptRed: string[] | undefined) => {
   const command = t.h.command("accept-attempt", { taskId: "a", runId, note: NOTE, ...(acceptRed === undefined ? {} : { acceptRed }) }, "acc-1");
   return withCommandContext(command.commandId, OWNER, () => t.service.acceptAttempt(command));
 };
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 30_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: ACCEPTANCE_DRIVER_WAIT_MS, order: "round-first" });
 const settled = (t: T, runId: string) => () => ["landed", "refused"].includes(t.body(runId).operatorAcceptance?.state);
 
 describe("accept-attempt --accept-red (#539 revision 4)", { timeout: 120_000 }, () => {

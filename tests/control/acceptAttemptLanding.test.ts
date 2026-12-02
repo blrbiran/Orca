@@ -8,12 +8,13 @@ import { readRunActivity } from "../../src/control/activity.js";
 import { readArtifact } from "../../src/control/archive.js";
 import { acceptanceEvidence } from "../../src/control/checkpoints.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
-import { DriverCrash, type ExecutionDriver } from "../../src/control/executionDriver.js";
+import { DriverCrash } from "../../src/control/executionDriver.js";
 import { prerequisiteDone } from "../../src/control/groupEdges.js";
 import { readBudgetProposal, readGroup, readWork } from "../../src/control/queries.js";
 import { snapshotSchema } from "../../src/control/snapshot.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import type { WebFixtureTask } from "./fixtures/web.js";
+import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 /**
  * Reviewed acceptance (spec 2026-11-11 §7, #227), the driver half: an owner's accepted attempt is rebuilt from the failed
@@ -43,14 +44,7 @@ const accept = async (t: T, runId: string, commandId = "acc-1") => {
 };
 
 /** Checks run off the round: rounds 50 ms apart up to a deadline (driverPostMergeCheck.test.ts's measured reason). */
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 30_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: ACCEPTANCE_DRIVER_WAIT_MS, order: "round-first" });
 const settledAcceptance = (t: T, runId: string) => () => ["landed", "refused"].includes(t.body(runId).operatorAcceptance?.state);
 
 /** Criterion 22: everything accounting is, as bytes. */

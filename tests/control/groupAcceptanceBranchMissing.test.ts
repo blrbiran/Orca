@@ -2,9 +2,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { acceptGroups, acceptanceSatisfied, saveAcceptance, type GroupAcceptanceCheck } from "../../src/control/groupAcceptance.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Tester #278: five done groups whose `orca/<g>` had been deleted made the acceptance pass throw at `rev-parse` every
 // driver round (~5 s), three log lines per group, forever (14k lines, ~10% panel CPU). A missing work branch is now a
@@ -12,14 +12,7 @@ import { driverHarness, git } from "./fixtures/driverHarness.js";
 // git child, and a new landing checks it again. Any other git failure is still retried every round, but logged once. Git
 // children are counted by a `git` shim on PATH (what is measured is what is asserted), never by reading the record back.
 
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "round-first" });
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const group = (t: Harness) => JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));

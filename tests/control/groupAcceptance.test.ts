@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { readGroupActivity } from "../../src/control/activity.js";
 import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Tester follow-up E §5 (#241): every task's checks ran on its own attempt and (R2) on its merge, yet a later landing can
 // break an earlier task's checks unseen -- the tester's group was 7/7 done while its final `npm test` failed. A group is
@@ -15,14 +15,7 @@ import { driverHarness, git } from "./fixtures/driverHarness.js";
 
 const LANDED = ["landed", "settled"];
 
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "round-first" });
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const group = (t: Harness) => JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));

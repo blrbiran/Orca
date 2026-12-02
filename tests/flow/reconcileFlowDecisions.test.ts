@@ -7,11 +7,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { listPendingDecisions } from "../../src/control/pendingDecisions.js";
 import { insertFlowRun } from "../../src/flow/store.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "../control/fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 const conflicting = [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }];
 const files = (id: string) => ({ "shared.txt": id === "a" ? "A\n" : "B\n" });
@@ -38,14 +38,7 @@ const rows = (t: Awaited<ReturnType<typeof driverHarness>>) => t.h.store.db.prep
 const inTree = (repo: string, commit: string, path: string): boolean => git(repo, "ls-tree", "-r", "--name-only", commit).split("\n").includes(path);
 
 // The reconciliation is a background process, so its progress is wall-clock time, not rounds (driverReconcile.test.ts).
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await driver.round();
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
 // The `twoConflicting` pattern of driverReconcileDecisions.test.ts, with the run's and the reconciliation's decisions.
 async function twoConflicting(reconcile: { files: Record<string, string>; decisions?: unknown }, runDecisions: HarnessOptions["decisions"]) {

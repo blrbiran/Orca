@@ -6,7 +6,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { decideFundedAllowance } from "../../src/control/fundedAllowance.js";
 import { planCeilingRaises } from "../../src/control/liveCeilingRaise.js";
 import { refreshCeilingReserves } from "../../src/control/liveCeiling.js";
@@ -16,20 +15,14 @@ import { withCommandContext } from "../../src/control/commandClient.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { answerSingleCalls } from "./fixtures/singleCallAnswers.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 const M = 1_000_000;
 const conflicting = [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }];
 const files = (id: string) => ({ "shared.txt": id === "a" ? "A\n" : "B\n" });
 const LANDED = ["landed", "settled"];
 
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await driver.round();
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
 async function twoConflicting(limit: number, reconcile: { holdMs?: number; spent?: number } = {}, workTokens?: (id: string) => number) {
   const t = await driverHarness(conflicting, { files, tokenPolicy: "optional-v1", modelVersion: "followup-g", ...(workTokens ? { workTokens } : {}) });

@@ -11,6 +11,7 @@ import { readWebGroup } from "../../src/control/webService.js";
 import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Execution driver spec §5.3: a conflicting landing is reconciled by a separate run (human ruling),
 // charged to the group, and lands as an ordinary merge of the tip and the run's own attempt.
@@ -22,14 +23,7 @@ const LANDED = ["landed", "settled"];
 // its progress is wall-clock time, not rounds (measured: 120 back-to-back rounds passed before its
 // spawn had begun). Where a reconciliation must finish, the bound is an honest deadline: rounds 50 ms
 // apart for at most 20 s.
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await driver.round();
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
 // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
 async function twoConflicting(

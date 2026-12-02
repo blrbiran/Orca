@@ -3,24 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readRunActivity } from "../../src/control/activity.js";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { postMergeCheckLines } from "../../src/commands/domains/reads.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Tester follow-up E §4 (#245): every post-merge check leaves an auditable record -- passed, failed or not needed. A check the
 // driver's stop aborted left nothing: the run sat `collected` with no word of a check that had started. It now records
 // `skipped` (why `stopped`) on the run and in its activity; nothing moved, and the next driver merges, checks and lands,
 // whose record replaces it.
 
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "round-first" });
 
 describe("a post-merge check the driver stopped records skipped:stopped (#245)", { timeout: 60_000 }, () => {
   it("records it on the run and in its activity, the run stays collected, and the next driver checks again and lands", async () => {

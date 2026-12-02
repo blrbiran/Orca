@@ -2,7 +2,6 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { readGroupActivity } from "../../src/control/activity.js";
 import { acceptanceProblem, acceptanceSatisfied, fullSuiteWarning } from "../../src/control/groupAcceptanceRecord.js";
 import { acceptanceResultOf } from "../../src/control/groupAcceptance.js";
@@ -13,6 +12,7 @@ import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
 import { acceptanceSetupDigest, failureIdentitiesOf, recordAcceptanceFailureIdentities } from "../../src/control/acceptanceFailureIdentity.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Full suite spec 2026-11-12 (#279): a group was "done, acceptance passed" on 8 focused checks while its full suite was red
 // on a behaviour between two tasks' areas. With the project's full-suite command set (its integration-check command), the
@@ -30,14 +30,7 @@ function setSuite(t: Harness, command: string): void {
   writeRepositorySettingsBody(t.h.store, repoId, { ...current, revision: current.revision + 1, checks: { ...current.checks, integrationCheck: { command } } });
 }
 
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "round-first" });
 
 describe("acceptance shortfall classification", () => {
   it.each([[79, "failed"], [0, "failed"], [276, "passed"]] as const)(

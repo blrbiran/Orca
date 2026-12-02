@@ -9,6 +9,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
+import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 const BASE_TEST = [
   "import { expect, it } from 'vitest';",
@@ -29,14 +30,7 @@ const TAP_FAILURE = (name: string) => [
 ].join("\n");
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
-async function untilDeadline(driver: ReturnType<Awaited<ReturnType<typeof driverHarness>>["driver"]>, predicate: () => boolean, deadlineMs = 30_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: ACCEPTANCE_DRIVER_WAIT_MS, order: "round-first" });
 
 const groupBody = (t: Awaited<ReturnType<typeof driverHarness>>) =>
   JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)) as Record<string, unknown>;

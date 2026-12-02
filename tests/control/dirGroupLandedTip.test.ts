@@ -9,9 +9,9 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { initialPlacement, readPlacement } from "../../src/control/dirGroup.js";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 const BRANCH = "refs/heads/orca/g";
 const LANDED = ["landed", "settled"];
@@ -30,11 +30,7 @@ function asDirGroup(t: T): string {
 }
 const landedTip = (t: T): string | null => readPlacement(groupBody(t).placement)?.landedTip ?? null;
 
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) { await new Promise((resolve) => setTimeout(resolve, 50)); await driver.round(); }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
 describe("a dir group's landings record placement.landedTip (§6.5)", () => {
   it("D: markLanded records the landing commit; a repository group's body gets no placement", async () => {

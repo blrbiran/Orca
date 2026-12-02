@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
-import { createExecutionDriver, type ExecutionDriver } from "../../src/control/executionDriver.js";
+import { createExecutionDriver } from "../../src/control/executionDriver.js";
 import { listPendingDecisions } from "../../src/control/pendingDecisions.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { reconcileDecision } from "../../src/scheduler/ledgerWiring.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Control run decisions plan Task 6: a reconciled landing's merge commit holds both the conflicted run's own
 // `.decisions/<runId>.jsonl` and the reconciliation's `.decisions/reconcile-<runId>.jsonl` (the reconcile
@@ -27,14 +28,7 @@ const ledgerLines = (repo: string, commit: string, ledgerRun: string): Record<st
   git(repo, "show", `${commit}:.decisions/${ledgerRun}.jsonl`).split("\n").filter((l) => l.trim().length > 0).map((l) => JSON.parse(l));
 
 // The reconciliation is a background process, so its progress is wall-clock time, not rounds (driverReconcile.test.ts).
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await driver.round();
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
 // The `twoConflicting` pattern of driverReconcile.test.ts, with the run's and the reconciliation's reported decisions.
 async function twoConflicting(

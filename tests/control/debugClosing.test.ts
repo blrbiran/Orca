@@ -15,6 +15,7 @@ import { deriveFixRunId } from "../../src/corrections/fields.js";
 import type { Correction } from "../../src/corrections/schema.js";
 import type { DecisionEvent } from "../../src/ledger/schema.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Debug-task design §5, §12.5, §12.6 / plan Task 9: a debug run's landing commit carries the rows that close its
 // correction. Every assertion reads git (`git show <landed>:<path>`) or the store, never writeDebugClosing's answer.
@@ -387,14 +388,7 @@ describe("a debug run's landing commit closes its correction (plan Task 9)", () 
 });
 
 // The reconciliation is a background process, so its progress is wall-clock time (driverReconcileDecisions.test.ts).
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await driver.round();
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
 describe("the same through finishReconcile (plan Task 9)", { timeout: 60_000 }, () => {
   it("the reconciled landing commit holds the closing file", async () => {

@@ -2,10 +2,10 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { resumeBlockedDriverRun } from "../../src/control/driveRecord.js";
 import { postMergeCheckPathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 // Ruling R2 (#241, plan 2026-11-10 tester follow-up B, T6): a task's required checks passed on its attempt's tree. When it
 // lands by a clean merge onto a group tip it was not tested against, the merged tree is new -- the tester's case was two
@@ -17,14 +17,7 @@ const LANDED = ["landed", "settled"];
 
 // The check runs off the driver round (as the reproduce-first and multi-directory checks do), so its progress is
 // wall-clock time, not rounds: rounds 50 ms apart up to a deadline (driverReconcile.test.ts's measured reason).
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) {
-    await driver.round();
-    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "round-first" });
 
 const isAncestor = (repo: string, commit: string, of: string): boolean => {
   try { git(repo, "merge-base", "--is-ancestor", commit, of); return true; } catch { return false; }

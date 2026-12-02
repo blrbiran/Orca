@@ -19,6 +19,7 @@ import { OFF_PLAN_PATHS_MAX, offPlanPaths, offPlanWriteOf } from "../../src/cont
 import { reviewFacts } from "../../src/control/requirementReview.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 const LANDED = ["landed", "settled"];
 const offPlanRows = (t: Awaited<ReturnType<typeof driverHarness>>) => t.h.store.db
@@ -256,11 +257,7 @@ describe("an accepted attempt's off-plan writes (accept-attempt)", { timeout: 12
 });
 
 // The reconciliation is a background process, so its progress is wall-clock time (dirGroupLandedTip.test.ts).
-async function untilDeadline(driver: ExecutionDriver, predicate: () => boolean, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) { await new Promise((resolve) => setTimeout(resolve, 50)); await driver.round(); }
-  if (!predicate()) throw new Error("the driver did not reach the expected state before the deadline");
-}
+const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
 describe("a reconciled landing records the task's own off-plan writes (R)", () => {
   it("the run that reconciled records its attempt's paths outside its targets, with its landing", async () => {
