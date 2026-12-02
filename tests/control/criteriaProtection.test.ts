@@ -29,11 +29,11 @@ const BASE: Record<string, string> = {
 };
 
 /** base: BASE committed; attempt: `change` applied on top (null deletes). Answers the classification. */
-async function classify(change: Record<string, string | null>, checks: string[] = ["node check.js", "npm test"]): Promise<{ kind: CriteriaChangeKind; signals: string[]; files: string[] }> {
+async function classify(change: Record<string, string | null>, checks: string[] = ["node check.js", "npm test"], baseFiles: Record<string, string> = BASE): Promise<{ kind: CriteriaChangeKind; signals: string[]; files: string[] }> {
   const repo = await mkdtemp(join(tmpdir(), "orca-criteria-"));
   try {
     g(repo, "init", "-q", "-b", "main");
-    for (const [path, text] of Object.entries(BASE)) { await mkdir(dirname(join(repo, path)), { recursive: true }); await writeFile(join(repo, path), text); }
+    for (const [path, text] of Object.entries(baseFiles)) { await mkdir(dirname(join(repo, path)), { recursive: true }); await writeFile(join(repo, path), text); }
     g(repo, "add", "-A"); g(repo, "commit", "-qm", "base");
     const base = g(repo, "rev-parse", "HEAD");
     for (const [path, text] of Object.entries(change)) {
@@ -102,6 +102,41 @@ describe("classifying an attempt's change to its checks (spec §3-§4.1)", () =>
     expect(result.kind).toBe(kind);
     expect(result.signals).toEqual(signals);
     expect(flagged(result)).toBe(true);
+  });
+});
+
+// #562: test configuration that lives in one part of a larger file. Only a change to that part defines the checks; a change
+// elsewhere in the same file (a version, a dependency, a vite build option) must not flag.
+describe("test configuration inside larger files (#562)", () => {
+  const PKG = (extra: Record<string, unknown>) => JSON.stringify({ name: "x", version: "1.0.0", scripts: { test: "jest" }, jest: { testMatch: ["**/*.test.js"] }, ...extra }, null, 2) + "\n";
+  const PYPROJECT = "[project]\nname = \"x\"\nversion = \"1.0.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.black]\nline-length = 88\n";
+  const SETUP_CFG = "[metadata]\nname = x\n\n[tool:pytest]\ntestpaths = tests\n\n[flake8]\nmax-line-length = 88\n";
+  const VITE = "export default { build: { outDir: 'dist' }, test: { include: ['tests/**/*.test.ts'] } };\n";
+  const VITE_NO_TEST = "export default { build: { outDir: 'dist' } };\n";
+  const base = { ...BASE, "package.json": PKG({}), "pyproject.toml": PYPROJECT, "setup.cfg": SETUP_CFG, "vite.config.ts": VITE, "web/vite.config.ts": VITE_NO_TEST };
+
+  // Mutations (each seen red): drop the jest/vitest field comparison -> package.json "none"; drop the sectioned branch ->
+  // every counter-example below flags "modified"; drop the sectioned paths from definesChecks -> the three sectioned "flags" cases are "none".
+  it.each([
+    ["package.json's jest block narrowed", { "package.json": PKG({ jest: { testMatch: ["nothing"] } }) }],
+    ["pyproject.toml's [tool.pytest.ini_options] narrowed", { "pyproject.toml": PYPROJECT.replace("testpaths = [\"tests\"]", "testpaths = [\"none\"]") }],
+    ["setup.cfg's [tool:pytest] narrowed", { "setup.cfg": SETUP_CFG.replace("testpaths = tests", "testpaths = none") }],
+    ["vite.config.ts's test block narrowed", { "vite.config.ts": VITE.replace("tests/**/*.test.ts", "none") }],
+  ] as const)("flags %s", async (_name, change) => {
+    const result = await classify(change, ["npm test"], base);
+    expect(result.kind).toBe("modified");
+    expect(result.files).toEqual(Object.keys(change));
+    expect(flagged(result)).toBe(true);
+  });
+
+  it.each([
+    ["package.json's version", { "package.json": PKG({ version: "2.0.0" }) }],
+    ["pyproject.toml outside pytest", { "pyproject.toml": PYPROJECT.replace("version = \"1.0.0\"", "version = \"2.0.0\"").replace("line-length = 88", "line-length = 100") }],
+    ["setup.cfg outside pytest", { "setup.cfg": SETUP_CFG.replace("max-line-length = 88", "max-line-length = 100") }],
+    ["a vite config with no test block", { "web/vite.config.ts": VITE_NO_TEST.replace("dist", "out") }],
+  ] as const)("does not flag %s", async (_name, change) => {
+    const result = await classify(change, ["npm test"], base);
+    expect(result).toEqual({ kind: "none", files: [], signals: [] });
   });
 });
 

@@ -103,6 +103,41 @@ describe("existing acceptance test changes", () => {
     ]));
   });
 
+  // #562: test configuration inside a larger file -- package.json's jest/vitest fields, pytest's sections of pyproject.toml
+  // and setup.cfg, a vite config's test block. Mutations (each seen red): drop the jest/vitest field comparison -> package.json
+  // not gated; drop the sectioned branch -> the counter-examples are gated; drop the sectioned paths from definesChecks ->
+  // pyproject.toml, setup.cfg and vite.config.ts are not gated.
+  it("gates test configuration inside package.json, pyproject.toml, setup.cfg and a vite config, and nothing else in them", async () => {
+    const pkg = (extra: Record<string, unknown>) => JSON.stringify({ name: "x", version: "1.0.0", scripts: { test: "jest" }, jest: { testMatch: ["**/*.test.js"] }, ...extra });
+    const pyproject = "[project]\nversion = \"1.0.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n";
+    const setupCfg = "[metadata]\nname = x\n\n[tool:pytest]\ntestpaths = tests\n";
+    const vite = "export default { build: { outDir: 'dist' }, test: { include: ['tests/**'] } };\n";
+    const viteNoTest = "export default { build: { outDir: 'dist' } };\n";
+    const files = { "package.json": pkg({}), "pyproject.toml": pyproject, "setup.cfg": setupCfg, "vite.config.ts": vite, "web/vite.config.mjs": viteNoTest };
+
+    const narrowedRepo = await repository(files);
+    const narrowed = await narrowedRepo.tip({
+      "package.json": pkg({ jest: { testMatch: ["none"] }, vitest: { include: [] } }),
+      "pyproject.toml": pyproject.replace("[\"tests\"]", "[\"none\"]"),
+      "setup.cfg": setupCfg.replace("testpaths = tests", "testpaths = none"),
+      "vite.config.ts": vite.replace("tests/**", "none"),
+    });
+    expect(await existingTestChanges(narrowedRepo.root, narrowedRepo.base, narrowed, { checks: ["npm test"], setupCommands: [] })).toMatchObject({
+      paths: ["package.json", "pyproject.toml", "setup.cfg", "vite.config.ts"],
+      weakeningSignals: ["test-config-added:package.json#vitest", "test-config-changed:package.json#jest", "test-config-changed:pyproject.toml",
+        "test-config-changed:setup.cfg", "test-config-changed:vite.config.ts"],
+    });
+
+    const otherRepo = await repository(files);
+    const other = await otherRepo.tip({
+      "package.json": pkg({ version: "2.0.0" }),
+      "pyproject.toml": pyproject.replace("1.0.0", "2.0.0"),
+      "setup.cfg": setupCfg.replace("name = x", "name = y"),
+      "web/vite.config.mjs": viteNoTest.replace("dist", "out"),
+    });
+    expect(await existingTestChanges(otherRepo.root, otherRepo.base, other, { checks: ["npm test"], setupCommands: [] })).toMatchObject({ paths: [], weakeningSignals: [] });
+  });
+
   it("gates a newly added auto-discovered test config but not a new ordinary test file", async () => {
     const repo = await repository({ "src/add.ts": "export const add = 1;\n" });
     const tip = await repo.tip({ "playwright.config.ts": "export default { testDir: './none' };\n" });

@@ -129,9 +129,40 @@ export function checkPaths(requiredChecks: readonly string[], setupCommands: rea
 export function isTestFilePath(path: string): boolean { return TEST_PATH.test(path); }
 export function isTestConfigurationPath(path: string): boolean { return TEST_CONFIG_PATH.test(path); }
 
+/**
+ * #562: files whose test configuration is one part of a larger file -- a vite config's `test` block, pytest's sections of
+ * `pyproject.toml` (`[tool.pytest...]`) and `setup.cfg` (`[tool:pytest]`). Only a change to that part defines the checks.
+ */
+const SECTIONED_TEST_CONFIG = /(^|\/)(?:vite\.config\.[^/]+|pyproject\.toml|setup\.cfg)$/i;
+export function isSectionedTestConfigurationPath(path: string): boolean { return SECTIONED_TEST_CONFIG.test(path); }
+
+const SECTION_HEADER = /^\s*\[\[?\s*[^\]=]+\]\]?\s*(?:#.*)?$/;
+/** The test-configuration part of a sectioned file (empty when it has none); compared base vs tip, never interpreted. */
+export function testConfigurationPart(path: string, text: string): string {
+  if (/(^|\/)vite\.config\.[^/]+$/i.test(path)) return /\btest\s*:/.test(text) ? text : "";
+  const pytest = /pyproject\.toml$/i.test(path) ? /^\s*\[\s*tool\.pytest(?:\.[^\]]*)?\s*\]/ : /^\s*\[\s*tool:pytest\s*\]/;
+  const kept: string[] = [];
+  let inside = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (SECTION_HEADER.test(line)) inside = pytest.test(line);
+    if (inside) kept.push(line);
+  }
+  return kept.join("\n");
+}
+
+/** #562: the `package.json` fields that configure a test runner, beside `scripts`; each as its JSON text. */
+const PACKAGE_TEST_FIELDS = ["jest", "vitest"] as const;
+export function packageTestFields(text: string): Record<string, string> | null {
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown> | null;
+    if (typeof parsed !== "object" || parsed === null) return {};
+    return Object.fromEntries(PACKAGE_TEST_FIELDS.filter((field) => parsed[field] !== undefined).map((field) => [field, JSON.stringify(parsed[field])]));
+  } catch { return null; }
+}
+
 /** §3: the check-defining files -- a required check's own file, a test file/config, `package.json`, a CI workflow. */
 export function definesChecks(path: string, fromChecks: ReadonlySet<string>): boolean {
-  return fromChecks.has(path) || isTestFilePath(path) || isTestConfigurationPath(path)
+  return fromChecks.has(path) || isTestFilePath(path) || isTestConfigurationPath(path) || isSectionedTestConfigurationPath(path)
     || path === "package.json" || path.endsWith("/package.json") || WORKFLOW.test(path);
 }
 
@@ -161,16 +192,29 @@ export async function classifyCriteriaChange(repo: string, base: string, attempt
     if (!definesChecks(path, fromChecks)) continue;
     if (path === "package.json" || path.endsWith("/package.json")) {
       if (status === "A") continue; // a new package's scripts are new, not changed checks
-      const before = scriptsOf(await show(repo, base, path)), after = status === "D" ? {} : scriptsOf(await show(repo, attempt, path));
+      const baseText = await show(repo, base, path), attemptText = status === "D" ? "{}" : await show(repo, attempt, path);
+      const before = scriptsOf(baseText), after = scriptsOf(attemptText);
       const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort().filter((name) => before[name] !== after[name]);
-      if (names.length === 0) continue;
+      // #562: the runner's own configuration in package.json (`jest`, `vitest`) defines the checks as its scripts do.
+      const fieldsBefore = packageTestFields(baseText) ?? {}, fieldsAfter = packageTestFields(attemptText) ?? {};
+      const fields = [...new Set([...Object.keys(fieldsBefore), ...Object.keys(fieldsAfter)])].filter((field) => fieldsBefore[field] !== fieldsAfter[field]);
+      if (names.length === 0 && fields.length === 0) continue;
       files.push(path);
+      for (const field of fields) { if (fieldsBefore[field] !== undefined) modified = true; else additive = true; }
       for (const name of names) {
         if (before[name] !== undefined && after[name] === undefined) signals.push(`script-removed:${path}#${name}`);
         else if (after[name] !== undefined && NO_OP.test(after[name]!) && !(before[name] !== undefined && NO_OP.test(before[name]!))) signals.push(`script-no-op:${path}#${name}`);
         else if (before[name] !== undefined) modified = true;
         else additive = true;
       }
+      continue;
+    }
+    if (isSectionedTestConfigurationPath(path) && !fromChecks.has(path)) {
+      const before = status === "A" ? "" : testConfigurationPart(path, await show(repo, base, path));
+      const after = status === "D" ? "" : testConfigurationPart(path, await show(repo, attempt, path));
+      if (before === after) continue; // a change outside its test configuration (a version, a dependency)
+      files.push(path);
+      if (before === "") additive = true; else modified = true;
       continue;
     }
     files.push(path);
@@ -243,8 +287,11 @@ export async function runChecksAtBase(input: {
       if (path === "package.json" || path.endsWith("/package.json")) {
         const now = (await gitChild(workdir, ["cat-file", "-e", `${attemptSha}:${path}`])).code === 0 ? await show(workdir, attemptSha, path) : await show(workdir, base, path);
         const parsed = JSON.parse(now) as Record<string, unknown>;
-        const before = (JSON.parse(await show(workdir, base, path)) as { scripts?: unknown }).scripts;
-        if (before === undefined) delete parsed.scripts; else parsed.scripts = before;
+        const baseParsed = JSON.parse(await show(workdir, base, path)) as Record<string, unknown>;
+        // #562: the runner fields go back with the scripts, so a narrowed `jest`/`vitest` block is not re-run as the base.
+        for (const field of ["scripts", ...PACKAGE_TEST_FIELDS]) {
+          if (baseParsed[field] === undefined) delete parsed[field]; else parsed[field] = baseParsed[field];
+        }
         await writeFile(join(workdir, path), `${JSON.stringify(parsed, null, 2)}\n`);
         continue;
       }

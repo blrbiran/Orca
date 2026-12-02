@@ -99,6 +99,16 @@ describe("runChecksAtBase (spec §4.2)", () => {
     expect(JSON.parse(readFileSync(join(w.repo, "package.json"), "utf8"))).toEqual(after);
   });
 
+  // #562: a narrowed `jest` block is part of what defines the checks; the base run puts it back with the scripts (an added
+  // runner field goes away). Mutation: restore `scripts` only -> the check sees the attempt's jest block, base-failed, red.
+  it("reverts the jest/vitest fields of a package.json with its scripts", async () => {
+    const before = { name: "x", scripts: { t: "s" }, jest: { testMatch: ["**/*.test.js"] } };
+    const after = { name: "x", scripts: { t: "s" }, jest: { testMatch: ["nothing"] }, vitest: { include: [] } };
+    const w = await workspace({ "package.json": JSON.stringify(before) }, { "package.json": JSON.stringify(after) });
+    const check = "node -e \"const p=require('./package.json');process.exit(p.jest.testMatch[0]==='**/*.test.js'&&p.vitest===undefined?0:1)\"";
+    expect(await ran(w, ["package.json"], [check])).toEqual({ kind: "base-passed" });
+  });
+
   it("leaves a file the attempt added (it has no base version)", async () => {
     const w = await workspace(BASE, { "tests/new.test.txt": "expect 4\n", "tests/value.test.txt": "expect 4 # reworded\n" });
     expect(await ran(w, ["tests/new.test.txt", "tests/value.test.txt"], ["test -f tests/new.test.txt"])).toEqual({ kind: "base-passed" });

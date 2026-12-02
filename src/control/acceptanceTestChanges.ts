@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { git } from "../scheduler/gitExec.js";
 import { QUIET_GIT } from "./workspace.js";
-import { checkPaths, definesChecks, isTestConfigurationPath, isTestFilePath } from "./criteriaProtection.js";
+import { checkPaths, definesChecks, isSectionedTestConfigurationPath, isTestConfigurationPath, isTestFilePath, packageTestFields, testConfigurationPart } from "./criteriaProtection.js";
 
 export interface ExistingTestChanges {
   paths: string[];
@@ -48,8 +48,9 @@ export async function existingTestChanges(
 
     if (packagePath(path)) {
       if (status === "A") continue;
-      const before = packageScripts(await show(repo, base, path));
-      const after = status === "D" ? {} : packageScripts(await show(repo, tip, path));
+      const baseText = await show(repo, base, path), tipText = status === "D" ? "{}" : await show(repo, tip, path);
+      const before = packageScripts(baseText);
+      const after = packageScripts(tipText);
       if (before === null || after === null) {
         paths.add(path);
         weakeningSignals.add(`package-scripts-unreadable:${path}`);
@@ -57,12 +58,26 @@ export async function existingTestChanges(
       }
       const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort().filter((name) => before[name] !== after[name]);
       const changedExisting = names.filter((name) => before[name] !== undefined);
-      if (changedExisting.length === 0) continue;
+      // #562: the runner's own configuration in package.json (`jest`, `vitest`) decides which tests run, as scripts do; a
+      // new one is gated as a new test config file is.
+      const fieldsBefore = packageTestFields(baseText) ?? {}, fieldsAfter = packageTestFields(tipText) ?? {};
+      const fields = [...new Set([...Object.keys(fieldsBefore), ...Object.keys(fieldsAfter)])].sort().filter((field) => fieldsBefore[field] !== fieldsAfter[field]);
+      if (changedExisting.length === 0 && fields.length === 0) continue;
       paths.add(path);
       for (const name of changedExisting) {
         if (after[name] === undefined) weakeningSignals.add(`script-removed:${path}#${name}`);
         else weakeningSignals.add(`script-changed:${path}#${name}`);
       }
+      for (const field of fields) weakeningSignals.add(`${fieldsBefore[field] === undefined ? "test-config-added" : "test-config-changed"}:${path}#${field}`);
+      continue;
+    }
+
+    if (isSectionedTestConfigurationPath(path) && !fromChecks.has(path)) {
+      const before = status === "A" ? "" : testConfigurationPart(path, await show(repo, base, path));
+      const after = status === "D" ? "" : testConfigurationPart(path, await show(repo, tip, path));
+      if (before === after) continue; // a change outside its test configuration (a version, a dependency)
+      paths.add(path);
+      weakeningSignals.add(before === "" ? `test-config-added:${path}` : `test-config-changed:${path}`);
       continue;
     }
 
