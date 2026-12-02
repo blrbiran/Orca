@@ -996,6 +996,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
       <GroupAcceptanceProblem groupId={groupId} acceptance={view.summary.acceptance} roles={props.roles} archived={archived} revision={revision} onCommand={onCommand} />
       {/* Pre-existing failures spec L2 (#341): a check already red before the work, with the person's three answers. */}
       <PreexistingFailureProblem groupId={groupId} rows={view.preexistingFailures} roles={props.roles} archived={archived} revision={revision} onCommand={onCommand}
+        reviewState={view.summary.requirementReview?.state}
         onEditRequirement={props.onSourceRequirement} />
       {/* Full suite spec 2026-11-12 §5 (#279): no full-suite command set (with the suggestion and Adopt), or a flaky suite; never blocking. */}
       <GroupFullSuiteWarning repoId={view.plan.repoId} acceptance={view.summary.acceptance} archived={archived} />

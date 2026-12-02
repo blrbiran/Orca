@@ -14,15 +14,18 @@ const ANSWERS: readonly PreexistingFailureAnswerV1[] = ["allow-fix", "relative",
  * review I-3). A group with no requirement review (`answerable` false: plan file, flow child, debug, multi-directory,
  * dir) shows its rows for information only (I-1). Tester #504: a finished group's row (`onlyRerunUsesIt`) is recorded
  * rather than answered now -- only a review rerun would read the answer -- and its answers stay available. The group
- * keeps running whatever the answer.
+ * keeps running whatever the answer. Paid acceptance (session f2558b8e, 2026-12-03): review-rerun takes only a review that
+ * did not pass, and an archived group is not rerun, so a finished row offers its answers only then; otherwise it is shown
+ * for information (the same rule as `orca group brief`).
  */
 export function PreexistingFailureProblem(props: {
-  groupId: string; rows: readonly PreexistingFailureV1[] | undefined; roles?: readonly Role[]; archived: boolean; revision: number;
+  groupId: string; rows: readonly PreexistingFailureV1[] | undefined; roles?: readonly Role[]; archived: boolean; revision: number; reviewState?: string;
   onCommand: (action: ControlAction) => void | Promise<number | null>; onEditRequirement?: (groupId: string) => void;
 }): JSX.Element | null {
   const { t } = useTranslation();
   if (props.rows === undefined || props.rows.length === 0) return null;
   const owner = props.roles?.includes("owner") === true;
+  const rerunReads = props.reviewState === "not-passed" && !props.archived;
   const answer = (command: string, chosen: PreexistingFailureAnswerV1): void => {
     const sent = props.onCommand({ verb: "answer-preexisting-failure", groupId: props.groupId, expectedRevision: props.revision, payload: { command, answer: chosen } });
     // Task 2 review minor 1: only after the panel accepted the answer (it resolves to the new revision; null when refused).
@@ -42,9 +45,9 @@ export function PreexistingFailureProblem(props: {
             {row.baseCheck !== undefined && <li>{t("control.preexistingFailure.baseCheck", { command: row.command, task: row.baseCheck.taskId })}</li>}
             {row.notConfirmedAtBase !== undefined && <li data-preexisting-not-confirmed="">{t("control.preexistingFailure.notConfirmed", { command: row.command })}</li>}
           </ul>
-          <p>{t(row.answerable ? "control.preexistingFailure.keepsRunning" : row.onlyRerunUsesIt === true ? "control.preexistingFailure.onlyRerun" : "control.preexistingFailure.notAnswerable")}</p>
+          <p>{t(row.answerable ? "control.preexistingFailure.keepsRunning" : row.onlyRerunUsesIt === true ? (rerunReads ? "control.preexistingFailure.onlyRerun" : "control.preexistingFailure.finished") : "control.preexistingFailure.notAnswerable")}</p>
           {row.answer !== null && <p>{t("control.preexistingFailure.answered", { answer: t(`control.preexistingFailure.answer.${row.answer}`), by: row.answered?.by ?? "" })}</p>}
-          {!props.archived && owner && (row.answerable || row.onlyRerunUsesIt === true) && (
+          {!props.archived && owner && (row.answerable || (row.onlyRerunUsesIt === true && rerunReads)) && (
             <div role="group" aria-label={t("control.preexistingFailure.title", { command: row.command })}>
               {ANSWERS.map((chosen) => (
                 <button key={chosen} type="button" aria-pressed={row.answer === chosen} title={t(`control.preexistingFailure.answerExplain.${chosen}`)}

@@ -769,6 +769,7 @@ export const zh: Translation<typeof en> = {
       keepsRunning: "组会继续运行。你的回答会记录下来，交给需求复核。",
       notAnswerable: "这个组没有需求复核可以告知，所以无需回答：这里只是告知。",
       onlyRerun: "这个组已经完成。这条记录会保留；重新复核时会用到这个回答。",
+      finished: "这个组已经结束，不会再有复核读取回答：这条记录仅供告知。",
       answered: "已回答：{{answer}}（{{by}}）。",
       answer: { "allow-fix": "允许修复", relative: "相对基线判定", "edit-requirement": "修改需求" },
       answerExplain: {

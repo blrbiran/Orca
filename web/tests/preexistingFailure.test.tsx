@@ -20,11 +20,11 @@ const ROW: PreexistingFailureV1 = {
   reportedBy: [{ taskId: "a", runId: "run-a", chose: "edited README" }, { taskId: "b", runId: "run-b", chose: "" }],
   baseCheck: { taskId: "c", runId: "run-c", at: 5 },
 };
-const show = (roles: ("owner" | "member")[], rows: PreexistingFailureV1[] | null = [ROW], answer: number | null = 7, region: "problem" | "results" = "problem") => {
+const show = (roles: ("owner" | "member")[], rows: PreexistingFailureV1[] | null = [ROW], answer: number | null = 7, region: "problem" | "results" = "problem", summary: Record<string, unknown> = {}) => {
   // The panel's sendControl answers the new revision on success, null on a refusal or an unknown outcome.
   const onCommand = vi.fn(async (_action: ControlAction) => answer), onSourceRequirement = vi.fn();
   render(<ControlGroupView focus={{ kind: "group", groupId: "g", region, taskId: null, runId: null }}
-    view={{ ...view([]), ...(rows === null ? {} : { preexistingFailures: rows }) }}
+    view={{ ...view([]), ...(rows === null ? {} : { preexistingFailures: rows }), summary: { ...view([]).summary, ...summary } }}
     config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={onCommand} roles={roles} refusal={null} onSourceRequirement={onSourceRequirement} />);
   return { onCommand, onSourceRequirement };
 };
@@ -109,8 +109,11 @@ describe("a pre-existing failure in Problems (spec L2)", () => {
     expect(row().textContent).not.toContain("recorded for the requirement review");
   });
 
-  it("a finished group's row is recorded for a review rerun, and the answer stays available (#504)", () => {
-    show(["owner"], [{ ...ROW, answerable: false, onlyRerunUsesIt: true }]);
+  // Paid acceptance (session f2558b8e, 2026-12-03): #504 kept the answers on every finished row "for a rerun", but
+  // review-rerun takes only a review that did not pass, and an archived group is not rerun. This case now names the review
+  // state that makes a rerun possible (criterion rewritten with the fix; #504's intent -- recorded, not waiting -- kept).
+  it("a finished group's row is recorded for a review rerun, and the answer stays available while its review did not pass (#504)", () => {
+    show(["owner"], [{ ...ROW, answerable: false, onlyRerunUsesIt: true }], 7, "problem", { requirementReview: { state: "not-passed", rounds: [] } });
     // mutation: keep the not-answerable wording for a finished group -> red
     expect(row().textContent).toContain("This group is done. The row is recorded; a review-rerun would use this answer.");
     expect(row().textContent).not.toContain("there is nothing to answer");
@@ -118,6 +121,31 @@ describe("a pre-existing failure in Problems (spec L2)", () => {
     expect(within(row()).getAllByRole("button")).toHaveLength(3);
     // Nothing waits: an unanswered recorded row does not count as a problem.
     expect(screen.getByRole("tab", { name: /Problems/ }).textContent).not.toMatch(/\d/);
+  });
+
+  // Paid acceptance (session f2558b8e, 2026-12-03): a done group whose review passed, or an archived one, invited an answer
+  // ("a review-rerun would use this answer", three buttons) that nothing would ever read -- review-rerun refuses both. The
+  // row keeps its facts; it offers no answer and does not say one will be used. Same rule as `orca group brief`.
+  it.each([
+    ["review passed", { requirementReview: { state: "passed", rounds: [] } }],
+    ["archived with a review that did not pass", { requirementReview: { state: "not-passed", rounds: [] }, archived: true }],
+  ])("a finished group with no review to rerun (%s) shows the facts and invites no answer", (_label, summary) => {
+    show(["owner"], [{ ...ROW, answerable: false, onlyRerunUsesIt: true }], 7, "problem", summary);
+    // mutation: keep the answers on every finished row (the #504 gate) -> three buttons in the passed case, red
+    expect(within(row()).queryAllByRole("button")).toEqual([]);
+    // mutation: keep the onlyRerun wording on every finished row -> red in both cases
+    expect(row().textContent).not.toContain("would use this answer");
+    expect(row().textContent).toContain("This group is finished and no review will read an answer: the row is shown for information.");
+    expect(row().textContent).toContain("Reported by task a");
+  });
+
+  it("zh has the finished-group wording too", async () => {
+    await i18n.changeLanguage("zh");
+    try {
+      show(["owner"], [{ ...ROW, answerable: false, onlyRerunUsesIt: true }], 7, "problem", { requirementReview: { state: "passed", rounds: [] } });
+      expect(row().textContent).toContain("这个组已经结束，不会再有复核读取回答：这条记录仅供告知。");
+      expect(row().textContent).not.toContain("会用到这个回答");
+    } finally { await i18n.changeLanguage("en"); }
   });
 
   it("an answered row says the answer and who gave it, and no longer counts on the Problems tab", () => {
