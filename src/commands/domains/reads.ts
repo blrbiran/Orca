@@ -1,3 +1,4 @@
+import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShapes.js";
 /**
  * CLI v2 plan Task 3: the read rows (spec §4). A row with one path prints that GET's body verbatim under --json; a
  * composed row (spec §14 R6 run show, proposal/task/project show) builds its body from the reads it names.
@@ -359,6 +360,13 @@ function acceptedConflictLines(requirement: unknown): string[] {
   return [`accepted conflicts: ${accepted.entries.length} (draft ${String(accepted.draftNo ?? "?")}, accepted by ${String(accepted.acceptedBy ?? "?")}): ${ids.join(", ")}`];
 }
 
+function ideaShapeLines(requirement: unknown): string[] {
+  const view = requirement as { ideaShapes?: IdeaShapeFinding[]; acceptedIdeaShapes?: { draftNo: number; acceptedBy: string; entries: IdeaShapeFinding[] } } | undefined;
+  const accepted = view?.acceptedIdeaShapes;
+  return [...(view?.ideaShapes ?? []).map(ideaShapeLine), ...(accepted?.entries ?? []).map((finding) =>
+    `Draft ${accepted!.draftNo} accepted by ${accepted!.acceptedBy}. ${ideaShapeLine(finding)}`)];
+}
+
 /** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.5): one line per amendment of an accepted criterion, both texts. */
 function criterionAmendmentLines(requirement: unknown): string[] {
   const amendments = (requirement as { criterionAmendments?: Array<{ n: number; ac: string; from: string; text: string; note: string; by: string; at: string; afterRound: number }> } | undefined)?.criterionAmendments;
@@ -476,7 +484,7 @@ function requirementShow(body: unknown): string {
     // Dogfood finding (3): Orca re-drafted after the person's feedback and nothing in this draft reports on it.
     ...(draft.feedbackAfterRedraft === undefined ? [] : [feedbackAfterRedraftLine(draft.draftNo, draft.feedbackAfterRedraft)]),
   ]);
-  return [text(body), ...lines, ...deliveryOrderDroppedLines(body), ...criterionAmendmentLines(field(body, "requirement")), ...requirementRecoveryLines(body)].join("\n");
+  return [text(body), ...lines, ...ideaShapeLines(field(body, "requirement")), ...deliveryOrderDroppedLines(body), ...criterionAmendmentLines(field(body, "requirement")), ...requirementRecoveryLines(body)].join("\n");
 }
 
 /** Spec §14 R7: the retained-result lookup needs its scope; exactly one scope flag (the global --project included). */
@@ -939,7 +947,7 @@ export const READ_ROWS: CommandDef[] = [
       const groupId = field(body, "groupId"), acceptance = field(body, "acceptance") as Parameters<typeof acceptanceLines>[1];
       const costs = (field(body, "costOutliers") as TaskCost[] | undefined) ?? [];
       const retries = new Map(((field(body, "taskRetries") as Array<{ taskId: string; retries: NonNullable<Parameters<typeof taskCostLine>[1]> }> | undefined) ?? []).map((task) => [task.taskId, task.retries]));
-      return [...firstFailureLines(body), ...reviewFixProblemLines(body), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
+      return [...firstFailureLines(body), ...reviewFixProblemLines(body), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...ideaShapeLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
         // Tester follow-up K, item 2: the acceptance line show prints, with its full-suite warning.
         ...(typeof groupId === "string" ? acceptanceLines(groupId, acceptance, (field(body, "requirementReview") as { state?: string } | undefined)?.state) : []),
         ...(typeof groupId === "string" ? deliveryLines(groupId, field(body, "deliveredAcceptance") as Parameters<typeof deliveryLines>[1], field(body, "integration") as { retryAfter?: number; transient?: number; transientReason?: string | null } | undefined) : []),

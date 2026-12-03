@@ -20,7 +20,8 @@ describe("a requirement naming a full suite this project has not set (#551)", ()
     const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
     expect(out.code).toBe(2);
     // mutation: drop the requirement accept row's next -> no next lines, red
-    expect(out.stderr).toContain("orca: next: orca check set integration-check --command 'npm test' --as-person\norca: next: orca requirement accept g-alpha --without-full-suite");
+    // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
+    expect(out.stderr).toContain(`orca: next: orca check set integration-check --command 'npm test' --as-person --control-state-dir '${w.dir}'\norca: next: orca requirement accept g-alpha --without-full-suite --control-state-dir ${w.dir}`);
   });
 
   it("--without-full-suite sends withoutFullSuite; without it the payload is as before", async () => {

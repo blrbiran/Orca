@@ -24,6 +24,7 @@ import { activeChain, chainRounds, reviseRound } from "./clarifyChain.js";
 import { routedAttributionFor } from "./commandClient.js";
 import { renderRequirementDocument } from "./requirementDocument.js";
 import { deliveryProblems } from "./requirementDelivery.js";
+import { compareIdeaCodeShapes } from "./ideaCodeShapes.js";
 import { fullSuiteCommand } from "./fullSuite.js";
 import {
   clarifyLimits, insertClarifyingGroup, latestDraft, latestRound, newDraft, newRound, queueRequirementCall, readDraft, readRequirementGroup, readRounds, saveRequirementGroup,
@@ -543,13 +544,23 @@ export async function applyRequirementDraftAccept(
         // #551: a requirement naming a full suite no task runs, in a project with no full-suite command, would be accepted
         // without that suite ever running; the person says so (`withoutFullSuite`) or sets the command first. The hint is
         // read from the document the person reviewed (requirement show's: the live one, before the freeze below).
-        const named = deliveryProblems(renderRequirementDocument({ groupId: id, requirement: group.requirement, rounds: chainRounds(readRounds(deps.store, id)), acceptedSplit: null }), draft.output)
+        const frozenRounds = chainRounds(readRounds(deps.store, id));
+        const named = deliveryProblems(renderRequirementDocument({ groupId: id, requirement: group.requirement, rounds: frozenRounds, acceptedSplit: null }), draft.output)
           .find((entry) => entry.problem === "missing-full-suite")?.command;
         if (named !== undefined) {
           const unset = fullSuiteCommand(deps.store, group.requirement.repoId) === null;
           if (unset && command.payload.withoutFullSuite !== true) throw new ControlError("requirement-full-suite-unset", named);
           group.requirement = { ...group.requirement, namedSuite: { command: named, ...(unset ? { withoutFullSuite: { by: command.actorId, at: now.toISOString() } } : {}) } };
         }
+        const agreed = frozenRounds.filter((round) => round.result !== null).at(-1)?.result;
+        const changed = agreed == null ? [] : compareIdeaCodeShapes(group.requirement.idea, agreed).filter(({ kind }) => kind === "changed");
+        if (changed.length > 0 && command.payload.despiteIdeaChanges !== true) {
+          throw new ControlError("requirement-idea-shapes-changed", changed.map(({ key }) => key).join(","));
+        }
+        if (changed.length > 0) group.requirement.acceptedIdeaShapes = {
+          draftNo: draft.draftNo, acceptedAt: now.toISOString(), acceptedBy: command.actorId, entries: changed,
+        };
+        else delete group.requirement.acceptedIdeaShapes;
         // #557: the accepted draft's own report that it does not meet the requirement as written is kept beside the
         // accepted draft number and actor, so the person's decision stays readable after acceptance.
         const conflicts = draft.output.requirementConflicts ?? [];
@@ -560,7 +571,6 @@ export async function applyRequirementDraftAccept(
           } };
         }
         // 1. Freeze the document: rendered from the records now, stored once, named by its hash (spec §4.3, §10).
-        const frozenRounds = chainRounds(readRounds(deps.store, id));
         const text = renderRequirementDocument({ groupId: id, requirement: group.requirement, rounds: frozenRounds, acceptedSplit: draft.output });
         // #548/#501: the document says `(no stated order: …)` exactly when the latest round with a result states none
         // (null; absent is a round before the order existed, which renders nothing); the receipt says so too.

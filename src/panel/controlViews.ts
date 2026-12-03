@@ -58,6 +58,8 @@ import { decodeEstimateRecord, estimateIsStale, readArchivedPlan, readBudgetProp
 import { NEWEST_ESTIMATE_INSTRUCTION, olderEstimateInstruction } from "../control/estimateInstructionAge.js";
 import { readCanonicalRecord } from "../control/snapshot.js";
 import { sameProfileHash } from "../control/profiles.js";
+import { compareIdeaCodeShapes } from "../control/ideaCodeShapes.js";
+import { fullSuiteCommand } from "../control/fullSuite.js";
 import { clarifyLimits, hasRequirementBlock, latestDraft, latestRound, readDrafts, readRequirementGroup, readRounds, refuseClarifying } from "../control/requirementRecords.js";
 import { QUOTA_PROBE_MAX_OUTPUT_TOKENS, probeVerdictSchema, quotaProbeIdentitySchema } from "../control/quotaProbeCall.js";
 import { isGroupCallPurpose, isGroupCallWorkItem, readGroupCallContract } from "../control/groupSingleCall.js";
@@ -615,6 +617,8 @@ export function requirementSummaryOf(store: ControlStore, groupId: string): Requ
 function requirementSummaryFromSnapshot(store: ControlStore, groupId: string, snapshot?: GroupReadSnapshot): RequirementSummaryV1 {
   const group = readRequirementGroup(store, groupId);
   const round = latestRound(store, groupId), draft = latestDraft(store, groupId);
+  const agreed = draft?.state === "awaiting-review" ? chainRounds(readRounds(store, groupId)).filter((entry) => entry.result !== null).at(-1)?.result : null;
+  const ideaShapes = agreed == null ? [] : compareIdeaCodeShapes(group.requirement.idea, agreed);
   const openQuestions = round !== null && round.state === "awaiting-answers" && round.result !== null ? round.result.questions.length : 0;
   // Tester #515 (form C): a round may ask no question and still carry glossary entries or ADRs. An empty `answer --finish`
   // accepts them all by default (verbs.ts filledAnswer), so "the round asked nothing" is NOT the same as "nothing waits on
@@ -634,6 +638,8 @@ function requirementSummaryFromSnapshot(store: ControlStore, groupId: string, sn
     // Issue 91 review fix: only on a handoff-unresolved stop -- whether recovery-retry can act on it.
     ...(groupStopState(store, groupId) === "handoff-unresolved" ? { stopRetryable: unresolvedStopRetryable(store, groupId) } : {}),
     ...agentQuotaOf(groupId, group.requirement.consensus === null ? round : draft),
+    ...(ideaShapes.length === 0 ? {} : { ideaShapes }),
+    ...(group.requirement.acceptedIdeaShapes === undefined ? {} : { acceptedIdeaShapes: group.requirement.acceptedIdeaShapes }),
     // #557: the conflicts the person accepted with the plan, so a brief or card shows them without the draft history.
     ...(group.requirement.acceptedConflicts === undefined ? {} : { acceptedConflicts: group.requirement.acceptedConflicts }),
     // #542: a person's amendments of accepted criteria, so a brief or card shows both texts.
@@ -2236,13 +2242,16 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
     : renderRequirementDocument({ groupId, requirement, rounds: chainRounds(rounds), acceptedSplit: null });
   // Flow engine spec §10.3: the active chain (superseded rounds are the rest); the cap counts its positions.
   const { chain } = activeChain(rounds);
+  const summary = readGroupSummary(store, groupId);
   const view = {
-    schema: "orca-requirement-view-v1" as const, epoch, changeSeq: readProjectionState(store).changeSeq, summary: readGroupSummary(store, groupId),
+    schema: "orca-requirement-view-v1" as const, epoch, changeSeq: readProjectionState(store).changeSeq, summary,
     requirement: { requirementId: requirement.requirementId, repoId: requirement.repoId, slug: requirement.slug, contentLanguage: requirement.contentLanguage,
       createdOn: requirement.createdOn, idea: requirement.idea, consensus: requirement.consensus, acceptedDraftNo: requirement.acceptedDraftNo,
       document: requirement.document === null ? null : { sha256: requirement.document.sha256, frozenAt: requirement.document.frozenAt }, export: requirement.export,
       // Tester #379: the link both ways between a requirement and the group it was re-split as.
       ...(requirement.resplitOf === undefined ? {} : { resplitOf: requirement.resplitOf }), ...(requirement.resplitAs === undefined ? {} : { resplitAs: requirement.resplitAs }),
+      ...(summary.requirement?.ideaShapes === undefined ? {} : { ideaShapes: summary.requirement.ideaShapes }),
+      ...(requirement.acceptedIdeaShapes === undefined ? {} : { acceptedIdeaShapes: requirement.acceptedIdeaShapes }),
       // #557: the conflicts the person accepted with the plan.
       ...(requirement.acceptedConflicts === undefined ? {} : { acceptedConflicts: requirement.acceptedConflicts }),
       // #542: a person's amendments of accepted criteria (the document keeps the accepted text).
@@ -2264,13 +2273,17 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
       // Dogfood finding (3): and, when Orca re-drafted after the person's feedback, that nothing reports on it.
       // Review M3: both only on the draft awaiting review (the one the person decides on); review M1: not across a revision.
       const reviewing = shown.output !== null && shown.layers !== null && shown.state === "awaiting-review";
+      const delivery = shown.output !== null && shown.layers !== null ? deliveryProblems(document, shown.output) : [];
+      const namedSuite = reviewing && shown.draftNo === drafts.at(-1)?.draftNo ? delivery.find(({ problem }) => problem === "missing-full-suite")?.command : undefined;
+      const fullSuiteUnset = namedSuite !== undefined && fullSuiteCommand(store, requirement.repoId) === null ? namedSuite : undefined;
       const carry = reviewing ? feedbackAfterRedraft(drafts, shown.draftNo, requirement.consensusWithdrawn?.lastDraftNo ?? null) : null;
       // Handoff open item (session f2558b8e): an edge the stated Delivery order or the draft's unit graph needs is no candidate.
       return shown.output !== null && shown.layers !== null ? { ...shown, parallelCandidates: parallelCandidates(shown.output, order), impliedPathsOutsideTargets: impliedPathsOutsideTargets(shown.output),
         goalPathsOutsideTargets: goalPathsOutsideTargets(shown.output), overlapSerialized: overlapSerialized(shown.output),
         requirementUnits: requirementUnitProblems(document, shown.output),
         // Tester #385 (second shape): the requirement asked for a full suite no task runs -- a hint only.
-        requirementDelivery: deliveryProblems(document, shown.output),
+        requirementDelivery: delivery,
+        ...(fullSuiteUnset === undefined ? {} : { fullSuiteUnset }),
         ...(reviewing ? { runtimeDataPaths: runtimeDataPaths(shown.output!, document) } : {}),
         ...(carry === null ? {} : { feedbackAfterRedraft: carry }) } : shown;
     }), spendCapBlock: readSpendCapBlock(store, groupId),

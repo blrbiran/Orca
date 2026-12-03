@@ -46,6 +46,15 @@ export type ControlConfigV1 = {
   errorCatalog: Array<{ code: string; status: number }>;
 };
 
+export type IdeaShapeFinding = {
+  kind: "changed" | "mixed" | "unstated" | "not-mentioned" | "statement-only" | "limit";
+  key: string;
+  expected: string[];
+  found: Array<{ location: string; signature: string }>;
+  skipped?: number;
+};
+type AcceptedIdeaShapes = { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
+
 /** N1 spec §11.2: the requirement line of the summary (webProtocol.ts requirementSummarySchema, field for field). */
 export type RequirementSummaryV1 = {
   roundNo: number | null;
@@ -74,6 +83,8 @@ export type RequirementSummaryV1 = {
   /** Dogfood finding (1): only when the current step ended requirement-agent-quota -- the provider's text, its reset (epoch ms), the next step. */
   agentQuota?: { detail: string | null; resetAt: number | null; next: string };
   /** #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted. */
+  ideaShapes?: IdeaShapeFinding[];
+  acceptedIdeaShapes?: AcceptedIdeaShapes;
   acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> };
   /** #542: a person's amendments of accepted criteria, in order. */
   criterionAmendments?: CriterionAmendmentV1[];
@@ -394,6 +405,8 @@ export type RequirementViewV1 = {
     resplitOf?: { groupId: string; draftNo: number };
     resplitAs?: { groupId: string; at: string };
     /** #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted. */
+    ideaShapes?: IdeaShapeFinding[];
+    acceptedIdeaShapes?: AcceptedIdeaShapes;
     acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> };
     /** #542: a person's amendments of accepted criteria, in order (the document keeps the accepted text). */
     criterionAmendments?: CriterionAmendmentV1[];
@@ -1004,7 +1017,7 @@ export type RequirementAnswerPayloadV1 = {
 };
 export type RequirementConsensusPayloadV1 = { roundNo: number };
 export type RequirementDraftFeedbackPayloadV1 = { draftNo: number; feedback: string };
-export type RequirementDraftAcceptPayloadV1 = { draftNo: number; draftHash: string };
+export type RequirementDraftAcceptPayloadV1 = { draftNo: number; draftHash: string; despiteIdeaChanges?: true };
 /** Tester follow-up K: apply one of the draft's hints; the server re-validates the edited split as the next draft. */
 export type RequirementDraftEditPayloadV1 = { draftNo: number; draftHash: string;
   // Tester #384: the edit names the pairs (`--pair`) or asks for all of them; the Web button keeps the old one-shot meaning.

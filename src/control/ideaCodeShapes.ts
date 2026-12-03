@@ -1,0 +1,170 @@
+import { z } from "zod";
+import { canonicalTimestampSchema, safeInteger } from "./schema.js";
+
+const identifier = "[A-Za-z_$][\\w$]*";
+const name = `${identifier}(?:\\.${identifier})*`;
+const plain = new RegExp(`^${identifier}$`);
+const reserved = new Set(["if", "for", "while", "switch", "catch", "return", "typeof", "function", "new", "true", "false", "null", "undefined", "NaN", "Infinity"]);
+const languages = new Set(["js", "ts", "javascript", "typescript", "jsx", "tsx", "mjs", "cjs"]);
+const cap = 32;
+
+export const ideaShapeFindingSchema = z.object({
+  kind: z.enum(["changed", "mixed", "unstated", "not-mentioned", "statement-only", "limit"]),
+  key: z.string(), expected: z.array(z.string()),
+  found: z.array(z.object({ location: z.string(), signature: z.string() }).strict()),
+  skipped: z.number().int().positive().optional(),
+}).strict();
+export const acceptedIdeaShapesSchema = z.object({
+  draftNo: safeInteger.positive(), acceptedAt: canonicalTimestampSchema, acceptedBy: z.string().min(1),
+  entries: z.array(ideaShapeFindingSchema).min(1),
+}).strict();
+
+export type IdeaShapeFinding = z.infer<typeof ideaShapeFindingSchema>;
+
+/** Keep fence contents separate so backticks inside an unsupported fence cannot start an inline span. */
+function codeQuotes(text: string): Array<{ code: string; supported: boolean }> {
+  const quotes: Array<{ code: string; supported: boolean }> = [];
+  const tokens = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([^\n]*)\n|(?<!`)`{1,2}(?!`)/gm;
+  for (let token = tokens.exec(text); token !== null; token = tokens.exec(text)) {
+    if (token[1] !== undefined) {
+      const fence = token[1];
+      const end = new RegExp(`^[ \\t]{0,3}${fence[0]}{${fence.length},}[ \\t]*$`, "gm");
+      end.lastIndex = tokens.lastIndex;
+      const close = end.exec(text);
+      quotes.push({ code: text.slice(tokens.lastIndex, close?.index), supported: languages.has(token[2]!.trim().toLowerCase()) });
+      tokens.lastIndex = close === null ? text.length : end.lastIndex;
+    } else {
+      const end = new RegExp(`(?<!\`)${token[0]}(?!\`)`, "g");
+      end.lastIndex = tokens.lastIndex;
+      const close = end.exec(text);
+      if (close === null) continue;
+      quotes.push({ code: text.slice(tokens.lastIndex, close.index), supported: true });
+      tokens.lastIndex = end.lastIndex;
+    }
+  }
+  return quotes;
+}
+
+const closer: Readonly<Record<string, string>> = { "(": ")", "{": "}", "[": "]", "<": ">" };
+
+/** Scan one balanced group and split on its own commas. Quotes and nested groups do not delimit parameters. */
+function group(text: string, start: number): { end: number; parts: string[] } | undefined {
+  const stack = [closer[text[start]!]!];
+  const parts: string[] = [];
+  let from = start + 1, quote = "";
+  for (let i = from; i < text.length; i++) {
+    const char = text[i]!;
+    if (quote !== "") {
+      if (char === "\\") i++;
+      else if (char === quote) quote = "";
+    } else if (char === "'" || char === '"' || char === "`") quote = char;
+    else if (closer[char] !== undefined) stack.push(closer[char]!);
+    else if (char === stack.at(-1) && !(char === ">" && text[i - 1] === "=")) {
+      stack.pop();
+      if (stack.length === 0) {
+        const last = text.slice(from, i).trim();
+        if (last !== "") parts.push(last);
+        return { end: i + 1, parts };
+      }
+    } else if (char === "," && stack.length === 1) {
+      parts.push(text.slice(from, i).trim());
+      from = i + 1;
+    }
+  }
+  return undefined;
+}
+
+function parameter(text: string): string | undefined {
+  if (text.startsWith("{") || text.startsWith("[")) {
+    const binding = group(text, 0);
+    if (binding === undefined || !/^(?:\s*[:=][\s\S]+)?$/.test(text.slice(binding.end))) return undefined;
+    if (text.startsWith("[")) return binding.parts.every((part) => plain.test(part)) ? `[${binding.parts.length}]` : undefined;
+    const keys = binding.parts.map((part) => {
+      if (new RegExp(`^\\.\\.\\.${identifier}$`).test(part)) return "...";
+      const entry = new RegExp(`^(${identifier})(?:\\s*:\\s*(${identifier}))?(?:\\s*=[\\s\\S]+)?$`).exec(part);
+      return entry === null || reserved.has(entry[2] ?? "") ? undefined : entry[1];
+    });
+    return keys.includes(undefined) ? undefined : `{${keys.sort().join(",")}}`;
+  }
+  const slot = new RegExp(`^(\\.\\.\\.)?(${identifier})\\??(?:\\s*(?::|=(?![=>]))[\\s\\S]+)?$`).exec(text);
+  if (slot === null || reserved.has(slot[2]!)) return undefined;
+  return slot[1] === undefined ? "_" : "...";
+}
+
+type Signature = { key: string; signature: string; shape: string; parameters: string[] };
+
+function signatures(text: string): Signature[] {
+  const heads = new RegExp(`(?<![\\w$.])(${name})\\s*(?=[<(])`, "g");
+  const found: Signature[] = [];
+  for (const head of text.matchAll(heads)) {
+    const key = head[1]!;
+    if (reserved.has(key)) continue;
+    let start = head.index + head[0].length;
+    if (text[start] === "<") {
+      const generics = group(text, start);
+      if (generics === undefined) continue;
+      start = generics.end;
+      while (/\s/.test(text[start] ?? "")) start++;
+    }
+    if (text[start] !== "(") continue;
+    const args = group(text, start);
+    if (args === undefined || args.parts.length === 0) continue;
+    const kinds = args.parts.map(parameter);
+    if (kinds.some((kind) => kind === undefined)) continue;
+    const parameters = kinds as string[];
+    found.push({ key, signature: text.slice(head.index, args.end).replace(/\s+/g, " "), shape: parameters.join(","), parameters });
+  }
+  return found;
+}
+
+/** Compare only repeatable evidence in the idea and the agreed text. A mention by itself is advisory. */
+export function compareIdeaCodeShapes(idea: string, agreed: { statement: string; acceptanceCriteria: readonly { id: string; text: string }[] }): IdeaShapeFinding[] {
+  const byKey = new Map<string, Signature[]>();
+  let total = 0;
+  const seen = new Set<string>();
+  for (const quote of codeQuotes(idea)) {
+    if (!quote.supported) continue;
+    for (const signature of signatures(quote.code)) {
+      if (signature.parameters.length < 2 && !signature.parameters[0]?.startsWith("{")) continue;
+      const identity = `${signature.key}(${signature.shape})`;
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      if (++total > cap) continue;
+      const list = byKey.get(signature.key) ?? [];
+      list.push(signature);
+      byKey.set(signature.key, list);
+    }
+  }
+  if (byKey.size === 0) return [];
+  const fields = [{ location: "statement", text: agreed.statement }, ...agreed.acceptanceCriteria.map(({ id, text }) => ({ location: id, text }))];
+  const hits = fields.flatMap(({ location, text }) => signatures(text).map((hit) => ({ ...hit, location })));
+  const findings: IdeaShapeFinding[] = [];
+  for (const [key, expected] of byKey) {
+    const expectedShapes = new Set(expected.map((entry) => entry.shape));
+    const current = hits.filter((hit) => hit.key === key);
+    const equal = current.filter((hit) => expectedShapes.has(hit.shape));
+    const different = current.filter((hit) => !expectedShapes.has(hit.shape));
+    const mention = new RegExp(`(?<![\\w$.])${key.replace(/[.$]/g, "\\$&")}(?![\\w$]|\\.[A-Za-z_$])`);
+    const mentioned = fields.some(({ text }) => mention.test(key.includes(".") || /[a-z][A-Z]/.test(key) ? text : codeQuotes(text).map(({ code }) => code).join("\n")));
+    const kind = different.length > 0 ? equal.length === 0 ? "changed" : "mixed"
+      : equal.length === 0 ? mentioned ? "unstated" : "not-mentioned"
+      : equal.every((hit) => hit.location === "statement") ? "statement-only" : null;
+    if (kind !== null) findings.push({ kind, key, expected: expected.map(({ signature }) => signature),
+      found: current.map(({ signature, location }) => ({ signature, location })) });
+  }
+  if (total > cap) findings.push({ kind: "limit", key: "", expected: [], found: [], skipped: total - cap });
+  return findings;
+}
+
+export function ideaShapeLine(finding: IdeaShapeFinding): string {
+  if (finding.kind === "limit") return `${finding.skipped} more idea signature shapes were left unchecked.`;
+  const expected = finding.expected.map((signature) => JSON.stringify(signature)).join(" or ");
+  const seen = finding.found.map(({ location, signature }) => `${location} has ${JSON.stringify(signature)}`).join(", ");
+  switch (finding.kind) {
+    case "changed": return `Idea signature changed for ${finding.key}. The idea has ${expected}. ${seen}.`;
+    case "mixed": return `The requirement includes matching and different signatures for ${finding.key}. The idea has ${expected}. ${seen}.`;
+    case "unstated": return `The requirement mentions ${finding.key} without a comparable signature. The idea has ${expected}.`;
+    case "not-mentioned": return `The requirement does not mention ${finding.key}. The idea has ${expected}.`;
+    case "statement-only": return `The statement keeps ${expected}. No acceptance criterion quotes that shape.`;
+  }
+}

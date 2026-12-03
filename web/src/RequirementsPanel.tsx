@@ -27,7 +27,7 @@ import { localDateTime } from "./ui/localTime.js";
 import type { ControlAction } from "./controlApi.js";
 import { nextCommandId } from "./controlApi.js";
 import type { ControlRefusal, KeptForDelivery } from "./controlState.js";
-import type { AgentsViewV1, ControlConfigV1, ControlSummaryV1, ModelListState, OperatorPreferencesV1, RequirementConflictV1, RequirementDraftEditPayloadV1, RequirementViewV1 } from "./controlTypes.js";
+import type { AgentsViewV1, ControlConfigV1, ControlSummaryV1, IdeaShapeFinding, ModelListState, OperatorPreferencesV1, RequirementConflictV1, RequirementDraftEditPayloadV1, RequirementViewV1 } from "./controlTypes.js";
 import { requirementSelection } from "./requirementAgent.js";
 import { inScope } from "./projectScope.js";
 import type { GroupScope } from "./projectScope.js";
@@ -393,6 +393,17 @@ function RequirementConflicts(props: { conflicts: RequirementConflictV1[]; curre
   );
 }
 
+function IdeaShapeFindings({ entries, blocking = false }: { entries: IdeaShapeFinding[]; blocking?: boolean }): JSX.Element {
+  const { t } = useTranslation();
+  return <div role={blocking ? "alert" : "note"} aria-label={t("requirements.ideaShapesTitle")} data-tone="warn">
+    <p>{t("requirements.ideaShapesTitle")}</p>
+    <ul>{entries.map((entry) => <li key={entry.key}>
+      {t(`requirements.ideaShapes.${entry.kind}`, { key: entry.key, expected: entry.expected.join(" / "), count: entry.skipped ?? 0 })}
+      {entry.found.map(({ location, signature }, index) => <div key={index}>{location} · <code>{signature}</code></div>)}
+    </li>)}</ul>
+  </div>;
+}
+
 function DraftReview(props: { view: View; draft: Draft; current: boolean; onCommand: OnCommand; archived?: boolean } & EditableDrafts): JSX.Element {
   const { t } = useTranslation();
   const { draft } = props, groupId = props.view.summary.groupId;
@@ -404,9 +415,13 @@ function DraftReview(props: { view: View; draft: Draft; current: boolean; onComm
     && (draft.state === "awaiting-review" || props.view.requirement.acceptedDraftNo === draft.draftNo);
   const [moreOpen, setMoreOpen] = useState(false);
   // #351 addendum (spec D2, the Issue 88 shape): a draft whose split reports conflicts is accepted only after a dialog.
-  const [confirmingConflicts, setConfirmingConflicts] = useState(false);
+  const [confirmingHash, setConfirmingHash] = useState<string | null>(null);
   const conflicts = conflictsOf(draft);
-  const accept = () => props.onCommand({ verb: "requirement-draft-accept", groupId, expectedRevision: revisionOf(props.view), payload: { draftNo: draft.draftNo, draftHash: draft.draftHash! } });
+  const ideaShapes = props.current && draft.state === "awaiting-review" ? props.view.requirement.ideaShapes ?? [] : [];
+  const blockingShapes = ideaShapes.filter(({ kind }) => kind === "changed");
+  const accepted = props.view.requirement.acceptedIdeaShapes;
+  const accept = (despiteIdeaChanges?: true) => props.onCommand({ verb: "requirement-draft-accept", groupId,
+    expectedRevision: revisionOf(props.view), payload: { draftNo: draft.draftNo, draftHash: draft.draftHash!, ...(despiteIdeaChanges ? { despiteIdeaChanges } : {}) } });
   const mayEdit = !props.archived && draft.state === "awaiting-review" && draft.draftHash !== null;
   const edit = (change: RequirementDraftEditPayloadV1["edit"]) =>
     props.onCommand({ verb: "requirement-draft-edit", groupId, expectedRevision: revisionOf(props.view), payload: { draftNo: draft.draftNo, draftHash: draft.draftHash!, edit: change } });
@@ -455,6 +470,8 @@ function DraftReview(props: { view: View; draft: Draft; current: boolean; onComm
         {draft.feedbackAfterRedraft.conflictsBefore.length > 0 && <> {t("requirements.feedbackConflictsBefore", { criteria: draft.feedbackAfterRedraft.conflictsBefore.join(", ") })}</>}</p>}
       {/* #351 addendum: the split's own report that this draft does not meet the requirement as written (code does not judge it). */}
       {conflicts.length > 0 && <RequirementConflicts conflicts={conflicts} current={props.current} />}
+      {ideaShapes.length > 0 && <IdeaShapeFindings entries={ideaShapes} blocking={blockingShapes.length > 0} />}
+      {accepted?.draftNo === draft.draftNo && <><p>{t("requirements.ideaShapesAccepted", { by: accepted.acceptedBy })}</p><IdeaShapeFindings entries={accepted.entries} /></>}
       {draft.reasons.length > 0 && <><p>{t("requirements.handedBack")}</p><ul>{draft.reasons.map((reason) => { const words = explainSplitReason(reason); return <li key={reason}>{reason}{words !== null ? ` · ${words}` : ""}</li>; })}</ul></>}
       {!props.archived && draft.state === "awaiting-review" && (
         <>
@@ -462,16 +479,17 @@ function DraftReview(props: { view: View; draft: Draft; current: boolean; onComm
           <div className={actionRow}>
           <button type="button" disabled={feedback.trim() === ""} onClick={() => props.onCommand({ verb: "requirement-draft-feedback", groupId, expectedRevision: revisionOf(props.view), payload: { draftNo: draft.draftNo, feedback } },
             { slot: "feedback", key, value: feedback })}>{t("requirements.sendBack")}</button>
-          <button type="button" onClick={() => (conflicts.length > 0 ? setConfirmingConflicts(true) : accept())}>{t("requirements.acceptSplit")}</button>
+          <button type="button" onClick={() => (conflicts.length > 0 || blockingShapes.length > 0 ? setConfirmingHash(draft.draftHash) : accept())}>{t("requirements.acceptSplit")}</button>
           </div>
-          {confirmingConflicts && (
-            <div role="dialog" aria-label={t("requirements.requirementConflictsTitle", { count: conflicts.length })}>
-              <p>{t("requirements.requirementConflictsTitle", { count: conflicts.length })}</p>
+          {confirmingHash !== null && confirmingHash === draft.draftHash && (
+            <div role="dialog" aria-label={conflicts.length > 0 ? t("requirements.requirementConflictsTitle", { count: conflicts.length }) : t("requirements.ideaShapesTitle")}>
+              {conflicts.length > 0 && <><p>{t("requirements.requirementConflictsTitle", { count: conflicts.length })}</p>
               <ul>{conflicts.map((entry, index) => <li key={index}>{t("requirements.requirementConflict", { criterion: entry.criterion, why: entry.why })}</li>)}</ul>
-              <p>{t("requirements.requirementConflictsHelp")}</p>
+              <p>{t("requirements.requirementConflictsHelp")}</p></>}
+              {blockingShapes.length > 0 && <><IdeaShapeFindings entries={blockingShapes} /><p>{t("requirements.ideaShapesConfirm")}</p></>}
               <div className={actionRow}>
-                <button type="button" onClick={() => { setConfirmingConflicts(false); accept(); }}>{t("requirements.acceptAnyway")}</button>
-                <button type="button" onClick={() => setConfirmingConflicts(false)}>{t("requirements.consensusCancel")}</button>
+                <button type="button" onClick={() => { setConfirmingHash(null); accept(blockingShapes.length > 0 ? true : undefined); }}>{t("requirements.acceptAnyway")}</button>
+                <button type="button" onClick={() => setConfirmingHash(null)}>{t("requirements.consensusCancel")}</button>
               </div>
             </div>
           )}

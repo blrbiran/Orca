@@ -99,7 +99,8 @@ describe("the overview across directories (M5, §6.3)", () => {
       // human 2026-12-02 (controller, session b1bc857e), spec 2026-12-02-multi-dir-delivery-order-design.md Revision 1 R1.2:
       // a multi round now states the delivery order (clarify multi v2, whose head is v5's); it still encodes: a multi
       // group gets the several-directories instruction and the project overview.
-      expect(prompt.startsWith("Orca requirement clarification, instruction version 5.")).toBe(true);
+      // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
+      expect(prompt.startsWith("Orca requirement clarification, instruction version 6.")).toBe(true);
       expect(prompt).toContain("for a project made of several directories (repositories or folders), listed in order; the first is the primary");
       expect(prompt).toContain("<<<ORCA-DATA project-overview ");
       expect(prompt).not.toContain("<<<ORCA-DATA repository-overview ");
@@ -255,7 +256,8 @@ describe("a single-repository group's prompts are byte-equal to today's (M5, §6
       // Ruling: 「这次批准改写所有必要的判据」 (human, Orca session 2026-11-18): #341 L1 added a rule to the clarify instruction, so its head is version 4 (was 3).
       // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a single-directory round is sent clarify v5 (v4 plus the
       // delivery order); this still encodes that a single-repository group is sent the single instruction, newest version.
-      expect(prompt.startsWith("Orca requirement clarification, instruction version 5.")).toBe(true);
+      // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
+      expect(prompt.startsWith("Orca requirement clarification, instruction version 6.")).toBe(true);
       expect(prompt).toContain("for one software repository");
       expect(prompt).toContain("<<<ORCA-DATA repository-overview ");
       expect(prompt).not.toContain("project-overview");

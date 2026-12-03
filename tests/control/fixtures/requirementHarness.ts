@@ -38,7 +38,8 @@ export interface QueuedAnswer {
 // Ruling: 「这次批准改写所有必要的判据」 (human, Orca session 2026-11-18): #341 L1 added a rule to the clarify instruction, so its head is version 4 (was 3).
 // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548 (review A8): a single-directory requirement
 // round is sent clarify v5 and a new split v10; v4 (multi-directory rounds) and split v5-v9 stay known.
-const HEADS = { clarify: ["Orca requirement clarification, instruction version 4.", "Orca requirement clarification, instruction version 5."],
+// Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
+const HEADS = { clarify: ["Orca requirement clarification, instruction version 4.", "Orca requirement clarification, instruction version 5.", "Orca requirement clarification, instruction version 6."],
   // Ruling: human approved rewriting all necessary criteria, Orca session 7753e97d, 2026-10-27 (split version 1 -> 2)
   // Ruling: 「这次批准改写所有必要的判据」 (human, tester feedback round 2026-10-28, controller a9f9d6de): split instruction version 2 -> 3 (#107); the fake still tells a split prompt by its head.
   // Ruling: 2026-11-17 #328, human approved necessary criterion rewrites; new single-repository calls use V6 for explicit Git history.

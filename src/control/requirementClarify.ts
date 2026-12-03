@@ -104,6 +104,17 @@ export const CLARIFY_INSTRUCTION_MULTI_V2 = CLARIFY_INSTRUCTION_V5.replace(
   "for a project made of several directories (repositories or folders), listed in order; the first is the primary",
 );
 
+/** #640: preserve function signatures explicitly stated in the idea. The response schema stays at V5. */
+export const CLARIFY_PROMPT_HEAD_V6 = "Orca requirement clarification, instruction version 6.";
+const IDEA_SIGNATURE_RULE = "When the idea spells out a function signature in code, keep the signature verbatim in the statement and quote it in at least one acceptance criterion. If a person's answer changes the signature, quote the new signature in both places and say which answer changed it.";
+export const CLARIFY_INSTRUCTION_V6 = CLARIFY_INSTRUCTION_V5
+  .replace(CLARIFY_PROMPT_HEAD_V5, CLARIFY_PROMPT_HEAD_V6)
+  .replace("Keep identifiers, paths and code as they are.", `Keep identifiers, paths and code as they are.\n${IDEA_SIGNATURE_RULE}`);
+export const CLARIFY_INSTRUCTION_MULTI_V3 = CLARIFY_INSTRUCTION_V6.replace(
+  "for one software repository",
+  "for a project made of several directories (repositories or folders), listed in order; the first is the primary",
+);
+
 export function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) { for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child); Object.freeze(value); }
   return value;

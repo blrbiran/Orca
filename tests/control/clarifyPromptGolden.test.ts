@@ -31,6 +31,7 @@ const GOLDEN = join(import.meta.dirname, "fixtures", "clarifyPromptGolden.txt");
 const SEPARATOR = "\n----- ORCA C7 GOLDEN: next clarify prompt -----\n";
 
 describe("the dev clarify prompt bytes (C7)", () => {
+  // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
   it("rounds 1 and 2 of a fixed requirement equal the golden captured before the flow work", async () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }, { purpose: "clarify", output: ROUND_TWO }] });
     try {

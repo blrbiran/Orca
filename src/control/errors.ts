@@ -356,6 +356,7 @@ export const durableCommandErrorStatuses = {
   // Tester #551: a requirement names a full suite no task runs and the project sets no full-suite command; accept and a
   // person's confirm need `withoutFullSuite` (the detail is the suite's command).
   "requirement-full-suite-unset": 422,
+  "requirement-idea-shapes-changed": 422,
   "hard-cap-needs-tokens": 422,
   "continuation-budget-unavailable": 422,
   "continuation-predecessor-unrecoverable": 422,

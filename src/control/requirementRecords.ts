@@ -18,6 +18,8 @@ import {
   type ClarifyTier, type Classification, type ClassPair, type DraftBody, type RoundBody,
 } from "./requirementSchemas.js";
 
+import { acceptedIdeaShapesSchema } from "./ideaCodeShapes.js";
+
 /** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.3): one amendment of an accepted criterion's text. */
 export const criterionAmendmentSchema = z.object({
   n: safeInteger.positive(), ac: z.string().min(1), from: z.string().min(1), text: z.string().min(1), note: z.string().min(1), by: z.string().min(1),
@@ -42,6 +44,7 @@ export const requirementBlockSchema = z.object({
   maxOutputTokens: safeInteger.positive(),
   consensus: z.object({ roundNo: safeInteger.positive(), at: canonicalTimestampSchema, openBranches: z.array(z.string().min(1)), openQuestions: z.array(questionIdSchema) }).strict().nullable(),
   acceptedDraftNo: safeInteger.positive().nullable(),
+  acceptedIdeaShapes: acceptedIdeaShapesSchema.optional(),
   /**
    * #557: the conflicts the accepted draft reported, kept beside the draft's number so the reason the person accepted it
    * is readable after the draft history moves on. Absent on conflict-free acceptance and on records written before it.

@@ -14,6 +14,8 @@ import { SCHEME_FLAGS, schemeFromFlags } from "./settings.js";
 import { AGENT_QUOTA_REASON, REQUIREMENT_LIMIT_DEFAULT } from "../../control/requirementSchemas.js";
 import { SYSTEM_LABELS } from "../../control/labels.js";
 import { field, text } from "./format.js";
+import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShapes.js";
+import { shellQuote } from "../../level/invocation.js";
 
 /**
  * Tester #551: a requirement names a full suite no task runs and this project sets no full-suite command, so acceptance would
@@ -85,7 +87,8 @@ function operatorNote(c: WriteContext): { text: string; scope: typeof NOTE_SCOPE
 type RoundView = ClarifyRoundView;
 interface RequirementView {
   summary: { archived?: boolean; archiveKind?: "archived" | "closed"; requirement?: { roundNo: number | null; draftNo: number | null } };
-  rounds?: RoundView[]; drafts: Array<{ draftNo: number; draftHash: string | null; state?: string; reasonCode?: string | null; output?: { requirementConflicts?: unknown[] } | null }>;
+  requirement?: { ideaShapes?: IdeaShapeFinding[] }; clarify?: { chain: number[] };
+  rounds?: RoundView[]; drafts: Array<{ draftNo: number; draftHash: string | null; state?: string; reasonCode?: string | null; fullSuiteUnset?: string; output?: { requirementConflicts?: unknown[] } | null }>;
 }
 const requirement = async (c: WriteContext): Promise<RequirementView> => await c.read(`groups/${group(c)}/requirement`) as RequirementView;
 /**
@@ -179,6 +182,48 @@ async function latestDraft(c: WriteContext): Promise<RequirementView["drafts"][n
   if (draft === undefined) throw missing(c, view, "requirement-no-draft", `${group(c)} has no draft`);
   return draft;
 }
+/** Use the draft pinned by this invocation, including its other acceptance decisions. */
+async function requirementAcceptNext(error: { code: string; message: string }, c: WriteContext): Promise<string[] | undefined> {
+  const suiteRefused = error.code === "requirement-full-suite-unset";
+  const ideaRefused = error.code === "requirement-idea-shapes-changed";
+  const conflictsRefused = error.code === "requirement-draft-conflicts";
+  if (!suiteRefused && !ideaRefused && !conflictsRefused) return undefined;
+  const view = await requirement(c);
+  const draft = await latestDraft(c);
+  const { flags, global } = c.args;
+  const suite = draft.fullSuiteUnset ?? (suiteRefused ? error.message.slice(`${error.code}:`.length) : undefined);
+  const retry = ["orca", "requirement", "accept", group(c),
+    ...(flags["despite-conflicts"] === true || conflictsRefused || (draft.output?.requirementConflicts?.length ?? 0) > 0 ? ["--despite-conflicts"] : []),
+    ...(flags["without-full-suite"] === true || suite !== undefined ? ["--without-full-suite"] : []),
+    ...(flags["despite-idea-changes"] === true || ideaRefused || view.requirement?.ideaShapes?.some(({ kind }) => kind === "changed") ? ["--despite-idea-changes"] : []),
+    ...(global.asPerson ? ["--as-person"] : []),
+    ...(global.project === undefined ? [] : ["--project", global.project]),
+    ...(global.controlStateDir === undefined ? [] : ["--control-state-dir", global.controlStateDir]),
+  ].map((arg) => /^[a-zA-Z0-9_.\/-]+$/.test(arg) ? arg : shellQuote(arg)).join(" ");
+  if (!suiteRefused || suite === undefined || suite === "" || suite === "the full suite") return [retry];
+  const scope = global.project === undefined ? "" : ` --project ${shellQuote(global.project)}`;
+  const state = global.controlStateDir === undefined ? "" : ` --control-state-dir ${shellQuote(global.controlStateDir)}`;
+  return [`orca check set integration-check --command ${shellQuote(suite)} --as-person${scope}${state}`, retry];
+}
+
+async function requirementAcceptHint(error: { code: string; message: string }, c?: WriteContext): Promise<string | undefined> {
+  if (c === undefined || !["requirement-idea-shapes-changed", "requirement-draft-conflicts", "requirement-full-suite-unset"].includes(error.code)) return undefined;
+  const view = await requirement(c);
+  const changed = view.requirement?.ideaShapes?.filter(({ kind }) => kind === "changed") ?? [];
+  if (changed.length === 0 && error.code !== "requirement-idea-shapes-changed") return undefined;
+  const round = view.rounds?.filter((row) => view.clarify?.chain.includes(row.roundNo) === true && row.state === "answered" && (row.result?.questions.length ?? 0) > 0).at(-1);
+  const result = round?.result;
+  const revise = round === undefined || result == null
+    ? "No answered round has a question to revise. Open a corrected requirement to keep the quoted signatures."
+    : `To keep the signatures, use orca requirement revise ${group(c)} --round ${round.roundNo} --file <answers.json>. Include every ID (${[...result.questions, ...result.glossary, ...result.adrs].map(({ id }) => id).join(", ")}) in the answers and decisions. Revising withdraws consensus and requires another clarification call and split.`;
+  const draft = await latestDraft(c);
+  const suite = draft.fullSuiteUnset;
+  return [...changed.map(ideaShapeLine), revise,
+    "Accept with the listed flags only if you agree to the changes. Orca records who accepted them.",
+    ...(suite === undefined ? [] : [`The retry also acknowledges that this project has no full-suite command set for ${JSON.stringify(suite)}.`]),
+  ].join("\n");
+}
+
 /**
  * Tester #379: a draft edit on a group whose split was accepted is refused (`requirement-already-accepted:
  * draft-edits-closed:<n>`); no state takes one again. The way to change the split before confirm is to re-split the
@@ -763,9 +808,10 @@ export const WORK_ROWS: CommandDef[] = [
   // #351 addendum (spec D2): a draft whose split reports it does not meet the requirement as written is accepted only on
   // purpose (the Web's "Accept anyway"); the refusal is the CLI's own, the payload is the same either way.
   verb({ domain: "requirement", action: "accept", summary: "accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts", verb: "requirement-draft-accept", positionals: [GROUP],
-    flags: [{ name: "despite-conflicts", type: "boolean", summary: "accept a draft whose split reports it does not meet the requirement as written" }, WITHOUT_FULL_SUITE],
+    flags: [{ name: "despite-conflicts", type: "boolean", summary: "accept a draft whose split reports it does not meet the requirement as written" }, WITHOUT_FULL_SUITE,
+      { name: "despite-idea-changes", type: "boolean", summary: "accept changes to function signatures quoted in the idea" }],
     route: (c) => `groups/${group(c)}/requirement/accept`,
-    next: (error, c) => fullSuiteUnsetNext(error, `orca requirement accept ${group(c)}`),
+    hint: requirementAcceptHint, next: requirementAcceptNext,
     payload: async (c) => {
       const d = await latestDraft(c);
       if (d.draftHash === null) throw await noDraftRefusal(c, d);
@@ -773,7 +819,8 @@ export const WORK_ROWS: CommandDef[] = [
       if (conflicts > 0 && c.args.flags["despite-conflicts"] !== true) {
         throw new EntryRejection("requirement-draft-conflicts", `draft ${d.draftNo} reports ${conflicts} conflict(s) with the requirement as written (orca requirement show ${group(c)}); send feedback, or pass --despite-conflicts to accept it as it stands`);
       }
-      return { draftNo: d.draftNo, draftHash: d.draftHash, ...(c.args.flags["without-full-suite"] === true ? { withoutFullSuite: true } : {}) };
+      return { draftNo: d.draftNo, draftHash: d.draftHash, ...(c.args.flags["without-full-suite"] === true ? { withoutFullSuite: true } : {}),
+        ...(c.args.flags["despite-idea-changes"] === true ? { despiteIdeaChanges: true } : {}) };
     },
     formatWith: async (body, c) => {
       const result = (body as { result?: { kind?: unknown; estimateId?: string | null; estimateState?: string; limitChange?: { before: LimitAmount; after: LimitAmount }; noStatedDeliveryOrder?: true } } | null)?.result;

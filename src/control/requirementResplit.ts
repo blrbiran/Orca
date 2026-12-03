@@ -71,7 +71,7 @@ export function applyRequirementResplit(deps: RequirementResplitDeps, command: R
         // The new group starts at revision 1, as requirement-open leaves its group (open's ledger scope is the new group).
         updateRevision(store, newGroupId, 1);
         const fresh = readRequirementGroup(store, newGroupId);
-        const { requirementId: _id, createdOn: _on, acceptedDraftNo: _no, document: _doc, export: _export, resplitAs: _as, ...clarified } = old.requirement;
+        const { requirementId: _id, createdOn: _on, acceptedDraftNo: _no, document: _doc, export: _export, resplitAs: _as, acceptedIdeaShapes: _shapes, ...clarified } = old.requirement;
         fresh.requirement = { ...fresh.requirement, ...clarified, resplitOf: { groupId: oldId, draftNo: acceptedDraftNo } };
         saveRequirementGroup(store, fresh);
         for (const round of readRounds(store, oldId)) writeRound(store, newGroupId, round);

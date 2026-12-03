@@ -98,3 +98,34 @@ describe("accepting a draft with requirement conflicts (#351 addendum)", () => {
     expect(onCommand.mock.calls[0]![0]).toMatchObject({ verb: "requirement-draft-accept", payload: { draftNo: 1, draftHash: "d".repeat(64) } });
   });
 });
+
+
+describe("accepting a change to a quoted function signature (#640)", () => {
+  const finding = { key: "staleIds", expected: ["staleIds(issues, {now})"], found: [{ location: "AC2", signature: "staleIds(issues, now)" }] };
+
+  it("shows the change in the existing dialog and sends the acknowledgement only on confirmation", async () => {
+    await i18n.changeLanguage("en");
+    const onCommand = vi.fn();
+    const view = withConflicts(CONFLICTS);
+    show({ ...view, requirement: { ...view.requirement, ideaShapes: [{ ...finding, kind: "changed" }] } }, onCommand);
+    expect(screen.getByRole("alert", { name: "Function signatures from the idea" }).textContent).toContain("staleIds(issues, {now})");
+    fireEvent.click(screen.getByRole("button", { name: "Accept this split" }));
+    expect(onCommand).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("staleIds(issues, now)");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Accept anyway" }));
+    expect(onCommand).toHaveBeenCalledWith(expect.objectContaining({ payload: { draftNo: 1, draftHash: "d".repeat(64), despiteIdeaChanges: true } }));
+  });
+
+  it("shows a warning in Chinese and allows a single-click accept", async () => {
+    await i18n.changeLanguage("zh");
+    const onCommand = vi.fn();
+    const view = withConflicts(undefined);
+    show({ ...view, requirement: { ...view.requirement, ideaShapes: [{ ...finding, found: [], kind: "unstated" }] } }, onCommand);
+    expect(screen.getByRole("note", { name: "构想中的函数签名" }).textContent).toContain("staleIds");
+    const accept = screen.getByRole("button", { name: i18n.t("requirements.acceptSplit") });
+    fireEvent.click(accept);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onCommand).toHaveBeenCalledWith(expect.objectContaining({ payload: { draftNo: 1, draftHash: "d".repeat(64) } }));
+  });
+});

@@ -1,4 +1,4 @@
-import { CLARIFY_INSTRUCTION_MULTI_V2, CLARIFY_INSTRUCTION_V5, CLARIFY_PROMPT_HEAD, deepFreeze, CLARIFY_JSON_SCHEMA } from "./requirementClarify.js";
+import { CLARIFY_INSTRUCTION_MULTI_V3, CLARIFY_INSTRUCTION_V6, CLARIFY_PROMPT_HEAD, deepFreeze, CLARIFY_JSON_SCHEMA } from "./requirementClarify.js";
 import { multiDirOf } from "./multiGroup.js";
 import { latestDraft, newDraft, queueRequirementCall, saveRequirementGroup, writeDraft, type RequirementGroup } from "./requirementRecords.js";
 import { CLARIFY_CAPS, type ClarifyCaps } from "./requirementSchemas.js";
@@ -35,12 +35,12 @@ export interface ClarifyHost {
   caps?(): ClarifyCaps;
 }
 
-const REQUIREMENT_FRAME: ClarifyFrame = Object.freeze({ instruction: CLARIFY_INSTRUCTION_V5, contextName: "repository-overview", deliveryOrder: true as const });
+const REQUIREMENT_FRAME: ClarifyFrame = Object.freeze({ instruction: CLARIFY_INSTRUCTION_V6, contextName: "repository-overview", deliveryOrder: true as const });
 /**
  * Multi-directory projects spec §6.4: a multi group's clarify frame, its fenced context named `project-overview`. Since the
- * 2026-12-02 multi-directory delivery-order spec (§2.1) it states the order as the single frame does (multi v2, the flag).
+ * 2026-12-02 multi-directory delivery-order spec (§2.1) it states the order as the single frame does (multi v3, the flag).
  */
-const MULTI_DIR_FRAME: ClarifyFrame = Object.freeze({ instruction: CLARIFY_INSTRUCTION_MULTI_V2, contextName: "project-overview", deliveryOrder: true as const });
+const MULTI_DIR_FRAME: ClarifyFrame = Object.freeze({ instruction: CLARIFY_INSTRUCTION_MULTI_V3, contextName: "project-overview", deliveryOrder: true as const });
 
 /**
  * The dev flow's host: always ('clarify', 1); consensus is recorded on the requirement block and queues draft 1's split

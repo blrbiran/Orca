@@ -1,3 +1,4 @@
+import { acceptedIdeaShapesSchema, ideaShapeFindingSchema } from "./ideaCodeShapes.js";
 import { recoveryOfSchema, savedResultSourceEligibilitySchema } from "./savedResultProtocol.js";
 import { budgetAmountSchema, operatorNoteSchema } from "./schema.js";
 import { z } from "zod";
@@ -1198,7 +1199,7 @@ export const requirementDraftFeedbackPayloadSchema = z.object({
 }).strict();
 // Tester #551: `withoutFullSuite`, the person accepts a requirement naming a full suite no task runs while the project sets
 // no full-suite command (refused requirement-full-suite-unset otherwise). Absent adds no bytes.
-export const requirementDraftAcceptPayloadSchema = z.object({ draftNo: positiveSafeInteger, draftHash: hashSchema, withoutFullSuite: z.literal(true).optional() }).strict();
+export const requirementDraftAcceptPayloadSchema = z.object({ draftNo: positiveSafeInteger, draftHash: hashSchema, withoutFullSuite: z.literal(true).optional(), despiteIdeaChanges: z.literal(true).optional() }).strict();
 /**
  * Tester follow-up K (#284, #265): a person applies one of the draft's code-made hints -- drop every listed parallel
  * candidate's dependsOn edge, or add one implied path to the task's targets -- and Orca re-validates the edited split
@@ -1722,6 +1723,8 @@ export const requirementSummarySchema = z.object({
   agentQuota: z.object({ detail: nonemptyString.nullable(), resetAt: safeInteger.nullable(), next: nonemptyString }).strict().optional(),
   // #557: the conflicts the accepted draft reported and the person accepted anyway, with who and when. Absent for
   // conflict-free acceptance and for groups written before this record existed.
+  ideaShapes: z.array(ideaShapeFindingSchema).min(1).optional(),
+  acceptedIdeaShapes: acceptedIdeaShapesSchema.optional(),
   acceptedConflicts: z.object({ draftNo: positiveSafeInteger, acceptedAt: nonemptyString, acceptedBy: nonemptyString,
     entries: z.array(z.object({ criterion: nonemptyString, feedback: nonemptyString.optional(), why: nonemptyString }).strict()).min(1) }).strict().optional(),
   // #542: a person's amendments of accepted criteria, in order; absent until the first.
@@ -2081,6 +2084,8 @@ export const requirementViewSchema = z.object({
     resplitOf: z.object({ groupId: idSchema, draftNo: positiveSafeInteger }).strict().optional(),
     resplitAs: z.object({ groupId: idSchema, at: canonicalTimestampSchema }).strict().optional(),
     // #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted.
+    ideaShapes: z.array(ideaShapeFindingSchema).min(1).optional(),
+    acceptedIdeaShapes: acceptedIdeaShapesSchema.optional(),
     acceptedConflicts: z.object({ draftNo: positiveSafeInteger, acceptedAt: canonicalTimestampSchema, acceptedBy: nonemptyString,
       entries: z.array(z.object({ criterion: nonemptyString, feedback: nonemptyString.optional(), why: nonemptyString }).strict()).min(1) }).strict().optional(),
     // #542: a person's amendments of accepted criteria, in order; absent until the first.
@@ -2102,6 +2107,7 @@ export const requirementViewSchema = z.object({
     // Tester #385: optional on the same terms -- a unit the requirement names with no task, or with a file its task lacks.
     requirementUnits: z.array(z.object({ unit: nonemptyString, problem: z.enum(["missing", "path"]), path: nonemptyString.optional() }).strict()).optional(),
     // Tester #385 (second shape): the requirement asks for a full suite no task's checks run -- a hint only.
+    fullSuiteUnset: z.string().min(1).optional(),
     requirementDelivery: z.array(z.object({ problem: z.literal("missing-full-suite"), command: nonemptyString }).strict()).optional(),
     // Dogfood finding (3): present only on a valid draft Orca re-drafted after the person's feedback that reports no
     // conflict about it (requirementSplit.ts feedbackAfterRedraft).
