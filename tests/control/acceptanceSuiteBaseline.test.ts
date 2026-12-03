@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { openControlStore } from "../../src/control/store.js";
+import { loadSuiteCountBaselineOnce, outcomeReaderBuiltAt, readSuiteCountBaseline, recordSuiteCountBaseline } from "../../src/control/acceptanceSuiteBaseline.js";
 
 const key = {
   repoId: "repo",
@@ -130,5 +131,40 @@ describe("acceptance suite-count baseline", () => {
       expect(loads).toBe(2);
     });
   });
-});
+  // Session c9926f89 (2026-12-03): an `unavailable` count recorded before the reader could count that output (node:test's
+  // spec reporter, before ccloop 7abc371) was kept forever, so #387's shortfall rule never fired for that base again.
+  it("reads an unavailable count again, once, when it was observed before the installed reader was built", async () => {
+    await withStore(async (store) => {
+      recordSuiteCountBaseline(store, { ...key, state: "unavailable", tests: null, exit: "0", source: "base-suite", observedAt: 100 });
+      let loads = 0;
+      const load = async () => { loads += 1; return { state: "counted" as const, tests: 552, exit: "0", source: "base-suite" as const, observedAt: 300 }; };
+      // mutation: drop the stale check in loadSuiteCountBaselineOnce -> the old unavailable is returned, loads 0, red
+      expect(await loadSuiteCountBaselineOnce(store, key, load, 200)).toMatchObject({ loaded: true, baseline: { state: "counted", tests: 552 } });
+      expect(readSuiteCountBaseline(store, key)).toEqual({ state: "counted", tests: 552, exit: "0", source: "base-suite", observedAt: 300 });
+      // Once: the new observation is newer than the reader, so it stands.
+      expect(await loadSuiteCountBaselineOnce(store, key, load, 200)).toMatchObject({ loaded: false, baseline: { tests: 552 } });
+      expect(loads).toBe(1);
+    });
+  });
 
+  it("keeps an unavailable count observed after the reader was built, and never re-reads a counted one", async () => {
+    await withStore(async (store) => {
+      let loads = 0;
+      const load = async () => { loads += 1; return { state: "counted" as const, tests: 1, exit: "0", source: "base-suite" as const, observedAt: 300 }; };
+      recordSuiteCountBaseline(store, { ...key, state: "unavailable", tests: null, exit: "0", source: "base-suite", observedAt: 250 });
+      // mutation: treat every unavailable as stale -> loads 1, red
+      expect(await loadSuiteCountBaselineOnce(store, key, load, 200)).toMatchObject({ loaded: false, baseline: { state: "unavailable" } });
+      const other = { ...key, base: "other-base" };
+      recordSuiteCountBaseline(store, { ...other, state: "counted", tests: 552, exit: "0", source: "base-suite", observedAt: 100 });
+      // mutation: drop the state test from stale() -> the counted 552 is replaced by 1, red
+      expect(await loadSuiteCountBaselineOnce(store, other, load, 200)).toMatchObject({ loaded: false, baseline: { tests: 552 } });
+      // An unknown reader build time changes nothing.
+      expect(await loadSuiteCountBaselineOnce(store, key, load, null)).toMatchObject({ loaded: false, baseline: { state: "unavailable" } });
+      expect(loads).toBe(0);
+    });
+  });
+
+  it("knows when the installed reader was built (ccloop's dist/build-info.json)", () => {
+    expect(outcomeReaderBuiltAt()).toEqual(expect.any(Number));
+  });
+});

@@ -282,6 +282,28 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
     } finally { await t.h.dispose(); }
   });
 
+  it("an unavailable base count recorded before the installed reader was built is counted again (session c9926f89)", async () => {
+    // A node:test spec-reporter base recorded `unavailable` before ccloop 7abc371 counted `ℹ tests N` would otherwise
+    // stand forever, and the shortfall rule never fire for that base.
+    const s = suiteAtBase(`if [ -f a ]; then printf 'ℹ tests 79\\nℹ fail 0\\n'; else printf 'ℹ tests 552\\nℹ fail 0\\n'; fi; true`);
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
+      const base = git(t.repo, "rev-parse", "main");
+      setSuite(t, s.command);
+      t.h.store.db.prepare(`INSERT INTO acceptance_suite_baselines
+        (repo_id,base,command,setup_digest,reporter,state,tests,exit,source,observed_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?)`).run("repo", base, s.command, acceptanceSetupDigest([]), "node-test-tap-v1", "unavailable", null, "0", "base-suite", 1);
+      await t.claim(); await t.claim();
+      const driver = t.driver();
+      await untilDeadline(driver, () => group(t).acceptance !== undefined);
+      const record = group(t).acceptance;
+      // mutation: return any cached row from loadSuiteCountBaselineOnce -> unavailable, no base run, passed, red
+      expect(record.fullSuite.baselineCount).toMatchObject({ state: "counted", tests: 552, source: "base-suite" });
+      expect(record.evidence).toMatchObject({ shortfall: { tests: 79, baselineTests: 552 } });
+      expect(record.result).toBe("failed");
+      expect(s.runs()).toEqual(["tip", "base"]);
+    } finally { await t.h.dispose(); }
+  });
+
   it("an unsupported completed base count is visible as unavailable", async () => {
     const s = suiteAtBase("true");
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {

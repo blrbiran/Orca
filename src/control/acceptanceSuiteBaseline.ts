@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import type { ControlStore } from "./store.js";
 
 export interface SuiteCountBaselineKey {
@@ -58,7 +61,32 @@ export function readSuiteCountBaseline(store: ControlStore, key: SuiteCountBasel
   return row === undefined ? legacyBaseline(store, key) : baselineOf(row);
 }
 
-export function recordSuiteCountBaseline(store: ControlStore, observation: SuiteCountBaselineObservation): void {
+/**
+ * When the installed test-outcome reader (ccloop's `test-outcomes`, which counts every suite run here) was built, from the
+ * package's dist/build-info.json; null when it cannot be read. Read once per process.
+ */
+let readerBuiltAt: number | null | undefined;
+export function outcomeReaderBuiltAt(): number | null {
+  if (readerBuiltAt !== undefined) return readerBuiltAt;
+  try {
+    const manifest = createRequire(import.meta.url).resolve("ccloop/package.json");
+    const built = Date.parse(String((JSON.parse(readFileSync(join(dirname(manifest), "dist", "build-info.json"), "utf8")) as { builtAt?: unknown }).builtAt));
+    readerBuiltAt = Number.isFinite(built) ? built : null;
+  } catch { readerBuiltAt = null; }
+  return readerBuiltAt;
+}
+
+/**
+ * Session c9926f89 (2026-12-03): an `unavailable` count is what the reader of its day could not count, not a fact about the
+ * base (a node:test spec-reporter base recorded before ccloop 7abc371 counted that output). One observed before the
+ * installed reader was built is read again, once: the new observation is newer than the reader, so it then stands until
+ * the next repin. A `counted` one is never read again.
+ */
+function stale(baseline: SuiteCountBaseline, builtAt: number | null): boolean {
+  return baseline.state === "unavailable" && builtAt !== null && baseline.observedAt < builtAt;
+}
+
+export function recordSuiteCountBaseline(store: ControlStore, observation: SuiteCountBaselineObservation, builtAt: number | null = null): void {
   if ((observation.state === "counted" && (!Number.isSafeInteger(observation.tests) || observation.tests! < 0))
     || (observation.state === "unavailable" && observation.tests !== null)
     || !Number.isSafeInteger(observation.observedAt)) {
@@ -75,8 +103,13 @@ export function recordSuiteCountBaseline(store: ControlStore, observation: Suite
   };
   if (existing !== undefined) {
     const current = baselineOf(existing);
-    if (JSON.stringify(current) !== JSON.stringify(value)) throw new Error("acceptance-suite-baseline-conflict");
-    return;
+    if (stale(current, builtAt)) {
+      store.db.prepare(`DELETE FROM acceptance_suite_baselines WHERE repo_id=? AND base=? AND command=? AND setup_digest=? AND reporter=?`)
+        .run(...exactKeyValues(observation));
+    } else {
+      if (JSON.stringify(current) !== JSON.stringify(value)) throw new Error("acceptance-suite-baseline-conflict");
+      return;
+    }
   }
 
   store.db.prepare(`INSERT INTO acceptance_suite_baselines
@@ -93,9 +126,10 @@ export async function loadSuiteCountBaselineOnce(
   store: ControlStore,
   key: SuiteCountBaselineKey,
   load: () => Promise<SuiteCountBaseline | null>,
+  builtAt: number | null = outcomeReaderBuiltAt(),
 ): Promise<{ baseline: SuiteCountBaseline | null; loaded: boolean }> {
   const cached = readSuiteCountBaseline(store, key);
-  if (cached !== null) return { baseline: cached, loaded: false };
+  if (cached !== null && !stale(cached, builtAt)) return { baseline: cached, loaded: false };
 
   const map = inFlight.get(store) ?? new Map<string, Promise<SuiteCountBaseline | null>>();
   inFlight.set(store, map);
@@ -105,7 +139,7 @@ export async function loadSuiteCountBaselineOnce(
 
   const running = (async () => {
     const observation = await load();
-    if (observation !== null) recordSuiteCountBaseline(store, { ...key, ...observation });
+    if (observation !== null) recordSuiteCountBaseline(store, { ...key, ...observation }, builtAt);
     return observation;
   })();
   map.set(id, running);
