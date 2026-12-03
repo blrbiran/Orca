@@ -57,15 +57,19 @@ describe("requirement writes on an archived group (#132)", () => {
   });
 
   // Tester #515 (2026-12-02): an exhausted split had two exits -- accept said `recovery retry`, brief and show said
-  // `revise`. Retry re-drafts the same requirement the validation refused; revise changes it, so all three name revise.
-  // Mutation (seen red): restore the recovery-retry sentence for split-validation-exhausted -> red.
-  it("accept on an exhausted split names the same revise exit as brief and show", async () => {
+  // `revise`; all three were made to name revise alone. Ruling (human, 2026-12-03, session c9926f89): a recovery retry
+  // drafts a new split whose prompt names why the last ones were handed back (requirementSplitGraphFailure.test.ts pins
+  // that), so it is offered FIRST, and revise second, for when the requirement itself must change -- in all three places.
+  // Mutation (seen red): put revise before recovery retry in noDraftOutput -> red; drop the retry -> red.
+  it("accept on an exhausted split names recovery retry, then revise, as brief and show do", async () => {
     const w = await world({}, view(false, { roundNo: 1, draftNo: 3 }, [{ draftNo: 3, state: "failed", reasonCode: "split-validation-exhausted", draftHash: null }]));
     const out = await cli(["requirement", "accept", "g-alpha", "--json"], w.dir);
     expect([out.code, out.json().body.error.code]).toEqual([1, "requirement-no-draft"]);
     const error = JSON.stringify(out.json().body.error);
-    expect(error).toContain("orca requirement revise g-alpha --round 1 --file <path>");
-    expect(error).not.toContain("recovery retry");
+    const retry = error.indexOf("split it again with orca recovery retry --group g-alpha (the model sees why it was handed back)");
+    const revise = error.indexOf("when the requirement itself must change, orca requirement revise g-alpha --round 1 --file <path>");
+    expect(retry).toBeGreaterThan(-1);
+    expect(revise).toBeGreaterThan(retry);
     expect(w.posts()).toEqual([]);
   });
 

@@ -159,10 +159,11 @@ function noDraftOutput(groupId: string, d: RequirementView["drafts"][number], ro
   // Tester #515 review (2026-12-01): the recovery exit goes in the message, not after a literal "next: ". The phrase a
   // person copies is "orca recovery retry --group <group>" -- the same command shape the other refusals print.
   const reason = d.reasonCode;
-  // Tester #515 (2026-12-02): one exit for an exhausted split, the one group brief and requirement show name. A recovery
-  // retry re-drafts the same requirement, which the same validation refused three times (the dogfood run then failed six
-  // times with byte-identical reasons); revise changes the requirement the next draft is split from.
-  if (reason === "split-validation-exhausted") return `draft ${d.draftNo} failed: every split answer was refused validation, so it has nothing to accept; change the requirement with orca requirement revise ${groupId} --round ${roundNo ?? "<round>"} --file <path> (include every round id orca requirement show ${groupId} lists)`;
+  // Tester #515, human ruling 2026-12-03 (session c9926f89): two exits for an exhausted split, in this order, the same as
+  // group brief and requirement show. First a recovery retry: it drafts a new split with a fresh retry count, and the split
+  // prompt carries every earlier draft's reasons with their meaning (requirementSplit.ts buildSplitPrompt handedBackFor),
+  // so the model sees why it was handed back. Second revise, when the requirement itself must change.
+  if (reason === "split-validation-exhausted") return `draft ${d.draftNo} failed: every split answer was refused validation, so it has nothing to accept; split it again with orca recovery retry --group ${groupId} (the model sees why it was handed back), or, when the requirement itself must change, orca requirement revise ${groupId} --round ${roundNo ?? "<round>"} --file <path> (include every round id orca requirement show ${groupId} lists)`;
   if (reason === "split-call-failed") return `draft ${d.draftNo} failed: its split call returned no output, so it has nothing to accept; retry it with orca recovery retry --group ${groupId}`;
   if (reason === AGENT_QUOTA_REASON) return `draft ${d.draftNo} failed: the agent's usage quota ran out before it answered, so retrying now fails the same way; wait for it to reset, or switch the requirement's agent (orca requirement set-agent ${groupId}), then orca recovery retry --group ${groupId}`;
   return `draft ${d.draftNo} failed, so it has nothing to accept; retry it with orca recovery retry --group ${groupId}`;

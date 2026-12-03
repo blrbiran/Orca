@@ -20,7 +20,12 @@ vi.mock("../../src/scheduler/graph.js", async (importOriginal) => {
 describe("a split whose layers code cannot compute (issue 89)", () => {
   it("is handed back with the error as its reason, fails after the automatic retries with every run closed, and can be retried or archived", async () => {
     graphFails.on = true;
-    const x = await requirementHarness({ answers: [1, 2, 3, 4].map(() => ({ purpose: "split" as const, output: VALID_SPLIT })), startAt: "split" });
+    // Tester #515 (ruling 2026-12-03): the exits offer this retry FIRST because the new split's prompt says why the last
+    // ones were handed back; the fourth answer records the prompt it was given.
+    let fourthPrompt = "";
+    const answers = [1, 2, 3].map(() => ({ purpose: "split" as const, output: VALID_SPLIT as unknown }));
+    answers.push({ purpose: "split" as const, output: (prompt: string) => { fourthPrompt = prompt; return VALID_SPLIT; } });
+    const x = await requirementHarness({ answers: answers as never, startAt: "split" });
     try {
       await x.until(() => readDraft(x.store, "r", 3).state === "failed");
       const reason = "graph:buildGraph: no schedulable task among a, b — a cycle slipped through";
@@ -33,6 +38,8 @@ describe("a split whose layers code cannot compute (issue 89)", () => {
       expect(await x.service.recoveryRetry(x.command("recovery-retry", { scope: "group", groupId: "r" }))).toMatchObject({ result: { resolved: true } });
       await x.until(() => readDraft(x.store, "r", 4).state !== "drafting");
       expect(latestDraft(x.store, "r")).toMatchObject({ draftNo: 4, state: "awaiting-review" });
+      // mutation: drop handedBackFor from buildSplitPrompt's earlier-draft fence -> the reason is not in the prompt, red
+      expect(fourthPrompt).toContain('"handedBackFor":["graph:buildGraph: no schedulable task among a, b');
     } finally { graphFails.on = false; await x.dispose(); }
   });
 

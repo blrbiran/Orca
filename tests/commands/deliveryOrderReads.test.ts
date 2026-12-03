@@ -30,11 +30,13 @@ describe("the dropped-order line (#548 criterion 15, CLI half)", () => {
 });
 
 describe("a draft handed back for the order (#548 criterion 12, show half)", () => {
-  it("prints the reason with its meaning, and the exhausted draft names requirement revise", async () => {
+  // Ruling (human, 2026-12-03, session c9926f89, #515): an exhausted split offers recovery retry first, revise second.
+  it("prints the reason with its meaning, and the exhausted draft names recovery retry, then requirement revise", async () => {
     const requirement = { ...base, roundNo: 1, roundState: "answered", openQuestions: 0, draftNo: 3, draftState: "failed", reasonCode: "split-validation-exhausted" };
     const draft = { draftNo: 3, state: "failed", autoRetry: 2, layers: null, reasons: ["delivery-order-missing:U1:U2"], output: null };
     const out = await showOf(requirement, [draft], [{ roundNo: 1, result: { questions: [{ id: "R1.Q1" }], glossary: [], adrs: [] } }]);
     expect(out).toContain("draft 3 failed: delivery-order-missing:U1:U2 -- the Delivery order section of the requirement document says `U2` comes after `U1`");
-    expect(out).toContain("next: orca requirement revise g-alpha --round 1 --file <path>");
+    expect(out).toContain("next: orca recovery retry --group g-alpha   (splits again; the model sees why it was handed back)");
+    expect(out).toContain("  or: orca requirement revise g-alpha --round 1 --file <path>   (when the requirement itself must change); include every round id: answers:R1.Q1");
   });
 });

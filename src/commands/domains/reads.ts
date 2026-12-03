@@ -413,7 +413,10 @@ function requirementRecoveryLines(body: unknown): string[] {
       ...(round?.result?.glossary ?? []).map((entry) => `glossaryDecisions:${entry.id}`),
       ...(round?.result?.adrs ?? []).map((entry) => `adrDecisions:${entry.id}`),
     ];
-    return [`next: orca requirement revise ${groupId} --round ${requirement.roundNo} --file <path>${ids.length === 0 ? ` (include every question, glossary, and ADR id shown by orca requirement show ${groupId} --json)` : ` (include every round id: ${ids.join(", ")})`}`];
+    // Tester #515, human ruling 2026-12-03 (session c9926f89): the retry first -- a new split whose prompt names why the
+    // last ones were handed back (buildSplitPrompt handedBackFor) -- then revise, when the requirement itself must change.
+    return [`next: orca recovery retry --group ${groupId}   (splits again; the model sees why it was handed back)`,
+      `  or: orca requirement revise ${groupId} --round ${requirement.roundNo} --file <path>   (when the requirement itself must change)${ids.length === 0 ? `; include every question, glossary, and ADR id shown by orca requirement show ${groupId} --json` : `; include every round id: ${ids.join(", ")}`}`];
   }
   return [`next: orca recovery retry --group ${groupId}`];
 }

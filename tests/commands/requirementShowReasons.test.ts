@@ -45,13 +45,16 @@ describe("orca requirement show names why a draft came back (#440)", () => {
     expect(out.stdout).not.toContain("draft 3 rejected:");
   });
 
-  it("group brief names revise for an exhausted failed split", async () => {
+  // Ruling (human, 2026-12-03, session c9926f89, #515): recovery retry first, revise second.
+  it("group brief names recovery retry, then revise, for an exhausted failed split", async () => {
     const w = await world({}, { "GET groups/g-alpha/brief": { status: 200, body: {
       groupId: "g-alpha", requirement: { roundNo: 1, draftNo: 3, draftState: "failed", reasonCode: "split-validation-exhausted" },
     } } });
     const out = await cli(["group", "brief", "g-alpha"], w.dir);
     expect(out.code).toBe(0);
-    expect(out.stdout).toContain("next: orca requirement revise g-alpha --round 1 --file <path>");
+    const retry = out.stdout.indexOf("next: orca recovery retry --group g-alpha   (splits again; the model sees why it was handed back)");
+    expect(retry).toBeGreaterThan(-1);
+    expect(out.stdout.indexOf("  or: orca requirement revise g-alpha --round 1 --file <path>   (when the requirement itself must change)")).toBeGreaterThan(retry);
     expect(out.stdout).toContain("every question, glossary, and ADR id");
   });
 
