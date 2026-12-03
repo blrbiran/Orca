@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "runId": "orca-dev-c151418a",
+  "runtime": "claude-code",
+  "sessionRef": "c151418a-3ad9-4e8b-b724-f51c96db5476",
+  "writtenAt": "2026-12-03T16:02:43.906Z",
+  "head": "3362fa111247d6f8918dff8eee1a8800e745b58a",
+  "level": {
+    "kind": "reading",
+    "level": 332615,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Wait for independent final task-result spec review, then plan, red/green, independent code review, exact old/new gate and repin if allowed.",
+    "Continue syncskill verified-baseline plan, atomic publication review/implementation, JSONL and Git source isolated fixes.",
+    "Review ccmem GAP 3 spec and merge docs only after verification.",
+    "Update all three handoffs with only observed state and next work."
+  ],
+  "open": [
+    "Both exact pins isolated paired 2/2; delayed final RPC diagnostic reproduced stale revision 2 despite published revision 3; previous changed-set gate still not proven.",
+    "Orca isolated worktree result-collection-c151418a has independent draft under review. ccmem/syncskill isolated work ongoing. External CCMEM-GAP/IMPL edits applied and originals backed up.",
+    "User granted time-limited allow-push, local ff-only integration and necessary paid runs; synthetic results are sufficient so far."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "Four named ccloop #634 acceptance tests remain not individually authorized."
+    },
+    {
+      "kind": "irreversible",
+      "what": "Native Orca worktree hook refused targeting shared checkout; do not bypass it."
+    }
+  ],
+  "measurements": []
+}
