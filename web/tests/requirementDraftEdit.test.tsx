@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import i18n from "../src/i18n.js";
 import { RequirementsPanel } from "../src/RequirementsPanel.js";
+import { keptForDeliveryOf, type KeptForDelivery } from "../src/controlState.js";
 import type { DraftViewV1, RequirementViewV1 } from "../src/controlTypes.js";
 import { config, requirementView, summaryWith } from "./fixtures/requirement.js";
 
@@ -47,5 +48,37 @@ describe("applying a split draft's hint from the panel (tester follow-up K)", ()
     expect(page.querySelector("[data-parallel-candidates]")).not.toBeNull();
     expect(page.querySelector("[data-apply-parallel]")).toBeNull();
     expect(page.querySelector("[data-add-implied-path]")).toBeNull();
+  });
+});
+
+// #548/#617 (CLI parity): `apply-parallel --all` keeps the edges the Delivery order or the draft's unit graph needs and
+// answers them as keptForDelivery; the CLI printed them, the panel's button said nothing, so a person read "Drop these
+// edges" done while some stayed. The answer's kept edges are shown with the draft they are on and why each is kept.
+describe("the panel shows the edges an apply-parallel kept for delivery", () => {
+  const edges = [{ before: "exporter", after: "images", reasons: ["delivery-order-missing:U1:U2"] }];
+  const answer = (result: Record<string, unknown>) => ({ commandId: "c", commandRevision: 4, result });
+
+  it("reads them from a successful draft edit's answer, and nothing from any other answer", () => {
+    // mutation: return null for every answer -> red
+    expect(keptForDeliveryOf("r", 200, answer({ kind: "requirement-draft-edited", draftNo: 1, nextDraftNo: 2, keptForDelivery: edges })))
+      .toEqual({ groupId: "r", nextDraftNo: 2, edges });
+    expect(keptForDeliveryOf("r", 200, answer({ kind: "requirement-draft-edited", draftNo: 1, nextDraftNo: 2 }))).toBeNull();
+    expect(keptForDeliveryOf("r", 409, { error: { code: "x", message: "y" } })).toBeNull();
+  });
+
+  it("names each kept edge and why, on the requirement it belongs to", async () => {
+    await i18n.changeLanguage("en");
+    const view = withHints();
+    const kept: KeptForDelivery = { groupId: "r", nextDraftNo: 2, edges };
+    const page = render(<RequirementsPanel config={config} summary={summaryWith(view)} views={{ r: view }} selected="r" agents={null} language="en"
+      onSelect={() => {}} onCommand={() => {}} refusal={null} kept={kept} />).container;
+    // mutation: drop the kept paragraph from RequirementsPanel -> null, red
+    expect(page.querySelector("[data-kept-for-delivery]")?.textContent)
+      .toBe("Draft 2 keeps 1 edge the delivery checks need, so it was not dropped: exporter → images (delivery-order-missing:U1:U2)");
+    cleanup();
+    // Another requirement open: its notice is not this one's.
+    const other = render(<RequirementsPanel config={config} summary={summaryWith(view)} views={{ r: view }} selected="r" agents={null} language="en"
+      onSelect={() => {}} onCommand={() => {}} refusal={null} kept={{ ...kept, groupId: "other" }} />).container;
+    expect(other.querySelector("[data-kept-for-delivery]")).toBeNull();
   });
 });

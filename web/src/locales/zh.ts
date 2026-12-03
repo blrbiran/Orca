@@ -1638,6 +1638,8 @@ export const zh: Translation<typeof en> = {
     feedbackConflictsBefore: "被重新拆分的那一稿曾报告：按反馈做会违反 {{criteria}}。",
     goalPath: "{{task}} 的目标提到了 {{path}}，但没有任何任务可以写它（goal-path-outside-targets）。如果 {{task}} 只是读它，不用处理；如果要改它，它的 run 会因 allowlist miss 停下，请发反馈把这个文件交给它。",
     applyParallel: "去掉这些边",
+    keptForDelivery_one: "草案 {{n}} 保留了 {{count}} 条交付校验需要的边，没有去掉：{{edges}}",
+    keptForDelivery_other: "草案 {{n}} 保留了 {{count}} 条交付校验需要的边，没有去掉：{{edges}}",
     addImpliedPath: "把 {{path}} 加给 {{task}}",
     handedBack: "退回原因：",
     splitReason: {

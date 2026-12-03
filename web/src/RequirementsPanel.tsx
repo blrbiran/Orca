@@ -26,7 +26,7 @@ import { Menu, MenuItem } from "./ui/Menu.js";
 import { localDateTime } from "./ui/localTime.js";
 import type { ControlAction } from "./controlApi.js";
 import { nextCommandId } from "./controlApi.js";
-import type { ControlRefusal } from "./controlState.js";
+import type { ControlRefusal, KeptForDelivery } from "./controlState.js";
 import type { AgentsViewV1, ControlConfigV1, ControlSummaryV1, ModelListState, OperatorPreferencesV1, RequirementConflictV1, RequirementDraftEditPayloadV1, RequirementViewV1 } from "./controlTypes.js";
 import { requirementSelection } from "./requirementAgent.js";
 import { inScope } from "./projectScope.js";
@@ -1075,6 +1075,8 @@ export function RequirementsPanel(props: { focus?: Extract<OverviewTarget, { kin
   onCommand: (action: ControlAction, submitted?: Submitted) => void;
   /** The control state's last refusal: a refused requirement command is explained here, where it was pressed. */
   refusal?: ControlRefusal | null;
+  /** #548/#617: the edges the last `apply-parallel` kept because the delivery checks need them (App's keptForDeliveryOf). */
+  kept?: KeptForDelivery | null;
   /** Project switcher spec D4: the chosen project's control repository, and how choosing one here moves the selection. */
   repoId?: string | null; onRepo?: (repoId: string) => void;
   /** Project filtering spec §5: which requirements are listed, as in Task control (undefined: all, as before). */
@@ -1109,6 +1111,8 @@ export function RequirementsPanel(props: { focus?: Extract<OverviewTarget, { kin
       ))}
       {/* Issue #220 follow-up: the words lead; the code stays after them for a search or a report. */}
       {refusal !== null && <p role="alert">{isReason(refusal.code) ? t(`requirements.reason.${refusal.code}`, { groupId: props.selected ?? "" }) : refusalWords(refusal)} · {refusal.code}</p>}
+      {props.kept != null && props.kept.groupId === props.selected && <p role="status" data-kept-for-delivery>{t("requirements.keptForDelivery", {
+        n: props.kept.nextDraftNo, count: props.kept.edges.length, edges: props.kept.edges.map((edge) => `${edge.before} → ${edge.after} (${edge.reasons.join(", ")})`).join("; ") })}</p>}
       <div className="split">
         <nav aria-label={t("requirements.list")}>
           {/* Tester #36: the form to start one sits above the list, not after however many requirements there are. */}

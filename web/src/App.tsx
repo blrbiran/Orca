@@ -101,7 +101,7 @@ import type { ControlAction, GroupCardVerb } from "./controlApi.js";
 import type { BulkOutcome } from "./GroupList.js";
 import { AccountContext } from "./AuthGate.js";
 import { ControlPanel, IMPORT_TARGET_DRAFT } from "./ControlPanel.js";
-import { initialControlState, reduceControlState, startQueuedEvent, summaryView } from "./controlState.js";
+import { initialControlState, reduceControlState, startQueuedEvent, keptForDeliveryOf, type KeptForDelivery, summaryView } from "./controlState.js";
 import type { ControlAnswer } from "./controlApi.js";
 import type { ControlRefusal, UncertainCommand } from "./controlState.js";
 import { UncertainOperations } from "./UncertainOperations.js";
@@ -450,6 +450,8 @@ export function App(): JSX.Element {
   }, []);
   /** The last refusal of a command sent from Requirements, shown there (Task control shows a group's at the top of its view). */
   const [requirementRefusal, setRequirementRefusal] = useState<ControlRefusal | null>(null);
+  // #548/#617: the edges the last draft edit kept for delivery (null: none, or another requirement command came since).
+  const [requirementKept, setRequirementKept] = useState<KeptForDelivery | null>(null);
   /** The open requirement, for the poll tick, which outlives the render it was built in. */
   const requirementNow = useRef<string | null>(null);
   requirementNow.current = selectedRequirement;
@@ -639,6 +641,7 @@ export function App(): JSX.Element {
       if (refusal.code === "agent-selection-changed" || refusal.code === "agent-selection-rejected") rereadPreview(action.groupId, 0);
     }
     if (requirementVerb) setRequirementRefusal(answer.status >= 400 ? refusalFromAnswer(answer) : null);
+    if (requirementVerb) setRequirementKept(keptForDeliveryOf(action.groupId, answer.status, answer.body));
     // Tester #63: an archived group or requirement leaves the list it was opened from, so its open detail closes with it;
     // "Show archived" brings both back. Not after a scope change: that already closed every detail (scopeKey effect).
     // The URL follows only when it names that group, so an archive from the Board or a list stays on its page.
@@ -2008,7 +2011,7 @@ export function App(): JSX.Element {
             onGroupAction={(groupId, verb, repoId) => { void sendGroupCardAction(groupId, verb, repoId); }}
             groupRefusals={control.refusals}
             focus={overviewFocus?.target.kind === "requirement" ? overviewFocus.target : null}
-            language={currentLanguage()} refusal={requirementRefusal}
+            language={currentLanguage()} refusal={requirementRefusal} kept={requirementKept}
             scope={scope} repoLabel={repoLabel} targets={targets} drafts={detailDrafts} onDraft={onDetailDraft}
             repoId={controlRepoId} onRepo={(repoId) => { const entry = projects?.find((p) => p.controlRepoId === repoId); if (entry) chooseProject(entry.projectKey); }}
             onSelect={(groupId) => { navigationSeq.current++; setOverviewFocus(null); setSelectedRequirement(groupId); void readRequirement(groupId); }}

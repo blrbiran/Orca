@@ -1832,6 +1832,8 @@ export const en = {
     feedbackConflictsBefore: "The re-drafted draft had reported that following it breaks {{criteria}}.",
     goalPath: "{{task}}'s goal names {{path}}, which no task may write (goal-path-outside-targets). If {{task}} only reads it, nothing is needed; if it must change it, its run would stop on an allowlist miss, so send feedback to give it the file.",
     applyParallel: "Drop these edges",
+    keptForDelivery_one: "Draft {{n}} keeps {{count}} edge the delivery checks need, so it was not dropped: {{edges}}",
+    keptForDelivery_other: "Draft {{n}} keeps {{count}} edges the delivery checks need, so they were not dropped: {{edges}}",
     addImpliedPath: "Add {{path}} to {{task}}",
     handedBack: "Handed back for:",
     splitReason: {

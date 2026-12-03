@@ -87,6 +87,19 @@ export function startQueuedEvent(groupId: string, status: number, body: unknown)
   return result?.kind === "queued-for-slot" ? { type: "start-queued", groupId, ahead: result.ahead } : null;
 }
 
+/**
+ * #548/#617 (CLI parity): `apply-parallel --all` drops what it can and keeps the edges the requirement's Delivery order or
+ * the draft's unit graph needs, answering them as `keptForDelivery` -- the CLI printed them, the panel did not. The kept
+ * edges a successful answer carries, for the draft it made; else null.
+ */
+export interface KeptForDelivery { groupId: string; nextDraftNo: number; edges: Array<{ before: string; after: string; reasons: string[] }> }
+export function keptForDeliveryOf(groupId: string, status: number, body: unknown): KeptForDelivery | null {
+  if (status >= 400) return null;
+  const result = (body as CommandSuccessV1 | null)?.result;
+  return result?.kind === "requirement-draft-edited" && result.keptForDelivery !== undefined && result.keptForDelivery.length > 0
+    ? { groupId, nextDraftNo: result.nextDraftNo, edges: result.keptForDelivery } : null;
+}
+
 export function initialControlState(): ControlClientState {
   return {
     epoch: null, changeSeq: 0, resetRequired: false, refetchRequired: false, dispatchBlocked: false,
