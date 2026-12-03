@@ -819,7 +819,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ## 四、⛔ 下一件事（按顺序）
 
-### 4.0 接手顺序（2026-12-03 晚，会话 `74135111`；取代 `c9926f89`，已落地的 #273、负载缩放、更正关闭见 §3.最新）
+### 4.0 接手顺序（2026-12-04 会话 `c151418a` 的新状态以 §3.最新为准；以下保留上一轮操作配方）
 
 1. 先读 §3.最新与 §八 第 0 条，再用 `/usr/bin/git ls-remote` 核四仓；本地 `origin/main` 是缓存。Tier 0 每条命令放一个 git 动作、路径用字面量；硬拒后不改写命令绕开。
 2. **Orca 面板/repin**：先核 `orca status` 当前运行版本、负载和是否有活动组。repin 的发行锚点取 ccloop handoff「最新」；候选门和面板状态见 §3.最新，不要把 `pin-ccloop.mjs` 7/7 等同集成门。低负载复核 `chainsApi` 返回体及其 supervisor.log、`taskResultPaired` 真 pin 的观察窗口、H5 额外 verify；使用合成 agent，不为这一轮补跑付费模型。
