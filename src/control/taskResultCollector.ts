@@ -72,6 +72,7 @@ const collectors = new WeakMap<ControlStore, {
     stopped: () => boolean;
     hasPending: (runId: string) => boolean;
     assertRun: (runId: string) => string | null;
+    assertFlushOwner: (runId: string, identity: string | null) => void;
 }>();
 /** Actual source deletion joins the queued job; business transitions do not wait. */
 export async function flushTaskResults(store: ControlStore, runId: string): Promise<() => void> {
@@ -79,6 +80,8 @@ export async function flushTaskResults(store: ControlStore, runId: string): Prom
     store.assertOwner();
     const run = runIdentity(readRun(store, runId));
     const owner = registration?.assertRun(runId);
+    if (registration)
+        registration.assertFlushOwner(runId, owner ?? null);
     await registration?.collector.flush(runId);
     const assertCurrent = () => {
         store.assertOwner();
@@ -290,6 +293,9 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
                     job.cancelled = true;
                     job.abort();
                     jobs.delete(runId);
+                    // The optional retry expires with this flush, but an ordinary schedule queued behind it does not.
+                    if (job.retry && job.dirty)
+                        enqueue(runId, false);
                     job.finish('finished');
                 }
                 resolve();
@@ -345,6 +351,11 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
     collectors.set(deps.store, { collector, stopped: () => stopped, hasPending: runId => jobs.has(runId), assertRun(runId) {
             const owner = resolveOwner(runId);
             return owner ? ownerIdentity(owner) : null;
+        }, assertFlushOwner(runId, identity) {
+            const flush = flushes.get(runId), job = jobs.get(runId);
+            // Cleanup may not borrow a drain or an in-flight read belonging to a previous owner.
+            if ((flush && flush.identity !== identity) || (job?.identity !== undefined && job.identity !== identity))
+                throw new Error('task-result-owner-changed');
         } });
     return collector;
 }

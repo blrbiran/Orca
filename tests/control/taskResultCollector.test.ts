@@ -13,7 +13,7 @@ import { writeFile, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { driverHarness } from './fixtures/driverHarness.js';
-import { createTaskResultCollector } from '../../src/control/taskResultCollector.js';
+import { createTaskResultCollector, flushTaskResults } from '../../src/control/taskResultCollector.js';
 import { readTaskResultState, readOwnedTaskResultEvidence } from '../../src/control/taskResultStore.js';
 import { createExecutionDriver, readStartEnvelope } from '../../src/control/executionDriver.js';
 import { sha256Canonical } from '../../src/control/canonicalJson.js';
@@ -543,7 +543,7 @@ describe('retention queue and source deletion', { timeout: 30000 }, () => {
             await Promise.all(fixtures.map(f => f.dispose()));
         }
     });
-    it.each(['deadline', 'deadline-at-start', 'handover-at-deadline', 'handover-at-start', 'handover-at-enqueue', 'drain', 'stop'])('fences a queued retry at %s', async (fence) => {
+    it.each(['deadline', 'deadline-at-start', 'handover-at-deadline', 'handover-at-start', 'handover-at-enqueue', 'handover-before-cleanup', 'drain', 'stop'])('fences a queued retry at %s', async (fence) => {
         const f = await fixture();
         const blockers = await Promise.all([fixture(), fixture()]);
         let owner = { input: f.input, executionId: f.identity.executionId, port: f.port };
@@ -592,6 +592,9 @@ describe('retention queue and source deletion', { timeout: 30000 }, () => {
             const joined = collector.flush(f.runId);
             if (fence.startsWith('handover'))
                 replaceOwner();
+            const cleanupGuard = fence === 'handover-before-cleanup'
+                ? flushTaskResults(f.t.h.store, f.runId).catch((error: unknown) => error)
+                : undefined;
             if (fence.endsWith('deadline')) {
                 await vi.advanceTimersByTimeAsync(65999);
                 expect(drained).toBe(false);
@@ -610,6 +613,8 @@ describe('retention queue and source deletion', { timeout: 30000 }, () => {
             }
             await Promise.all(blockers.map(blocker => blocker.collector.stop()));
             await Promise.all([flushing, joined]);
+            if (cleanupGuard)
+                expect(await cleanupGuard).toMatchObject({ message: 'task-result-owner-changed' });
             expect(calls).toBe(1);
             expect(readTaskResultState(f.t.h.store, f.runId)).toEqual(fence === 'deadline'
                 ? { ...beforeFence, reason: 'task-result-flush-timeout' } : beforeFence);
@@ -621,7 +626,7 @@ describe('retention queue and source deletion', { timeout: 30000 }, () => {
             await Promise.all([f, ...blockers].map(fixture => fixture.dispose()));
         }
     });
-    it.each(['owner', 'deadline'])('keeps an ordinary schedule when the queued retry is abandoned by %s', async (fence) => {
+    it.each(['owner', 'deadline', 'timer'])('keeps an ordinary schedule when the queued retry is abandoned by %s', async (fence) => {
         const f = await fixture();
         const blockers = await Promise.all([fixture(), fixture()]);
         let owner = { input: f.input, executionId: f.identity.executionId, port: f.port };
@@ -661,12 +666,23 @@ describe('retention queue and source deletion', { timeout: 30000 }, () => {
                 f.setPage({ ...f.page(), identity, manifests: [{ revision: 1, ref: m }] });
                 owner = { input, executionId: 'new-execution', port: f.port };
             }
-            else {
+            else if (fence === 'deadline') {
                 const pastDeadline = performance.now() + 67000;
                 vi.spyOn(performance, 'now').mockReturnValue(pastDeadline);
+            } else {
+                const cleanupGuard = flushTaskResults(f.t.h.store, f.runId).catch((error: unknown) => error);
+                await vi.advanceTimersByTimeAsync(66000);
+                await flushing;
+                expect(await cleanupGuard).toMatchObject({ message: 'task-result-job-pending' });
+                expect(calls).toBe(1);
             }
             await Promise.all(blockers.map(blocker => blocker.collector.stop()));
             await flushing;
+            if (fence === 'timer') {
+                await vi.advanceTimersByTimeAsync(0);
+                expect(calls).toBe(2); // Prove the scheduled read starts without another flush to create it.
+                await collector.flush(f.runId);
+            }
             expect(calls).toBe(2);
             expect(readTaskResultState(f.t.h.store, f.runId)).toMatchObject({ status: 'available', revision: 1 });
         }
@@ -878,6 +894,27 @@ describe('owner check at artifact registration', { timeout: 30000 }, () => {
     });
 });
 describe('last source deletion fence', { timeout: 30000 }, () => {
+    it('does not grant a cleanup guard by joining an ordinary read begun under the old owner', async () => {
+        const f = await fixture(), held = latch(), entered = latch();
+        let owner = { input: f.input, executionId: f.identity.executionId, port: f.port };
+        const collector = createTaskResultCollector({ store: f.t.h.store, resolve: () => owner });
+        try {
+            f.port.collectTaskResults = async () => { entered.release(); await held.promise; return f.page(); };
+            collector.schedule(f.runId);
+            await entered.promise;
+            const run = f.t.body(f.runId);
+            const generation = run.generation + 1, executionId = 'replacement-execution', ownerToken = 'replacement-lease';
+            f.t.h.store.db.prepare('UPDATE runs SET body=? WHERE id=?').run(JSON.stringify({ ...run, generation, executionId, ownerToken }), f.runId);
+            owner = { ...owner, executionId, input: { ...f.input, claim: { ...f.input.claim, generation, ownerToken } } };
+            const guard = flushTaskResults(f.t.h.store, f.runId).catch((error: unknown) => error);
+            held.release();
+            expect(await guard).toMatchObject({ message: 'task-result-owner-changed' });
+        } finally {
+            held.release();
+            await collector.stop();
+            await f.dispose();
+        }
+    });
     it.each(['active', 'new registration', 'run identity'])('defers actual removal when the final source check overlaps a change in %s', async (change) => {
         const f = await fixture(), held = latch();
         const driver = createExecutionDriver({ ...f.t.deps, taskResults: f.collector });
