@@ -97,8 +97,17 @@ describe("deciding on a paused task (spec §2.5)", { timeout: 300_000 }, () => {
       // Ruling (2026-11-13, tester follow-up J, #305): 「这一轮允许改写必要判据」 -- the refusal for a group with too little left is
       // its own code now, and names the command that answers it; usage-pause-no-headroom is left for a task with no expectation.
       // mutation: refuse with usage-pause-no-headroom again -> red
-      expect(decide(t, { decision: "continue" })).toMatchObject({ error: { code: "usage-pause-group-headroom", message: expect.stringContaining("orca group set-limit g") } });
+      const refused = decide(t, { decision: "continue" }) as { error: { code: string; message: string } };
+      expect(refused).toMatchObject({ error: { code: "usage-pause-group-headroom", message: expect.stringContaining("orca group set-limit g") } });
       expect(JSON.stringify(readWork(t.h.store, "g", "a"))).toBe(before);
+      // Session c9926f89: the refusal names a number to copy, not `<a higher limit>`, and that number is enough: with the
+      // limit raised to it, continue moves the line to the whole next multiple (10M used of a 1M expectation: 20M).
+      // mutation: print `<a higher limit>` again -> no number, red; print the current limit -> continue refused again, red
+      const raise = /orca group set-limit g --limit (\d+) --as-person$/.exec(refused.error.message)?.[1];
+      expect(raise, refused.error.message).toBeDefined();
+      // Raised in the body, as the used tokens above were set (the group reads as blocked to the set-limit service).
+      t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...group, limit: { ...group.limit, tokens: Number(raise) } }));
+      expect(decide(t, { decision: "continue" })).toMatchObject({ result: { decision: "continue", nextLine: 20 * M } });
       await driver.stop();
     } finally { await t.h.dispose(); }
   });

@@ -179,7 +179,13 @@ export function movePauseLine(store: ControlStore, groupId: string, taskId: stri
   const nextLine = pauseLineFor({ expectationTokens: expectation, multiple, groupLimitTokens: (group.limit as { tokens: number | null }).tokens, taskUsedAtDecision: used, groupUsedAtDecision: groupUsed });
   // Only half the group's remainder can still hold the line at or below what the task used: the group needs more.
   // Tester #300: an unlimited group has no pause line (null); a task paused before that ruling continues with none.
-  if (nextLine !== null && nextLine <= used) throw new ControlError("usage-pause-group-headroom", `${nextLine}<=${used}:${asPerson(`orca group set-limit ${groupId} --limit <a higher limit>`)}`);
+  if (nextLine !== null && nextLine <= used) {
+    // The raise to copy, as groupCapRaise gives one: the smallest group limit at which pauseLineFor's cap lets the line
+    // reach this whole multiple (k <= 1: half the limit; else what the task used plus half the group's remainder).
+    const full = PAUSE_LINE_MULTIPLE * multiple * expectation;
+    const raise = multiple <= 1 ? 2 * full : groupUsed + 2 * (full - used);
+    throw new ControlError("usage-pause-group-headroom", `${nextLine}<=${used}:${asPerson(`orca group set-limit ${groupId} --limit ${raise}`)}`);
+  }
   return { nextLine, pauseLine: { multiple, taskUsedAtDecision: used, groupUsedAtDecision: groupUsed } };
 }
 
