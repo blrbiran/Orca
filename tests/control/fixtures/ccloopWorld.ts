@@ -246,12 +246,12 @@ export function ccloopWorlds(options: { rootPrefix: string; epochPrefix: string 
       await runtime.recover();
       return runtime;
     };
-    /** A process death: no shutdown, just the store let go. */
-    const die = (runtime: ControlRuntime): void => { live.delete(runtime); runtime.close(); };
+    /** A process death: no graceful shutdown. Wait for close to release the store before restarting in the same state directory. */
+    const die = async (runtime: ControlRuntime): Promise<void> => { await runtime.close(); live.delete(runtime); };
     const teardown = async (): Promise<void> => {
       for (const runtime of live) {
         live.delete(runtime);
-        try { await runtime.shutdown(); } finally { runtime.close(); }
+        try { await runtime.shutdown(); } finally { await runtime.close(); }
       }
     };
     const lines = logLines;

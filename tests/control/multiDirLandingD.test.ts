@@ -148,7 +148,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
     const runtime = await w.boot();
     const runId = await collect(w, runtime, ["main", "alpha"], (sourceDir) => ({
       "shared.txt": "A\n", [join(sourceDir, "run", "dirs", "attempt-1", "alpha", "src", "a.ts")]: "export const a = 1;\n",
-    })).catch(async (error) => { w.die(runtime); await w.teardown(); throw error; });
+    })).catch(async (error) => { await w.die(runtime); await w.teardown(); throw error; });
     try {
       await injectDecision(runtime, runId);
       await driveUntil(runtime, () => LANDED.includes(state(runtime, runId)!), 120_000, "landing");
@@ -182,7 +182,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
     const first = await w.boot((at) => { if (at === "D-after-cas") throw new DriverCrash(at); });
     const runId = await collect(w, first, ["main", "alpha"], (sourceDir) => ({
       "shared.txt": "A\n", [join(sourceDir, "run", "dirs", "attempt-1", "alpha", "src", "a.ts")]: "export const a = 1;\n",
-    })).catch(async (error) => { w.die(first); await w.teardown(); throw error; });
+    })).catch(async (error) => { await w.die(first); await w.teardown(); throw error; });
     try {
       await injectDecision(first, runId);
       await driveUntil(first, () => first.driver?.crashed === "D-after-cas", 120_000, "the first swap's crash");
@@ -198,7 +198,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
       expect(g(w.multiRepo!, "rev-parse", "refs/heads/orca/g")).toBe(alphaAtExport);
       // closeBlocked's probe finds the unrecorded landing in the directory that swapped (review of H7, session 7753e97d).
       expect(await landedUnrecorded({} as never, readDriverRun(first.store, runId))).toBe(true);
-      w.die(first);
+      await w.die(first);
       const second = await w.boot();
       await driveUntil(second, () => LANDED.includes(state(second, runId)!), 120_000, "the replay's landing");
       const drive = driveOf(second, runId);
@@ -221,7 +221,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
     const runtime = await w.boot();
     const runId = await collect(w, runtime, ["main", "alpha"], (sourceDir) => ({
       "shared.txt": "A\n", [join(sourceDir, "run", "dirs", "attempt-1", "alpha", "src", "a.ts")]: "export const a = 1;\n",
-    })).catch(async (error) => { w.die(runtime); await w.teardown(); throw error; });
+    })).catch(async (error) => { await w.die(runtime); await w.teardown(); throw error; });
     try {
       const primaryBefore = g(w.repo, "rev-parse", "refs/heads/orca/g");
       const sibling = commitToWorkBranch(w.multiRepo!, "orca/g", "src/a.ts", "export const a = 2;\n");
@@ -252,7 +252,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
     // `src/check.ts` is the contract's own check-defining file: changing it is a `modified` criteria change, so the
     // classification proves which contract's checks the first written directory was judged by.
     const runId = await collect(w, runtime, ["alpha"], () => ({ "src/a.ts": "export const a = 1;\n", "src/check.ts": "export const check = 2;\n" }))
-      .catch(async (error) => { w.die(runtime); await w.teardown(); throw error; });
+      .catch(async (error) => { await w.die(runtime); await w.teardown(); throw error; });
     try {
       await injectDecision(runtime, runId);
       await driveUntil(runtime, () => {
@@ -298,7 +298,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
     g(w.repo, "update-ref", "refs/heads/orca/g", g(w.repo, "rev-parse", "HEAD"));
     const runtime = await w.boot();
     const runId = await collect(w, runtime, ["alpha"], () => ({ "src/a.ts": "export const a = 1;\n", "notes.md": "n\n" }))
-      .catch(async (error) => { w.die(runtime); await w.teardown(); throw error; });
+      .catch(async (error) => { await w.die(runtime); await w.teardown(); throw error; });
     try {
       await injectDecision(runtime, runId);
       await driveUntil(runtime, () => {
@@ -321,7 +321,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
     g(w.repo, "update-ref", "refs/heads/orca/g", primaryAtExport);
     const runtime = await w.boot();
     const runId = await collect(w, runtime, ["alpha"], () => ({ "src/a.ts": "export const a = 1;\n" }))
-      .catch(async (error) => { w.die(runtime); await w.teardown(); throw error; });
+      .catch(async (error) => { await w.die(runtime); await w.teardown(); throw error; });
     try {
       await driveUntil(runtime, () => state(runtime, runId) === "settled" || state(runtime, runId) === "blocked", 180_000, "settle");
       const drive = driveOf(runtime, runId);
@@ -346,7 +346,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
     g(w.repo, "update-ref", "refs/heads/orca/g", g(w.repo, "rev-parse", "HEAD"));
     const first = await w.boot((at) => { if (at === "D-after-cas") throw new DriverCrash(at); });
     const runId = await collect(w, first, ["alpha"], () => ({ "src/a.ts": "export const a = 1;\n" }))
-      .catch(async (error) => { w.die(first); await w.teardown(); throw error; });
+      .catch(async (error) => { await w.die(first); await w.teardown(); throw error; });
     try {
       await injectDecision(first, runId);
       await driveUntil(first, () => first.driver?.crashed === "D-after-cas", 120_000, "the ledger commit's crash");
@@ -355,7 +355,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
       const alphaAtExport = g(w.multiRepo!, "rev-parse", "refs/heads/orca/g");
       expect(g(w.repo, "log", "-1", "--format=%s", ledgerTip)).toBe(`orca: decisions ${runId}`);
       expect(g(w.multiRepo!, "rev-parse", "refs/heads/orca/g")).toBe(alphaAtExport);
-      w.die(first);
+      await w.die(first);
       const second = await w.boot();
       await driveUntil(second, () => LANDED.includes(state(second, runId)!), 120_000, "the replay's landing");
       const drive = driveOf(second, runId);

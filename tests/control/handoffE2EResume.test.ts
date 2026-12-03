@@ -79,7 +79,7 @@ describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) 
       expect([a!.body.state, b!.body.state]).toEqual(["collected", "accepted"]);
       const requestIds = await handoffStop(first);
       expect(requestIds).toHaveLength(2);
-      w.die(first);
+      await w.die(first);
       const second = await w.boot();
       second.startPump(50);
       await until(() => requestIds.every((id) => requestState(second, id) === "settled-recoverable"), 120_000, "both requests to settle recoverable");
@@ -121,7 +121,7 @@ describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) 
       expect(recorded.result.groups).toEqual([expect.objectContaining({ groupId: "g", disposition: "skipped-driver-owned" })]);
       expect(Number(first.store.db.prepare("SELECT COUNT(*) AS n FROM stop_intents").get()!.n)).toBe(0);
       expect(stopped(first)).toBe(false);
-      w.die(first);
+      await w.die(first);
       const second = await w.boot();
       second.startPump(50);
       await until(() => { noBlocked(second); return work(second, "b").status === "done" && workRuns(second).every((run) => run.body.drive?.cleanedUp === true); }, 240_000, "a and then b to settle after the restart");

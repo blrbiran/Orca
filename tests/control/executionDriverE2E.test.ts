@@ -204,7 +204,7 @@ describe.skipIf(!realBinary)("the execution driver against real ccloop (spec §7
         await startGroup(first, w.repoId);
         first.startPump(50);
         await until(() => first.driver?.crashed === point, 240_000, `the crash at ${point}`);
-        w.die(first);
+        await w.die(first);
         const second = await w.boot();
         expect(second.store.dispatchBlocked).toBe(false);
         second.startPump(50);

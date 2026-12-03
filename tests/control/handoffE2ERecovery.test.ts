@@ -150,7 +150,7 @@ describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) 
           await resumeAsThePanelWould(first);
         }
         await until(() => first.driver?.crashed === point, 120_000, `the crash at ${point}`);
-        w.die(first);
+        await w.die(first);
         const second = await w.boot();
         second.startPump(50);
         if (point !== "A2-after-bundle") {
@@ -184,14 +184,14 @@ describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) 
       first.startPump(50);
       await until(() => first.driver?.crashed === "D-after-cas", 120_000, "a to reach its compare-and-swap");
       const [requestId] = await handoffStop(first);
-      w.die(first);
+      await w.die(first);
       const second = await w.boot(crashAt("H-between-commit-and-settle"));
       second.startPump(50);
       await until(() => second.driver?.crashed === "H-between-commit-and-settle", 120_000, "the crash between settle and request");
       // The run settled through E; its request, never delivered (a landing run is not interrupted), is still open.
       expect(runsOf(second, "a")[0]!.body.state).toBe("settled");
       expect(requestState(second, requestId!)).toBe("request-pending");
-      w.die(second);
+      await w.die(second);
       const third = await w.boot();
       third.startPump(50);
       await until(() => requestState(third, requestId!) === "settled-recoverable", 120_000, "the request to settle after the restart");

@@ -178,7 +178,7 @@ describe.skipIf(!realBinary)("cleanup of a multi run's workspaces (§7.1, M19)",
     const runtime = await w.boot();
     const runId = await collect(w, runtime, (sourceDir) => ({
       "shared.txt": "A\n", [join(sourceDir, "run", "dirs", "attempt-1", "alpha", "src", "a.ts")]: "export const a = 1;\n",
-    })).catch(async (error) => { w.die(runtime); await w.teardown(); throw error; });
+    })).catch(async (error) => { await w.die(runtime); await w.teardown(); throw error; });
     try {
       await injectDecision(runtime, runId);
       await driveUntil(runtime, () => state(runtime, runId) === "settled" && driveOf(runtime, runId).cleanedUp === true, 120_000, "settled and cleaned");

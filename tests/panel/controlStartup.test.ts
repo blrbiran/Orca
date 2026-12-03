@@ -68,7 +68,7 @@ describe("the wake pump belongs to the process, not to a request", () => {
       const second = control.pump();
       expect(second).toBe(first);
       await Promise.all([first, second]);
-    } finally { control.close(); }
+    } finally { await control.close(); }
   });
 
   it("is available again once the pass in flight has finished", async () => {
@@ -78,13 +78,13 @@ describe("the wake pump belongs to the process, not to a request", () => {
       await first;
       expect(control.pump()).not.toBe(first);
       await control.pump();
-    } finally { control.close(); }
+    } finally { await control.close(); }
   });
 
   it("stops when the runtime closes, so a closed panel is not still writing", async () => {
     const control = await runtime();
     control.startPump(5);
-    control.close();
+    await control.close();
     // close() is the only stop: there is no other handle on the timer, so if it did not clear it
     // the interval would outlive the store it writes to.
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -97,14 +97,14 @@ describe("the wake pump belongs to the process, not to a request", () => {
       // Measured, not assumed: a second timer would double every delivery pass for the life of the
       // process, and nothing else in the system would notice.
       expect([control.startPump(1_000), control.startPump(1_000), control.startPump(1_000)]).toEqual([true, false, false]);
-    } finally { control.close(); }
+    } finally { await control.close(); }
   });
 
   it("can be armed again after a close, because a restart is a new process's business", async () => {
     const control = await runtime();
     expect(control.startPump(1_000)).toBe(true);
-    control.close();
+    await control.close();
     expect(control.startPump(1_000)).toBe(true);
-    control.close();
+    await control.close();
   });
 });

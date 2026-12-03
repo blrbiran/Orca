@@ -106,7 +106,7 @@ describe.skipIf(!realBinary)("the estimate chain against real ccloop and fake cl
       await writeFile(w.claudeScriptPath, JSON.stringify({ "single-call": { output: estimateOutput(planHash), delayMs: { "single-call": 5_000 } } }));
       first.startPump(50);
       await until(() => estimateRun(first)?.body.state === "accepted", 60_000, "the single call to be accepted", 50);
-      w.die(first);
+      await w.die(first);
       const second = await w.boot();
       expect(second.store.dispatchBlocked).toBe(false);
       second.startPump(50);

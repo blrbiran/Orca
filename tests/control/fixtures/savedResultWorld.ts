@@ -94,7 +94,7 @@ export async function savedResultWorld(options:{completeArchive?:boolean;verify?
  }
  const historical=old.store.db.prepare("SELECT id,body FROM groups UNION ALL SELECT id,body FROM work_items UNION ALL SELECT id,body FROM runs").all();
  const stateDir=old.store.stateDir,oldDeps=(old.service as any).deps,profile=old.router.list()[0].snapshot;expect(old.store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get().value).toBe((options.optional||options.currentCapsule||options.exhausted||options.ompMalformed)?schemaVersion:'10');
- w.die(old);old=null;
+ await w.die(old);old=null;
  let prior:any;
  if(!options.optional&&!options.currentCapsule&&!options.exhausted&&!options.ompMalformed){
   const reader=await schema11Reader();prior=await reader.openControlStore({stateDir,now:()=>Date.now()});
