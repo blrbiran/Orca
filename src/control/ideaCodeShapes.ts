@@ -25,14 +25,15 @@ export type IdeaShapeFinding = z.infer<typeof ideaShapeFindingSchema>;
 type CodeQuote = { code: string; supported: boolean; start: number; end: number };
 function codeQuotes(text: string): CodeQuote[] {
   const quotes: CodeQuote[] = [];
-  const tokens = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([^\n]*)\n|(?<!`)`{1,2}(?!`)/gm;
+  const tokens = /^[ \t]{0,3}((?:>[ \t]*)*)(`{3,}|~{3,})[ \t]*([^\n]*)\n|(?<!`)`{1,2}(?!`)/gm;
   for (let token = tokens.exec(text); token !== null; token = tokens.exec(text)) {
-    if (token[1] !== undefined) {
-      const fence = token[1];
-      const end = new RegExp(`^[ \\t]{0,3}${fence[0]}{${fence.length},}[ \\t]*$`, "gm");
+    if (token[2] !== undefined) {
+      const fence = token[2];
+      const quoted = token[1] !== "";
+      const end = new RegExp(`^[ \\t]{0,3}${quoted ? "(?:>[ \\t]*)+" : ""}${fence[0]}{${fence.length},}[ \\t]*$`, "gm");
       end.lastIndex = tokens.lastIndex;
       const close = end.exec(text);
-      quotes.push({ code: text.slice(tokens.lastIndex, close?.index), supported: languages.has(token[2]!.trim().toLowerCase()), start: token.index, end: close === null ? text.length : end.lastIndex });
+      quotes.push({ code: text.slice(tokens.lastIndex, close?.index), supported: !quoted && languages.has(token[3]!.trim().toLowerCase()), start: token.index, end: close === null ? text.length : end.lastIndex });
       tokens.lastIndex = close === null ? text.length : end.lastIndex;
     } else {
       const end = new RegExp(`(?<!\`)${token[0]}(?!\`)`, "g");
@@ -92,12 +93,16 @@ function parameter(text: string): string | undefined {
   return slot[1] === undefined ? "_" : "...";
 }
 
-type Signature = { key: string; signature: string; shape: string; parameters: string[] };
+type Signature = { key: string; signature: string; shape: string; parameters: string[]; declared: boolean };
 
 const skippedCode = /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/.source;
 const keyOf = (name: string): string => name.replace(/\s+/g, "");
 
-function signatures(text: string, inCode: boolean): Signature[] {
+// A binding declaration at the head of a deliberately quoted signature is stronger evidence than a call.
+const declarationHead = /^(?:\s*)(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:async\s+)?function\s*\*?\s+$/;
+const declarationLead = /^(?:export|declare|signature:)?$/i;
+
+function signatures(text: string, inCode: boolean, affirmative = false): Signature[] {
   const heads = new RegExp(`${inCode ? `(?:${skippedCode})|` : ""}(?<![\\w$.])(${name})\\s*(?=[<(])`, "g");
   const found: Signature[] = [];
   for (const head of text.matchAll(heads)) {
@@ -117,7 +122,8 @@ function signatures(text: string, inCode: boolean): Signature[] {
     const kinds = args.parts.map(parameter);
     if (kinds.some((kind) => kind === undefined)) continue;
     const parameters = kinds as string[];
-    found.push({ key, signature: text.slice(head.index, args.end).replace(/\s+/g, " "), shape: parameters.join(","), parameters });
+    found.push({ key, signature: text.slice(head.index, args.end).replace(/\s+/g, " "), shape: parameters.join(","), parameters,
+      declared: affirmative && declarationHead.test(text.slice(0, head.index)) && /^\s*(?:$|[:;{])/.test(text.slice(args.end)) });
   }
   return found;
 }
@@ -147,7 +153,10 @@ export function compareIdeaCodeShapes(idea: string, agreed: { statement: string;
     const found: Signature[] = [];
     for (const quote of codeQuotes(text)) {
       found.push(...signatures(text.slice(before, quote.start), false));
-      if (quote.supported) found.push(...signatures(quote.code, true));
+      if (quote.supported) {
+        const affirmative = declarationLead.test(text.slice(0, quote.start).trim()) && /^[.。;\s]*$/.test(text.slice(quote.end));
+        found.push(...signatures(quote.code, true, affirmative));
+      }
       before = quote.end;
     }
     found.push(...signatures(text.slice(before), false));
@@ -161,7 +170,8 @@ export function compareIdeaCodeShapes(idea: string, agreed: { statement: string;
     const different = current.filter((hit) => !expectedShapes.has(hit.shape));
     const namesIn = (text: string): boolean => [...text.matchAll(new RegExp(`(?<![\\w$.])${name}`, "g"))].some((match) => keyOf(match[0]) === key);
     const mentioned = fields.some(({ text }) => key.includes(".") || /[a-z][A-Z]/.test(key) ? namesIn(text) : codeQuotes(text).some(({ code }) => namesIn(code)));
-    const kind = different.length > 0 ? equal.length === 0 ? "changed" : "mixed"
+    const kind = different.length > 0 && equal.length > 0 ? "mixed"
+      : different.some((hit) => hit.declared) ? "changed"
       : equal.length === 0 ? mentioned ? "unstated" : "not-mentioned"
       : equal.every((hit) => hit.location === "statement") ? "statement-only" : null;
     if (kind !== null) findings.push({ kind, key, expected: expected.map(({ signature }) => signature),

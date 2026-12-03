@@ -287,3 +287,25 @@ The controller chose the reviewer's simpler v1. This section governs implementat
 | Views | Pending and accepted lines appear in show and brief. A clean read has no optional findings field. | Remove each renderer or project empty findings. |
 | Override and resplit | Confirmed Web override sends the flag, persisted actor and findings survive reads, a resplit does not inherit them. | Omit the Web flag, record write or resplit exclusion independently. |
 | Prompt | V6 and multi V3 carry the preservation rule and stable respective framing. | Leave either host on its previous frame. |
+
+### Reviewed refinement — affirmative declarations and a pinned CLI acknowledgement
+
+Claude Opus 5.5, Orca session `74135111`, 2026-12-03; independent review of `85ef266b` and the controller's follow-up.
+This narrows the blocking rule in Review resolution items 1–2 and replaces item 5's fresh revision lookup for signature
+acknowledgements. The first draft and first review resolution remain unchanged above.
+
+- A parsed call-shaped occurrence alone never blocks. The conflicting evidence must be a named `function` declaration at
+  the head of a valid JS/TS quote. The quote must stand alone in its statement or criterion, optionally introduced by
+  `Export`, `Declare`, or `Signature:` and followed only by punctuation. Code comments, strings, nested calls or function
+  expressions, negative prose, and blockquoted fences do not supply blocking evidence. The parser deliberately does not
+  infer intent from general prose, function uses, arrows or methods. With no affirmed declaration or equal shape, a
+  mention stays advisory. A matching idea shape anywhere still prevents refusal. Suppressing false refusals is worth
+  missing declarations written in richer prose; the prompt still asks for preservation.
+- An emitted CLI retry carrying `--despite-idea-changes` also carries `--if-revision <commandRevision>` from the same read
+  that supplied the reviewed draft. It keeps the panel scope and identity but uses a fresh command ID. A revision or
+  feedback changes that revision; a stale retry refuses rather than acknowledging its replacement. If the view does not
+  carry a usable revision, omit that retry. This reuses the existing ledger precondition and needs no protocol addition.
+- Keep-positive: an explicit positional `export function staleIds(issues, now, days)` still refuses the #640 object form.
+  Must-accept: plain and negative calls, nested assertion, and a blockquoted shell fence. A printed retry on an unchanged
+  draft succeeds; simulating a newer draft and revision must refuse. Mutate declaration gating, quote boundaries and
+  the revision argument separately in a local clone to verify these cases.

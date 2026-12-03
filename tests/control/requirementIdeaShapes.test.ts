@@ -24,8 +24,9 @@ const accept = (x: Harness, extra = {}) => x.service.acceptRequirementDraft(x.co
 const block = (x: Harness) => x.store.db.prepare("SELECT body FROM groups WHERE id='r'").get()?.body;
 
 describe("idea signature changes at accept (#640)", () => {
+  // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
   it("refuses an explicit positional change before freezing, and keeps the override with the accepted draft only", async () => {
-    const x = await review("`staleIds(issues, now, staleAfterDays)` returns IDs.");
+    const x = await review("`export function staleIds(issues, now, staleAfterDays)`.");
     try {
       const before = block(x);
       expect(await accept(x)).toMatchObject({ error: { code: "requirement-idea-shapes-changed", message: "requirement-idea-shapes-changed:staleIds" } });
@@ -42,11 +43,12 @@ describe("idea signature changes at accept (#640)", () => {
     } finally { await x.dispose(); }
   });
 
+  // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
   it("can revise the answered round before a closing round and accept the corrected split", async () => {
     const corrected = "Keep `staleIds(issues, { now, staleAfterDays })`.";
     const x = await requirementHarness({ answers: [
       { purpose: "clarify", output: { ...ROUND_ONE, frontierEmpty: true } },
-      { purpose: "clarify", output: { ...ROUND_TWO, statement: "Use `staleIds(issues, now, days)`." } },
+      { purpose: "clarify", output: { ...ROUND_TWO, statement: "Export `function staleIds(issues, now, days)`." } },
       { purpose: "split", output: VALID_SPLIT },
       { purpose: "clarify", output: (prompt: string) => {
         expect(prompt).toContain(corrected);

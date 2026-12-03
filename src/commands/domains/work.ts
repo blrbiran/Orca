@@ -86,7 +86,7 @@ function operatorNote(c: WriteContext): { text: string; scope: typeof NOTE_SCOPE
 
 type RoundView = ClarifyRoundView;
 interface RequirementView {
-  summary: { archived?: boolean; archiveKind?: "archived" | "closed"; requirement?: { roundNo: number | null; draftNo: number | null } };
+  summary: { commandRevision?: number; archived?: boolean; archiveKind?: "archived" | "closed"; requirement?: { roundNo: number | null; draftNo: number | null } };
   requirement?: { ideaShapes?: IdeaShapeFinding[] }; clarify?: { chain: number[] };
   rounds?: RoundView[]; drafts: Array<{ draftNo: number; draftHash: string | null; state?: string; reasonCode?: string | null; fullSuiteUnset?: string; output?: { requirementConflicts?: unknown[] } | null }>;
 }
@@ -199,10 +199,13 @@ async function requirementAcceptNext(error: { code: string; message: string }, c
   const draft = await latestDraft(c);
   const { flags, global } = c.args;
   const suite = draft.fullSuiteUnset ?? (suiteRefused ? error.message.slice(`${error.code}:`.length) : undefined);
+  const ideaOverride = flags["despite-idea-changes"] === true || ideaRefused || view.requirement?.ideaShapes?.some(({ kind }) => kind === "changed");
+  const revision = view.summary.commandRevision;
+  if (ideaOverride && (revision === undefined || !Number.isSafeInteger(revision) || revision < 0)) return undefined;
   const retry = ["orca", "requirement", "accept", group(c),
     ...(flags["despite-conflicts"] === true || conflictsRefused || (draft.output?.requirementConflicts?.length ?? 0) > 0 ? ["--despite-conflicts"] : []),
     ...(flags["without-full-suite"] === true || suite !== undefined ? ["--without-full-suite"] : []),
-    ...(flags["despite-idea-changes"] === true || ideaRefused || view.requirement?.ideaShapes?.some(({ kind }) => kind === "changed") ? ["--despite-idea-changes"] : []),
+    ...(ideaOverride ? ["--despite-idea-changes", "--if-revision", String(revision)] : []),
     ...requirementRetryScope(c.args),
   ].map(shellWord).join(" ");
   if (!suiteRefused || suite === undefined || suite === "" || suite === "the full suite") return [retry];

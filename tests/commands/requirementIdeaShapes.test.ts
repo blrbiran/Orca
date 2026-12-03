@@ -23,17 +23,42 @@ const view = {
 const refusal = { status: 422, body: { error: { code: "requirement-idea-shapes-changed", message: "requirement-idea-shapes-changed:staleIds", retryable: false } } };
 
 describe("CLI guidance for idea signatures", () => {
+  // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
   it("combines the three draft acknowledgements in a runnable retry", async () => {
     const w = await world({}, { [`GET ${route}`]: { status: 200, body: view } });
     writeFileSync(join(w.dir, "token.json"), JSON.stringify({ schema: "orca-person-token-v1", token: "fake" }), { mode: 0o600 });
     const env = { ORCA_PERSON_DIR: w.dir };
     const out = await cli(["requirement", "accept", "g-alpha", "--as-person", "--json"], w.dir, { env });
-    const line = `orca requirement accept g-alpha --despite-conflicts --without-full-suite --despite-idea-changes --as-person --control-state-dir ${w.dir}`;
+    const line = `orca requirement accept g-alpha --despite-conflicts --without-full-suite --despite-idea-changes --if-revision 5 --as-person --control-state-dir ${w.dir}`;
     expect(out.json().body.next).toContain(line);
     const retried = await runRegistered(line.split(" ").slice(1), { stdout() {}, stderr() {}, cwd: "/", env, stdinIsTTY: false });
     expect(retried).toBe(0);
     expect(w.requests.find((request) => request.method === "POST")?.headers["x-orca-person-token"]).toBe("fake");
     expect(w.posts().at(-1)?.payload).toEqual({ draftNo: 2, draftHash: "b".repeat(64), withoutFullSuite: true, despiteIdeaChanges: true });
+  });
+
+  it("refuses the printed acknowledgement after the viewed draft is replaced", async () => {
+    let shown: typeof view = view;
+    const w = await world({}, { [`GET ${route}`]: () => ({ status: 200, body: shown }), [`POST ${route}/accept`]: (req, nth) => {
+      if (nth === 0) return refusal;
+      const { expectedRevision } = JSON.parse(req.text);
+      return expectedRevision !== shown.summary.commandRevision
+        ? { status: 409, body: { error: { code: "revision-conflict", message: "Draft changed", commandRevision: shown.summary.commandRevision, retryable: false } } }
+        : { status: 200, body: { result: { kind: "requirement-draft-accepted" } } };
+    } });
+    const out = await cli(["requirement", "accept", "g-alpha", "--despite-conflicts", "--without-full-suite", "--json"], w.dir);
+    const retry = out.json().body.next[0] as string;
+    expect(retry).not.toContain("--command-id");
+    w.state.view.summary.commandRevision = 6;
+    shown = { ...view, summary: { ...view.summary, commandRevision: 6, requirement: { roundNo: 4, draftNo: 3 } },
+      drafts: [{ ...view.drafts[0]!, draftNo: 3, draftHash: "c".repeat(64) }] };
+    let stderr = "";
+    const status = await runRegistered(retry.split(" ").slice(1), { stdout() {}, stderr(line) { stderr += line; }, cwd: "/", env: {}, stdinIsTTY: false });
+    expect(status).toBe(2);
+    expect(stderr).toContain("revision-conflict");
+    const [first, second] = w.posts();
+    expect(second?.commandId).not.toBe(first?.commandId);
+    expect(second?.expectedRevision).toBe(5);
   });
 
   it("names the latest revisable active round and keeps templates out of next", async () => {
