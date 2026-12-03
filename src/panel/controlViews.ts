@@ -1,3 +1,4 @@
+import { asPerson } from "../control/asPerson.js";
 import { autoConfirmView } from "../control/autoConfirm.js";
 import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
@@ -765,7 +766,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     if (work?.status === "blocked" && waiting?.usagePause !== undefined) { firstFailure = { taskId, cause: "usage-paused", next: `orca task decide-usage ${groupId} ${taskId} --decision continue|stop${orAccept}`, ...(continueRestartsFresh(store, work as never) ? { note: USAGE_PAUSE_FRESH_START } : {}) }; break; }
     // Tester #432: a task stopped at its pause line named only `task-blocked`; its way out is a fresh claim (group show's line).
     if (work?.status === "blocked" && waiting?.usageStopped !== undefined) { firstFailure = { taskId, cause: "usage-stopped", next: `orca task retry ${groupId} ${taskId} --as-person` }; break; }
-    if (work?.status === "blocked" && waiting?.groupCapStop !== undefined) { firstFailure = { taskId, cause: "group-cap-reached", next: `orca group set-limit ${groupId} --limit <a higher limit>${orAccept}` }; break; }
+    if (work?.status === "blocked" && waiting?.groupCapStop !== undefined) { firstFailure = { taskId, cause: "group-cap-reached", next: `${asPerson(`orca group set-limit ${groupId} --limit <a higher limit>`)}${orAccept}` }; break; }
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, once the stop is lifted, is the person's;
     // it names the command that moves it (recovery list's heldTasks row has both).
     const heldRow = typeof runId === "string" ? snapshot.runById.get(runId) : undefined;
@@ -862,7 +863,7 @@ function groupProblemOf(store: ControlStore, groupId: string, body: unknown, acc
 
 /** Tester #605: the owner's second exit from a settled required-check failure (the first is the retry beside it). */
 function acceptAttemptCommand(groupId: string, taskId: string, runId: string): string {
-  return `orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why its last attempt is acceptable>'`;
+  return asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why its last attempt is acceptable>'`);
 }
 
 const shellQuote = (text: string): string => `'${text.replace(/'/g, "'\\''")}'`;
@@ -876,7 +877,7 @@ export function acceptRedAlternative(groupId: string, taskId: string, runId: str
   if (failingCommand === undefined) return undefined;
   const check = requiredChecks.find((candidate) => candidate === failingCommand || requiredCheckDisplay(candidate) === failingCommand);
   return check === undefined ? undefined
-    : `orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why this check is known flaky>' --accept-red ${shellQuote(check)}`;
+    : asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why this check is known flaky>' --accept-red ${shellQuote(check)}`);
 }
 
 /** Absent when no task of the group has any of the three, so a quiet card keeps its bytes. */
@@ -2439,7 +2440,7 @@ function capBlockedRows(store: ControlStore): Array<{ groupId: string; scope: st
     const block = readSpendCapBlock(store, groupId) as { scope?: unknown; period?: unknown; capTokens?: unknown; grantTokens?: unknown } | null;
     if (block === null || typeof block.scope !== "string" || typeof block.period !== "string" || typeof block.capTokens !== "number") continue;
     out.push({ groupId, scope: block.scope, period: block.period, capTokens: block.capTokens, grantTokens: typeof block.grantTokens === "number" ? block.grantTokens : null,
-      next: `orca usage set-cap --scope ${block.scope} --period ${block.period} --tokens <more than ${block.capTokens}>` });
+      next: asPerson(`orca usage set-cap --scope ${block.scope} --period ${block.period} --tokens <more than ${block.capTokens}>`) });
   }
   return out;
 }
@@ -2547,7 +2548,7 @@ function unresolvedRunRows(store: ControlStore): Array<{ groupId: string; taskId
       continue;
     }
     if (request?.state === "outcome-unknown") out.push({ groupId, taskId, runId, code: "handoff-unresolved",
-      next: run.abandon === undefined ? [`orca run abandon ${groupId} --run ${runId} --note <why>`, recoveryRetryCommand(runId)] : [`orca run show ${runId}`, recoveryRetryCommand(runId)] });
+      next: run.abandon === undefined ? [asPerson(`orca run abandon ${groupId} --run ${runId} --note <why>`), recoveryRetryCommand(runId)] : [`orca run show ${runId}`, recoveryRetryCommand(runId)] });
   }
   return out;
 }

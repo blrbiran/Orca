@@ -252,8 +252,8 @@ describe("a waiting ceiling stop's exits (#478 §5.3, §5.4)", { timeout: 300_00
     const { t, driver, first } = await capWait(knobs);
     try {
       const raise = `orca group set-limit g --limit ${3 * M + knobs.workTokens} --as-person`;
-      const take = `orca task accept-attempt g a --run ${first} --note '<why the attempt is enough>'`;
-      expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toMatchObject({ cause: "group-cap-reached", next: `orca group set-limit g --limit <a higher limit>  or  ${take}` });
+      const take = `orca task accept-attempt g a --run ${first} --note '<why the attempt is enough>' --as-person`;
+      expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toMatchObject({ cause: "group-cap-reached", next: `orca group set-limit g --limit <a higher limit> --as-person  or  ${take}` });
       expect(budgetStateLines("g", readControlGroup(t.h.store, "epoch", "g") as never)).toContain(`  or: ${take}  (lands the stopped run's attempt after Orca re-runs the task's checks on it; no more tokens)`);
       expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toEqual([{ groupId: "g", taskId: "a", runId: first, cause: "group", next: [raise, take] }]);
       // The printed raise is batch A's (ceilingStopWait): one way on, worded once.

@@ -204,7 +204,7 @@ describe("handoff-unresolved in recovery list (spec S4 third bullet)", () => {
       t.h.store.db.prepare("INSERT INTO handoff_requests(id,group_id,run_id,state,body) VALUES ('req-1','g',?,'outcome-unknown','{}')").run(runId);
       // mutation: drop the handoff-unresolved branch from unresolvedRunRows -> no row, red
       expect(readControlRecovery(t.h.store, "e").unresolvedRuns).toEqual([{ groupId: "g", taskId: "a", runId, code: "handoff-unresolved",
-        next: [`orca run abandon g --run ${runId} --note <why>`, `orca recovery retry --run ${runId}`] }]);
+        next: [`orca run abandon g --run ${runId} --note <why> --as-person`, `orca recovery retry --run ${runId}`] }]);
     } finally { await t.h.dispose(); }
   });
 });

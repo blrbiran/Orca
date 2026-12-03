@@ -120,7 +120,7 @@ describe("abandon wins over an open handoff request (Correction 3, finding 1)", 
       await t.until(driver, () => requestState(t, requestId!) === "collecting");
       now = Date.parse(readHandoffRequest(t.h.store, "g", requestId!).request.deadlineAt) + 10_000_000;
       await t.until(driver, () => requestState(t, requestId!) === "outcome-unknown");
-      expect(readControlRecovery(t.h.store, "e").unresolvedRuns?.[0]?.next[0]).toBe(`orca run abandon g --run ${runId} --note <why>`);
+      expect(readControlRecovery(t.h.store, "e").unresolvedRuns?.[0]?.next[0]).toBe(`orca run abandon g --run ${runId} --note <why> --as-person`);
       expect(abandon(t, runId)).toMatchObject({ result: { stop: "live-ceiling" } });
       knobs.stopped = true;
       await t.until(driver, () => active(t, runId) === 0);

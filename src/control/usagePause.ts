@@ -1,3 +1,4 @@
+import { asPerson } from "./asPerson.js";
 import { recordActivity } from "./activity.js";
 import { syncWebBudget } from "./budget.js";
 import type { ExecutionReport } from "./executionPort.js";
@@ -143,7 +144,7 @@ export function ceilingStopExits(store: ControlStore, groupId: string, work: Rec
   const run = JSON.parse(String(row.body)) as { state?: unknown; liveCeilingStop?: unknown; drive?: { outcome?: unknown }; cumulative?: { work?: { tokens?: unknown } } };
   if (run.state !== "settled-recoverable" || run.drive?.outcome !== "exhausted" || run.liveCeilingStop === undefined) return null;
   const taskId = work.taskId, limit = (readGroup(store, groupId).limit as { tokens: number | null }).tokens;
-  const accept = `orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why the attempt is enough>'`;
+  const accept = asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why the attempt is enough>'`);
   // Tester #513: an auto-continued stop whose own grant the overshoot emptied has no wait to name and no set-limit to
   // suggest (the group is where the headroom came from). Its one paid exit is a task top-up that continues the work.
   if (ceilingGrantExhausted(store, groupId, { runId, workItemId: String(work.workItemId ?? taskId), state: String(run.state), liveCeilingStop: run.liveCeilingStop })) {
@@ -178,7 +179,7 @@ export function movePauseLine(store: ControlStore, groupId: string, taskId: stri
   const nextLine = pauseLineFor({ expectationTokens: expectation, multiple, groupLimitTokens: (group.limit as { tokens: number | null }).tokens, taskUsedAtDecision: used, groupUsedAtDecision: groupUsed });
   // Only half the group's remainder can still hold the line at or below what the task used: the group needs more.
   // Tester #300: an unlimited group has no pause line (null); a task paused before that ruling continues with none.
-  if (nextLine !== null && nextLine <= used) throw new ControlError("usage-pause-group-headroom", `${nextLine}<=${used}:orca group set-limit ${groupId} --limit <a higher limit>`);
+  if (nextLine !== null && nextLine <= used) throw new ControlError("usage-pause-group-headroom", `${nextLine}<=${used}:${asPerson(`orca group set-limit ${groupId} --limit <a higher limit>`)}`);
   return { nextLine, pauseLine: { multiple, taskUsedAtDecision: used, groupUsedAtDecision: groupUsed } };
 }
 

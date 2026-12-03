@@ -25,7 +25,7 @@ describe("the card names the exits of a required check that ended a run (#605)",
       blockedByCheck(h, { active: false, outcome: "failed", state: "settled-failed" });
       // mutation: drop the required-check-failed branch -> next and alternatives are absent, red
       expect(readGroupSummary(h.store, "g").card!.firstFailure).toEqual({ taskId: "a", cause: "required-check-failed",
-        next: "orca task retry g a", alternatives: ["orca task accept-attempt g a --run rc --note '<why its last attempt is acceptable>'"] });
+        next: "orca task retry g a", alternatives: ["orca task accept-attempt g a --run rc --note '<why its last attempt is acceptable>' --as-person"] });
     } finally { await h.dispose(); }
   });
 
@@ -47,7 +47,7 @@ describe("the --accept-red alternative (#539)", () => {
     const check = "npm test -- --grep 'it''s flaky'";
     // mutation: drop the quoting -> the command breaks on the quote, red
     expect(acceptRedAlternative("g", "a", "rc", check, ["npm run lint", check]))
-      .toBe(`orca task accept-attempt g a --run rc --note '<why this check is known flaky>' --accept-red 'npm test -- --grep '\\''it'\\'''\\''s flaky'\\'''`);
+      .toBe(`orca task accept-attempt g a --run rc --note '<why this check is known flaky>' --accept-red 'npm test -- --grep '\\''it'\\'''\\''s flaky'\\''' --as-person`);
   });
   it("is absent when the final failed command is unknown or is not one of the task's required checks", () => {
     // mutation: offer it for any failing command -> a string, red

@@ -3,6 +3,7 @@
  * (round and draft numbers, draft hash, proposal version, plan hash, profile hashes, selections hash, base versions, the
  * run a retry acts on) is filled from a read made in this invocation.
  */
+import { asPerson } from "../../control/asPerson.js";
 import { EntryRejection } from "../../entry/envelope.js";
 import { resolveId } from "../resolve.js";
 import type { CommandDef, WriteContext } from "../types.js";
@@ -36,7 +37,7 @@ async function notCurrentRunHint(c: WriteContext | undefined): Promise<string> {
   if (c === undefined || current === null || current === str(c, "run")) {
     return `only the task's latest run, while the task is blocked on it, can have its attempt accepted; orca group brief ${c === undefined ? "<group>" : group(c)} names what the task waits on`;
   }
-  return `the task's current run is ${current}; once it has stopped: orca task accept-attempt ${group(c)} ${task(c)} --run ${current} --note '<why>' (orca run show ${current} shows it)`;
+  return `the task's current run is ${current}; once it has stopped: ${asPerson(`orca task accept-attempt ${group(c)} ${task(c)} --run ${current} --note '<why>'`)} (orca run show ${current} shows it)`;
 }
 
 /**
@@ -53,7 +54,7 @@ export function acceptAttemptWayOut(view: unknown, groupId: string, taskId: stri
   const run = (v.runs ?? []).find((entry) => entry.runId === runId);
   if (run === undefined || run.phase !== "work" || run.recoveryOf !== undefined || run.outcome == null || run.outcome === "succeeded") return null;
   if (run.operatorAcceptance !== undefined && run.operatorAcceptance.state !== "refused") return null;
-  const accept = `orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note <why>`;
+  const accept = asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note <why>`);
   if (run.state === "settled-failed") return `a person may land its last attempt instead: ${accept}`;
   if (run.state === "blocked") return `a person may land its last attempt instead: close its accounting first (orca group close-run ${groupId} --run ${runId}), then ${accept}`;
   return null;
@@ -339,7 +340,7 @@ const pausedFormat = (row: CommandDef): CommandDef => ({ ...row, formatWith: asy
   const startingLine = starting.length === 0 ? [] : [`${starting.length} ${starting.length === 1 ? "run" : "runs"} not started yet; the pause returns ${starting.length === 1 ? "it" : "them"} to the task list (${starting.join(", ")})`];
   if (running.length === 0) return ["paused: no new run is claimed", ...startingLine].join("\n");
   return [`paused: no new run is claimed; ${running.length} ${running.length === 1 ? "run already running keeps going until it ends" : "runs already running keep going until they end"} (${running.join(", ")})`,
-    ...startingLine, `to end one now: orca run abandon ${group(c)} --run <run> --note <why>`].join("\n");
+    ...startingLine, `to end one now: ${asPerson(`orca run abandon ${group(c)} --run <run> --note <why>`)}`].join("\n");
 } });
 
 /**
@@ -463,7 +464,7 @@ async function continueNext(error: { code: string; message: string }, c: WriteCo
   const limit = view.ledger.groupLimit;
   if (limit.tokens === null) return [retry];
   const raised = JSON.stringify({ tokens: limit.tokens + Math.max(1, run.used?.tokens ?? 0), activeMs: limit.activeMs, attempts: limit.attempts, sessions: limit.sessions });
-  return [`orca group set-limit ${group(c)} --limit '${raised}'`, retry];
+  return [asPerson(`orca group set-limit ${group(c)} --limit '${raised}'`), retry];
 }
 
 const LIMIT_DIMENSIONS = ["tokens", "activeMs", "attempts", "sessions"] as const;
@@ -1001,7 +1002,7 @@ export const WORK_ROWS: CommandDef[] = [
         // changes the ceiling with set-limit (the command the message names).
         const autoConfirmed = (view.recentCommandIds ?? []).some((id) => id.startsWith("orca-auto-confirm-unlimited-v"));
         throw invalid(autoConfirmed
-          ? `group ${group(c)} was already auto-confirmed (Orca confirmed it as an unlimited group), so group cap cannot edit it; a person sets the ceiling with orca group set-limit ${group(c)} --limit <a lower token ceiling>`
+          ? `group ${group(c)} was already auto-confirmed (Orca confirmed it as an unlimited group), so group cap cannot edit it; a person sets the ceiling with ${asPerson(`orca group set-limit ${group(c)} --limit <a lower token ceiling>`)}`
           : "group cap needs an editable proposal and a lower token ceiling");
       }
       if (current.tokens !== null && tokens >= current.tokens) throw invalid("group cap needs an editable proposal and a lower token ceiling");

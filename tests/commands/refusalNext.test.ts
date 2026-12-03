@@ -92,12 +92,12 @@ const settle = (acknowledge: string) => ["task", "settle-usage", "g-alpha", "t1"
 const decideRefused = (code: string, message: string) => ({
   "POST groups/g-alpha/tasks/t1/usage-pause": { status: 409, body: { error: { code, message, commandRevision: 5, evidenceIds: [], retryable: false } } },
 });
-const SET_LIMIT = "orca group set-limit g-alpha --limit '{\"tokens\":<higher>,...}'";
+const SET_LIMIT = "orca group set-limit g-alpha --limit '{\"tokens\":<higher>,...}' --as-person";
 
 describe("task decide-usage's refusals name the next command (tester follow-up K)", () => {
   it("the group has no room for the next line: the set-limit the refusal names", async () => {
-    expect((await nextOf(DECIDE, decideRefused("usage-pause-group-headroom", "usage-pause-group-headroom:900<=1000:orca group set-limit g-alpha --limit <a higher limit>"))).next)
-      .toEqual(["orca group set-limit g-alpha --limit <a higher limit>"]);
+    expect((await nextOf(DECIDE, decideRefused("usage-pause-group-headroom", "usage-pause-group-headroom:900<=1000:orca group set-limit g-alpha --limit <a higher limit> --as-person"))).next)
+      .toEqual(["orca group set-limit g-alpha --limit <a higher limit> --as-person"]);
   });
   it("the task is not waiting: read the group's state; no expectation: stop is the decision left", async () => {
     expect((await nextOf(DECIDE, decideRefused("usage-pause-not-waiting", "usage-pause-not-waiting:t1"))).next).toEqual(["orca group brief g-alpha"]);

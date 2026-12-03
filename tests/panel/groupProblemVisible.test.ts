@@ -126,7 +126,7 @@ describe("a not-passed requirement review is a group problem (#359)", { timeout:
       expect(summary.completion).toEqual({ done: 2, total: 2 });
       expect(summary.card?.firstFailure).toBeNull();
       // mutation: drop the acceptance branch of groupProblemOf -> red here
-      expect(summary.groupProblem).toEqual({ code: summary.acceptance!.problem, why: "group-acceptance-failed", next: ["orca group recheck g", "orca group waive-acceptance g --note '<why>'"] });
+      expect(summary.groupProblem).toEqual({ code: summary.acceptance!.problem, why: "group-acceptance-failed", next: ["orca group recheck g", "orca group waive-acceptance g --note '<why>' --as-person"] });
       const read = readControlSummary(t.h.store, "e", null), groups = withNeedsYou(t.h.store, read.groups);
       expect(groups[0]).toMatchObject({ groupId: "g", needsYou: true });
       const status = async (body: unknown) => {
@@ -162,14 +162,14 @@ describe("a not-passed requirement review is a group problem (#359)", { timeout:
       t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(groupBody));
       const summary = readGroupSummary(t.h.store, "g");
       expect(summary.acceptance).toMatchObject({ problem: "test-change-pending", testChanges: { paths: ["tests/a.test.ts"] } });
-      expect(summary.groupProblem).toEqual({ code: "test-change-pending", why: "test-change-pending", next: ["orca group accept-test-changes g --note '<why>' --tip <tip> --digest <digest>"] });
+      expect(summary.groupProblem).toEqual({ code: "test-change-pending", why: "test-change-pending", next: ["orca group accept-test-changes g --note '<why>' --tip <tip> --digest <digest> --as-person"] });
       groupBody.requirementReview = { state: "not-passed", why: "test-change-only", autoFixRounds: 0,
         rounds: [{ roundNo: 1, tip, runId: null, at: 1, result: "not-met", summary: "only the changed test", criteria: [
           { id: "AC1", verdict: "not-met", evidence: [{ path: "tests/a.test.ts", line: 1 }], missing: "the test change is not accepted", fixableBy: "work" },
         ] }] };
       t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(groupBody));
       expect(readGroupSummary(t.h.store, "g").groupProblem).toEqual({ code: "test-change-pending", why: "test-change-review", next: [
-        "orca group accept-test-changes g --note '<why>' --tip <tip> --digest <digest>", "orca group review-rerun g --note '<after restoring the changed test paths>'", "orca group review-accept g --note '<why accept as is>'",
+        "orca group accept-test-changes g --note '<why>' --tip <tip> --digest <digest> --as-person", "orca group review-rerun g --note '<after restoring the changed test paths>'", "orca group review-accept g --note '<why accept as is>'",
       ] });
     } finally { await t.h.dispose(); }
   });

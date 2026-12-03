@@ -33,7 +33,7 @@ describe("task continue on an exhausted run with no checkpoint (#386)", () => {
     const next = await refused(w);
     // mutation: fall back to another run's checkpoint -> a POST, red; drop the merge of the other dimensions -> red.
     expect(next).toEqual([
-      "orca group set-limit g-alpha --limit '{\"tokens\":1700,\"activeMs\":10,\"attempts\":2,\"sessions\":2}'",
+      "orca group set-limit g-alpha --limit '{\"tokens\":1700,\"activeMs\":10,\"attempts\":2,\"sessions\":2}' --as-person",
       "orca task retry g-alpha t1",
     ]);
     expect(w.posts()).toEqual([]);

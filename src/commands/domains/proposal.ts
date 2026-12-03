@@ -3,6 +3,7 @@
  * read now; replace sends a whole operation list and is refused without --if-revision; edit is a TTY convenience that
  * shows the document in $EDITOR and sends the changed values as replace --if-revision <the revision read>.
  */
+import { asPerson } from "../../control/asPerson.js";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { CommandDef, CommandIo, ParsedArgs } from "../types.js";
 import { file, group, GROUP, groupView, invalid, json, proposalDocument, str, verb, type GroupView } from "./verbs.js";
@@ -79,7 +80,7 @@ async function runEdit(args: ParsedArgs, io: CommandIo): Promise<number> {
 function setBudgetNext(error: { code: string; message: string }, c: Parameters<typeof groupView>[0]): string[] | undefined {
   if (error.code === "grant-amendment-unsupported") {
     const taskId = str(c, "task");
-    return [`orca group set-limit ${group(c)} --limit '{"tokens":<higher>,...}'`, ...(taskId === undefined ? [] : [`orca task retry ${group(c)} ${taskId} --work '{"tokens":<n>}'`])];
+    return [asPerson(`orca group set-limit ${group(c)} --limit '{"tokens":<higher>,...}'`), ...(taskId === undefined ? [] : [`orca task retry ${group(c)} ${taskId} --work '{"tokens":<n>}'`])];
   }
   if (error.code === "proposal-version-conflict") return [`orca proposal show ${group(c)}`];
   if (error.code === "group-budget-unavailable") return [`orca proposal show ${group(c)}`,

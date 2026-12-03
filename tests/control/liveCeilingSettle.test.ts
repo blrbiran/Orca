@@ -99,7 +99,7 @@ describe("a run stopped at its live ceiling (spec §2.1, §2.5)", { timeout: 300
       expect(await deliverScheduledStart(t.dispatch, "g")).toEqual({ kind: "idle" });
       // #528: 1M covers the overshoot and 2M funds one observed attempt.
       const topUp = `orca task retry g a --as-person --work '{"tokens":${3 * M}}'`;
-      const take = `orca task accept-attempt g a --run ${first} --note '<why the attempt is enough>'`;
+      const take = `orca task accept-attempt g a --run ${first} --note '<why the attempt is enough>' --as-person`;
       // mutation: drop the ceilingGrantExhausted branch of ceilingStopExits -> ceilingStops undefined, red
       expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toEqual([{ groupId: "g", taskId: "a", runId: first, cause: "group", next: [topUp, take] }]);
       const bare = t.h.command("retry-task", { taskId: "a", runId: first });

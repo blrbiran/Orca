@@ -1,4 +1,5 @@
 /** Helpers every write row uses: the row builder, the reads pins come from, and argument conversions. */
+import { asPerson } from "../../control/asPerson.js";
 import { sessionCleanupCommand } from "../../control/sessionCleanupCommand.js";
 import { acceptanceAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
 import { readFileSync } from "node:fs";
@@ -240,7 +241,7 @@ export function budgetStateLines(groupId: string, source: { workItems?: Array<{ 
       if (s.usagePause.restartsFresh === true) lines.push(`  note: ${USAGE_PAUSE_FRESH_START}`);
     }
     if (s.groupCapStop !== null) lines.push(`task ${item.taskId}: group cap reached (the group has used its token limit; this run used ${s.groupCapStop.observedTokens})`,
-      `  next: orca group set-limit ${groupId} --limit '{"tokens":<higher>,...}'  (the task continues with its work; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap)`);
+      `  next: ${asPerson(`orca group set-limit ${groupId} --limit '{"tokens":<higher>,...}'`)}  (the task continues with its work; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap)`);
     // #478 §5.4: a wait after a live-ceiling stop can also end by taking what the stopped run already made.
     const accept = s.ceilingStop?.next.find((command) => command.startsWith("orca task accept-attempt "));
     if (accept !== undefined) lines.push(`  or: ${accept}  (lands the stopped run's attempt after Orca re-runs the task's checks on it; no more tokens)`);
@@ -409,7 +410,7 @@ export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, 
       `problem: test-change-pending on orca/${groupId}${a.tip === null ? "" : ` at ${a.tip.slice(0, 12)}`}`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
       ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
-      `next: orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>  (a person approves these exact test paths and tip)`,
+      `next: ${asPerson(`orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>`)}  (a person approves these exact test paths and tip)`,
       ...(changes === undefined ? [] : [`  or restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} on orca/${groupId}, commit the restored tip, and Orca checks it again`]),
     ];
   }
@@ -497,7 +498,7 @@ export function deliveryLines(groupId: string, delivered: DeliveredView | undefi
     lines.push(`problem: test-change-pending ${on}`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
       ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
-      `next: orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>  (a person approves these exact delivered test paths)`,
+      `next: ${asPerson(`orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>`)}  (a person approves these exact delivered test paths)`,
       ...(changes === undefined ? [] : [`  or restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} in the delivered tree, then deliver a new commit` ]));
   } else if (delivered.result === "not-needed") lines.push(`delivered acceptance: not needed (${delivered.why ?? "?"})`);
   else if (delivered.result === "waived") lines.push(`delivered acceptance: waived ${on} by ${delivered.waived?.by ?? "?"}: ${delivered.waived?.note ?? ""}`);
@@ -594,7 +595,7 @@ export function criteriaReviewLines(reviews: CriteriaReviewView[] | undefined, r
     if (review.state === "debugging") return `criteria-review ${review.taskId}: debugging (${review.debugGroupId})${advisory === null ? "" : `; ${advisory}`}`;
     const why = review.reason === null ? "" : ` (${review.reason})`;
     const next = review.reason === "group-cap-reached"
-      ? [`orca group set-limit ${review.debugGroupId} --limit ${review.raiseLimitTo ?? "<tokens>"}`, `orca group show ${review.debugGroupId}`]
+      ? [asPerson(`orca group set-limit ${review.debugGroupId} --limit ${review.raiseLimitTo ?? "<tokens>"}`), `orca group show ${review.debugGroupId}`]
       : [`orca group show ${review.debugGroupId}`];
     return `criteria-review ${review.taskId}: ${review.state}${why} — ${review.debugGroupId}${advisory === null ? "" : `; ${advisory}`}; next: ${next.join("; ")}`;
   });

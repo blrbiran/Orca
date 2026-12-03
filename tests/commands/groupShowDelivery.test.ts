@@ -31,7 +31,7 @@ describe("group show's delivery lines", () => {
     // mutation: drop the failed branch's next lines -> no recheck/waive, red
     expect(deliveryLines("g1", red, undefined)).toEqual([
       `problem: delivered-acceptance-failed:npm test on bbbbbbbbbbbb (delivered tip aaaaaaaaaaaa)`, "  x | not ok 3",
-      "next: orca group recheck-acceptance g1   (a flaky check)", "  or: orca group waive-acceptance g1 --note '<why the delivered tree is accepted>'",
+      "next: orca group recheck-acceptance g1   (a flaky check)", "  or: orca group waive-acceptance g1 --note '<why the delivered tree is accepted>' --as-person",
     ]);
     expect(deliveryLines("g1", { ...red, result: "not-needed", why: "same-tree", commands: [] }, undefined)).toEqual(["delivered acceptance: not needed (same-tree)"]);
     expect(deliveryLines("g1", { ...red, result: "passed" }, undefined)).toEqual(["delivered acceptance: passed on bbbbbbbbbbbb (delivered tip aaaaaaaaaaaa)"]);

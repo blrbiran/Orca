@@ -34,7 +34,7 @@ describe("accept-attempt refused run-not-current names the current run (#478)", 
     return await def.hint!({ code: "accept-attempt-run-not-current", message: "accept-attempt-run-not-current:blocked" }, context as never);
   };
   it("names the task's current run and the command that accepts it", async () => {
-    expect(await hintFor("run-new")).toBe("the task's current run is run-new; once it has stopped: orca task accept-attempt g a --run run-new --note '<why>' (orca run show run-new shows it)");
+    expect(await hintFor("run-new")).toBe("the task's current run is run-new; once it has stopped: orca task accept-attempt g a --run run-new --note '<why>' --as-person (orca run show run-new shows it)");
   });
   it("with no other current run, says where to look", async () => {
     for (const current of [null, "run-old"]) {

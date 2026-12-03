@@ -1,3 +1,4 @@
+import { asPerson } from "./asPerson.js";
 import { boundingCeilingOf, ceilingOutstanding } from "./liveCeiling.js";
 import { ControlError } from "./errors.js";
 import { recordProjectionChange } from "./projectionJournal.js";
@@ -144,6 +145,6 @@ export function assertNoActiveUnbounded(store:ControlStore,scope:string,groupId:
   if(run.grant?.work?.tokens===null&&!(boundingCeilingOf(run)!==null&&JSON.parse(String(row.gbody)).limit?.tokens!==null))throw new ControlError("active-unbounded-budget-conflict",
     // Tester #389: the refusal names the run and the exact ways out, then the retry; a bare "stop and reconcile" left an
     // operator trying commands. The limit cannot bind a provider grant that was already unbounded.
-    `${run.runId}: this run holds an unbounded grant, so a finite limit cannot bound it; close its accounting (orca group close-run ${String(row.group_id)} --run ${run.runId}) or, while it is running, have a person end the attempt (orca run abandon ${String(row.group_id)} --run ${run.runId} --note <why>), then run this command again`);
+    `${run.runId}: this run holds an unbounded grant, so a finite limit cannot bound it; close its accounting (orca group close-run ${String(row.group_id)} --run ${run.runId}) or, while it is running, have a person end the attempt (${asPerson(`orca run abandon ${String(row.group_id)} --run ${run.runId} --note <why>`)}), then run this command again`);
  }
 }

@@ -7,6 +7,7 @@
  * round's answer; a plan step's include (token) or accept (open); skip, defer (a `proceed` needs the token), fill;
  * params; a clarify round's revision; the re-run question timeout and the param presets.
  */
+import { asPerson } from "../../control/asPerson.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { resolveId } from "../resolve.js";
@@ -99,7 +100,7 @@ const markCommand = (action: "skip" | "defer" | "fill", summary: string, body: (
 async function runningPlanNo(c: WriteContext, runId: string): Promise<number> {
   if (typeof c.args.flags.plan === "number") return c.args.flags.plan;
   const plan = ((await c.read(`flows/${runId}`)) as { plans: Array<{ planNo: number; state: string }> }).plans.filter((p) => p.state === "running").at(-1);
-  if (plan === undefined) throw invalid(`run ${runId} has no plan running; a plan the person has not run yet is chosen with orca flow rerun`);
+  if (plan === undefined) throw invalid(`run ${runId} has no plan running; a plan the person has not run yet is chosen with ${asPerson(`orca flow rerun ${runId}`)}`);
   return plan.planNo;
 }
 /** A plan step: `include` runs a step the plan asked about (spends: token); `accept` keeps its output for its new inputs. */

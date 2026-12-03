@@ -4,6 +4,8 @@
  * cannot drift. Commands only; each reader adds its own words around them.
  */
 
+import { asPerson } from "./asPerson.js";
+
 /** Tester #343: a not-met criterion no automatic fix covers, with who can meet it (`plan`, else a person). */
 export interface LeftCriterion { id: string; by: string }
 
@@ -54,15 +56,15 @@ export function reviewAnswers(groupId: string, why: string | undefined, left: Re
 /** Follow-up E §5 (#241): a failed acceptance is rechecked; only command failures are waivable, never a measured test-count shortfall. */
 export function acceptanceAnswers(groupId: string, shortfall = false): string[] {
   const recheck = `orca group recheck ${groupId}`;
-  return shortfall ? [recheck] : [recheck, `orca group waive-acceptance ${groupId} --note '<why>'`];
+  return shortfall ? [recheck] : [recheck, asPerson(`orca group waive-acceptance ${groupId} --note '<why>'`)];
 }
 
 export function acceptanceTestChangeAnswers(groupId: string): string[] {
-  return [`orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>`];
+  return [asPerson(`orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>`)];
 }
 
 /** Delivery tail spec D3: a failed acceptance on the delivered commit -- recheck it, or a person waives it. */
 export function deliveredAcceptanceAnswers(groupId: string, shortfall = false): string[] {
   const recheck = `orca group recheck-acceptance ${groupId}`;
-  return shortfall ? [recheck] : [recheck, `orca group waive-acceptance ${groupId} --note '<why the delivered tree is accepted>'`];
+  return shortfall ? [recheck] : [recheck, asPerson(`orca group waive-acceptance ${groupId} --note '<why the delivered tree is accepted>'`)];
 }

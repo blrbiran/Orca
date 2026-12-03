@@ -9,6 +9,7 @@
  * rounds, which code accepts only for small + clear (one minor decision records the understanding); a run started with
  * `clarify: skip` records the idea as the document, marked not clarified.
  */
+import { asPerson } from "../../control/asPerson.js";
 import { callRecordOf } from "../calls.js";
 import { sha256Canonical, canonicalBytes } from "../../control/canonicalJson.js";
 import { activeChain, chainRounds, reviseRound, supersededForPrompt, type RevisionPayload } from "../../control/clarifyChain.js";
@@ -232,7 +233,7 @@ async function advanceChain(deps: FlowDeps, run: LoadedRun, target: { flowRunId:
     const why = cause === "round-cap" ? `the cap is ${roundCap(rounds)} rounds` : "the clarifier has nothing left to ask";
     const needsYou = {
       reason: CLARIFY_AWAITING_CONSENSUS, roundNo: answered.roundNo, cause,
-      text: `Round ${answered.roundNo} is answered and no further round is drafted (${why}). The brief waits for you to agree with it as it stands: orca flow answer ${target.flowRunId} ${target.stepKey} --consensus`,
+      text: `Round ${answered.roundNo} is answered and no further round is drafted (${why}). The brief waits for you to agree with it as it stands: ${asPerson(`orca flow answer ${target.flowRunId} ${target.stepKey} --consensus`)}`,
     };
     deps.store.transaction(() => finishExecution(deps.store, execution, from, "needs-person", deps.now(), { body: { ...(execution.body as ExecutionBody), needsYou } }));
     return;

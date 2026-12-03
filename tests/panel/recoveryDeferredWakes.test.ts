@@ -73,7 +73,7 @@ describe("the recovery read names a start wake that never delivers (#171)", () =
     const { store, dispose } = await storeWith([group("g-capped", JSON.stringify({ groupId: "g-capped" })), `INSERT INTO spend_cap_blocks(group_id,body) VALUES ('g-capped','${block}')`]);
     try {
       expect(readControlRecovery(store, "epoch-test").capBlocked).toEqual([{ groupId: "g-capped", scope: "repo:r1", period: "week", capTokens: 500000, grantTokens: 120000,
-        next: "orca usage set-cap --scope repo:r1 --period week --tokens <more than 500000>" }]);
+        next: "orca usage set-cap --scope repo:r1 --period week --tokens <more than 500000> --as-person" }]);
       store.db.prepare("DELETE FROM spend_cap_blocks").run();
       expect(readControlRecovery(store, "epoch-test")).not.toHaveProperty("capBlocked");
     } finally { await dispose(); }
