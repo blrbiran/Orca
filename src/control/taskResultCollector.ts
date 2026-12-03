@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { AdmissionGate } from './admissionGate.js';
 import { writeArtifact } from './archive.js';
+import { readRun } from './budget.js';
 import { sha256Canonical } from './canonicalJson.js';
+import { ControlError } from './errors.js';
 import type { ExecutionPort, StartEnvelope } from './executionPort.js';
 import type { ControlStore } from './store.js';
 import type { ArtifactRef } from './types.js';
@@ -21,15 +23,26 @@ export interface TaskResultCollector {
     flush(runId: string): Promise<void>;
     stop(): Promise<void>;
 }
+type RunOwner = NonNullable<ReturnType<TaskResultCollectorDeps['resolve']>>;
+const ownerIdentity = ({ input, executionId }: RunOwner) => sha256Canonical({ input, executionId });
+const runIdentity = ({ generation, executionId, ownerToken }: Pick<ReturnType<typeof readRun>, 'generation' | 'executionId' | 'ownerToken'>) =>
+    JSON.stringify([generation, executionId, ownerToken]);
+class TaskResultRpcTimeoutError extends Error {
+    constructor() { super('task-result-rpc-timeout'); }
+}
+type JobOutcome = 'finished' | 'timed-out';
+type Flush = { identity: string | null; deadline: number; done: Promise<void> };
+type Retry = { identity: string; deadline: number };
 type Job = {
     runId: string;
     cancelled: boolean;
     started: boolean;
+    identity?: string;
     // Ruling (2026-11-18 tester batch D review 3): a schedule() that arrives while this job is in flight (a later collect,
     // e.g. step C after ccloop's final attempt) may carry a page the job already read past; the job runs once more after.
     dirty: boolean;
-    done: Promise<void>;
-    finish: () => void;
+    done: Promise<JobOutcome>;
+    finish: (outcome: JobOutcome) => void;
     cancel: Promise<void>;
     abort: () => void;
 };
@@ -54,18 +67,22 @@ function pump(): void {
 const collectors = new WeakMap<ControlStore, {
     collector: TaskResultCollector;
     stopped: () => boolean;
-    assertRun: (runId: string) => string;
+    hasPending: (runId: string) => boolean;
+    assertRun: (runId: string) => string | null;
 }>();
 /** Actual source deletion joins the queued job; business transitions do not wait. */
 export async function flushTaskResults(store: ControlStore, runId: string): Promise<() => void> {
     const registration = collectors.get(store);
-    if (!registration)
-        return () => store.assertOwner();
-    const identity = registration.assertRun(runId);
-    await registration.collector.flush(runId);
+    store.assertOwner();
+    const run = runIdentity(readRun(store, runId));
+    const owner = registration?.assertRun(runId);
+    await registration?.collector.flush(runId);
     const assertCurrent = () => {
-        if (collectors.get(store) !== registration || registration.assertRun(runId) !== identity)
+        store.assertOwner();
+        if (collectors.get(store) !== registration || runIdentity(readRun(store, runId)) !== run || registration?.assertRun(runId) !== owner)
             throw new Error('task-result-owner-changed');
+        if (registration?.hasPending(runId))
+            throw new Error('task-result-job-pending');
     };
     assertCurrent();
     return assertCurrent;
@@ -75,22 +92,41 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
     if (existing && !existing.stopped())
         void existing.collector.stop().catch(() => { });
     const jobs = new Map<string, Job>();
+    const flushes = new Map<string, Flush>();
     let stopped = false;
-    const valid = (job: Job, owner: NonNullable<ReturnType<TaskResultCollectorDeps['resolve']>>) => {
-        if (stopped || job.cancelled || deps.admissionGate?.draining)
+    const resolveOwner = (runId: string): RunOwner | null => {
+        if (stopped || deps.admissionGate?.draining)
             throw new Error('task-result-job-stopped');
         deps.store.assertOwner();
-        const current = deps.resolve(job.runId);
-        if (!current || current.executionId !== owner.executionId || sha256Canonical(current.input) !== sha256Canonical(owner.input))
-            throw new Error('task-result-owner-changed');
-        const row = deps.store.db.prepare('SELECT body FROM runs WHERE id=?').get(job.runId);
-        if (!row)
-            throw new Error('task-result-owner-changed');
-        const run = JSON.parse(String(row.body));
-        if (run.generation !== owner.input.claim.generation || run.executionId !== owner.executionId || run.ownerToken !== owner.input.claim.ownerToken)
+        const owner = deps.resolve(runId);
+        if (owner) {
+            const run = readRun(deps.store, runId);
+            if (run.generation !== owner.input.claim.generation || run.executionId !== owner.executionId || run.ownerToken !== owner.input.claim.ownerToken)
+                throw new Error('task-result-owner-changed');
+        }
+        return owner;
+    };
+    const valid = (job: Job, owner: RunOwner) => {
+        if (job.cancelled)
+            throw new Error('task-result-job-stopped');
+        const current = resolveOwner(job.runId);
+        if (!current || ownerIdentity(current) !== (job.identity ?? ownerIdentity(owner)))
             throw new Error('task-result-owner-changed');
     };
-    const admitted = async <T>(job: Job, owner: NonNullable<ReturnType<TaskResultCollectorDeps['resolve']>>, operation: () => Promise<T>) => {
+    const flushOwner = (runId: string, identity: string | null): RunOwner | null => {
+        if (identity === null)
+            return null;
+        try {
+            const owner = resolveOwner(runId);
+            return owner && ownerIdentity(owner) === identity ? owner : null;
+        }
+        catch { return null; }
+    };
+    const retryOwner = (runId: string, retry: Retry): RunOwner | null => {
+        const owner = flushOwner(runId, retry.identity);
+        return performance.now() < retry.deadline ? owner : null;
+    };
+    const admitted = async <T>(job: Job, owner: RunOwner, operation: () => Promise<T>) => {
         const release = deps.admissionGate?.enter();
         try {
             valid(job, owner);
@@ -105,7 +141,7 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
             throw new Error('task-result-job-stopped');
         let timer: NodeJS.Timeout | undefined;
         try {
-            return await Promise.race([Promise.resolve().then(operation), job.cancel.then(() => { throw new Error('task-result-job-stopped'); }), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('task-result-rpc-timeout')), TASK_RESULT_RPC_TIMEOUT_MS); })]);
+            return await Promise.race([Promise.resolve().then(operation), job.cancel.then(() => { throw new Error('task-result-job-stopped'); }), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new TaskResultRpcTimeoutError()), TASK_RESULT_RPC_TIMEOUT_MS); })]);
         }
         finally {
             if (timer)
@@ -113,20 +149,21 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
         }
     };
     const empty = (): TaskResultState => ({ schema: 'orca-task-result-store-v1', identity: null, revision: 0, sourceRevision: 0, currentAttempt: 0, observations: [], status: 'missing', reason: null });
-    const diagnostic = async (job: Job, owner: NonNullable<ReturnType<TaskResultCollectorDeps['resolve']>>, error: unknown) => {
+    const diagnostic = async (job: Job, owner: RunOwner, error: unknown) => {
         const old = readTaskResultState(deps.store, job.runId) ?? empty();
         const status = error instanceof TaskResultUnsupportedError ? 'unsupported' : old.observations.length ? 'stale' : 'unavailable';
         await admitted(job, owner, async () => deps.store.transaction(() => { valid(job, owner); saveTaskResultState(deps.store, job.runId, owner.input.claim.groupId, { ...old, status, reason: (error instanceof Error ? error.message : 'task-result-unavailable').slice(0, 256) }); }));
     };
-    const acquire = async (job: Job) => {
-        const owner = deps.resolve(job.runId);
+    const acquire = async (job: Job, retry?: Retry): Promise<JobOutcome> => {
+        const owner = retry ? retryOwner(job.runId, retry) : deps.resolve(job.runId);
         if (!owner || owner.input.claim.taskId === null || owner.input.work.kind !== 'loop')
-            return;
+            return 'finished';
+        job.identity = ownerIdentity(owner);
         try {
             valid(job, owner);
             if (!owner.port.collectTaskResults || !owner.port.readTaskResultEvidence)
                 throw new TaskResultUnsupportedError();
-            const call = <T>(operation: () => Promise<T>) => { valid(job, owner); return rpc(job, operation); };
+            const call = <T>(operation: () => Promise<T>) => rpc(job, () => { valid(job, owner); return operation(); });
             for (;;) {
                 const old = readTaskResultState(deps.store, job.runId) ?? empty();
                 const page = taskResultCollectionSchema.parse(await call(() => owner.port.collectTaskResults!(owner.input, old.revision)));
@@ -188,15 +225,17 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
                     saveTaskResultState(deps.store, job.runId, page.identity.groupId, { currentAttemptFact: current.currentAttemptFact ?? null, schema: 'orca-task-result-store-v1', identity: page.identity, revision: page.nextRevision, sourceRevision: page.revision, currentAttempt: page.currentAttempt, observations: [...current.observations, ...observations], status: page.revision > 0 ? 'available' : 'missing', reason: null });
                 }));
                 if (page.nextRevision === page.revision)
-                    return;
+                    return 'finished';
             }
         }
         catch (error) {
             await diagnostic(job, owner, error).catch(() => { });
+            return error instanceof TaskResultRpcTimeoutError || (error instanceof ControlError && error.code === 'control-peer-timeout')
+                ? 'timed-out' : 'finished';
         }
     };
-    const enqueue = (runId: string, markDirty: boolean) => {
-        if (stopped)
+    const enqueue = (runId: string, markDirty: boolean, retry?: Retry) => {
+        if (stopped || (retry && !retryOwner(runId, retry)))
             return;
         const existing = jobs.get(runId);
         if (existing) {
@@ -205,15 +244,16 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
                 existing.dirty = true;
             return;
         }
-        let finish!: () => void, abort!: () => void;
-        const done = new Promise<void>(r => { finish = r; }), cancel = new Promise<void>(r => { abort = r; });
+        let finish!: Job['finish'], abort!: () => void;
+        const done = new Promise<JobOutcome>(r => { finish = r; }), cancel = new Promise<void>(r => { abort = r; });
         const job: Job = { runId, cancelled: false, started: false, dirty: false, done, finish, cancel, abort };
         jobs.set(runId, job);
         queue.push({ key: deps.store.stateDir + ':' + runId, start: async () => {
                 job.started = true;
+                let outcome: JobOutcome = 'finished';
                 try {
                     if (!job.cancelled)
-                        await acquire(job);
+                        outcome = await acquire(job, retry);
                 }
                 finally {
                     if (jobs.get(runId) === job)
@@ -221,64 +261,79 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
                     // The re-run is queued before this job's waiters wake, so a flush waiting on it sees the re-run too.
                     if (job.dirty && !job.cancelled)
                         enqueue(runId, false);
-                    job.finish();
+                    job.finish(outcome);
                 }
             } });
         pump();
     };
-    const schedule = (runId: string) => enqueue(runId, true);
-    const collector: TaskResultCollector = { schedule, async flush(runId) {
-            if (stopped)
-                return;
-            // A flush waits for what is scheduled (and any re-run a later schedule asked for); it adds no re-run itself.
+    const drain = async (runId: string, flush: Flush) => {
+        let timer: NodeJS.Timeout | undefined;
+        const deadline = new Promise<void>(resolve => {
+            timer = setTimeout(() => {
+                const job = jobs.get(runId);
+                if (job) {
+                    // The diagnostic commits synchronously under the original authority, before the cancellation fence.
+                    const owner = !job.started || job.identity === flush.identity ? flushOwner(runId, flush.identity) : null;
+                    if (owner)
+                        void diagnostic(job, owner, new Error('task-result-flush-timeout')).catch(() => { });
+                    job.cancelled = true;
+                    job.abort();
+                    jobs.delete(runId);
+                    job.finish('finished');
+                }
+                resolve();
+            }, Math.max(0, Math.ceil(flush.deadline - performance.now())));
+        });
+        const settled = async () => {
+            let retried = false;
+            for (let job = jobs.get(runId); job !== undefined; job = jobs.get(runId)) {
+                const outcome = await job.done;
+                // A dirty successor always takes precedence. Only the last job can earn the optional retry.
+                if (!retried && !jobs.has(runId) && outcome === 'timed-out' && flush.identity !== null && job.identity === flush.identity) {
+                    retried = true;
+                    enqueue(runId, false, { identity: flush.identity, deadline: flush.deadline });
+                }
+            }
+        };
+        try {
             enqueue(runId, false);
-            if (!jobs.has(runId))
-                return;
-            const settled = (async () => { for (let job = jobs.get(runId); job !== undefined; job = jobs.get(runId)) await job.done; })();
-            let timer: NodeJS.Timeout | undefined;
+            await Promise.race([settled(), deadline]);
+        }
+        finally {
+            clearTimeout(timer);
+        }
+    };
+    const collector: TaskResultCollector = { schedule: runId => enqueue(runId, true), flush(runId) {
+            const existing = flushes.get(runId);
+            if (existing)
+                return existing.done;
+            if (stopped)
+                return Promise.resolve();
+            const deadline = performance.now() + TASK_RESULT_FLUSH_TIMEOUT_MS;
+            let identity: string | null = null;
             try {
-                await Promise.race([settled, new Promise<void>(resolve => {
-                        timer = setTimeout(() => {
-                            const job = jobs.get(runId);
-                            if (!job)
-                                return resolve();
-                            // Queue time counts. Fence acquisition before allowing source deletion.
-                            const failure = Promise.resolve().then(() => { const owner = deps.resolve(runId); return owner ? diagnostic(job, owner, new Error('task-result-flush-timeout')) : undefined; });
-                            void failure.catch(() => { }).finally(() => {
-                                job.cancelled = true;
-                                job.abort();
-                                if (jobs.get(runId) === job)
-                                    jobs.delete(runId);
-                                job.finish();
-                                resolve();
-                            });
-                        }, TASK_RESULT_FLUSH_TIMEOUT_MS);
-                    })]);
+                const owner = resolveOwner(runId);
+                if (owner)
+                    identity = ownerIdentity(owner);
             }
-            finally {
-                if (timer)
-                    clearTimeout(timer);
-            }
+            catch { /* Unreadable authority cannot authorize retry or expiry diagnostics. */ }
+            const flush: Flush = { identity, deadline, done: Promise.resolve().then(() => drain(runId, flush)).finally(() => { flushes.delete(runId); }) };
+            flushes.set(runId, flush);
+            return flush.done;
         }, async stop() {
             stopped = true;
             for (const job of jobs.values()) {
                 job.cancelled = true;
                 job.abort();
                 if (!job.started)
-                    job.finish();
+                    job.finish('finished');
             }
             await Promise.all([...jobs.values()].map(job => job.done));
             jobs.clear();
         } };
-    collectors.set(deps.store, { collector, stopped: () => stopped, assertRun(runId) {
-            const owner = deps.resolve(runId);
-            if (stopped)
-                throw new Error('task-result-job-stopped');
-            deps.store.assertOwner();
-            if (!owner)
-                return 'absent';
-            valid({ runId, cancelled: false } as Job, owner);
-            return sha256Canonical({ input: owner.input, executionId: owner.executionId });
+    collectors.set(deps.store, { collector, stopped: () => stopped, hasPending: runId => jobs.has(runId), assertRun(runId) {
+            const owner = resolveOwner(runId);
+            return owner ? ownerIdentity(owner) : null;
         } });
     return collector;
 }
