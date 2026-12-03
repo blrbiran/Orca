@@ -21,7 +21,7 @@ async function lostWorkerHarness(rewrite: Rewrite) {
     ...port,
     collect: async (...args: Parameters<ExecutionPort["collect"]>) => rewrite(await port.collect(...args), ++calls, settles),
     settleLostWorker: async () => { settles += 1; return { candidate: null }; },
-  } as ExecutionPort);
+  } as unknown as ExecutionPort);
   const t = await driverHarness([{ taskId: "a" }], { wrapPort });
   const activity = (kind: string) => readGroupActivity(t.h.store, "g", 100).filter((row) => row.kind === kind);
   return { t, settles: () => settles, activity };
