@@ -125,7 +125,8 @@ export interface ControlRuntime {
    * delivery pass for the life of the process.
    */
   startPump(intervalMs: number): boolean;
-  close(): void;
+  /** Releases the store; resolves once nothing this runtime started off the pump still writes into the state directory. */
+  close(): Promise<void>;
 }
 
 export interface ControlAssemblyInput {
@@ -515,7 +516,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     },
     // Controller ruling P10: a shutdown already stopped the driver and awaited it; close does not
     // start a second, un-awaited stop behind it.
-    close: () => { stopTimer(); if (shutdownRun === null) void driver?.stop(); store.close(); },
+    close: () => { stopTimer(); if (shutdownRun === null) void driver?.stop(); store.close(); return artifactsSizer.stop(); },
   });
 }
 

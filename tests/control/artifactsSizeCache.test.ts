@@ -30,6 +30,23 @@ describe("the panel's artifacts size cache (#468)", () => {
     expect(await readArtifactsSize(dir)).toEqual({ bytes: 10, truncated: false, at: 61_000 });
   });
 
+  // 2026-12-03: a measurement the panel's first pump started outlived the panel's close() and wrote into a state directory
+  // the caller was already removing (ENOTEMPTY in test teardown). stop() is what close() waits on.
+  it("stop() resolves only after the measurement in flight has written, and no measurement starts after it", async () => {
+    const dir = stateDir();
+    let now = 1_000;
+    const sizer = createArtifactsSizer(dir, { intervalMs: 60_000, now: () => now });
+    void sizer.maybeRun();
+    await sizer.stop();
+    // mutation: stop() returns Promise.resolve() instead of the run in flight -> the file is not written yet, red here.
+    expect(await readArtifactsSize(dir)).toEqual({ bytes: 0, truncated: false, at: 1_000 });
+    rmSync(join(dir, ARTIFACTS_SIZE_FILE));
+    now = 120_000;
+    await sizer.maybeRun();
+    // mutation: drop the `stopped` check in maybeRun -> a fresh measurement is written after stop, red here.
+    expect(await readArtifactsSize(dir)).toBeNull();
+  });
+
   it("a failed measurement is written, not thrown, and leaves no answer", async () => {
     const lines: string[] = [];
     const missing = join(stateDir(), "gone");

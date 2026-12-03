@@ -379,7 +379,7 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
   // Everything opened so far is closed here, so a later resource needs one more line in one place.
   const bindFailed = async (detail: string): Promise<PanelRejection> => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    control?.close();
+    await control?.close();
     auth.close();
     return new PanelRejection(PANEL_BIND_FAILED, detail, 78);
   };
@@ -426,7 +426,9 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
   // Spec §3.3: the store is released only after BOTH listeners have closed, so a request in flight on either one
   // never meets a closed store.
   const closed = new Promise<void>((resolve) => server.once("close", () => {
-    void (socket?.close() ?? Promise.resolve()).then(() => { control?.close(); auth.close(); resolve(); });
+    // `closed` (and so close()) resolves only after the control runtime's off-pump writers have finished: a caller that
+    // removes the state directory next must not race a write into it.
+    void (socket?.close() ?? Promise.resolve()).then(() => control?.close()).then(() => { auth.close(); resolve(); });
   }));
 
   // spec §6, and the convention src/chain/run.ts:106-107 already uses. On a signal: the control

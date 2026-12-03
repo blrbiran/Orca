@@ -35,16 +35,26 @@ export async function readArtifactsSize(stateDir: string): Promise<ArtifactsSize
 export function createArtifactsSizer(stateDir: string, options: { intervalMs?: number; now?: () => number; log?: (line: string) => void } = {}) {
   const intervalMs = options.intervalMs ?? ARTIFACTS_SIZE_INTERVAL_MS, now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => { process.stderr.write(line); });
-  let last: number | null = null, running: Promise<void> | null = null;
+  let last: number | null = null, running: Promise<void> | null = null, stopped = false;
   return {
     maybeRun(): Promise<void> {
       if (running !== null) return running;
+      if (stopped) return Promise.resolve();
       if (last !== null && now() - last < intervalMs) return Promise.resolve();
       last = now();
       running = measureArtifactsSize(stateDir, last).then(() => undefined, (error: unknown) => {
         log(`orca-control: artifacts size not measured: ${error instanceof Error ? error.message : String(error)}\n`);
       }).finally(() => { running = null; });
       return running;
+    },
+    /**
+     * The panel's close: no measurement starts after this, and it resolves once the one in flight has written (or failed).
+     * Without it a measurement the first pump started outlived close() and wrote into a state directory already being
+     * removed (ENOTEMPTY in test teardown, 2026-12-03), or into one another process now holds.
+     */
+    stop(): Promise<void> {
+      stopped = true;
+      return running ?? Promise.resolve();
     },
   };
 }
