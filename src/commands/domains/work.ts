@@ -182,6 +182,13 @@ async function latestDraft(c: WriteContext): Promise<RequirementView["drafts"][n
   if (draft === undefined) throw missing(c, view, "requirement-no-draft", `${group(c)} has no draft`);
   return draft;
 }
+const shellWord = (arg: string): string => /^[a-zA-Z0-9_.\/-]+$/.test(arg) ? arg : shellQuote(arg);
+function requirementRetryScope({ global }: WriteContext["args"]): string[] {
+  return [...(global.asPerson ? ["--as-person"] : []),
+    ...(global.project === undefined ? [] : ["--project", global.project]),
+    ...(global.controlStateDir === undefined ? [] : ["--control-state-dir", global.controlStateDir])];
+}
+
 /** Use the draft pinned by this invocation, including its other acceptance decisions. */
 async function requirementAcceptNext(error: { code: string; message: string }, c: WriteContext): Promise<string[] | undefined> {
   const suiteRefused = error.code === "requirement-full-suite-unset";
@@ -196,10 +203,8 @@ async function requirementAcceptNext(error: { code: string; message: string }, c
     ...(flags["despite-conflicts"] === true || conflictsRefused || (draft.output?.requirementConflicts?.length ?? 0) > 0 ? ["--despite-conflicts"] : []),
     ...(flags["without-full-suite"] === true || suite !== undefined ? ["--without-full-suite"] : []),
     ...(flags["despite-idea-changes"] === true || ideaRefused || view.requirement?.ideaShapes?.some(({ kind }) => kind === "changed") ? ["--despite-idea-changes"] : []),
-    ...(global.asPerson ? ["--as-person"] : []),
-    ...(global.project === undefined ? [] : ["--project", global.project]),
-    ...(global.controlStateDir === undefined ? [] : ["--control-state-dir", global.controlStateDir]),
-  ].map((arg) => /^[a-zA-Z0-9_.\/-]+$/.test(arg) ? arg : shellQuote(arg)).join(" ");
+    ...requirementRetryScope(c.args),
+  ].map(shellWord).join(" ");
   if (!suiteRefused || suite === undefined || suite === "" || suite === "the full suite") return [retry];
   const scope = global.project === undefined ? "" : ` --project ${shellQuote(global.project)}`;
   const state = global.controlStateDir === undefined ? "" : ` --control-state-dir ${shellQuote(global.controlStateDir)}`;
@@ -213,9 +218,10 @@ async function requirementAcceptHint(error: { code: string; message: string }, c
   if (changed.length === 0 && error.code !== "requirement-idea-shapes-changed") return undefined;
   const round = view.rounds?.filter((row) => view.clarify?.chain.includes(row.roundNo) === true && row.state === "answered" && (row.result?.questions.length ?? 0) > 0).at(-1);
   const result = round?.result;
+  const scope = requirementRetryScope(c.args).map(shellWord).join(" ");
   const revise = round === undefined || result == null
     ? "No answered round has a question to revise. Open a corrected requirement to keep the quoted signatures."
-    : `To keep the signatures, use orca requirement revise ${group(c)} --round ${round.roundNo} --file <answers.json>. Include every ID (${[...result.questions, ...result.glossary, ...result.adrs].map(({ id }) => id).join(", ")}) in the answers and decisions. Revising withdraws consensus and requires another clarification call and split.`;
+    : `To keep the signatures, use orca requirement revise ${group(c)} --round ${round.roundNo} --file <answers.json>${scope === "" ? "" : ` ${scope}`}. Include every ID (${[...result.questions, ...result.glossary, ...result.adrs].map(({ id }) => id).join(", ")}) in the answers and decisions. Revising withdraws consensus and requires another clarification call and split.`;
   const draft = await latestDraft(c);
   const suite = draft.fullSuiteUnset;
   return [...changed.map(ideaShapeLine), revise,

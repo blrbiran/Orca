@@ -40,7 +40,7 @@ describe("CLI guidance for idea signatures", () => {
     const w = await world({}, { [`GET ${route}`]: { status: 200, body: view }, [`POST ${route}/accept`]: refusal });
     const out = await cli(["requirement", "accept", "g-alpha", "--despite-conflicts", "--without-full-suite"], w.dir);
     expect(out.stderr).toContain("AC8 has");
-    expect(out.stderr).toContain("orca requirement revise g-alpha --round 1 --file <answers.json>");
+    expect(out.stderr).toContain(`orca requirement revise g-alpha --round 1 --file <answers.json> --control-state-dir ${w.dir}`);
     expect(out.stderr).toContain("R1.Q1");
     expect(out.stderr).toContain("R1.G1");
     expect(out.stderr).toContain("R1.ADR1");

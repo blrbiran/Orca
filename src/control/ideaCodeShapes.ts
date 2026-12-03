@@ -2,7 +2,7 @@ import { z } from "zod";
 import { canonicalTimestampSchema, safeInteger } from "./schema.js";
 
 const identifier = "[A-Za-z_$][\\w$]*";
-const name = `${identifier}(?:\\.${identifier})*`;
+const name = `${identifier}(?:\\s*\\.\\s*${identifier})*`;
 const plain = new RegExp(`^${identifier}$`);
 const reserved = new Set(["if", "for", "while", "switch", "catch", "return", "typeof", "function", "new", "true", "false", "null", "undefined", "NaN", "Infinity"]);
 const languages = new Set(["js", "ts", "javascript", "typescript", "jsx", "tsx", "mjs", "cjs"]);
@@ -22,8 +22,9 @@ export const acceptedIdeaShapesSchema = z.object({
 export type IdeaShapeFinding = z.infer<typeof ideaShapeFindingSchema>;
 
 /** Keep fence contents separate so backticks inside an unsupported fence cannot start an inline span. */
-function codeQuotes(text: string): Array<{ code: string; supported: boolean }> {
-  const quotes: Array<{ code: string; supported: boolean }> = [];
+type CodeQuote = { code: string; supported: boolean; start: number; end: number };
+function codeQuotes(text: string): CodeQuote[] {
+  const quotes: CodeQuote[] = [];
   const tokens = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([^\n]*)\n|(?<!`)`{1,2}(?!`)/gm;
   for (let token = tokens.exec(text); token !== null; token = tokens.exec(text)) {
     if (token[1] !== undefined) {
@@ -31,14 +32,14 @@ function codeQuotes(text: string): Array<{ code: string; supported: boolean }> {
       const end = new RegExp(`^[ \\t]{0,3}${fence[0]}{${fence.length},}[ \\t]*$`, "gm");
       end.lastIndex = tokens.lastIndex;
       const close = end.exec(text);
-      quotes.push({ code: text.slice(tokens.lastIndex, close?.index), supported: languages.has(token[2]!.trim().toLowerCase()) });
+      quotes.push({ code: text.slice(tokens.lastIndex, close?.index), supported: languages.has(token[2]!.trim().toLowerCase()), start: token.index, end: close === null ? text.length : end.lastIndex });
       tokens.lastIndex = close === null ? text.length : end.lastIndex;
     } else {
       const end = new RegExp(`(?<!\`)${token[0]}(?!\`)`, "g");
       end.lastIndex = tokens.lastIndex;
       const close = end.exec(text);
       if (close === null) continue;
-      quotes.push({ code: text.slice(tokens.lastIndex, close.index), supported: true });
+      quotes.push({ code: text.slice(tokens.lastIndex, close.index), supported: true, start: token.index, end: end.lastIndex });
       tokens.lastIndex = end.lastIndex;
     }
   }
@@ -78,7 +79,7 @@ function parameter(text: string): string | undefined {
   if (text.startsWith("{") || text.startsWith("[")) {
     const binding = group(text, 0);
     if (binding === undefined || !/^(?:\s*[:=][\s\S]+)?$/.test(text.slice(binding.end))) return undefined;
-    if (text.startsWith("[")) return binding.parts.every((part) => plain.test(part)) ? `[${binding.parts.length}]` : undefined;
+    if (text.startsWith("[")) return binding.parts.every((part) => plain.test(part) && !reserved.has(part)) ? `[${binding.parts.length}]` : undefined;
     const keys = binding.parts.map((part) => {
       if (new RegExp(`^\\.\\.\\.${identifier}$`).test(part)) return "...";
       const entry = new RegExp(`^(${identifier})(?:\\s*:\\s*(${identifier}))?(?:\\s*=[\\s\\S]+)?$`).exec(part);
@@ -93,11 +94,15 @@ function parameter(text: string): string | undefined {
 
 type Signature = { key: string; signature: string; shape: string; parameters: string[] };
 
-function signatures(text: string): Signature[] {
-  const heads = new RegExp(`(?<![\\w$.])(${name})\\s*(?=[<(])`, "g");
+const skippedCode = /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/.source;
+const keyOf = (name: string): string => name.replace(/\s+/g, "");
+
+function signatures(text: string, inCode: boolean): Signature[] {
+  const heads = new RegExp(`${inCode ? `(?:${skippedCode})|` : ""}(?<![\\w$.])(${name})\\s*(?=[<(])`, "g");
   const found: Signature[] = [];
   for (const head of text.matchAll(heads)) {
-    const key = head[1]!;
+    if (head[1] === undefined) continue;
+    const key = keyOf(head[1]);
     if (reserved.has(key)) continue;
     let start = head.index + head[0].length;
     if (text[start] === "<") {
@@ -124,7 +129,7 @@ export function compareIdeaCodeShapes(idea: string, agreed: { statement: string;
   const seen = new Set<string>();
   for (const quote of codeQuotes(idea)) {
     if (!quote.supported) continue;
-    for (const signature of signatures(quote.code)) {
+    for (const signature of signatures(quote.code, true)) {
       if (signature.parameters.length < 2 && !signature.parameters[0]?.startsWith("{")) continue;
       const identity = `${signature.key}(${signature.shape})`;
       if (seen.has(identity)) continue;
@@ -137,15 +142,25 @@ export function compareIdeaCodeShapes(idea: string, agreed: { statement: string;
   }
   if (byKey.size === 0) return [];
   const fields = [{ location: "statement", text: agreed.statement }, ...agreed.acceptanceCriteria.map(({ id, text }) => ({ location: id, text }))];
-  const hits = fields.flatMap(({ location, text }) => signatures(text).map((hit) => ({ ...hit, location })));
+  const hits = fields.flatMap(({ location, text }) => {
+    let before = 0;
+    const found: Signature[] = [];
+    for (const quote of codeQuotes(text)) {
+      found.push(...signatures(text.slice(before, quote.start), false));
+      if (quote.supported) found.push(...signatures(quote.code, true));
+      before = quote.end;
+    }
+    found.push(...signatures(text.slice(before), false));
+    return found.map((hit) => ({ ...hit, location }));
+  });
   const findings: IdeaShapeFinding[] = [];
   for (const [key, expected] of byKey) {
     const expectedShapes = new Set(expected.map((entry) => entry.shape));
     const current = hits.filter((hit) => hit.key === key);
     const equal = current.filter((hit) => expectedShapes.has(hit.shape));
     const different = current.filter((hit) => !expectedShapes.has(hit.shape));
-    const mention = new RegExp(`(?<![\\w$.])${key.replace(/[.$]/g, "\\$&")}(?![\\w$]|\\.[A-Za-z_$])`);
-    const mentioned = fields.some(({ text }) => mention.test(key.includes(".") || /[a-z][A-Z]/.test(key) ? text : codeQuotes(text).map(({ code }) => code).join("\n")));
+    const namesIn = (text: string): boolean => [...text.matchAll(new RegExp(`(?<![\\w$.])${name}`, "g"))].some((match) => keyOf(match[0]) === key);
+    const mentioned = fields.some(({ text }) => key.includes(".") || /[a-z][A-Z]/.test(key) ? namesIn(text) : codeQuotes(text).some(({ code }) => namesIn(code)));
     const kind = different.length > 0 ? equal.length === 0 ? "changed" : "mixed"
       : equal.length === 0 ? mentioned ? "unstated" : "not-mentioned"
       : equal.every((hit) => hit.location === "statement") ? "statement-only" : null;
