@@ -3,35 +3,30 @@
   "runId": "orca-dev-c151418a",
   "runtime": "claude-code",
   "sessionRef": "c151418a-3ad9-4e8b-b724-f51c96db5476",
-  "writtenAt": "2026-12-03T16:02:43.906Z",
-  "head": "3362fa111247d6f8918dff8eee1a8800e745b58a",
+  "writtenAt": "2026-12-03T16:37:08.368Z",
+  "head": "15726c18ba51ca3a4de2212a52b2c75f614fd222",
   "level": {
     "kind": "reading",
-    "level": 332615,
+    "level": 451156,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Wait for independent final task-result spec review, then plan, red/green, independent code review, exact old/new gate and repin if allowed.",
-    "Continue syncskill verified-baseline plan, atomic publication review/implementation, JSONL and Git source isolated fixes.",
-    "Review ccmem GAP 3 spec and merge docs only after verification.",
-    "Update all three handoffs with only observed state and next work."
+    "Finish and re-review Orca collector queued retry owner/deadline fixes. Run exact new pin npm test -- --base main, with no release verify. The published ccloop code is already reachable.",
+    "Run and review syncskill independent branches; integrate only green, reviewed committed slices, in an integration worktree, before ff-only main.",
+    "If session stops, no false claim of integration/push or proxy tests. Update handoff outcome and list exact reviewed/unreviewed branches."
   ],
   "open": [
-    "Both exact pins isolated paired 2/2; delayed final RPC diagnostic reproduced stale revision 2 despite published revision 3; previous changed-set gate still not proven.",
-    "Orca isolated worktree result-collection-c151418a has independent draft under review. ccmem/syncskill isolated work ongoing. External CCMEM-GAP/IMPL edits applied and originals backed up.",
-    "User granted time-limited allow-push, local ff-only integration and necessary paid runs; synthetic results are sufficient so far."
+    "Orca result-collection-c151418a has reviewed spec/plan, deterministic fake fixtures, initial collector code, and committed pin candidate. Packaging checks 7/7 incl default-resolution 12/12. Old-pin combined gate 54/54, but queued-normal scheduling and actual dispatch deadline findings are being fixed; final integration gate not yet run.",
+    "ccmem main has #593 README (14/14 targeted) and GAP3 reviewed design/handoff only. External documents applied with byte-verified snapshots. ccloop main has regular handoff update only. Both have not yet been pushed.",
+    "syncskill #632 proposed narrow test-first fallback/full plan, #636 scoped atomic replacement, JSONL/#630 and #629 candidates in dedicated worktrees. #629 first commit had 1177 pass / 1 skip but important review findings, do not ship it as is."
   ],
   "awaitingHuman": [
     {
       "kind": "named-authorization",
-      "what": "Four named ccloop #634 acceptance tests remain not individually authorized."
-    },
-    {
-      "kind": "irreversible",
-      "what": "Native Orca worktree hook refused targeting shared checkout; do not bypass it."
+      "what": "Still need four ccloop #634 named criteria per ccloop Rule 15."
     }
   ],
   "measurements": []
