@@ -171,10 +171,11 @@ describe("the exporter", () => {
     let lists = 0;
     let clock = 0;
     const logs: string[] = [];
+    const intervalMs = 1000;
     const exporter = createCorrectionExporter({
       ccmemBin: "/fake", env: {}, correctionsDir: "/nonexistent/never", now: () => clock, log: (line) => logs.push(line),
       listCorrections: async () => { lists += 1; throw new Error("store unreadable"); }, repositoryPath: () => null,
-    }, 1000);
+    }, intervalMs);
     expect(await exporter.maybeRun()).toBeNull();
     expect(lists).toBe(1);
     expect(logs).toEqual(["orca-ccmem: correction export pass failed: store unreadable\n"]);
