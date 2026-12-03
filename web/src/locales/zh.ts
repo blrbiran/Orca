@@ -1249,7 +1249,7 @@ export const zh: Translation<typeof en> = {
       mergeYours: "把 {{branch}} 合并进你的主分支由你来做；Orca 不做",
       keptOn: "文件在 {{branch}} 上，不在你的工作树里。",
       keptOnTip: "文件在 {{branch}}（末端提交 {{tip}}）上，不在你的工作树里。",
-      keptTake: "列出它们：git diff --name-only HEAD...{{branch}} · 取回它们：git checkout {{branch}} -- <paths>（会覆盖这些路径里未提交的改动） · 或让这个组改为本地交付（需要人来做）：orca group set-integration {{groupId}} --delivery local --target <branch>；以后的组：orca project set-integration --delivery local --target <branch>",
+      keptTake: "列出它们：git diff --name-only HEAD...{{branch}} · 取回它们：git checkout {{branch}} -- <paths>（会覆盖这些路径里未提交的改动） · 或让这个组改为本地交付（需要人来做）：orca group set-integration {{groupId}} --delivery local --trigger group --method merge --target <branch> --as-person；以后的组：orca project set-integration --delivery local --trigger group --method merge --target <branch> --as-person",
       workingTree: {
         pending: "整组通过验收后会写进你的工作区，不提交。",
         waiting: "等 {{prerequisite}} 先写进你的工作区。",

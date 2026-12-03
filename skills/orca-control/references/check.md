@@ -48,7 +48,7 @@ set a check kind's fields in this project (or --global); --command and --budget-
 ```
 orca check set model-review --off
 orca check set integration-check --on --no-command
-orca check set model-review --budget-tokens 500000 --global
+orca check set model-review --budget-tokens 500000 --global --as-person
 ```
 
 ## `orca check adopt`
@@ -90,7 +90,7 @@ add, replace or remove a scheduled check in this project (or --global); adding o
 - `--remove`: remove it from the layer
 
 ```
-orca check schedule weekly --kind model-review --cron '0 9 * * 1'
+orca check schedule weekly --kind model-review --cron '0 9 * * 1' --as-person
 orca check schedule weekly --remove
 ```
 

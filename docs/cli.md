@@ -48,7 +48,7 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 - `orca project list` — the registered projects: key, kind, control repository id, and root (a multi's member projects)
 - `orca project show [<project>]` — the project's workspace mode and integration settings (and their revision); a registered project that is not mounted says so
 - `orca project set-workspace-mode --mode <mode>` — worktree or clone for the project's runs
-- `orca project set-integration --delivery <delivery> [--trigger <trigger>] [--method <method>] [--target <target>] [--remote <remote>] [--history-source <history-source>] [--history-artifact <history-artifact>]` — where the project's finished work goes by default
+- `orca project set-integration --delivery <delivery> [--trigger <trigger>] [--method <method>] [--target <target>] [--remote <remote>] [--history-source <history-source>] [--history-artifact <history-artifact>]` — where the project's finished work goes by default (person token)
 - `orca project set-criteria-review [--on] [--off]` — whether Orca's reviewer judges a flagged test change before a person sees it
 - `orca project register-plan <path>` — register (or re-trust) a git-tracked plan file of the project so it can be imported
 - `orca project add <name> [--path <path>] [--dirs <dirs>]` — register a project: a git repository's root (--path) or a multi project of registered ones (--dirs); an owner's act (person token)
@@ -235,8 +235,8 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 - `orca flow defer <run> --step <step> [--effects <effects>]` — defer a step (fill it later): later steps go on without its output; external effects after it wait unless --effects <step>=proceed (proceed needs a person token); taken at the next step boundary, so read the run (orca flow journal) to see if it applied
 - `orca flow fill <run> --step <step>` — fill a skipped or deferred step: a plan re-runs it and what depends on it; taken at the next step boundary, so read the run (orca flow journal) to see if it applied
 - `orca flow params <run> --set <set>` — change the run's params mid-run (values folder-relative); changed steps become plan candidates
-- `orca flow pause <run>` — pause the run at its next step boundary (a running step is never interrupted)
-- `orca flow resume <run>` — resume a paused run
+- `orca flow pause <run>` — pause the run at its next step boundary (a running step is never interrupted) (person token)
+- `orca flow resume <run>` — resume a paused run (person token)
 - `orca flow stop <run>` — stop the run for good at its next step boundary
 - `orca flow retry <run> --step <step>` — run a failed step again (an effect step's retry makes a new effect record)
 - `orca flow repin <run> --version <version>` — move the run to another version of its template (changed steps become plan candidates)

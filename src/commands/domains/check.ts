@@ -68,7 +68,7 @@ export const CHECK_ROWS: CommandDef[] = [
       { name: "budget-tokens", type: "integer", humanOnly: true, summary: "model-review: the review's token budget" },
       { name: "max-groups", type: "integer", summary: "model-review: at most this many groups per review" },
     ],
-    examples: ["orca check set model-review --off", "orca check set integration-check --on --no-command", "orca check set model-review --budget-tokens 500000 --global"],
+    examples: ["orca check set model-review --off", "orca check set integration-check --on --no-command", "orca check set model-review --budget-tokens 500000 --global --as-person"],
     route: layerRoute("settings"), payload: (c) => ({ kind: kindOf(c), set: settingsSet(c), clear: [] }) }),
   // Full suite spec 2026-11-12 §3 (#279): adopting the detected full-suite command is setting it -- the same verb, tier and
   // lock rule as `check set integration-check --command`. The suggestion is the panel's, read fresh; none is refused.
@@ -96,7 +96,7 @@ export const CHECK_ROWS: CommandDef[] = [
       { name: "off", type: "boolean", summary: "keep it, disabled (a project entry with a global id disables it here)" },
       { name: "remove", type: "boolean", summary: "remove it from the layer" },
     ],
-    examples: ["orca check schedule weekly --kind model-review --cron '0 9 * * 1'", "orca check schedule weekly --remove"],
+    examples: ["orca check schedule weekly --kind model-review --cron '0 9 * * 1' --as-person", "orca check schedule weekly --remove"],
     route: layerRoute("scheduled"),
     payload: (c) => {
       const id = String(c.args.positionals.id);

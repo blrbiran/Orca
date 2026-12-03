@@ -520,14 +520,16 @@ export function deliveryLines(groupId: string, delivered: DeliveredView | undefi
  * caller reads a missing one as keep); undefined says nothing.
  */
 export interface KeptSummary { state?: string; acceptance?: { tip?: string | null }; placement?: unknown; multiDir?: unknown }
+/** Local delivery's flags as `orca group set-integration` takes them: local wants a trigger and a method besides the target. */
+const LOCAL_DELIVERY = "--delivery local --trigger group --method merge --target <branch>";
 export function keptLines(groupId: string, s: KeptSummary | undefined, delivery: string | undefined): string[] {
   if (s?.state !== "done" || delivery !== "keep" || s.placement !== undefined || s.multiDir !== undefined) return [];
   const branch = `orca/${groupId}`, tip = s.acceptance?.tip ?? null;
   return [`delivery: keep -- the files are on ${branch}${tip === null ? "" : ` (tip ${tip.slice(0, 12)})`}, not in your working tree`,
     `  list them: git diff --name-only HEAD...${branch}`,
     `  take them: git checkout ${branch} -- <paths>   (this overwrites uncommitted edits in those paths)`,
-    `  or deliver this group locally (needs a person token): orca group set-integration ${groupId} --delivery local --target <branch>`,
-    "  for later groups: orca project set-integration --delivery local --target <branch>"];
+    `  or deliver this group locally (needs a person token): ${asPerson(`orca group set-integration ${groupId} ${LOCAL_DELIVERY}`)}`,
+    `  for later groups: ${asPerson(`orca project set-integration ${LOCAL_DELIVERY}`)}`];
 }
 
 /**
@@ -571,10 +573,10 @@ export function workingTreeLines(groupId: string, s: KeptSummary | undefined, in
  * group's files are), so it does not share the `delivery:` prefix and never says the group's delivery is "not chosen".
  */
 export const DELIVERY_NOT_CHOSEN = "optional delivery choice: this project has no saved delivery default (a person's choice; needs a person token)";
-export const DELIVERY_FOR_LATER = "  and for later groups: orca project set-integration --delivery working-tree   (or --delivery keep)";
+export const DELIVERY_FOR_LATER = `  and for later groups: ${asPerson("orca project set-integration --delivery working-tree")}   (or --delivery keep)`;
 export function deliveryQuestionLines(groupId: string, s: KeptSummary | undefined, delivery: string | undefined, chosen: unknown): string[] {
   if (chosen !== false || keptLines(groupId, s, delivery).length === 0) return [];
-  return [DELIVERY_NOT_CHOSEN, `  put this group's files in your working tree instead (uncommitted): orca group set-integration ${groupId} --delivery working-tree`, DELIVERY_FOR_LATER];
+  return [DELIVERY_NOT_CHOSEN, `  put this group's files in your working tree instead (uncommitted): ${asPerson(`orca group set-integration ${groupId} --delivery working-tree`)}`, DELIVERY_FOR_LATER];
 }
 
 /**

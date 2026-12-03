@@ -269,8 +269,9 @@ const RUN_ROWS: CommandDef[] = [
     examples: ["orca flow params fr-1234 --set coverImage=covers/tea.png"],
     route: () => "flows/messages",
     payload: async (c) => ({ runId: await runOf(c), kind: "command", target: { kind: "run" }, body: { command: "params", set: pairs(c, "set") } }) }),
-  runCommand("pause", "pause the run at its next step boundary (a running step is never interrupted)", () => ({})),
-  runCommand("resume", "resume a paused run", () => ({})),
+  // Live transcript spec §10.5.3: pause and resume want a person on the socket (humanOnly.ts flow-message), whatever else the row sends.
+  runCommand("pause", "pause the run at its next step boundary (a running step is never interrupted)", () => ({}), { access: "token", examples: ["orca flow pause fr-1234 --as-person"] }),
+  runCommand("resume", "resume a paused run", () => ({}), { access: "token", examples: ["orca flow resume fr-1234 --as-person"] }),
   runCommand("stop", "stop the run for good at its next step boundary", () => ({})),
   run({ action: "retry", summary: "run a failed step again (an effect step's retry makes a new effect record)", verb: "flow-message", positionals: [RUN],
     flags: [{ name: "step", type: "string", required: true, summary: "the failed step" }], examples: ["orca flow retry fr-1234 --step to-draft-box"],

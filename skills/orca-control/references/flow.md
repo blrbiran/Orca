@@ -320,11 +320,11 @@ orca flow params fr-1234 --set coverImage=covers/tea.png
 pause the run at its next step boundary (a running step is never interrupted)
 
 - What it does: sends control verb `flow-message`.
-- Who may: open over the socket (a flag marked human-only still needs a person token).
+- Who may: a person: needs a person token over the socket (`orca auth login`, then `--as-person`).
 - `<run>`: a flow run id (fr-…) or a unique prefix
 
 ```
-orca flow pause fr-1234
+orca flow pause fr-1234 --as-person
 ```
 
 ## `orca flow resume <run>`
@@ -332,11 +332,11 @@ orca flow pause fr-1234
 resume a paused run
 
 - What it does: sends control verb `flow-message`.
-- Who may: open over the socket (a flag marked human-only still needs a person token).
+- Who may: a person: needs a person token over the socket (`orca auth login`, then `--as-person`).
 - `<run>`: a flow run id (fr-…) or a unique prefix
 
 ```
-orca flow resume fr-1234
+orca flow resume fr-1234 --as-person
 ```
 
 ## `orca flow stop <run>`

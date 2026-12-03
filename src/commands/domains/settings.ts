@@ -114,7 +114,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
   verb({ domain: "project", action: "set-workspace-mode", summary: "worktree or clone for the project's runs", verb: "set-workspace-mode", scope: "repository",
     flags: [{ name: "mode", type: "string", required: true, summary: "worktree|clone" }],
     route: async (c) => `repositories/${await repo(c)}/workspace-mode`, payload: (c) => ({ workspaceMode: str(c, "mode") }) }),
-  verb({ domain: "project", action: "set-integration", summary: "where the project's finished work goes by default", verb: "set-integration-scheme", scope: "repository", flags: SCHEME_FLAGS,
+  verb({ domain: "project", action: "set-integration", summary: "where the project's finished work goes by default", verb: "set-integration-scheme", scope: "repository", access: "token", flags: SCHEME_FLAGS,
     route: async (c) => `repositories/${await repo(c)}/integration`, payload: (c) => ({ integration: schemeFromFlags(c) }) }),
   verb({ domain: "project", action: "set-criteria-review", summary: "whether Orca's reviewer judges a flagged test change before a person sees it", verb: "set-criteria-review", scope: "repository",
     flags: ON_OFF, route: async (c) => `repositories/${await repo(c)}/criteria-review`, payload: (c) => ({ enabled: onOff(c) }) }),

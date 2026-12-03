@@ -1431,7 +1431,7 @@ export const en = {
       mergeYours: "Merging {{branch}} into your main branch is yours; Orca does not do it",
       keptOn: "The files are on {{branch}}, not in your working tree.",
       keptOnTip: "The files are on {{branch}} (tip {{tip}}), not in your working tree.",
-      keptTake: "List them: git diff --name-only HEAD...{{branch}} · take them: git checkout {{branch}} -- <paths> (this overwrites uncommitted edits in those paths) · or deliver this group locally (a person's act): orca group set-integration {{groupId}} --delivery local --target <branch>; for later groups: orca project set-integration --delivery local --target <branch>",
+      keptTake: "List them: git diff --name-only HEAD...{{branch}} · take them: git checkout {{branch}} -- <paths> (this overwrites uncommitted edits in those paths) · or deliver this group locally (a person's act): orca group set-integration {{groupId}} --delivery local --trigger group --method merge --target <branch> --as-person; for later groups: orca project set-integration --delivery local --trigger group --method merge --target <branch> --as-person",
       // Working-tree delivery spec §4.6: where a working-tree group's files are, or why not.
       workingTree: {
         pending: "Will be written into your working tree, uncommitted, once the group is accepted.",

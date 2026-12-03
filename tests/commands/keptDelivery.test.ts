@@ -22,8 +22,8 @@ const KEPT = [
   "delivery: keep -- the files are on orca/g-alpha (tip abcdef012345), not in your working tree",
   "  list them: git diff --name-only HEAD...orca/g-alpha",
   "  take them: git checkout orca/g-alpha -- <paths>   (this overwrites uncommitted edits in those paths)",
-  "  or deliver this group locally (needs a person token): orca group set-integration g-alpha --delivery local --target <branch>",
-  "  for later groups: orca project set-integration --delivery local --target <branch>",
+  "  or deliver this group locally (needs a person token): orca group set-integration g-alpha --delivery local --trigger group --method merge --target <branch> --as-person",
+  "  for later groups: orca project set-integration --delivery local --trigger group --method merge --target <branch> --as-person",
 ];
 
 describe("a kept delivery says where its files are (#365a)", () => {

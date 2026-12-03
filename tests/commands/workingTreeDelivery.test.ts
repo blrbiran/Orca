@@ -51,8 +51,8 @@ describe("the waiting row (spec §4.6)", () => {
 // it is an optional choice beside the group's authoritative `keep` fact, so it does not share the `delivery:` prefix.
 const QUESTION = [
   "optional delivery choice: this project has no saved delivery default (a person's choice; needs a person token)",
-  "  put this group's files in your working tree instead (uncommitted): orca group set-integration g-alpha --delivery working-tree",
-  "  and for later groups: orca project set-integration --delivery working-tree   (or --delivery keep)",
+  "  put this group's files in your working tree instead (uncommitted): orca group set-integration g-alpha --delivery working-tree --as-person",
+  "  and for later groups: orca project set-integration --delivery working-tree --as-person   (or --delivery keep)",
 ];
 const KEPT_FIRST = "delivery: keep -- the files are on orca/g-alpha (tip aaaaaaaaaaaa), not in your working tree";
 const doneKeep = (extra: Record<string, unknown>) => ({ summary: { groupId: "g-alpha", state: "done", acceptance: { tip: TIP, result: "passed", commands: [] } }, workItems: [], runs: [], ...extra });

@@ -32,7 +32,7 @@ worktree or clone for the project's runs
 where the project's finished work goes by default
 
 - What it does: sends control verb `set-integration-scheme`.
-- Who may: open over the socket (a flag marked human-only still needs a person token).
+- Who may: a person: needs a person token over the socket (`orca auth login`, then `--as-person`).
 - `--delivery <delivery>` (required): keep|local|push-target|push-branch|github-pr|working-tree; local needs trigger, method, target; push-target needs trigger, method, target, remote; push-branch and github-pr need trigger, target, remote (working-tree: written into the registered checkout, uncommitted, once the group is accepted; the project setter always needs a person token, the group setter for anything but keep)
 - `--trigger <trigger>`: task|group
 - `--method <method>`: merge|squash
