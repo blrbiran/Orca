@@ -560,7 +560,11 @@ export async function applyRequirementDraftAccept(
           } };
         }
         // 1. Freeze the document: rendered from the records now, stored once, named by its hash (spec §4.3, §10).
-        const text = renderRequirementDocument({ groupId: id, requirement: group.requirement, rounds: chainRounds(readRounds(deps.store, id)), acceptedSplit: draft.output });
+        const frozenRounds = chainRounds(readRounds(deps.store, id));
+        const text = renderRequirementDocument({ groupId: id, requirement: group.requirement, rounds: frozenRounds, acceptedSplit: draft.output });
+        // #548/#501: the document says `(no stated order: …)` exactly when the latest round with a result states none
+        // (null; absent is a round before the order existed, which renders nothing); the receipt says so too.
+        const noStatedOrder = frozenRounds.filter((round) => round.result !== null).at(-1)?.result?.deliveryOrder === null;
         const record = { schema: "orca-requirement-document-v1", text }, recordHash = sha256Canonical(record);
         writeCanonicalRecord(deps.store, id, recordHash, canonicalBytes(record).toString("utf8"));
         const documentSha256 = createHash("sha256").update(text, "utf8").digest("hex");
@@ -663,7 +667,7 @@ export async function applyRequirementDraftAccept(
           .run(exportWakeId, id, canonicalBytes({ groupId: id }).toString("utf8"));
         deps.beforeCommit?.();
         return commandSuccess(context, { kind: "requirement-draft-accepted", draftNo: draft.draftNo, estimateId, estimateState: preflight?.state ?? "none", documentSha256, exportWakeId,
-          limitChange: { before: { ...(group.limit as BudgetAmount) }, after: limitAfter } });
+          limitChange: { before: { ...(group.limit as BudgetAmount) }, after: limitAfter }, ...(noStatedOrder ? { noStatedDeliveryOrder: true as const } : {}) });
       },
     }).body;
   } finally { release?.(); }

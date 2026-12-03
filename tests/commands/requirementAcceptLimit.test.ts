@@ -53,3 +53,27 @@ describe("requirement accept says how it changed the person's limit", () => {
     }
   });
 });
+
+// #548/#501: a requirement with no stated Delivery order freezes `(no stated order: the split may order the work freely)`
+// into its document; the receipt says so in one plain line, with where to read the order the split chose and where an
+// order is stated so that a split is checked against it.
+describe("requirement accept says when no Delivery order was stated", () => {
+  const LINE = "delivery order: the requirement states none, so the split ordered the tasks as it chose (orca group show g-alpha lists what waits on what); when an order matters, write it in the requirement's Delivery order while clarifying, and the split is checked against it";
+  it("prints the line when the result carries noStatedDeliveryOrder, and not otherwise", async () => {
+    const w = await world({}, { ...requirement, ...accepted({ noStatedDeliveryOrder: true }) });
+    const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
+    expect(out.code, out.stdout + out.stderr).toBe(0);
+    // mutation: drop the line from the accept output -> red
+    expect(out.stdout.split("\n")).toContain(LINE);
+    expect(out.stdout).toContain("next: orca group confirm g-alpha");
+    const stated = await world({}, { ...requirement, ...accepted({}) });
+    // mutation: print the line for every accept -> red
+    expect((await cli(["requirement", "accept", "g-alpha"], stated.dir)).stdout).not.toContain("delivery order:");
+  });
+
+  it("--json carries the field as the panel answered it (only-add)", async () => {
+    const w = await world({}, { ...requirement, ...accepted({ noStatedDeliveryOrder: true }) });
+    const out = await cli(["requirement", "accept", "g-alpha", "--json"], w.dir);
+    expect(out.json().body.result).toMatchObject({ kind: "requirement-draft-accepted", noStatedDeliveryOrder: true });
+  });
+});

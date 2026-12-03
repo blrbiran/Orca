@@ -3081,6 +3081,9 @@ const commandResultSchema = z.discriminatedUnion("kind", [
       // Paid acceptance (session f2558b8e): the requirement's limit accept replaced (§9.1) and the one it set; absent on
       // a result retained before this field.
       limitChange: z.object({ before: budgetAmountSchema, after: budgetAmountSchema }).strict().optional(),
+      // #548/#501: the requirement stated no Delivery order (its document says so), so the split ordered the work freely;
+      // absent when it stated one, or its rounds predate the section.
+      noStatedDeliveryOrder: z.literal(true).optional(),
     })
     .strict(),
   z

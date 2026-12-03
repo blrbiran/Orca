@@ -522,6 +522,15 @@ function acceptLimitLines(groupId: string, change: { before: LimitAmount; after:
 }
 
 /**
+ * #548/#501: the accepted requirement's document says `(no stated order: the split may order the work freely)`, and the
+ * receipt said nothing of it -- a person who expected the layers in their goal text read them nowhere. One line: the split
+ * chose the order (where to read it), and where an order is stated so that a split is checked against it.
+ */
+function noStatedOrderLine(groupId: string): string {
+  return `delivery order: the requirement states none, so the split ordered the tasks as it chose (orca group show ${groupId} lists what waits on what); when an order matters, write it in the requirement's Delivery order while clarifying, and the split is checked against it`;
+}
+
+/**
  * Tester #499: a set-limit the group cannot hold is refused with each short dimension and its gap
  * (`group-budget-unavailable:attempts:+20`) -- that refusal's message carries the detail. The next line stays a whole
  * command a person can paste: the limit they asked for with each short dimension raised by its gap, the smallest limit
@@ -767,10 +776,10 @@ export const WORK_ROWS: CommandDef[] = [
       return { draftNo: d.draftNo, draftHash: d.draftHash, ...(c.args.flags["without-full-suite"] === true ? { withoutFullSuite: true } : {}) };
     },
     formatWith: async (body, c) => {
-      const result = (body as { result?: { kind?: unknown; estimateId?: string | null; estimateState?: string; limitChange?: { before: LimitAmount; after: LimitAmount } } } | null)?.result;
+      const result = (body as { result?: { kind?: unknown; estimateId?: string | null; estimateState?: string; limitChange?: { before: LimitAmount; after: LimitAmount }; noStatedDeliveryOrder?: true } } | null)?.result;
       if (result?.kind !== "requirement-draft-accepted") return text(body);
       const id = group(c);
-      const printed = [text(body), ...acceptLimitLines(id, result.limitChange)].join("\n");
+      const printed = [text(body), ...acceptLimitLines(id, result.limitChange), ...(result.noStatedDeliveryOrder === true ? [noStatedOrderLine(id)] : [])].join("\n");
       const strict = "Strict mode currently blocks ordinary task launch with strict-proof-unimplemented.";
       if (result.estimateState === "queued") {
         const estimate = result.estimateId == null ? "the estimate" : `estimate ${result.estimateId}`;
