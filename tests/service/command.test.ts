@@ -28,6 +28,7 @@ async function setup() {
   await writeFile(join(checkout, "src", "a.ts"), "\n");
   await utimes(join(checkout, "src", "a.ts"), new Date("2026-01-01"), new Date("2026-01-01"));
   await writeFile(join(checkout, "dist", "cli.js"), "\n");
+  await freshWebBundle(checkout);
   const fake = await fakeTools(r);
   await fake.output("launchctl", "managername", "Aqua\n");
   const env = {
@@ -39,6 +40,19 @@ async function setup() {
   return { r, fake, checkout, paths: servicePaths(process.env) }; // the env the CLI reads (the setup file sets ORCA_SERVICE_UNIT)
 }
 const install = ["panel", "install", "--by", "ann", "--port", "7777", "--repo", "orca=/src/orca-web"];
+
+/** A Web bundle built from the sources beside it, stamped as web/build-stamp.mjs stamps it (so restart has nothing to say). */
+async function freshWebBundle(checkout: string): Promise<void> {
+  const web = join(checkout, "web");
+  await mkdir(join(web, "src"), { recursive: true });
+  await mkdir(join(web, "dist"), { recursive: true });
+  await writeFile(join(web, "build-stamp.mjs"), readFileSync(join(import.meta.dirname, "..", "..", "web", "build-stamp.mjs")));
+  await writeFile(join(web, "index.html"), "<!doctype html>\n");
+  await writeFile(join(web, "src", "main.tsx"), "export {};\n");
+  await writeFile(join(web, "dist", "index.html"), "<!doctype html>\n");
+  const { buildDigest } = await import(join(web, "build-stamp.mjs")) as { buildDigest: (root: string) => string };
+  await writeFile(join(web, "dist", "build-stamp.json"), JSON.stringify({ digest: buildDigest(web) }));
+}
 
 /** A panel that answers GET / with 200, as the url-only branch of identifyPanel asks. */
 async function answeringPanel(): Promise<string> {
@@ -172,6 +186,34 @@ describe("orca panel <subcommand> (spec §4)", () => {
     expect(stale.stderr).toContain("re-run orca panel install");
     // Restart does not recompute PATH: that is install's job.
     expect(readFileSync(s.paths.envFile, "utf8")).not.toContain(bunBin);
+  });
+
+  /**
+   * Tester #523: pulling new sources and restarting without `npm run build` left the panel on the old dist and the Web UI
+   * on the old bundle, and restart said nothing. It now names each stale build with the build command -- and restarts
+   * all the same (a warning, never a refusal).
+   */
+  it("restart warns, by name, when the dist or the Web bundle is older than the sources, and restarts all the same", async () => {
+    const s = await setup();
+    const url = await answeringPanel();
+    expect((await run("install", install.slice(2), seams(() => plantPanel(s.paths, url, 4242)))).result).toBe(0);
+    // Both built from the current sources: nothing to say (setup's own freshWebBundle; a criterion seen green first).
+    const fresh = await run("restart", [], seams(() => plantPanel(s.paths, url, 4343)));
+    expect(fresh.result).toBe(0);
+    expect(fresh.stderr).not.toContain("warning");
+    // A source edited after the build: dist and bundle are both stale.
+    await writeFile(join(s.checkout, "src", "a.ts"), "export const changed = 1;\n");
+    await utimes(join(s.checkout, "src", "a.ts"), new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
+    await writeFile(join(s.checkout, "web", "src", "main.tsx"), "export const changed = 1;\n");
+    const stale = await run("restart", [], seams(() => plantPanel(s.paths, url, 4444)));
+    // mutation: refuse the restart on a stale build -> result 1, red
+    expect(stale.result).toBe(0);
+    // mutation: drop the checkDist call from restart -> no service-dist-stale line, red
+    expect(stale.stderr).toContain(`orca panel: warning: service-dist-stale: ${join(s.checkout, "src", "a.ts")} is newer than ${join(s.checkout, "dist", "cli.js")}`);
+    // mutation: drop the Web bundle check from restart -> no web bundle line, red
+    expect(stale.stderr).toContain("orca panel: warning: web bundle: stale: the sources' content no longer matches");
+    expect(stale.stderr).toContain("run npm run build, then orca panel restart again");
+    expect(stale.stdout).toContain("(pid 4444)");
   });
 
   it("restart says nothing about agent directories when service.json names no agents table (the service runs no agents)", async () => {

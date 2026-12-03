@@ -36,6 +36,27 @@ export function selectManager(input: { env: NodeJS.ProcessEnv; platform: NodeJS.
   throw new ServiceRejection("service-platform-unsupported", `orca panel services run on macOS and Linux, not ${input.platform}`);
 }
 
+/**
+ * Tester #523: pulling new sources and restarting without `npm run build` left the panel on the old dist and the Web UI
+ * on the old bundle, and restart said nothing. Restart checks the checkout the service runs from (service.json's entry)
+ * with `orca status`'s own checks -- the service start's checkDist and the Web bundle's digest -- and warns by name;
+ * it never refuses: restarting on what is built is still what the person asked for.
+ */
+async function staleBuildWarnings(checkout: string): Promise<string[]> {
+  const { checkDist } = await import("./config.js");
+  const { webBundleOnDisk } = await import("../commands/status.js");
+  const warnings: string[] = [];
+  const again = "the panel restarts on what is built now; run npm run build, then orca panel restart again to pick up the sources";
+  try { checkDist(checkout); }
+  catch (error) {
+    if (!(error instanceof ServiceRejection)) throw error;
+    warnings.push(`${error.code}: ${error.message} (${again})`);
+  }
+  const web = await webBundleOnDisk(checkout);
+  if (!("digest" in web)) warnings.push(`web bundle: ${web.fact} (${again})`);
+  return warnings;
+}
+
 /** Plan D14: with no manager found, the person types --detach, accepting no restart and no reboot survival. */
 export function startNeedsDetach(kind: ServiceManager["kind"], auto: boolean, detach: boolean): boolean {
   return kind === "detached" && auto && !detach;
@@ -147,6 +168,7 @@ export async function runServiceCommand(sub: string, args: string[], env: NodeJS
         const missing = missingAgentPathDirs(stored, env.PATH ?? "");
         assertNoOtherManager(ctx, manager, platform, "restart"); // issue #120
         if (missing.length > 0) ctx.err(`orca panel: warning: the service PATH in ${paths.configFile} lacks ${missing.join(", ")}, which the agents in ${stored.env.ORCA_AGENTS_TABLE} need; restart keeps the stored PATH, re-run orca panel install to recompute it`);
+        for (const warning of await staleBuildWarnings(dirname(dirname(stored.entry)))) ctx.err(`orca panel: warning: ${warning}`);
         writeServiceFiles(paths, stored); // plan D20
         const now = await identifyPanel(paths.panelJson);
         return confirm("restart", await manager.restart(ctx), now.answering ? now.panel : null);

@@ -160,8 +160,27 @@ export async function panelHttpCheck(ctx: CheckContext): Promise<StatusCheck> {
  * and cannot be compared: that is a warning naming the rebuild, not a silent ok and not a false "stale".
  */
 export async function webBuildCheck(ctx: CheckContext): Promise<StatusCheck> {
+  const built = await webBundleOnDisk(ctx.checkout);
+  if (!("digest" in built)) return built;
+  const index = join(ctx.checkout, "web", "dist", "index.html");
+  const recorded = built.digest;
+  // Tester #523 residual: a rebuild without `orca panel restart` left the panel serving the bundle it loaded at start,
+  // while this check read the (fresh) disk. The panel serves its own build-stamp.json; a different digest is named.
+  // No panel, or one that does not answer, says nothing here (panelHttpCheck reports it).
+  const served = await servedBundleDigest(ctx);
+  if (served !== null && served !== recorded) {
+    return { level: "warn", subject: "web", fact: `the running panel serves an older bundle (${served.slice(0, 19)}) than the one built at ${index} (${recorded.slice(0, 19)})`, fix: "orca panel restart" };
+  }
+  return { level: "ok", subject: "web", fact: `bundle present at ${index}, built from the sources it sits beside` };
+}
+
+/**
+ * The on-disk half of webBuildCheck: the bundle in `<checkout>/web/dist` against its sources (no panel is asked).
+ * Tester #523: `orca panel restart` warns from it too -- a restart serves whatever bundle is on disk.
+ */
+export async function webBundleOnDisk(checkout: string): Promise<StatusCheck | { level: "ok"; digest: string }> {
   const { readFile } = await import("node:fs/promises");
-  const web = join(ctx.checkout, "web");
+  const web = join(checkout, "web");
   const index = join(web, "dist", "index.html");
   const stampPath = join(web, "dist", "build-stamp.json");
   const fix = "npm run build, then orca panel restart";
@@ -189,14 +208,7 @@ export async function webBuildCheck(ctx: CheckContext): Promise<StatusCheck> {
     // cares which file changed, not when it was touched.
     return { level: "warn", subject: "web", fact: `stale: the sources' content no longer matches ${stampPath} (bundle ${recorded.slice(0, 19)}, sources ${current.slice(0, 19)}). Run ${fix}.`, fix };
   }
-  // Tester #523 residual: a rebuild without `orca panel restart` left the panel serving the bundle it loaded at start,
-  // while this check read the (fresh) disk. The panel serves its own build-stamp.json; a different digest is named.
-  // No panel, or one that does not answer, says nothing here (panelHttpCheck reports it).
-  const served = await servedBundleDigest(ctx);
-  if (served !== null && served !== recorded) {
-    return { level: "warn", subject: "web", fact: `the running panel serves an older bundle (${served.slice(0, 19)}) than the one built at ${index} (${recorded.slice(0, 19)})`, fix: "orca panel restart" };
-  }
-  return { level: "ok", subject: "web", fact: `bundle present at ${index}, built from the sources it sits beside` };
+  return { level: "ok", digest: recorded };
 }
 
 /**
