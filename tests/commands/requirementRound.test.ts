@@ -53,6 +53,23 @@ describe("requirement accept points to the next step (#552)", () => {
     expect(out.stdout).not.toContain("next: orca group confirm");
     expect(out.stdout).not.toContain("orca group estimate g-alpha");
   });
+
+  // Orphan-worktree audit (2026-12-03): accept answers blocked-capability (no estimator can run here) or input-too-large
+  // (the requirement exceeds the estimator's input) without queueing anything. An `orca group estimate` would end the same
+  // way, so advising it sends the person round a loop; the hint says what happened and to confirm directly.
+  it.each(["blocked-capability", "input-too-large"])("does not advise an estimate that cannot run when accept answered %s", async (estimateState) => {
+    const refused = { "POST groups/g-alpha/requirement/accept": { status: 200, body: { commandId: "c", commandRevision: 6, result: {
+      kind: "requirement-draft-accepted", draftNo: 1, estimateId: "estimate-1", estimateState, documentSha256: "a".repeat(64), exportWakeId: "wake",
+    } } } };
+    const w = await world({}, { ...requirement, ...refused });
+    const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
+    expect(out.code, out.stdout + out.stderr).toBe(0);
+    expect(out.stdout).toContain("next: orca group confirm g-alpha --budget-mode soft");
+    // mutation: the estimate hint for every state but queued (the code before this fix) -> both lines below, red.
+    expect(out.stdout).not.toContain("orca group estimate g-alpha");
+    expect(out.stdout).toContain(`No estimate was queued (${estimateState}); confirm the plan directly.`);
+    expect(out.stdout).toContain("strict-proof-unimplemented");
+  });
 });
 
 describe("requirement answer fills what the person did not name (#231)", () => {

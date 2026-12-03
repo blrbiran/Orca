@@ -785,7 +785,11 @@ export const WORK_ROWS: CommandDef[] = [
         const estimate = result.estimateId == null ? "the estimate" : `estimate ${result.estimateId}`;
         return `${printed}\nnext: ${estimate} is queued; wait until it finishes before confirming (confirming while queued withdraws it). ${strict}`;
       }
-      return `${printed}\nnext: orca group confirm ${id} --budget-mode soft\nTo estimate first, run orca group estimate ${id}; wait until it finishes before confirming. ${strict}`;
+      // blocked-capability / input-too-large: accept queued nothing, and an `orca group estimate` could not run either.
+      const estimateGuidance = result.estimateState === "none"
+        ? `To estimate first, run orca group estimate ${id}; wait until it finishes before confirming.`
+        : `No estimate was queued (${result.estimateState}); confirm the plan directly.`;
+      return `${printed}\nnext: orca group confirm ${id} --budget-mode soft\n${estimateGuidance} ${strict}`;
     } }),
   // Tester follow-up K (#284, #265): apply one of the current draft's hints (requirement show lists them); Orca re-validates
   // the edited split as the next draft, awaiting review. No model call is made.
