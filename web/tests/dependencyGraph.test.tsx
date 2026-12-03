@@ -449,6 +449,20 @@ describe("the drawn geometry of a real DAG (#606)", () => {
     expect(lookups).toBeLessThan(10_000);
   });
 
+  it("keeps barycentric order without scoring an expensive 30-layer Board graph with two rows per layer", () => {
+    const levels = Array.from({ length: 30 }, (_, index) => ["a", "b"].map((row) => `g${index.toString().padStart(2, "0")}-${row}`));
+    const items = levels.flatMap((ids, index) => ids.map((id) => deps(id, ...levels.slice(0, index).flat())));
+    const get = Map.prototype.get;
+    let lookups = 0;
+    Map.prototype.get = function (key: unknown) { lookups += 1; return get.call(this, key); };
+    let layout: ReturnType<typeof layoutDependencies>;
+    try { layout = layoutDependencies(items, { reduce: false }); } finally { Map.prototype.get = get; }
+    expect(layout.edges).toHaveLength(1740);
+    expect(layout.nodes.map(({ layer, index }) => [layer, index])).toEqual(levels.flatMap((ids, layer) => ids.map((_id, index) => [layer, index])));
+    // Mutation: remove the search budget -> far more row lookups, regardless of machine speed.
+    expect(lookups).toBeLessThan(20_000);
+  });
+
   it("orders two jump lanes by where they exit instead of by destination ID", () => {
     const layout = layoutDependencies([deps("a"), deps("x"), deps("y"), deps("p", "x"), deps("q", "y"), deps("c", "a", "p"), deps("b", "a", "q")]);
     const geometry = graphGeometry(layout);

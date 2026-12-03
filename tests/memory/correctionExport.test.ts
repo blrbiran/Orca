@@ -285,6 +285,34 @@ describe("one ccmem call", () => {
     return { bin, dir, read: (name: string) => readFile(join(dir, name), "utf8") };
   }
 
+  it("ends the timed-out call even when the ccmem process ignores SIGTERM", async () => {
+    const dir = await tempDir("orca-corr-ignore-term-");
+    const bin = join(dir, "ccmem"), marker = join(dir, "pid");
+    // Only shell builtins: no descendant can keep the child's output pipes open.
+    await writeFile(bin, `#!/bin/sh\ntrap '' TERM\nprintf '%s' "$$" > '${marker}'\nwhile :; do :; done\n`, { mode: 0o700 });
+    const timeoutMs = loadScaledMs(2_000);
+    let finished = false;
+    const result = callCcmemCorrection(bin, {}, dir, "upsert", {}, timeoutMs).finally(() => { finished = true; });
+    let pid: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await until(() => existsSync(marker), 2_000, "ccmem to ignore TERM and publish its pid", 10);
+      pid = Number(await readFile(marker, "utf8"));
+      expect(pid).toBeGreaterThan(0);
+      const answer = await Promise.race([result, new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("ccmem survived its timeout")), timeoutMs + loadScaledMs(2_000));
+      })]);
+      expect(answer).toMatchObject({ kind: "failed", detail: expect.stringContaining("exited SIGKILL") });
+    } finally {
+      clearTimeout(timer);
+      if (!finished && pid !== undefined && Number.isSafeInteger(pid) && pid > 0) {
+        try { process.kill(pid, "SIGKILL"); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
+      }
+      await result;
+    }
+  });
+
   it("sends one JSON object on stdin, in the repository, and maps exit codes", async () => {
     const s = await stub("ok");
     const answer = await callCcmemCorrection(s.bin, { PATH: process.env.PATH }, s.dir, "upsert", { version: 1, id: "c1", content: "x" });

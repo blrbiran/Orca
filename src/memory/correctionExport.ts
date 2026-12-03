@@ -102,7 +102,8 @@ export function callCcmemCorrection(bin: string, env: NodeJS.ProcessEnv, cwd: st
   return new Promise((resolve) => {
     let child: ReturnType<typeof execFile>;
     try {
-      child = execFile(bin, ["orca-correction", verb], { cwd, env, encoding: "utf8", timeout: timeoutMs, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+      // close() waits for this call and its export record. A child that ignores SIGTERM cannot extend the timeout.
+      child = execFile(bin, ["orca-correction", verb], { cwd, env, encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
         if (error === null) {
           try {
             const body = JSON.parse(String(stdout)) as unknown;

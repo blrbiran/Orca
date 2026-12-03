@@ -25,6 +25,10 @@ export interface DependencyLayout {
 /** UTF-16 code unit order, as the server's `compareText` (src/control/webProtocol.ts): never `localeCompare`. */
 export const compareText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
 
+// The crossing search is optional; dense Board graphs retain downward barycentric order rather than blocking a render.
+const MAX_CROSSING_WORK = 1_000_000;
+const CROSSING_ROUNDS = 4;
+
 export function layoutDependencies(items: ReadonlyArray<{ taskId: string; dependencyTaskIds: readonly string[] }>, options: { reduce?: boolean } = {}): DependencyLayout {
   const known = new Map(items.map((item) => [item.taskId, item]));
   const layer = new Map<string, number>();
@@ -95,8 +99,24 @@ export function layoutDependencies(items: ReadonlyArray<{ taskId: string; depend
   for (const at of layerKeys) {
     place(at, at === 0 ? [...byLayer.get(at)!] : [...byLayer.get(at)!].sort((left, right) => barycenter(left, dependenciesOf) - barycenter(right, dependenciesOf) || compareText(left, right)));
   }
-  // With no layer to reorder, not even the first score can change the drawing (e.g. a complete transitive Board DAG).
-  if (layerKeys.some((at) => order.get(at)!.length > 1)) {
+  // One initial score, then at most one score per round plus two per neighbour swap. Count pieces per gap with a
+  // difference array before allocating any pieces. Each score visits at most n*(n+1)/2 pieces/pairs per gap.
+  const swaps = ids.length - layerKeys.length;
+  let search = false;
+  if (swaps > 0) {
+    const changeAt = new Array<number>(layerKeys.length).fill(0);
+    for (const edge of drawn) {
+      changeAt[layer.get(edge.from)!]! += 1;
+      changeAt[layer.get(edge.to)!]! -= 1;
+    }
+    let pieces = 0, scoreWork = 0;
+    for (const change of changeAt) {
+      pieces += change;
+      scoreWork += pieces * (pieces + 1) / 2;
+    }
+    search = scoreWork * (1 + CROSSING_ROUNDS * (1 + 2 * swaps)) <= MAX_CROSSING_WORK;
+  }
+  if (search) {
     // #606: the single downward pass cannot see what comes after a layer, and ties fall to id order. A few deterministic
     // rounds of an upward sweep (mean row of a task's dependents), a downward sweep, and swaps of neighbours in a layer
     // that uncross edges; the ordering with the fewest crossings across the gaps between layers is kept (the earliest on a tie),
@@ -130,7 +150,7 @@ export function layoutDependencies(items: ReadonlyArray<{ taskId: string; depend
       for (const at of layers) place(at, [...order.get(at)!].sort((left, right) => barycenter(left, neighbours) - barycenter(right, neighbours) || row.get(left)! - row.get(right)!));
     };
     let best = { count: crossings(), order: new Map(order) };
-    for (let round = 0; round < 4 && best.count > 0; round += 1) {
+    for (let round = 0; round < CROSSING_ROUNDS && best.count > 0; round += 1) {
       sweep([...layerKeys].reverse().slice(1), dependentsOf);
       sweep(layerKeys.slice(1), dependenciesOf);
       for (const at of layerKeys) {
