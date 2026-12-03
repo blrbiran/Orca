@@ -7,6 +7,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import { postMergeCheckLines } from "../../src/commands/domains/reads.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester follow-up E §4 (#245): every post-merge check leaves an auditable record -- passed, failed or not needed. A check the
 // driver's stop aborted left nothing: the run sat `collected` with no word of a check that had started. It now records
@@ -15,7 +16,7 @@ import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
 const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "round-first" });
 
-describe("a post-merge check the driver stopped records skipped:stopped (#245)", { timeout: 60_000 }, () => {
+describe("a post-merge check the driver stopped records skipped:stopped (#245)", { timeout: loadScaledMs(60_000) }, () => {
   it("records it on the run and in its activity, the run stays collected, and the next driver checks again and lands", async () => {
     const dir = mkdtempSync(join(tmpdir(), "orca-pmc-stop-"));
     const hold = join(dir, "hold"), started = join(dir, "started");

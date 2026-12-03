@@ -25,6 +25,7 @@ import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { schedulerControlPlanSourceOf } from "../../src/scheduler/planFile.js";
 import { ccloopWorlds, g, noBlocked, raw, realBinary, until, workRuns } from "./fixtures/ccloopWorld.js";
 import { INVALID_SPLIT, ROUND_ONE, ROUND_TWO, VALID_SPLIT } from "./fixtures/requirementOutputs.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * N1 spec §12.3 against the real ccloop build (ORCA_CCLOOP_BIN, which must contain ccloop's plan Task C1) with its
@@ -55,7 +56,7 @@ const planHashOfDraft = (runtime: ControlRuntime, draftNo: number): string => {
   return sha256Canonical(normalizeControlPlan({ ...schedulerControlPlanSourceOf(stored, stored.targetRepo), repoId: readRequirementGroup(runtime.store, "g").requirement.repoId, planId: `requirement-draft-${draftNo}` }));
 };
 
-describe("a requirement from idea to landed work, against real ccloop (N1 spec §12.3)", { timeout: 420_000 }, () => {
+describe("a requirement from idea to landed work, against real ccloop (N1 spec §12.3)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-requirement-e2e-home-");
   beforeEach((ctx) => { if (!realBinary) ctx.skip(); });
 

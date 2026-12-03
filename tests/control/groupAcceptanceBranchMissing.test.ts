@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { acceptGroups, acceptanceSatisfied, saveAcceptance, type GroupAcceptanceCheck } from "../../src/control/groupAcceptance.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester #278: five done groups whose `orca/<g>` had been deleted made the acceptance pass throw at `rev-parse` every
 // driver round (~5 s), three log lines per group, forever (14k lines, ~10% panel CPU). A missing work branch is now a
@@ -68,7 +69,7 @@ async function doneGroup(): Promise<Harness> {
   return t;
 }
 
-describe("a missing work branch is a recorded state, not an error retried every round (tester #278)", { timeout: 180_000 }, () => {
+describe("a missing work branch is a recorded state, not an error retried every round (tester #278)", { timeout: loadScaledMs(180_000) }, () => {
   it("a done group whose branch is gone: one git child and one log line over ten rounds; recorded not-run, still done", async () => {
     const t = await doneGroup(); try {
       git(t.repo, "update-ref", "-d", "refs/heads/orca/g");

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { ccloopWorlds, noBlocked, realBinary, startGroup, until, workRuns, type World } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * CLI v2 spec §15.4 (plan Task 8): every process Orca starts for work carries ORCA_DISPATCHED_RUN=<runId> and an
@@ -52,7 +53,7 @@ async function measure(w: World, installation: string): Promise<void> {
   } finally { await w.teardown(); }
 }
 
-describe("the dispatched-run marker reaches every agent kind's process (spec §15.4)", { timeout: 300_000 }, () => {
+describe("the dispatched-run marker reaches every agent kind's process (spec §15.4)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-marker-e2e-home-");
   beforeEach((ctx) => { if (!realBinary) ctx.skip(); });
 

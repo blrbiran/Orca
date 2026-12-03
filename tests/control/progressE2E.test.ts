@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { ccloopWorlds, noBlocked, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Labels and progress spec §5.2 E2E and §8 R13, against the real ccloop build (ORCA_CCLOOP_BIN, which must contain the
@@ -16,7 +17,7 @@ afterAll(removeRoots);
 const workStatus = (runtime: ControlRuntime, taskId: string): string =>
   JSON.parse(String(runtime.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id=?").get(taskId)!.body)).status;
 
-describe.skipIf(!realBinary)("task progress against real ccloop (labels and progress spec §5.2)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("task progress against real ccloop (labels and progress spec §5.2)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-progress-e2e-home-");
 
   it("P-E2E: a single task shows the execute step while ccloop executes, and the group reads 1/1 once it settles", async () => {

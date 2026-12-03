@@ -42,6 +42,7 @@ import { schedulerControlPlanSourceOf } from "../../src/scheduler/planFile.js";
 import { vaultKeyOf } from "../../src/flow/vault/paths.js";
 import { ccloopWorlds, raw, realBinary, until } from "./fixtures/ccloopWorld.js";
 import { ROUND_ONE, ROUND_TWO, VALID_SPLIT } from "./fixtures/requirementOutputs.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-dir-outofrepo-", epochPrefix: "epoch-dir-outofrepo-" });
 const ownRoots: string[] = [];
@@ -78,7 +79,7 @@ function commitOn(vault: string, parent: string, files: Record<string, { content
 const modeOf = (path: string): number => statSync(path).mode & 0o7777;
 const read = (root: string, path: string): string => readFileSync(join(root, path), "utf8");
 
-describe.skipIf(!realBinary)("a dir requirement writes only to its redirected roots (D12)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("a dir requirement writes only to its redirected roots (D12)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-dir-outofrepo-home-");
   afterAll(removeRoots);
 

@@ -9,6 +9,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import type { WebFixtureTask } from "./fixtures/web.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Handoff delivery spec §5.2 (human ruling "parallel is not only two"; controller decisions N1, N2) and
 // §11 I7 / §13.2 I-6: a landing that conflicts with several landed tasks is reconciled against all of them
@@ -38,7 +39,7 @@ async function harness(tasks: readonly WebFixtureTask[], files: (id: string) => 
 const shared = (id: string) => ({ "shared.txt": `${id}\n` });
 const threeShared = [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }, { taskId: "d", targetPaths: ["shared.txt"] }];
 
-describe("N1u: the other side of a conflict is every landed task it touches (spec §5.2 N1)", { timeout: 60_000 }, () => {
+describe("N1u: the other side of a conflict is every landed task it touches (spec §5.2 N1)", { timeout: loadScaledMs(60_000) }, () => {
   it("answers both landed tasks, sorted by task id, where the two-sided rule escalated \"2\"; none still escalates \"0\"", async () => {
     // Runs are visited by run id (a random UUID). The answer must be sorted by task id, so the fixture is
     // retried until b's run id sorts before a's -- the one order in which an unsorted answer shows.
@@ -66,7 +67,7 @@ describe("N1u: the other side of a conflict is every landed task it touches (spe
   });
 });
 
-describe("three runs conflicting on one file (spec §5.2 N1, N2)", { timeout: 60_000 }, () => {
+describe("three runs conflicting on one file (spec §5.2 N1, N2)", { timeout: loadScaledMs(60_000) }, () => {
   it("lands all three with exactly two reconciliations, the second against both landed tasks", async () => {
     const t = await harness(threeShared, shared, { files: { "shared.txt": "a\nb\nd\n" } }); try {
       const ids = [await t.claim(), await t.claim(), await t.claim()];
@@ -119,7 +120,7 @@ describe("three runs conflicting on one file (spec §5.2 N1, N2)", { timeout: 60
   });
 });
 
-describe("a reconciliation reset by a moved tip and spawned again (spec §11 I7, §13.2 I-6)", { timeout: 60_000 }, () => {
+describe("a reconciliation reset by a moved tip and spawned again (spec §11 I7, §13.2 I-6)", { timeout: loadScaledMs(60_000) }, () => {
   it("books both spawns on the group under two distinct keys", async () => {
     const t = await harness(threeShared.slice(0, 2), shared, { files: { "shared.txt": "a\nb\n" }, holdMs: 1_500 }); try {
       const ids = [await t.claim(), await t.claim()];
@@ -147,7 +148,7 @@ describe("a reconciliation reset by a moved tip and spawned again (spec §11 I7,
   });
 });
 
-describe("the spawn key after a spawn that died unbooked (controller ruling D-SPAWNKEY, 2026-09-25)", { timeout: 60_000 }, () => {
+describe("the spawn key after a spawn that died unbooked (controller ruling D-SPAWNKEY, 2026-09-25)", { timeout: loadScaledMs(60_000) }, () => {
   it("resumes above the largest booked spawn number, not the number of booked spawns", async () => {
     const t = await harness(threeShared.slice(0, 2), shared, { files: { "shared.txt": "a\nb\n" } }); try {
       const ids = [await t.claim(), await t.claim()];

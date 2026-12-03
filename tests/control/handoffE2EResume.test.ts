@@ -5,6 +5,7 @@ import { readStopIntent } from "../../src/control/stopIntent.js";
 import { shutdownCommandId } from "../../src/panel/controlLifecycle.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { ccloopWorlds, noBlocked, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import {
   crashAt, HALVES, HALVES_CALLS, HALVES_SCRIPTED, HALVES_TASKS, handoffStop, inExecute, isAncestor, requestState, resumeAsThePanelWould, runsOf,
   stopped, work,
@@ -19,7 +20,7 @@ const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-ha
 // reconciliation `ccloop run` (or an orphaned fake codex) still writing under the root for a moment.
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) -- dependents, a landing run, shutdown", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) -- dependents, a landing run, shutdown", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-handoff-e2e-resume-home-");
 
   it("H3: a dependent is not claimed while its dependency is parked or continuing, and then starts on top of the whole landing", async () => {

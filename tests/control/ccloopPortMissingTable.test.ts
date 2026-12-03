@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createCcloopExecutionPort } from "../../src/control/ccloopPort.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
 import { versionOf } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Wave-2 review I-1 (2026-09-26), against the real ccloop build ORCA_CCLOOP_BIN points at: ccloop lets a deleted agents
 // table block nothing but capabilities and accept (ccloop T5 fix I-1, spec §12 I4). That only holds end to end if Orca's
@@ -73,5 +74,5 @@ describe.skipIf(!realBinary)("the ccloop port over a deleted agents table (real 
     expect(report.terminal?.outcome).toBe("succeeded");
     await expect(after.resolveAgent({ agent: "codex" })).rejects.toMatchObject({ name: "ControlError", code: "agents-table-invalid" });
     await expect(after.listAgents()).rejects.toMatchObject({ name: "ControlError", code: "agents-table-invalid" });
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

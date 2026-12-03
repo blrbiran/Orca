@@ -12,6 +12,7 @@ import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Execution driver spec §5.3: a conflicting landing is reconciled by a separate run (human ruling),
 // charged to the group, and lands as an ordinary merge of the tip and the run's own attempt.
@@ -52,7 +53,7 @@ async function twoConflicting(
 
 // Deviation (Task 6 implementer): the brief's own wait loops alone may take 5 s (100 x 50 ms), the
 // vitest default timeout, on top of a two-run harness; the scenarios get room so a slow machine is not a red.
-describe("reconciling a conflict (spec §5.3)", { timeout: 30_000 }, () => {
+describe("reconciling a conflict (spec §5.3)", { timeout: loadScaledMs(30_000) }, () => {
   it("RC1: a separate run resolves the conflict and it lands as a merge of the tip and the run's own attempt", async () => {
     const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" } }); try {
       const driver = t.driver();
@@ -398,7 +399,7 @@ describe("reconciling a conflict (spec §5.3)", { timeout: 30_000 }, () => {
 
 // Final review I2 (controller ruling, 2026-09-25): a reconciled merge whose swap fails with the tip unmoved is
 // blocked at R with git's error; only a moved tip goes back to D, where it would conflict and pay again.
-describe("a reconciliation whose landing swap fails without the tip moving (final review I2)", { timeout: 30_000 }, () => {
+describe("a reconciliation whose landing swap fails without the tip moving (final review I2)", { timeout: loadScaledMs(30_000) }, () => {
   it("blocks at R naming the leftover lock, and spawns no second reconciliation", async () => {
     const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" }, holdMs: 800 }); try {
       const driver = t.driver();
@@ -419,7 +420,7 @@ describe("a reconciliation whose landing swap fails without the tip moving (fina
 // to act on a run blocked at R. When the reconciliation it holds was already collected and refused (failed, or
 // markers left), the retry discards that terminal state and runs it again. Each spawn is booked under its own
 // persisted sequence number, so a retry never books a spawn twice and a new spawn is always booked.
-describe("a person's retry of a run blocked at R (final review I4)", { timeout: 30_000 }, () => {
+describe("a person's retry of a run blocked at R (final review I4)", { timeout: loadScaledMs(30_000) }, () => {
   const bookings = (t: { h: { store: { db: { prepare(sql: string): { all(): unknown[] } } } } }) =>
     (t.h.store.db.prepare("SELECT body FROM outbox WHERE kind='reconcile-usage' ORDER BY id").all() as Array<{ body: string }>).map((row) => JSON.parse(row.body).spawnKey);
 

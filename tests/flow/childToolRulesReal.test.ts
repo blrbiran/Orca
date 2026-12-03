@@ -13,6 +13,7 @@ import { readFlowRun } from "../../src/flow/views.js";
 import { getFlowRun, listExecutions } from "../../src/flow/store.js";
 import { ccloopWorlds, realBinary, until } from "../control/fixtures/ccloopWorld.js";
 import { flowRunWorld } from "./fixtures/flowCcloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const OFFLINE = {
   yaml: `format: orca-flow-v1
@@ -29,7 +30,7 @@ steps:
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-child-rules-", epochPrefix: "epoch-child-rules-" });
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("a landed step's tool-rule report (T18 acceptance finding)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("a landed step's tool-rule report (T18 acceptance finding)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-child-rules-home-");
 
   it("is kept on the execution with the flags it gives", async () => {

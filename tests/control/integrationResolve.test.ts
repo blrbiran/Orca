@@ -22,6 +22,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import { loopDirOf } from "../../src/scheduler/ccloopRunner.js";
 import { ccloopWorlds, g as cg, raw, realBinary, startGroup, until } from "./fixtures/ccloopWorld.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const g = (cwd: string, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): string =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", ...args],
@@ -126,7 +127,7 @@ async function conflicted(w: Awaited<ReturnType<typeof world>>): Promise<{ tip: 
   return { tip, main };
 }
 
-describe("an integration conflict, materialised and approved (integration spec §7)", { timeout: 60_000 }, () => {
+describe("an integration conflict, materialised and approved (integration spec §7)", { timeout: loadScaledMs(60_000) }, () => {
   it("merge: the conflict is re-created in an own clone and pinned in the target repository; nothing is dispatched", async () => {
     const w = await world(LOCAL_MERGE); try {
       const { tip, main } = await conflicted(w);
@@ -656,7 +657,7 @@ async function startConflicting(runtime: ControlRuntime, w: Awaited<ReturnType<t
 
 const scriptedKeys = (w: Awaited<ReturnType<typeof worlds.world>>): string[] => w.scripted().map((line) => line.split(" ")[1]!);
 
-describe.skipIf(!realBinary)("an integration conflict resolved by a real ccloop run (integration spec §7)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("an integration conflict resolved by a real ccloop run (integration spec §7)", { timeout: loadScaledMs(420_000) }, () => {
   worlds.relocateHome("orca-integrate-resolve-home-");
 
   // Rewritten under the session grant (human, session 9ec98639: 「这次批准改写所有必要的判据」): kanban spec 2026-10-20 §9a.2

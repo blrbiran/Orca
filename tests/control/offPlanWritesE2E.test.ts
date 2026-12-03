@@ -17,6 +17,7 @@ import { readWork } from "../../src/control/queries.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { ccloopWorlds, g, realBinary, startGroup, until, type RunRow, type Task, type World } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-off-plan-e2e-", epochPrefix: "epoch-off-plan-e2e-" });
 afterAll(removeRoots);
@@ -57,7 +58,7 @@ const orchestrate = (runtime: ControlRuntime, mode: "run" | "hold" = "run"): voi
   runtime.store.db.prepare("UPDATE group_orchestration SET body=json_set(body,'$.mode',?) WHERE group_id='g'").run(mode);
 };
 
-describe.skipIf(!realBinary)("off-plan writes through the real ccloop binary (#346 acceptance 3-5)", { timeout: 600_000 }, () => {
+describe.skipIf(!realBinary)("off-plan writes through the real ccloop binary (#346 acceptance 3-5)", { timeout: loadScaledMs(600_000) }, () => {
   relocateHome("orca-off-plan-e2e-home-");
 
   it("a write outside targetPaths in a directory no sibling claims lands, and off-plan-write names it (acceptance 3)", async () => {

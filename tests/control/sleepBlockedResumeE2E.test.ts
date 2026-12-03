@@ -5,6 +5,7 @@ import { ControlError } from "../../src/control/errors.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
 import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { ccloopWorlds, raw, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #267 (triage D "not verified"): a machine that sleeps through a collect leaves its run blocked at C with no
@@ -22,7 +23,7 @@ import { ccloopWorlds, raw, realBinary, startGroup, until, workRuns } from "./fi
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-sleep-e2e-", epochPrefix: "epoch-sleep-" });
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("a run blocked at C with no outcome (#267)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("a run blocked at C with no outcome (#267)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-sleep-e2e-home-");
 
   it("recovery retry --run resumes it, and the run reaches the terminal ccloop states", async () => {

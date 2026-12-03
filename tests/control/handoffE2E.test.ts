@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { readDriverRun, readStartEnvelope } from "../../src/control/executionDriver.js";
 import { readStopIntent } from "../../src/control/stopIntent.js";
 import { ccloopWorlds, g, noBlocked, PARALLEL_STOP_HOLD_MS, parallelStopPremise, realBinary, startGroup, until, workRuns, type ScriptEntry } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import {
   active, allocation, checkpointOf, committedAndUsed, HALVES, HALVES_CALLS, HALVES_SCRIPTED, HALVES_TASKS, handoffStop, inExecute, isAncestor,
   requestState, resumeAsThePanelWould, runsOf, snapshotHead, sourceDirs, work,
@@ -25,7 +26,7 @@ const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-ha
 // reconciliation `ccloop run` (or an orphaned fake codex) still writing under the root for a moment.
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-handoff-e2e-home-");
 
   it("H1: a run stopped mid-execute parks its half in a checkpoint, and its continuation lands the whole task on the predecessor's base", async () => {

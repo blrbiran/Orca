@@ -12,6 +12,7 @@ import { initialPlacement, readPlacement } from "../../src/control/dirGroup.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const BRANCH = "refs/heads/orca/g";
 const LANDED = ["landed", "settled"];
@@ -47,7 +48,7 @@ describe("a dir group's landings record placement.landedTip (§6.5)", () => {
         } else expect(Object.hasOwn(groupBody(t), "placement")).toBe(false);
       } finally { await t.h.dispose(); }
     }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("E: an empty result's ledger commit is recorded; with nothing to write the landed tip stays", async () => {
     for (const decisions of [true, false]) {
@@ -67,7 +68,7 @@ describe("a dir group's landings record placement.landedTip (§6.5)", () => {
         }
       } finally { await t.h.dispose(); }
     }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("R: a reconciled landing's merge is recorded", async () => {
     const conflicting = [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }];
@@ -86,5 +87,5 @@ describe("a dir group's landings record placement.landedTip (§6.5)", () => {
       expect(git(t.repo, "rev-parse", BRANCH)).toBe(merged);
       expect(landedTip(t)).toBe(merged);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

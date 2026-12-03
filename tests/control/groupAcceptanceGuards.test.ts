@@ -7,6 +7,7 @@ import { write } from "../../src/control/executionDriver.js";
 import { acceptGroups, type GroupAcceptanceCheck, type GroupAcceptanceDeps } from "../../src/control/groupAcceptance.js";
 import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs, until } from "../helpers/loadScale.js";
 
 // Tester follow-up F §5 (#241 round E left these unwitnessed): the acceptance pass's guards. A driver stopped in the middle
 // of a pass starts no check it could no longer abort, and a stopped pass changes nothing; a group whose dispatch is stopped
@@ -24,11 +25,7 @@ const tip = (t: Harness) => git(t.repo, "rev-parse", "refs/heads/orca/g");
 const scratchDirs = (t: Harness): string[] => readdirSync(t.deps.roots.workspacesRoot).filter((name) => isGroupAcceptancePathOf(name, "g"));
 const revisionOf = (t: Harness) => Number(t.h.store.db.prepare("SELECT revision FROM groups WHERE id='g'").get()!.revision);
 
-async function waitFor(predicate: () => boolean, what: string, deadlineMs = 20_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (!predicate() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
-  if (!predicate()) throw new Error(`timed out waiting for ${what}`);
-}
+const waitFor = (predicate: () => boolean, what: string, deadlineMs = 20_000): Promise<void> => until(predicate, deadlineMs, what, 25);
 
 interface Scene { t: Harness; log: string; hold: string; red: string; checks: Checks; deps: (stopped?: () => boolean) => GroupAcceptanceDeps }
 
@@ -91,7 +88,7 @@ async function dispose(s: Scene): Promise<void> {
   await s.t.h.dispose();
 }
 
-describe("the group acceptance pass's guards (tester follow-up F §5; E §5, #241)", { timeout: 120_000 }, () => {
+describe("the group acceptance pass's guards (tester follow-up F §5; E §5, #241)", { timeout: loadScaledMs(120_000) }, () => {
   // mutation: drop `if (deps.stopped()) return false;` before the check starts in acceptGroup -> a check starts -> red
   it("a driver stopped while the pass is between its reads and the start starts no check and records nothing", async () => {
     const s = await scene(); try {

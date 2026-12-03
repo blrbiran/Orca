@@ -12,6 +12,7 @@ import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../s
 import { acceptanceLines } from "../../src/commands/domains/verbs.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const group = (t: Harness) => JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
@@ -37,7 +38,7 @@ function flakySuite(): { command: string; runs: () => string[] } {
   };
 }
 
-describe("group acceptance judges a red first run", { timeout: 120_000 }, () => {
+describe("group acceptance judges a red first run", { timeout: loadScaledMs(120_000) }, () => {
   it("#508: red at the tip once, green on the re-run, base green: passed, the flake recorded as information", async () => {
     const s = flakySuite();
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {

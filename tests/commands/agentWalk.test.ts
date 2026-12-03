@@ -27,6 +27,7 @@ import { ccloopWorlds, g, realBinary, until } from "../control/fixtures/ccloopWo
 import { ROUND_ONE } from "../control/fixtures/requirementOutputs.js";
 import { boot, untrackSocketPanel, useSocketPanels } from "../panel/fixtures/socketPanel.js";
 import { captureStreams } from "../scheduler/sandbox.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * CLI v2 spec §12.2 (plan Task 15): an agent's whole walk through a requirement and its group, typed as v2 commands only --
@@ -65,7 +66,7 @@ const estimateFor = (planHash: string) => ({ schema: "budget-estimate-v1", planH
 
 interface Envelope { schema: string; status: number; commandId?: string; body: any }
 
-describe("an agent's walk on v2 commands only (CLI v2 spec §12.2)", { timeout: 600_000 }, () => {
+describe("an agent's walk on v2 commands only (CLI v2 spec §12.2)", { timeout: loadScaledMs(600_000) }, () => {
   relocateHome("orca-agent-walk-home-");
   beforeEach((ctx) => { if (!realBinary) ctx.skip(); });
 

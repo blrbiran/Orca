@@ -12,6 +12,8 @@ import { readDriverRun } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { ccloopWorlds, g, realBinary, startGroup, workRuns, type World } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
+import { waitForDriver } from "../helpers/driverWait.js";
 
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-multi-collect-", epochPrefix: "epoch-multi-collect-" });
 afterAll(removeRoots);
@@ -23,13 +25,7 @@ const driveOf = (runtime: ControlRuntime, runId: string): Record<string, any> =>
 
 /** Rounds by hand (no pump): a multi run stops being driven as soon as C is done, before D (a later task). */
 async function driveUntil(runtime: ControlRuntime, predicate: () => boolean, ms: number, what: string): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await runtime.driver!.round();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error(`timed out waiting for ${what}`);
+  await waitForDriver(runtime.driver!, predicate, { deadlineMs: ms, order: "round-first", what });
 }
 
 /** The world with a second directory, and the expanded contract a multi split would freeze: repoKey "main", extra "alpha". */
@@ -89,7 +85,7 @@ async function runToCollection(w: World, files: (sourceDir: string) => Record<st
   return { runtime, runId };
 }
 
-describe.skipIf(!realBinary)("collecting a multi run (§7.2)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("collecting a multi run (§7.2)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-multi-collect-home-");
 
   it("commits each directory's result repository and keeps one attempt sha per directory", async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readRunActivity } from "../../src/control/activity.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester follow-up E §4 (#245): only a failed post-merge check (ruling R2) left anything behind, in the block reason, so a
 // person could not tell a landing whose merged tree was re-checked and passed from one that needed no check. Every landing
@@ -21,7 +22,7 @@ const isAncestor = (repo: string, commit: string, of: string): boolean => {
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const postMergeRows = (t: Harness, runId: string) => readRunActivity(t.h.store, runId, 200).filter((entry) => entry.kind === "post-merge-check");
 
-describe("post-merge checks leave a record (tester follow-up E §4, #245)", { timeout: 60_000 }, () => {
+describe("post-merge checks leave a record (tester follow-up E §4, #245)", { timeout: loadScaledMs(60_000) }, () => {
   it("a failed check records the command, its exit and output tail on the drive and in one activity row beside the block", async () => {
     const check = "echo pair-red-output; test ! -f a || test ! -f b";
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { requiredChecks: [check] }); try {
@@ -127,7 +128,7 @@ describe("post-merge checks leave a record (tester follow-up E §4, #245)", { ti
 // sibling task's flaky test does not block this task, while its own flaky test does. Each task adds tests/<task>.test.js;
 // the check is red on its first run in the merged tree only, naming either the sibling's test file (first parent side)
 // or this task's own (second parent side), and green on the re-run.
-describe("post-merge checks are judged against the task's own change (spec 2026-12-02)", { timeout: 90_000 }, () => {
+describe("post-merge checks are judged against the task's own change (spec 2026-12-02)", { timeout: loadScaledMs(90_000) }, () => {
   const flaky = (side: "sibling" | "own") => {
     const counter = `${process.env.TMPDIR ?? "/tmp"}/orca-pm-${side}-${process.pid}-${Date.now()}`;
     const range = side === "sibling" ? "HEAD^2 HEAD" : "HEAD^1 HEAD";

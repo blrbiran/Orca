@@ -16,6 +16,7 @@ import { readWebGroup } from "../../src/control/webService.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { answerSingleCalls } from "./fixtures/singleCallAnswers.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const M = 1_000_000;
 const conflicting = [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }];
@@ -35,7 +36,7 @@ async function twoConflicting(limit: number, reconcile: { holdMs?: number; spent
   return { ...t, ids, spawns };
 }
 
-describe("a reconciliation in an expectation-model group is funded under the hard group cap (follow-up H)", { timeout: 60_000 }, () => {
+describe("a reconciliation in an expectation-model group is funded under the hard group cap (follow-up H)", { timeout: loadScaledMs(60_000) }, () => {
   it("H1: the two claims hold the whole remainder, and the conflicting landing is still reconciled and lands", async () => {
     const t = await twoConflicting(20 * M);
     try {

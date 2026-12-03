@@ -5,6 +5,7 @@ import type { AgentSelection } from "../../src/control/agentSelection.js";
 import { readArchivedPlan } from "../../src/control/queries.js";
 import { readControlGroup, readSelectionPreview } from "../../src/panel/controlViews.js";
 import { ccloopWorlds, raw, realBinary, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * N1 paid run finding R-A (ledger .superpowers/sdd/2026-10-02-requirement-to-split/progress.md): claude was reinstalled
@@ -22,7 +23,7 @@ afterAll(removeRoots);
 
 const CLAUDE: AgentSelection = { agent: "claude", model: "claude-opus-5-5", contextWindow: "agent-default" };
 
-describe.skipIf(!realBinary)("a claude that never started leaves the group's usage known (R-A)", { timeout: 240_000 }, () => {
+describe.skipIf(!realBinary)("a claude that never started leaves the group's usage known (R-A)", { timeout: loadScaledMs(240_000) }, () => {
   relocateHome("orca-never-started-home-");
 
   it("books the never-started execute as 0: the run's work usage and the group's ledger stay known", async () => {

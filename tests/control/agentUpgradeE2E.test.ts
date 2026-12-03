@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { ccloopWorlds, g, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Ruling review R3 (human ruling 2026-09-27) on the way out that final review I-2 (a) relies on, which spec §13.6 only
@@ -37,7 +38,7 @@ const sealedConfigs = (runtime: ControlRuntime): Array<Record<string, any>> => {
     .map((rel) => JSON.parse(readFileSync(join(root, rel), "utf8")));
 };
 
-describe.skipIf(!realBinary)("an agent CLI upgraded in place under a confirmed group (ruling review R3)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("an agent CLI upgraded in place under a confirmed group (ruling review R3)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-upgrade-e2e-home-");
 
   /** A world whose codex answers `--version` from a file the criterion rewrites; the table says `1.0.0-before`. */

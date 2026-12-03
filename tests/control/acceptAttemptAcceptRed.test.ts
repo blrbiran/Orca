@@ -6,6 +6,7 @@ import { readWork } from "../../src/control/queries.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import type { WebFixtureTask } from "./fixtures/web.js";
 import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #539, spec 2026-12-01-flaky-required-check-design.md Revision 4 (human ruling: a per-run exit, not a persistent
@@ -37,7 +38,7 @@ const accept = async (t: T, runId: string, acceptRed: string[] | undefined) => {
 const untilDeadline = driverWait({ deadlineMs: ACCEPTANCE_DRIVER_WAIT_MS, order: "round-first" });
 const settled = (t: T, runId: string) => () => ["landed", "refused"].includes(t.body(runId).operatorAcceptance?.state);
 
-describe("accept-attempt --accept-red (#539 revision 4)", { timeout: 120_000 }, () => {
+describe("accept-attempt --accept-red (#539 revision 4)", { timeout: loadScaledMs(120_000) }, () => {
   it("lands with the named red recorded in the proof, and the next check still runs", async () => {
     const { t, runId, driver } = await blockedOnCheck({ taskId: "a", targetPaths: ["a"] }, { requiredChecks: [FLAKE, "test -f a"] });
     try {

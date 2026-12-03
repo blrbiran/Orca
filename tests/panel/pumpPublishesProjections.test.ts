@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { ARTIFACTS_SIZE_FILE } from "../../src/control/artifactsSizeCache.js";
 import { ccloopWorlds, raw, realBinary } from "../control/fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Issue #126 (tester round, triage A): `recordUsage` queues a `group-handoff` projection row on every usage event, a
@@ -13,7 +14,7 @@ import { ccloopWorlds, raw, realBinary } from "../control/fixtures/ccloopWorld.j
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-pump-projection-", epochPrefix: "epoch-pump-projection-" });
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("the panel's pump delivers pending projections (#126)", { timeout: 120_000 }, () => {
+describe.skipIf(!realBinary)("the panel's pump delivers pending projections (#126)", { timeout: loadScaledMs(120_000) }, () => {
   relocateHome("orca-pump-projection-home-");
 
   it("a group-handoff row queued after recovery is delivered by the next pump, with no task settle", async () => {

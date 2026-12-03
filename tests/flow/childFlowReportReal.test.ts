@@ -13,6 +13,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { getFlowRun, listExecutions } from "../../src/flow/store.js";
 import { ccloopWorlds, realBinary, until } from "../control/fixtures/ccloopWorld.js";
 import { flowRunWorld } from "./fixtures/flowCcloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const TWO_STEPS = {
   yaml: `format: orca-flow-v1
@@ -45,7 +46,7 @@ async function runUntil(flow: unknown, settled: (state: string) => boolean) {
   return { w, runtime, flowRunId };
 }
 
-describe.skipIf(!realBinary)("a work step's reported flow through the real ccloop and driver (§4.3)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("a work step's reported flow through the real ccloop and driver (§4.3)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-child-flow-home-");
 
   it("candidates and an effect's remote id reach the execution; the later ask offers the reported candidates", async () => {

@@ -4,6 +4,7 @@ import { flushTaskResults } from '../../src/control/taskResultCollector.js';
 import { readStartEnvelope } from '../../src/control/executionDriver.js';
 import { readRunResults } from '../../src/panel/taskResults.js';
 import { ccloopWorlds, realBinary, raw, startGroup, until, workRuns } from './fixtures/ccloopWorld.js';
+import { loadScaledMs } from '../helpers/loadScale.js';
 // Ruling (session 4de777f4, 2026-10-17, the human authorized rewriting these two criteria): the build is no longer
 // matched against two hardcoded /private/tmp paths, which made both criteria red in every gate. Only the historical
 // ab824d1 build refuses task results; every build ORCA_CCLOOP_BIN names today carries the transport, so it is paired.
@@ -12,7 +13,7 @@ import { ccloopWorlds, realBinary, raw, startGroup, until, workRuns } from './fi
 const worlds = ccloopWorlds({ rootPrefix: 'orca-task-result-paired-', epochPrefix: 'epoch-result-paired-' });
 afterAll(worlds.removeRoots);
 // Default and feature are deliberately separate native gates/environments; neither changes the package pin.
-describe.skipIf(!realBinary)('result optional transport exact build', { timeout: 120000 }, () => {
+describe.skipIf(!realBinary)('result optional transport exact build', { timeout: loadScaledMs(120000) }, () => {
     worlds.relocateHome('orca-task-result-paired-home-');
     it('proves live saved results before a terminal candidate using the exact selected CLI', async () => {
         const w = await worlds.world([{ taskId: 'a', targetPaths: ['shared.txt'] }], { a: { files: { 'shared.txt': 'A\n' }, delayMs: { verify: 6000 } } });

@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { ccloopWorlds, raw, realBinary } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Spec 2026-10-15 criterion 4 (R1, R2, R7) against the real ccloop build and its fake codex: a codex estimator opens a
 // requirement in soft mode under a profile that declares no window; strict mode still refuses it by name.
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-codex-req-", epochPrefix: "epoch-codex-req-" });
 afterAll(removeRoots);
 
-describe("requirement-open with a codex estimator (spec 2026-10-15 criterion 4)", { timeout: 120_000 }, () => {
+describe("requirement-open with a codex estimator (spec 2026-10-15 criterion 4)", { timeout: loadScaledMs(120_000) }, () => {
   relocateHome("orca-codex-req-home-");
   beforeEach((ctx) => { if (!realBinary) ctx.skip(); });
   const open = async (estimateMode: "strict" | "soft") => {

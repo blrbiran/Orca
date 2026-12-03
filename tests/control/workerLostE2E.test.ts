@@ -13,6 +13,7 @@ import { workerLostCommandId } from "../../src/control/systemDebug.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { readControlGroup, readControlRecovery } from "../../src/panel/controlViews.js";
 import { ccloopWorlds, raw, realBinary, startGroup, until, type RunRow } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Worker-lost recovery spec 2026-11-12 §5.1 (#273, Orca half), against the real ccloop build ORCA_CCLOOP_BIN names (ccloop
@@ -60,7 +61,7 @@ const blockerCodes = (runtime: ControlRuntime): Array<{ runId: string | null; co
 /** A loop task with no token budget of its own, in a group with no token limit: Orca's approximate floor settles its usage. */
 const unlimitedTask = [{ taskId: "a", targetPaths: ["answer.txt"], loop: { goal: "write answer", successCondition: "answer is 42", targetPaths: ["answer.txt"], checks: ["test -f answer.txt"], tokenBudget: null } }];
 
-describe.skipIf(!realBinary)("a run whose ccloop worker died (#273)", { timeout: 600_000 }, () => {
+describe.skipIf(!realBinary)("a run whose ccloop worker died (#273)", { timeout: loadScaledMs(600_000) }, () => {
   relocateHome("orca-worker-lost-home-");
 
   it("ends worker-lost, is started again by itself with the task's attempts intact, and the group finishes", async () => {
@@ -243,7 +244,7 @@ function countingSettles(): { wrap: (port: ExecutionPort) => ExecutionPort; sett
   return { wrap, settles: () => count };
 }
 
-describe.skipIf(!realBinary)("a worker lost around its own end, and a live one (#273, tester follow-up I)", { timeout: 600_000 }, () => {
+describe.skipIf(!realBinary)("a worker lost around its own end, and a live one (#273, tester follow-up I)", { timeout: loadScaledMs(600_000) }, () => {
   relocateHome("orca-worker-lost-i-home-");
 
   // §5.1 "a live worker is never settled", stated on its own: a run whose worker stays alive to its end is never the subject

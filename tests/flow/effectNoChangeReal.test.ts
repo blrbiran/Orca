@@ -16,6 +16,7 @@ import { childGroupIdOf } from "../../src/flow/kinds/work.js";
 import { listEffects, listExecutions } from "../../src/flow/store.js";
 import { ccloopWorlds, realBinary, until } from "../control/fixtures/ccloopWorld.js";
 import { flowRunWorld } from "./fixtures/flowCcloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const UPLOAD = {
   yaml: `format: orca-flow-v1
@@ -34,7 +35,7 @@ steps:
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-effect-noop-", epochPrefix: "epoch-effect-noop-" });
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("an effect step that changes no file, through the real ccloop and driver (§9.6)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("an effect step that changes no file, through the real ccloop and driver (§9.6)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-effect-noop-home-");
 
   it("settles: the effect is applied with the reported remote id, the output is no files, the composition stays", async () => {

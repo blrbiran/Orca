@@ -10,6 +10,7 @@ import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../s
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
 import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const BASE_TEST = [
   "import { expect, it } from 'vitest';",
@@ -52,7 +53,7 @@ async function driveCriteriaReview(w: Awaited<ReturnType<typeof reviewWorld>>): 
   expect(settled.settled).toEqual([judgeId]);
 }
 
-describe("acceptance test-change gate through the execution driver", { timeout: 240_000 }, () => {
+describe("acceptance test-change gate through the execution driver", { timeout: loadScaledMs(240_000) }, () => {
   it("keeps a review-fix test edit pending after its criteria flag is auto-ratified, until a person dispositions it", async () => {
     let reviewCalls = 0;
     const answer = () => {

@@ -17,6 +17,8 @@ import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { ccloopWorlds, g, realBinary, startGroup, workRuns, type World } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
+import { waitForDriver } from "../helpers/driverWait.js";
 
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-multi-landing-", epochPrefix: "epoch-multi-landing-" });
 afterAll(removeRoots);
@@ -35,13 +37,7 @@ const driveOf = (runtime: ControlRuntime, runId: string): Record<string, any> =>
 
 /** Rounds by hand (no pump): the driver's steps, one round at a time, so each stop is a stop. */
 async function driveUntil(runtime: ControlRuntime, predicate: () => boolean, ms: number, what: string): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await runtime.driver!.round();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error(`timed out waiting for ${what}`);
+  await waitForDriver(runtime.driver!, predicate, { deadlineMs: ms, order: "round-first", what });
 }
 
 /** The world with a second directory, and the expanded contract a multi split would freeze: repoKey "main", extra "alpha". */
@@ -144,7 +140,7 @@ const inTree = (repo: string, commit: string, path: string): boolean => {
   catch { return false; }
 };
 
-describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-multi-landing-home-");
 
   it("lands every written directory with the ledger only in the primary's commit", async () => {

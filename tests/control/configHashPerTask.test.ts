@@ -8,6 +8,7 @@ import { FIXTURE_AGENT_ID, FIXTURE_OTHER_AGENT_ID, fixtureConfigHashOf } from ".
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { FIXTURE_AGENT, profileSnapshot, webFixture } from "./fixtures/web.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Audit 2026-09-26 (seat B, findings K1-K4): every fixture resolver answered ONE constant configHash for every
 // selection, so a production slip that hands a task another task's configHash (or the reconciliation a worker's) was
@@ -107,7 +108,7 @@ describe("per-task configHash, with a distinct configHash per selection (audit 2
   // Guards driverLanding.ts (the reconciliation's selection file): it carries the group's frozen reconcile slot's
   // configHash, not the conflicted run's. The existing criterion checks this under the constant hash, where the two
   // are equal; here the reconcile slot's selection (another model) has its own hash.
-  it("hands the reconciliation the group's reconcile slot's own configHash, distinct from both conflicted runs'", { timeout: 30_000 }, async () => {
+  it("hands the reconciliation the group's reconcile slot's own configHash, distinct from both conflicted runs'", { timeout: loadScaledMs(30_000) }, async () => {
     const conflicting = [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }];
     const t = await driverHarness(conflicting, {
       distinctConfigHash: true, planAgents: { reconcileAgent: { model: "reconcile-model" } },

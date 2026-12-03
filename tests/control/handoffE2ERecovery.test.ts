@@ -5,6 +5,7 @@ import { readDriverRun } from "../../src/control/executionDriver.js";
 import { readStopIntent } from "../../src/control/stopIntent.js";
 import { releaseOnly } from "../helpers/releaseGate.js";
 import { ccloopWorlds, KILL_GRACE_MS, noBlocked, realBinary, startGroup, until } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import {
   checkpointOf, crashAt, HALVES, HALVES_CALLS, HALVES_SCRIPTED, HALVES_TASKS, handoffStop, inExecute, requestState, resumeAsThePanelWould, runsOf,
   sourceDirs, stopped, work,
@@ -20,7 +21,7 @@ const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-ha
 // reconciliation `ccloop run` (or an orphaned fake codex) still writing under the root for a moment.
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) -- grace, lost worker, deadline, crash points", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) -- grace, lost worker, deadline, crash points", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-handoff-e2e-recovery-home-");
 
   // Ruling (2026-11-12, tester follow-up H): G killed ccloop's worker to make "nothing arrive"; with #273 a dead worker is

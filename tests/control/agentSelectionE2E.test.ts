@@ -13,6 +13,7 @@ import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { readControlGroup, readSelectionPreview } from "../../src/panel/controlViews.js";
 import { releaseOnly } from "../helpers/releaseGate.js";
 import { ccloopWorlds, noBlocked, PARALLEL_STOP_HOLD_MS, parallelStopPremise, raw, realBinary, until, workRuns, type RunRow, type ScriptEntry, type Task, type World } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Agent selection spec §9 criteria 8 and 11 against the real ccloop build (ORCA_CCLOOP_BIN, which must contain
@@ -135,7 +136,7 @@ const CLAUDE: AgentSelection = { agent: "claude", model: "claude-opus-5-5", cont
 /** A default set after confirm that nothing already frozen may pick up: the same agent, another model. */
 const POISONED: OperatorPreferences = { defaultAgent: "claude", perAgent: { claude: { model: "claude-poisoned" } } };
 
-describe.skipIf(!realBinary)("agent selection against real ccloop (spec §9 criteria 8 and 11)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("agent selection against real ccloop (spec §9 criteria 8 and 11)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-agents-e2e-home-");
 
   it("M1: a mixed group runs claude and codex side by side, and the model each slot froze -- the reconcile run's included -- reaches its CLI", async () => {

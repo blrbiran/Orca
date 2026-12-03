@@ -5,6 +5,7 @@ import { savedReport } from "../../src/control/executionDriver.js";
 import { listPendingDecisions } from "../../src/control/pendingDecisions.js";
 import { reportedDebugOf, reportedDecisionsOf } from "../../src/control/reportedDecisions.js";
 import { ccloopWorlds, g, noBlocked, realBinary, startGroup, until, versionOf, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Control run decisions plan Task 12 (and its "Cross-plan resolutions" item 6: `debug` travels with `decisions`): the
@@ -42,7 +43,7 @@ const MINOR = {
 const DEBUG_SENT = { choseInstead: "fix the contract parser", reproTests: ["tests/contract.test.ts"], reproCommand: "npx vitest run tests/contract.test.ts", reproduction: null, reproductionReason: null };
 const DEBUG_EXPECTED = { choseInstead: "fix the contract parser", reproTests: ["tests/contract.test.ts"], reproCommand: "npx vitest run tests/contract.test.ts" };
 
-describe.skipIf(!realBinary)("ccloop's reported decisions and debug reach Orca's report and ledger (control run decisions Task 12)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("ccloop's reported decisions and debug reach Orca's report and ledger (control run decisions Task 12)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-dc-home-");
 
   it("a run whose agent reports one major and one minor decision and a debug object lands them", async () => {

@@ -14,6 +14,7 @@ import type { DebugResult } from "../../src/control/reportedDecisions.js";
 import { writeCanonicalRecord } from "../../src/control/snapshot.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git as hgit } from "./fixtures/driverHarness.js";
+import { waitForDriver } from "../helpers/driverWait.js";
 
 // Debug-task design §4.3, §12.8 / plan Task 8: Orca checks that a debug run's added test fails at its base and passes at
 // its attempt, in the run's own workspace, and leaves that workspace as it found it.
@@ -282,12 +283,7 @@ describe("stepC runs the check only for a debug group's run (plan Task 8)", () =
   }
   /** Fix round 1 (R1): the check runs off the round, so a criterion waits on the clock as well as on rounds. */
   async function settle(driver: ExecutionDriver, predicate: () => boolean, ms = 15_000): Promise<void> {
-    const deadline = Date.now() + ms;
-    while (!predicate()) {
-      if (Date.now() > deadline) throw new Error("the driver did not reach the expected state in time");
-      await driver.round();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await waitForDriver(driver, predicate, { deadlineMs: ms, order: "round-first" });
   }
   const workdirOf = (drive: { sourceDir: string }) => join(drive.sourceDir, "repo");
   /** Task 13: one run as the panel's group view gives it. */

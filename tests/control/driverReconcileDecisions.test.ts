@@ -7,6 +7,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import { reconcileDecision } from "../../src/scheduler/ledgerWiring.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Control run decisions plan Task 6: a reconciled landing's merge commit holds both the conflicted run's own
 // `.decisions/<runId>.jsonl` and the reconciliation's `.decisions/reconcile-<runId>.jsonl` (the reconcile
@@ -50,7 +51,7 @@ async function twoConflicting(
   return { ...t, ids, spawns, reconciled, setBody };
 }
 
-describe("R: a reconciled landing carries both runs' decisions (control run decisions Task 6)", { timeout: 60_000 }, () => {
+describe("R: a reconciled landing carries both runs' decisions (control run decisions Task 6)", { timeout: loadScaledMs(60_000) }, () => {
   it("lands a reconciliation whose merge holds the run's file and the reconcile run's file", async () => {
     const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" }, decisions: [good()] }, () => [good()]); try {
       const driver = t.driver();

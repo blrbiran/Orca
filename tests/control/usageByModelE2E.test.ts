@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveGroupSelections } from "../../src/control/agentFreeze.js";
 import { ccloopWorlds, noBlocked, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Accounts plan Task 12 (spec §5.1, H9): the per-model wire end to end. ccloop's Part B (orca/usage-by-model, merged
@@ -13,7 +14,7 @@ import { ccloopWorlds, noBlocked, realBinary, startGroup, until, workRuns } from
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-usage-by-model-", epochPrefix: "epoch-usage-by-model-" });
 afterAll(removeRoots);
 
-describe("per-model usage from a real ccloop run reaches the usage ledger", { timeout: 240_000 }, () => {
+describe("per-model usage from a real ccloop run reaches the usage ledger", { timeout: loadScaledMs(240_000) }, () => {
   relocateHome("orca-usage-by-model-home-");
 
   it("books a run's work usage as reported rows of the run's model, adding up to what the group used", async (ctx) => {

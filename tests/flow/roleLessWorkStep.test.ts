@@ -13,6 +13,7 @@ import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.
 import { getFlowRun, listExecutions } from "../../src/flow/store.js";
 import { ccloopWorlds, realBinary, until } from "../control/fixtures/ccloopWorld.js";
 import { flowRunWorld } from "./fixtures/flowCcloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const NO_ROLE = {
   yaml: `format: orca-flow-v1
@@ -27,7 +28,7 @@ steps:
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-no-role-", epochPrefix: "epoch-no-role-" });
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("a work step without a role (T18 acceptance finding)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("a work step without a role (T18 acceptance finding)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-no-role-home-");
 
   it("is confirmed on the first installation the panel lists (today's default selection) and dispatched", async () => {

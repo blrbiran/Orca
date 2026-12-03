@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { ccloopWorlds, g, noBlocked, raw, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G Parts 4 and 5 end to end against the real ccloop build (ORCA_CCLOOP_BIN, which must carry ccloop
@@ -22,7 +23,7 @@ const settled = (runtime: ControlRuntime, tasks: string[]): boolean => tasks.eve
   && JSON.parse(String(runtime.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)).acceptance !== undefined
   && !readdirSync(`${runtime.store.stateDir}.workspaces`).some((name) => name.startsWith("group-acceptance-"));
 
-describe.skipIf(!realBinary)("task handoffs and Live notes against real ccloop (follow-up G Parts 4-5)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("task handoffs and Live notes against real ccloop (follow-up G Parts 4-5)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-handoff-notes-e2e-home-");
 
   // mutation: A2 sends no work.handoff -> b's plan prompt has no read line and a's files are never stored, red

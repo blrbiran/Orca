@@ -7,6 +7,7 @@ import { groupStopState } from "../../src/control/stopIntent.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { ccloopWorlds, raw, realBinary, until, type World } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Single-call estimate spec §8.3 E1-E3 against the real ccloop build (ORCA_CCLOOP_BIN, containing the ccloop half of
@@ -63,7 +64,7 @@ export async function confirmSoft(runtime: ControlRuntime, commandId: string) {
   }));
 }
 
-describe.skipIf(!realBinary)("the estimate chain against real ccloop and fake claude (single-call estimate spec §8.3)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("the estimate chain against real ccloop and fake claude (single-call estimate spec §8.3)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-estimate-e2e-home-");
 
   it("E2: a handoff-stop while the call runs interrupts the estimate, returns its commitment, and completes the stop", async () => {

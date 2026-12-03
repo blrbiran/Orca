@@ -14,6 +14,7 @@ import { acceptanceSetupDigest, failureIdentitiesOf, recordAcceptanceFailureIden
 import { readSuiteCountBaseline } from "../../src/control/acceptanceSuiteBaseline.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Full suite spec 2026-11-12 (#279): a group was "done, acceptance passed" on 8 focused checks while its full suite was red
 // on a behaviour between two tasks' areas. With the project's full-suite command set (its integration-check command), the
@@ -98,7 +99,7 @@ function suiteAtBase(script: string): { command: string; runs: () => string[] } 
   };
 }
 
-describe("group acceptance and the project's full suite (spec §4)", { timeout: 90_000 }, () => {
+describe("group acceptance and the project's full suite (spec §4)", { timeout: loadScaledMs(90_000) }, () => {
   it("#387: the record carries what the suite said it ran (`# tests N`), the evidence a partial run cannot fake", async () => {
     const s = suite("echo '# tests 79'; echo '# pass 79'; echo '# fail 0'; true");
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
@@ -596,5 +597,5 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       expect(Object.keys(landingWatchOf(group(t))!.states)).toEqual(["true"]);
       expect(s.runs()).toEqual([]);
     } finally { await t.h.dispose(); }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });

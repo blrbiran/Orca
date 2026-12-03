@@ -11,6 +11,8 @@ import { createExecutionDriver, type ExecutionDriver } from "../../src/control/e
 import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git as hgit } from "./fixtures/driverHarness.js";
+import { waitForDriver } from "../helpers/driverWait.js";
+import { until as untilScaled } from "../helpers/loadScale.js";
 
 /**
  * Protect-acceptance-criteria spec 2026-10-21 §4.2 / §7a.1 / §7a.4: an attempt that modified the files defining its checks
@@ -173,12 +175,7 @@ describe("the driver re-runs a modified check at base before landing (spec §7a.
   }
   /** The re-run is off the driver round (as debugRepro.test.ts's settle): a criterion waits on the clock as well as on rounds. */
   async function settle(driver: ExecutionDriver, predicate: () => boolean, ms = 30_000): Promise<void> {
-    const deadline = Date.now() + ms;
-    while (!predicate()) {
-      if (Date.now() > deadline) throw new Error("the driver did not reach the expected state in time");
-      await driver.round();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await waitForDriver(driver, predicate, { deadlineMs: ms, order: "round-first" });
   }
   const land = async (t: Awaited<ReturnType<typeof landing>>["t"], runId: string, driver = t.driver()) =>
     settle(driver, () => t.body(runId).drive?.landedCommit != null || t.body(runId).state === "blocked");
@@ -301,13 +298,7 @@ describe("the driver re-runs a modified check at base before landing (spec §7a.
     // exists it fails at once, so the resumed re-run ends as soon as it reaches the setup.
     const out = await realpath(await mkdtemp(join(tmpdir(), "orca-criteria-restart-")));
     const started = join(out, "started"), gate = join(out, "gate");
-    const until = async (what: string, predicate: () => boolean): Promise<void> => {
-      const deadline = Date.now() + 30_000;
-      while (!predicate()) {
-        if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-    };
+    const until = (what: string, predicate: () => boolean): Promise<void> => untilScaled(predicate, 30_000, what, 20);
     const { t, runId } = await setupLanding(`if [ -e '${gate}' ]; then exit 1; fi; : > '${started}'; sleep 600; exit 1\n`); try {
       const first = t.driver();
       await settle(first, () => t.body(runId).drive?.debugRepro?.state === "checking");

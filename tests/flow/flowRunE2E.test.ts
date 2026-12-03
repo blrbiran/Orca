@@ -14,6 +14,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { getFlowRun, listExecutions } from "../../src/flow/store.js";
 import { ccloopWorlds, realBinary, until } from "../control/fixtures/ccloopWorld.js";
 import { flowGit, flowRunWorld } from "./fixtures/flowCcloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-flow-e2e-", epochPrefix: "epoch-flow-e2e-" });
 afterAll(removeRoots);
@@ -40,7 +41,7 @@ const DECISION = {
   undo: { how: `git revert --no-edit ${"b".repeat(40)}`, cost: "small", blast_radius: "answer.txt" }, scope: "file", kind: "implementation", importance: "minor",
 };
 
-describe("a scripted flow run end to end through the pump (plan Task 10)", { timeout: 420_000 }, () => {
+describe("a scripted flow run end to end through the pump (plan Task 10)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-flow-e2e-home-");
   beforeEach((ctx) => { if (!realBinary) ctx.skip(); });
 

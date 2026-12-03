@@ -16,6 +16,7 @@ import type { Correction } from "../../src/corrections/schema.js";
 import type { DecisionEvent } from "../../src/ledger/schema.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Debug-task design §5, §12.5, §12.6 / plan Task 9: a debug run's landing commit carries the rows that close its
 // correction. Every assertion reads git (`git show <landed>:<path>`) or the store, never writeDebugClosing's answer.
@@ -390,7 +391,7 @@ describe("a debug run's landing commit closes its correction (plan Task 9)", () 
 // The reconciliation is a background process, so its progress is wall-clock time (driverReconcileDecisions.test.ts).
 const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
-describe("the same through finishReconcile (plan Task 9)", { timeout: 60_000 }, () => {
+describe("the same through finishReconcile (plan Task 9)", { timeout: loadScaledMs(60_000) }, () => {
   it("the reconciled landing commit holds the closing file", async () => {
     const correction = decisionCorrection();
     const conflicting = [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }];

@@ -14,6 +14,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { getFlowRun, listExecutions } from "../../src/flow/store.js";
 import { ccloopWorlds, realBinary, until } from "../control/fixtures/ccloopWorld.js";
 import { flowRunWorld } from "./fixtures/flowCcloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const EDITS_ITS_CHECKED_FILE = {
   yaml: `format: orca-flow-v1
@@ -34,7 +35,7 @@ steps:
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-child-criteria-", epochPrefix: "epoch-child-criteria-" });
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("a flow child is not judged for criteria changes (T18 acceptance finding)", { timeout: 300_000 }, () => {
+describe.skipIf(!realBinary)("a flow child is not judged for criteria changes (T18 acceptance finding)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-child-criteria-home-");
 
   it("a step that rewrites the file its check reads lands with no criteria flag and no criteria-review group", async () => {

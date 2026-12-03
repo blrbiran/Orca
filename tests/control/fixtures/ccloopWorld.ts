@@ -17,7 +17,6 @@ import { assembleControlRuntime, type ControlRuntime } from "../../../src/panel/
 import { controlRepoKey, resolveControlOptions } from "../../../src/panel/controlOptions.js";
 import { readControlGroup } from "../../../src/panel/controlViews.js";
 import { profileSnapshot, seedHistoricalFiniteBudget } from "./web.js";
-import { describeBudget, scaledBudget } from "../../helpers/loadScale.js";
 
 /**
  * The lines of a log a fake CLI appends to, one per call. A fake's `appendFileSync` creates the file before
@@ -357,24 +356,8 @@ export const workRuns = (runtime: ControlRuntime): RunRow[] => runtime.store.db.
   .map((row) => ({ runId: String(row.id), task: String(row.work_item_id), body: JSON.parse(String(row.body)) }))
   .filter((row) => row.body.phase === "work");
 
-/**
- * Polls `predicate` until it holds. `ms` is the budget written for an idle machine; it is stretched by the load read at
- * the start of the wait (tests/helpers/loadScale.ts: never shortened, at most LOAD_SCALE_CAP times), so a gate under heavy
- * load does not go red on a wait that only ran out, while a predicate that never holds still throws within the cap. The
- * message names the time waited, the polls and the budget with its load, and keeps "before the deadline" so
- * scripts/failureBuckets.mjs files it as a timeout.
- */
-export async function until(predicate: () => boolean, ms: number, what: string, poll = 100): Promise<void> {
-  const budget = scaledBudget(ms);
-  const started = Date.now();
-  const deadline = started + budget.ms;
-  let polls = 0;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what} before the deadline: waited ${Date.now() - started} ms over ${polls} polls, ${describeBudget(budget)}`);
-    await new Promise((resolve) => setTimeout(resolve, poll));
-    polls += 1;
-  }
-}
+/** The load-scaled poll wait, shared with tests that do not run the real ccloop (tests/helpers/loadScale.ts). */
+export { until } from "../../helpers/loadScale.js";
 
 /** A run that stopped moving on its own is a failure to report by its reason, not a timeout to wait out. */
 export function noBlocked(runtime: ControlRuntime): void {

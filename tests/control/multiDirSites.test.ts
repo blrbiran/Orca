@@ -22,6 +22,8 @@ import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { webFixture } from "./fixtures/web.js";
 import { ccloopWorlds, g, realBinary, startGroup, workRuns, type World } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
+import { waitForDriver } from "../helpers/driverWait.js";
 
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-multi-sites-", epochPrefix: "epoch-multi-sites-" });
 afterAll(removeRoots);
@@ -69,7 +71,7 @@ describe("the sites that used to assume one repository (M19)", () => {
     } finally { await h.dispose(); }
   });
 
-  it("reads a multi group's decisions from the primary directory", { timeout: 60_000 }, async () => {
+  it("reads a multi group's decisions from the primary directory", { timeout: loadScaledMs(60_000) }, async () => {
     const t = await driverHarness([{ taskId: "a" }], { decisions: () => [{
       question: "q", chose: "c", alternatives: [{ option: "o", why_not: "w" }], because: "b",
       undo: { how: `git revert --no-edit ${"b".repeat(40)}`, cost: "c", blast_radius: "r" }, scope: "task", kind: "interface",
@@ -112,13 +114,7 @@ const driveOf = (runtime: ControlRuntime, runId: string): Record<string, any> =>
 
 /** Rounds by hand (no pump), so a stop is observed as a stop. */
 async function driveUntil(runtime: ControlRuntime, predicate: () => boolean, ms: number, what: string): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await runtime.driver!.round();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!predicate()) throw new Error(`timed out waiting for ${what}`);
+  await waitForDriver(runtime.driver!, predicate, { deadlineMs: ms, order: "round-first", what });
 }
 
 /** The world with a second directory, and the expanded contract a multi split would freeze. */
@@ -174,7 +170,7 @@ async function injectDecision(runtime: ControlRuntime, runId: string): Promise<v
   runtime.store.db.prepare("UPDATE outbox SET body=? WHERE id=?").run(JSON.stringify({ source }), `report:${runId}`);
 }
 
-describe.skipIf(!realBinary)("cleanup of a multi run's workspaces (§7.1, M19)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("cleanup of a multi run's workspaces (§7.1, M19)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-multi-sites-home-");
 
   it("removes every written directory's workspace and its incoming ref", async () => {

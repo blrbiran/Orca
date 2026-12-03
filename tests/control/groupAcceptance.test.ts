@@ -6,6 +6,7 @@ import { readGroupActivity } from "../../src/control/activity.js";
 import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester follow-up E §5 (#241): every task's checks ran on its own attempt and (R2) on its merge, yet a later landing can
 // break an earlier task's checks unseen -- the tester's group was 7/7 done while its final `npm test` failed. A group is
@@ -34,7 +35,7 @@ function scratch(): { log: string; flag: string; check: string } {
 const scratchDirs = (t: Harness): string[] => readdirSync(t.deps.roots.workspacesRoot).filter((name) => isGroupAcceptancePathOf(name, "g"));
 const acceptanceCalls = (log: string): string[] => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter((line) => basename(line).startsWith("group-acceptance-")) : [];
 
-describe("a group is accepted on its final tip before it is done (tester follow-up E §5, #241)", { timeout: 90_000 }, () => {
+describe("a group is accepted on its final tip before it is done (tester follow-up E §5, #241)", { timeout: loadScaledMs(90_000) }, () => {
   it("a failed acceptance keeps the group out of done, is not rerun on the same tip (even by a new driver), and reruns when the tip moves", async () => {
     const { log, flag, check } = scratch();
     writeFileSync(flag, "red\n");

@@ -50,3 +50,24 @@ export const loadScaledMs = (baseMs: number): number => scaledBudget(baseMs).ms;
 /** "budget 80000 ms = 20000 ms x 4.00 (load 230.10 / 10 cpus, cap 4)": what a timeout message says it was given. */
 export const describeBudget = (budget: ScaledBudget): string =>
   `budget ${budget.ms} ms = ${budget.baseMs} ms x ${budget.factor.toFixed(2)} (load ${budget.reading.load.toFixed(2)} / ${budget.reading.cpus} cpus, cap ${LOAD_SCALE_CAP})`;
+
+/**
+ * Polls `predicate` until it holds. `ms` is the budget written for an idle machine; it is stretched by the load read at
+ * the start of the wait (never shortened, at most LOAD_SCALE_CAP times), so a gate under heavy load does not go red on a
+ * wait that only ran out, while a predicate that never holds still throws within the cap. The message names the time
+ * waited, the polls and the budget with its load, and keeps "before the deadline" so scripts/failureBuckets.mjs files it
+ * as a timeout. It lives here, not in tests/control/fixtures/ccloopWorld.ts (which re-exports it), so a test that does
+ * not run the real ccloop can use it without importing that world -- an import scripts/test-affected.mjs reads as "runs
+ * the real ccloop" and defers.
+ */
+export async function until(predicate: () => boolean, ms: number, what: string, poll = 100): Promise<void> {
+  const budget = scaledBudget(ms);
+  const started = Date.now();
+  const deadline = started + budget.ms;
+  let polls = 0;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what} before the deadline: waited ${Date.now() - started} ms over ${polls} polls, ${describeBudget(budget)}`);
+    await new Promise((resolve) => setTimeout(resolve, poll));
+    polls += 1;
+  }
+}

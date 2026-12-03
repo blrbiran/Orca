@@ -9,6 +9,7 @@ import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { controlWorkspaceRoots } from "../../src/control/workspace.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { ccloopWorlds, g, noBlocked, raw, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Syncskill integration spec §10.8 C9 (plan Task 6), a smoke with no mutation: a loop task with a frozen skill set runs
@@ -35,7 +36,7 @@ const workStatus = (runtime: ControlRuntime, taskId: string): string =>
 // plan's allowlist (its targetPaths) names it too, as loopPlanE2E.test.ts explains.
 const loopWithSkills = { plan: "standard", goal: "write shared.txt", successCondition: "shared.txt holds the scripted text", targetPaths: ["shared.txt", "answer.txt"], checks: ["true"], skills: { names: ["alpha"] } };
 
-describe("a run with skills against real ccloop (syncskill integration spec §10.8 C9)", { timeout: 300_000 }, () => {
+describe("a run with skills against real ccloop (syncskill integration spec §10.8 C9)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-skills-e2e-home-");
   // Gated at run time, never with describe.skipIf (tests/setup/scopeTmpdir.ts ERRATUM 2026-09-29).
   beforeEach((ctx) => { if (!realBinary) ctx.skip(); });

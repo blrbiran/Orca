@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
 import { ccloopWorlds, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-intermittent-e2e-", epochPrefix: "epoch-intermittent-e2e-" });
 afterAll(removeRoots);
@@ -27,7 +28,7 @@ function filesNamed(dir: string, name: string): string[] {
   return found;
 }
 
-describe.skipIf(!realBinary)("intermittent required checks through the pinned ccloop binary", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("intermittent required checks through the pinned ccloop binary", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-intermittent-e2e-home-");
 
   it("a first-run-only red check is re-run whole by ccloop and the first attempt is approved", async () => {

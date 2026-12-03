@@ -20,6 +20,7 @@ import { reviewFacts } from "../../src/control/requirementReview.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const LANDED = ["landed", "settled"];
 const offPlanRows = (t: Awaited<ReturnType<typeof driverHarness>>) => t.h.store.db
@@ -84,7 +85,7 @@ describe("a landing records its off-plan writes with the landing (D)", () => {
       // mutation: drop the off-plan lines from reviewFacts -> no such line, red
       expect(await reviewFacts(t.repo, {}, tip, t.h.store, "g")).toContain(`Off-plan writes by a: ${paths.join(", ")} (+6 more)`);
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("a landing with no off-plan path records no row, and the review facts carry no such line", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["src/**"] }], { files: () => ({ "src/a.ts": "a\n", "src/b/c.ts": "c\n" }) }); try {
@@ -96,7 +97,7 @@ describe("a landing records its off-plan writes with the landing (D)", () => {
       const facts = await reviewFacts(t.repo, {}, git(t.repo, "rev-parse", "refs/heads/orca/g"), t.h.store, "g");
       expect(facts.some((line) => line.startsWith("Off-plan writes"))).toBe(false);
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("a landing found after a death past the swap is recorded once, by the recovery (findLanding)", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }], { files: () => ({ a: "a\n", "notes.md": "n\n" }) }); try {
@@ -110,7 +111,7 @@ describe("a landing records its off-plan writes with the landing (D)", () => {
       // mutation: pass no record from the findLanding branch -> no row, red
       expect(offPlanRows(t).map((row) => row.body)).toEqual([{ taskId: "a", runId, paths: ["notes.md"], count: 1 }]);
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("a landing that waited for its post-merge check records it too", async () => {
     // b lands after a moved the tip, so b's merged tree is one no check ran on: it lands through the post-merge check.
@@ -129,7 +130,7 @@ describe("a landing records its off-plan writes with the landing (D)", () => {
       ]);
       expect(rows.map((row) => row.runId)).toContain(checked[0]);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // Fix round 1, item 2: the range is the run's own base, never the tip it lands on.
   it("a plain landing on a moved tip records only its own paths", async () => {
@@ -157,7 +158,7 @@ describe("a landing records its off-plan writes with the landing (D)", () => {
       // mutation: diff from the tip D merges onto (`old`) instead of the run's base -> `same.txt` is in both, no row, red
       expect(offPlanRows(t).map((row) => row.body)).toEqual([{ taskId: "a", runId, paths: ["same.txt"], count: 1 }]);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // Fix round 1, item 3: the row is written past markLanded's state guard, so a replayed landing write adds none.
   it("a replayed landing write records no second row", async () => {
@@ -170,11 +171,11 @@ describe("a landing records its off-plan writes with the landing (D)", () => {
       // mutation: write the row before the state guard -> two rows, red
       expect(offPlanRows(t)).toHaveLength(1);
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });
 
 // Fix round 1, item 1: an accepted attempt is a landing, recorded in the write that records the acceptance.
-describe("an accepted attempt's off-plan writes (accept-attempt)", { timeout: 120_000 }, () => {
+describe("an accepted attempt's off-plan writes (accept-attempt)", { timeout: loadScaledMs(120_000) }, () => {
   const OWNER = { client: "web", principal: "user:owner" };
   async function failedAndClosed(files: Record<string, string>) {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }], { behaviour: () => "failed", sealedOwnerProof: true, files: () => files });
@@ -277,5 +278,5 @@ describe("a reconciled landing records the task's own off-plan writes (R)", () =
       expect(offPlanRows(t).find((row) => row.runId === reconciled)?.body).toEqual({ taskId, runId: reconciled, paths: [`${taskId}-notes.md`], count: 1 });
       expect(offPlanRows(t)).toHaveLength(2);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

@@ -15,6 +15,7 @@ import { snapshotSchema } from "../../src/control/snapshot.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import type { WebFixtureTask } from "./fixtures/web.js";
 import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Reviewed acceptance (spec 2026-11-11 §7, #227), the driver half: an owner's accepted attempt is rebuilt from the failed
@@ -67,7 +68,7 @@ const gatedCheck = () => {
 };
 const lines = (path: string): string[] => readFileSync(path, "utf8").trim().split("\n");
 
-describe("the attempt rebuilt from the archive snapshot (criterion 17)", { timeout: 120_000 }, () => {
+describe("the attempt rebuilt from the archive snapshot (criterion 17)", { timeout: loadScaledMs(120_000) }, () => {
   it("is the snapshot's tree path by path and byte by byte, with every path the attempt deleted gone", async () => {
     const { t, runId } = await closedFailure({ taskId: "a", targetPaths: ["a", "base.txt", "d/**"] }, { files: () => ({ a: "a\n", "d/e": "e\n", "base.txt": null }) });
     try {
@@ -89,7 +90,7 @@ describe("the attempt rebuilt from the archive snapshot (criterion 17)", { timeo
   });
 });
 
-describe("accept-attempt lands an owner's accepted attempt after its checks (criteria 17, 20-23)", { timeout: 120_000 }, () => {
+describe("accept-attempt lands an owner's accepted attempt after its checks (criteria 17, 20-23)", { timeout: loadScaledMs(120_000) }, () => {
   it("rebuilds the attempt with its deletion, lands it by one merge commit whose tree the checks ran on, and records the acceptance; accounting untouched", async () => {
     const heads = join(mkdtempSync(join(tmpdir(), "orca-accept-")), "heads");
     const check = `git rev-parse HEAD >> '${heads}'; test -f a && test ! -f base.txt`;
@@ -223,7 +224,7 @@ describe("accept-attempt lands an owner's accepted attempt after its checks (cri
   });
 });
 
-describe("accept-attempt refuses by name and lands nothing (criteria 18, 19)", { timeout: 120_000 }, () => {
+describe("accept-attempt refuses by name and lands nothing (criteria 18, 19)", { timeout: loadScaledMs(120_000) }, () => {
   const refusedCase = async (task: WebFixtureTask, options: HarnessOptions) => {
     const { t, runId, driver } = await closedFailure(task, options);
     const old = git(t.repo, "rev-parse", BRANCH), before = accounting(t, runId);

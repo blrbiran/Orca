@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { ccloopWorlds, g, noBlocked, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * OMP skill injection (spec docs/superpowers/specs/2026-10-13-omp-skill-injection-design.md, session 808feb6a): a loop
@@ -40,7 +41,7 @@ const workStatus = (runtime: ControlRuntime, taskId: string): string =>
 // has an agent verifier, so all three OMP phases run.
 const loopWithSkills = { plan: "bugfix", goal: "write answer.txt", successCondition: "answer.txt holds 42", targetPaths: ["answer.txt"], checks: ["true"], skills: { names: ["alpha"] } };
 
-describe("an OMP run with skills against real ccloop", { timeout: 300_000 }, () => {
+describe("an OMP run with skills against real ccloop", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-omp-skills-e2e-home-");
   // Gated at run time, never with describe.skipIf (tests/setup/scopeTmpdir.ts ERRATUM 2026-09-29); the fake omp only
   // exists in a ccloop build that has the OMP skill injection.

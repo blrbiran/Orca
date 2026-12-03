@@ -9,6 +9,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import { taskRunNumber } from "../../web/src/runFacts.js";
 import { releaseOnly } from "../helpers/releaseGate.js";
 import { ccloopWorlds, g, noBlocked, raw, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Execution driver spec §7.2 E1, E2, W1, T1 and R1 against the real ccloop build (ORCA_CCLOOP_BIN, which
@@ -34,7 +35,7 @@ afterAll(removeRoots);
 const workStatus = (runtime: ControlRuntime, taskId: string): string =>
   JSON.parse(String(runtime.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id=?").get(taskId)!.body)).status;
 
-describe.skipIf(!realBinary)("the execution driver against real ccloop (spec §7.2)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("the execution driver against real ccloop (spec §7.2)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-driver-e2e-home-");
 
   it("E1: three tasks, two in conflict and one dependent, from confirm to settle on orca/<group>, spending no more than planned", async () => {

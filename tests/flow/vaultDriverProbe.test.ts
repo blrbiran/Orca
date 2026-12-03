@@ -21,6 +21,7 @@ import { getFlowRun, listExecutions } from "../../src/flow/store.js";
 import { vaultKeyOf } from "../../src/flow/vault/paths.js";
 import { ccloopWorlds, g, noBlocked, realBinary, startGroup, until, workRuns } from "../control/fixtures/ccloopWorld.js";
 import { flowGit, flowRunWorld } from "./fixtures/flowCcloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /** Every file under `dir` with its bytes' hash and mode: a byte-level picture of the person's `.git`. */
 function treeDigest(dir: string): string[] {
@@ -49,7 +50,7 @@ const DECISION = {
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-vault-probe-", epochPrefix: "epoch-vault-probe-" });
 afterAll(removeRoots);
 
-describe.skipIf(!realBinary)("vault as the driver's target repository (flow spec §5.2, C14 spike)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("vault as the driver's target repository (flow spec §5.2, C14 spike)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-vault-probe-home-");
 
   it("P1: one task runs and lands with a bare vault as the target; worktree, attempt and orca/<group> are all in the vault", async () => {

@@ -10,6 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createCcloopExecutionPort } from "../../src/control/ccloopPort.js";
 import { versionOf } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const realBinary = process.env.ORCA_CCLOOP_BIN;
 const roots: string[] = [];
@@ -38,5 +39,5 @@ describe("the port lists an installation's models through the shipped ccloop (sp
     expect(await port.listModels!("codex", false)).toEqual({ installation: "codex", kind: "codex", source: "cache", observedAt: expect.any(String), models });
     // RF5: ccloop's refusal arrives under its own name (named()), not as an anonymous peer exit.
     await expect(port.listModels!("gone", false)).rejects.toMatchObject({ code: "agent-installation-missing" });
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

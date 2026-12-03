@@ -10,6 +10,8 @@ import { snapshotV2Schema, verifySnapshotInRepository } from "../../src/control/
 import { applySetWorkspaceMode } from "../../src/control/workspaceSettings.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { spyOnGit } from "./fixtures/gitSpy.js";
+import { waitForDriver } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Change-sized runs spec 2026-11-19 (P2; #363 #366) through the driver, against the synthetic ccloop's two shapes: with
@@ -42,7 +44,7 @@ describe("an older ccloop (no features.attemptRef): today's run, unchanged (§5.
       expect(git(t.repo, "for-each-ref", "--format=%(refname)", "refs/orca/runs/")).toBe("");
       expect(t.body(runId).state).toBe("settled");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 describe("ccloop P1 (features.attemptRef v1): the attempt is a pinned ref (§5.3, §5.4, §6.2)", () => {
@@ -83,7 +85,7 @@ describe("ccloop P1 (features.attemptRef v1): the attempt is a pinned ref (§5.3
       expect(calls.filter((call) => call.args.includes("fetch") && call.args.some((arg) => arg.startsWith(run.drive.sourceDir)))).toEqual([]);
       expect(calls.filter((call) => call.args.includes("update-ref") && call.args.includes(`refs/orca/incoming/${runId}`) && call.args.includes(run.drive.attemptSha))).toHaveLength(1);
     } finally { spy.restore(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // §5.8 row 2 / P2-10: protocol 3 never carries the key (the schema refuses it there), but the ccloop reads v2, so the run
   // archives v2 from Orca's own commit of its result copy, with head = the copy's HEAD before that commit, and the copy goes.
@@ -105,7 +107,7 @@ describe("ccloop P1 (features.attemptRef v1): the attempt is a pinned ref (§5.3
       expect(git(t.repo, "rev-parse", `${run.drive.attemptSha}^`)).toBe(run.drive.base);
       expect(existsSync(`${run.drive.sourceDir}/repo`)).toBe(false);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // P2-1: clone mode. Mutation: pin at E after the workspace cleanup -> refs/ccloop died with the clone, the fetch fails, red.
   it("in clone mode the pin is in the target and outlives the workspace", async () => {
@@ -119,7 +121,7 @@ describe("ccloop P1 (features.attemptRef v1): the attempt is a pinned ref (§5.3
       expect(existsSync(run.drive.workspacePath)).toBe(false);
       expect(git(t.repo, "rev-parse", `refs/orca/runs/${runId}`)).toBe(run.drive.attemptSha);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 describe("a check worktree never outlives its run (§5.3, §9)", () => {
@@ -139,17 +141,12 @@ describe("a check worktree never outlives its run (§5.3, §9)", () => {
       expect(existsSync(check)).toBe(false);
       expect(git(t.repo, "worktree", "list", "--porcelain")).not.toContain(`check-${runId}`);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 describe("a v2 run's check commands run in a check worktree of the target (§5.3)", () => {
   async function settle(driver: ExecutionDriver, predicate: () => boolean, ms = 60_000): Promise<void> {
-    const deadline = Date.now() + ms;
-    while (!predicate()) {
-      if (Date.now() > deadline) throw new Error("the driver did not reach the expected state in time");
-      await driver.round();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await waitForDriver(driver, predicate, { deadlineMs: ms, order: "round-first" });
   }
   const CHECK = "test \"$(cut -d' ' -f2 tests/value.test.txt)\" = \"$(cat src/value.txt)\"";
   // criteriaBaseRun.test.ts:248's intent for a v2 run (spec §11.1 P2 row): the base re-run's setup output is neither left
@@ -178,5 +175,5 @@ describe("a v2 run's check commands run in a check worktree of the target (§5.3
       expect(tree.filter((path) => path.includes("node_modules"))).toEqual([]);
       expect(git(t.repo, "worktree", "list", "--porcelain")).not.toContain(`check-${runId}`);
     } finally { await t.h.dispose(); }
-  }, 90_000);
+  }, loadScaledMs(90_000));
 });

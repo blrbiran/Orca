@@ -12,6 +12,7 @@ import { insertFlowRun } from "../../src/flow/store.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "../control/fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const conflicting = [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }];
 const files = (id: string) => ({ "shared.txt": id === "a" ? "A\n" : "B\n" });
@@ -58,7 +59,7 @@ async function twoConflicting(reconcile: { files: Record<string, string>; decisi
   return { ...t, ids, spawned, reconciled, setBody };
 }
 
-describe("R: a reconciled dir flow landing writes flow_decisions, never .decisions/ (D9)", { timeout: 60_000 }, () => {
+describe("R: a reconciled dir flow landing writes flow_decisions, never .decisions/ (D9)", { timeout: loadScaledMs(60_000) }, () => {
   it("records the run's and the reconciler's rows in flow_decisions and commits no .decisions/ file", async () => {
     const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" }, decisions: [good()] }, () => [good()]); try {
       const driver = t.driver();

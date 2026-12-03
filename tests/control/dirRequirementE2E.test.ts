@@ -62,6 +62,7 @@ import { schedulerControlPlanSourceOf } from "../../src/scheduler/planFile.js";
 import { ccloopWorlds, g, noBlocked, raw, realBinary, until, workRuns } from "./fixtures/ccloopWorld.js";
 import { ROUND_ONE, ROUND_TWO, VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 import { openTestStore } from "./fixtures/store.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-dir-requirement-e2e-", epochPrefix: "epoch-dir-requirement-e2e-" });
 const ownRoots: string[] = [];
@@ -135,7 +136,7 @@ async function serveReadRoutes(runtime: ControlRuntime) {
   };
 }
 
-describe.skipIf(!realBinary)("a requirement on a dir project, end to end against real ccloop (D5)", { timeout: 420_000 }, () => {
+describe.skipIf(!realBinary)("a requirement on a dir project, end to end against real ccloop (D5)", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-dir-requirement-e2e-home-");
 
   it("lands both tasks on the vault's orca/<g>, records each landed tip, places them into the folder, lists the landed decision from the group branch, and never integrates", async () => {

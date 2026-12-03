@@ -6,6 +6,7 @@ import { resumeBlockedDriverRun } from "../../src/control/driveRecord.js";
 import { postMergeCheckPathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Ruling R2 (#241, plan 2026-11-10 tester follow-up B, T6): a task's required checks passed on its attempt's tree. When it
 // lands by a clean merge onto a group tip it was not tested against, the merged tree is new -- the tester's case was two
@@ -23,7 +24,7 @@ const isAncestor = (repo: string, commit: string, of: string): boolean => {
   try { git(repo, "merge-base", "--is-ancestor", commit, of); return true; } catch { return false; }
 };
 
-describe("R2: a clean merge onto an untested tip re-runs the task's checks (#241)", { timeout: 60_000 }, () => {
+describe("R2: a clean merge onto an untested tip re-runs the task's checks (#241)", { timeout: loadScaledMs(60_000) }, () => {
   it("blocks the second of two tasks green alone but red together by the failing command, the ref unmoved; recovery retry lands it once the branch is fixed", async () => {
     // Green on a's tree alone and on b's alone; red on a tree holding both, unless a person added `fixed`.
     const check = "test ! -f a || test ! -f b || test -f fixed";
