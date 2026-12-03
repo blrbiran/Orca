@@ -367,8 +367,10 @@ function acceptanceDiagnosticLines(a: Pick<AcceptanceView, "identityComparisons"
     if (comparison.tipAttempts.length > 1) {
       const red = comparison.tipAttempts.filter((attempt) => attempt.exit !== "0");
       const observed = red.map((attempt) => attempt.reportedFailures === undefined || attempt.reportedFailures === null
-        ? "red branch had no complete TAP summary"
-        : `red branch reported ${attempt.reportedFailures} ${attempt.reportedFailures === 1 ? "failure" : "failures"} in ${attempt.blockCount ?? 0} ${(attempt.blockCount ?? 0) === 1 ? "TAP block" : "TAP blocks"}`);
+        // A test summary is whatever runner output ccloop read the counts from -- TAP, node:test's spec reporter, vitest
+        // -- so the line names none of them (it said "TAP" for every format).
+        ? "red branch had no complete test summary"
+        : `red branch reported ${attempt.reportedFailures} ${attempt.reportedFailures === 1 ? "failure" : "failures"} in ${attempt.blockCount ?? 0} ${(attempt.blockCount ?? 0) === 1 ? "test summary" : "test summaries"}`);
       lines.push(`  ${comparison.command} invocation exits: ${comparison.tipAttempts.map((attempt) => attempt.exit).join(", ")}${observed.length === 0 ? "" : `; ${observed.join("; ")}`}`);
     }
   }

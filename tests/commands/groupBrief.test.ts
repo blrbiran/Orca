@@ -203,7 +203,7 @@ describe("group brief (issue 199)", () => {
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
     expect(out.stdout).toContain("comparison: npm test || npm test — non-comparable: the red output could not be parsed");
-    expect(out.stdout).toContain("npm test || npm test invocation exits: 1, 0; red branch reported 1 failure in 1 TAP block");
+    expect(out.stdout).toContain("npm test || npm test invocation exits: 1, 0; red branch reported 1 failure in 1 test summary");
     expect(out.stdout).toContain("full-suite count comparison unavailable at the base");
   });
 

@@ -60,7 +60,10 @@ describe("group show names the group acceptance (tester follow-up E §5)", () =>
     expect(lines).toContain("comparison: pytest -q — non-comparable: the red output could not be parsed");
     expect(lines).toContain("comparison: npx vitest run — baseline-unavailable: no base result is available");
     expect(lines).toContain("comparison: go test ./... — base-green: the suite passed at the base");
-    expect(lines).toContain("  npm test || npm test invocation exits: 1, 0; red branch reported 1 failure in 1 TAP block");
+    // The counts come from whatever runner output ccloop read (TAP, node:test's spec reporter, vitest): the line named
+    // TAP for all of them. mutation: put "TAP block" back -> red
+    expect(lines).toContain("  npm test || npm test invocation exits: 1, 0; red branch reported 1 failure in 1 test summary");
+    expect(lines.join("\n")).not.toContain("TAP");
     expect(lines).toContain("  full-suite count comparison unavailable at the base");
   });
 
