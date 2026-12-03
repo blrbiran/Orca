@@ -104,8 +104,11 @@ export function recordSuiteCountBaseline(store: ControlStore, observation: Suite
   if (existing !== undefined) {
     const current = baselineOf(existing);
     if (stale(current, builtAt)) {
-      store.db.prepare(`DELETE FROM acceptance_suite_baselines WHERE repo_id=? AND base=? AND command=? AND setup_digest=? AND reporter=?`)
-        .run(...exactKeyValues(observation));
+      // The table is kept (#591: Orca never deletes a row): a stale row is recounted in place, never removed.
+      store.db.prepare(`UPDATE acceptance_suite_baselines SET state=?, tests=?, exit=?, source=?, observed_at=?
+        WHERE repo_id=? AND base=? AND command=? AND setup_digest=? AND reporter=?`)
+        .run(observation.state, observation.tests, observation.exit, observation.source, observation.observedAt, ...exactKeyValues(observation));
+      return;
     } else {
       if (JSON.stringify(current) !== JSON.stringify(value)) throw new Error("acceptance-suite-baseline-conflict");
       return;
