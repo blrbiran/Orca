@@ -22,7 +22,7 @@ describe("group show's budget lines (spec §2.2-§2.5)", () => {
       "task b: group cap reached (the group has used its token limit; this run used 2900000)",
       // Ruling: 「这次批准改写所有必要的判据。」(human, tester follow-up K) -- "stops between turns ... by one turn" was wrong:
       // `codex exec` runs one turn per phase, so its ceiling is checked only after the phase ends (#297, a hint only).
-      "  next: orca group set-limit g1 --limit '{\"tokens\":<higher>,...}' --as-person  (the task continues with its work; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap)",
+      "  next: orca group set-limit g1 --limit <a higher limit> --as-person  (the task continues with its work; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap)",
       "task c: hard cap 400000 tokens (a person's; no pause line)",
       "task c: stopped over its expectation by agent:claude",
       // Ruling: human 2026-11-23 (「这次批准改写所有必要的判据」, tester #432) -- a stopped task now names its two exits,

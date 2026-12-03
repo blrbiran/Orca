@@ -1,6 +1,6 @@
 import { asPerson } from "../control/asPerson.js";
 import { autoConfirmView } from "../control/autoConfirm.js";
-import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
+import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
 import { flowGroupOf, flowRoleSql } from "../flow/groups.js";
 import {savedDispatchSchema,recoveryOfSchema,savedRecoverySchema,savedSourceSchema} from "../control/savedResultProtocol.js";
@@ -766,7 +766,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     if (work?.status === "blocked" && waiting?.usagePause !== undefined) { firstFailure = { taskId, cause: "usage-paused", next: `orca task decide-usage ${groupId} ${taskId} --decision continue|stop${orAccept}`, ...(continueRestartsFresh(store, work as never) ? { note: USAGE_PAUSE_FRESH_START } : {}) }; break; }
     // Tester #432: a task stopped at its pause line named only `task-blocked`; its way out is a fresh claim (group show's line).
     if (work?.status === "blocked" && waiting?.usageStopped !== undefined) { firstFailure = { taskId, cause: "usage-stopped", next: `orca task retry ${groupId} ${taskId} --as-person` }; break; }
-    if (work?.status === "blocked" && waiting?.groupCapStop !== undefined) { firstFailure = { taskId, cause: "group-cap-reached", next: `${asPerson(`orca group set-limit ${groupId} --limit <a higher limit>`)}${orAccept}` }; break; }
+    if (work?.status === "blocked" && waiting?.groupCapStop !== undefined) { firstFailure = { taskId, cause: "group-cap-reached", next: `${groupCapRaise(groupId, tokens(body.limit), (waiting.groupCapStop as { observedTokens?: number }).observedTokens)}${orAccept}` }; break; }
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, once the stop is lifted, is the person's;
     // it names the command that moves it (recovery list's heldTasks row has both).
     const heldRow = typeof runId === "string" ? snapshot.runById.get(runId) : undefined;

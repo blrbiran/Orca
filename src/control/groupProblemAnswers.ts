@@ -53,6 +53,16 @@ export function reviewAnswers(groupId: string, why: string | undefined, left: Re
   return [...plan, ...amend, accept, rerun];
 }
 
+/**
+ * Tester #478: the raise that lets a task stopped at its group cap go on, as a number to copy: the group's token limit
+ * plus what the stopped run used (at least one token) -- the same figure the live-ceiling exits name. A placeholder only
+ * when the limit is not known (or unlimited, which has nothing to add to).
+ */
+export function groupCapRaise(groupId: string, limitTokens: number | null | undefined, observedTokens: number | undefined): string {
+  const limit = typeof limitTokens === "number" ? String(limitTokens + Math.max(1, observedTokens ?? 0)) : "<a higher limit>";
+  return asPerson(`orca group set-limit ${groupId} --limit ${limit}`);
+}
+
 /** Follow-up E §5 (#241): a failed acceptance is rechecked; only command failures are waivable, never a measured test-count shortfall. */
 export function acceptanceAnswers(groupId: string, shortfall = false): string[] {
   const recheck = `orca group recheck ${groupId}`;

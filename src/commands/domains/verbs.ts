@@ -1,7 +1,7 @@
 /** Helpers every write row uses: the row builder, the reads pins come from, and argument conversions. */
 import { asPerson } from "../../control/asPerson.js";
 import { sessionCleanupCommand } from "../../control/sessionCleanupCommand.js";
-import { acceptanceAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
+import { acceptanceAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -227,7 +227,7 @@ type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: num
  * Tester follow-up G spec §2.3-§2.5 (plan O6): what waits on a person or an orchestrating agent in an expectation-model
  * group, with the command that answers it; a hard cap is named so the operator knows the task has no pause line.
  */
-export function budgetStateLines(groupId: string, source: { workItems?: Array<{ taskId: string; budgetState?: BudgetState }> }): string[] {
+export function budgetStateLines(groupId: string, source: { workItems?: Array<{ taskId: string; budgetState?: BudgetState }>; ledger?: { groupLimit: { tokens: number | null } } }): string[] {
   return (source.workItems ?? []).flatMap((item) => {
     const s = item.budgetState;
     if (s === undefined) return [];
@@ -241,7 +241,7 @@ export function budgetStateLines(groupId: string, source: { workItems?: Array<{ 
       if (s.usagePause.restartsFresh === true) lines.push(`  note: ${USAGE_PAUSE_FRESH_START}`);
     }
     if (s.groupCapStop !== null) lines.push(`task ${item.taskId}: group cap reached (the group has used its token limit; this run used ${s.groupCapStop.observedTokens})`,
-      `  next: ${asPerson(`orca group set-limit ${groupId} --limit '{"tokens":<higher>,...}'`)}  (the task continues with its work; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap)`);
+      `  next: ${groupCapRaise(groupId, source.ledger?.groupLimit.tokens, s.groupCapStop.observedTokens)}  (the task continues with its work; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap)`);
     // #478 §5.4: a wait after a live-ceiling stop can also end by taking what the stopped run already made.
     const accept = s.ceilingStop?.next.find((command) => command.startsWith("orca task accept-attempt "));
     if (accept !== undefined) lines.push(`  or: ${accept}  (lands the stopped run's attempt after Orca re-runs the task's checks on it; no more tokens)`);

@@ -1,4 +1,5 @@
 import { asPerson } from "./asPerson.js";
+import { groupCapRaise } from "./groupProblemAnswers.js";
 import { recordActivity } from "./activity.js";
 import { syncWebBudget } from "./budget.js";
 import type { ExecutionReport } from "./executionPort.js";
@@ -152,8 +153,7 @@ export function ceilingStopExits(store: ControlStore, groupId: string, work: Rec
   }
   if (work.status !== "blocked") return null;
   if (cap !== undefined) {
-    const raise = limit === null ? `orca group set-limit ${groupId} --limit <a higher limit> --as-person` : `orca group set-limit ${groupId} --limit ${limit + Math.max(1, cap.observedTokens ?? 0)} --as-person`;
-    return { runId, cause: "group", next: [raise, accept] };
+    return { runId, cause: "group", next: [groupCapRaise(groupId, limit, cap.observedTokens), accept] };
   }
   return { runId, cause: "pause-line", next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`, accept] };
 }
