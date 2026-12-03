@@ -64,7 +64,30 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-03 凌晨，会话 `f2558b8e`）—— 付费组合验收跑通（发现 6 个用户问题并修）；ccloop 停止原因不再被 kill EPERM 改写、node:test 的 spec 输出给出测试数（两次 repin）；#539 余项（brief／Web 显示重试）；parallelCandidates 认交付顺序；CCMEM-GAP/IMPL 补 12-03 进度
+### 3.最新（2026-12-03 上午→中午，会话 `c9926f89`）—— 台账第七轮从用户角度重审（tester-update-8）；`--as-person` 一族、#515/#523/#548 出口；node:test 失败身份（#543）与未完成 codex 调用的用量下界（#520）＋两次 repin（`7abc371`→`c79d3f0`）；ccmem pi/omp prompt hook（#579）＋#593 只读服务；syncskill 预检与只读远端；付费 node:test 验收现场通过 #543
+
+- **人的授权（原话要点）**：开头三件人答——面板「帮我重启」、ccmem handoff 补丁「允许修改」、key「不用管，实际 key 不用」、`level.json`「1M 上下文，auto compact 600K」、上一轮可逆决定「同意」。台账冲突项「按建议走」（#515 先给 recovery retry；ccmem #593 从根上改；#489 判据 2、#507 判据 3、#585 判据 5 做；#542 记下不做）；「1–6 全做」「旧 worktree 清理」。之后两次开头 `allow-push`：「尽量将这些要做的 task 都完整做完」「批准改写所有必要的判据」「允许必要的付费真跑」「repin 需要时可 push ccloop、repin 后可 push Orca、全部完成后四仓可推」「有 spec 先派独立 subagent review」「卡住先按你的建议执行，最后报审」「这一轮额外按 1–9 的顺序做完再收尾」。
+- **台账第七轮**（open 81，high-water 626，测试者 update-5/6/7 仍未回写）：五个只读 agent 按「用户还会不会碰到」逐条对照四仓 main 重审，控制器抽查关键结论。**转发清单 `.superpowers/sdd/2026-12-01-issue-audit/tester-update-8.md`**（gitignored，本地；取代 5/6/7 对同号的说法；本轮新修见其末尾补遗）。重审推翻的旧说法：#543／#609／#523／#579 不是已修；#533 残余（无关断链挡住 push、`--json` 空）；#520 timeout 路径。
+- **Orca 已合入并推送 main（主题行）**：
+  - `fix(cli,control): every person-token command Orca prints carries --as-person (#609)`＋`test(control): the --as-person scan covers an open row's flag that wants a person token`＋`fix(cli,control): the set-integration lines Orca prints carry --as-person, and the scan covers rows the socket tiers whole`：`src/control/asPerson.ts` 一个 helper；`tests/control/asPerson.test.ts` 解析 `src/` 与 `web/src/` 每个字符串字面量，凡命中 token 行、token 字段的 flag、或按 payload 判 token 的行（用 socket 自己的 `socketTier` 判）缺 `--as-person` 即红。首轮扫出 23 处（审计只说 7 处）；付费验收又发现 `set-integration` 三条（注册表把 `project set-integration`、`flow pause/resume` 误登记为 open，已改 token；local 交付提示补 `--trigger group --method merge`）。
+  - `fix(cli,control): a task stopped at its group cap names the limit to set (#478)`、`fix(control): a continue refused for group headroom names the limit to set, not <a higher limit>`：出口给具体数（`groupCapRaise()`；headroom 给「能到下一个整倍数」的最小值）。
+  - `fix(cli): an exhausted split offers recovery retry first, then revise (#515)`（人裁；retry 写 draft N+1、`handedBackFor` 把历次退回原因给模型，已读码确认）。
+  - `feat(control,cli): requirement accept says when no Delivery order was stated (#548 #501)`（回执多 `noStatedDeliveryOrder: true` 与一行提示）；`fix(cli): requirement accept advises an estimate only when none was asked for… (#552)`。
+  - `fix(service): panel restart warns when the dist or the Web bundle is older than the sources (#523)`（只告警不拦）；`fix(web): the panel names the edges an apply-parallel kept for delivery (#548 #617)`；`fix(cli,web): a red branch's failure counts name a test summary, not a TAP block`。
+  - 验收：`fix(acceptance): the failure-baseline re-run is counted by the shared reader, now that a test reaches it`；`fix(acceptance): an unavailable base count recorded before the installed reader was built is counted again, once`（按 ccloop `dist/build-info.json` 的 `builtAt`，无 schema 改动）——它最初用 `DELETE`，违反 `acceptance_suite_baselines` 的 `kept` 类，`artifactReclaim` 结构判据在 main 上红了一段（已推的 `67170a96` 含此红）⇒ `fix(acceptance): a stale suite-count baseline is recounted in place, never deleted -- the table is kept (#591)` 改 UPDATE。
+  - `fix(panel,cli): a brief that fails its strict schema leaves the suite-count advisory without it, named, not a 500 (#616)`；`fix(control): a pre-existing failure's note drops the separator and parentheses around it`。
+  - `fix(panel): close() waits for the artifacts size measurement, so nothing writes into a state dir its caller removes next`：今天四次门里的 `ENOTEMPTY` 拆除红的**根因是产品缺陷**——#468 的 artifacts 体积测量在 `close()` 之后还往 state dir 写 `artifacts-size.json`；现在 `ControlRuntime.close()` 返回 Promise、`server.close()` 等它。注入延迟复现 4/6 红 → 0/6。
+  - 测试：`test(helpers): wait budgets stretch with the load, capped at 4x; a stuck wait still fails as a timeout` 及两笔续做：`tests/helpers/loadScale.ts`（因子＝1 分钟负载/CPU 数，下限 1、上限 4，等待开始时读）；所有本地等待副本改用共享 helper，62 个文件的显式 test timeout 改 `loadScaledMs(N)`，默认 20 s 由 `tests/setup/loadScaledTimeout.ts` 按负载放大；扫描判据防回退。**上限 4 未在负载 160–230 实测够用**。
+  - 依赖：`chore(deps): npm audit fix without --force (…)`：Orca 11 → 2（剩 zod，需 zod 4，要与 ccloop 一起迁）；`body-parser` 那条可达（本机面板的本地 DoS）。`chore(level): register the Opus 5.5 window (1M)…`。
+  - repin：`chore(deps): repin ccloop to 7abc371 (…)`、`chore(deps): repin ccloop to c79d3f0 (…)`，两次 `pin-ccloop.mjs` 7/7（node 22.23.4／npm 10）。
+- **ccloop（已推）**：`7abc371`＝#543 spec 失败身份（文件＋describe 路径＋叶子名，对不上一律不给身份）＋#520（未完成的 codex 调用都留 live 下界，除非是 live-token 停止）；`c79d3f0`＝存活探针遇 EPERM 时用 `ps` 核实组里没有活成员才算没了（`fileStore.ts` 锁探针不改，人裁过）。**三处旧判据被改写，待人逐条点名**（ccloop Rule 15），见 ccloop handoff「最新」。更正：node 22.23.4 在管道里印 TAP，只有 24.x 印 spec。
+- **ccmem（已推到 `49bb69c`；之后的 omp/EPIPE/#454 在本地 main，收尾一起推）**：pi prompt hook（cafe 消息轮 `messageType: 'custom'`）；omp 用 `context` 事件补上其它扩展启动的轮次（真 omp 19.4.1＋本地假模型端点实测，2 单 0 → 3 次）；诊断批（#625 #525 #583 #570 #576 #507 #585 #496）；#593 spec→独立评审→plan→实现（待执行迁移全是加法时 hook 只读照常注入、不保存）；CLI 只读视图改为 SQLite 只读连接；EPIPE；017/018 `IF NOT EXISTS`（#454）。pi 已由控制器重装到 `/usr/local/bin/node`。详见 ccmem handoff §1.最新。
+- **syncskill（已推到 `e8ce36a`；audit 一笔在本地 main）**：预检只按本命令相关的错误拦、无关断链降为警告并给 `rm`、`--json` 被拦也有 `E_CONFIG_UNHEALTHY` 信封；`remote upgrade`；`prune --all` 不中断；`E_CONFIG_CHANGED`（#489）；**只读命令与 pull/refresh 不再把远端 `receiver_config.json` 改写成不带 links 的默认值**（`deployReceiver` 第三参必填）；测试 typecheck 0 错并进 `npm test`；audit 9 → 3（剩 vitest 3→5 大版本）。⚠️ syncskill 的 vitest 排除 `**/.claude/**`：在 `.claude/worktrees` 下跑门选中 0 文件。
+- **付费验收**（子 agent，claude opus-5-5，Orca 报 **824,711 tokens**，**USD 工具未报**）：node:test（node 24 默认 reporter）小项目＋一条隔次失败的 base flaky 测试。**#543 现场通过**：`acceptance: passed`，`classification: intermittent`，点名 `test/flaky.test.js > intermittent environment probe`。#609：照抄的 `accept`／`confirm` 都过；发现 `set-integration` 三条缺 `--as-person`（已修，见上）。#539/#605/#520/#519 未自然出现（只跑了 claude）。组已归档、项目已移除、面板已重启。残留：scratch 仓 `/Users/biran/code/skills/orca/.wt-paid-acceptance-c9926f89`（分支 `orca/wordkit-paid-c9926f89`）与 `$TMPDIR/wordkit-acceptance-flaky.state`。
+- **门（诚实边界）**：全天负载 40–300（大头是两个不属于本会话的 ffmpeg）。各批分支门多数 exit 0；红的全是超时或 `ENOTEMPTY`（后者已找到根因修掉），`--rerun-failed` 都绿（**重跑，不是门**）。合并树门（audit＋load-scale＋kept 修复）950 文件 948 过、2 个 `ENOTEMPTY`，重跑绿。第二次 repin 门 106 文件 3 红：`schedulerBridge` 超时，`taskResultPaired`、`workerLostE2E` 断言红；三轮单独对比：新 pin 3/3 绿，**旧 pin（main）也红了一次 `workerLostE2E`** ⇒ 不是 repin 引入，但它说的是「worker 还活着却去 settle」，已查清并修：ccloop `collectExecution` 读状态与判活之间的竞态让成功的 run 被报 `worker: lost`，Orca 去 settle 一次（ccloop 在锁下复核、不会真 settle 活 worker，后果是一次多余调用和一条假的 `worker-lost` 活动）⇒ `fix(control): settle a worker ccloop reported lost only when a later collect still says so (#273)`：settle 前再 collect 一次、仍报 lost 才 settle；注入 3 s 延迟 4/4 红 → 4/4 绿，变异两条见红，分支门 72 文件 exit 0。全量 `test:full` 未跑。变异全部在 `git clone --local` 副本，各批都见红（个别首跑存活的已改判据后见红，各批报告已如实记）。
+- **清理**：Orca 15 个已合入且干净的 worktree 已删（6.4G → 776M），其分支已删；4 个带未提交改动的旧 worktree 经审计**内容都已在 main**，patch 存 `.superpowers/sdd/2026-12-03-orphan-worktrees/`，删除要 `--force`（归人）。`/private/tmp` 下本会话与 `f2558b8e` 的变异克隆、旧 pin 构建（`bce944a ec9e657 10abcfd 664774f`）已移入废纸篓。
+
+### 3.上一轮（2026-12-03 凌晨，会话 `f2558b8e`）—— 付费组合验收跑通（发现 6 个用户问题并修）；ccloop 停止原因不再被 kill EPERM 改写、node:test 的 spec 输出给出测试数（两次 repin）；#539 余项（brief／Web 显示重试）；parallelCandidates 认交付顺序；CCMEM-GAP/IMPL 补 12-03 进度
 
 - **人的授权（原话要点）**：前半段人裁「付费验收 => 已执行（`orca auth login`＋`project add`）」「ccmem 每周上限先保持 700 => 同意」「审这轮的可逆决定（§八 第 0 条⑥）=> 同意」「清理变异副本、syncskill `core.hooksPath`、删 `.claude/settings.local.json` => 帮我做」「nvm v22 先别卸 => 可以」。后半段开头 `allow-push`，原话要点：
   - 「尽量将这些要做的 task 都完整做完」「批准改写所有必要的判据」「允许必要的付费真跑」；
@@ -109,20 +132,11 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **外部文档**：`~/code/skills/memory/supermemory-engine-rea/reconstructed/CCMEM-GAP.md`、`CCMEM-IMPL.md` 补了 12-03 进度：审计热的先审＋水位、不卡 daemon；shadow 判定等 12-06 04:17；#570 `used_count`。同时改了漂移 1–3 行的行号。旁有 `.bak-20261203`。
 - **未完成**：面板没重启（auto 模式拒了 `orca panel restart`）：`orca status` 现报 `web`／`service-code` stale、`projects: restart needed`；ccloop 一行已 ok（`664774f pinned, installed and built`）。ccmem handoff 的编辑被 auto 模式「无判定」拦下，补丁脚本留给人跑。两件都见 §八 第 0 条。
 
-### 3.上一轮（2026-12-03 凌晨，会话 `9dc99821`）—— 第六轮台账核对；node 24 重装；Orca #551 #539 #606＋node 24 的 ccloopBin；ccloop #519（人点名改判据）＋repin `ec9e657`；syncskill 远端上手/预览六项；ccmem 审计不再卡 daemon＋热的先审＋#625 残余＋诊断批＋#570；付费组合验收卡在 person token
+### 3.上一轮（2026-12-03 凌晨，会话 `9dc99821`）—— 结论（2026-12-03 会话 `c9926f89` 压缩：删的是授权原话、门计数与变异清单，原文取本次提交的父提交）
 
-- **人的授权（原话要点）**：前半段人裁「打算的顺序 => 除了特别标注的，其他都同意」「ccmem 审计 => 按你的建议走」「第五节里做哪些 => 都做。同意付费」「#620 => 按你的建议」；ccloop 判据「ccloop #519 那条测试，回「同意改写，按 (a)+(b)」」；handoff 写入「允许」。后半段开头 `allow-push`：「尽量将这些要做的 task 都完整做完」「批准改写所有必要的判据」「允许必要的付费真跑」「repin 需要时可 push ccloop、repin 后可 push Orca、全部完成后四仓可推」「有 spec 先派独立 subagent review」「卡住先按你的建议执行，最后报审」。上一轮 §八 第 0 条⑥ 的可逆决定人「同意」。
-- **台账第六轮核对**（open 81，high-water 626，测试者尚未回写 tester-update-5）：三个只读 agent 逐条对照代码，从用户角度重审了全部「不做」项（均同意，例外：539 判据 6 是「做不到」不是「不值得」）。**转发清单 `.superpowers/sdd/2026-12-01-issue-audit/tester-update-6.md`**（gitignored，本地；合并了 update-5 的 A/B/D 与本轮新修）。
-- **node 24 重装（人要求）**：v24.22.3 下 `npm link` Orca/syncskill/issuemd；`~/.orca/agents.json` 先备份为 `agents.json.bak-20261202-node24`，claude/codex 命令改指 v24（codex 记为 0.173.0）；`orca panel install` 重跑（node 仍 `/usr/local/bin/node`，PATH/`ORCA_SYNCSKILL_BIN` 换 v24）；ccmem daemon 见 ccmem handoff §1.最新。⚠️ **npm 11（node 24）默认不跑 install scripts**（esbuild/ast-grep/fsevents 的 postinstall 只告警）；本轮 repin 与主检出 `npm ci` 都在 **node 22／npm 10** 下做（lock 逐字节、scripts 照跑）。
-- **Orca 已合入并推送 main（主题行）**：
-  - #551 `feat(control): a requirement naming a full suite the project has not set needs a person at accept and confirm`：需求点名全量测试、无任务跑它、项目未设 full-suite 时，`requirement accept`／人的 `group confirm` 拒 `requirement-full-suite-unset:<suite>`（next：`orca check set integration-check --command '<suite>' --as-person` 或原命令加 `--without-full-suite`；accept 时确认会记进 `requirement.namedSuite.withoutFullSuite`）；自动确认新条件 12 `full-suite-unset` 进 `PERSON_CONFIRM_CODES`（Needs you）；不自动跑 suite；Web 只显示原因与两条命令（无「不跑也继续」按钮）。未做：旧的已接受组不回填 `namedSuite`。
-  - #539 `feat(cli): task show's cost line names the checks the task was retried after`：results 每个 attempt 记 `checkRetries`（run 内整轮重跑＋跨 attempt 的拒绝原因），`task show` 成本行加 `; retried after <rejectCategory>: <cmd> ×N`、`--json` 有 `retries`；**顺带修**：`savedResultStateSchema` 是 strict、不认 collector 存的 `failingCommand`，所有 required-check-failed 的 run 的 `run results` 一直读成「来源损坏」。未做：`group brief` 与 Web TaskCost 不显示重试。
-  - #606 `feat(web): the dependency graph orders each layer with up and down sweeps and neighbour swaps`（最多 4 轮、保留交叉最少的一轮，不会更差；mesh 12→4、15→6）。
-  - repin `chore(deps): repin ccloop to ec9e657 (#519)`（`pin-ccloop.mjs` 7/7，node 22；node 24 下多两项失败，原因见提交说明）；`fix(control): an unreadable ccloop package.json is named with its path and cause under Node 24.22 too`（Node 24.22 在 resolve 阶段就报 `ERR_INVALID_PACKAGE_CONFIG`；判据由「字面 EACCES」改为「EACCES 或 permission denied，且点名 package.json」——人本轮批准改写必要判据；变异见红）。
-- **ccloop / syncskill / ccmem（已合入各自 main，详见各自 handoff）**：ccloop #519（人点名改写 `rejects reconnect-like near matches even when a later completion follows`）；syncskill #561/#554、#626 `remote check`、#620 `--remote`、`remote include`、#522、#538（CHANGELOG v2.7.10）；ccmem 审计不卡 daemon（global 48–61 min → 14.7 s）、热的先审＋每记忆水位（无迁移）、#625 残余（daemon node 非 nvm 时取 shell 的 nvm 版本）、诊断批（#525 #581 #576 #496 #567）、#570 抽取判「用上了没」。
-- **门（现测）**：Orca #551/#539/#606 分支 `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/claude-ccloop-pin-bce944a/dist/cli.js npm test` 选中 326（root 2572、web 278）rc=0，推迟 67 个直接跑 1208/1208；repin 分支（`ORCA_CCLOOP_BIN=/private/tmp/claude-ccloop-pin-ec9e657/dist/cli.js`）选中 107 文件 **exit 1：2 红**（`schedulerBridge` 30 s 超时、`allowanceHeldSettlement` 25 s 等待，负载 5→105）——`--rerun-failed` 2/2、11/11（负载 13，**重跑，不是门**）。syncskill 96 文件 1153/1153；ccmem 1423/1423、1432/1432；ccloop 3057 条 3 红（2 已知＋1 条 main 上同样复现，见 ccloop handoff）。全量 `test:full` 未跑。变异全部在 `git clone --local` 副本：Orca 21＋1、syncskill 17、ccmem 22（1 存活，已记）＋25、ccloop 4，余均见红。
-- **付费：零**。组合验收（#548/#617/#551/#539/#519/#520/#553 一次跑）**没开跑**：`orca auth status` 显示存着的 person token 2026-11-27 已过期，注册项目与采纳 suite 都要 person 身份。scratch 仓已备好：`/Users/biran/code/skills/orca/.wt-paid-acceptance-20261203/repo`（`npm test`＝`node --test`，含一条隔次失败的 flaky 测试，状态文件在 `<os.tmpdir()>/textstats-acceptance-flaky.state`）。
-- **面板已重建并重启**（新 pin），`orca status`：`ccloop: ec9e657 pinned, installed and built`，除 `work`（人的组）全 ok。
+- 已合入并推送：#551（需求点名全量测试而项目未设时，accept／人 confirm 拒 `requirement-full-suite-unset:<suite>`，自动确认进 Needs you）、#539（`task show` 成本行写出重试原因；顺带修 required-check-failed 的 `run results` 读成「来源损坏」）、#606（依赖图上下双向扫＋相邻交换）、Node 24.22 下 ccloop `package.json` 不可读的报错点名路径；ccloop #519（人点名改判据）＋repin `ec9e657`。
+- node 24 重装：`npm link` 三个 CLI、`~/.orca/agents.json` 指 v24（备份 `agents.json.bak-20261202-node24`）；⚠️ **npm 11 默认不跑 install scripts**，repin 与主检出 `npm ci` 一律 node 22／npm 10。
+- 当时 person token 已过期，付费组合验收延到 `f2558b8e` 跑。
 
 ### 3.上一轮（2026-12-02 晚，会话 `3fed6364`）—— 台账新条 #616–#626 分析与处理；syncskill 本地/远端真相（#619 #620 #621 #623 #626 部分）＋退出码统一＋#624；ccmem 矛盾审计不再整批作废、#570 `recall-report`、#625 install 幂等；Orca #616 #552 #618；CCMEM-GAP/IMPL 外部文档更正
 
@@ -787,27 +801,24 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ## 四、⛔ 下一件事（按顺序）
 
-### 4.0 接手顺序（2026-12-03 会话 `f2558b8e` 改写；取代 `9dc99821` 那版——其第 3 条付费验收本轮已跑，第 5 条 flaky 后续大半已做，余项并入下面第 5 条；其余照旧并入）
+### 4.0 接手顺序（2026-12-03 会话 `c9926f89` 改写；取代 `f2558b8e` 那版——其第 2 条面板已重启，第 4 条照旧，第 5 条余项本轮大半已做，剩下的并入下面第 4、5 条）
 
 1. 先读 §3.最新与 §八 第 0 条。远端以 `/usr/bin/git ls-remote` 为准：本轮收尾四仓已推，以现测为准。
-2. **面板**：人重启（`orca panel restart`）之后，`orca status` 应全 ok，`work` 那行是人的组，照旧 warn。如果人还没重启，先提醒人，别替人做（auto 模式会拒）。
-3. **测试者回传**：`tester-update-7.md`（还有未回写的 5、6）由人转发。等测试者提供：#617 的 `deliveryOrder`、W278 的 archive 文件、`requirement show` 重复的原始输出。syncskill 真机按其 spec §8 走。
-4. **ccmem**：2026-12-06（周日）04:17 的周审计之后，照 ccmem handoff §5.0 第 1 条做 GAP 1 切 apply（人裁：达标即可由 agent 切）。每周上限人裁先保持 700，切完再定。#570 的 `used_count` 攒一两周再读。
+2. **面板**：本轮最后一次重启在第二次 repin 之后，`orca status` 除 `work`（人的组）全 ok、`ccloop: c79d3f0 pinned, installed and built`。之后若有合入，`npm run build` 后 `orca panel restart`（本轮 agent 跑成功过）。
+3. **测试者回传**：人转发 `tester-update-8.md`（含补遗）；5/6/7 也还没回写。
+4. **ccmem**：2026-12-06（周日）04:17 周审计之后，照 ccmem handoff §5.0 第 1 条做 GAP 1 切 apply（达标即可由 agent 切）；每周上限 700。#570 的 `used_count` 攒一两周再读。#593 的两问等人（§八 第 0 条）。
 5. **代码余项**：
-   - `allowanceHeldSettlement` 连续三次门在高负载下红，低负载查。
-   - 失败基线重跑（`groupAcceptance.ts` 的 missingBaselines 段）仍只认 `# tests N`：先写一条能打红的判据再改。
-   - node:test spec reporter 的失败身份（node 22.23+ 下 node:test 红跑的 flaky 判定只能 unidentified）。
-   - 同一 base 上已缓存的 `unavailable` 基线不会自动刷新。
-   - `verbs.ts` 的「in N TAP blocks」对非 TAP 措辞不准。
-   - ccloop 存活探针 `kill(…,0)` 遇到 EPERM 偏向拒绝（登记，未改）。
-   - Web 的 `--all` 按钮不展示 `keptForDelivery`。
-   - `parallelCandidates`／brief 的 retries 只看被成本标记的 task；要全量就得服务端汇总（改 schema）。
-   - #562 判据 3 测试者已关，不做。
+   - ccloop 跟进（另仓，Rule 16）：`collectExecution`（`ccloop/src/control/collect.ts`）先读 candidate／stop proof／launch、最后才判 `workerLiveness`，worker 正常结束落在这段间隙时会报出「过期快照＋`worker: lost`」。Orca 侧已兜住（见 §3.最新 `fix(control): settle a worker ccloop reported lost only when a later collect still says so (#273)`）；ccloop 侧应先判活再读状态，或判 lost 后重读。
+   - `schedulerBridge` 固定 30 s 超时与 `decisionsApi`、`chain/cli`、`realSmoke`、`groupAcceptanceGuards` 60 s 场景循环仍未接 load scale。
+   - zod 3→4（Orca＋ccloop 一起迁，再 repin）；syncskill vitest 3→5。
+   - brief 的「Reported explanation」只显示命令之后的文字，不显示 agent 的 `chose`（要改 schema＋Web）。
+   - `src/memory/correctionExport.ts` 有同形的未等待后台写（只在 `--ccmem-corrections` 下跑），可照 `stop()` 模式修。
+   - #542：accept 之后、开跑之前 AC 写错没有出口（人裁本轮不做）。
 6. **跑门**：
-   - `TMPDIR=/tmp`；`ORCA_CCLOOP_BIN` 指向 pin（`664774f`）**检出**构建的 realpath：`/private/tmp/claude-ccloop-pin-664774f/dist/cli.js`。重启后可能被清掉，重建方法是 `git clone --local` ccloop、checkout 该提交、node 22 下 `npm ci && npm run build`。**别指 `node_modules/ccloop`**。
-   - 面板在跑时，Rule 17 守卫要 `ORCA_TEST_ALLOW_LIVE_PANEL=1`。
-   - 负载高时只 `--rerun-failed`，并注明「重跑，不是门」。
-   - repin／`npm ci` 用 node 22（npm 10）；**有别的门在跑时不在主检出 `npm ci`**（§3.最新「事故」）。
+   - `TMPDIR=/tmp ORCA_TEST_ALLOW_LIVE_PANEL=1 ORCA_CCLOOP_BIN=/private/tmp/claude-ccloop-pin-c79d3f0/dist/cli.js npm test`。该路径被清掉就重建：`git clone --local` ccloop、checkout pin、node 22 下 `npm ci && npm run build`；**别指 `node_modules/ccloop`**。
+   - repin／`npm ci` 用 node 22（npm 10）；**有别的门在跑时不在主检出 `npm ci`**；要 repin 的 worktree 独立安装。
+   - 负载高时只 `--rerun-failed`，注明「重跑，不是门」；本轮起等待按负载放大（上限 4×），超时信息带 base/因子/负载。
+   - Orca 的 Tier 0 闸门 hook 不能判「一条命令里多个 git 调用」或 `git -C "$var"`——每条命令只放一个 git 动作、路径写字面量。
 
 ### 4.1 人保留的操作与授权边界
 
@@ -938,6 +949,10 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **web 文案受两处跨包判据约束**：web 的英文 metrics 说明必须与服务端句子逐字一致（根 `tests/metrics/noteCodes.test.ts`，句子在 `src/metrics/compute.ts`，金样 `tests/fixtures/metrics/golden.json` 跟着变）⇒ 改 web 文案后跑根 `tests/metrics`；根测试 `tests/panel/scanPanelText.test.ts`（`scripts/scan-panel-text.mjs`）把 `web/src` 里带空格的字符串字面量当未翻译文案（CSS 选择器也算）——**只跑 `--ws check` 看不见这两条**。jsdom 不实现 `isContentEditable`；新 DOM 测试文件首行要 `// @vitest-environment jsdom`（web 默认 node）；locale 是具名导出。
 - **别在有门在跑时对主检出 `npm ci`**（会话 `f2558b8e` 实栽）：各 worktree 的 `node_modules` 多是软链到主检出；另一个门正写 `node_modules/.vitest-cache` 时 `npm ci` 删到一半 ENOTEMPTY 失败，主检出（连 hook 用的 `tsx`）坏约 3 分钟。先 `ps` 确认无 vitest，或在 worktree 里删掉软链（`/bin/rm -f node_modules web/node_modules`，只删链接）后独立安装；repin 一律这样做（`pin-ccloop.mjs` 会 `npm install`，软链会改到主检出）。
 
+- **syncskill 的 vitest 排除 `**/.claude/**`**：在 `.claude/worktrees/…` 下跑 `npm test` 选中 0 文件，看起来是绿（会话 `c9926f89` 一个子 agent 报过「1160 passed」，实际是别处跑的）。syncskill 的 worktree 建在 `.claude` 之外。
+- **Orca 的 Tier 0 闸门 hook 判不了「一条命令里多个 git 调用」或 `git -C "$var"`**，会整条拦下（「Could not decide」）——每条 Bash 只放一个 git 动作、路径写字面量（会话 `c9926f89` 实测）。
+- **「拆除时 ENOTEMPTY」先查谁还在写**：会话 `c9926f89` 四次门里的这类红，根因是面板 `close()` 之后后台测量还在写 state dir（产品缺陷），不是负载。
+
 ### 6.8 ccloop 侧（Orca 用到时要知道）
 
 - `run`／`resume` 退出码 `succeeded ? 0 : 2`，四个非成功终态压成 2 ⇒ 读 `loop-state.json` 的 `status`；`blocked_waiting_human` 是终态且不可 resume。
@@ -997,43 +1012,27 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
 
-0. **会话 `f2558b8e`（2026-12-03 凌晨）待人**。会话 `9dc99821` 那几条的去向：
-   - ① 转发→并入下面 ③；② 全量门→仍待，并入 ⑦；③ syncskill 真机→仍待，并入 ⑧；
-   - ④ 付费组合验收→**本轮已跑**（§3.最新）；⑤ 每周上限→人「同意」先保持 700；⑥ 可逆决定→人「同意」；
-   - ⑦ 清理→本轮已做其中的变异副本与 hooksPath，issuemd 未提交改动与 `npm audit` 仍挂着，并入 ⑩。
+0. **会话 `c9926f89`（2026-12-03 上午→中午）待人**。会话 `f2558b8e` 那几条的去向：① 面板重启→本轮 agent 已做（人「帮我重启」）；② ccmem handoff 补丁→已应用并提交（key 一句按人答改为「实际不用，不轮换」）；③ 测试者转发→并入下面 ①；④ key 轮换→人答不用；⑤ `level.json`→已补 `claude-opus-5-5: 1000000`；⑥ 可逆决定→人「同意」；⑦ 全量门→仍待，并入 ⑤；⑧ syncskill 真机→仍待，并入 ⑥；⑨ ccmem GAP 1→照旧（§4.0 第 4 条）；⑩ 清理→本轮已做大半，余下并入 ⑦。
 
-   ① **`orca panel restart`（人在自己终端做）**：
-      - agent 跑它被 auto 模式归为破坏性动作拒了。
-      - 不重启，面板就还是旧 dist：`orca status` 报 `service-code: panel-stale`、`web` 是旧 bundle、`projects: restart needed for: removed:textstats-acceptance`。
-      - 新的 `node_modules`（pin `664774f`）与 build 已就位，重启后应全 ok。
-   ② **ccmem handoff 一处编辑留给人跑**：Edit 被 auto 模式「无判定」拦下，没重试。
-      - 跑 `/usr/local/bin/node /private/tmp/claude-501/-Users-biran-code-skills-orca-Orca/f2558b8e-d5d2-46f9-a0be-5cb5abd23319/scratchpad/apply-ccmem-handoff.mjs`，再在 ccmem 提交。
-      - 它只改 ccmem §5.0 第 0 条：记下人对上限与可逆决定的「同意」、12-06 04:17、key 轮换提醒。
-      - scratchpad 被清掉的话，就照这句话手改。
-   ③ **测试者转发**：`.superpowers/sdd/2026-12-01-issue-audit/tester-update-7.md`（5、6 也还没回写）。
-   ④ **安全**：控制器核 ccmem 配置时，把 `~/.claude/ccmem/config.json` 的 `embedding` 段整段打进了会话转录，含 `openai_api_key` ⇒ 建议轮换（agent 不碰凭据）。
-   ⑤ **`.orca/level.json` 没有 `claude-opus-5-5` 的窗口大小**：每次工具调用 hook 都报 `orca level: no reading`。要一个权威数字（agent 不自估，Rule 14）。
-   ⑥ **本会话可逆决定待审**：
-      - **ccloop**：kill 返回 EPERM 视为进程组已没（codex＋claude）；存活探针不动。
-      - **#539**：brief 只在有成本标记时读 results；Web 按 task 逐 run 读 results。
-      - **parallelCandidates**：拆分自己 unit 图要的边也算保留（没有交付顺序也一样）。
-      - **拆分 schema**：缺省键补空值，`null` 仍拒；`node -e` 只豁免内置模块，第三方裸包仍拒；v9/v10 提示词字节不改。
-      - **`requirement open --limit`**：部分值与 open 默认合并。
-      - **accept 抬高 limit**：保留（spec §9.1），但说出来。要「保留人的值」须改 §9.1，归人裁。
-      - **已结束组**：只有 not-passed 且未归档才给回答出口。
-      - **node-spec**：只计数不给身份；Orca 只改 suite-count 基线一处。
-      - **付费验收**：没 apply estimate。
-      - **控制器**：五批叠起来＋repin 后只跑一次合并门（门选中的是五批改动的并集），没有每批 rebase 后各跑一次；停掉了一次对中间树的推迟文件补跑（最终门推迟 0）。
-   ⑦ **全量门**：发版前要一次低负载 `test:full`（Orca），以及 ccloop/ccmem/syncskill 全套。
-   ⑧ **syncskill 真机**：spec §8 四步＋`remote check`／`status --remote`；共用服务器的机器一起升级。
-   ⑨ **ccmem**：12-06 04:17 之后 GAP 1 切 apply（agent 可做）。
-   ⑩ **清理（可选，归人）**：
-      - 本轮变异副本 `/private/tmp/f2558-mut-{stall,539display,splitschema,pardelivery,paid-papercuts,paid-papercuts-web,nodespec,basecount}`；
-      - 旧 pin 构建 `/private/tmp/claude-ccloop-pin-{bce944a,ec9e657,10abcfd}`（`664774f` 那份门还要用）；
-      - 付费验收 scratch 仓 `/Users/biran/code/skills/orca/.wt-paid-acceptance-20261203`（含分支 `orca/textstats-paid-20261203`）与 `$TMPDIR/textstats-acceptance-flaky.state`；
-      - issuemd 仓那份未提交改动（非本轮）；
-      - `npm audit`：Orca 11、syncskill 9；
-      - nvm v22.23.4 暂勿卸（repin 要 npm 10）。
+   ① **转发** `.superpowers/sdd/2026-12-01-issue-audit/tester-update-8.md`（含补遗；5/6/7 也还没回写）。
+   ② **ccloop 三处判据改写待人逐条点名**（ccloop Rule 15；本轮只有概括授权）：`tests/runtime/codex/phaseIsolationAdapter.test.ts` 两条、`tests/testOutcomes/testOutcomes.test.ts` 逐 fixture 一条，详见 ccloop handoff「最新」。
+   ③ **ccmem #593 spec §9 两问**：加法、且有测试证明 hook 读路径不需要的迁移，能否不再单独点头就合入 main；冻结期间会话一律不保存可否接受。
+   ④ **4 个旧 worktree 要 `--force` 删**（内容已在 main，patch 已存）：`git -C /Users/biran/code/skills/orca/Orca worktree remove --force .claude/worktrees/{agent-a2488991cafac5e35,agent-a6a4af134d9121ce0,agent-abd71e3ef347d8ea5,requirement-550-515}`，再 `git branch -D` 对应的 `worktree-*` 分支。
+   ⑤ **全量门**：发版前一次低负载 `test:full`（Orca），ccloop/ccmem/syncskill 全套；ccloop 本轮各门都在高负载下各红一条不同超时，低负载那次（liveness 分支，负载 ~70）54 文件 630 条全绿。
+   ⑥ **syncskill 真机**：`remote upgrade`、预检降级、只读不写远端、#486/#518/#554/#619/#620/#621 都要真实 ssh 主机复核；owner 本机 `~/.syncskill/config.json` 的 `servers` 一直是空的（各备份都空），只能测试者那边复核。
+   ⑦ **清理（可选，归人）**：本轮 agent 留下的 `/private/tmp/{orca-acc-baselines-c9926f89-mut,orca-ls2-mut,orca-mut-setint,orca-enotempty-clone,ccmem-epipe-idempotent-mut,ccmem-omp-prompt-hook-mut2,ccloop-liveness-eperm-mut,ccloop-liveness-eperm-main,orca-tmp-*}`、旧 pin 构建 `/private/tmp/claude-ccloop-pin-7abc371`（门已改用 `c79d3f0`）；付费验收 scratch 仓 `/Users/biran/code/skills/orca/.wt-paid-acceptance-c9926f89`（分支 `orca/wordkit-paid-c9926f89`）与上一轮的 `.wt-paid-acceptance-20261203`；`npm audit` 余项（Orca zod、syncskill vitest）。
+   ⑧ **本会话可逆决定待审**：
+      - **#515** 出口先 retry 后 revise（人裁）；**#523** restart 只告警不拦；**#548** 无交付顺序时 accept 只提示一行。
+      - **load scale**：上限 4×、等待开始时读负载、默认 20 s 也按负载放大（空闲不变；重负载下每个文件最多 80 s）；不自动重跑。
+      - **验收基线**：过期 `unavailable` 按 ccloop `builtAt` 重算一次（不加列），重算原地 UPDATE。
+      - **#616** brief 不合 strict schema 时 advisory 降级并点名路径，不再 500。
+      - **set-integration**：`flow pause/resume`、`project set-integration` 改登记为 token；local 交付提示默认 `--trigger group --method merge`。
+      - **面板 close** 等测量写完而不是取消它（目录遍历上限 50 万条）。
+      - **依赖**：只做 semver 兼容修复；zod、vitest 大版本不动。
+      - **ccloop**：#520 所有未完成 codex 调用留下界（含 handoff／stop 中止）；EPERM 探针用 `ps` 核实、`ps` 不可用时保守；锁探针不改。
+      - **ccmem**：pi 把 custom 消息轮当 prompt；omp 用 `context` 事件、只在每个 run 第一次调用跑；`CCMEM_DEBUG` 新开关；db-stats 独立动词；#593 不做 daemon 自动迁移、CLI 只读视图对任何待执行迁移都只读回答；EPIPE 时以命令自己的退出码结束（不是 141）；017/018 直接改已发布迁移为 `IF NOT EXISTS`（循 #454 前半的先例）。
+      - **syncskill**：链接是否归 syncskill 管看它指向哪里（不看 `config.links`）；`remote upgrade` 独立命令；`E_CONFIG_CHANGED`／`E_CONFIG_UNHEALTHY` 都 exit 3；refresh/probe 读上次 push 写的 `remote_agents`。
+      - **控制器**：pi 由控制器重装到 `/usr/local/bin/node`（旧扩展文件备份在会话 scratchpad `pi-backup/`）；第二次 repin 门的两条断言红按「新 pin 3/3 绿、旧 pin 同样红过」判为非 repin 引入后合入。
 1. ~~push~~ **已推（会话 `57896c64`，2026-11-20）**：Orca、ccloop、ccmem 本地 main＝远端（`ls-remote` 现核）；syncskill 的 #398 本地提交未推（授权只到三仓）。测试者台账 `orca_archived_files/issue-20261023.md` 本会话未动；对本会话已修项已过期：#382 #383 #384 #386 #387(证据) #388 #389 #390 #391 #392 #393 #394 #396 #397 #398 #399。**会话 `9299e610`（2026-11-20 第三批）已修**：#400（working-tree `core.symlinks`）、#389（operator set-limit 旁安装）、#390（选择框位置/文案）、#393（前端增量游标；服务端全局 `dispatchBlocked` 缺口登记）、#370（归档清 wake＋unarchive 重新 arm continuation）、#383（reported＋两绿记 flaky）、#369 残余（`provider-error` 豁免、stalled 文案）；ccmem #396 代码已生效（daemon 已重启，日志未轮转）、syncskill #398 已重 build 并实测 0.18–0.28s。**三仓推送已完成**（`/usr/bin/git ls-remote` 现核本地＝远端）。台账状态表仍待测试者更新。
    - **会话 `c8fc876f`（2026-11-20 第四批）新增已修**：#401（hint 读 code 前缀＋点名候选）、#402（brief 列未答行＋`--command` 可写 suite 名）、#387（验收证据＋tip 测试数不足一半判 failed）、#393（服务端 cursor）、#385（requirement 单元提示，v9 暂缓）；ccloop #369（静默 run 1 s ceiling tick，已推＋repin）、ccmem #396（日志轮转已执行＋vec_backfill 退避，daemon 待重启）。#370 只出设计（状态模型）。**请测试者更新**：#369 可收窄为「模型目录健康未接入」；#370 转设计；#395 转设计；#401/#402 转为已修待现场复核。
    - **会话 `cc03e171`（2026-11-20 深夜）新增**：syncskill **#421 #422**、ccmem **#413 #418 #416 度量**、Orca **#418 #419 #366** 上本地 main；ccmem／ccloop 已推，Orca 待 wide 后推；面板 wide 后重装。**请测试者更新**：#421/#422 已修待现场复核；#413 已实现原生 ollama provider（本机无模型，未切配置）；#415 仍只修 P1；#418 读路径已实现、写回/纠正默认仍按设计；#419 生命周期已修（历史组 panel start 自动收敛）；#366 `orca gc`＋`status --disk` 已实现（workspace 的 no-checkout 情况仍跳过）。**待人**：#417 `work.memory` bundle 实现、#413 真实 Ollama 链路、#363 settle lane 分片、#419 `--all-derived`、#416 codex P0。
