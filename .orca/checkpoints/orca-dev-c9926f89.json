@@ -3,50 +3,53 @@
   "runId": "orca-dev-c9926f89",
   "runtime": "claude-code",
   "sessionRef": "c9926f89-94ae-44ca-8f52-7aadac1389de",
-  "writtenAt": "2026-12-03T01:43:49.552Z",
-  "head": "cf852652518004b77c0abd05f7fc0c05ad5777cb",
+  "writtenAt": "2026-12-03T03:52:39.064Z",
+  "head": "1acb94c50e9e9c07b7528bc70e2826ad02b7d9d6",
   "level": {
     "kind": "reading",
-    "level": 340482,
+    "level": 458649,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Wait for the Orca acceptance-baselines agent (branch fix/acceptance-baselines-c9926f89); rebase, gate with ORCA_CCLOOP_BIN=/private/tmp/claude-ccloop-pin-7abc371/dist/cli.js, ff-merge",
-    "npm run build (root+web) in main, orca panel restart, orca status all ok",
-    "Write ccmem + Orca handoffs (ccloop done: dbccae3), tester-update-8 addendum, push Orca/ccloop/ccmem/syncskill (allow-push this session), ls-remote verify"
+    "Decide repin c79d3f0: compare workerLostE2E / taskResultPaired on main (pin 7abc371) vs repin worktree (c79d3f0); merge only if not caused by the ccloop liveness change",
+    "Merge test/teardown-enotempty (rebase, gate covered), build, panel restart, push Orca",
+    "Write Orca handoff (§3 new, demote f2558b8e, fold 9dc99821; §4.0; §八 0), tester-update-8 addendum; update ccloop handoff pin line if repinned; push four repos"
   ],
   "open": [
-    "syncskill gate on main red only on load timeouts (profile-inject-cli, install-cli); needs a low-load run",
-    "ccloop gate never green at load 120-190; low-load run needed",
-    "omp prompt hook not fixed (#579 omp half)"
+    "repin c79d3f0 gate: 2 assertion reds (workerLostE2E 'never asks ccloop to settle a run whose worker is alive', taskResultPaired revision 3 vs 2) at load 88-140 — cause unknown",
+    "syncskill main gate after audit merge not run at low load"
   ],
   "awaitingHuman": [
     {
       "kind": "named-authorization",
-      "what": "ccloop Rule 15: three rewritten criteria (phaseIsolationAdapter x2, testOutcomes per-fixture spec) need the human to name them"
+      "what": "ccloop Rule 15: three rewritten criteria from #543/#520 batch need the human to name them"
     },
     {
       "kind": "tied-evidence",
-      "what": "ccmem #593 spec §9: may an additive migration merge without a separate nod; is nothing-saved-while-frozen acceptable"
+      "what": "ccmem #593 spec §9 two questions"
+    },
+    {
+      "kind": "irreversible",
+      "what": "4 orphan Orca worktrees with uncommitted (already-merged) work need git worktree remove --force by the human; patches saved under .superpowers/sdd/2026-12-03-orphan-worktrees/"
     }
   ],
   "measurements": [
     {
       "command": "/usr/bin/git -C /Users/biran/code/skills/orca/Orca ls-remote origin refs/heads/main",
       "exitCode": 0,
-      "commit": "cf852652518004b77c0abd05f7fc0c05ad5777cb",
-      "observedAt": "2026-12-03T01:43:47.488Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-c9926f89-KU83DF/1.txt"
+      "commit": "1acb94c50e9e9c07b7528bc70e2826ad02b7d9d6",
+      "observedAt": "2026-12-03T03:52:37.940Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-c9926f89-9kP2u9/1.txt"
     },
     {
       "command": "orca status",
       "exitCode": 0,
-      "commit": "cf852652518004b77c0abd05f7fc0c05ad5777cb",
-      "observedAt": "2026-12-03T01:43:49.447Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-c9926f89-KU83DF/2.txt"
+      "commit": "1acb94c50e9e9c07b7528bc70e2826ad02b7d9d6",
+      "observedAt": "2026-12-03T03:52:38.984Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-c9926f89-9kP2u9/2.txt"
     }
   ]
 }
