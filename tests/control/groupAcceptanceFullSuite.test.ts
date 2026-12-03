@@ -11,6 +11,7 @@ import { createWebWakeHandlers } from "../../src/control/webDispatch.js";
 import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
 import { acceptanceSetupDigest, failureIdentitiesOf, recordAcceptanceFailureIdentities } from "../../src/control/acceptanceFailureIdentity.js";
+import { readSuiteCountBaseline } from "../../src/control/acceptanceSuiteBaseline.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 
@@ -236,6 +237,29 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
       const record = group(t).acceptance;
       expect(record.fullSuite).toMatchObject({ invocationTests: [79, 79, 79], baseline: { exits: ["1"], tests: 552 } });
       expect(record.result).toBe("failed");
+    } finally { await t.h.dispose(); }
+  });
+
+  it("a red task check's failure-baseline re-run keeps the count the shared reader gives (node:test spec, no `# tests N`)", async () => {
+    // The re-run at the base of a red check other than the suite records the base's failing tests and its count. That count
+    // is what a later group reads as its suite count when this command becomes the suite (readSuiteCountBaseline's
+    // failure-baseline fallback), so #387's shortfall rule needs it. node 22.23.4 / 24.x print the spec reporter into a
+    // pipe: no `# tests N` line, only `ℹ tests N`; the tip was counted by the shared reader and this re-run was not.
+    const spec = ["✖ known failure (1.2ms)", "ℹ tests 552", "ℹ suites 0", "ℹ pass 551", "ℹ fail 1", "ℹ cancelled 0", "ℹ duration_ms 10", "",
+      "✖ failing tests:", "", "test at tests/acceptance.test.js:1:1", "✖ known failure (1.2ms)", "  AssertionError: 1 !== 2", ""].join("\n");
+    // Red only in the acceptance's scratch trees (tip and base), so each task's own run of it passes.
+    const check = `case "$PWD" in *group-acceptance-*) mkdir -p tests; touch tests/acceptance.test.js; printf '%s' '${spec}'; exit 1 ;; *) true ;; esac`;
+    const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { requiredChecks: [check] }); try {
+      await t.claim(); await t.claim();
+      const driver = t.driver();
+      await untilDeadline(driver, () => group(t).acceptance !== undefined);
+      const record = group(t).acceptance;
+      const comparison = record.identityComparisons.find((item: { command: string }) => item.command === check);
+      expect(comparison).toMatchObject({ baselineSource: "collected" });
+      expect(comparison.baseIdentities.map((identity: { testPath: string[] }) => identity.testPath)).toEqual([["known failure"]]);
+      const key = { repoId: "repo", base: git(t.repo, "rev-parse", "main"), command: check, setupDigest: acceptanceSetupDigest([]), reporter: "node-test-tap-v1" as const };
+      // mutation: count the re-run from a `# tests N` line only (testsRan(answer.tail)) -> null, no later suite count, red
+      expect(readSuiteCountBaseline(t.h.store, key)).toMatchObject({ state: "counted", tests: 552, source: "failure-baseline" });
     } finally { await t.h.dispose(); }
   });
 
