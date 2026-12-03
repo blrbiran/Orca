@@ -9,8 +9,13 @@ import type { ArtifactRef } from "../../src/control/types.js";
 import { latestRequestForRun, writeHandoffRequest } from "../../src/control/stopIntent.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { ccloopWorlds, realBinary, startGroup, workRuns, until } from "./fixtures/ccloopWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const worlds = ccloopWorlds({ rootPrefix: "orca-allowance-held-", epochPrefix: "allowance-held-" });
+// Session c9926f89 (2026-12-03): red in three consecutive gates at load 160-230 on 10 cpus, green 3/3 at load 6-13 (each
+// run 17-25 s for both criteria). The inner `until` budgets stretch with the load at each wait; the criterion's own 30 s
+// stretches with the load read when the file is collected (tests/helpers/loadScale.ts: never shorter, at most 4x).
+const CRITERION_MS = loadScaledMs(30_000);
 afterAll(worlds.removeRoots);
 
 describe.skipIf(!realBinary)("parked allowance settlement in a held group (#213)", () => {
@@ -72,7 +77,7 @@ describe.skipIf(!realBinary)("parked allowance settlement in a held group (#213)
       const checkpointId = String(runtime.store.db.prepare("SELECT id FROM checkpoints WHERE run_id=?").get(parked.runId)!.id);
       expect((await exportResumeBundle(runtime.store, { predecessorRunId: parked.runId, newSourceDir: join(sourceDir, "..", `${parked.runId}-continuation`) })).checkpointId).toBe(checkpointId);
     } finally { await world.teardown(); }
-  }, 30_000);
+  }, CRITERION_MS);
 
   it("yields a parked allowance to a handoff request arriving while the checkpoint is persisted", async () => {
     const world = await worlds.world(
@@ -111,5 +116,5 @@ describe.skipIf(!realBinary)("parked allowance settlement in a held group (#213)
         expect(Number(runtime.store.db.prepare("SELECT active FROM runs WHERE id=?").get(run.runId)!.active)).toBe(1);
       } finally { spy.mockRestore(); }
     } finally { await world.teardown(); }
-  }, 30_000);
+  }, CRITERION_MS);
 });

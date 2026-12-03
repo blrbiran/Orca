@@ -10,7 +10,10 @@
  * 33.60 s, the slowest criterion (N2) 9,675 ms -- about half of DRIVER_WAIT_MS. The same file lost 4 criteria in a full
  * gate at load 36.30, which is why the timeout now says what it waited, so a reader can tell "slow" from "stuck".
  * The message keeps "before the deadline": scripts/failureBuckets.mjs files it as a timeout by those words.
+ * Session c9926f89 (2026-12-03): the budget is stretched by the load read at the start of the wait (./loadScale.ts --
+ * never shortened, at most LOAD_SCALE_CAP times), and the message names the budget it was given and the load.
  */
+import { describeBudget, scaledBudget } from "./loadScale.js";
 
 /** The default budget of a driver wait: 20 s. */
 export const DRIVER_WAIT_MS = 20_000;
@@ -31,10 +34,14 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** A predicate's own source, one line, as the "for <what>" of a timeout when the caller names nothing. */
 const describe = (predicate: () => boolean): string => predicate.toString().replace(/\s+/g, " ").trim();
 
-/** Rounds `driver` until `predicate` holds, or throws naming the time waited, the rounds run and what it waited for. */
+/**
+ * Rounds `driver` until `predicate` holds, or throws naming the time waited, the rounds run, what it waited for and the
+ * budget (`deadlineMs` stretched by the load, ./loadScale.ts).
+ */
 export async function waitForDriver(driver: RoundDriver, predicate: () => boolean, options: { deadlineMs: number; order: DriverWaitOrder; what?: string }): Promise<void> {
+  const budget = scaledBudget(options.deadlineMs);
   const started = Date.now();
-  const deadline = started + options.deadlineMs;
+  const deadline = started + budget.ms;
   let rounds = 0;
   while (!predicate() && Date.now() < deadline) {
     if (options.order === "sleep-first") {
@@ -46,7 +53,7 @@ export async function waitForDriver(driver: RoundDriver, predicate: () => boolea
     }
   }
   if (!predicate()) {
-    throw new Error(`the driver did not reach the expected state before the deadline: waited ${Date.now() - started} ms over ${rounds} rounds for ${options.what ?? describe(predicate)}`);
+    throw new Error(`the driver did not reach the expected state before the deadline: waited ${Date.now() - started} ms over ${rounds} rounds for ${options.what ?? describe(predicate)}; ${describeBudget(budget)}`);
   }
 }
 
