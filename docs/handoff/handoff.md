@@ -69,7 +69,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **台账**：`issuemd list … --json` 现测 52 条 open；本机归档文件缺失，609 条 `W278`。转发 `.superpowers/sdd/2026-12-01-issue-audit/tester-update-11.md`，它覆盖当时全部 open，优先于 9/10 的同号描述；不直接改测试者台账。四个旧 Orca worktree 原路径和注册均已不存在，不再请求强删。
 - **Orca #273 / `taskResultPaired`**：同一候选里旧、新 pin 各 2/2（定向，不是门）。只在 ccloop 已发表终态 revision 3 时延迟读取，能使 Orca 业务 `settled`、可选视图仍 `stale / task-result-rpc-timeout` revision 2（`/private/tmp/orca-paired-audit.JUWPdR/final-injected.log`）；未证明是原门那次的根因。设计与计划见 `docs/superpowers/{specs/2026-12-03-final-task-result-collection-design,plans/2026-12-04-final-task-result-collection}.md`；固定 phase sleep 换成真实 fake 的受控放行，含实际 handoff latch。补正放行前判据后精确新 pin 定向 2/2；`fix(control): retain final results through a brief optional timeout` 加入同一 owner/同一 67 秒 flush 预算内的一次可选超时重读，实际删除前复检无新 job。旧 pin 改动集门在本实现树 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<c79d3f0 clone build> npm test -- --base main -- --maxWorkers=2` exit 0、2 文件 54/54、无跳过/延后（`/private/tmp/orca-collector-affected.asjWzL/npm-test.log`）。候选还需独立复审和 repin 门，真实面板未动。
 - **ccloop**：#273 已在上游；不需要为同一锚点再发代码。#634 概括授权仍不代四条逐条点名（ccloop Rule 15），不合入；Go/Cargo 归属保持开放。
-- **ccmem**：两份外部 CCMEM-GAP／IMPL 已备份并写回，补合成离线与生产相关性界线、GAP 3 不是重抛即可、安全恢复未交付。GAP 1 仍等周审计和独立门；GAP 2 不读真实语料或改默认；GAP 3 只做独立评审的设计。生产库、真实 daemon、面板和付费模型均未动。
+- **ccmem**：#593 README 与 GAP 3 的独立评审设计已快进合入；迁移只读定向 14/14，具体命令与证据见 ccmem handoff §1.最新。两份外部 CCMEM-GAP／IMPL 已备份并写回，补合成离线与生产相关性界线。GAP 1 仍等周审计和独立门；GAP 2 不读真实语料或改默认；GAP 3 不实施生产重试，待 daemon 锁、排队 fencing 与忙库结算先成立。生产库、真实 daemon、面板和付费模型均未动。
+- **syncskill 隔离工作**：#632 真基线／暂存校验计划及窄保护在 `fix/tester-next-c151418a`；#636 原子发布在 `design/atomic-receiver-c151418a`，不宣称全局锁；JSONL/#630 在 `fix/jsonl-operator-c151418a`；#629 在 `fix/unmaterialized-source-c151418a`，独立评审发现 Git checkout 剩余文件的 pull 保护和序列化保留合法技能名两项重要问题，处理后才可合入。Q1/Q2 仍保留旧分支、不绕过被拒集成。
 
 ### 3.上一轮（2026-12-03 晚，会话 `74135111`）—— 台账复核、#640 与关闭修复、ccmem #635／plist、syncskill 接收端保护、ccloop #273 repin 候选
 
