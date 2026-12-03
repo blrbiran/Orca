@@ -69,6 +69,21 @@ describe("group brief (issue 199)", () => {
       expect(out.stdout).not.toContain("Suite test-count completeness was not verified.");
     });
 
+  // #616 remainder: the panel leaves its brief out when it fails the brief's schema; the CLI says so by name and where,
+  // and still prints the primary view, for brief and show alike.
+  it.each(["brief", "show"] as const)("group %s names a brief the panel left out for its schema, and keeps the primary view", async (action) => {
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha": { status: 200, body: { ...VIEW, ledger: undefined } },
+      "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 200, body: {
+      schema: "orca-suite-count-evidence-v1", epoch: "e", groupId: "g-alpha", projectionSeq: 4, tip: { state: "not-recorded" }, delivered: { state: "no-target" },
+      sampledAt: 1, briefOmitted: { reason: "brief-schema-mismatch", paths: ["brief.preexistingFailuresWaiting.0.explanations.0.runId"] },
+    } } });
+    const out = await cli(["group", action, "g-alpha"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("g-alpha");
+    // mutation: drop the briefOmitted branch in readCountPair -> "invalid or inconsistent response", red
+    expect(out.stderr).toBe("suite-count advisory unavailable: the panel's brief does not match its schema at brief.preexistingFailuresWaiting.0.explanations.0.runId (brief-schema-mismatch)\n");
+  });
+
   it("rejects individually valid paired evidence for a different tip", async () => {
     const tip = "a".repeat(40);
     const acceptance = { tip, result: "passed", commands: [], at: 1, fullSuite: { command: "npm test", suggestion: null, exits: ["0"], flaky: false } };

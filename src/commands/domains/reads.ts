@@ -72,8 +72,16 @@ function countPairMatches(groupId: string, pair: CountPair): boolean {
 
 async function readCountPair(c: WriteContext): Promise<CountPair | null> {
   try {
-    const { suiteCountEvidenceWithBriefSchema } = await import("../../control/webProtocol.js");
-    const result = suiteCountEvidenceWithBriefSchema.safeParse(await c.read(`groups/${ids(c, "group")}/suite-count-evidence?include=brief-v1`));
+    const { suiteCountEvidenceBriefOmittedSchema, suiteCountEvidenceWithBriefSchema } = await import("../../control/webProtocol.js");
+    const answer = await c.read(`groups/${ids(c, "group")}/suite-count-evidence?include=brief-v1`);
+    const omitted = suiteCountEvidenceBriefOmittedSchema.safeParse(answer);
+    if (omitted.success) {
+      // #616 remainder: the panel left its brief out because it failed the brief's schema; say where, keep the primary view.
+      const at = omitted.data.briefOmitted.paths.length === 0 ? "" : ` at ${omitted.data.briefOmitted.paths.join(", ")}`;
+      c.io.stderr(`suite-count advisory unavailable: the panel's brief does not match its schema${at} (brief-schema-mismatch)\n`);
+      return null;
+    }
+    const result = suiteCountEvidenceWithBriefSchema.safeParse(answer);
     if (!result.success || !countPairMatches(ids(c, "group"), result.data)) {
       c.io.stderr("suite-count advisory unavailable: invalid or inconsistent response\n");
       return null;

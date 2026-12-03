@@ -47,7 +47,7 @@ import type { WebControlService } from "../control/webService.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { readOnlySnapshot, type ControlStore } from "../control/store.js";
 import { suiteCountEvidenceOf } from "../control/groupAcceptanceRecord.js";
-import { suiteCountEvidenceViewSchema, suiteCountEvidenceWithBriefSchema } from "../control/webProtocol.js";
+import { suiteCountEvidenceBriefOmittedSchema, suiteCountEvidenceViewSchema, suiteCountEvidenceWithBriefSchema } from "../control/webProtocol.js";
 import type { TrustedControlConfig } from "./controlConfig.js";
 import { controlErrorCatalog, sendControlError, sendMappedControlError } from "./controlErrors.js";
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
@@ -394,7 +394,11 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
         const sampledAt = deps.store.now();
         const observation: { state: "present" | "omitted" | "failed"; observedAt: number } = { state: "omitted", observedAt: sampledAt };
         const brief = groupBrief(groupId, sampledAt, observation);
-        return suiteCountEvidenceWithBriefSchema.parse({ ...evidence, brief, sampledAt, checkoutObservation: observation });
+        const paired = suiteCountEvidenceWithBriefSchema.safeParse({ ...evidence, brief, sampledAt, checkoutObservation: observation });
+        if (paired.success) return paired.data;
+        // #616 remainder: a brief that fails its strict schema leaves the brief out, named, instead of answering 500.
+        const paths = [...new Set(paired.error.issues.map((issue) => issue.path.join(".")))].slice(0, 5);
+        return suiteCountEvidenceBriefOmittedSchema.parse({ ...suiteCountEvidenceViewSchema.parse(evidence), sampledAt, briefOmitted: { reason: "brief-schema-mismatch", paths } });
       });
       res.json(view);
     } catch (error) {

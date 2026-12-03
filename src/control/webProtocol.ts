@@ -2608,6 +2608,15 @@ export const suiteCountEvidenceWithBriefSchema = suiteCountEvidenceViewSchema.ex
   sampledAt: safeInteger,
   checkoutObservation: z.object({ state: z.enum(["present", "omitted", "failed"]), observedAt: safeInteger }).strict(),
 }).strict();
+/**
+ * #616 remainder: the paired read when the brief the panel built fails its own strict schema (the producer gained a key the
+ * schema lacks). The count evidence is still answered, the brief is left out, and `briefOmitted` names where it failed --
+ * never a 500 on every `group brief` / `group show`.
+ */
+export const suiteCountEvidenceBriefOmittedSchema = suiteCountEvidenceViewSchema.extend({
+  sampledAt: safeInteger,
+  briefOmitted: z.object({ reason: z.literal("brief-schema-mismatch"), paths: z.array(z.string()).max(5) }).strict(),
+}).strict();
 
 // Tester follow-up G Part 4.7: one run's stored handoff as the group detail lists it (taskHandoffs.ts records).
 const handoffFileStateSchema = z.object({

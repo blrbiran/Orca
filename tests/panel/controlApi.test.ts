@@ -160,6 +160,27 @@ describe("suite count evidence endpoint", () => {
     expect(groupBriefV1Schema.safeParse(paired.brief).success).toBe(true);
   });
 
+  // #616 remainder: whatever the next drift between the brief producer and its strict schema is, the paired read answers
+  // the count evidence and names where the brief failed -- not 500 on every `group brief` / `group show`.
+  it("answers 200 without the brief, naming where it failed, when the brief does not match its schema", async () => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-count-drift", paths);
+    expect((await command(panel, "/api/control/groups/import-plan", {
+      commandId: "count-drift-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    })).status).toBe(201);
+    // A run id the brief schema refuses stands in for any key or value the producer emits that the schema lacks.
+    panel.store.db.prepare("INSERT INTO activity(group_id,task_id,run_id,kind,body,at) VALUES (?,?,?,'preexisting-failure',?,1)")
+      .run(GROUP, "a", "run-said", JSON.stringify({ taskId: "a", runId: "run said!", command: "npm test", chose: "continued", said: "flaky network" }));
+    expect(groupBriefV1Schema.safeParse(await json(await get(panel, `/api/control/groups/${GROUP}/brief`))).success).toBe(false);
+    const response = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence?include=brief-v1`);
+    // mutation: parse the pair with .parse again (no fallback) -> 500, red
+    expect(response.status).toBe(200);
+    const body = await json(response) as Record<string, unknown>;
+    expect(body).toMatchObject({ schema: "orca-suite-count-evidence-v1", groupId: GROUP, tip: { state: "not-recorded" },
+      briefOmitted: { reason: "brief-schema-mismatch", paths: ["brief.preexistingFailuresWaiting.0.explanations.0.runId"] } });
+    expect(body).not.toHaveProperty("brief");
+  });
+
   // #618: the documented paths -- show `.body.summary.<key>`, brief `.body.<key>` -- name the same value for every key of
   // the group view's summary, through the real routes.
   it("the brief carries the group view's summary flattened, value for value", async () => {
