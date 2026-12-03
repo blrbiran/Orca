@@ -74,7 +74,7 @@ describe("the panel shows the edges an apply-parallel kept for delivery", () => 
       onSelect={() => {}} onCommand={() => {}} refusal={null} kept={kept} />).container;
     // mutation: drop the kept paragraph from RequirementsPanel -> null, red
     expect(page.querySelector("[data-kept-for-delivery]")?.textContent)
-      .toBe("Draft 2 keeps 1 edge the delivery checks need, so it was not dropped: exporter → images (delivery-order-missing:U1:U2)");
+      .toBe("Draft 2: 1 edge stays because the delivery checks need it: exporter → images (delivery-order-missing:U1:U2)");
     cleanup();
     // Another requirement open: its notice is not this one's.
     const other = render(<RequirementsPanel config={config} summary={summaryWith(view)} views={{ r: view }} selected="r" agents={null} language="en"
