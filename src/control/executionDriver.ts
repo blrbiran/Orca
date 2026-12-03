@@ -2730,6 +2730,12 @@ export function workerReportActionable(report: Pick<ExecutionReport, "worker" | 
 export async function settleLostWorker(deps: ExecutionDriverDeps, run: DriverRun, reason: string, underStop = false): Promise<boolean> {
   const port = portFor(deps, run);
   if (port.settleLostWorker === undefined) return false;
+  // ccloop's collect reads the candidate, its stop proof and the launch before it asks whether the worker is alive, so a
+  // worker that ended normally in between is reported `lost` beside a snapshot taken while it was still running. A dead
+  // worker writes nothing more, so a collect started after that verdict is consistent: only one that still reports an
+  // actionable lost worker is settled. Otherwise the next round collects the worker's own end.
+  const again = await port.collect(readStartEnvelope(deps.store, run), readDriverRun(deps.store, run.runId).highWater);
+  if (again.worker?.state !== "lost" || !workerReportActionable(again)) return false;
   try { await port.settleLostWorker(readStartEnvelope(deps.store, run)); }
   catch (error) {
     const code = peerErrorCode(error);
