@@ -149,12 +149,14 @@ async function correctedDecision(repo: string, ref: string, decisionId: string |
  * One pass over every correction, one ccmem call at a time (ccmem takes its write lock per call). The file is written
  * after each call, so a crash loses at most the one row, and re-sending it is idempotent on ccmem's side.
  */
-export async function exportCorrectionsPass(deps: CorrectionExporterDeps): Promise<PassResult> {
+export async function exportCorrectionsPass(deps: CorrectionExporterDeps, stopped: () => boolean = () => false): Promise<PassResult> {
   const now = deps.now ?? Date.now;
   const call = deps.call ?? callCcmemCorrection;
   const result: PassResult = { upserted: [], withdrawn: [], refused: [], failed: [] };
   const file = await readExports(deps.correctionsDir);
   for (const item of await deps.listCorrections()) {
+    // A stopping exporter finishes the current correction before returning.
+    if (stopped()) break;
     const id = item.correction.id;
     // Flow engine spec §13.1 [BC-B7]: a `dir:` project has no remote identity ccmem could key it by. #418: refuse it by
     // name and record the refusal, so the person sees why the correction never reached memory (the old branch skipped it
@@ -208,19 +210,29 @@ export async function exportCorrectionsPass(deps: CorrectionExporterDeps): Promi
 }
 
 /** At most one pass in flight and one per PASS_INTERVAL_MS; `maybeRun` never throws and is never awaited by the pump. */
-export function createCorrectionExporter(deps: CorrectionExporterDeps, intervalMs = PASS_INTERVAL_MS): { maybeRun(): Promise<PassResult | null> } {
+export function createCorrectionExporter(deps: CorrectionExporterDeps, intervalMs = PASS_INTERVAL_MS): { maybeRun(): Promise<PassResult | null>; stop(): Promise<void> } {
   const now = deps.now ?? Date.now;
   let inFlight: Promise<PassResult | null> | null = null;
   let lastStart = -Infinity;
+  let stopped = false;
   return {
     maybeRun() {
-      if (inFlight !== null || now() - lastStart < intervalMs) return Promise.resolve(null);
+      if (stopped || inFlight !== null || now() - lastStart < intervalMs) return Promise.resolve(null);
       lastStart = now();
-      inFlight = exportCorrectionsPass(deps).catch((error: unknown) => {
+      inFlight = exportCorrectionsPass(deps, () => stopped).catch((error: unknown) => {
         deps.log?.(`orca-ccmem: correction export pass failed: ${error instanceof Error ? error.message : String(error)}\n`);
         return null;
       }).finally(() => { inFlight = null; });
       return inFlight;
+    },
+    /**
+     * The panel's close (the artifacts sizer's pattern, 2ee2bc99): no pass starts after this, and the pass in flight
+     * finishes its current correction and writes ccmem-exports.json (or fails) before this resolves. Without it a pass
+     * the pump started outlived close() and wrote into ORCA_CORRECTIONS_DIR while its caller removed or handed it on.
+     */
+    stop(): Promise<void> {
+      stopped = true;
+      return (inFlight ?? Promise.resolve(null)).then(() => undefined);
     },
   };
 }

@@ -19,6 +19,7 @@ import {
 } from "../../src/memory/correctionExport.js";
 import { parsePanelArgs } from "../../src/panel/server.js";
 import { webFixture } from "../control/fixtures/web.js";
+import { loadScaledMs, until } from "../helpers/loadScale.js";
 
 // Corrections-to-ccmem spec 2026-10-21 As-built. Why these matter: a closed correction is the person's own ruling and must
 // reach their memory once (not duplicated, not lost); a withdrawn one must leave it; ccmem trouble must never block Orca
@@ -185,6 +186,40 @@ describe("the exporter", () => {
   });
 });
 
+// Handoff §4.0 item 5 (2026-12-03): the pump starts a pass and never awaits it, so the panel's close() resolved while a
+// pass was still calling ccmem and then wrote ccmem-exports.json -- into a corrections directory its caller may remove or
+// hand to the next process (the same shape as the artifacts sizer, 2ee2bc99). stop() is what close() waits on.
+describe("the exporter's stop", () => {
+  it("resolves only after the pass in flight has written its row, starts no further call, and no pass after it", async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const w = await passWorld(() => []);
+    const call = w.deps.call!;
+    let lists = 0, calling = false;
+    // The injected delay: the first ccmem call does not answer until released.
+    const exporter = createCorrectionExporter({ ...w.deps,
+      listCorrections: async () => { lists += 1; return [item(correction({ id: "c1" })), item(correction({ id: "c2" }))]; },
+      call: async (...args) => { if (!calling) { calling = true; await held; } return call(...args); } }, 1000);
+    void exporter.maybeRun();
+    await until(() => calling, 5_000, "the first ccmem call to start", 10);
+    let stopped = false;
+    const stopping = exporter.stop().then(() => { stopped = true; });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // mutation: stop() resolves at once (does not wait on the pass in flight) -> true here, red
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    // The pass's write is done when stop() resolves: c1's row is on disk.
+    expect((await readExports(w.dir)).rows.c1).toMatchObject({ state: "exported" });
+    // mutation: the pass ignores the stop between corrections -> c2 is called too, red
+    expect(w.calls.map((c) => c.input.id)).toEqual(["c1"]);
+    w.advance(10_000);
+    // mutation: maybeRun ignores the stop -> a second listing, red
+    expect(await exporter.maybeRun()).toBeNull();
+    expect(lists).toBe(1);
+  });
+});
+
 describe("one ccmem call", () => {
   /** A ccmem stand-in: records argv and stdin, answers per `mode`. */
   async function stub(mode: "ok" | "refuse" | "fail" | "garbage") {
@@ -250,7 +285,7 @@ const DECISION: DecisionEvent = {
 const g = (cwd: string, args: string[]): string => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", ...args],
   { cwd, encoding: "utf8", stdio: "pipe", env: { ...process.env, ...unsetInheritedGitEnv() } }).trim();
 
-describe("closed corrections reach ccmem through readCorrectionList", { timeout: 60_000 }, () => {
+describe("closed corrections reach ccmem through readCorrectionList", { timeout: loadScaledMs(60_000) }, () => {
   it("a correction closed by hand is written with the decision's text; withdrawing it archives it", async () => {
     const h = await webFixture(undefined, [{ taskId: "a" }], { preferences: { defaultAgent: "claude", perAgent: {} } });
     cleanups.push(async () => { await h.dispose(); });
@@ -338,7 +373,7 @@ describe("the control runtime", () => {
         try {
           await runtime.pump();
           await new Promise((settle) => setTimeout(settle, 200));
-        } finally { runtime.close(); }
+        } finally { await runtime.close(); }
         // M-I9: the pump never starts the exporter -> no line with the flag on.
         expect(writes.some((line) => line.startsWith("orca-ccmem: correction export pass failed:"))).toBe(on);
       }

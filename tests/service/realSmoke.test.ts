@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import { CAPTURED_ENV, checkDist } from "../../src/service/config.js";
 import { domain } from "../../src/service/launchd.js";
 import { defaultContext } from "../../src/service/manager.js";
@@ -28,7 +29,7 @@ let env: NodeJS.ProcessEnv = {};
 const orca = (...args: string[]) => spawnSync(process.execPath, [join(process.cwd(), "dist", "cli.js"), "panel", ...args], { encoding: "utf8", env });
 /** `stop` is a bootout: the old panel may still answer for a moment. install/start/restart already wait for a new answer. */
 async function untilStatus(code: number, text: string, ms = 30_000): Promise<string> {
-  const deadline = Date.now() + ms;
+  const deadline = Date.now() + loadScaledMs(ms);
   for (;;) {
     const s = orca("status");
     // The text keeps exit 1 from also matching service-not-installed (a stop that removed the plist).
@@ -39,7 +40,7 @@ async function untilStatus(code: number, text: string, ms = 30_000): Promise<str
 }
 async function untilUnloaded(ms = 30_000): Promise<void> {
   const target = `${launchDomain()}/${label}`;
-  const deadline = Date.now() + ms;
+  const deadline = Date.now() + loadScaledMs(ms);
   for (;;) {
     const printed = spawnSync("launchctl", ["print", target], { encoding: "utf8" });
     if (printed.status === 3 || printed.status === 113 || printed.status === 125) return;
@@ -60,7 +61,7 @@ afterAll(async () => {
     await new Promise((r) => setTimeout(r, 100));
   }
   await rm(root, { recursive: true, force: true });
-}, 15_000);
+}, loadScaledMs(15_000));
 
 describe("real launchd smoke (opt-in)", () => {
   it("install → answering → restart → stop → start → uninstall, under a relocated label", async () => {
@@ -93,5 +94,5 @@ describe("real launchd smoke (opt-in)", () => {
     expect(orca("uninstall").status).toBe(0);
     expect(existsSync(join(root, "la", `${label}.plist`))).toBe(false);
     await untilUnloaded();
-  }, 180_000);
+  }, loadScaledMs(180_000));
 });

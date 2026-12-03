@@ -163,6 +163,18 @@ function recoveryList(body: unknown): string {
  */
 type UnreadableRunEntry = { runId: string; taskId?: string | null; reason: string };
 /**
+ * Tester #552: the brief's next step for a draft group, only when a person must take it. `awaitingConfirm` (autoConfirm.ts
+ * PERSON_CONFIRM_CODES) is set exactly then; without it something else moves the draft (Orca's automatic confirm, the
+ * agent that created the group, a running estimate) or another line names the step (a resume), so no confirm is printed.
+ */
+function draftConfirmLines(groupId: string, state: unknown, awaitingConfirm: unknown): string[] {
+  if (state !== "draft" || typeof awaitingConfirm !== "string") return [];
+  // #551: a requirement naming a full suite no task runs is confirmed without it (status.ts gives the same command).
+  const flag = awaitingConfirm === "full-suite-unset" ? " --without-full-suite" : "";
+  return [`next: orca group confirm ${groupId}${flag}   (the task plan waits for a person to confirm it: ${awaitingConfirm}; orca proposal show ${groupId} shows its budget first)`];
+}
+
+/**
  * Tester #479: the brief's `budget-headroom-zero:<n>` warning (controlApi.ts) as a line with the arithmetic and the way on;
  * the headroom stayed a JSON field nobody read while a "parallel" pair ran one at a time.
  */
@@ -955,9 +967,8 @@ export const READ_ROWS: CommandDef[] = [
         ...(typeof groupId === "string" ? workingTreeLines(groupId, body as KeptSummary, field(body, "integration") as WorkingTreeView | undefined, field(body, "checkoutPath")) : []),
         // Tester #381: the older estimate instruction group confirm warned about, kept.
         ...groupInstructionLines(field(body, "estimatorInstruction")),
-        // Tester #552: a draft group waits for a person to confirm its plan; the brief names that step.
-        ...(typeof groupId === "string" && field(body, "state") === "draft"
-          ? [`next: orca group confirm ${groupId}   (the task plan waits for a person to confirm it; orca proposal show ${groupId} shows its budget first)`] : [])].join("\n"); } }),
+        // Tester #552: a draft group whose plan a person must confirm names that step; no other draft does (audit 2026-12-03).
+        ...(typeof groupId === "string" ? draftConfirmLines(groupId, field(body, "state"), field(body, "awaitingConfirm")) : [])].join("\n"); } }),
   read({ domain: "requirement", action: "show", summary: "a requirement's rounds, drafts and document", positionals: [GROUP], paths: (c) => [`groups/${ids(c, "group")}/requirement`],
     format: requirementShow }),
   read({ domain: "proposal", action: "show", summary: "the group's budget proposal: version, allocations, group limit, revision", positionals: [GROUP],

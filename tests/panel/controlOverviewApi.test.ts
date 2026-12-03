@@ -44,6 +44,18 @@ describe("summary awaitingConfirm (tester #552)", () => {
     expect((await reasonOf("/api/control/groups"))!.awaitingConfirm).toBe("limited");
   });
 
+  // Audit 2026-12-03 on #552: the brief said "waits for a person" for every draft, including one Orca confirms itself;
+  // it now carries the same field, so the CLI's brief line can tell the two apart.
+  it("the group brief carries the same reason, and none on a draft Orca will confirm", async () => {
+    const { panel } = await panelFixture();
+    const brief = async () => (await json(await get(panel, `/api/control/groups/${GROUP}/brief`))) as { state?: string; awaitingConfirm?: string };
+    expect(await brief()).toMatchObject({ state: "draft" });
+    expect((await brief()).awaitingConfirm).toBeUndefined();
+    panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',1000000) WHERE id=?").run(GROUP);
+    // Mutation: drop the brief's awaitingConfirm wrapping (controlApi.ts groupBrief) -> undefined, red.
+    expect((await brief()).awaitingConfirm).toBe("limited");
+  });
+
   // #552 (human ruling: one needs-you rule): such a draft is the person's in the server's own rule -- the summary's
   // needsYou (the board's needs-you column) and an Overview problem row agree -- while a draft Orca will confirm is not.
   it("a draft whose automatic confirm waits for a person needs you in the summary and the overview; one Orca confirms does not", async () => {

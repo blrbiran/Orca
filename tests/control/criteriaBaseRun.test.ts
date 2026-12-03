@@ -12,7 +12,7 @@ import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git as hgit } from "./fixtures/driverHarness.js";
 import { waitForDriver } from "../helpers/driverWait.js";
-import { until as untilScaled } from "../helpers/loadScale.js";
+import { loadScaledMs, until as untilScaled } from "../helpers/loadScale.js";
 
 /**
  * Protect-acceptance-criteria spec 2026-10-21 §4.2 / §7a.1 / §7a.4: an attempt that modified the files defining its checks
@@ -344,7 +344,7 @@ describe("the driver re-runs a modified check at base before landing (spec §7a.
       await first.stop();
       // stop() aborts the re-run but does not wait for its own restore (as for the reproduce-first check); a real restart is
       // a new process, so the criterion waits for the aborted run to put the workspace back before the next driver starts.
-      const repo = join(t.body(runId).drive.sourceDir, "repo"), deadline = Date.now() + 15_000;
+      const repo = join(t.body(runId).drive.sourceDir, "repo"), deadline = Date.now() + loadScaledMs(15_000);
       while ((existsSync(join(repo, ".git", "index.lock")) || hgit(repo, "status", "--porcelain") !== "") && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
       await land(t, runId, createExecutionDriver(t.deps));
       expect({ state: t.body(runId).state, blocked: t.body(runId).drive.blockedReason }).toEqual({ state: "landed", blocked: null });

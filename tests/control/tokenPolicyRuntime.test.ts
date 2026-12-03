@@ -4,6 +4,7 @@ import { readDriverRun, readStartEnvelope } from "../../src/control/executionDri
 import { readCommittedCheckpoint } from "../../src/control/checkpoints.js";
 import { readArtifact, writeArtifact } from "../../src/control/archive.js";
 import { afterAll, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import { dirname, join, resolve } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { ccloopWorlds, realBinary, startGroup, workRuns, until } from "./fixtures/ccloopWorld.js";
@@ -33,7 +34,7 @@ describe.skipIf(!realBinary)("paired source nullable token lifecycle",()=>{
    expect(run.breaches).toEqual([]);expect(world.calls()).toEqual(["plan","execute"]);
    expect(readControlGroup(runtime.store,runtime.epoch,"g").ledger.used.tokens).toBeGreaterThan(3_000_000);
   }finally{await world.teardown();}
- },75_000);
+ },loadScaledMs(75_000));
  it.each([null,5_000_000])("renews a saved funded allowance after a cap change without replaying paid planning (authored %s)",async(authored)=>{
   // Ruling (2026-11-12, tester follow-up H): 「这次批准改写所有必要的判据。」 -- a saved funded allowance parked at its token grant is a pre-release group's rule (spec G §2.2,
   // §2.6); this world is created as one (ccloopWorld preRelease).
@@ -82,6 +83,6 @@ describe.skipIf(!realBinary)("paired source nullable token lifecycle",()=>{
    expect(renewed.grant.work.attempts).toBe(2);expect(renewed.grant.work.sessions).toBe(2);
    expect(readControlGroup(runtime.store,runtime.epoch,"g").ledger.used.tokens).toBe(3_200_000);
   }finally{await world.teardown();}
- },135_000);
+ },loadScaledMs(135_000));
 
 });

@@ -196,7 +196,7 @@ describe("an accepted attempt's off-plan writes (accept-attempt)", { timeout: lo
     const { t, runId, accept } = await failedAndClosed({ a: "a\n", "notes.md": "n\n" }); try {
       await accept();
       const dying = createExecutionDriver({ ...t.deps, crash: (point) => { if (point === "accept-after-cas") throw new DriverCrash(point); } });
-      const deadline = Date.now() + 30_000;
+      const deadline = Date.now() + loadScaledMs(30_000);
       while (dying.crashed === null && Date.now() < deadline) { await dying.round(); await new Promise((resolve) => setTimeout(resolve, 50)); }
       expect(dying.crashed).toBe("accept-after-cas");
       await dying.stop();

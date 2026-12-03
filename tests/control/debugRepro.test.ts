@@ -15,6 +15,7 @@ import { writeCanonicalRecord } from "../../src/control/snapshot.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git as hgit } from "./fixtures/driverHarness.js";
 import { waitForDriver } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Debug-task design §4.3, §12.8 / plan Task 8: Orca checks that a debug run's added test fails at its base and passes at
 // its attempt, in the run's own workspace, and leaves that workspace as it found it.
@@ -449,7 +450,7 @@ describe("stepC runs the check only for a debug group's run (plan Task 8)", () =
       expect(t.body(runId).state).toBe("accepted");
       expect(t.body(runId).drive.debugRepro.state).toBe("checking");
       const gone = async (): Promise<boolean> => { try { process.kill(pid, 0); return false; } catch { return true; } };
-      const deadline = Date.now() + 3_000;
+      const deadline = Date.now() + loadScaledMs(3_000);
       while (!(await gone()) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
       expect(await gone()).toBe(true);
     } finally { await driver.stop(); await t.h.dispose(); }

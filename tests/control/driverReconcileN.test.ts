@@ -55,7 +55,7 @@ describe("N1u: the other side of a conflict is every landed task it touches (spe
         const driver = t.driver();
         await t.until(driver, () => ids.every((id) => ["collected", ...LANDED].includes(t.body(id).state)));
         const abLanded = () => [byTask.get("a")!, byTask.get("b")!].every((id) => LANDED.includes(t.body(id).state));
-        for (const deadline = Date.now() + 20_000; !abLanded() && Date.now() < deadline;) { await driver.round(); if (!abLanded()) await new Promise((resolve) => setTimeout(resolve, 50)); }
+        for (const deadline = Date.now() + loadScaledMs(20_000); !abLanded() && Date.now() < deadline;) { await driver.round(); if (!abLanded()) await new Promise((resolve) => setTimeout(resolve, 50)); }
         expect([t.body(byTask.get("a")!).state, t.body(byTask.get("b")!).state].every((state) => LANDED.includes(state))).toBe(true);
         const d = readDriverRun(t.h.store, byTask.get("d")!);
         expect(await otherSideOfWeb(t.h.store, t.repo, d, ["a", "b"])).toEqual({ taskIds: ["a", "b"] });

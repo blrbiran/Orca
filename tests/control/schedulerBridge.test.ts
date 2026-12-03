@@ -1,5 +1,6 @@
 import { readFile, realpath } from "node:fs/promises";
 import { describe,it,expect } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import { synthesizeReconcileContract,materialiseConflict } from "../../src/scheduler/reconcile.js";
 import { makeSandbox,seedConflictingCopy,contractObject } from "../scheduler/sandbox.js";
 
@@ -136,4 +137,4 @@ it.each(["success","budget","stopped","crash"])("runs a real conflicting graph t
   expect(getGroup(h.store,"g").used.tokens).toBe(3);expect(getGroup(h.store,"g").status).toBe("review");
   for(const row of rows)expect(await readFile(join(h.root,"peer",row.runId,"launches"),"utf8")).toBe("1\n");
  }finally{await h.dispose();await s.cleanup();}
-},30000);
+},loadScaledMs(30_000));

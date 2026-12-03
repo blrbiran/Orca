@@ -409,7 +409,9 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
 
   const groupBrief = (groupId: string, sampledAt?: number, observation?: { state: "present" | "omitted" | "failed"; observedAt: number }): Record<string, unknown> => {
     // Tester #285: with a run under way whose agent reports usage only at phase end, the brief says so (absent otherwise).
-    const summary = readGroupSummary(deps.store, groupId, sampledAt), phaseEndUsage = phaseEndUsageOf(deps.store, groupId);
+    // Tester #552 (audit 2026-12-03): the brief carries `awaitingConfirm` as the summary does, so its draft line can say
+    // whether a person must confirm or Orca will.
+    const summary = awaitingConfirm([readGroupSummary(deps.store, groupId, sampledAt)])[0]!, phaseEndUsage = phaseEndUsageOf(deps.store, groupId);
       // Tester follow-up K, item 2: the acceptance's warning (no full suite adopted, or a flaky one) as the brief's own key.
       // Tester #434: a delivery the record says was refused belongs in this list too — `state=done` beside no warning read
       // as delivered while the working-tree write had been refused.

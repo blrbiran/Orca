@@ -237,17 +237,28 @@ describe("group brief (issue 199)", () => {
     expect(out.stdout).not.toContain("waive-acceptance");
   });
 
-  // Tester #552: an accepted requirement's group stays `draft` until a person confirms its plan; the brief named no next
-  // step, so a CLI user who looked later did not know `group confirm` was what it waited for.
-  it("a draft group's brief names the confirm step; a running one does not", async () => {
-    const p = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, state: "draft" } } });
-    const out = await cli(["group", "brief", "g-alpha"], p.dir);
-    expect(out.code, out.stderr).toBe(0);
+  // Tester #552: an accepted requirement's group stays `draft` until its plan is confirmed; the brief named no next
+  // step, so a CLI user who looked later did not know `group confirm` was what it waited for. Audit 2026-12-03: the line
+  // said "waits for a person" for every draft, also one Orca confirms itself, which sent a person to do it by hand.
+  // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
+  it("a draft group's brief names the confirm step only when a person must take it; a running one says nothing", async () => {
+    const briefOf = async (extra: Record<string, unknown>) => {
+      const p = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, state: "draft", ...extra } } });
+      const out = await cli(["group", "brief", "g-alpha"], p.dir);
+      expect(out.code, out.stderr).toBe(0);
+      return out.stdout;
+    };
     // mutation: drop the draft line -> red
-    expect(out.stdout).toContain("next: orca group confirm g-alpha   (the task plan waits for a person to confirm it; orca proposal show g-alpha shows its budget first)");
-    const running = await fakePanel(routes);
+    expect(await briefOf({ awaitingConfirm: "limited" })).toContain("next: orca group confirm g-alpha   (the task plan waits for a person to confirm it: limited; orca proposal show g-alpha shows its budget first)");
+    // #551: the confirm this one needs carries --without-full-suite, as orca status prints it.
+    expect(await briefOf({ awaitingConfirm: "full-suite-unset" })).toContain("next: orca group confirm g-alpha --without-full-suite   (");
+    // mutation: print the person line whatever awaitingConfirm says (the line before the audit) -> red
+    const auto = await briefOf({});
+    expect(auto).not.toContain("orca group confirm");
+    const running = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, awaitingConfirm: "limited" } } });
     // mutation: print it for every state -> red
-    expect((await cli(["group", "brief", "g-alpha"], running.dir)).stdout).not.toContain("orca group confirm");
+    const runningOut = (await cli(["group", "brief", "g-alpha"], running.dir)).stdout;
+    expect(runningOut).not.toContain("orca group confirm");
   });
 
   it("group brief shows a pending test change, its paths, and the person command", async () => {

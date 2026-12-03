@@ -206,7 +206,7 @@ describe("accept-attempt lands an owner's accepted attempt after its checks (cri
       const old = git(t.repo, "rev-parse", BRANCH);
       t.deps.crash = (point) => { if (point === "accept-after-cas") throw new DriverCrash(point); };
       const dying = t.driver();
-      const deadline = Date.now() + 30_000;
+      const deadline = Date.now() + loadScaledMs(30_000);
       while (dying.crashed === null && Date.now() < deadline) { await dying.round(); await new Promise((resolve) => setTimeout(resolve, 50)); }
       expect(dying.crashed).toBe("accept-after-cas");
       const swapped = git(t.repo, "rev-parse", BRANCH);

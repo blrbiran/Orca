@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import { GroupGraph } from "../src/GroupGraph.js";
 import { layoutDependencies } from "../src/dependencyLayout.js";
-import { edgePath, graphGeometry, nodeLines, runNumber, sampleEdge } from "../src/DependencyGraph.js";
+import { edgePath, graphGeometry, nodeLines, runNumber, sampleEdge, type Point } from "../src/DependencyGraph.js";
 import { config, run, view, workItem } from "./fixtures/board.js";
 
 afterEach(cleanup);
@@ -345,5 +345,145 @@ describe("what a real DAG draws (#606)", () => {
     // mutation: place the lane by the layer's task count again -> it runs through m, red
     expect(lane.from.y).toBeGreaterThan(m.y + m.h);
     expect(geometry.height).toBeGreaterThan(lane.from.y);
+  });
+});
+
+/**
+ * Tester #606 criteria 1 and 6: mechanical measures on the drawn geometry (what `sampleEdge` says the page draws), not
+ * only on the layout's rows. A reader sees a crossing, an edge grazing a box, or two arrowheads on one pixel; none of
+ * them shows in `layoutDependencies` alone.
+ */
+describe("the drawn geometry of a real DAG (#606)", () => {
+  type Geometry = ReturnType<typeof graphGeometry>;
+  const polyline = (edge: Geometry["edges"][number]) => sampleEdge(edge.segments, 40);
+  /** The two sampled paths cross when their relative heights switch inside their shared x range. */
+  const pathsCross = (left: Point[], right: Point[]): boolean => {
+    let i = 1, j = 1, previous = 0;
+    while (i < left.length && j < right.length) {
+      const a = left[i - 1]!, b = left[i]!, c = right[j - 1]!, d = right[j]!;
+      const start = Math.max(a.x, c.x), end = Math.min(b.x, d.x);
+      if (start < end) {
+        for (const x of [start, end]) {
+          const y = (from: Point, to: Point) => from.y + (to.y - from.y) * (x - from.x) / (to.x - from.x);
+          const difference = y(a, b) - y(c, d);
+          if (Math.abs(difference) < 1e-8) continue;
+          if (previous * difference < 0) return true;
+          previous = difference;
+        }
+      }
+      if (b.x <= d.x) i += 1;
+      if (d.x <= b.x) j += 1;
+    }
+    return false;
+  };
+  const visualCrossings = (geometry: Geometry): string[] => {
+    const lines = geometry.edges.map((edge) => ({ name: `${edge.from}->${edge.to}`, points: polyline(edge) }));
+    return lines.flatMap((left, i) => lines.slice(i + 1).filter((right) => pathsCross(left.points, right.points))
+      .map((right) => `${left.name} x ${right.name}`));
+  };
+  /** Edges that come within `margin` px of a task box they do not join (on it, through it, or grazing its border). */
+  const grazes = (geometry: Geometry, margin = 3): string[] => {
+    const found = new Set<string>();
+    for (const edge of geometry.edges) {
+      for (const point of polyline(edge)) {
+        for (const node of geometry.nodes) {
+          if (node.taskId === edge.from || node.taskId === edge.to) continue;
+          const dx = Math.max(node.x - point.x, 0, point.x - (node.x + node.w)), dy = Math.max(node.y - point.y, 0, point.y - (node.y + node.h));
+          if (Math.hypot(dx, dy) <= margin) found.add(`${edge.from}->${edge.to} grazes ${node.taskId}`);
+        }
+      }
+    }
+    return [...found];
+  };
+  /** Arrowheads drawn at the same point (two edges into one node ending on one pixel). */
+  const sharedArrowheads = (geometry: Geometry): string[] => {
+    const at = new Map<string, string[]>();
+    for (const edge of geometry.edges) {
+      const end = edge.segments.at(-1)!.to;
+      const key = `${Math.round(end.x)},${Math.round(end.y)}`;
+      at.set(key, [...(at.get(key) ?? []), `${edge.from}->${edge.to}`]);
+    }
+    return [...at.values()].filter((names) => names.length > 1).map((names) => names.join(" = "));
+  };
+
+  // The 9-task graph of group g-a4533921 that #606 was filed on (Orca 345e1c03): 7 layers, 10 drawn edges, 3 implied.
+  // The ledger names the layers, the drawn edges' shared ends and the crossing pair; the 10 drawn edges are inferred from those.
+  // The group is gone, so the 3 implied edges are a reconstruction: any 3 an existing path implies draw the same graph.
+  const realGraph = [
+    deps("plan-model"),
+    deps("plan-capacity", "plan-model"), deps("plan-dependency", "plan-model"),
+    deps("plan-render", "plan-capacity", "plan-dependency"),
+    deps("plan-cli", "plan-render"),
+    deps("plan-audit", "plan-cli"), deps("plan-integration", "plan-cli", "plan-render"),
+    deps("plan-readme", "plan-integration", "plan-cli"),
+    deps("plan-final-verification", "plan-audit", "plan-readme", "plan-model"),
+  ];
+
+  it("lays out the filed graph as filed: 7 layers, 10 drawn edges, 3 implied, one edge skipping plan-readme's layer", () => {
+    const layout = layoutDependencies(realGraph);
+    const layerOf = (taskId: string) => layout.nodes.find((node) => node.taskId === taskId)!.layer;
+    expect([layout.layers, layout.edges.length, layout.implied]).toEqual([7, 10, 3]);
+    expect(["plan-model", "plan-capacity", "plan-render", "plan-cli", "plan-audit", "plan-readme", "plan-final-verification"].map(layerOf)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(layout.edges.filter((edge) => layerOf(edge.to) - layerOf(edge.from) > 1)).toEqual([{ from: "plan-audit", to: "plan-final-verification" }]);
+  });
+
+  // Criterion 1: the reported crossing (the lane of plan-audit->plan-final-verification under plan-readme against
+  // plan-integration->plan-readme) is gone, and no other pair crosses: on this graph no crossing is needed.
+  // mutation: count only adjacent-layer edges in dependencyLayout's crossings (not the pieces of a skip-layer edge) -> the
+  // reported pair crosses again, red.
+  it("draws the filed graph with no two edges crossing", () => {
+    expect(visualCrossings(graphGeometry(layoutDependencies(realGraph)))).toEqual([]);
+  });
+
+  it("orders a skip-layer arrow below a direct arrow into the same node when its lane arrives lower", () => {
+    const layout = {
+      nodes: [{ taskId: "a", layer: 0, index: 0 }, { taskId: "b", layer: 1, index: 1 }, { taskId: "c", layer: 2, index: 0 }],
+      edges: [{ from: "a", to: "c" }, { from: "b", to: "c" }], layers: 3, missing: 0, cycleEdges: 0, implied: 0,
+    };
+    // Mutation: order the last gap's arrivals by source row again. Then a's low lane crosses b's direct arrow.
+    expect(visualCrossings(graphGeometry(layout))).toEqual([]);
+  });
+
+  // Criteria 1 and 6: no edge runs on, through or within 3px of a box it does not join, on the filed graph and on the
+  // other #606 DAG. mutation: run a skip-layer lane along the bottom edge of the layer's last row (no GAP_Y) -> red
+  it.each([
+    ["the filed graph", realGraph],
+    ["the fan-in DAG", [deps("plan-directory"), deps("plan-meta"), deps("plan-readme"), deps("plan-dependency", "plan-meta", "plan-readme"),
+      deps("plan-audit", "plan-directory", "plan-dependency"), deps("plan-integration", "plan-meta", "plan-readme", "plan-dependency"),
+      deps("plan-cli", "plan-integration"), deps("plan-report", "plan-cli", "plan-audit")]],
+  ] as const)("%s: no edge comes within 3px of a task it does not join, and no two arrowheads share a point", (_name, items) => {
+    const geometry = graphGeometry(layoutDependencies(items));
+    expect(grazes(geometry)).toEqual([]);
+    // Criterion 6 (shared endpoints = 0); the filed graph had plan-render and plan-final-verification each hit twice at one point.
+    // mutation: end every arrow at the node's middle -> red
+    expect(sharedArrowheads(geometry)).toEqual([]);
+  });
+
+  // Criterion 5 on the filed graph: the lane that skips plan-readme's layer runs below that layer's lowest row,
+  // whichever row plan-readme is given. The ledger's trap: plan-readme at row 1 put a count-placed lane on its top edge.
+  // mutation: place the lane by the layer's task count again -> at row 1 the lane grazes plan-readme, red
+  it("keeps the skip-layer lane clear of plan-readme at row 0 and at row 1", () => {
+    const layout = layoutDependencies(realGraph);
+    for (const row of [0, 1]) {
+      const moved = { ...layout, nodes: layout.nodes.map((node) => node.taskId === "plan-readme" ? { ...node, index: row } : node) };
+      expect(grazes(graphGeometry(moved)), `plan-readme at row ${row}`).toEqual([]);
+    }
+  });
+
+  // The measures themselves can go red (Rule 9), each on a drawing made to have exactly its defect.
+  it("each measure reports the defect it is for", () => {
+    const line = (from: Point, to: Point) => ({ kind: "line" as const, from, to });
+    const box = (taskId: string, x: number, y: number) => ({ taskId, x, y, w: 10, h: 10 });
+    const drawing = (edges: Geometry["edges"]): Geometry => ({ width: 100, height: 100, nodes: [box("a", 0, 0), box("b", 90, 0), box("m", 40, 60)], edges });
+    // Two edges in an X (the crossing sits exactly on a sample), and two that share only a start.
+    expect(visualCrossings(drawing([{ from: "a", to: "b", segments: [line({ x: 10, y: 5 }, { x: 90, y: 55 })] }, { from: "m", to: "b", segments: [line({ x: 10, y: 55 }, { x: 90, y: 5 })] }])))
+      .toEqual(["a->b x m->b"]);
+    expect(visualCrossings(drawing([{ from: "a", to: "b", segments: [line({ x: 10, y: 5 }, { x: 90, y: 5 })] }, { from: "a", to: "m", segments: [line({ x: 10, y: 5 }, { x: 40, y: 60 })] }]))).toEqual([]);
+    // One edge 2px above m's top border (a graze), one 4px above it (clear).
+    expect(grazes(drawing([{ from: "a", to: "b", segments: [line({ x: 10, y: 58 }, { x: 90, y: 58 })] }]))).toEqual(["a->b grazes m"]);
+    expect(grazes(drawing([{ from: "a", to: "b", segments: [line({ x: 10, y: 56 }, { x: 90, y: 56 })] }]))).toEqual([]);
+    // Two arrows ending on one point of b.
+    expect(sharedArrowheads(drawing([{ from: "a", to: "b", segments: [line({ x: 10, y: 5 }, { x: 90, y: 5 })] }, { from: "m", to: "b", segments: [line({ x: 50, y: 60 }, { x: 90, y: 5 })] }])))
+      .toEqual(["a->b = m->b"]);
   });
 });

@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import { runChainCommand } from "../../src/chain/command.js";
 import { acquireChainLock, lockState } from "../../src/chain/lock.js";
 import { chainLockDir, chainStateDir, stopRequestPath } from "../../src/chain/paths.js";
@@ -55,10 +56,12 @@ function cli(args: string[], env: NodeJS.ProcessEnv, deadlineMs = 90_000) {
   };
   cleanups.push(kill);
   const result = new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    // The deadline is the written one stretched by the load (tests/helpers/loadScale.ts), read once when the CLI starts.
+    const budgetMs = loadScaledMs(deadlineMs);
     const timer = setTimeout(() => {
       kill();
-      reject(new Error(`orca dev chain did not exit within ${deadlineMs} ms; its group was killed. stderr: ${stderr}`));
-    }, deadlineMs);
+      reject(new Error(`orca dev chain did not exit within ${budgetMs} ms; its group was killed. stderr: ${stderr}`));
+    }, budgetMs);
     child.once("close", (code) => {
       clearTimeout(timer);
       resolve({ code, stdout, stderr });
@@ -116,7 +119,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     expect(roles.filter((x) => x.startsWith("other"))).toEqual([]);
     expect(roles).toContain("supervisor");
     expect(roles).toContain("gate");
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("E8 must-catch for E1: an orca child started by absolute path is seen by the recorder", async () => {
     const { repo, fake } = await target(false);
@@ -125,7 +128,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     const others = cliRoles(await readFile(nodeLog, "utf8")).filter((x) => x.startsWith("other: "));
     expect(others.length).toBeGreaterThan(0);
     expect(others.every((x) => x.includes(" resume --repo "))).toBe(true);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("E2 a refused start exits 1 and writes nothing", async () => {
     const { repo, fake } = await target(false);
@@ -135,7 +138,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     expect([run.code, run.stderr]).toEqual([1, "rejected: chain-args-invalid: maxCostUsd: Required\n"]);
     expect((await git(repo, ["rev-parse", "HEAD"])).trim()).toBe(head);
     expect([existsSync(join(repo, ".orca", "chains")), existsSync(join(repo, ".orca", "chain-logs")), existsSync(await chainStateDir(repo))]).toEqual([false, false, false]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("E3 blocked through the CLI exits 3", async () => {
     const { repo, fake } = await target();
@@ -145,13 +148,13 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     const run = await cli(START(repo, "chain-0000000e"), fake.env()).result;
     expect(run.code).toBe(3);
     expect(run.stdout).toContain("awaiting a human:\n  - [irreversible] push main\n");
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("E4 SIGINT to the supervisor ends the running session through its group, records stop-requested and frees the lock (spec §5.3)", async () => {
     const { repo, fake } = await target();
     await fake.scenario(1, { steps: [{ do: "sleep", ms: 60_000 }] });
     const run = cli(START(repo, "chain-0000000e"), fake.env());
-    const waitUntil = Date.now() + 60_000;
+    const waitUntil = Date.now() + loadScaledMs(60_000);
     while (!(run.stdout().includes("orca chain: started chain-0000000e") && (await fake.call(1)) !== null)) {
       if (Date.now() > waitUntil) throw new Error("the chain never started its first session");
       await new Promise((r) => setTimeout(r, 100));
@@ -170,13 +173,13 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     expect([r.sessions[0].outcome, r.sessions[0].exitCode]).toEqual(["exited", null]);
     expect(await lockState(repo)).toEqual({ kind: "free" });
     expect(await fake.residue()).toEqual([]);
-  }, 180_000);
+  }, loadScaledMs(180_000));
 
   it("E9 SIGHUP (the terminal went away) is handled like SIGINT (plan PC-23, review M4)", async () => {
     const { repo, fake } = await target();
     await fake.scenario(1, { steps: [{ do: "sleep", ms: 60_000 }] });
     const run = cli(START(repo, "chain-0000000d"), fake.env());
-    const waitUntil = Date.now() + 60_000;
+    const waitUntil = Date.now() + loadScaledMs(60_000);
     while (!(run.stdout().includes("orca chain: started chain-0000000d") && (await fake.call(1)) !== null)) {
       if (Date.now() > waitUntil) throw new Error("the chain never started its first session");
       await new Promise((r) => setTimeout(r, 100));
@@ -187,7 +190,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     expect((await readChainRecord(repo, "chain-0000000d")).stop).toMatchObject({ reason: "stop-requested", detail: "the supervisor was signalled" });
     expect(await lockState(repo)).toEqual({ kind: "free" });
     expect(await fake.residue()).toEqual([]);
-  }, 180_000);
+  }, loadScaledMs(180_000));
 
   it("E5 an unforeseen error in a chain subcommand is exit 2, never main()'s 3 (review I8); an unknown subcommand is 1", async () => {
     const { repo, fake } = await target(false);
@@ -196,7 +199,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     expect(c.err.join("").startsWith("orca chain: Error: gate probe exploded")).toBe(true);
     const u = capture();
     expect(await runChainCommand(["pause"], u.deps)).toBe(1);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("E10 the default gate check reads deps.env, not the ambient process.env (controller note on Task 7 review)", async () => {
     const { repo, fake } = await target(true);
@@ -228,7 +231,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     expect(c.err.join("")).toContain("rejected: gate-check-failed");
     expect(c.err.join("")).toContain("disableAllHooks");
     expect(existsSync(join(repo, ".orca", "chains"))).toBe(false);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("E11 defaultChainDeps' own resume wiring routes through chainGit too, not just the test double's (fix round 1 follow-up)", async () => {
     // W30 (tests/chain/run.test.ts) only proves that test file's own handcrafted ChainDeps mirrors production
@@ -250,7 +253,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     c.deps.env = fake.env();
     expect(await runChainCommand(START(repo, "chain-0000000b").slice(2), c.deps)).toBe(0);
     expect(existsSync(trace)).toBe(false);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("E6 orca dev chain stop: refused without a running chain; with one, it writes the request the supervisor latches", async () => {
     const { repo } = await target(false);
@@ -266,7 +269,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     const bad = capture();
     expect(await runChainCommand(["stop", "--repo", repo, "--chain-id", "chain-XYZ"], bad.deps)).toBe(1);
     expect(bad.err.join("")).toContain("rejected: chain-id-invalid: ");
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("E7 orca dev chain unlock: refuses when nothing is locked or the holder is alive; otherwise removes the lock and ends the record (review M13, plan PC-6)", async () => {
     const { repo } = await target(false);
@@ -288,7 +291,7 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     expect([r.state, r.stop?.reason, r.stop?.category]).toEqual(["stopped", "unlocked-by-human", "anomaly"]);
     expect((await git(repo, ["log", "-1", "--format=%s"])).trim()).toBe("chore(chain): chain-0000000f, stopped, unlocked-by-human");
     expect((await git(repo, ["show", "--name-only", "--format=", "HEAD"])).trim()).toBe(".orca/chains/chain-0000000f.json");
-  }, 60_000);
+  }, loadScaledMs(60_000));
   it("E12 orca dev chain unlock with a stale lock whose record is missing or invalid: refused, and the lock is still there (final review Minor-4)", async () => {
     const { repo } = await target(false);
     const lock = await acquireChainLock(repo, "chain-0000000f");
@@ -304,5 +307,5 @@ describe("orca dev chain through the real CLI (D-launch spec §4.3, §5.3, §8.2
     expect(await runChainCommand(["unlock", "--repo", repo], invalid.deps)).toBe(1);
     expect(invalid.err.join("")).toContain("rejected: chain-record-invalid: ");
     expect(existsSync(join(await chainLockDir(repo), "holder.json"))).toBe(true);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

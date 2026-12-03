@@ -81,27 +81,15 @@ const across = (from: Point, to: Point): EdgeSegment => {
 export function graphGeometry(layout: DependencyLayout): GraphGeometry {
   const columnX = (layer: number): number => PAD + layer * (NODE_W + GAP_X);
   const place = new Map(layout.nodes.map((node) => [node.taskId, { layer: node.layer, x: columnX(node.layer), y: PAD + node.index * (NODE_H + GAP_Y) }]));
-  // Tester #606: every arrow into one node ended at its centre, so three arrows were one arrowhead pixel for pixel. Each
-  // arrival gets its own y, ordered by where it comes from so the fan reads top to bottom; the ends are spaced inside the
-  // node's height and never leave it.
-  const arrivals = new Map<string, string[]>();
-  for (const edge of layout.edges) arrivals.set(edge.to, [...(arrivals.get(edge.to) ?? []), edge.from]);
-  const arrivalY = new Map<string, number>();
-  for (const [target, sources] of arrivals) {
-    const at = place.get(target)!;
-    const ordered = [...sources].sort((left, right) => place.get(left)!.y - place.get(right)!.y || compareText(left, right));
-    const slot = NODE_H / (ordered.length + 1);
-    ordered.forEach((source, i) => arrivalY.set(`${source}\0${target}`, at.y + slot * (i + 1)));
-  }
   // Tester #606: rows below which a layer's lanes run -- its lowest row + 1, not its task count (rows can have gaps).
   const tasksIn = new Map<number, number>();
   for (const node of layout.nodes) tasksIn.set(node.layer, Math.max(tasksIn.get(node.layer) ?? 0, node.index + 1));
   const lanesIn = new Map<number, number>();
-  const edges = layout.edges.map((edge) => {
-    const from = place.get(edge.from)!, to = place.get(edge.to)!;
+  const routed = layout.edges.map((edge) => {
+    const from = place.get(edge.from)!;
     const segments: EdgeSegment[] = [];
     let at: Point = { x: from.x + NODE_W, y: from.y + NODE_H / 2 };
-    for (let layer = from.layer + 1; layer < to.layer; layer += 1) {
+    for (let layer = from.layer + 1; layer < place.get(edge.to)!.layer; layer += 1) {
       const lane = lanesIn.get(layer) ?? 0;
       lanesIn.set(layer, lane + 1);
       const y = PAD + tasksIn.get(layer)! * (NODE_H + GAP_Y) + lane * LANE_GAP;
@@ -109,9 +97,21 @@ export function graphGeometry(layout: DependencyLayout): GraphGeometry {
       segments.push(across(at, entry), { kind: "line", from: entry, to: exit });
       at = exit;
     }
-    segments.push(across(at, { x: to.x, y: arrivalY.get(`${edge.from}\0${edge.to}`) ?? to.y + NODE_H / 2 }));
-    return { ...edge, segments };
+    return { edge, segments, at };
   });
+  // Tester #606: every arrow into one node ended at its centre, so three arrows were one arrowhead pixel for pixel. Each
+  // arrival gets its own y, spaced inside the node's height, ordered by the height the edge comes in at -- a lane below the
+  // rows for an edge that skipped a layer, not its source's row -- so two arrows into one node do not cross on the way in.
+  const arrivals = new Map<string, typeof routed>();
+  for (const route of routed) arrivals.set(route.edge.to, [...(arrivals.get(route.edge.to) ?? []), route]);
+  const arrivalY = new Map<(typeof routed)[number], number>();
+  for (const [target, routes] of arrivals) {
+    const at = place.get(target)!;
+    const ordered = [...routes].sort((left, right) => left.at.y - right.at.y || compareText(left.edge.from, right.edge.from));
+    const slot = NODE_H / (ordered.length + 1);
+    ordered.forEach((route, i) => arrivalY.set(route, at.y + slot * (i + 1)));
+  }
+  const edges = routed.map((route) => ({ ...route.edge, segments: [...route.segments, across(route.at, { x: place.get(route.edge.to)!.x, y: arrivalY.get(route)! })] }));
   // The lowest thing in each column: its last task's bottom edge, or its last lane.
   const bottom = Math.max(...[...tasksIn].map(([layer, tasks]) => {
     const lanes = lanesIn.get(layer) ?? 0;

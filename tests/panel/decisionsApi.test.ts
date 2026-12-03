@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import { recordCorrection } from "../../src/corrections/store.js";
 import type { Correction } from "../../src/corrections/schema.js";
 import { acquireStoreLock } from "../../src/corrections/storeLock.js";
@@ -43,7 +44,9 @@ async function makeDistFixture(): Promise<{ dir: string; cleanup: () => Promise<
  * the condition or a deadline instead.
  */
 async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean, ms = 2_000): Promise<T> {
-  const deadline = Date.now() + ms;
+  // Stretched by the load (tests/helpers/loadScale.ts): a wait for a write to land never shortens, and the observation
+  // window of a criterion that expects nothing to land only grows, so neither can turn a red green.
+  const deadline = Date.now() + loadScaledMs(ms);
   for (;;) {
     const value = await read();
     if (done(value)) return value;

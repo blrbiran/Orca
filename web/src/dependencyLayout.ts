@@ -97,13 +97,21 @@ export function layoutDependencies(items: ReadonlyArray<{ taskId: string; depend
   }
   // #606: the single downward pass cannot see what comes after a layer, and ties fall to id order. A few deterministic
   // rounds of an upward sweep (mean row of a task's dependents), a downward sweep, and swaps of neighbours in a layer
-  // that uncross edges; the ordering with the fewest crossings between adjacent layers is kept (the earliest on a tie),
+  // that uncross edges; the ordering with the fewest crossings across the gaps between layers is kept (the earliest on a tie),
   // so the result never crosses more than the downward pass. Ties in a sweep keep the current order.
+  // Tester #606: an edge that skips a layer is drawn along a lane below that layer's rows (graphGeometry), so it is
+  // counted as one piece per gap it crosses, with BELOW for its end in a skipped layer. Counting adjacent edges alone
+  // missed the filed graph's one crossing (a lane under plan-readme against plan-integration->plan-readme).
+  const BELOW = 1e9;
+  const pieces = drawn.flatMap((edge) => {
+    const start = layer.get(edge.from)!, end = layer.get(edge.to)!;
+    return Array.from({ length: end - start }, (_, k) => ({ gap: start + k, from: k === 0 ? edge.from : null, to: k === end - start - 1 ? edge.to : null }));
+  });
   const crossings = (): number => {
-    const adjacent = drawn.filter((edge) => layer.get(edge.to) === layer.get(edge.from)! + 1);
+    const rowOf = (taskId: string | null): number => (taskId === null ? BELOW : row.get(taskId)!);
     let count = 0;
-    adjacent.forEach((left, i) => adjacent.slice(i + 1).forEach((right) => {
-      if (layer.get(left.from) === layer.get(right.from) && (row.get(left.from)! - row.get(right.from)!) * (row.get(left.to)! - row.get(right.to)!) < 0) count += 1;
+    pieces.forEach((left, i) => pieces.slice(i + 1).forEach((right) => {
+      if (left.gap === right.gap && (rowOf(left.from) - rowOf(right.from)) * (rowOf(left.to) - rowOf(right.to)) < 0) count += 1;
     }));
     return count;
   };
