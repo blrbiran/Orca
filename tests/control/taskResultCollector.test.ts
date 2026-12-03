@@ -621,6 +621,85 @@ describe('retention queue and source deletion', { timeout: 30000 }, () => {
             await Promise.all([f, ...blockers].map(fixture => fixture.dispose()));
         }
     });
+    it.each(['owner', 'deadline'])('keeps an ordinary schedule when the queued retry is abandoned by %s', async (fence) => {
+        const f = await fixture();
+        const blockers = await Promise.all([fixture(), fixture()]);
+        let owner = { input: f.input, executionId: f.identity.executionId, port: f.port };
+        const collector = createTaskResultCollector({ store: f.t.h.store, admissionGate: f.t.deps.admissionGate, resolve: () => owner });
+        let calls = 0, blockerStarts = 0;
+        try {
+            for (const blocker of blockers) {
+                const manifests = Array.from({ length: 64 }, (_, i) => ({ revision: i + 1, ref: blocker.add(blocker.manifest(i + 1, i + 1)) }));
+                blocker.setPage({ ...blocker.page(), revision: 64, nextRevision: 64, currentAttempt: 64, manifests });
+                blocker.port.collectTaskResults = async () => { blockerStarts++; return blocker.page(); };
+                blocker.port.readTaskResultEvidence = async (_i, _m, r) => {
+                    await new Promise(resolve => setTimeout(resolve, 999));
+                    return blocker.files.get(r.artifactId)!;
+                };
+            }
+            f.port.collectTaskResults = async () => {
+                if (++calls === 1) {
+                    for (const blocker of blockers)
+                        blocker.collector.schedule(blocker.runId);
+                    await new Promise(resolve => setTimeout(resolve, 999));
+                    throw new ControlError('control-peer-timeout');
+                }
+                return f.page();
+            };
+            vi.useFakeTimers();
+            const flushing = collector.flush(f.runId);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(blockerStarts).toBe(2);
+            expect(calls).toBe(1);
+            collector.schedule(f.runId);
+            if (fence === 'owner') {
+                const input = { ...f.input, claim: { ...f.input.claim, generation: 2, ownerToken: 'new-lease' } };
+                const identity = { ...f.identity, generation: 2, envelopeHash: sha256Canonical(input), executionId: 'new-execution' };
+                const run = f.t.body(f.runId);
+                f.t.h.store.db.prepare('UPDATE runs SET body=? WHERE id=?').run(JSON.stringify({ ...run, generation: 2, ownerToken: 'new-lease', executionId: 'new-execution' }), f.runId);
+                const m = f.add({ ...f.manifest(), identity });
+                f.setPage({ ...f.page(), identity, manifests: [{ revision: 1, ref: m }] });
+                owner = { input, executionId: 'new-execution', port: f.port };
+            }
+            else {
+                const pastDeadline = performance.now() + 67000;
+                vi.spyOn(performance, 'now').mockReturnValue(pastDeadline);
+            }
+            await Promise.all(blockers.map(blocker => blocker.collector.stop()));
+            await flushing;
+            expect(calls).toBe(2);
+            expect(readTaskResultState(f.t.h.store, f.runId)).toMatchObject({ status: 'available', revision: 1 });
+        }
+        finally {
+            vi.restoreAllMocks();
+            vi.useRealTimers();
+            await collector.stop();
+            await Promise.all([f, ...blockers].map(fixture => fixture.dispose()));
+        }
+    });
+    it('stops a retry before the RPC microtask once its original deadline has passed', async () => {
+        const f = await fixture();
+        const realNow = performance.now.bind(performance);
+        let calls = 0, reads = 0, expired = false;
+        try {
+            f.port.readTaskResultEvidence = async (...args) => { reads++; return f.files.get(args[2].artifactId)!; };
+            f.port.collectTaskResults = async () => {
+                if (++calls === 1)
+                    throw new ControlError('control-peer-timeout');
+                expired = true;
+                return f.page();
+            };
+            vi.spyOn(performance, 'now').mockImplementation(() => realNow() + (expired ? 67000 : 0));
+            await f.collector.flush(f.runId);
+            expect(calls).toBe(2);
+            expect(reads).toBe(0);
+            expect(readTaskResultState(f.t.h.store, f.runId)).toMatchObject({ status: 'unavailable', reason: 'task-result-rpc-timeout', revision: 0, observations: [] });
+        }
+        finally {
+            vi.restoreAllMocks();
+            await f.dispose();
+        }
+    });
     it('does not invent observations on missing/non-task sources and retries transport errors', async () => {
         const f = await fixture();
         try {

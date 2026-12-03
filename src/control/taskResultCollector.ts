@@ -38,6 +38,9 @@ type Job = {
     cancelled: boolean;
     started: boolean;
     identity?: string;
+    /** Set on the one optional retry: its absolute deadline fences every RPC attempt. */
+    deadline?: number;
+    retry?: boolean;
     // Ruling (2026-11-18 tester batch D review 3): a schedule() that arrives while this job is in flight (a later collect,
     // e.g. step C after ccloop's final attempt) may carry a page the job already read past; the job runs once more after.
     dirty: boolean;
@@ -163,7 +166,13 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
             valid(job, owner);
             if (!owner.port.collectTaskResults || !owner.port.readTaskResultEvidence)
                 throw new TaskResultUnsupportedError();
-            const call = <T>(operation: () => Promise<T>) => rpc(job, () => { valid(job, owner); return operation(); });
+            const call = <T>(operation: () => Promise<T>) => rpc(job, () => {
+                valid(job, owner);
+                // The review's second boundary: the retry's budget is checked in the RPC microtask, not only at start.
+                if (job.retry && performance.now() >= job.deadline!)
+                    throw new TaskResultRpcTimeoutError();
+                return operation();
+            });
             for (;;) {
                 const old = readTaskResultState(deps.store, job.runId) ?? empty();
                 const page = taskResultCollectionSchema.parse(await call(() => owner.port.collectTaskResults!(owner.input, old.revision)));
@@ -240,13 +249,15 @@ export function createTaskResultCollector(deps: TaskResultCollectorDeps): TaskRe
         const existing = jobs.get(runId);
         if (existing) {
             // A queued job has not read yet; only an in-flight one can have read past what this schedule is for.
-            if (markDirty && existing.started)
+            // The exception is a retry, which may be abandoned entirely at start (owner change or deadline): the
+            // ordinary schedule must still run, so it marks the queued retry dirty.
+            if (markDirty && (existing.started || existing.retry))
                 existing.dirty = true;
             return;
         }
         let finish!: Job['finish'], abort!: () => void;
         const done = new Promise<JobOutcome>(r => { finish = r; }), cancel = new Promise<void>(r => { abort = r; });
-        const job: Job = { runId, cancelled: false, started: false, dirty: false, done, finish, cancel, abort };
+        const job: Job = { runId, cancelled: false, started: false, dirty: false, done, finish, cancel, abort, retry: retry !== undefined, deadline: retry?.deadline };
         jobs.set(runId, job);
         queue.push({ key: deps.store.stateDir + ':' + runId, start: async () => {
                 job.started = true;
