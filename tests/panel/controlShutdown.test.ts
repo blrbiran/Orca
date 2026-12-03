@@ -37,7 +37,7 @@ describe("a panel shuts its control plane down once per epoch", () => {
     try {
       expect(await control.shutdown()).toBe(true);
       expect(commandRows(control, shutdownCommandId("epoch-shutdown"))).toBe(1);
-    } finally { control.close(); }
+    } finally { await control.close(); }
   });
 
   it("does not write a second identity when a second signal arrives", async () => {
@@ -47,7 +47,7 @@ describe("a panel shuts its control plane down once per epoch", () => {
       // Row count first, return value second: the count is what a duplicate would actually corrupt.
       expect(commandRows(control, shutdownCommandId("epoch-shutdown"))).toBe(1);
       expect([first, second].filter(Boolean)).toHaveLength(1);
-    } finally { control.close(); }
+    } finally { await control.close(); }
   });
 
   it("does not write a second identity for a signal that arrives after the first finished", async () => {
@@ -58,18 +58,18 @@ describe("a panel shuts its control plane down once per epoch", () => {
       expect(await control.shutdown()).toBe(true);
       expect(await control.shutdown()).toBe(false);
       expect(commandRows(control, shutdownCommandId("epoch-shutdown"))).toBe(1);
-    } finally { control.close(); }
+    } finally { await control.close(); }
   });
 
   it("gives a different epoch its own identity, because a restart is not the same shutdown", async () => {
     const a = await runtime("epoch-a");
-    try { await a.shutdown(); } finally { a.close(); }
+    try { await a.shutdown(); } finally { await a.close(); }
     const b = await runtime("epoch-b");
     try {
       await b.shutdown();
       expect(commandRows(b, shutdownCommandId("epoch-b"))).toBe(1);
       expect(shutdownCommandId("epoch-a")).not.toBe(shutdownCommandId("epoch-b"));
-    } finally { b.close(); }
+    } finally { await b.close(); }
   });
 
   it("stops the wake pump, so nothing keeps writing after the gate has closed", async () => {
@@ -79,7 +79,7 @@ describe("a panel shuts its control plane down once per epoch", () => {
       await control.shutdown();
       // Armed again means the timer really was cleared: startPump answers false while one is live.
       expect(control.startPump(1_000)).toBe(true);
-    } finally { control.close(); }
+    } finally { await control.close(); }
   });
 });
 

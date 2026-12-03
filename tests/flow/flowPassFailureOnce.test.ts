@@ -57,7 +57,7 @@ describe("a flow pass that fails the same way every pass (tester follow-up I)", 
       await rm(binary);
       // mutation F3: never clear the remembered failure after a clean pass -> the second outage is silent, red
       expect(await passes(runtime, 3)).toHaveLength(1);
-    } finally { runtime.close(); }
+    } finally { await runtime.close(); }
   });
 
   it("an open flow run shows why it cannot advance (lastError), once the agents cannot be listed", async () => {
@@ -71,6 +71,6 @@ describe("a flow pass that fails the same way every pass (tester follow-up I)", 
       // mutation F4: drop the lastError write for open runs -> undefined, red
       expect((getFlowRun(runtime.store, "flow-run-1")!.body as { lastError?: { message: string } }).lastError?.message)
         .toBe(`the agents could not be listed: control-peer-exit:ENOENT:${binary}: ccloop could not be started (ENOENT)`);
-    } finally { runtime.close(); }
+    } finally { await runtime.close(); }
   });
 });

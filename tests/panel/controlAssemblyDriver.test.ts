@@ -42,7 +42,7 @@ describe("the execution driver in the panel's assembly (spec §2.1)", () => {
       expect(runtime.driver).toBe(null);
       expect(existsSync(`${runtime.store.stateDir}.runs`)).toBe(false);
       expect(existsSync(`${runtime.store.stateDir}.workspaces`)).toBe(false);
-    } finally { runtime.close(); }
+    } finally { await runtime.close(); }
   });
 
   // Fix round 1 (controller ruling, spec §2.1): the repository a workspace mode is set on is known only
@@ -58,7 +58,7 @@ describe("the execution driver in the panel's assembly (spec §2.1)", () => {
       } as never);
       if (configured) expect(set).toMatchObject({ result: { kind: "workspace-mode-set", repoId, workspaceMode: "clone" } });
       else expect(set).toMatchObject({ error: { code: "control-target-not-allowed" } });
-    } finally { runtime.close(); }
+    } finally { await runtime.close(); }
   });
 
   it("is present with a configured port, with its roots created 0700 beside the store directory, and shuts down cleanly", async () => {
@@ -72,7 +72,7 @@ describe("the execution driver in the panel's assembly (spec §2.1)", () => {
     // Controller ruling P10: the shutdown already stopped the driver and waited for it, so closing
     // afterwards starts no second, un-awaited stop.
     const stop = vi.spyOn(runtime.driver!, "stop");
-    runtime.close();
+    await runtime.close();
     expect(stop).not.toHaveBeenCalled();
   });
 
@@ -94,7 +94,7 @@ describe("the execution driver in the panel's assembly (spec §2.1)", () => {
       // Mutations: drop the sweep -> [true]; sweep without awaiting it before the kick -> [true]. Both red.
       expect(kick).toHaveBeenCalledTimes(1);
       expect(seenAtKick).toEqual([false]);
-    } finally { await runtime.shutdown(); runtime.close(); }
+    } finally { await runtime.shutdown(); await runtime.close(); }
   });
 
   // Scoped fix (re-review item 2): the ladder pass collects a held run again through the service's scheduleTaskResults,
@@ -105,14 +105,14 @@ describe("the execution driver in the panel's assembly (spec §2.1)", () => {
       // Mutation S2-M1 (drop the wiring in controlAssembly.ts) -> not a function / not called, red.
       runtime.service.deps.scheduleTaskResults!("run-held");
       expect(schedule).toHaveBeenCalledWith("run-held");
-    } finally { await runtime.shutdown(); runtime.close(); }
+    } finally { await runtime.shutdown(); await runtime.close(); }
   });
 
   it("stops the driver on a close with no shutdown before it, and a stopped driver stays stopped (ruling P10)", async () => {
     const runtime = await assembled(true);
     const driver = runtime.driver!;
     const stop = vi.spyOn(driver, "stop");
-    runtime.close();
+    await runtime.close();
     expect(stop).toHaveBeenCalledTimes(1);
     // Idempotent: a second stop resolves, and nothing restarts a stopped driver.
     await expect(driver.stop()).resolves.toBeUndefined();
@@ -141,6 +141,6 @@ describe("the execution driver in the panel's assembly (spec §2.1)", () => {
     await unlink(table);
     const runtime = await assembleControlRuntime({ control, repos: [{ projectKey: "proj", path: repo }], epoch: "epoch-missing-table", env });
     expect(runtime).not.toBe(null);
-    try { expect(runtime!.driver).not.toBe(null); } finally { runtime!.close(); }
+    try { expect(runtime!.driver).not.toBe(null); } finally { await runtime!.close(); }
   });
 });

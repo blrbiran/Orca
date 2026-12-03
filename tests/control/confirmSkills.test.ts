@@ -287,7 +287,7 @@ describe("ORCA_SYNCSKILL_BIN reaches the web service (spec §10.5)", () => {
     const runtime = await assembleControlRuntime({ control, repos: [{ projectKey: "proj", path: repo }], epoch: "epoch-syncskill", env });
     try {
       expect(runtime!.service.deps.syncskill).toEqual({ bin: expected, env });
-    } finally { runtime!.close(); }
+    } finally { await runtime!.close(); }
   });
 });
 

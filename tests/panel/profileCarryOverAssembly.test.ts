@@ -33,7 +33,7 @@ describe("panel start carries legacy profile bindings over (#381)", () => {
     const before: ExecutionProfileSnapshotV1 = profileSnapshot();
     before.resolved.secretValueHashes = [{ name: "/token", valueHash: "a".repeat(64) }];
     await writeFile(file, JSON.stringify(before), { mode: 0o600 });
-    (await start(root, file)).close();
+    await (await start(root, file)).close();
 
     const after = structuredClone(before);
     after.profile.estimatorPreflight = { maxOutputTokens: 32_000 };
@@ -47,6 +47,6 @@ describe("panel start carries legacy profile bindings over (#381)", () => {
       expect(resolved.snapshot.profile.estimatorPreflight).toEqual({ maxOutputTokens: 32_000 });
       expect(lines.filter((line) => line.includes("secret values changed"))).toEqual(["orca-control: profile all: secret values changed since the last start: /token\n"]);
       expect((await readdir(runtime.store.stateDir)).filter((name) => name.startsWith("control.sqlite.bak.")).length).toBe(2);
-    } finally { runtime.close(); }
+    } finally { await runtime.close(); }
   });
 });

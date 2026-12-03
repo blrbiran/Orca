@@ -135,14 +135,14 @@ describe("requirement-open by a run Orca dispatched (D10, §5.1, §12)", () => {
     const opts = parsePanelArgs(["--by", "tester", "--projects-file", file], env);
     const runtime = (await assembleControlRuntime({ control: opts.control, repos: opts.repos, epoch: "epoch-dir-access", env }))!;
     const dirProjectOf = runtime.service.deps.dirProjectOf!;
-    return { root, posts, dirProjectOf, close: () => { runtime.close(); rmSync(root, { recursive: true, force: true }); } };
+    return { root, posts, dirProjectOf, close: async () => { await runtime.close(); rmSync(root, { recursive: true, force: true }); } };
   }
 
   it("the panel's dirProjectOf answers the dir project's folder, and null for a repository project", async () => {
     const p = await panelDirProjectOf(); try {
       expect(p.dirProjectOf(controlRepoKey("posts"))).toEqual({ path: p.posts });
       expect(p.dirProjectOf(controlRepoKey("code"))).toBe(null);
-    } finally { p.close(); }
+    } finally { await p.close(); }
   });
 
   it("permissionRefusal: a dispatched run is refused on the dir project only; the socket agent, a member and the owner are not", async () => {
@@ -159,7 +159,7 @@ describe("requirement-open by a run Orca dispatched (D10, §5.1, §12)", () => {
         [name, permissionRefusal(principal, "requirement-open", { groupId: "r", repoId: controlRepoKey(projectKey), idea: "x" }, p.dirProjectOf)?.code ?? "accepted"]));
       expect(on("posts")).toEqual({ socket: "accepted", marker: "control-dispatched-run-refused", markerToken: "control-dispatched-run-refused", webMember: "accepted", webOwner: "accepted" });
       expect(on("code")).toEqual({ socket: "accepted", marker: "accepted", markerToken: "accepted", webMember: "accepted", webOwner: "accepted" });
-    } finally { p.close(); }
+    } finally { await p.close(); }
   });
 
   it("the route: 403 control-dispatched-run-refused on the dir project, never reaching the service; the repository project is opened", async () => {
@@ -182,7 +182,7 @@ describe("requirement-open by a run Orca dispatched (D10, §5.1, §12)", () => {
       const allowed = await send("c", "code");
       expect(allowed.status).not.toBe(403);
       expect(opened).toEqual([controlRepoKey("code")]);
-    } finally { await new Promise<void>((done) => server.close(() => done())); await x.dispose(); p.close(); }
+    } finally { await new Promise<void>((done) => server.close(() => done())); await x.dispose(); await p.close(); }
   });
 });
 

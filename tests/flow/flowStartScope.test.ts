@@ -81,7 +81,7 @@ describe("flow-start only on a registered dir project (I4)", () => {
       const runtime = (await assembleControlRuntime({ control: opts.control, repos: opts.repos, epoch: "epoch-flow-scope", env }))!;
       try {
         expect(runtime.service.deps.flowProjects!()).toEqual([{ repoId: controlRepoKey("posts"), path: posts }]);
-      } finally { runtime.close(); }
+      } finally { await runtime.close(); }
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });

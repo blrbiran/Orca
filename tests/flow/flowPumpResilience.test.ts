@@ -111,6 +111,6 @@ describe("the pump's auto-start runs whatever the flow pass does (C2)", () => {
       const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try { await runtime.pump(); } finally { stderr.mockRestore(); }
       expect(autoStart).toHaveBeenCalledTimes(1);
-    } finally { runtime.close(); }
+    } finally { await runtime.close(); }
   });
 });

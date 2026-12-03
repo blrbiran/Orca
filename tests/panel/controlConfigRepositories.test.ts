@@ -147,5 +147,5 @@ it("T4: a repository added to the trusted config at runtime is known to set-work
       target: { kind: "repository", repoId }, expectedRevision: 0, payload: { workspaceMode: "clone" },
     } as never);
     expect(set).toMatchObject({ result: { kind: "workspace-mode-set", repoId, workspaceMode: "clone" } });
-  } finally { runtime.close(); }
+  } finally { await runtime.close(); }
 });

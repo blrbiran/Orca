@@ -54,7 +54,7 @@ async function world() {
     { key: "folder", name: "Folder", repoId: controlRepoKey("folder"), kind: "dir", path: folder },
   ] });
   const runtime = (await assembleControlRuntime({ control: opts.control, repos: opts.repos, epoch: "epoch-multi-config", env, multiDirProjects: multi }))!;
-  return { root, one, folder, multiKey, runtime, close: () => { runtime.close(); rmSync(root, { recursive: true, force: true }); } };
+  return { root, one, folder, multiKey, runtime, close: async () => { await runtime.close(); rmSync(root, { recursive: true, force: true }); } };
 }
 
 const thrownCode = (fn: () => unknown): unknown => {
@@ -70,7 +70,7 @@ describe("a multi-dir project's control repo id (M3, §4.3)", () => {
       expect(known(controlRepoKey("one"))).toBe(true);
       expect(thrownCode(() => w.runtime.service.deps.resolveRepository!(w.multiKey))).toBe("multi-dir-no-single-path");
       expect(w.runtime.service.deps.resolveRepository!(controlRepoKey("one"))).toBe(realpathSync(w.one));
-    } finally { w.close(); }
+    } finally { await w.close(); }
   });
 
   it("refuses the repository settings by name, books each, and writes no settings row", async () => {
@@ -89,7 +89,7 @@ describe("a multi-dir project's control repo id (M3, §4.3)", () => {
         expect(lookupCommandResult(w.runtime.store, `@repository:${w.multiKey}`, commandId)!.body, setter.name).toMatchObject({ error: { code: UNSUPPORTED } });
       }
       expect(w.runtime.store.db.prepare("SELECT body FROM repository_settings WHERE repo_id=?").get(w.multiKey)).toBeUndefined();
-    } finally { w.close(); }
+    } finally { await w.close(); }
   });
 
   it("a member's settings still write its own row", async () => {
@@ -98,6 +98,6 @@ describe("a multi-dir project's control repo id (M3, §4.3)", () => {
         expectedRevision: 0, verb: "set-workspace-mode", target: { kind: "repository", repoId: controlRepoKey("one") }, payload: { workspaceMode: "clone" } } as never);
       expect((answer as { error?: unknown }).error).toBeUndefined();
       expect(w.runtime.store.db.prepare("SELECT body FROM repository_settings WHERE repo_id=?").get(controlRepoKey("one"))).toBeDefined();
-    } finally { w.close(); }
+    } finally { await w.close(); }
   });
 });
