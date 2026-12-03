@@ -10,6 +10,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { asPerson } from "../../src/control/asPerson.js";
 import { REGISTRY } from "../../src/commands/registry.js";
+import { HUMAN_ONLY_FIELDS, SOCKET_TIER } from "../../src/panel/humanOnly.js";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -32,6 +33,19 @@ const tokenCommands = REGISTRY.filter((def) => def.access === "token")
   .map((def) => `orca ${def.domain}${def.action === null ? "" : ` ${def.action}`}`)
   // Longest first: `orca flow settings set` before a shorter row that prefixes it.
   .sort((a, b) => b.length - a.length);
+
+/**
+ * Session c9926f89: an open row that wants a person token only for one flag -- a human-only payload field (humanOnly.ts
+ * HUMAN_ONLY_FIELDS) whose socket tier is `token`, or a predicate that may say so (it reads the payload, which a literal
+ * does not show, so the stricter tier) -- sent by the row's flag of the same name (`limit` -> --limit). A literal that
+ * passes that flag needs --as-person as a token row does. A field the socket leaves `open` (recovery-retry.acknowledge,
+ * confirm.integrationHash) is not one.
+ */
+const kebab = (field: string): string => field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+export const tokenFlags: ReadonlyArray<{ command: string; flag: string }> = Object.entries(HUMAN_ONLY_FIELDS).flatMap(([verb, fields]) =>
+  (fields ?? []).filter((field) => SOCKET_TIER[`${verb}.${field}`] !== "open").flatMap((field) => REGISTRY
+    .filter((def) => def.access === "open" && def.mapsTo.kind === "verb" && def.mapsTo.verb === verb && def.flags.some((flag) => flag.name === kebab(field)))
+    .map((def) => ({ command: `orca ${def.domain}${def.action === null ? "" : ` ${def.action}`}`, flag: `--${kebab(field)}` }))));
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -61,10 +75,11 @@ export function unflaggedTokenCommands(file: string, text: string): string[] {
     if (isAsPersonArgument(node)) return;
     for (const at of [...literal.matchAll(/orca /g)].map((match) => match.index)) {
       const rest = literal.slice(at);
-      const command = tokenCommands.find((name) => rest === name || rest.startsWith(`${name} `));
-      if (command === undefined) continue;
       const next = rest.indexOf("orca ", 1);
       const line = next < 0 ? rest : rest.slice(0, next);
+      const command = tokenCommands.find((name) => rest === name || rest.startsWith(`${name} `));
+      const flagged = tokenFlags.some(({ command: name, flag }) => rest.startsWith(`${name} `) && new RegExp(`\\s${flag}(?=[\\s=]|$)`).test(line));
+      if (command === undefined && !flagged) continue;
       if (line.includes("--as-person")) continue;
       if (NOT_A_COMMAND_LINE.some((entry) => entry.file === file && entry.line === line.trimEnd())) continue;
       out.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${line.trimEnd()}`);
@@ -88,6 +103,23 @@ describe("a person-token command Orca prints carries --as-person (#609)", () => 
     expect(unflaggedTokenCommands("src/x.ts", "const a = \"orca run abandon g --run r; orca task retry g t --as-person\";")).toEqual(["src/x.ts:1: orca run abandon g --run r;"]);
     // An open row is left alone (tokenExamples' regression 4): no flag is forced on it.
     expect(unflaggedTokenCommands("src/x.ts", "const a = \"orca group recheck g\";")).toEqual([]);
+    // Session c9926f89: an open row whose one flag wants a person token is named when it passes that flag, not otherwise.
+    // mutation: drop the tokenFlags test from the scan -> [], red
+    expect(unflaggedTokenCommands("src/x.ts", "const a = `orca requirement open --idea x --limit 5`;")).toEqual(["src/x.ts:1: orca requirement open --idea x --limit 5"]);
+    expect(unflaggedTokenCommands("src/x.ts", "const a = `orca requirement open --idea x --limit 5 --as-person`;")).toEqual([]);
+    expect(unflaggedTokenCommands("src/x.ts", "const a = `orca requirement open --idea x`;")).toEqual([]);
+    expect(unflaggedTokenCommands("src/x.ts", "const a = `orca requirement open --idea x --limited`;")).toEqual([]);
+  });
+
+  it("the flag-level rows come from the socket's own table, so the scan is not empty", () => {
+    // mutation: read only static "token" tiers -> the predicate row drops out, red; read none -> [], red
+    expect(tokenFlags).toEqual(expect.arrayContaining([
+      { command: "orca requirement open", flag: "--limit" },
+      { command: "orca flow start", flag: "--pool" },
+      { command: "orca proposal set-budget", flag: "--proposed-group-limit" },
+    ]));
+    // recovery-retry.acknowledge is open on the socket (a charge above 250,000 tokens is refused by amount, not by flag).
+    expect(tokenFlags.some(({ command }) => command === "orca recovery retry")).toBe(false);
   });
 
   it("no literal under src/ or web/src/ prints a token command without --as-person", () => {
