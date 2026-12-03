@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-03 晚，会话 `74135111`）—— 台账复核、#640 与关闭修复、ccmem #635／plist、syncskill 接收端保护、ccloop #273 repin 候选
+### 3.最新（2026-12-04，会话 `c151418a`）—— 可选结果收集、跨仓修复与证据边界
+
+- **台账**：`issuemd list … --json` 现测 52 条 open；本机归档文件缺失，609 条 `W278`。转发 `.superpowers/sdd/2026-12-01-issue-audit/tester-update-11.md`，它覆盖当时全部 open，优先于 9/10 的同号描述；不直接改测试者台账。四个旧 Orca worktree 原路径和注册均已不存在，不再请求强删。
+- **Orca #273 / `taskResultPaired`**：同一候选里旧、新 pin 各 2/2（定向，不是门）。只在 ccloop 已发表终态 revision 3 时延迟读取，能使 Orca 业务 `settled`、可选视图仍 `stale / task-result-rpc-timeout` revision 2（`/private/tmp/orca-paired-audit.JUWPdR/final-injected.log`）；未证明是原门那次的根因。设计与计划见 `docs/superpowers/{specs/2026-12-03-final-task-result-collection-design,plans/2026-12-04-final-task-result-collection}.md`；固定 phase sleep 换成真实 fake 的受控放行，含实际 handoff latch。补正放行前判据后精确新 pin 定向 2/2；`fix(control): retain final results through a brief optional timeout` 加入同一 owner/同一 67 秒 flush 预算内的一次可选超时重读，实际删除前复检无新 job。旧 pin 改动集门在本实现树 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<c79d3f0 clone build> npm test -- --base main -- --maxWorkers=2` exit 0、2 文件 54/54、无跳过/延后（`/private/tmp/orca-collector-affected.asjWzL/npm-test.log`）。候选还需独立复审和 repin 门，真实面板未动。
+- **ccloop**：#273 已在上游；不需要为同一锚点再发代码。#634 概括授权仍不代四条逐条点名（ccloop Rule 15），不合入；Go/Cargo 归属保持开放。
+- **ccmem**：两份外部 CCMEM-GAP／IMPL 已备份并写回，补合成离线与生产相关性界线、GAP 3 不是重抛即可、安全恢复未交付。GAP 1 仍等周审计和独立门；GAP 2 不读真实语料或改默认；GAP 3 只做独立评审的设计。生产库、真实 daemon、面板和付费模型均未动。
+
+### 3.上一轮（2026-12-03 晚，会话 `74135111`）—— 台账复核、#640 与关闭修复、ccmem #635／plist、syncskill 接收端保护、ccloop #273 repin 候选
 
 - **人裁**：Q1 源搬家、Q2 按包分组依建议走（整包未来新增项订阅另做），#627/#633/#642 采用 install-only，#640 可做（不扩 #542），#630 保留双旗标且无 TTY 误用应明报，#626 模板重复告警另开；`allow-push` 给本轮所述推送范围、必要真跑、必要判据修改，spec 先独立评审再写计划。ccloop 旧三条已点名，#593 两问与上轮可逆决定已答「同意」，不是未决。
 - **Orca 本地 main**：`fix(orca): cap optional graph scoring and hard-stop timed-out correction exports` 所在批含 #606（按已知九节点及十条可见边重建，非原组现场；双跳边与密集图预算）、#552（只对需人工确认的 draft 提示）、旧固定测试超时接入负载放大、关闭时取消只读 Git 枚举并等待在途更正写入／记录。标准 `npm test` 在该批最终树 exit 0：165 文件、1136 过、3 opt-in 跳过、31 延后（含 `chainsApi`）。#640 `fix(requirement): require affirmed declarations and pin signature acknowledgements (#640)`：明确的 JS/TS 肯定函数声明才可挡 accept；纯文字省略、调用示例只提示；CLI/Web 可覆盖，CLI 提示绑 revision，不能确认新草稿；不变更 #542。在该修复合入树 `TMPDIR=/tmp ORCA_TEST_ALLOW_LIVE_PANEL=1 ORCA_CCLOOP_BIN=/private/tmp/claude-ccloop-pin-c79d3f0/dist/cli.js npm test -- --base 5254e33e` exit 0：335 文件、2770 过、0 跳过、102 延后。
