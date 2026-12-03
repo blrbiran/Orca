@@ -216,3 +216,74 @@ the call reads back the fixture's own values.
 
 None blocking. Recorded choices the human may overturn: refuse-with-override over warn (§2.3); `not-mentioned` only
 warns; the panel has no accept-anyway button in v1.
+
+## Review resolution
+
+Revision 1, 2026-12-03, Claude Opus 5.5, Orca session `74135111`, on spec commit `156a3d3b` (code base `0bce3a99`).
+The controller chose the reviewer's simpler v1. This section governs implementation wherever it differs from the first draft.
+
+1. **Compare sets per key.** Keep the full dotted name as the key. If the statement or any AC contains a comparable
+   shape, refuse only when none of the comparable shapes matches any of the idea's shapes for that key. An additional
+   differing shape beside an equal one warns (`mixed`). An equal shape found only in the statement also warns
+   (`statement-only`). A named function with no comparable shape warns (`unstated`), including `KEY()` and literal call
+   examples. If the function is absent, warn (`not-mentioned`). The original #640 omission fixture therefore warns before
+   accept, and an explicitly positional variant refuses. A bare identifier parameter and a named parameter annotated
+   with an inline object type both represent one positional slot. Compare keys only for explicit destructuring.
+2. **Limit extraction.** In idea code spans and supported JS/TS fences, require an explicit destructured object or two
+   or more parameters. Ignore literal arguments and unsupported parameter expressions. In agreed text, parse call-shaped
+   occurrences with the same grammar, including unary signatures, either quoted or bare. Count bare mentions for dotted
+   or camelCase names and quoted mentions for other names. An English word or a member name on another object cannot
+   supply a comparison. The explicit change is the only refusal case because the grammar cannot infer intent.
+3. **Answer authority.** Drop `answered`. A change written in an answer can be carried into the statement by clarification.
+   The explicit override is the way past a refusal. Keep the single clarify rule in §2.5.
+4. **Revision guidance.** Choose the latest answered active-chain round with a question, skipping closing and superseded
+   rounds. Put its number, required answer and decision IDs, and the `revise --round N --file <answers.json>` template in
+   the CLI hint. Explain that revising withdraws consensus and requires another clarification call and split. With no such
+   round, explain that the person can accept explicitly or open a corrected requirement. Pin the path through a closing
+   round with a fake agent and verify the corrected split can be accepted.
+5. **Combined CLI retry.** Build the accept line from the invoking mode and flags, adding every applicable acknowledgement
+   for the reviewed draft. Use the live view's unset-suite fact and split conflicts, plus the signature findings. Keep
+   `--as-person`, `--project`, `--control-state-dir` and any already supplied acceptance flags. Use a fresh command ID and
+   revision lookup for the retry. Test all three gates together.
+6. **Output channels.** Place explanations and templates in `hint`. `next` contains only runnable, shell-quoted commands,
+   including the accept retry. Use the same requirement view the invocation read to resolve the draft.
+7. **CLI reads.** `requirementShow` and the group brief formatter each render pending findings and recorded overrides. A
+   refused attempt reports the expected and found shapes and the criterion or statement where each differing shape appears.
+8. **Web.** Display findings on the current draft in both locales. Reuse the split-conflicts dialog. The first click opens
+   it when any signature blocks or the draft reports split conflicts. The confirmation sends `despiteIdeaChanges: true`
+   only when signature findings block. Warnings alone still accept in one click.
+9. **Prompt and generated files.** Export `CLARIFY_PROMPT_HEAD_V6`. Update `requirementClarify.ts` and `clarifyHost.ts`,
+   test files `agentWalk`, `requirementE2E`, `dirRequirementE2E`, `dirRequirementOutOfRepo`, `multiDirOverview`,
+   `deliveryOrderClarify`, `clarifyPromptGolden`, and fixtures `requirementHarness.ts` and `clarifyPromptGolden.txt`.
+   Mark each affected criterion with the approved `// Ruling:` comment. Pin both live frames and keep earlier instruction
+   constants. Run `npm run gen:cli-docs` for the requirement reference, CLI docs and generated skill version as applicable.
+10. **Record lifetime.** Store blocking findings at override with draft number, actor and time. Remove any stale prior
+    record on a clean accept. Resplit excludes `acceptedIdeaShapes` when it copies clarification to the new group.
+11. **ADR source.** Accepted ADRs and recommended answers carry model-authored text. The check reads neither answers nor ADRs.
+12. **Regression and mutations.** Replace §6 with the table below. Each listed mutation is run independently in a local clone.
+13. **Grammar boundaries.** Trailing commas and `$` identifiers are supported. Delimiter scanning respects quoted strings,
+    nested groups and generic commas, and distinguishes `=>` from a default assignment. Scope is simple call-shaped
+    signatures, including named declarations and methods. Complex binding patterns and syntax beyond the scanner are skipped.
+    A renamed API, full-width parentheses, or reordered positional names can escape detection. Identifier-only call examples
+    can still look like signatures. A named `options` variable may represent the same object as a destructuring pattern.
+14. **Projection cost.** Compute pending findings only for the latest draft awaiting review. Omit the field for no findings,
+    before draft review, and after acceptance. The accepted record is a separate optional field. The 32-shape limit applies
+    to distinct normalized idea shapes in source order. Expose the number skipped as a warning.
+
+| Check | Expected behavior | Mutation to see fail |
+|---|---|---|
+| Explicit drift | #640 object-to-positional refusal leaves the draft and requirement body intact. | Skip the server guard. |
+| Original omission | #640 prose-only fixture shows `unstated` before acceptance and accepts. | Refuse `unstated`. |
+| Equal plus different | Keeping one matching shape and quoting another warns and accepts. | Classify `mixed` as blocking. |
+| Migration | Idea quotes old and new shapes and the agreement keeps the new one. | Compare only the first shape for the name. |
+| Empty and literal calls | `f()` and `f(1, 2)` are mentions and do not block. | Treat zero arity or literals as comparable shapes, independently. |
+| Examples and prose | Unary examples in TS fences, signatures outside code and unsupported fence languages must accept. | Remove the idea eligibility, inline-code or language check independently. |
+| Dotted identities | `other.map(a,b)` cannot change `api.map(a,{b})`. | Match bare last segments instead of full keys. |
+| Statement only and absent | Each warns and accepts. A shape kept in an AC is silent. | Flag statement-only or absent as blocking, independently. |
+| Normalization | Object key order is immaterial and a missing key differs. Typed positionals, nested type delimiters, trailing commas and `$` names compare. | Drop sorting or drop the key comparison. |
+| Cap | A 33rd distinct shape is reported as unchecked. | Remove the extraction cap. |
+| CLI retry | Three gates on one draft produce one retry carrying the actor and required flags. | Omit each acknowledgement or the actor flag independently. |
+| Revise | A closing round follows the last revisable round. Run revise on the round named by the hint and accept the corrected split. Ungrillable drafts explain that no such round exists. | Select the last round without checking that it has questions. |
+| Views | Pending and accepted lines appear in show and brief. A clean read has no optional findings field. | Remove each renderer or project empty findings. |
+| Override and resplit | Confirmed Web override sends the flag, persisted actor and findings survive reads, a resplit does not inherit them. | Omit the Web flag, record write or resplit exclusion independently. |
+| Prompt | V6 and multi V3 carry the preservation rule and stable respective framing. | Leave either host on its previous frame. |
