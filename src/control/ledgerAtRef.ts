@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { git, gitBytes } from "../scheduler/gitExec.js";
+import { git, gitBytes, type GitOptions } from "../scheduler/gitExec.js";
 import { dirWorkspaceOf } from "./dirGroup.js";
 import { ControlError } from "./errors.js";
 import { readGroupIntegration } from "./integrationScheme.js";
@@ -28,11 +28,15 @@ function parseLines(path: string, text: string): LedgerLine[] {
 }
 
 /** Every `.decisions/**\/*.jsonl` line at `ref` (archives included); null when the ref does not resolve to a commit. */
-export async function readLedgerAtRef(repo: string, ref: string): Promise<LedgerLine[] | null> {
+export async function readLedgerAtRef(repo: string, ref: string, options?: GitOptions): Promise<LedgerLine[] | null> {
   let commit: string;
-  try { commit = (await git(repo, [...QUIET_GIT, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).trim(); }
-  catch { return null; }
-  const listing = await git(repo, [...QUIET_GIT, "ls-tree", "-r", "-z", commit, "--", ".decisions/"]);
+  try { commit = (await git(repo, [...QUIET_GIT, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], options)).trim(); }
+  catch (error) {
+    options?.signal?.throwIfAborted();
+    if (options?.timeoutMs !== undefined && (error as { killed?: boolean }).killed === true) throw error;
+    return null;
+  }
+  const listing = await git(repo, [...QUIET_GIT, "ls-tree", "-r", "-z", commit, "--", ".decisions/"], options);
   const lines: LedgerLine[] = [];
   for (const entry of listing.split("\0").filter(Boolean)) {
     // `<mode> <type> <object>\t<path>`
@@ -40,7 +44,7 @@ export async function readLedgerAtRef(repo: string, ref: string): Promise<Ledger
     const path = entry.slice(tab + 1);
     const [, type, object] = entry.slice(0, tab).split(" ");
     if (type !== "blob" || !path.endsWith(".jsonl")) continue;
-    lines.push(...parseLines(path, (await gitBytes(repo, [...QUIET_GIT, "cat-file", "blob", object!])).toString("utf8")));
+    lines.push(...parseLines(path, (await gitBytes(repo, [...QUIET_GIT, "cat-file", "blob", object!], options)).toString("utf8")));
   }
   return lines;
 }

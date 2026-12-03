@@ -435,6 +435,29 @@ describe("the drawn geometry of a real DAG (#606)", () => {
     expect(visualCrossings(graphGeometry(layoutDependencies(realGraph)))).toEqual([]);
   });
 
+  it("does not allocate crossing-score pieces for the complete transitive Board graph, which has no movable rows", () => {
+    const ids = Array.from({ length: 40 }, (_, index) => `g${index.toString().padStart(2, "0")}`);
+    const items = ids.map((id, index) => deps(id, ...ids.slice(0, index)));
+    const get = Map.prototype.get;
+    let lookups = 0;
+    Map.prototype.get = function (key: unknown) { lookups += 1; return get.call(this, key); };
+    let layout: ReturnType<typeof layoutDependencies>;
+    try { layout = layoutDependencies(items, { reduce: false }); } finally { Map.prototype.get = get; }
+    expect(layout.edges).toHaveLength(780);
+    expect(layout.nodes.map((node) => node.index)).toEqual(ids.map(() => 0));
+    // Mutation: always score gaps, even with fixed rows -> many more lookups than the graph traversal needs.
+    expect(lookups).toBeLessThan(10_000);
+  });
+
+  it("orders two jump lanes by where they exit instead of by destination ID", () => {
+    const layout = layoutDependencies([deps("a"), deps("x"), deps("y"), deps("p", "x"), deps("q", "y"), deps("c", "a", "p"), deps("b", "a", "q")]);
+    const geometry = graphGeometry(layout);
+    const jumps = geometry.edges.filter((edge) => edge.from === "a");
+    expect(jumps).toHaveLength(2);
+    // Mutation: allocate lane order directly from layout.edges -> a->b x a->c.
+    expect(visualCrossings({ ...geometry, edges: jumps })).toEqual([]);
+  });
+
   it("orders a skip-layer arrow below a direct arrow into the same node when its lane arrives lower", () => {
     const layout = {
       nodes: [{ taskId: "a", layer: 0, index: 0 }, { taskId: "b", layer: 1, index: 1 }, { taskId: "c", layer: 2, index: 0 }],

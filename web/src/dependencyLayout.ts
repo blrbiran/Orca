@@ -95,44 +95,56 @@ export function layoutDependencies(items: ReadonlyArray<{ taskId: string; depend
   for (const at of layerKeys) {
     place(at, at === 0 ? [...byLayer.get(at)!] : [...byLayer.get(at)!].sort((left, right) => barycenter(left, dependenciesOf) - barycenter(right, dependenciesOf) || compareText(left, right)));
   }
-  // #606: the single downward pass cannot see what comes after a layer, and ties fall to id order. A few deterministic
-  // rounds of an upward sweep (mean row of a task's dependents), a downward sweep, and swaps of neighbours in a layer
-  // that uncross edges; the ordering with the fewest crossings across the gaps between layers is kept (the earliest on a tie),
-  // so the result never crosses more than the downward pass. Ties in a sweep keep the current order.
-  // Tester #606: an edge that skips a layer is drawn along a lane below that layer's rows (graphGeometry), so it is
-  // counted as one piece per gap it crosses, with BELOW for its end in a skipped layer. Counting adjacent edges alone
-  // missed the filed graph's one crossing (a lane under plan-readme against plan-integration->plan-readme).
-  const BELOW = 1e9;
-  const pieces = drawn.flatMap((edge) => {
-    const start = layer.get(edge.from)!, end = layer.get(edge.to)!;
-    return Array.from({ length: end - start }, (_, k) => ({ gap: start + k, from: k === 0 ? edge.from : null, to: k === end - start - 1 ? edge.to : null }));
-  });
-  const crossings = (): number => {
-    const rowOf = (taskId: string | null): number => (taskId === null ? BELOW : row.get(taskId)!);
-    let count = 0;
-    pieces.forEach((left, i) => pieces.slice(i + 1).forEach((right) => {
-      if (left.gap === right.gap && (rowOf(left.from) - rowOf(right.from)) * (rowOf(left.to) - rowOf(right.to)) < 0) count += 1;
-    }));
-    return count;
-  };
-  const sweep = (layers: number[], neighbours: Map<string, string[]>) => {
-    for (const at of layers) place(at, [...order.get(at)!].sort((left, right) => barycenter(left, neighbours) - barycenter(right, neighbours) || row.get(left)! - row.get(right)!));
-  };
-  let best = { count: crossings(), order: new Map(order) };
-  for (let round = 0; round < 4 && best.count > 0; round += 1) {
-    sweep([...layerKeys].reverse().slice(1), dependentsOf);
-    sweep(layerKeys.slice(1), dependenciesOf);
-    for (const at of layerKeys) {
-      for (let index = 0; index + 1 < order.get(at)!.length; index += 1) {
-        const before = crossings(), current = order.get(at)!, swapped = [...current];
-        [swapped[index], swapped[index + 1]] = [swapped[index + 1]!, swapped[index]!];
-        place(at, swapped);
-        if (crossings() >= before) place(at, current);
+  // With no layer to reorder, not even the first score can change the drawing (e.g. a complete transitive Board DAG).
+  if (layerKeys.some((at) => order.get(at)!.length > 1)) {
+    // #606: the single downward pass cannot see what comes after a layer, and ties fall to id order. A few deterministic
+    // rounds of an upward sweep (mean row of a task's dependents), a downward sweep, and swaps of neighbours in a layer
+    // that uncross edges; the ordering with the fewest crossings across the gaps between layers is kept (the earliest on a tie),
+    // so the result never crosses more than the downward pass. Ties in a sweep keep the current order.
+    // Tester #606: an edge that skips a layer is drawn along a lane below that layer's rows (graphGeometry), so it is
+    // counted as one piece per gap it crosses, with BELOW for its end in a skipped layer. Counting adjacent edges alone
+    // missed the filed graph's one crossing (a lane under plan-readme against plan-integration->plan-readme).
+    const BELOW = 1e9;
+    const gaps: Array<Array<{ from: string | null; to: string | null }>> = layerKeys.slice(1).map(() => []);
+    for (const edge of drawn) {
+      const start = layer.get(edge.from)!, end = layer.get(edge.to)!;
+      for (let gap = start; gap < end; gap += 1) {
+        gaps[gap]!.push({ from: gap === start ? edge.from : null, to: gap + 1 === end ? edge.to : null });
       }
     }
-    if (crossings() < best.count) best = { count: crossings(), order: new Map(order) };
+    const crossings = (): number => {
+      const rowOf = (taskId: string | null): number => (taskId === null ? BELOW : row.get(taskId)!);
+      let count = 0;
+      for (const pieces of gaps) {
+        for (let i = 0; i < pieces.length; i += 1) {
+          const left = pieces[i]!, from = rowOf(left.from), to = rowOf(left.to);
+          for (let j = i + 1; j < pieces.length; j += 1) {
+            const right = pieces[j]!;
+            if ((from - rowOf(right.from)) * (to - rowOf(right.to)) < 0) count += 1;
+          }
+        }
+      }
+      return count;
+    };
+    const sweep = (layers: number[], neighbours: Map<string, string[]>) => {
+      for (const at of layers) place(at, [...order.get(at)!].sort((left, right) => barycenter(left, neighbours) - barycenter(right, neighbours) || row.get(left)! - row.get(right)!));
+    };
+    let best = { count: crossings(), order: new Map(order) };
+    for (let round = 0; round < 4 && best.count > 0; round += 1) {
+      sweep([...layerKeys].reverse().slice(1), dependentsOf);
+      sweep(layerKeys.slice(1), dependenciesOf);
+      for (const at of layerKeys) {
+        for (let index = 0; index + 1 < order.get(at)!.length; index += 1) {
+          const before = crossings(), current = order.get(at)!, swapped = [...current];
+          [swapped[index], swapped[index + 1]] = [swapped[index + 1]!, swapped[index]!];
+          place(at, swapped);
+          if (crossings() >= before) place(at, current);
+        }
+      }
+      if (crossings() < best.count) best = { count: crossings(), order: new Map(order) };
+    }
+    for (const [at, ordered] of best.order) place(at, ordered);
   }
-  for (const [at, ordered] of best.order) place(at, ordered);
   const nodes: LayoutNode[] = layerKeys.flatMap((at) => order.get(at)!.map((taskId, index) => ({ taskId, layer: at, index })));
   nodes.sort((left, right) => compareText(left.taskId, right.taskId));
   const key = (edge: { from: string; to: string }): string => `${edge.from}\0${edge.to}`;

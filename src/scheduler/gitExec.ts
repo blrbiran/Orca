@@ -39,7 +39,9 @@ async function runGit(repo: string, args: string[], options: GitOptions, encodin
     cwd: repo,
     encoding,
     ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
-    ...(options.timeoutMs === undefined ? {} : { timeout: options.timeoutMs, killSignal: "SIGKILL" as const }),
+    ...(options.timeoutMs === undefined ? {} : { timeout: options.timeoutMs }),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+    ...(options.timeoutMs === undefined && options.signal === undefined ? {} : { killSignal: "SIGKILL" as const }),
     ...(options.maxBuffer === undefined ? {} : { maxBuffer: options.maxBuffer }),
   });
   // A child that exits before reading all of it fails through `pending`; the pipe's EPIPE is that same failure.
@@ -52,6 +54,8 @@ export interface GitOptions {
   env?: NodeJS.ProcessEnv;
   /** The child is killed (SIGKILL) after this long. */
   timeoutMs?: number;
+  /** Abort the child without waiting for its wall-clock timeout. */
+  signal?: AbortSignal;
   /** Written to the child's stdin, which is then closed. */
   input?: string | Buffer;
   /** Bytes of stdout the child may write before the call fails (Node's default is 1 MiB; #334). */

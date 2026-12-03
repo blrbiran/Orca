@@ -85,7 +85,13 @@ export function graphGeometry(layout: DependencyLayout): GraphGeometry {
   const tasksIn = new Map<number, number>();
   for (const node of layout.nodes) tasksIn.set(node.layer, Math.max(tasksIn.get(node.layer) ?? 0, node.index + 1));
   const lanesIn = new Map<number, number>();
-  const routed = layout.edges.map((edge) => {
+  // At a shared lane column the earlier exit must be above an edge continuing below the next column. For edges
+  // leaving at the same column, use the destinations' row order; preserve layout edge order on ties and in the SVG.
+  const laneOrder = [...layout.edges].sort((left, right) => {
+    const a = place.get(left.to)!, b = place.get(right.to)!;
+    return a.layer - b.layer || a.y - b.y;
+  });
+  const routedByEdge = new Map(laneOrder.map((edge) => {
     const from = place.get(edge.from)!;
     const segments: EdgeSegment[] = [];
     let at: Point = { x: from.x + NODE_W, y: from.y + NODE_H / 2 };
@@ -97,8 +103,9 @@ export function graphGeometry(layout: DependencyLayout): GraphGeometry {
       segments.push(across(at, entry), { kind: "line", from: entry, to: exit });
       at = exit;
     }
-    return { edge, segments, at };
-  });
+    return [edge, { edge, segments, at }] as const;
+  }));
+  const routed = layout.edges.map((edge) => routedByEdge.get(edge)!);
   // Tester #606: every arrow into one node ended at its centre, so three arrows were one arrowhead pixel for pixel. Each
   // arrival gets its own y, spaced inside the node's height, ordered by the height the edge comes in at -- a lane below the
   // rows for an edge that skipped a layer, not its source's row -- so two arrows into one node do not cross on the way in.

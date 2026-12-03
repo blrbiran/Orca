@@ -4,7 +4,7 @@ import { CorrectRejection } from "../corrections/rejection.js";
 import type { Correction } from "../corrections/schema.js";
 import { readCorrections } from "../corrections/store.js";
 import { CORRECTION_WITHDRAWALS_UNREADABLE, readWithdrawals } from "../corrections/withdrawals.js";
-import { git } from "../scheduler/gitExec.js";
+import { git, type GitOptions } from "../scheduler/gitExec.js";
 import { requireDebugMark, type ClosingRecord, type DebugMark } from "./debugChecks.js";
 import { debugGroupIds, debugGroupLive, repositoryOf } from "./debugGroup.js";
 import { ControlError } from "./errors.js";
@@ -20,8 +20,8 @@ import { QUIET_GIT } from "./workspace.js";
  * own branch (`orca/debug-<id>`) do not count until they reach the ref. A ref that does not resolve holds nothing.
  * Task 10 builds the full closed state on this one predicate.
  */
-export async function correctionClosedAtRef(repo: string, ref: string, correctionId: string, fixRunId: string): Promise<boolean> {
-  const lines = await readLedgerAtRef(repo, ref);
+export async function correctionClosedAtRef(repo: string, ref: string, correctionId: string, fixRunId: string, options?: GitOptions): Promise<boolean> {
+  const lines = await readLedgerAtRef(repo, ref, options);
   if (lines === null) return false;
   const id = `${fixRunId}/1`;
   return lines.some(({ value }) => {
@@ -46,8 +46,8 @@ export type ClosedTarget = { ref: string; via: "debug-group" | "by-hand" };
  * row (correctionClosedAtRef), not when a commit is an ancestor of it: under `squash` the landing commit never is. Reads
  * never fetch; a push scheme is judged on its local `refs/remotes/<remote>/<target>`. No target (`keep`) is open.
  */
-export async function correctionClosedState(repo: string, correction: Correction, target: ClosedTarget | null): Promise<CorrectionClosedState> {
-  if (target === null || !(await correctionClosedAtRef(repo, target.ref, correction.id, fixRunIdOf(correction)))) return { state: "open" };
+export async function correctionClosedState(repo: string, correction: Correction, target: ClosedTarget | null, options?: GitOptions): Promise<CorrectionClosedState> {
+  if (target === null || !(await correctionClosedAtRef(repo, target.ref, correction.id, fixRunIdOf(correction), options))) return { state: "open" };
   return { state: "closed", ref: target.ref, via: target.via };
 }
 
@@ -55,8 +55,8 @@ export async function correctionClosedState(repo: string, correction: Correction
  * Ruling 6: the repository's current branch (`git symbolic-ref HEAD`); a detached HEAD (`-q`: exit 1, nothing printed)
  * is read as `HEAD`. Any other failure (not a repository, git missing) is thrown, not read as detached.
  */
-export async function currentBranchRef(repo: string): Promise<string> {
-  try { return (await git(repo, [...QUIET_GIT, "symbolic-ref", "-q", "HEAD"])).trim(); }
+export async function currentBranchRef(repo: string, options?: GitOptions): Promise<string> {
+  try { return (await git(repo, [...QUIET_GIT, "symbolic-ref", "-q", "HEAD"], options)).trim(); }
   catch (error) {
     if ((error as { code?: unknown }).code === 1) return "HEAD";
     throw error;
@@ -95,7 +95,7 @@ export interface CorrectionListDeps {
  * current branch, a closing there being by hand. A correction whose repository is not configured is open. Reads only:
  * no fetch, no write. A store line that does not parse refuses by name (corrections-store-unreadable).
  */
-export async function readCorrectionList(deps: CorrectionListDeps): Promise<CorrectionListItemV1[]> {
+export async function readCorrectionList(deps: CorrectionListDeps, options?: GitOptions): Promise<CorrectionListItemV1[]> {
   let withdrawals: Awaited<ReturnType<typeof readWithdrawals>>;
   try { withdrawals = await readWithdrawals(deps.correctionsDir); }
   catch (error) {
@@ -112,7 +112,9 @@ export async function readCorrectionList(deps: CorrectionListDeps): Promise<Corr
     throw error;
   }
   for (const correction of corrections) {
-    const repository = await repositoryOf(deps, correction.projectKey);
+    options?.signal?.throwIfAborted();
+    const repository = await repositoryOf(deps, correction.projectKey, options);
+    options?.signal?.throwIfAborted();
     const marks = debugGroupIds(deps.store, correction.id).map((groupId) => {
       const group = readGroup(deps.store, groupId);
       return { groupId, mark: requireDebugMark(group), live: debugGroupLive(deps.store, groupId), state: String((group as { status?: unknown }).status) };
@@ -122,7 +124,7 @@ export async function readCorrectionList(deps: CorrectionListDeps): Promise<Corr
     if (repository !== null) {
       const groupTarget = newest === undefined ? null : await integrationTargetRef(deps.store, newest.groupId);
       closed = await correctionClosedState(repository.path, correction,
-        groupTarget === null ? { ref: await currentBranchRef(repository.path), via: "by-hand" } : { ref: groupTarget, via: closedVia(newest!.mark) });
+        groupTarget === null ? { ref: await currentBranchRef(repository.path, options), via: "by-hand" } : { ref: groupTarget, via: closedVia(newest!.mark) }, options);
     }
     items.push({
       correction, repoId: repository?.repoId ?? null,

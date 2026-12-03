@@ -7,6 +7,7 @@ import { CorrectRejection } from "../corrections/rejection.js";
 import type { Correction } from "../corrections/schema.js";
 import { readCorrections } from "../corrections/store.js";
 import { CORRECTION_WITHDRAWALS_UNREADABLE, readWithdrawals, withdrawnIds } from "../corrections/withdrawals.js";
+import type { GitOptions } from "../scheduler/gitExec.js";
 import type { PartialSelection } from "./agentSelection.js";
 import type { ArchiveGroupCommand } from "./archiveGroup.js";
 import { isGroupArchived } from "./archivedMark.js";
@@ -127,14 +128,14 @@ function asControlError(error: unknown): unknown {
  * reject-pending-decision record (decisionCommands.ts); a repository without a keyable remote cannot be that one. The
  * corrections list (correctionState.ts, Task 10) matches with this same rule.
  */
-export async function repositoryOf(deps: Pick<DebugOpenDeps, "listRepositories" | "repoIdOfProjectKey">, projectKey: string): Promise<{ repoId: string; path: string } | null> {
+export async function repositoryOf(deps: Pick<DebugOpenDeps, "listRepositories" | "repoIdOfProjectKey">, projectKey: string, options?: GitOptions): Promise<{ repoId: string; path: string } | null> {
   const repositories = deps.listRepositories();
   const panelRepoId = deps.repoIdOfProjectKey?.(projectKey);
   const byPanelKey = repositories.find((repository) => repository.repoId === panelRepoId);
   if (byPanelKey !== undefined) return byPanelKey;
   for (const repository of repositories) {
     let key: string;
-    try { key = await projectKeyOf(repository.path); }
+    try { key = await projectKeyOf(repository.path, options); }
     catch (error) { if (error instanceof CorrectRejection) continue; throw error; }
     if (key === projectKey) return repository;
   }

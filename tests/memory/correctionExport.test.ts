@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import {
   EXPORTS_FILE, MEMORY_MAX_CHARS, callCcmemCorrection, correctionMemoryText, createCorrectionExporter, exportCorrectionsPass,
   readExports, sha256, type CcmemCallResult, type CorrectionExporterDeps,
 } from "../../src/memory/correctionExport.js";
+import { git as runGit } from "../../src/scheduler/gitExec.js";
 import { parsePanelArgs } from "../../src/panel/server.js";
 import { webFixture } from "../control/fixtures/web.js";
 import { loadScaledMs, until } from "../helpers/loadScale.js";
@@ -191,6 +193,55 @@ describe("the exporter", () => {
 // pass was still calling ccmem and then wrote ccmem-exports.json -- into a corrections directory its caller may remove or
 // hand to the next process (the same shape as the artifacts sizer, 2ee2bc99). stop() is what close() waits on.
 describe("the exporter's stop", () => {
+  it("cancels an actual Git child during enumeration rather than waiting out its budget", async () => {
+    const w = await passWorld(() => []);
+    const started = join(w.dir, "git-started");
+    await writeFile(join(w.dir, "git"), `#!/bin/sh\n: > '${started}'\nexec /bin/sleep 30\n`, { mode: 0o700 });
+    let budget: number | undefined;
+    const exporter = createCorrectionExporter({ ...w.deps, listCorrections: async (options) => {
+      budget = options.timeoutMs;
+      await runGit(w.repo, ["symbolic-ref", "HEAD"], { ...options, env: { PATH: w.dir } });
+      return [];
+    } });
+    const pass = exporter.maybeRun();
+    try {
+      await until(() => existsSync(started), 5_000, "the fake Git child to start", 10);
+      expect(budget).toBe(10_000);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([exporter.stop(), new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error("stop waited out the Git budget")), 5_000);
+        })]);
+      } finally { clearTimeout(timer); }
+      expect((await readExports(w.dir)).rows).toEqual({});
+    } finally { await exporter.stop(); await pass; }
+  });
+
+  it("aborts a pass parked while enumerating, without writing any export record", async () => {
+    const w = await passWorld(() => []);
+    let signal: AbortSignal | undefined;
+    let release = (): void => undefined;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    let listing = false;
+    const exporter = createCorrectionExporter({ ...w.deps, listCorrections: async (options) => {
+      signal = options.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      listing = true;
+      await hold;
+      signal?.throwIfAborted();
+      return [item(correction())];
+    } });
+    const pass = exporter.maybeRun();
+    try {
+      await until(() => listing, 5_000, "the pass to enter enumeration", 10);
+      const closing = exporter.stop();
+      expect(signal?.aborted).toBe(true);
+      await closing;
+      expect(w.calls).toEqual([]);
+      expect((await readExports(w.dir)).rows).toEqual({});
+    } finally { release(); await pass; }
+  });
+
   it("resolves only after the pass in flight has written its row, starts no further call, and no pass after it", async () => {
     let release = (): void => undefined;
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -201,23 +252,25 @@ describe("the exporter's stop", () => {
     const exporter = createCorrectionExporter({ ...w.deps,
       listCorrections: async () => { lists += 1; return [item(correction({ id: "c1" })), item(correction({ id: "c2" }))]; },
       call: async (...args) => { if (!calling) { calling = true; await held; } return call(...args); } }, 1000);
-    void exporter.maybeRun();
-    await until(() => calling, 5_000, "the first ccmem call to start", 10);
-    let stopped = false;
-    const stopping = exporter.stop().then(() => { stopped = true; });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    // mutation: stop() resolves at once (does not wait on the pass in flight) -> true here, red
-    expect(stopped).toBe(false);
-    release();
-    await stopping;
-    // The pass's write is done when stop() resolves: c1's row is on disk.
-    expect((await readExports(w.dir)).rows.c1).toMatchObject({ state: "exported" });
-    // mutation: the pass ignores the stop between corrections -> c2 is called too, red
-    expect(w.calls.map((c) => c.input.id)).toEqual(["c1"]);
-    w.advance(10_000);
-    // mutation: maybeRun ignores the stop -> a second listing, red
-    expect(await exporter.maybeRun()).toBeNull();
-    expect(lists).toBe(1);
+    const pass = exporter.maybeRun();
+    try {
+      await until(() => calling, 5_000, "the first ccmem call to start", 10);
+      let stopped = false;
+      const stopping = exporter.stop().then(() => { stopped = true; });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // mutation: stop() resolves at once (does not wait on the pass in flight) -> true here, red
+      expect(stopped).toBe(false);
+      release();
+      await stopping;
+      // The pass's write is done when stop() resolves: c1's row is on disk.
+      expect((await readExports(w.dir)).rows.c1).toMatchObject({ state: "exported" });
+      // mutation: the pass ignores the stop between corrections -> c2 is called too, red
+      expect(w.calls.map((c) => c.input.id)).toEqual(["c1"]);
+      w.advance(10_000);
+      // mutation: maybeRun ignores the stop -> a second listing, red
+      expect(await exporter.maybeRun()).toBeNull();
+      expect(lists).toBe(1);
+    } finally { release(); await pass; }
   });
 });
 

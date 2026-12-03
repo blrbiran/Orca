@@ -1,8 +1,5 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { git, type GitOptions } from "../scheduler/gitExec.js";
 import { CorrectRejection } from "./rejection.js";
-
-const execFileAsync = promisify(execFile);
 
 /**
  * A byte-for-byte port of ccmem's scripts/lib/project-key.mjs (read
@@ -58,8 +55,8 @@ export const TARGET_REMOTE_NOT_KEYABLE = "target-remote-not-keyable";
  * the former is what ccmem runs, and the two disagree on repositories where
  * `insteadOf` rewriting is configured.
  */
-export async function projectKeyOf(repo: string): Promise<string> {
-  const remote = await readOriginRemote(repo);
+export async function projectKeyOf(repo: string, options?: GitOptions): Promise<string> {
+  const remote = await readOriginRemote(repo, options);
 
   if (remote.length === 0) {
     throw new CorrectRejection(
@@ -88,12 +85,13 @@ export async function projectKeyOf(repo: string): Promise<string> {
  * say so rather than being reported as "has no remote" (round-4 review, item
  * 3 minor: `.catch(() => "")` used to collapse every one of these).
  */
-async function readOriginRemote(repo: string): Promise<string> {
+async function readOriginRemote(repo: string, options?: GitOptions): Promise<string> {
   try {
-    const { stdout } = await execFileAsync("git", ["config", "--get", "remote.origin.url"], { cwd: repo });
-    return stdout.trim();
+    return (await git(repo, ["config", "--get", "remote.origin.url"], options)).trim();
   } catch (err) {
-    const execErr = err as { code?: unknown; stdout?: string };
+    options?.signal?.throwIfAborted();
+    const execErr = err as { code?: unknown; stdout?: string; killed?: boolean };
+    if (options?.timeoutMs !== undefined && execErr.killed === true) throw err;
     if (execErr.code === 1 && (execErr.stdout ?? "").trim().length === 0) {
       return "";
     }

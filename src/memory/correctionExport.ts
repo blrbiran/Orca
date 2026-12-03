@@ -7,6 +7,7 @@ import type { Correction } from "../corrections/schema.js";
 import { describeCorrectionTarget } from "../corrections/target.js";
 import type { CorrectionListItemV1 } from "../control/correctionState.js";
 import { readLedgerAtRef } from "../control/ledgerAtRef.js";
+import type { GitOptions } from "../scheduler/gitExec.js";
 
 /**
  * Corrections-to-ccmem spec 2026-10-21 §2 and As-built (session 9ec98639). A person's correction that is closed and not
@@ -29,6 +30,7 @@ const RETRY_MAX_MS = 6 * 60 * 60_000;
 /** One pass at most this often: each pass reads every correction's closed state from git. */
 export const PASS_INTERVAL_MS = 5 * 60_000;
 const DETAIL_CHARS = 500;
+const GIT_READ_TIMEOUT_MS = 10_000;
 
 export type ExportRow =
   | { state: "exported"; sha256: string; memoryId: number | null; at: number }
@@ -126,7 +128,7 @@ export interface CorrectionExporterDeps {
   env: NodeJS.ProcessEnv;
   correctionsDir: string;
   /** readCorrectionList, bound to the control store and the panel's repositories. */
-  listCorrections: () => Promise<CorrectionListItemV1[]>;
+  listCorrections: (options: GitOptions) => Promise<CorrectionListItemV1[]>;
   /** The repository path of a configured repoId, or null. */
   repositoryPath: (repoId: string) => string | null;
   now?: () => number;
@@ -138,9 +140,9 @@ export interface CorrectionExporterDeps {
 export interface PassResult { upserted: string[]; withdrawn: string[]; refused: string[]; failed: string[] }
 
 /** The decision row `decisionId` names at `ref`, or null (a pending target, an unreadable ref, a row not there). */
-async function correctedDecision(repo: string, ref: string, decisionId: string | undefined): Promise<CorrectedDecision | null> {
+async function correctedDecision(repo: string, ref: string, decisionId: string | undefined, options: GitOptions): Promise<CorrectedDecision | null> {
   if (decisionId === undefined) return null;
-  const lines = await readLedgerAtRef(repo, ref).catch(() => null);
+  const lines = await readLedgerAtRef(repo, ref, options);
   const row = lines?.find(({ value }) => typeof value === "object" && value !== null && (value as { ev?: unknown }).ev === "decision" && (value as { id?: unknown }).id === decisionId)?.value as { question?: unknown; chose?: unknown } | undefined;
   return typeof row?.question === "string" && typeof row.chose === "string" ? { question: row.question, chose: row.chose } : null;
 }
@@ -149,14 +151,16 @@ async function correctedDecision(repo: string, ref: string, decisionId: string |
  * One pass over every correction, one ccmem call at a time (ccmem takes its write lock per call). The file is written
  * after each call, so a crash loses at most the one row, and re-sending it is idempotent on ccmem's side.
  */
-export async function exportCorrectionsPass(deps: CorrectionExporterDeps, stopped: () => boolean = () => false): Promise<PassResult> {
+export async function exportCorrectionsPass(deps: CorrectionExporterDeps, signal?: AbortSignal): Promise<PassResult> {
   const now = deps.now ?? Date.now;
   const call = deps.call ?? callCcmemCorrection;
   const result: PassResult = { upserted: [], withdrawn: [], refused: [], failed: [] };
+  const options: GitOptions = { timeoutMs: GIT_READ_TIMEOUT_MS, ...(signal === undefined ? {} : { signal }) };
   const file = await readExports(deps.correctionsDir);
-  for (const item of await deps.listCorrections()) {
-    // A stopping exporter finishes the current correction before returning.
-    if (stopped()) break;
+  signal?.throwIfAborted();
+  for (const item of await deps.listCorrections(options)) {
+    // A stopping exporter finishes any call or write already under way.
+    if (signal?.aborted) break;
     const id = item.correction.id;
     // Flow engine spec §13.1 [BC-B7]: a `dir:` project has no remote identity ccmem could key it by. #418: refuse it by
     // name and record the refusal, so the person sees why the correction never reached memory (the old branch skipped it
@@ -182,7 +186,8 @@ export async function exportCorrectionsPass(deps: CorrectionExporterDeps, stoppe
       if (!wrote || retryLater) continue;
       outcome = { verb: "withdraw", sha: "", answer: await call(deps.ccmemBin, deps.env, repo, "withdraw", { version: 1, id }) };
     } else if (item.closed.state === "closed") {
-      const content = correctionMemoryText(item.correction, await correctedDecision(repo, item.closed.ref, item.correction.decisionId));
+      const content = correctionMemoryText(item.correction, await correctedDecision(repo, item.closed.ref, item.correction.decisionId, options));
+      signal?.throwIfAborted();
       const sha = sha256(content);
       if ((row?.state === "exported" || row?.state === "refused") && row.sha256 === sha) continue;
       if (retryLater && row?.state === "failed" && row.sha256 === sha) continue;
@@ -214,24 +219,24 @@ export function createCorrectionExporter(deps: CorrectionExporterDeps, intervalM
   const now = deps.now ?? Date.now;
   let inFlight: Promise<PassResult | null> | null = null;
   let lastStart = -Infinity;
-  let stopped = false;
+  const stop = new AbortController();
   return {
     maybeRun() {
-      if (stopped || inFlight !== null || now() - lastStart < intervalMs) return Promise.resolve(null);
+      if (stop.signal.aborted || inFlight !== null || now() - lastStart < intervalMs) return Promise.resolve(null);
       lastStart = now();
-      inFlight = exportCorrectionsPass(deps, () => stopped).catch((error: unknown) => {
-        deps.log?.(`orca-ccmem: correction export pass failed: ${error instanceof Error ? error.message : String(error)}\n`);
+      inFlight = exportCorrectionsPass(deps, stop.signal).catch((error: unknown) => {
+        if (!stop.signal.aborted) deps.log?.(`orca-ccmem: correction export pass failed: ${error instanceof Error ? error.message : String(error)}\n`);
         return null;
       }).finally(() => { inFlight = null; });
       return inFlight;
     },
     /**
-     * The panel's close (the artifacts sizer's pattern, 2ee2bc99): no pass starts after this, and the pass in flight
-     * finishes its current correction and writes ccmem-exports.json (or fails) before this resolves. Without it a pass
+     * The panel's close (the artifacts sizer's pattern, 2ee2bc99): no pass starts after this; cancel its Git reads,
+     * but let any ccmem call and its record write finish before resolving. Without it a pass
      * the pump started outlived close() and wrote into ORCA_CORRECTIONS_DIR while its caller removed or handed it on.
      */
     stop(): Promise<void> {
-      stopped = true;
+      stop.abort();
       return (inFlight ?? Promise.resolve(null)).then(() => undefined);
     },
   };

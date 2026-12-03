@@ -353,7 +353,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
   const correctionsDir = input.corrections?.dir;
   const correctionExporter = input.ccmemCorrections === undefined || correctionsDir === undefined ? null : createCorrectionExporter({
     ccmemBin: input.ccmemCorrections.ccmemBin, env: input.ccmemCorrections.env, correctionsDir,
-    listCorrections: () => readCorrectionList({ store, correctionsDir, listRepositories: () => config.listRepositories(), repoIdOfProjectKey: controlRepoKey }),
+    listCorrections: (options) => readCorrectionList({ store, correctionsDir, listRepositories: () => config.listRepositories(), repoIdOfProjectKey: controlRepoKey }, options),
     repositoryPath: (repoId) => config.listRepositories().find((repository) => repository.repoId === repoId)?.path ?? null,
     log: (line) => process.stderr.write(line),
   });
