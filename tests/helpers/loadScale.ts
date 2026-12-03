@@ -21,6 +21,7 @@
  * run was measured at that load with a 4x budget. It keeps a hang inside 4x its written budget (a 30 s criterion: 120 s).
  */
 import os from "node:os";
+import { vi } from "vitest";
 
 /** The most a load can stretch a budget: a hang still fails within this many times the written budget. */
 export const LOAD_SCALE_CAP = 4;
@@ -70,4 +71,22 @@ export async function until(predicate: () => boolean, ms: number, what: string, 
     await new Promise((resolve) => setTimeout(resolve, poll));
     polls += 1;
   }
+}
+
+/** vitest.config.ts's testTimeout: the default a test gets on an idle machine. */
+export const DEFAULT_TEST_TIMEOUT_MS = 20_000;
+
+/**
+ * Sets the running file's default test timeout to DEFAULT_TEST_TIMEOUT_MS stretched by the load, and returns the budget
+ * it set (tests/setup/loadScaledTimeout.ts calls it as each file starts). Why: the config's 20 s is fixed while the waits
+ * inside a criterion (DRIVER_WAIT_MS = 20 s, until) stretch up to LOAD_SCALE_CAP times, so a criterion relying on the
+ * default ran out of test time before its own wait did, and the gate showed vitest's bare "Test timed out in 20000ms"
+ * instead of the wait's message naming what it waited for, for how long and at what load. The same factor keeps the
+ * relation the config chose at idle, keeps exactly 20 s on an idle machine, and still bounds a hang. A test's own literal
+ * timeout does not pass through here: the files whose waits stretch wrap theirs in loadScaledMs (loadScale.test.ts scans).
+ */
+export function applyLoadScaledTestTimeout(reading?: LoadReading): ScaledBudget {
+  const budget = scaledBudget(DEFAULT_TEST_TIMEOUT_MS, reading);
+  vi.setConfig({ testTimeout: budget.ms });
+  return budget;
 }

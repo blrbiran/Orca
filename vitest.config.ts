@@ -9,7 +9,8 @@ export default defineConfig({
     // the list most rounds. No criterion uses this default as a speed bound; ones that need a bound set their own.
     testTimeout: 20_000,
     // Session c9926f89 (2026-12-03): tests/setup/loadScaledTimeout.ts stretches this default by the load when each file
-    // starts (never shorter, at most 4x), as the waits inside the criteria stretch; it carries the same 20_000 as its base.
+    // starts (never shorter, at most 4x), as the waits inside the criteria stretch. Its base is the same 20_000
+    // (tests/helpers/loadScale.ts, DEFAULT_TEST_TIMEOUT_MS).
     // #338 (tester), same reasoning as testTimeout: the setup and afterAll hooks of tests/setup/relocateUserData.ts snapshot
     // the real ~/.orca (Rule 17); on a 4.6 GB / 410k-file ~/.orca one snapshot took ~12 s and the 10 s hook default failed
     // every file. The snapshot is now bounded (run state by top-level entry), and no criterion uses this default as a

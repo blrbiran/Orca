@@ -7,8 +7,7 @@ import os from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LOAD_SCALE_CAP, loadFactor, loadScaledMs, until, type ScaledBudget } from "./loadScale.js";
-import { applyLoadScaledTestTimeout, DEFAULT_TEST_TIMEOUT_MS } from "../setup/loadScaledTimeout.js";
+import { applyLoadScaledTestTimeout, DEFAULT_TEST_TIMEOUT_MS, LOAD_SCALE_CAP, loadFactor, loadScaledMs, until, type ScaledBudget } from "./loadScale.js";
 
 const { classifyFailure } = (await import(/* @vite-ignore */ new URL("../../scripts/failureBuckets.mjs", import.meta.url).href)) as { classifyFailure: (text: string) => string };
 
