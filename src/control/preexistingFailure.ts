@@ -128,6 +128,19 @@ export function commandOfTail(tail: string): { command: string; recognized: bool
 }
 
 /**
+ * What the agent wrote after the command, as a note to show: the separator between the command and its note (`, …`,
+ * `: …`, ` — …`) and one pair of parentheses around the whole note (`npm test (test/x.js probe)`) are the author's
+ * punctuation, not the note. A paid acceptance (session c9926f89) showed `said: " (test/flaky.test.js …)"`, which the brief
+ * printed after a colon as `:  (test/flaky.test.js …)` -- read as if the explanation before it had been dropped.
+ * Undefined when nothing is left.
+ */
+export function noteOf(tail: string): string | undefined {
+  let note = tail.trim().replace(/^[,;:\u2013\u2014]+\s*/u, "");
+  if (/^\([^()]*\)$/.test(note)) note = note.slice(1, -1).trim();
+  return note === "" ? undefined : note;
+}
+
+/**
  * Spec L2: the reported decisions that carry the marker -- major ones only (an absent grade reads as major, as every
  * reader of `importance` does), whose question starts with the marker exactly. The key is the command (`commandOfTail`),
  * so the same command reported in five phrasings is one row; a tail with no command keeps its whole text as the key, so
@@ -147,7 +160,7 @@ export function preexistingFailuresOf(decisions: unknown[]): PreexistingFailureR
     if (found.has(key)) continue;
     const chose = field(decision, "chose");
     const remainder = key !== "" && key === fullKey && command.startsWith(key) ? cutUtf8(command.slice(key.length), PREEXISTING_SAID_MAX_BYTES) : "";
-    const said = remainder.trim() === "" ? undefined : remainder;
+    const said = noteOf(remainder);
     found.set(key, { command: key, chose: cutUtf8(typeof chose === "string" ? chose : "", PREEXISTING_CHOSE_MAX_BYTES), ...(said === undefined ? {} : { said }) });
     if (found.size >= PREEXISTING_PER_RUN_MAX) break;
   }
@@ -213,7 +226,7 @@ export function preexistingFailureRows(store: ControlStore, groupId: string, bod
     // #537: the stored text is whatever the agent wrote after the marker; the row (and its answer key) is the command.
     const row = rowFor(commandOfTail(report.command).command);
     if (!row.sources.includes("agent")) row.sources.push("agent");
-    if (!row.reportedBy.some((by) => by.runId === report.runId)) row.reportedBy.push({ taskId: report.taskId, runId: report.runId, chose: report.chose, ...(typeof report.said === "string" && report.said !== "" ? { said: cutUtf8(report.said, PREEXISTING_SAID_MAX_BYTES) } : {}) });
+    if (!row.reportedBy.some((by) => by.runId === report.runId)) row.reportedBy.push({ taskId: report.taskId, runId: report.runId, chose: report.chose, ...(typeof report.said === "string" && noteOf(report.said) !== undefined ? { said: cutUtf8(noteOf(report.said)!, PREEXISTING_SAID_MAX_BYTES) } : {}) });
   }
   const answered = scope !== null && (failed.length > 0 || rows.size > 0) ? answeredBaseChecksAt(store, scope.repoId, scope.base) : [];
   if (scope !== null && failed.length > 0) {
