@@ -4,6 +4,7 @@ import { asFlowControlError, dirProjectOf, registeredDirProject } from "../flow/
 import { FLOW_VAULT_REPO_PREFIX } from "../flow/groups.js";
 import { readResultOutputBytes } from './taskResultOutputs.js';
 import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview.js";
+import { parseHistoryQuery, readGroupHistory } from "./controlHistory.js";
 import { withAwaitingConfirm } from "../control/autoConfirm.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
 import { groupRepoId } from "../control/executionDriver.js";
@@ -338,6 +339,13 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     });
     res.json(view);
   }));
+
+  app.get("/api/control/group-history", (req, res) => {
+    try {
+      const query = parseHistoryQuery(req.query);
+      res.json(readOnlySnapshot(deps.store, () => readGroupHistory(deps.store, deps.epoch, query)));
+    } catch (error) { sendMappedControlError(res, error); }
+  });
 
   // Tester #393(a): `?sinceChangeSeq=` answers only what moved, as the summary does; unchanged is the same tiny shape.
   app.get("/api/control/overview", asyncRoute((req, res) => {
