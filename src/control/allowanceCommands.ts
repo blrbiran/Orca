@@ -1,4 +1,5 @@
 import { recordActivity } from "./activity.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { commandAttributionFor, commandPrincipalFor } from "./commandClient.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { ControlError } from "./errors.js";
@@ -40,7 +41,7 @@ function groupBody(store: ControlStore, groupId: string): Record<string, unknown
 }
 function saveAllowances(store: ControlStore, groupId: string, allowances: GroupAllowance[]): void {
   const body = groupBody(store, groupId);
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, allowances }), groupId);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, allowances }));
 }
 
 export function applyAllowRequest(deps: { store: ControlStore }, command: AllowRequestCommand): CommandSuccessV1 | CommandErrorBodyV1 {

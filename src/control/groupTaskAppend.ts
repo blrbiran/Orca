@@ -1,4 +1,5 @@
 import { add } from "./budget.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { ControlError } from "./errors.js";
 import { deriveContract } from "./executionSnapshot.js";
@@ -78,7 +79,7 @@ export function appendConfirmedTaskInTransaction(store: ControlStore, groupId: s
   groupRow.appendedTasks = [...((groupRow.appendedTasks as unknown[] | undefined) ?? []), entry];
   groupRow.proposal = { ...groupRow.proposal, executionSnapshotHash };
   groupRow.status = "running";
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(groupRow), groupId);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify(groupRow));
   const nextProposal = { ...proposal, executionSnapshotHash, allocations: [...proposal.allocations, ...allocations.map((a) => ({ ...a, state: "confirmed" as const }))].sort((l, r) => compare(keyOf(l), keyOf(r))) };
   store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(nextProposal).toString("utf8"), groupId);
   // Confirmed allocations are committed: the group's reserved amount rises and the reserve row is recomputed from it.

@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { flowGroupRepoId, flowVaultRepoId } from "../flow/groups.js";
 import type { FrozenDirWorkspace } from "./dirWorkspace.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ControlError } from "./errors.js";
 import { multiDirOf } from "./multiGroup.js";
 import { readGroup } from "./queries.js";
@@ -115,5 +116,5 @@ export function recordLandedTip(store: ControlStore, groupId: string, tip: strin
   if (body === null || dirWorkspaceOf(body) === null) return;
   const placement = readPlacement(body.placement);
   if (placement === null) throw new ControlError("recovery-blocked", `dir-placement-missing:${groupId}`);
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, placement: { ...placement, landedTip: tip } }), groupId);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, placement: { ...placement, landedTip: tip } }));
 }

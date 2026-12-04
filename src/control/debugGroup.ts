@@ -9,6 +9,7 @@ import { readCorrections } from "../corrections/store.js";
 import { CORRECTION_WITHDRAWALS_UNREADABLE, readWithdrawals, withdrawnIds } from "../corrections/withdrawals.js";
 import type { GitOptions } from "../scheduler/gitExec.js";
 import type { PartialSelection } from "./agentSelection.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import type { ArchiveGroupCommand } from "./archiveGroup.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
@@ -260,7 +261,7 @@ export async function applyCorrectionDebugOpen(deps: DebugOpenDeps, command: Cor
         checks: checksProvenance(input.contract !== null, prepared.checks !== undefined, commandPrincipalFor(context.rawCommand.commandId)),
       };
       const body = JSON.parse(String(deps.store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as Record<string, unknown>;
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, debug: mark }), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...body, debug: mark }));
       deps.beforeCommit?.();
       return success(context, groupId, correctionId, true);
     },

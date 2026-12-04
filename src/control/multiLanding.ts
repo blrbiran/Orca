@@ -9,6 +9,7 @@
  * sequence without a pre-check. Checks are opt-in per member and run off the round under state `prechecking`.
  */
 import { archivedMarkOf } from "./archivedMark.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { effectiveChecks } from "./checks/settings.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { dirWorkspaceOf, initialPlacement, readPlacement, type PlacementRecord } from "./dirGroup.js";
@@ -27,7 +28,6 @@ import {
   initialLanding, isCarried, readMultiLanding, type CarriedScheme, type LandingScheme, type MultiLanding, type MultiPlanEntry,
   type PublishableScheme,
 } from "./multiLandingRecord.js";
-import { recordProjectionChange } from "./projectionJournal.js";
 import { groupComplete } from "./integrationPass.js";
 import { groupHasReconcilingRun, readGroup } from "./queries.js";
 import { taskWrites } from "./requirementRecords.js";
@@ -70,7 +70,7 @@ export function applyMultiDirLanding(deps: { store: ControlStore }, command: Mul
       const action = (context.effectiveCommand.payload as { action: "retry-rest" | "mark-resolved" }).action;
       const group = readGroup(deps.store, groupId) as unknown as Record<string, unknown>;
       const next: MultiLanding = { ...landing, resolution: { action, by: command.actorId, at: deps.store.now() }, at: deps.store.now() };
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...group, multiDir: { ...found.multi, landing: next } }), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...group, multiDir: { ...found.multi, landing: next } }));
       return { status: 200, body: {
         schema: "orca-command-success-v1", commandId: context.rawCommand.commandId, actorId: context.rawCommand.actorId,
         verb: context.rawCommand.verb, target: context.rawCommand.target, commandRevision: context.nextCommandRevision, projectionSeq: context.nextProjectionSeq,
@@ -136,8 +136,7 @@ function saveLanding(deps: MultiLandingDeps, groupId: string, update: (current: 
     const updated = update(current);
     if (updated === current) return false;
     const next = readMultiLanding({ ...updated, at: deps.store.now() })!;
-    deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, multiDir: { ...multi, landing: next } }), groupId);
-    recordProjectionChange(deps.store, [groupId]);
+    writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...body, multiDir: { ...multi, landing: next } }));
     return true;
   });
 }
@@ -365,8 +364,7 @@ function folderIo(deps: MultiLandingDeps, groupId: string, member: FrozenMultiDi
     const next = readPlacement({ ...update(current), at: deps.store.now() })!;
     records[member.key] = next;
     const saved = readMultiLanding({ ...landing, placement: records, at: deps.store.now() })!;
-    deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, multiDir: { ...multi, landing: saved } }), groupId);
-    recordProjectionChange(deps.store, [groupId]);
+    writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...body, multiDir: { ...multi, landing: saved } }));
     return next;
   });
   const owners = async (ws: DirWorkspace): Promise<{ dirGroups: PlacementOwner[]; flowRuns: PlacementOwner[] }> => {

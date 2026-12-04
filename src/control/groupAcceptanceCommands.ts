@@ -1,4 +1,5 @@
 import { recordActivity } from "./activity.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { settlingPersonFor } from "./commandClient.js";
 import { ControlError } from "./errors.js";
@@ -36,7 +37,7 @@ function failedRecord(store: ControlStore, groupId: string): { body: Record<stri
 }
 
 function saveBody(store: ControlStore, groupId: string, body: Record<string, unknown>): void {
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(body), groupId);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify(body));
 }
 
 export function applyRecheckAcceptance(deps: { store: ControlStore }, command: RecheckAcceptanceCommand): CommandSuccessV1 | CommandErrorBodyV1 {

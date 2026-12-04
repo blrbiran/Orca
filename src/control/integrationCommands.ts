@@ -1,4 +1,5 @@
 import { recordActivity } from "./activity.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { FLOW_GROUP_DELIVERY_FIXED, isDirFlowGroup } from "../flow/groups.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { canonicalBytes } from "./canonicalJson.js";
@@ -122,7 +123,7 @@ export function applySetGroupIntegration(
         group.integration = { ...current, scheme, schemeHash: schemeHash(scheme), frozen, state: "idle", reason: null, pending: null, conflict: null, retryAfter: null, transient: 0,
           ...(sameDestination ? {} : { lastIntegrated: null, integratedCommit: null, pr: null }) };
       }
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group));
       return { status: 200, body: {
         schema: "orca-command-success-v1", commandId: context.rawCommand.commandId, actorId: context.rawCommand.actorId,
         verb: context.rawCommand.verb, target: context.rawCommand.target, commandRevision: context.nextCommandRevision, projectionSeq: context.nextProjectionSeq,
@@ -198,7 +199,7 @@ export function applyRetryIntegration(deps: { store: ControlStore; historyReconc
         : history && current.historyPublished !== undefined
           ? { ...retried, pending: null, historyReconciledTargetTip: deps.historyReconciledTargetTip! }
           : retried;
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group));
       return { status: 200, body: {
         schema: "orca-command-success-v1", commandId: context.rawCommand.commandId, actorId: context.rawCommand.actorId,
         verb: context.rawCommand.verb, target: context.rawCommand.target, commandRevision: context.nextCommandRevision, projectionSeq: context.nextProjectionSeq,
@@ -243,7 +244,7 @@ export function applyIntegrateNow(deps: { store: ControlStore }, command: Integr
         : current.lastIntegrated === tip && current.pending === null && !draftPr;
       if (delivered) throw new ControlError("integration-up-to-date");
       group.integration = { ...current, retryAfter: null, transient: 0, transientReason: null };
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group));
       recordActivity(deps.store, { groupId, kind: "integration-requested", body: { tip } });
       return { status: 200, body: {
         schema: "orca-command-success-v1", commandId: context.rawCommand.commandId, actorId: context.rawCommand.actorId,
@@ -270,7 +271,7 @@ export function applyResolveIntegrationConflict(deps: { store: ControlStore }, c
       if (!row) throw new ControlError("group-not-found");
       const group = JSON.parse(String(row.body)) as Record<string, unknown>;
       group.integration = approveResolution(deps.store, groupId, group, prepared);
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group));
       // Issue-fixes spec §5.2: the owner's approval is the group entering `resolving`; the settle rows follow in the pass.
       recordActivity(deps.store, { groupId, kind: "integration", body: { state: "resolving", reason: null } });
       return { status: 200, body: {

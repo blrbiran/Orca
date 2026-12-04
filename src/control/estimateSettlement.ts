@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AdmissionGate } from "./admissionGate.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { budgetBalance } from "./budget.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { zero } from "./commands.js";
@@ -17,7 +18,6 @@ import { classifyEstimateOutput, estimateGrantFor, readEstimateContract, residua
 import { hasTokenPolicy, saveTokenPolicy } from "./fundedAllowance.js";
 import { planOrderTasks } from "./planOrder.js";
 import { mirrorWebAuthority, type Body } from "./proposalReopen.js";
-import { recordProjectionChange } from "./projectionJournal.js";
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord, type BudgetProposalRecord } from "./queries.js";
 import { amountSchema, budgetAmountSchema } from "./schema.js";
 import { assertCallUsageBooked, closeSingleCall, verifyStoppedSingleCall } from "./singleCallLedger.js";
@@ -77,7 +77,7 @@ export function saveWebAuthority(store: ControlStore, group: Group, proposal: Bu
   mirrorWebAuthority(group as unknown as Body, proposal as unknown as Body);
   saveTokenPolicy(store,group.groupId,"",proposal.groupLimit.tokens,optionalPolicy?"optional-v1":"finite-legacy");
   if(optionalPolicy)for(const a of proposal.allocations)if(a.ownerKind==="task"&&a.bucket==="work")saveTokenPolicy(store,group.groupId,a.ownerId,a.amount.tokens);
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), group.groupId);
+  writeGroupBodyInTransaction(store, group.groupId, JSON.stringify(group));
   store.db.prepare("UPDATE budget_proposals SET proposal_version=?,body=? WHERE group_id=?").run(proposal.proposalVersion, canonicalBytes(proposal).toString("utf8"), group.groupId);
 }
 export function setReserve(proposal: BudgetProposalRecord, reserve: BudgetAmount): void {
@@ -201,5 +201,5 @@ export function completeEstimateInTransaction(
     setReserve(proposal, residual(group.limit, group.used, group.ledger.committedRemaining));
   }
   closeSingleCall(deps.store, run.runId, { id: receiptId, kind: "estimate-result", body: { groupId: id, estimateId, runId: run.runId, rawHash, rawIdentity } });
-  saveWebAuthority(deps.store, group, proposal); recordProjectionChange(deps.store, [id]);
+  saveWebAuthority(deps.store, group, proposal);
 }

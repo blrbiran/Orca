@@ -1,4 +1,5 @@
 import { finiteCommitment, type BudgetAmount } from "./tokenPolicy.js";
+import { writeGroupBody } from "./groupWrites.js";
 import { interruptFlowCall, isFlowCallRun } from "../flow/calls.js";
 import { refuseFlowChild } from "../flow/groups.js";
 import { queueStartForSlot, recordStarted } from "./orchestration.js";
@@ -198,7 +199,7 @@ export function readGroupBody(store: ControlStore, groupId: string): GroupBody {
 }
 
 export function saveGroupBody(store: ControlStore, group: GroupBody): void {
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), group.groupId);
+  writeGroupBody(store, group.groupId, JSON.stringify(group));
 }
 
 export function readRunBody(store: ControlStore, runId: string): RunBody {
@@ -1195,7 +1196,7 @@ function moveCommitment(store: ControlStore, groupId: string, next: (reserved: A
   if (!reserve) return blocked("reserve-allocation-missing");
   reserve.amount = balance.reserve;
   proposal.explicitUnallocatedReserve = balance.reserve;
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+  writeGroupBody(store, groupId, JSON.stringify(group));
   store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(proposal).toString("utf8"), groupId);
   recordProjectionChange(store, [groupId]);
 }

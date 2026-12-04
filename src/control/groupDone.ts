@@ -1,7 +1,9 @@
 import { recordActivity } from "./activity.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { prerequisiteDone } from "./groupEdges.js";
 import { historySatisfied } from "./historyAcceptance.js";
+import { criteriaReviewTerminalDependents } from "./systemDebugMark.js";
 import type { ControlStore } from "./store.js";
 
 /**
@@ -40,7 +42,7 @@ export function markGroupsDone(store: ControlStore): string[] {
       if (store.db.prepare("SELECT 1 FROM runs WHERE group_id=? AND active=1").get(groupId) !== undefined) continue;
       const cause = verdictRecorded(body) ? "verdict" : prerequisiteDone(store, groupId) ? "delivered" : null;
       if (cause === null) continue;
-      store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, status: "done" }), groupId);
+      writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, status: "done" }), { dependentGroups: criteriaReviewTerminalDependents(store.db, groupId, body) });
       recordActivity(store, { groupId, kind: "group-done", body: { from: body.status, cause } });
       moved.push(groupId);
     } catch (error) {

@@ -1,5 +1,6 @@
 import { projectKeyOf } from "../corrections/projectKey.js";
 import { attributionText, commandAttributionFor, routedAttributionFor } from "./commandClient.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { correctionRowFrom, recordNewCorrection } from "../corrections/record.js";
 import { CorrectRejection } from "../corrections/rejection.js";
 import { CORRECTION_ALREADY_RECORDED, DUPLICATE_CORRECTION_ID, readCorrections } from "../corrections/store.js";
@@ -124,7 +125,7 @@ export function applyApprovePendingDecision(deps: { store: ControlStore }, comma
         const current = readGroupIntegration(group);
         if (current !== null && (current.state === "blocked" || current.state === "conflict")) {
           group.integration = resetIntegrationForRetry(current);
-          deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+          writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group));
         }
       }
       settlePendingDecision(deps.store, pendingId, { state: "approved", approvedId: id });

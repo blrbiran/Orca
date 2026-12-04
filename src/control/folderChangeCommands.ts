@@ -5,6 +5,7 @@
  * when take-folder is asked of a state other than `folder-changed`, or when withhold has nothing to withhold.
  */
 import { applyWebCommand } from "./commandLedger.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { dirWorkspaceOf, readPlacement } from "./dirGroup.js";
 import { ControlError } from "./errors.js";
 import { readMultiLanding, type MultiLanding } from "./multiLandingRecord.js";
@@ -50,7 +51,7 @@ export function applyResolveFolderChange(deps: { store: ControlStore }, command:
           placement: { ...(landing.placement ?? {}), [member.key]: { ...placement, resolution: { id: command.commandId, action, by: command.actorId, at: deps.store.now() } } },
           at: deps.store.now(),
         };
-        deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...group, multiDir: { ...multi, landing: next } }), groupId);
+        writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...group, multiDir: { ...multi, landing: next } }));
       } else {
         // A dir group's placement record exists from its export on; any other group has no folder change to answer.
         if (payload.dir !== undefined) throw new ControlError("folder-change-dir-mismatch", payload.dir);
@@ -58,7 +59,7 @@ export function applyResolveFolderChange(deps: { store: ControlStore }, command:
         if (placement === null || !STOPPED.has(placement.state)) throw new ControlError("folder-change-not-pending");
         answerChecks(placement, action);
         const next = { ...placement, resolution: { id: command.commandId, action, by: command.actorId, at: deps.store.now() } };
-        deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...group, placement: next }), groupId);
+        writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...group, placement: next }));
       }
       return { status: 200, body: {
         schema: "orca-command-success-v1", commandId: context.rawCommand.commandId, actorId: context.rawCommand.actorId,

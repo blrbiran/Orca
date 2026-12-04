@@ -339,7 +339,7 @@ describe("a confirmed group reads its frozen entries back (A2)", () => {
       const forged = executionSnapshotSchema.parse(snapshot);
       writeCanonicalRecord(h.store, "g", sha256Canonical(forged), canonicalBytes(forged).toString("utf8"));
       proposal.executionSnapshotHash = sha256Canonical(forged);
-      saveWebAuthority(h.store, readWebGroup(h.store, "g"), proposal);
+      h.store.transaction(() => saveWebAuthority(h.store, readWebGroup(h.store, "g"), proposal));
       // mutation: let the shared helper's own error through -> execution-policy-unrepresentable -> red
       expect(() => readControlGroup(h.store, "epoch", "g")).toThrow("recovery-blocked:derived-contract-forged");
     } finally { await h.dispose(); }

@@ -18,7 +18,9 @@ import { readArchivedPlan } from "./queries.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
 import type { WebCommandResult, WebServiceDeps } from "./webService.js";
-import { systemDebugSourceSchema, type CommandSuccessV1, type RawAuthorityCommandV1 } from "./webProtocol.js";
+import { readSystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
+import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
+export { readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 
 /**
  * System debug task spec 2026-10-21 §2: a debug group Orca opens itself -- the escalation ladder's level 2 (kanban spec
@@ -28,7 +30,6 @@ import { systemDebugSourceSchema, type CommandSuccessV1, type RawAuthorityComman
  * here is code (Rule 5); the model only works inside the debug run.
  */
 export type SystemDebugOpenCommand = Extract<RawAuthorityCommandV1, { verb: "system-debug-open" }>;
-export type SystemDebugSource = z.infer<typeof systemDebugSourceSchema>;
 
 export const SYSTEM_DEBUG_INPUT_SCHEMA = "orca-system-debug-input-v1";
 /** §2: the debug task's write set, the whole repository (the original's denylist still applies). */
@@ -50,24 +51,6 @@ export const CRITERIA_REVIEW_TOKEN_BUDGET = 1_000_000;
 export function criteriaReviewWorkTokens(contract: { executionPolicy: { tokenBudget: number | null } } | null, budget: number = CRITERIA_REVIEW_TOKEN_BUDGET): number | null {
   return contract === null || contract.executionPolicy.tokenBudget === null ? budget : null;
 }
-const settledSchema = z.object({ state: z.string().min(1), at: z.number().int(), detail: z.string().nullable() }).strict();
-const systemDebugMarkSchema = z.object({
-  source: systemDebugSourceSchema, stackOn: z.string().min(1).nullable(), inputHash: z.string().regex(/^[a-f0-9]{64}$/),
-  settled: settledSchema.nullable(),
-  // Checks spec 2026-10-22 §6.1: when Orca opened it (a review's 24 h admission rule), and a review's inputs.
-  openedAt: z.number().int().optional(),
-  review: z.object({ inputDir: z.string().min(1), inputSha256: z.string().regex(/^[a-f0-9]{64}$/), groups: z.array(z.string().min(1)).min(1), budgetTokens: z.number().int().positive() }).strict().optional(),
-}).strict();
-export type SystemDebugMark = z.infer<typeof systemDebugMarkSchema>;
-
-/** A group body's system debug mark; null on any other group. A mark that does not parse blocks by name. */
-export function readSystemDebugMark(group: unknown): SystemDebugMark | null {
-  if (typeof group !== "object" || group === null || !Object.hasOwn(group, "systemDebug")) return null;
-  const parsed = systemDebugMarkSchema.safeParse((group as { systemDebug: unknown }).systemDebug);
-  if (!parsed.success) throw new ControlError("recovery-blocked", "system-debug-mark-invalid");
-  return parsed.data;
-}
-
 /**
  * §2: the group id is derived from the source, so a second open is a lookup. A ladder's key leaves the run out: one
  * ladder debug group per (group, task) is the ladder's cap (kanban §6: at most 2 extra runs per task).

@@ -1,4 +1,5 @@
 import type { BudgetAmount } from "./tokenPolicy.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { hasTokenPolicy } from "./fundedAllowance.js";
 import { requirementHost } from "./clarifyHost.js";
 import { createHash } from "node:crypto";
@@ -665,7 +666,7 @@ export async function applyRequirementDraftAccept(
         if (overrides.estimator !== undefined && overrides.worker === undefined && plan.agent?.agent === undefined) {
           const imported = JSON.parse(String(deps.store.db.prepare("SELECT body FROM groups WHERE id=?").get(id)!.body)) as Record<string, unknown>;
           imported.agentOverrides = { ...readGroupAgentOverrides(imported), worker: overrides.estimator };
-          deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(imported), id);
+          writeGroupBodyInTransaction(deps.store, id, JSON.stringify(imported));
         }
         writeDraft(deps.store, id, { ...draft, state: "accepted" });
         // Paid acceptance (session f2558b8e): §9.1 replaces the requirement's limit with the import formula plus the

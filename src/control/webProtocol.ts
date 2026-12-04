@@ -16,6 +16,8 @@ import { pathPolicyMissesSchema } from "./pathPolicyMisses.js";
 import { historyExpectationSchema } from "./historyExpectation.js";
 export { historyExpectationSchema } from "./historyExpectation.js";
 import { DECISION_IMPORTANCES } from "../ledger/types.js";
+import { systemDebugSourceSchema } from "./systemDebugMark.js";
+export { SYSTEM_DEBUG_SOURCE_KINDS, systemDebugSourceSchema } from "./systemDebugMark.js";
 // Agent selection spec §12 I10 (plan-review P18): the selection/context/partial schemas are T7's, defined once
 // in schema.ts; webProtocol.ts re-exports them so every downstream import can come from one wire module.
 export { agentSelectionSchema, contextWindowSchema, panelPartialSelectionSchema, partialSelectionSchema } from "./schema.js";
@@ -1344,21 +1346,6 @@ export const correctionDebugOpenPayloadSchema = z.object({
   // The checks the debug task is held to; required when the original run has no contract to inherit them from.
   checks: z.array(nonemptyString).min(1).optional(),
 }).strict();
-// System debug task spec 2026-10-21 §2: a debug group Orca opens itself (ladder level 2, a red integration check, a
-// flagged test change), never over HTTP. The facts are code-built lines; the checks are what the debug task is held to.
-// Checks spec 2026-10-22 §6.1: a model review has no single source group, so the source is a union on `kind`; the three
-// group-sourced kinds keep their exact shape (and so their ids).
-export const SYSTEM_DEBUG_SOURCE_KINDS = ["ladder", "integration-check", "criteria-review", "model-review", "model-review-finding"] as const;
-const groupSourceSchema = <K extends "ladder" | "integration-check" | "criteria-review">(kind: K) =>
-  z.object({ kind: z.literal(kind), groupId: idSchema, taskId: idSchema.nullable(), runId: idSchema.nullable() }).strict();
-const commitSchema = z.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/);
-export const systemDebugSourceSchema = z.discriminatedUnion("kind", [
-  groupSourceSchema("ladder"), groupSourceSchema("integration-check"), groupSourceSchema("criteria-review"),
-  // The review of the range from..to on target; runSeq makes each attempt at a range its own group (§5.4).
-  z.object({ kind: z.literal("model-review"), repoId: idSchema, target: nonemptyString, from: commitSchema, to: commitSchema, runSeq: safeInteger.positive() }).strict(),
-  // A major finding's fix (§6.5).
-  z.object({ kind: z.literal("model-review-finding"), repoId: idSchema, reviewGroupId: idSchema, findingId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/) }).strict(),
-]);
 export const systemDebugOpenPayloadSchema = z.object({
   source: systemDebugSourceSchema,
   // The group whose work branch the debug group starts from and folds back into (ladder); null: the target's HEAD.

@@ -13,6 +13,7 @@
  * key, so every group recorded before this change keeps its bytes.
  */
 import { recordActivity } from "./activity.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { answeredBaseChecksAt, baseCheckScopeOf, readBaseCheck, requestReportedBaseCheck } from "./baseCheckRecord.js";
 import { terminalKindOf } from "./archivedMark.js";
 import { applyWebCommand } from "./commandLedger.js";
@@ -412,7 +413,7 @@ export function applyAnswerPreexistingFailure(deps: { store: ControlStore }, com
       const stored = field(body, "preexistingFailureAnswers");
       const answers = typeof stored === "object" && stored !== null && !Array.isArray(stored) ? stored as Record<string, unknown> : {};
       const next = { ...body, preexistingFailureAnswers: { ...answers, [recorded]: { answer, by, at: deps.store.now() } } };
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(next), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(next));
       return commandSuccess(context, { kind: "preexisting-failure-answered", groupId, command: recorded, answer });
     },
   }).body;

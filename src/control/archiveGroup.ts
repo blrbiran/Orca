@@ -1,4 +1,5 @@
 import { recordActivity } from "./activity.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { terminalKindOf } from "./archivedMark.js";
 import { applyWebCommand, type WebCommandContext } from "./commandLedger.js";
 import { convergeDerivedCriteriaReviewGroups, parentGroupTerminal } from "./criteriaReviewLifecycle.js";
@@ -16,6 +17,7 @@ import { flowBlockOf, refuseFlowChild } from "../flow/groups.js";
 import { readGroupOrchestration } from "./orchestration.js";
 import { readBudgetProposal } from "./queries.js";
 import { nextClaimableTask } from "./webDispatch.js";
+import { criteriaReviewTerminalDependents } from "./systemDebugMark.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
@@ -148,7 +150,7 @@ export function applyArchiveGroup(deps: { store: ControlStore }, command: Archiv
       if (parked !== null) interruptParkedCall(deps.store, groupId, parked);
       const at = deps.store.now();
       group.archived = { at, actor: context.rawCommand.actorId };
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group), { dependentGroups: criteriaReviewTerminalDependents(deps.store.db, groupId, group) });
       clearPendingDispatchWakes(deps.store, groupId);
       recordActivity(deps.store, { groupId, kind: "archived", body: {} });
       // Issue #419 (lifecycle): the archive is a terminal state, so the criteria-review judges it derived converge now --
@@ -207,7 +209,7 @@ export function applyCloseGroup(deps: { store: ControlStore }, command: CloseGro
       if (owed !== null) throw new ControlError("close-delivery-pending", owed);
       const at = deps.store.now();
       group.archived = { at, actor: context.rawCommand.actorId, kind: "closed" };
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group), { dependentGroups: criteriaReviewTerminalDependents(deps.store.db, groupId, group) });
       clearPendingDispatchWakes(deps.store, groupId);
       recordActivity(deps.store, { groupId, kind: "closed", body: {} });
       // Issue #419 (lifecycle): close is the other terminal mark; its derived criteria-review judges converge as on archive.
@@ -262,7 +264,7 @@ function removeTerminalMark(store: ControlStore, context: WebCommandContext, gro
     recordActivity(store, { groupId, kind: "stop", body: { mode: "pause" } });
     group.stopped = true;
   }
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify(group), { dependentGroups: criteriaReviewTerminalDependents(store.db, groupId, group) });
   recordActivity(store, { groupId, kind: kind === "closed" ? "unclosed" : "unarchived", body: {} });
   return pause;
 }

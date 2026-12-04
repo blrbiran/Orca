@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { placementSchema } from "./dirGroup.js";
+import { writeGroupBody } from "./groupWrites.js";
 import { ControlError } from "./errors.js";
 import { integrationSchemeSchema, type IntegrationScheme } from "./integrationScheme.js";
 import { multiDirOf } from "./multiGroup.js";
@@ -77,5 +78,5 @@ export function reopenMultiLanding(store: ControlStore, groupId: string): void {
   const multi = multiDirOf(body);
   const landing = multi === null ? null : readMultiLanding(multi.landing);
   if (multi === null || landing === null || landing.state !== "landed") return;
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, multiDir: { ...multi, landing: { ...landing, state: "idle" } } }), groupId);
+  writeGroupBody(store, groupId, JSON.stringify({ ...body, multiDir: { ...multi, landing: { ...landing, state: "idle" } } }));
 }

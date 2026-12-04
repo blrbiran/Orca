@@ -1,4 +1,5 @@
 import { canonicalBytes } from "./canonicalJson.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ControlError } from "./errors.js";
 import { readBudgetProposal } from "./queries.js";
 import type { ControlStore } from "./store.js";
@@ -42,5 +43,5 @@ export function growForEstimateOverrun(store: ControlStore, group: { groupId: st
   store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(proposal).toString("utf8"), group.groupId);
   // The stored body moves with the proposal now, so a proposal read later in this transaction (syncWebBudget) finds the
   // mirror equal; the caller's save writes the rest of its changes over it.
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), group.groupId);
+  writeGroupBodyInTransaction(store, group.groupId, JSON.stringify(group));
 }

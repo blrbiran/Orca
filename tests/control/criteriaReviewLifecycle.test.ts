@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { applyArchiveGroup } from "../../src/control/archiveGroup.js";
+import { applyArchiveGroup, applyCloseGroup, applyUnarchiveGroup, applyUncloseGroup } from "../../src/control/archiveGroup.js";
 import { flagDecision, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
+import { markGroupsDone } from "../../src/control/groupDone.js";
 import { readControlGroup, readControlSummary, groupCardFlaggedCount } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { terminalKindOf } from "../../src/control/archivedMark.js";
@@ -74,6 +75,54 @@ describe("criteria-review lifecycle (issue #419)", () => {
       ]);
       expect(revisionOf(store, "g")).toBe(parentRevision);
       expect(revisionOf(store, judgeId)).toBe(2);
+    } finally { await t.h.dispose(); }
+  });
+
+  it.each([
+    ["archive-group", applyArchiveGroup, "running", undefined, "derived-archived"],
+    ["unarchive-group", applyUnarchiveGroup, "running", { at: 1, actor: "human" }, null],
+    ["close-group", applyCloseGroup, "done", undefined, "derived-closed"],
+    ["unclose-group", applyUncloseGroup, "done", { at: 1, actor: "human", kind: "closed" }, "derived-done"],
+  ] as const)("publishes the source criteria review on %s of a judge", async (verb, apply, status, archived, reason) => {
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      const { store } = t.h;
+      const judgeId = "sysdebug-criteria-review-command";
+      put(store, judgeId, { status, ...(archived === undefined ? {} : { archived }), ...JUDGE("g") });
+      const cursor = readControlSummary(store, "epoch-test", null).changeSeq;
+      const parentRevision = revisionOf(store, "g");
+      const result = apply({ store }, {
+        schema: "orca-raw-command-v1", commandId: verb, actorId: "human", expectedRevision: 1,
+        verb, target: { kind: "group", groupId: judgeId }, payload: {},
+      } as never);
+      if ("error" in result) throw new Error(JSON.stringify(result));
+      const delta = readControlSummary(store, "epoch-test", cursor);
+      expect(delta).toMatchObject({ changeSeq: cursor + 1, resetRequired: false });
+      expect(delta.groups.find(group => group.groupId === "g")?.criteriaReviews).toEqual([
+        { taskId: "a", debugGroupId: judgeId, state: reason === null ? "debugging" : "failed", reason },
+      ]);
+      expect(revisionOf(store, "g")).toBe(parentRevision);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("publishes the source when a delivered judge reaches done without a verdict", async () => {
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      const { store } = t.h;
+      const judgeId = "sysdebug-criteria-review-delivered";
+      put(store, judgeId, { status: "review", planHash: "a".repeat(64), ...JUDGE("g") });
+      store.db.prepare("INSERT INTO work_items(group_id,id,target_version,body) VALUES (?,?,1,?)")
+        .run(judgeId, "judge", JSON.stringify({ taskId: "judge", kind: "task", status: "done" }));
+      const before = readControlSummary(store, "epoch-test", null);
+      expect(before.groups.find(group => group.groupId === "g")?.criteriaReviews).toEqual([
+        { taskId: "a", debugGroupId: judgeId, state: "debugging", reason: null },
+      ]);
+      expect(store.transaction(() => markGroupsDone(store))).toEqual([judgeId]);
+      const delta = readControlSummary(store, "epoch-test", before.changeSeq);
+      expect(delta.changeSeq).toBe(before.changeSeq + 1);
+      expect(delta.groups.find(group => group.groupId === "g")?.criteriaReviews).toEqual([
+        { taskId: "a", debugGroupId: judgeId, state: "failed", reason: "derived-done" },
+      ]);
     } finally { await t.h.dispose(); }
   });
 

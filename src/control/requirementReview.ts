@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
+import { writeGroupBody } from "./groupWrites.js";
 import { frozenWorkAgent } from "./agentFreeze.js";
 import { amendmentsOf, currentCriteria, type CurrentCriterion } from "./criterionAmendments.js";
 import { binaryFacts } from "./binaryFacts.js";
@@ -26,7 +27,6 @@ import { dirTargetRepoId, isMultiGroup, multiDirOf, type FrozenMultiDir } from "
 import { targetShapeOk } from "./requirementOverview.js";
 import { cutUtf8 } from "./noChange.js";
 import { planLayers, planOrderTasks } from "./planOrder.js";
-import { recordProjectionChange } from "./projectionJournal.js";
 import { readWork } from "./queries.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { readDraft, readRounds, taskWrites, type TaskWrite } from "./requirementRecords.js";
@@ -404,8 +404,7 @@ export function groupBaseCommit(store: ControlStore, groupId: string): string {
 export function saveReview(store: ControlStore, groupId: string, review: RequirementReview): void {
   const body = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as Record<string, unknown>;
   body.requirementReview = review;
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(body), groupId);
-  recordProjectionChange(store, [groupId]);
+  writeGroupBody(store, groupId, JSON.stringify(body));
 }
 
 const workItemOf = (roundNo: number): string => `requirement-review-r${roundNo}`;

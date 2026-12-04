@@ -140,7 +140,7 @@ function hasAcceptedRun(runs: Array<Record<string, unknown>>): boolean {
 function pauseJudge(store: ControlStore, row: GroupRow & { parentId: string }): boolean {
   if (readStopIntent(store, row.id) !== null) return false;
   saveStopIntent(store, row.id, "pause", row.revision, { mode: "pause", state: "paused", frozenRunIds: [], acceptedAt: null, deadlineAt: null });
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...row.body, stopped: true }), row.id);
+  writeGroupBodyInTransaction(store, row.id, JSON.stringify({ ...row.body, stopped: true }));
   recordActivity(store, { groupId: row.id, kind: "stop", body: { mode: "pause", reason: DERIVED_PARENT_TERMINAL, parentGroupId: row.parentId } });
   updateRevision(store, row.id, row.revision + 1);
   return true;

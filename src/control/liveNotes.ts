@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordActivity } from "./activity.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { isGroupArchived } from "./archivedMark.js";
 import type { WebCommandContext } from "./commandLedger.js";
 import { ControlError } from "./errors.js";
 import type { ExecutionReport } from "./executionPort.js";
-import { recordProjectionChange } from "./projectionJournal.js";
 import type { ControlStore } from "./store.js";
 import { mergeUndeliveredNotes } from "./taskHandoffs.js";
 import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
@@ -55,7 +55,7 @@ function saveNotes(store: ControlStore, groupId: string, notes: LiveNoteRecord[]
     kept = [...kept.slice(0, index), ...kept.slice(index + 1)];
   }
   const body = groupBody(store, groupId);
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, liveNotes: kept }), groupId);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, liveNotes: kept }));
 }
 
 function workStatus(store: ControlStore, groupId: string, taskId: string): { kind: string; status: string } | null {
@@ -100,7 +100,6 @@ export function queueOrcaLiveNote(store: ControlStore, groupId: string, taskId: 
   if (notes.some((note) => note.noteId === id)) return null;
   if (notes.filter((note) => note.taskId === taskId && note.state === "queued").length >= LIVE_NOTE_QUEUE_MAX) return null;
   saveNotes(store, groupId, [...notes, { noteId: id, taskId, text, at: store.now(), by: "orca", state: "queued" }]);
-  recordProjectionChange(store, [groupId]);
   return runId;
 }
 
@@ -188,7 +187,6 @@ export function settleLiveNotes(store: ControlStore, write: <T>(action: () => T)
         return { ...note, state: "undelivered" as const, endedAt: now, mergedInto: merged.get(note.taskId) ?? null };
       });
       saveNotes(store, groupId, next);
-      recordProjectionChange(store, [groupId]);
     });
     changedGroups.push(groupId);
   }
