@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "runId": "orca-dev-9f08dc64",
+  "runtime": "claude-code",
+  "sessionRef": "9f08dc64-3c73-4104-b6fc-4662d62d4291",
+  "writtenAt": "2026-12-04T02:32:07.353Z",
+  "head": "44b992691c14ba43366a26dbc508a459412b8bef",
+  "level": {
+    "kind": "reading",
+    "level": 344410,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Finish isolated SyncSkill JSONL candidate review and #632 containment design, then #636, #629",
+    "Confirm genuine panel restart after approval path is available and use orca status"
+  ],
+  "open": [
+    "#478 landed locally with candidate and main affected gates; mutation reproduced two failures",
+    "H5 direct close can race in-flight pump; #640 warning obscures comparable positional shape",
+    "ccmem #635 drift-db repair not implemented; GAP 1 waits for labels; GAP 2 and GAP 3 defaults unchanged"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "Production Orca panel restart was explicitly requested but tool approval rejected; no alternate command used."
+    },
+    {
+      "kind": "named-authorization",
+      "what": "ccloop Rule 15 requires the four #634 criteria individually named in ccloop handoff."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-exact-ccloop.iUYHeG/src/dist/cli.js npm test -- --base d1427d7b --maxWorkers=2",
+      "exitCode": 0,
+      "commit": "44b992691c14ba43366a26dbc508a459412b8bef",
+      "observedAt": "2026-12-04T02:31:52.942Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-9f08dc64-n69SUJ/1.txt"
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "commit": "44b992691c14ba43366a26dbc508a459412b8bef",
+      "observedAt": "2026-12-04T02:32:07.216Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-9f08dc64-n69SUJ/2.txt"
+    }
+  ]
+}
