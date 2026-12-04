@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "runId": "orca-dev-8ab46f6f",
+  "runtime": "claude-code",
+  "sessionRef": "8ab46f6f-11cc-4eb9-9586-3303831c4819",
+  "writtenAt": "2026-12-04T11:52:09.768Z",
+  "head": "92b16cc01e80cf82b13fe3b5bb74564444c8cdd5",
+  "level": {
+    "kind": "reading",
+    "level": 404454,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Resolve independent architecture review, revise design, then implement the verified #645 foundation."
+  ],
+  "open": [
+    "Design and initial import gate are pending review; do not merge the draft gate or unused orchestration interface.",
+    "The group projection journal loses a later valid change after SQLite rolls back an earlier savepoint."
+  ],
+  "awaitingHuman": [],
+  "measurements": [
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 1,
+      "commit": "92b16cc01e80cf82b13fe3b5bb74564444c8cdd5",
+      "observedAt": "2026-12-04T11:52:09.680Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8ab46f6f-OwFYGC/1.txt"
+    }
+  ]
+}
