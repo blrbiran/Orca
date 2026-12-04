@@ -38,6 +38,8 @@ function tree(files: Record<string, string>, edges?: string[]): string {
   mkdirSync(join(root, "node_modules"), { recursive: true });
   symlinkSync(typescript, join(root, "node_modules", "typescript"), "dir");
   writeFileSync(join(root, "scripts", "check-imports.mjs"), readFileSync(script, "utf8"));
+  write(root, "package.json", '{"type":"module"}');
+  write(root, "tsconfig.json", '{"compilerOptions":{"module":"NodeNext"},"include":["src"]}');
   for (const [rel, text] of Object.entries(files)) write(root, rel, text);
   if (edges !== undefined) writeFileSync(join(root, "imports-baseline.json"), `${JSON.stringify({ cycles: 1, filesInCycles: 0, largest: 0, edges }, null, 2)}\n`);
   return root;
@@ -47,12 +49,12 @@ const t = (rel: string) => `src/${rel}.ts`;
 
 describe("the dependency gate reads the compiler's module graph", () => {
   it("fails on a new back edge inside an existing cycle and names both files", () => {
-    // a <-> b is the committed cycle. c imports a; a importing c closes a second cycle a -> c -> a that did not exist.
+    // Adding a -> c does not add any member to the preexisting a -> b -> c -> a cycle.
     const root = tree({
       [t("a")]: importOf("./b.js"),
-      [t("b")]: importOf("./a.js"),
+      [t("b")]: importOf("./c.js"),
       [t("c")]: importOf("./a.js"),
-    }, [`${t("a")} -> ${t("b")}`, `${t("b")} -> ${t("a")}`]);
+    }, [`${t("a")} -> ${t("b")}`, `${t("b")} -> ${t("c")}`, `${t("c")} -> ${t("a")}`]);
     const before = run(root);
     expect(before.status, before.stderr).toBe(0);
     write(root, t("a"), `${importOf("./b.js")}${importOf("./c.js")}`);
@@ -62,52 +64,65 @@ describe("the dependency gate reads the compiler's module graph", () => {
     expect(after.stdout).toContain(`${t("a")} -> ${t("c")}`);
   });
 
-  it("fails when a big component splits into smaller ones but keeps a new edge inside one", () => {
-    // a -> b -> c -> a. The baseline names every edge of the whole component. A self-loop on b is a cycle of its own:
-    // the component count rises, which proves nothing, and the new edge is what has to fail the gate.
-    const root = tree({
-      [t("a")]: importOf("./b.js"),
-      [t("b")]: importOf("./c.js"),
-      [t("c")]: importOf("./a.js"),
-    }, [`${t("a")} -> ${t("b")}`, `${t("b")} -> ${t("c")}`, `${t("c")} -> ${t("a")}`]);
+  it("rejects a new self-import even if its component has only one member", () => {
+    const root = tree({ [t("a")]: "" }, []);
     expect(run(root).status).toBe(0);
-    write(root, t("b"), `${importOf("./c.js")}${importOf("./b.js")}`);
-    const after = run(root);
-    expect(after.status).toBe(1);
-    expect(after.stdout).toContain(`${t("b")} -> ${t("b")}`);
+    write(root, t("a"), importOf("./a.js"));
+    const after = run(root, "--json");
+    expect(after.status, after.stderr).toBe(1);
+    expect(JSON.parse(after.stdout).addedEdges).toEqual([`${t("a")} -> ${t("a")}`]);
   });
 
   it("accepts a big component split into smaller cycles that reuse only baseline edges", () => {
+    const edge = (from: string, to: string) => `${t(from)} -> ${t(to)}`;
     const root = tree({
       [t("a")]: importOf("./b.js"),
       [t("b")]: importOf("./a.js") + importOf("./c.js"),
-      [t("c")]: importOf("./b.js"),
-    }, [`${t("a")} -> ${t("b")}`, `${t("b")} -> ${t("a")}`, `${t("b")} -> ${t("c")}`, `${t("c")} -> ${t("b")}`]);
+      [t("c")]: importOf("./d.js"),
+      [t("d")]: importOf("./c.js") + importOf("./a.js"),
+    }, [edge("a", "b"), edge("b", "a"), edge("b", "c"), edge("c", "d"), edge("d", "c"), edge("d", "a")]);
     expect(run(root).status).toBe(0);
     write(root, t("b"), importOf("./a.js"));
-    const after = run(root);
+    const after = run(root, "--json");
     expect(after.status, after.stdout + after.stderr).toBe(0);
-    expect((JSON.parse(run(root, "--json").stdout) as { current: { cycles: number } }).current.cycles).toBe(1);
+    expect(JSON.parse(after.stdout).current).toMatchObject({ cycles: 2, largest: 2, edgeCount: 4 });
+  });
+
+  it("uses configured path aliases and NodeNext extension resolution", () => {
+    const root = tree({
+      "tsconfig.json": '{"compilerOptions":{"module":"NodeNext","paths":{"#local/*":["./src/*.mts"]}},"include":["src"]}',
+      [t("a")]: importOf("#local/b"),
+      "src/b.mts": 'export * from "./a.js";\n',
+    }, []);
+    const after = run(root, "--json");
+    expect(after.status, after.stderr).toBe(1);
+    expect(JSON.parse(after.stdout).addedEdges).toEqual(["src/a.ts -> src/b.mts", "src/b.mts -> src/a.ts"]);
   });
 
   it("attributes type-only, re-export and literal dynamic imports to the file that writes them", () => {
     const root = tree({
       [t("a")]: "",
-      [t("b")]: `export type { X } from "./a.js";\nimport type { Y } from "./a.js";\nvoid (0 as unknown as X);\nvoid (0 as unknown as Y);\n`,
-      [t("c")]: `export * from "./d.js";\n`,
+      [t("b")]: 'import type { X } from "./a.js";\n',
+      [t("c")]: 'export type { X } from "./d.js";\n',
       [t("d")]: "",
+      [t("e")]: 'type E = import("./f.js").X;\n',
+      [t("f")]: importOf("./e.js"),
+      [t("g")]: 'import h = require("./h.js");\n',
+      [t("h")]: importOf("./g.js"),
     }, []);
     write(root, t("a"), importOf("./b.js") + importOf("./d.js"));
     write(root, t("d"), importOf("./c.js"));
     const after = run(root, "--json");
-    expect(after.status).toBe(1);
-    // Only edges inside a cycle are the gate's business: a -> d leaves the a/b cycle for the c/d one.
+    expect(after.status, after.stderr).toBe(1);
+    // Each syntax is the only path back in its own pair. The edge leaving a/b for c/d is not cyclic.
     const report = JSON.parse(after.stdout) as { addedEdges: string[] };
-    expect(report.addedEdges).toEqual(expect.arrayContaining([
-      `${t("a")} -> ${t("b")}`, `${t("b")} -> ${t("a")}`, `${t("d")} -> ${t("c")}`, `${t("c")} -> ${t("d")}`,
-    ]));
-    expect(report.addedEdges).not.toContain(`${t("a")} -> ${t("d")}`);
-    expect(run(tree({ [t("x")]: 'import("./y.js");\n', [t("y")]: 'import("./x.js");\n' })).status).toBe(1);
+    expect(report.addedEdges).toEqual([
+      `${t("a")} -> ${t("b")}`, `${t("b")} -> ${t("a")}`, `${t("c")} -> ${t("d")}`, `${t("d")} -> ${t("c")}`,
+      `${t("e")} -> ${t("f")}`, `${t("f")} -> ${t("e")}`, `${t("g")} -> ${t("h")}`, `${t("h")} -> ${t("g")}`,
+    ]);
+    const dynamic = run(tree({ [t("x")]: 'import("./y.js");\n', [t("y")]: 'import("./x.js");\n' }), "--json");
+    expect(dynamic.status, dynamic.stderr).toBe(1);
+    expect(JSON.parse(dynamic.stdout).addedEdges).toEqual([`${t("x")} -> ${t("y")}`, `${t("y")} -> ${t("x")}`]);
   });
 
   it("ignores comments, ordinary string literals and package imports", () => {

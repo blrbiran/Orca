@@ -7,9 +7,8 @@
 //
 // The gate is on *cyclic edges*, not component counts. A component count rises when a big cycle splits, which is a
 // refactor going right; an edge count inside the cycle says only whether a new coupling was written. The graph comes
-// from the TypeScript compiler (a regex cannot see `import type`, re-exports, `export * as ns`, or a literal dynamic
-// import, and misses both sides of an aliased one), and modules resolve the way NodeNext resolves this repo: relative
-// specifiers only, `.js` meaning the `.ts` beside it, a directory meaning its `index.ts`. Type-only edges count: a
+// from the TypeScript AST and uses its module resolver with the repository's tsconfig. Only edges between source
+// files under src/ count; a package or alias resolving back into src/ is an internal edge. Type-only edges count: a
 // reader must follow them too. Specifiers the baseline records are matched as exact (from, to) pairs, so a cycle can
 // shrink, split or disappear freely, and every edge that was not already there has to be justified by regenerating the
 // baseline in a diff someone reviews.
@@ -27,35 +26,35 @@ function walk(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) walk(path, out);
-    else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) out.push(path);
+    else if (/\.[cm]?tsx?$/.test(entry.name) && !/\.d\.[cm]?ts$/.test(entry.name)) out.push(path);
   }
   return out;
 }
 
-/** Resolve a relative specifier to an existing source file; null for a package or an unreadable path. */
-function resolveSpecifier(from, specifier) {
-  if (!specifier.startsWith(".")) return null;
-  const base = resolve(dirname(from), specifier).replace(/\.js$/, "");
-  for (const candidate of [`${base}.ts`, join(base, "index.ts")]) if (existsSync(candidate)) return candidate;
-  return null;
-}
+const configPath = join(repoRoot, "tsconfig.json");
+const config = ts.readConfigFile(configPath, ts.sys.readFile);
+const parsedConfig = config.error ? null : ts.parseJsonConfigFileContent(config.config, ts.sys, repoRoot, undefined, configPath);
+const diagnostics = config.error ? [config.error] : parsedConfig.errors;
+if (diagnostics.length !== 0) throw new Error(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, "\n")).join("\n"));
+const options = parsedConfig.options;
+const resolutionCache = ts.createModuleResolutionCache(repoRoot, file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), options);
 
 /** Every module specifier a file writes: static imports, type imports, re-exports, import-equals and literal imports. */
-function specifiers(file) {
-  const source = readFileSync(file, "utf8");
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
-  const found = [];
+function dependencies(file) {
+  const parsed = ts.createSourceFile(file, readFileSync(file, "utf8"), options.target ?? ts.ScriptTarget.Latest, true);
+  parsed.impliedNodeFormat = ts.getImpliedNodeFormatForFile(file, resolutionCache.getPackageJsonInfoCache(), ts.sys, options);
+  const found = new Set();
   const literal = (node) => {
-    const text = node !== undefined && ts.isStringLiteralLike(node) ? node.text : null;
-    if (text !== null) found.push(text);
+    if (node === undefined || !ts.isStringLiteralLike(node)) return;
+    const mode = ts.getModeForUsageLocation(parsed, node, options);
+    const result = ts.resolveModuleName(node.text, file, options, ts.sys, resolutionCache, undefined, mode).resolvedModule;
+    if (result !== undefined) found.add(result.resolvedFileName);
   };
-  for (const statement of parsed.statements) {
-    if ((ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))) literal(statement.moduleSpecifier);
-    else if (ts.isImportEqualsDeclaration(statement) && ts.isExternalModuleReference(statement.moduleReference)) literal(statement.moduleReference.expression);
-  }
   const visit = (node) => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) literal(node.moduleSpecifier);
+    else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) literal(node.moduleReference.expression);
     // `import("x")` and `typeof import("x")`; a computed argument is not a dependency this gate can claim.
-    if (ts.isImportTypeNode(node) && node.argument !== undefined && ts.isLiteralTypeNode(node.argument)) literal(node.argument.literal);
+    else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) literal(node.argument.literal);
     else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) literal(node.arguments[0]);
     ts.forEachChild(node, visit);
   };
@@ -64,11 +63,8 @@ function specifiers(file) {
 }
 
 const files = walk(srcRoot);
-const graph = new Map(files.map((file) => [file, new Set()]));
-for (const file of files) for (const specifier of specifiers(file)) {
-  const resolved = resolveSpecifier(file, specifier);
-  if (resolved !== null && graph.has(resolved)) graph.get(file).add(resolved);
-}
+const tracked = new Set(files);
+const graph = new Map(files.map(file => [file, new Set([...dependencies(file)].filter(target => tracked.has(target)))]));
 
 /** Tarjan's SCC over the real graph; a single file importing itself is a cycle of its own. */
 function componentsOf() {
