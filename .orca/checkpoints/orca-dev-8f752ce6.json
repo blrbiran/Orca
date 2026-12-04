@@ -3,40 +3,54 @@
   "runId": "orca-dev-8f752ce6",
   "runtime": "claude-code",
   "sessionRef": "8f752ce6-54d7-4483-8335-b3aac2f9ca6c",
-  "writtenAt": "2026-12-04T16:15:38.830Z",
-  "head": "108276d620b8620f56be2c0ba57ec8f32fa3c6e9",
+  "writtenAt": "2026-12-04T19:04:16.930Z",
+  "head": "e81f08c3fdb419d8f8ec58da93b01cedbc43bc6c",
   "level": {
     "kind": "reading",
-    "level": 521190,
+    "level": 980170,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 2
   },
   "next": [
-    "Read Orca handoff §3 latest. Combined candidate worktree-644-read-integration-8f752ce6 gate EXIT 1: 3 suites failed only on Rule-17 user-data drift (real ~/.orca control.sqlite grew during the file because the restarted panel was running): acceptAttemptView, requirementCallFailedReason, retryExhaustedDimension; 458 files 3860 pass, 4 skip, 75 deferred. A --rerun-failed run was launched (log final-combined-rerun.log); treat as rerun, not gate. Prefer rerunning the whole gate while the panel is idle, or stop the panel (human authorization needed for stop) — the panel was restarted at human request and is serving current main.",
-    "Compact-status candidate worktree-agent-aacec254648f87898 (16276a0e): agent was stopped by the human; its affected gate log shows it still waiting on the machine lock. Re-run its gate from that worktree when the lock is free; evidence in .superpowers/sdd/2026-12-04-compact-control-reads/.",
-    "Only after both gates green: FF combined into main, then rebase compact onto main and rerun gate; push per allow-push window (renew if expired).",
-    "ccloop #634 four criteria now authorized by the human (recorded in ccloop handoff); implement from fix/634-collect-liveness-runner-parsers with the named rewrites; then repin decision.",
-    "#649 next slice: driverRunCandidates index measurement; after-accept recovery fixture. #646 Web cutover prerequisites unchanged. #319 closed; optional Git tab / per-task handoff placement / generic diff links were not adopted."
+    "Read Orca handoff §3 latest, then PUSH THREE REPOS once GitHub is reachable: `git -C <repo> push origin main` for Orca (ahead ~17), ccloop (ahead 6), ccmem (ahead 3). Check `git ls-remote` first; the human pushed earlier in the session, so remote may have moved. Push authorization was given ('做完一次性推') and the gate allows push for this session.",
+    "Nothing is pending verification on Orca main: change gates on the merged trees exited 0 (436 files/3478 pass, then 129/1357 for #648), build 0, dependency gate unchanged. ccloop main gate 25 files/280 pass; ccmem full 1531/1531.",
+    "Panel is running on the current build (status all ok, restarted during the session). No restart needed unless new code lands.",
+    "Next architecture slice choices: (a) #646 Web cutover (history pages + counts + card actions) — the largest and best-value next piece; (b) #648 group list projection; (c) #649 indexed due-work + shared claim/settle primitives (driverRunCandidates scan is linear in history: 10k runs 5ms, 40k 33ms); (d) #653 WAL enablement pending the external-effect reconciliation test in docs/superpowers/specs/2026-12-04-orca-journal-qualification.md; (e) #654/#655 ccloop format selection; (f) #656 slice 2.",
+    "Measurements are recorded: docs/research/2026-12-05-storage-qualification-results.md (journal modes + storage shapes with caveats), docs/research/2026-12-05-driver-run-scan-probe.mts, and the SyncSkill #659 counts/ms live only in /tmp/ss659/out (not committed — re-run sh /tmp/ss659/run-all.sh if needed)."
   ],
   "open": [
-    "#644 not complete; no candidate merged this session beyond the pump.",
-    "Rule 17 guard excludes panel runtime artifacts by shape but control.sqlite size drift from a live panel still trips three files; consider whether the guard should exclude the panel store file size while a panel is legitimately running (needs evidence, not a relaxation by assertion)."
+    "Push not done: github.com unreachable since ~18:00Z (SSH 22/443 and HTTPS all close/timeout; local proxy port open but also times out; apple.com 200 so it is not local network). Retrying automatically; if it comes back, push and record.",
+    "ccloop #634 merged but Orca pin NOT updated (still #273 3c880e8). A repin decision is the human's next call; nothing in merged code requires it.",
+    "#646 Web cutover not started; V1 remains the Web default. #647/#650/#651 not started. #649 owns the pump only.",
+    "SyncSkill #659 first-slice evidence was produced but the harness lives only in /tmp; the counts table is in this session's transcript only. Re-measure before writing a plan.",
+    "ccmem #656 slice 2 (spool intake, receipts, cross-turn visibility, Stop window) not started; known risk: admin daemon stop ESRCH path and launchd bootstrap write the lock row without the epoch key."
   ],
   "awaitingHuman": [
     {
       "kind": "irreversible",
-      "what": "Stopping the live panel to get a quiet gate window (restart was authorized; stop was not). Otherwise wait for idle and rerun."
+      "what": "Push remains blocked by network, not by authorization. No action needed beyond retrying; if GitHub stays down for long, the human can push from their own terminal."
+    },
+    {
+      "kind": "tied-evidence",
+      "what": "Whether to repin Orca to the new ccloop commit (contains #634) is a human call; nothing merged this session depends on it."
     }
   ],
   "measurements": [
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "108276d620b8620f56be2c0ba57ec8f32fa3c6e9",
-      "observedAt": "2026-12-04T16:15:38.775Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-kVhMw9/1.txt"
+      "commit": "e81f08c3fdb419d8f8ec58da93b01cedbc43bc6c",
+      "observedAt": "2026-12-04T19:04:09.078Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-a6yMEK/1.txt"
+    },
+    {
+      "command": "git -C /Users/biran/code/skills/orca/Orca ls-remote origin refs/heads/main",
+      "exitCode": 128,
+      "commit": "e81f08c3fdb419d8f8ec58da93b01cedbc43bc6c",
+      "observedAt": "2026-12-04T19:04:16.862Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-a6yMEK/2.txt"
     }
   ]
 }
