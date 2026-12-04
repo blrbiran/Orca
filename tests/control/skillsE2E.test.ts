@@ -125,12 +125,22 @@ process.argv.splice(1,2);await import(pathToFileURL(fake).href);`);
  });
  it.each(["conflict","cleanup"])("blocks %s with the stable reason and publishes no Orca link",async(mode)=>{
   const w=await scenario(mode),runtime=await w.boot();try {
-   await startGroup(runtime,w.repoId);runtime.startPump(50);await until(()=>workRuns(runtime).some(r=>r.body.state==="blocked"),120000,"Codex skills refusal");const [run]=workRuns(runtime),drive=run!.body.drive;
-   expect(drive.blockedReason).toContain(mode==="conflict"?"codex-skills-path-conflict:alpha":"codex-skills-cleanup-failed:EACCES");expect(drive.landedCommit).toBeNull();
-   const marker=(w.agentsTable.installations.codex!.command as string[])[5]!;
-   if(mode==="conflict"){expect(existsSync(marker+".skills")).toBe(false);expect(g(w.repo,"show","HEAD:.agents/skills/alpha")).toBe("existing selected name");}
-   else {const attempt=join(drive.sourceDir,"run/worktrees/attempt-1");expect(existsSync(attempt+".codex-skills-pending")).toBe(true);expect(g(JSON.parse(readCanonicalRecord(runtime.store,drive.envelopeHash)).work.contract.context.repoPath,"for-each-ref","--format=%(refname)","refs/ccloop/" )).toBe("");if(existsSync(join(attempt,".agents/skills")))chmodSync(join(attempt,".agents/skills"),0o700);}
-   expect(g(w.repo,"show","HEAD:.agents/skills/legacy/SKILL.md")).toBe("legacy bytes");expect(await runtime.shutdown()).toBe(true);
+   await startGroup(runtime,w.repoId);
+   runtime.startPump(50);
+   // Ruling (session c17f25fd, 2026-12-04): inspect the run that is blocked, not an older run whose workspace a retry retired.
+   await until(() => {
+    const run = workRuns(runtime).find(r => r.body.state === "blocked");
+    if (!run) return false;
+    // Inspect synchronously with the observation so the pump cannot retire this workspace between them.
+    const drive = run.body.drive;
+    expect(drive.blockedReason).toContain(mode==="conflict"?"codex-skills-path-conflict:alpha":"codex-skills-cleanup-failed:EACCES");expect(drive.landedCommit).toBeNull();
+    const marker=(w.agentsTable.installations.codex!.command as string[])[5]!;
+    if(mode==="conflict"){expect(existsSync(marker+".skills")).toBe(false);expect(g(w.repo,"show","HEAD:.agents/skills/alpha")).toBe("existing selected name");}
+    else {const attempt=join(drive.sourceDir,"run/worktrees/attempt-1");expect(existsSync(attempt+".codex-skills-pending")).toBe(true);expect(g(JSON.parse(readCanonicalRecord(runtime.store,drive.envelopeHash)).work.contract.context.repoPath,"for-each-ref","--format=%(refname)","refs/ccloop/" )).toBe("");if(existsSync(join(attempt,".agents/skills")))chmodSync(join(attempt,".agents/skills"),0o700);}
+    expect(g(w.repo,"show","HEAD:.agents/skills/legacy/SKILL.md")).toBe("legacy bytes");
+    return true;
+   }, 120000, "Codex skills refusal");
+   expect(await runtime.shutdown()).toBe(true);
   }finally{await w.teardown();}
  });
 });
