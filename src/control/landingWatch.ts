@@ -5,7 +5,7 @@ import { groupRepoId, isDirGroup } from "./dirGroup.js";
 import { acceptanceCommands, clearGroupFailure, logGroupFailureOnce, recordWorkBranchMissing, runOnScratchTip, workBranchKnownMissing, type GroupAcceptanceDeps } from "./groupAcceptance.js";
 import { landedRuns, landingWatchOf, nextLandingWatch, watchHasNothingLeft } from "./landingWatchRecord.js";
 import { isMultiGroup } from "./multiGroup.js";
-import { recordProjectionChange } from "./projectionJournal.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { isLandingWatchPathOf, landingWatchPathOf, workBranchTip } from "./workspace.js";
 import { isDirFlowGroup } from "../flow/groups.js";
 import type { ControlStore } from "./store.js";
@@ -67,8 +67,7 @@ async function watchGroup(deps: GroupAcceptanceDeps, checks: Map<string, Landing
       const fresh = JSON.parse(String(current.body)) as Record<string, unknown>;
       const { record, turnedRed, turnedGreen } = nextLandingWatch(landingWatchOf(fresh), { tip: inFlight.tip, at: store.now(), coveredRunIds: inFlight.coveredRunIds, landedTaskIds: inFlight.landedTaskIds, notRun: inFlight.notRun, outcome });
       fresh.landingWatch = record;
-      store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(fresh), groupId);
-      recordProjectionChange(store, [groupId]);
+      writeGroupBodyInTransaction(store, groupId, JSON.stringify(fresh));
       const taskId = inFlight.landedTaskIds[0] ?? null;
       for (const regression of turnedRed) recordActivity(store, { groupId, taskId, kind: "landing-watch", body: { transition: "turned-red", ...regression } });
       for (const command of turnedGreen) recordActivity(store, { groupId, taskId, kind: "landing-watch", body: { transition: "turned-green", command, tip: inFlight.tip, landedTaskIds: inFlight.landedTaskIds } });

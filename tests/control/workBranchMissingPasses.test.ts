@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { acceptGroups, type GroupAcceptanceCheck } from "../../src/control/groupAcceptance.js";
+import { write } from "../../src/control/executionDriver.js";
 import { landingWatchesSettled, watchLandings, type LandingWatchCheck } from "../../src/control/landingWatch.js";
 import { reviewOf } from "../../src/control/requirementReviewRecord.js";
 import { reviewRequirements, saveReview } from "../../src/control/requirementReview.js";
@@ -42,7 +43,7 @@ async function rounds(n: number, pass: () => Promise<unknown>): Promise<{ revPar
 
 const passDeps = (t: Harness, repo?: string) => ({
   store: t.h.store, roots: t.deps.roots, resolveRepository: repo === undefined ? t.deps.resolveRepository : () => repo,
-  write: <T>(action: () => T) => action(), stopped: () => false,
+  write: <T>(action: () => T) => write(t.deps, action), stopped: () => false,
 });
 
 /** Task a landed on orca/g and b (after a) not yet run; the watch's record removed, so a's landing is one it has not covered. */

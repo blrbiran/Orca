@@ -10,7 +10,7 @@ import {
   acceptanceOf, acceptanceSatisfied, deliveredAcceptanceOf, deliveredAcceptanceTarget, failedCommandOf, groupBaseCommit, type DeliveredAcceptance,
 } from "./groupAcceptanceRecord.js";
 import { existingTestChanges, type ExistingTestChanges } from "./acceptanceTestChanges.js";
-import { recordProjectionChange } from "./projectionJournal.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { QUIET_GIT } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 import type { ControlStore } from "./store.js";
@@ -51,8 +51,7 @@ export async function acceptDeliveries(deps: GroupAcceptanceDeps, checks: Map<st
 function save(store: ControlStore, groupId: string, record: DeliveredAcceptance, activity: boolean): void {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   if (row === undefined) return;
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...JSON.parse(String(row.body)), deliveredAcceptance: record }), groupId);
-  recordProjectionChange(store, [groupId]);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...JSON.parse(String(row.body)), deliveredAcceptance: record }));
   if (activity) recordActivity(store, { groupId, kind: "delivered-acceptance", body: { ...record } });
 }
 

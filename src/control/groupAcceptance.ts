@@ -7,7 +7,7 @@ import { existingTestChanges, type ExistingTestChanges } from "./acceptanceTestC
 import { groupRepoId, isDirGroup } from "./dirGroup.js";
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { isMultiGroup } from "./multiGroup.js";
-import { recordProjectionChange } from "./projectionJournal.js";
+import { writeGroupBody } from "./groupWrites.js";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { QUIET_GIT, groupAcceptancePathOf, isGroupAcceptancePathOf, removeOwnPath, workBranchTip, type WorkspaceRoots } from "./workspace.js";
@@ -56,8 +56,7 @@ export function saveAcceptance(store: ControlStore, groupId: string, record: Gro
   if (row === undefined) return;
   const body = JSON.parse(String(row.body)) as Record<string, unknown>;
   if (record === null) delete body.acceptance; else body.acceptance = record;
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(body), groupId);
-  recordProjectionChange(store, [groupId]);
+  writeGroupBody(store, groupId, JSON.stringify(body));
 }
 
 /**
@@ -80,6 +79,7 @@ export interface AcceptanceOutcome extends PostMergeOutcome {
 export interface GroupAcceptanceDeps {
   store: ControlStore; roots: WorkspaceRoots; resolveRepository: (repoId: string) => string;
   dispatchedPersonDir?: string; admissionGate?: AdmissionGate;
+  /** Run the callback inside the driver's owning store transaction. */
   write: <T>(action: () => T) => T; stopped: () => boolean;
   /** Test seam: awaited after a check's commands, before its scratch worktree is removed (a slow removal, on demand). */
   beforeScratchRemoved?: (path: string) => Promise<void>;

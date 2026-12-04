@@ -12,6 +12,7 @@ import type { ControlStore } from "../../src/control/store.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { acceptDeliveries } from "../../src/control/deliveredAcceptance.js";
+import { write } from "../../src/control/executionDriver.js";
 import { deliveredAcceptanceSatisfied, deliveredAcceptanceTarget } from "../../src/control/groupAcceptanceRecord.js";
 import { webFixture } from "./fixtures/web.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
@@ -101,7 +102,7 @@ describe("the integration record's delivery facts (delivery tail spec D5, Correc
       expect(w.record()).toMatchObject({ state: "idle", lastIntegrated: tip, integratedCommit: null, integratedFor: null, pending: null });
       expect(g(w.repo, ["rev-parse", "main"])).toBe(tip); // the target is untouched: no commit was made
       // The delivered acceptance names it already in the target and does not run a command; the done gate is then met.
-      const deps = { store: w.store, roots: controlWorkspaceRoots(w.store.stateDir), resolveRepository: () => w.repo, write: <T>(action: () => T) => action(), stopped: () => false };
+      const deps = { store: w.store, roots: controlWorkspaceRoots(w.store.stateDir), resolveRepository: () => w.repo, write: <T>(action: () => T) => write({ store: w.store }, action), stopped: () => false };
       expect(await acceptDeliveries(deps, new Map())).toBe(true);
       expect(groupBody(w.store).deliveredAcceptance).toMatchObject({ tip, commit: tip, result: "not-needed", why: "already-in-target" });
       expect(deliveredAcceptanceSatisfied(groupBody(w.store))).toBe(true);
@@ -116,7 +117,7 @@ describe("the delivered acceptance's own gate (review 2026-11-17 findings 1-3)",
     const w = await world(); try {
       const tip = w.land({ "a.txt": "a\n" });
       setRecord(w.store, { ...w.record(), lastIntegrated: tip, integratedCommit: tip, integratedFor: tip });
-      const deps = { store: w.store, roots: controlWorkspaceRoots(w.store.stateDir), resolveRepository: () => w.repo, write: <T>(action: () => T) => action(), stopped: () => false };
+      const deps = { store: w.store, roots: controlWorkspaceRoots(w.store.stateDir), resolveRepository: () => w.repo, write: <T>(action: () => T) => write({ store: w.store }, action), stopped: () => false };
       // mutation: drop the tasks-done / recorded-acceptance gate -> a not-needed record for an intermediate delivery, red
       expect(await acceptDeliveries(deps, new Map())).toBe(false);
       expect(groupBody(w.store).deliveredAcceptance).toBeUndefined();

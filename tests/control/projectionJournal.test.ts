@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createGroup, hashPayload } from "../../src/control/commands.js";
 import { claimWork } from "../../src/control/budget.js";
 import { startClaim } from "../../src/control/dispatch.js";
+import { saveAcceptance } from "../../src/control/groupAcceptance.js";
 import {
   projectionJournalRetention,
   readProjectionChanges,
@@ -129,6 +130,30 @@ describe("projection journal", () => {
       h.store.db.prepare("UPDATE groups SET projection_seq=? WHERE id='g1'").run(Number.MAX_SAFE_INTEGER);
       expect(() => recordProjectionChange(h.store, ["g1"])).toThrow("control-sequence-overflow");
       expect(readProjectionState(h.store).changeSeq).toBe(1);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it("rolls back a standalone acceptance body write that cannot publish its projection", async () => {
+    const h = await openTestStore();
+    try {
+      const { store } = h;
+      createGroup(store, group, { commandId: "create", expectedRevision: 0, by: "human" });
+      const readBody = () => store.db.prepare("SELECT body FROM groups WHERE id='g1'").get()!.body;
+      const before = readBody();
+      const record = { tip: null, result: "not-run", why: "work-branch-missing", commands: [], at: 42 } as const;
+      store.db.prepare("UPDATE projection_state SET change_seq=? WHERE singleton=1").run(Number.MAX_SAFE_INTEGER);
+      expect(() => saveAcceptance(store, "g1", { ...record, commands: [] })).toThrow("control-sequence-overflow");
+      expect(readBody()).toBe(before);
+      expect(readVersions(store, "g1")).toEqual({ commandRevision: 1, projectionSeq: 1 });
+
+      store.db.exec("UPDATE projection_state SET change_seq=1 WHERE singleton=1");
+      saveAcceptance(store, "g1", { ...record, commands: [] });
+      expect(JSON.parse(String(readBody())).acceptance).toEqual(record);
+      expect(readProjectionChanges(store, 1)).toEqual({
+        changeSeq: 2, resetRequired: false, groups: [{ groupId: "g1", projectionSeq: 2 }],
+      });
     } finally {
       await h.dispose();
     }

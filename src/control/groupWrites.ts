@@ -8,3 +8,10 @@ export function writeGroupBodyInTransaction(store: ControlStore, groupId: string
   store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(body, groupId);
   recordProjectionChange(store, [groupId, ...dependentGroups]);
 }
+
+/** Join the owning transaction or open a short one for an already encoded body. */
+export function writeGroupBody(store: ControlStore, groupId: string, body: string): void {
+  const write = () => writeGroupBodyInTransaction(store, groupId, body);
+  if (inProjectionTransaction(store)) write();
+  else store.transaction(write);
+}

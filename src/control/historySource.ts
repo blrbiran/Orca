@@ -2,7 +2,7 @@ import { sha256Canonical } from "./canonicalJson.js";
 import { ControlError } from "./errors.js";
 import { historyBindingSchema, historySourceObservationSchema, type HistorySourceObservation } from "./historyExpectation.js";
 import { readGroupIntegration } from "./integrationScheme.js";
-import { recordProjectionChange } from "./projectionJournal.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import type { ControlStore } from "./store.js";
 import { git } from "../scheduler/gitExec.js";
 
@@ -60,6 +60,5 @@ export function recordHistoryBinding(store: ControlStore, groupId: string, taskI
     return;
   }
   group.integration = { ...integration, historyBindings: [...(integration.historyBindings ?? []), binding] };
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
-  recordProjectionChange(store, [groupId]);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify(group));
 }

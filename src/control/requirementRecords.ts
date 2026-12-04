@@ -5,6 +5,7 @@ import { budgetBalance } from "./budget.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { dimensions, zero } from "./commands.js";
 import { ControlError } from "./errors.js";
+import { writeGroupBody } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { amountSchema, canonicalTimestampSchema, idSchema, panelPartialSelectionSchema, safeInteger } from "./schema.js";
 import type { ControlStore } from "./store.js";
@@ -152,8 +153,7 @@ export function readRequirementGroup(store: ControlStore, groupId: string): Requ
 
 export function saveRequirementGroup(store: ControlStore, group: RequirementGroup): void {
   requirementBlockSchema.parse(group.requirement);
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), group.groupId);
-  recordProjectionChange(store, [group.groupId]);
+  writeGroupBody(store, group.groupId, JSON.stringify(group));
 }
 
 /**
