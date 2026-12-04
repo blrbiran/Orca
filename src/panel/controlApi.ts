@@ -625,7 +625,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     } catch (error) { next(error); }
   });
 
-  app.get("/api/control/work-health", (_req, res) => {
+  if (channel === "socket") app.get("/api/control/work-health", (_req, res) => {
     const view = readOnlySnapshot(deps.store, () => {
       const summary = readDecoratedSummary(null);
       let recovery;

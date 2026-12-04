@@ -15,12 +15,16 @@ function transportRejection(error: unknown): EntryRejection {
 /** Spec §4: HTTP over the panel's socket. Connection: close, so the panel's shutdown never waits on an idle client. */
 /** `headers`: extra request headers (CLI v2 spec §15.5: the dispatched-run marker); the client header is always set. */
 /** `bytes` (gaps spec §4.7: an attachment upload) is sent as is, `application/octet-stream`, instead of a JSON `body`. */
-export function requestOverSocket(input: { socketPath: string; method: "GET" | "POST"; path: string; client: string; body?: unknown; bytes?: Buffer; timeoutMs?: number; headers?: Record<string, string> }): Promise<{ status: number; body: unknown }> {
+export function requestOverSocket(input: { socketPath: string; method: "GET" | "POST"; path: string; client: string; body?: unknown; bytes?: Buffer; timeoutMs?: number; headers?: Record<string, string>; rejectIncompleteResponse?: true }): Promise<{ status: number; body: unknown }> {
   if (socketPathTooLong(input.socketPath)) return Promise.reject(new EntryRejection("control-socket-path-too-long", `${Buffer.byteLength(input.socketPath)} bytes: ${input.socketPath}`));
   return new Promise((resolve, reject) => {
     const payload = input.bytes ?? (input.body === undefined ? undefined : JSON.stringify(input.body));
     const contentType = input.bytes === undefined ? "application/json" : "application/octet-stream";
     const onResponse = (res: IncomingMessage): void => {
+      // After the headers arrive, an interrupted body errors on the response, not necessarily on the request.
+      if (input.rejectIncompleteResponse === true) {
+        res.once("error", (error) => reject(error instanceof EntryRejection ? error : transportRejection(error)));
+      }
       const chunks: Buffer[] = [];
       res.on("data", (chunk: Buffer) => chunks.push(chunk));
       res.on("end", () => {

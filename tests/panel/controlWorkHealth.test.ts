@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import express from "express";
 import { afterEach, expect, it } from "vitest";
 import { WebControlService } from "../../src/control/webService.js";
+import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import { bindControlSocket, buildControlSocketApp, controlSocketPath } from "../../src/panel/controlSocket.js";
 import { webFixture } from "../control/fixtures/web.js";
 import { overSocket } from "./fixtures/socketPanel.js";
@@ -20,7 +21,7 @@ async function setup({ epoch = "test-epoch", configured = true } = {}) {
   cleanups.push(fixture.dispose);
   const { store, root } = fixture;
   const requests: string[] = [];
-  let override: typeof absent | { status: number; body: unknown } | "bad-json" | "timeout" | "drop" | undefined;
+  let override: { status: number; body: unknown } | "bad-json" | "timeout" | "drop" | "truncate" | undefined;
   const app = express();
   app.use((req, res, next) => {
     const path = req.path.slice(base.length);
@@ -29,11 +30,17 @@ async function setup({ epoch = "test-epoch", configured = true } = {}) {
     if (override === "bad-json") { res.status(200).type("json").send("{"); return; }
     if (override === "timeout") return;
     if (override === "drop") { req.socket.destroy(); return; }
+    if (override === "truncate") {
+      res.writeHead(200, { "content-type": "application/json", "content-length": 500 });
+      res.write("{", () => req.socket.end());
+      return;
+    }
     res.status(override.status).json(override.body);
   });
   const service = new WebControlService(fixture.deps);
-  app.use(buildControlSocketApp({ store, epoch, config: { async readView() { throw new Error("unexpected provider config read"); } },
-    ...(configured ? { service } : {}) }));
+  const deps = { store, epoch, config: { async readView(): Promise<never> { throw new Error("unexpected provider config read"); } },
+    ...(configured ? { service } : {}) };
+  app.use(buildControlSocketApp(deps));
   const socket = await bindControlSocket(app, controlSocketPath(store.stateDir));
   if (!("close" in socket)) throw new Error(JSON.stringify(socket));
   cleanups.push(socket.close);
@@ -51,7 +58,7 @@ async function setup({ epoch = "test-epoch", configured = true } = {}) {
       });
     return { ...result, requests: [...requests] };
   }
-  return { ...fixture, cli, get: (path: string) => overSocket(socket.path, "GET", base + path), setOverride: (answer: typeof override) => { override = answer; } };
+  return { ...fixture, cli, deps, get: (path: string) => overSocket(socket.path, "GET", base + path), setOverride: (answer: typeof override) => { override = answer; } };
 }
 
 const compactEmpty = { schema: "orca-control-work-health-v1", totalGroups: 0, openGroups: 0, blocked: 0,
@@ -147,6 +154,7 @@ it.each([
   { name: "extra fields", answer: { status: 200, body: { ...compactEmpty, groups: [] } }, panel: "control-cli-response-invalid" },
   { name: "a malformed JSON answer", answer: "bad-json" as const, panel: "control-cli-response-invalid" },
   { name: "a dropped connection", answer: "drop" as const, panel: "control-socket-error" },
+  { name: "a response truncated after its headers", answer: "truncate" as const, panel: "control-socket-error" },
   { name: "a timeout", answer: "timeout" as const, panel: "control-socket-timeout" },
 ])("reports $name with work unknown and no fallback", async ({ answer, panel }) => {
   const h = await setup();
@@ -158,6 +166,20 @@ it.each([
     { level: "fail", subject: "panel", fact: expect.stringContaining(panel) },
     { level: "warn", subject: "work", fact: expect.stringMatching(/^unknown[: (]/) },
   ]));
+});
+
+it("does not expose the compact route on the web channel", async () => {
+  const h = await setup();
+  const app = express();
+  registerControlReadRoutes(app, h.deps, "web");
+  const webSocket = await bindControlSocket(app, join(h.store.stateDir, "web-test.sock"));
+  if (!("close" in webSocket)) throw new Error(JSON.stringify(webSocket));
+  cleanups.push(webSocket.close);
+  const summary = await overSocket(webSocket.path, "GET", base + "summary");
+  expect(summary.status).toBe(200);
+  const compact = await overSocket(webSocket.path, "GET", base + "work-health");
+  expect(compact.status).toBe(404);
+  expect(JSON.parse(compact.text).error.code).toBe("route-not-found");
 });
 
 it("keeps doctor and all-field JSON group list on their legacy reads", async () => {

@@ -78,7 +78,7 @@ function sharedCompactHealth(ctx: CheckContext, socketPath: string): Promise<Com
   if (prior !== undefined) return prior;
   const request = (async () => {
     const { requestOverSocket } = await import("../entry/socketClient.js");
-    const { status, body } = await requestOverSocket({ socketPath, method: "GET", path: "work-health", client: "cli", timeoutMs: 10_000 });
+    const { status, body } = await requestOverSocket({ socketPath, method: "GET", path: "work-health", client: "cli", timeoutMs: 10_000, rejectIncompleteResponse: true });
     if (status === 404 && (body as { error?: { code?: unknown } } | null)?.error?.code === "route-not-found") return null;
     if (status !== 200) return { status };
     const { workHealthSchema } = await import("../control/workHealth.js");
