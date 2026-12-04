@@ -1235,16 +1235,27 @@ export function readOpenGroupSummary(store: ControlStore, epoch: string, since: 
   const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
   const reset = since === null || since > changeSeq || (oldestRetainedSeq > 0 && since < oldestRetainedSeq - 1);
   const changed = reset ? null : readProjectionChanges(store, since).groups.map(group => group.groupId);
+  // JSON paths can pick the first duplicate key, unlike the authoritative JSON.parse. Project a small mark for the
+  // normal single-key shape; a duplicate takes a point read of the full stored body to use the same parser as V1.
+  const mark = `CASE WHEN json_valid(g.body) THEN (SELECT CASE count(*) WHEN 0 THEN NULL
+    WHEN 1 THEN max(CASE WHEN type='object' THEN value ELSE 'null' END) ELSE '' END
+    FROM json_each(g.body) WHERE key='archived') END`;
   const rows = changed === null
-    ? store.db.prepare(`SELECT g.id, CASE WHEN json_valid(g.body) THEN g.body -> '$.archived' END AS mark
+    ? store.db.prepare(`SELECT g.id, ${mark} AS mark
         FROM groups g WHERE ${flowRoleSql("g")} IS NULL ORDER BY g.id`).all()
-    : store.db.prepare(`SELECT g.id, CASE WHEN json_valid(g.body) THEN g.body -> '$.archived' END AS mark
+    : store.db.prepare(`SELECT g.id, ${mark} AS mark
         FROM json_each(?) ids JOIN groups g ON g.id=ids.value WHERE ${flowRoleSql("g")} IS NULL`).all(JSON.stringify(changed));
   const groupIds = rows.flatMap(row => {
+    const id = String(row.id);
     // Invalid marks remain candidates, so the existing group reader can name the diagnostic.
-    try { if (row.mark !== null && archivedMarkOf({ archived: JSON.parse(String(row.mark)) }) !== null) return []; }
-    catch (error) { if (!(error instanceof ControlError) || error.code !== "recovery-blocked") throw error; }
-    return [String(row.id)];
+    try {
+      const body = row.mark === "" ? JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(id)?.body))
+        : row.mark === null ? {} : { archived: JSON.parse(String(row.mark)) };
+      if (archivedMarkOf(body) !== null) return [];
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && !(error instanceof ControlError && error.code === "recovery-blocked")) throw error;
+    }
+    return [id];
   });
   const members = new Set(groupIds);
   return {
