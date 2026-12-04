@@ -60,6 +60,47 @@ describe("projection journal", () => {
     }
   });
 
+  it("re-records a group after the savepoint that first marked it rolls back", async () => {
+    const h = await openTestStore();
+    try {
+      createGroup(h.store, group, { commandId: "create", expectedRevision: 0, by: "human" });
+      const { store } = h;
+      store.transaction(() => {
+        store.db.exec("SAVEPOINT abandoned_change");
+        recordProjectionChange(store, ["g1"]);
+        store.db.exec("ROLLBACK TO abandoned_change; RELEASE abandoned_change");
+        recordProjectionChange(store, ["g1"]);
+      });
+      expect(readProjectionChanges(store, 1)).toEqual({
+        changeSeq: 2, resetRequired: false, groups: [{ groupId: "g1", projectionSeq: 2 }],
+      });
+      expect(readVersions(store, "g1")).toEqual({ commandRevision: 1, projectionSeq: 2 });
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it("keeps the earlier mark when a later group mark rolls back", async () => {
+    const h = await openTestStore();
+    try {
+      createGroup(h.store, group, { commandId: "create", expectedRevision: 0, by: "human" });
+      createGroup(h.store, { ...group, groupId: "g2" }, { commandId: "create", expectedRevision: 0, by: "human" });
+      const { store } = h;
+      store.transaction(() => {
+        recordProjectionChange(store, ["g1"]);
+        store.db.exec("SAVEPOINT abandoned_group");
+        recordProjectionChange(store, ["g2"]);
+        store.db.exec("ROLLBACK TO abandoned_group; RELEASE abandoned_group");
+        recordProjectionChange(store, ["g2", "g1"]);
+      });
+      expect(readProjectionChanges(store, 2)).toEqual({
+        changeSeq: 3, resetRequired: false, groups: [{ groupId: "g1", projectionSeq: 2 }, { groupId: "g2", projectionSeq: 2 }],
+      });
+    } finally {
+      await h.dispose();
+    }
+  });
+
   it("retains a bounded invalidation window and reports old sequence gaps", async () => {
     const h = await openTestStore();
     try {

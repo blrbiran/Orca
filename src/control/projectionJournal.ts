@@ -3,12 +3,12 @@ import type { ControlStore } from "./store.js";
 
 export const projectionJournalRetention = 64;
 
-type TransactionState = { changeSeq: number | null; groups: Set<string> };
+type TransactionState = { initialChangeSeq: number | null };
 const transactions = new WeakMap<ControlStore, TransactionState>();
 
 export function beginProjectionTransaction(store: ControlStore): void {
   if (transactions.has(store)) throw new ControlError("control-nested-transaction");
-  transactions.set(store, { changeSeq: null, groups: new Set() });
+  transactions.set(store, { initialChangeSeq: null });
 }
 
 export function finishProjectionTransaction(store: ControlStore): void {
@@ -29,30 +29,33 @@ function currentState(store: ControlStore): { changeSeq: number; oldestRetainedS
 function recordInTransaction(store: ControlStore, groupIds: readonly string[]): number {
   const transaction = transactions.get(store);
   if (!transaction) throw new ControlError("control-projection-transaction-missing");
-  const groups = [...new Set(groupIds)].sort();
-  const pending = groups.filter((groupId) => !transaction.groups.has(groupId));
+  const state = currentState(store);
+  if (groupIds.length === 0) return state.changeSeq;
+  // SQLite rolls these writes back with the caller's savepoint. Keep only the sequence from before
+  // this transaction's first mark in memory, so a rolled-back mark has no in-memory receipt.
+  transaction.initialChangeSeq ??= state.changeSeq;
+  const first = state.changeSeq === transaction.initialChangeSeq;
+  const changeSeq = first ? safeNext(state.changeSeq) : state.changeSeq;
+  const groupVersion = store.db.prepare(`SELECT g.projection_seq,
+    EXISTS (SELECT 1 FROM projection_journal j WHERE j.change_seq=? AND j.group_id=g.id) AS recorded
+    FROM groups g WHERE g.id=?`);
   const versions = new Map<string, number>();
-  for (const groupId of pending) {
-    const row = store.db.prepare("SELECT projection_seq FROM groups WHERE id=?").get(groupId);
+  for (const groupId of [...new Set(groupIds)].sort()) {
+    const row = groupVersion.get(changeSeq, groupId);
     if (!row) throw new ControlError("group-not-found");
-    versions.set(groupId, safeNext(Number(row.projection_seq)));
+    if (row.recorded === 0) versions.set(groupId, safeNext(Number(row.projection_seq)));
   }
 
-  if (groups.length > 0 && transaction.changeSeq === null) {
-    const state = currentState(store);
-    transaction.changeSeq = safeNext(state.changeSeq);
+  if (first) {
     store.db.prepare("UPDATE projection_state SET change_seq=?,oldest_retained_seq=CASE WHEN oldest_retained_seq=0 THEN ? ELSE oldest_retained_seq END WHERE singleton=1")
-      .run(transaction.changeSeq, transaction.changeSeq);
+      .run(changeSeq, changeSeq);
   }
-
-  const changeSeq = transaction.changeSeq ?? currentState(store).changeSeq;
   for (const [groupId, projectionSeq] of versions) {
     store.db.prepare("UPDATE groups SET projection_seq=? WHERE id=?").run(projectionSeq, groupId);
     store.db.prepare("INSERT INTO projection_journal(change_seq,group_id,projection_seq) VALUES (?,?,?)").run(changeSeq, groupId, projectionSeq);
-    transaction.groups.add(groupId);
   }
 
-  if (versions.size > 0) {
+  if (first) {
     const cutoff = Math.max(1, changeSeq - projectionJournalRetention + 1);
     store.db.prepare("DELETE FROM projection_journal WHERE change_seq < ?").run(cutoff);
     const oldest = store.db.prepare("SELECT MIN(change_seq) AS value FROM projection_journal").get()?.value;
