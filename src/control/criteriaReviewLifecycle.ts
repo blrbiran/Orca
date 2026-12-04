@@ -4,6 +4,7 @@ import { updateRevision } from "./commandLedger.js";
 import { criteriaDecisionIdOf, criteriaReviewVerdict } from "./criteriaReview.js";
 import { ControlError } from "./errors.js";
 import { ratifyFlag } from "./flaggedDecisions.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { inProjectionTransaction } from "./projectionJournal.js";
 import { anyTaskFailed, readSystemDebugMark } from "./systemDebug.js";
@@ -112,7 +113,8 @@ function archiveJudge(store: ControlStore, row: GroupRow & { parentId: string; s
     // The archive mark is strict; the reason the parent shows lives beside it, in the passthrough body.
     derivedArchive: { parentGroupId: row.parentId, reason: DERIVED_PARENT_TERMINAL },
   };
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(body), row.id);
+  // The parent's criteriaReviews reads the judge's terminal state even when there is no flag to ratify.
+  writeGroupBodyInTransaction(store, row.id, JSON.stringify(body), [row.parentId]);
   // Issue-fixes spec §6.3 / tester #370: as applyArchiveGroup does, retired start-family wakes stay for audit but are
   // delivered, so `recovery list` reports no deferred start for a group archived here.
   store.db.prepare("UPDATE scheduler_wakes SET delivered=1 WHERE group_id=? AND delivered=0 AND kind IN ('start','no-start','resume','continuation')").run(row.id);

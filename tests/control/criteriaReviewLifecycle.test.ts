@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyArchiveGroup } from "../../src/control/archiveGroup.js";
 import { flagDecision, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
-import { readControlGroup, groupCardFlaggedCount } from "../../src/panel/controlViews.js";
+import { readControlGroup, readControlSummary, groupCardFlaggedCount } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { terminalKindOf } from "../../src/control/archivedMark.js";
 import { readGroupActivity } from "../../src/control/activity.js";
@@ -52,6 +52,29 @@ describe("criteria-review lifecycle (issue #419)", () => {
         { taskId: "a", debugGroupId: "sysdebug-criteria-review-blocked", state: "failed", reason: "parent-terminal" },
       ]);
     } finally { await h.dispose(); }
+  });
+
+  it("the driver convergence publishes a terminal parent's changed criteria review even with no outstanding flag", async () => {
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      const { store } = t.h;
+      store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...bodyOf(store, "g"), status: "done" }));
+      const judgeId = "sysdebug-criteria-review-converged";
+      put(store, judgeId, { status: "running", ...JUDGE("g") });
+      const before = readControlSummary(store, "epoch-test", null);
+      expect(before.groups.find(group => group.groupId === "g")?.criteriaReviews).toEqual([
+        { taskId: "a", debugGroupId: judgeId, state: "debugging", reason: null },
+      ]);
+      const parentRevision = revisionOf(store, "g");
+      expect(convergeDerivedCriteriaReviewGroups(store, undefined, { actor: "orca-auto" }).archived).toEqual([judgeId]);
+      const delta = readControlSummary(store, "epoch-test", before.changeSeq);
+      expect(delta).toMatchObject({ changeSeq: before.changeSeq + 1, resetRequired: false });
+      expect(delta.groups.find(group => group.groupId === "g")?.criteriaReviews).toEqual([
+        { taskId: "a", debugGroupId: judgeId, state: "failed", reason: "parent-terminal" },
+      ]);
+      expect(revisionOf(store, "g")).toBe(parentRevision);
+      expect(revisionOf(store, judgeId)).toBe(2);
+    } finally { await t.h.dispose(); }
   });
 
   it("an active run is not killed: the judge is paused (no new work claimed) and archived once the run settles", async () => {
