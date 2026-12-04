@@ -3,53 +3,40 @@
   "runId": "orca-dev-8f752ce6",
   "runtime": "claude-code",
   "sessionRef": "8f752ce6-54d7-4483-8335-b3aac2f9ca6c",
-  "writtenAt": "2026-12-04T15:57:43.799Z",
-  "head": "b912ba33cc0db41ae782f46813993869f1f555df",
+  "writtenAt": "2026-12-04T16:15:38.830Z",
+  "head": "108276d620b8620f56be2c0ba57ec8f32fa3c6e9",
   "level": {
     "kind": "reading",
-    "level": 473237,
+    "level": 521190,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 2
   },
   "next": [
-    "Read Orca handoff §3 latest. #645 candidate a7ceba54 passed its own gate (394 files, 3498 pass/4 skip/59 deferred, build 0). Its four commits are cherry-picked onto worktree-644-read-integration-8f752ce6 together with the #646 read slices; that combined gate was still typechecking at session end — read /tmp/orca-644-verify.mpf5fW/final-combined-gate.log to exit, then FF into main if green and rerun the main gate.",
-    "Read the compact-status candidate under worktree-agent-aacec254648f87898 (#648, commit 16276a0e): its affected gate was queued behind the lock; verify gate exit, review and 11 mutations already recorded in that worktree's .superpowers/sdd/2026-12-04-compact-control-reads/.",
-    "Only if both candidates are green: rebase the compact one on top, run its gate, then a main gate. Do not push/deploy; pin unchanged.",
-    "#649 next slice: measure driverRunCandidates->visitOrder with the same predicate plus an index under history growth; add the after-accept recovery fixture through a driver-enabled panel before deleting any legacy round path.",
-    "#646 Web cutover still requires bounded history pages for Tasks/Board/Requirements, per-surface counts, history card actions and cursor continuity; keep V1.",
-    "#654/#655: continue the same-durability comparison per docs/superpowers/specs/2026-12-04-ccloop-replay-storage-design.md; #656: first slice is recordWriteHistory after atomic daemon epoch ownership is proven (docs/superpowers/specs/2026-12-04-ccmem-durable-intake-design.md)."
+    "Read Orca handoff §3 latest. Combined candidate worktree-644-read-integration-8f752ce6 gate EXIT 1: 3 suites failed only on Rule-17 user-data drift (real ~/.orca control.sqlite grew during the file because the restarted panel was running): acceptAttemptView, requirementCallFailedReason, retryExhaustedDimension; 458 files 3860 pass, 4 skip, 75 deferred. A --rerun-failed run was launched (log final-combined-rerun.log); treat as rerun, not gate. Prefer rerunning the whole gate while the panel is idle, or stop the panel (human authorization needed for stop) — the panel was restarted at human request and is serving current main.",
+    "Compact-status candidate worktree-agent-aacec254648f87898 (16276a0e): agent was stopped by the human; its affected gate log shows it still waiting on the machine lock. Re-run its gate from that worktree when the lock is free; evidence in .superpowers/sdd/2026-12-04-compact-control-reads/.",
+    "Only after both gates green: FF combined into main, then rebase compact onto main and rerun gate; push per allow-push window (renew if expired).",
+    "ccloop #634 four criteria now authorized by the human (recorded in ccloop handoff); implement from fix/634-collect-liveness-runner-parsers with the named rewrites; then repin decision.",
+    "#649 next slice: driverRunCandidates index measurement; after-accept recovery fixture. #646 Web cutover prerequisites unchanged. #319 closed; optional Git tab / per-task handoff placement / generic diff links were not adopted."
   ],
   "open": [
-    "#644 not complete: pump on main; group-writer, read and CLI candidates passed their own gates or are awaiting the combined gate; no Web default switch; #653-#660 mostly unimplemented.",
-    "#645 final candidate has no per-branch clone mutations (only the structural guard injection) — cover the six source-propagation branches in the next session if cheap.",
-    "The combined gate ran at load 49 (very high); treat any load flakes as such and rerun failed files — not as gate evidence."
+    "#644 not complete; no candidate merged this session beyond the pump.",
+    "Rule 17 guard excludes panel runtime artifacts by shape but control.sqlite size drift from a live panel still trips three files; consider whether the guard should exclude the panel store file size while a panel is legitimately running (needs evidence, not a relaxation by assertion)."
   ],
   "awaitingHuman": [
     {
-      "kind": "named-authorization",
-      "what": "ccloop #634: four existing criteria still need per-test named authorization before any merge. Nothing else in this session needs a human decision."
-    },
-    {
       "kind": "irreversible",
-      "what": "Push of Orca/ccloop/ccmem to origin and any panel restart/deploy were not performed; the human said they would rest before this round's final push decision."
+      "what": "Stopping the live panel to get a quiet gate window (restart was authorized; stop was not). Otherwise wait for idle and rerun."
     }
   ],
   "measurements": [
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "b912ba33cc0db41ae782f46813993869f1f555df",
-      "observedAt": "2026-12-04T15:57:43.708Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-LO0oBX/1.txt"
-    },
-    {
-      "command": "git -C .claude/worktrees/644-read-integration-8f752ce6 log --oneline -6",
-      "exitCode": 0,
-      "commit": "b912ba33cc0db41ae782f46813993869f1f555df",
-      "observedAt": "2026-12-04T15:57:43.739Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-LO0oBX/2.txt"
+      "commit": "108276d620b8620f56be2c0ba57ec8f32fa3c6e9",
+      "observedAt": "2026-12-04T16:15:38.775Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-kVhMw9/1.txt"
     }
   ]
 }
