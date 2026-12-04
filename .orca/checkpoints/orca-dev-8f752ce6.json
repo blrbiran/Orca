@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "runId": "orca-dev-8f752ce6",
+  "runtime": "claude-code",
+  "sessionRef": "8f752ce6-54d7-4483-8335-b3aac2f9ca6c",
+  "writtenAt": "2026-12-04T15:19:44.817Z",
+  "head": "ece1ba5af13d7391a7c9d6b3f5c7e7a59d103224",
+  "level": {
+    "kind": "reading",
+    "level": 335409,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Read Orca handoff §3 latest. Verify #646 combined gate on worktree-644-read-integration-8f752ce6 and #645 agent candidate evidence; integrate eligible work with FF only, then run main gate.",
+    "Continue #646 Web history and membership index before default cutover, #648 CLI parity, then #649 durable kernel ownership.",
+    "Read ccloop replay design review; start with isolated storage comparisons, no pin or producer activation."
+  ],
+  "open": [
+    "#649 production pump seam on local main; durable shared kernel still open.",
+    "#646 both backend read endpoints staged together, combined gate in progress at checkpoint; Web/V1 unchanged.",
+    "#645 remaining writers candidate in independent review and gate; #653–#660 not closed."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "If returning to ccloop #634, four existing criteria still require per-test named authorization; no need for #644."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "ece1ba5af13d7391a7c9d6b3f5c7e7a59d103224",
+      "observedAt": "2026-12-04T15:19:44.700Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-RW79nL/1.txt"
+    }
+  ]
+}
