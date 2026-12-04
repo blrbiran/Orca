@@ -64,7 +64,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-04，会话 `8f752ce6`）—— #644：生产 pump、组写入口与开放／历史读
+### 3.最新（2026-12-04→05，会话 `8f752ce6`）—— #644：pump、组写入口、开放／历史读、CLI 紧凑读已合本地 main
+
+- **2026-12-05 本轮已合本地 main（各自改动门 exit 0 后 `--ff-only`）**：
+  - **#645＋#646 组合**（主题 `fix(control): import the extracted debug mark type locally (#645)` 为末笔）：组合门 `npm test -- --base 831271b3 -- --maxWorkers=3 --reporter=dot` **436 文件／3,478 过／4 跳／100 延后**（`/tmp/orca-644-verify.mpf5fW/final-combined-gate3.log`），合入后 main 同命令同计数（`main-gate-after-merge.log`），构建与依赖门 0。前两次组合门 exit 1 只因 Rule 17 守卫撞上运行中面板写真实库（`control.sqlite` 大小漂移），业务测试全过；第三次在**面板已停**的机器上绿。
+  - **#648 CLI 紧凑 status**（末笔 `fix(control): keep work health socket-only and reject truncated replies (#648)`）：候选门 129 文件／1,357 过／0 跳／15 延后，合入后 main 同计数（`compact-gate.log`、`main-gate-648.log`），构建 0。真实 CLI 对照等价、健康请求 2→1、老端回退累计 3；`doctor`／`group list` 未动。
+  - **ccloop #634**（`fix(codex): a commandOutputs given as one string is kept as one entry…`＋四条具名判据改写＋#274 头句 ERRATUM）：从 `fix/634-collect-liveness-runner-parsers` cherry-pick 到当前 main（`chore/634-integrate-8f752ce6`），门 25 文件／280 过，合入后 main 同计数，构建 0。**注意**：新建 worktree 必须先 `npm run build`，否则 claude 组因缺 `dist/src/runtime/taskResult.js` 假红（本轮实测）。Go/Cargo 未合入。
+  - **ccmem #656 slice 1**（`feat(daemon): atomic lock takeover with a per-acquisition epoch (#656)`）：原子接管＋唯一 epoch＋同事务围栏消费载体；hook 写路径零改动。全量 `npm test` **1,531／1,531**，合入后 main 同计数（`ccmem-656-full.log`、`ccmem-main-full.log`）。7 条 clone 变异各打红点名判据。**slice 2 未做**：spool intake、收据、跨轮可见性、Stop 窗口。已知风险：`admin daemon stop` 的 ESRCH 路径与 launchd bootstrap 直接写锁行、不动 epoch key，slice 2 须把围栏同时要求锁行存在且属该 epoch。
+- **测量证据（不改行为）**：
+  - **#649 driver 扫描**：`docs/research/2026-12-05-driver-run-scan-probe.mts`，`SCAN runs`，p50 200→0.14 ms、2k→1.07、10k→5.25、40k→33.5（p95 85）。现在不必加索引，斜率已记。
+  - **#653／#654／#655 资格实验**：`docs/research/2026-12-05-orca-journal-and-ccloop-storage-harness.mjs`，全量串行 `/tmp/orca-653-full.jsonl`（Node 22.23.4，load 16–22）。WAL 提交 p50 0.097/0.070 ms vs DELETE+FULL 0.558；写中读 p95 0.20 vs 1.73 ms（max 0.57 vs 93）。SIGKILL 三臂均 0 丢已确认 seq——**这是进程杀结果，不是掉电证据**。ccloop 三形态同数据：游标 9990 读 NDJSON 0.31／SQLite 1.08／JSON 11.4 ms；单条 append SQLite 0.14 ms vs 文件 22–27 ms（后者含 fsync，负载下偏大）；500 条顺序 SQLite 81 ms vs JSON 14 s。**未选型、未改 pin**。
+  - **#659 SyncSkill**：假传输计数与计时（`/tmp/ss659/out/`）。warm push = 9 ssh + 2N；一次批量调用与单次同价（~48 ms，其中 Node 启动 ~32 ms）；`mkdir`+`md5sum` 每主机跑两次；CLI push 每 skill 哈希两遍、3 主机 sync 99 遍。`.includes` 扫描在 `sync_engine.ts:1117`／`manifest.ts:304`（不在 local-skills），2000×800 时 Set 快 37×。**未改产品**。
+- **仍未做**：#646 Web 默认切换（历史分页、各面计数、卡片操作、游标连续性）；#647 物化；#648 `group list`；#649 统一认领／结算与旧 round 删除；#650–#652 余项；#653 切换；#654/#655 选型与实现；#656 slice 2；#657／#658；#659 实现；#660；#661／#662。**Orca pin 未动**（仍 #273 `3c880e8`）；ccloop #634 已合但未 repin。面板在本轮中段被停以取安静门窗口，**尚未重启**。
+- **推送**：人本轮 `allow-push` 至 2026-12-05T02:48Z，四仓完成后一次性推。
 
 - **2026-12-05 接手续记（同会话）**：人已推，四仓 `git ls-remote` 核对时与各自本地 main 一致（新 handoff 不计入该观测）；人同意重启面板，`node_modules/.bin/tsx src/cli.ts panel restart` exit 0，随后同一入口 `status` exit 0，HTTP／socket、Web／service-code 已对齐当时已构建的 main（主题 `chore(checkpoint): orca-dev-8f752ce6, level 473237…`；`/tmp/orca-319-panel-{restart.lSujmL,postflight.cj1yOe}`）。现有 work warning 仍在，未上线候选。#648 实现席被人停止，该门最后仍在排队，不能算已跑；先保留候选。人回复授权 ccloop #634 交接列出的四条判据，并同意本轮其他必要判据修改；#634 尚未执行。#319 是 Results 页、与 #644 无依赖：历史台账 `orca_archived_files` 的 `d222109^:issue-20261023.md` 为已修，选定方案 1／3／5 在已推主线；未选的独立 Git tab、handoff 搬入 task 行与通用 diff 链接不算漏做。尚未补当前部署的实浏览器窄屏复验。
 
