@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "runId": "orca-dev-66b77ad6",
+  "runtime": "claude-code",
+  "sessionRef": "66b77ad6-e518-4152-8275-cd95e448bd11",
+  "writtenAt": "2026-12-04T13:31:56.094Z",
+  "head": "a82e37832384c9ad8a035d165c2317f3064ceead",
+  "level": {
+    "kind": "reading",
+    "level": 495818,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 2
+  },
+  "next": [
+    "Read Orca handoff §3 latest; verify post-merge #645 gate and preserved #646 worktree. Continue #645 remaining group writers and #646 history-preserving cutover before #648.",
+    "Use the independently reviewed production pump plan; keep provider and persistence slices separately reversible."
+  ],
+  "open": [
+    "#644 not complete. AST gate and initial projections are on local main. Open read candidate has targeted real HTTP coverage but needs full gate evidence, clone mutations and socket/close coverage before cutover.",
+    "ccloop and ccmem rolling handoffs updated; no pin/product/service changes across siblings."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "Only if returning to ccloop #634: four existing criteria require named approvals; retain the unmerged candidate."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "a82e37832384c9ad8a035d165c2317f3064ceead",
+      "observedAt": "2026-12-04T13:31:56.019Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-66b77ad6-TUzkKc/1.txt"
+    }
+  ]
+}
