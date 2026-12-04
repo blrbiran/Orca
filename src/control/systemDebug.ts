@@ -10,9 +10,11 @@ import { isTerminallyFailedRun, MODEL_UNAVAILABLE_CAUSE, resumableBlockedRun, WO
 import { validTerminalClosure } from "./terminalRunClosure.js";
 import { groupStopped } from "./executionDriver.js";
 import { ControlError } from "./errors.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { buildModelReviewPlanSource } from "./modelReview/plan.js";
 import { readOrchestrationSettings } from "./orchestration.js";
 import { normalizeControlPlan, writeImportedPlan } from "./planImport.js";
+import { recordProjectionChange } from "./projectionJournal.js";
 import { readArchivedPlan } from "./queries.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
@@ -279,7 +281,13 @@ export function writeSystemDebugSettled(store: ControlStore, groupId: string, st
   // verdict recorded, counted as a blocked task needing a person. The settle moves it to `review` in the same write.
   const kind = mark.source.kind;
   const ran = body.status === "ready" && (kind === "ladder" || kind === "criteria-review");
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, ...(ran ? { status: "review" } : {}), systemDebug: { ...mark, settled: { state, at: store.now(), detail: detail === null ? null : detail.slice(0, 500) } } }), groupId);
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, ...(ran ? { status: "review" } : {}), systemDebug: { ...mark, settled: { state, at: store.now(), detail: detail === null ? null : detail.slice(0, 500) } } }));
+  // The source group's escalation and criteria-review views also read the verdict from this row.
+  const source = mark.source;
+  if ((source.kind === "ladder" || source.kind === "criteria-review") && source.taskId !== null
+    && store.db.prepare("SELECT 1 FROM groups WHERE id=?").get(source.groupId)) {
+    recordProjectionChange(store, [source.groupId]);
+  }
   return true;
 }
 

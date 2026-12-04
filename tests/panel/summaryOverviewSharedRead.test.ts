@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { applySystemDebugOpen, settleSystemDebug, systemDebugGroupId, writeSystemDebugSettled } from "../../src/control/systemDebug.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { readOverviewGroupSource } from "../../src/panel/controlViews.js";
 import { readControlSummary, type GroupSourceCache } from "../../src/panel/controlViews.js";
@@ -20,6 +22,60 @@ const { panelFixture, seedZeroQuestion } = createOverviewFixtures(h);
  * are told apart by how often one group's work and run bodies are parsed: twice without the cache, at most once
  * with it. It is a behavioural criterion -- it fails on the old code, where the two reads cannot share anything.
  */
+describe("debug verdicts in incremental summaries", () => {
+  it.each([
+    { kind: "criteria-review", field: "criteriaReviews", verdict: "justified", state: "justified" },
+    { kind: "ladder", field: "escalation", verdict: "debug-failed", state: "exhausted" },
+  ] as const)("publishes the source group's $field when a $kind settles", async ({ kind, field, verdict, state }) => {
+    const { panel } = await panelFixture();
+    const { store, service } = panel;
+    const taskId = String(store.db.prepare("SELECT id FROM work_items WHERE group_id=?").get(GROUP)!.id);
+    const source = { kind, groupId: GROUP, taskId, runId: "run-parent" };
+    const debugGroupId = systemDebugGroupId(source);
+    expect(applySystemDebugOpen({ ...service.deps, repositoryPath: () => join(panel.root, "repo") }, {
+      schema: "orca-raw-command-v1", commandId: "open-debug", actorId: "orca-auto", expectedRevision: 0,
+      verb: "system-debug-open", target: { kind: "group", groupId: debugGroupId },
+      payload: { source, stackOn: null, repoId: "repo", facts: ["example"], checks: ["true"] },
+    })).toMatchObject({ result: { created: true } });
+    const before = readControlSummary(store, "epoch", null);
+    const parent = before.groups.find(group => group.groupId === GROUP)!;
+    expect(parent[field]).toEqual([expect.objectContaining({ debugGroupId, state: "debugging" })]);
+
+    settleSystemDebug(store, debugGroupId, verdict, null);
+    const delta = readControlSummary(store, "epoch", before.changeSeq);
+    expect(delta.changeSeq).toBe(before.changeSeq + 1);
+    expect(delta.groups.find(group => group.groupId === GROUP)).toMatchObject({
+      commandRevision: parent.commandRevision, projectionSeq: parent.projectionSeq + 1,
+      [field]: [expect.objectContaining({ debugGroupId, state })],
+    });
+  });
+
+  it("publishes a newly settled verdict once without changing command authority", async () => {
+    const { panel } = await panelFixture();
+    const store = panel.store;
+    const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(GROUP)!;
+    const source = { kind: "ladder", groupId: "parent", taskId: "task", runId: "run-parent" };
+    const systemDebug = { source, stackOn: null, inputHash: "a".repeat(64), settled: null };
+    store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...JSON.parse(String(row.body)), systemDebug }), GROUP);
+    const before = readControlSummary(store, "epoch", null);
+    const group = before.groups.find(group => group.groupId === GROUP)!;
+    expect(group.systemDebug?.settled).toBeNull();
+    expect(() => writeSystemDebugSettled(store, GROUP, "done", null)).toThrow("control-projection-transaction-missing");
+    expect(readControlSummary(store, "epoch", null)).toEqual(before);
+
+    settleSystemDebug(store, GROUP, "debug-failed", "example failure");
+    const current = readControlSummary(store, "epoch", before.changeSeq);
+    expect(current.groups).toEqual([expect.objectContaining({
+      groupId: GROUP, commandRevision: group.commandRevision, projectionSeq: group.projectionSeq + 1,
+      systemDebug: expect.objectContaining({ settled: expect.objectContaining({ state: "debug-failed", detail: "example failure" }) }),
+    })]);
+    expect(current.changeSeq).toBe(before.changeSeq + 1);
+
+    settleSystemDebug(store, GROUP, "done", null);
+    expect(readControlSummary(store, "epoch", current.changeSeq)).toMatchObject({ changeSeq: current.changeSeq, groups: [] });
+  });
+});
+
 describe("summary and overview share one per-group read (#393b)", () => {
   it("parses each stored work and run body of a group at most once per request", async () => {
     const { panel } = await panelFixture();
