@@ -45,8 +45,8 @@ describe("an estimate bound through a legacy hash records the binding hash (#381
     try {
       const plan = normalizeControlPlan({ ...readSchedulerControlPlanSource(h.deps.trustedConfig.resolveTarget()), repoId: "repo", planId: "plan" });
       const observed = h.frozen.snapshot.profile.capabilities;
-      const written = writeImportedPlan({ ...deps, estimatorObservation: (profile: unknown) => ({ profile, observed, probeFailureCode: null, resolution: fixtureResolutionFor(observed, "v1") }) } as never,
-        { groupId: "g2", repoId: "repo", planId: "plan", plan, actorId: "human", commandId: "import-g2", estimatorProfileId: "all", estimatorProfileHash: LEGACY, estimateMode: "soft" }, null, { estimate: "preflight" });
+      const written = h.store.transaction(() => writeImportedPlan({ ...deps, estimatorObservation: (profile: unknown) => ({ profile, observed, probeFailureCode: null, resolution: fixtureResolutionFor(observed, "v1") }) } as never,
+        { groupId: "g2", repoId: "repo", planId: "plan", plan, actorId: "human", commandId: "import-g2", estimatorProfileId: "all", estimatorProfileHash: LEGACY, estimateMode: "soft" }, null, { estimate: "preflight" }));
       expect(written.estimateId).not.toBe(null);
       // mutation: store input.estimatorProfileHash on the import's record again -> recovery-blocked here
       expect(readEstimateRecord(h.store, "g2", written.estimateId!).profile?.profileHash).toBe(h.frozen.profileHash);

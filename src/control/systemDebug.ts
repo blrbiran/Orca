@@ -259,7 +259,7 @@ export function applySystemDebugOpen(deps: SystemDebugOpenDeps, command: SystemD
       writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...body, systemDebug: mark,
         // Tester #419/#485: the effective cap of a criteria-review judge whose source task has no token ceiling, so
         // `group show` can read it (the ledger limit carries it too, but a reader should not have to infer the rule).
-        ...(criteriaTokens === null ? {} : { criteriaReviewBudget: criteriaTokens }) }), debugProjectionDependents(deps.store, source));
+        ...(criteriaTokens === null ? {} : { criteriaReviewBudget: criteriaTokens }) }), { dependentGroups: debugProjectionDependents(deps.store, source) });
       deps.beforeCommit?.();
       return success(context, groupId, true);
     },
@@ -280,7 +280,7 @@ export function writeSystemDebugSettled(store: ControlStore, groupId: string, st
   // verdict recorded, counted as a blocked task needing a person. The settle moves it to `review` in the same write.
   const kind = mark.source.kind;
   const ran = body.status === "ready" && (kind === "ladder" || kind === "criteria-review");
-  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, ...(ran ? { status: "review" } : {}), systemDebug: { ...mark, settled: { state, at: store.now(), detail: detail === null ? null : detail.slice(0, 500) } } }), debugProjectionDependents(store, mark.source));
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, ...(ran ? { status: "review" } : {}), systemDebug: { ...mark, settled: { state, at: store.now(), detail: detail === null ? null : detail.slice(0, 500) } } }), { dependentGroups: debugProjectionDependents(store, mark.source) });
   return true;
 }
 

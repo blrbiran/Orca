@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createGroup, hashPayload } from "../../src/control/commands.js";
 import { claimWork } from "../../src/control/budget.js";
 import { startClaim } from "../../src/control/dispatch.js";
+import { recordActivity } from "../../src/control/activity.js";
+import { updateRevision } from "../../src/control/commandLedger.js";
 import { saveAcceptance } from "../../src/control/groupAcceptance.js";
+import { insertGroupInTransaction, writeGroupBodyInTransaction } from "../../src/control/groupWrites.js";
 import {
   projectionJournalRetention,
   readProjectionChanges,
@@ -100,6 +103,48 @@ describe("projection journal", () => {
     } finally {
       await h.dispose();
     }
+  });
+
+  it("rolls back a row update and insertion with their marks, then publishes distinct committed writes once", async () => {
+    const h = await openTestStore();
+    try {
+      const { store } = h;
+      createGroup(store, group, { commandId: "create", expectedRevision: 0, by: "human" });
+      createGroup(store, { ...group, groupId: "g2" }, { commandId: "create", expectedRevision: 0, by: "human" });
+      const readRow = (id: string) => store.db.prepare("SELECT revision, graph_version, body FROM groups WHERE id=?").get(id);
+      const before = readRow("g1")!;
+      const encoded = ' { "status" : "review" } \n';
+      store.transaction(() => {
+        store.db.exec("SAVEPOINT abandoned_body");
+        writeGroupBodyInTransaction(store, "g1", "discarded", { revision: 99, graphVersion: 99 });
+        insertGroupInTransaction(store, "discarded", "discarded", { revision: 1, graphVersion: 1 });
+        store.db.exec("ROLLBACK TO abandoned_body; RELEASE abandoned_body");
+        recordActivity(store, { groupId: "g1", kind: "group-done", body: {} });
+        writeGroupBodyInTransaction(store, "g1", encoded, { graphVersion: 3 });
+        writeGroupBodyInTransaction(store, "g2", encoded, { revision: 5 });
+      });
+      expect(readRow("g1")).toEqual({ ...before, graph_version: 3, body: encoded });
+      expect(readRow("g2")).toEqual({ revision: 5, graph_version: 1, body: encoded });
+      expect(readRow("discarded")).toBeUndefined();
+      expect(readProjectionChanges(store, 2)).toEqual({
+        changeSeq: 3, resetRequired: false, groups: [{ groupId: "g1", projectionSeq: 2 }, { groupId: "g2", projectionSeq: 2 }],
+      });
+    } finally { await h.dispose(); }
+  });
+
+  it("publishes a standalone revision write without re-encoding the legacy fallback", async () => {
+    const h = await openTestStore();
+    try {
+      const { store } = h;
+      const legacyBody = ' [ "legacy", 1 ] \n';
+      store.transaction(() => insertGroupInTransaction(store, "legacy", legacyBody, { revision: 2, graphVersion: 4 }));
+      updateRevision(store, "legacy", 3);
+      expect(store.db.prepare("SELECT revision, graph_version, body FROM groups WHERE id='legacy'").get())
+        .toEqual({ revision: 3, graph_version: 4, body: legacyBody });
+      expect(readProjectionChanges(store, 1)).toEqual({
+        changeSeq: 2, resetRequired: false, groups: [{ groupId: "legacy", projectionSeq: 2 }],
+      });
+    } finally { await h.dispose(); }
   });
 
   it("retains a bounded invalidation window and reports old sequence gaps", async () => {

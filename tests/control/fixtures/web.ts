@@ -5,7 +5,6 @@ import { vi } from "vitest";
 import { openTestStore } from "./store.js";
 import { createAdmissionGate } from "../../../src/control/admissionGate.js";
 import { resolveProfile, createExecutionProfileRouter } from "../../../src/control/profiles.js";
-import { recordProjectionChange } from "../../../src/control/projectionJournal.js";
 import { updateRevision } from "../../../src/control/commandLedger.js";
 import { importControlPlan, normalizeControlPlan, prepareEstimatorSlot, writeImportedPlan, type ImportCommand } from "../../../src/control/planImport.js";
 import { readSchedulerControlPlanSource } from "../../../src/scheduler/planFile.js";
@@ -156,13 +155,13 @@ export async function webFixture(snapshot = profileSnapshot(), tasks: readonly W
     profileIds: { estimator: "all", worker: "all", handoff: "all", goalReview: "all" }, profileHashes: { estimator: frozen.profileHash, worker: frozen.profileHash, handoff: frozen.profileHash, goalReview: frozen.profileHash }, contextPolicy: { handoffAtContextTokens: 800_000 },
     selectionsHash: (await resolveGroupSelections({ store: h.store, port }, "g", "human")).selectionsHash ?? "0".repeat(64) });
   /** Task 5: imports the same plan as a second group with no estimate queued (a debug group's import), outside any command ledger row (its revision is set as a command would). */
-  const importDeferred = (groupId: string) => {
+  const importDeferred = (groupId: string) => h.store.transaction(() => {
     const plan = normalizeControlPlan({ ...readSchedulerControlPlanSource(trustedConfig.resolveTarget()), repoId: "repo", planId: "plan" });
     const written = writeImportedPlan({ ...deps, estimatorObservation: () => ({ profile: frozen, observed, probeFailureCode: null, resolution: prepared.observation.resolution }) },
       { groupId, repoId: "repo", planId: "plan", plan, actorId: "human", commandId: `import-${groupId}`, estimatorProfileId: "all", estimatorProfileHash: frozen.profileHash, estimateMode: "soft" }, null, { estimate: "deferred" });
-    updateRevision(h.store, groupId, 1); recordProjectionChange(h.store, [groupId]); // what applyWebCommand does after a command's apply: a group row is never read at revision 0
+    updateRevision(h.store, groupId, 1); // what applyWebCommand does after a command's apply: a group row is never read at revision 0
     return written;
-  };
+  });
   /**
    * Session 3cfc2e73 R3 (spec 2026-11-05 §3.3): what `orca group estimate` sends -- the explicit estimate a group with no
    * token limit (an optional-v1 fixture, or another planId import) no longer gets at import. Answers the new estimate's id.

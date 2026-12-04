@@ -13,7 +13,7 @@
  * Calls go out through `deps.calls` and come back through `completeFlowCall` (the single-call settlement's hook; the
  * driver-backed port on the parent group's pool is Task 10's).
  */
-import { recordProjectionChange } from "../control/projectionJournal.js";
+import { insertGroupInTransaction } from "../control/groupWrites.js";
 import { createHash, randomUUID } from "node:crypto";
 import { canonicalBytes, sha256Canonical } from "../control/canonicalJson.js";
 import { ControlError } from "../control/errors.js";
@@ -235,11 +235,10 @@ export async function startFlowRun(deps: FlowDeps, input: StartFlowInput): Promi
   deps.store.transaction(() => {
     // The parent group (§6.2 body block `flow`), confirmed once by orca-auto with the run pool (§6.3); no plan, no tasks.
     // At revision 1 with its projection recorded, as a group its creating command leaves (a shutdown lists its versions).
-    deps.store.db.prepare("INSERT INTO groups(id,revision,graph_version,projection_seq,body) VALUES (?,?,?,0,?)").run(groupId, 1, 1, JSON.stringify(parentGroupBody({
+    insertGroupInTransaction(deps.store, groupId, JSON.stringify(parentGroupBody({
       groupId, flowRunId, projectId, workspaceKind: template.workspace.kind, vaultId, repoId: vaultId === null ? projectId : flowVaultRepoId(vaultId),
       poolTokens, confirmation, at: deps.now(), goal: `Flow run ${flowRunId} (${input.templateRef})`,
-    })));
-    recordProjectionChange(deps.store, [groupId]);
+    })), { revision: 1, graphVersion: 1 });
     writeCanonicalRecord(deps.store, groupId, templateHash, canonicalBytes(stored).toString("utf8"));
     insertFlowRun(deps.store, {
       id: flowRunId, groupId, templateRef: input.templateRef, templateSha256: templateHash, workspace: { projectId, kind: template.workspace.kind },

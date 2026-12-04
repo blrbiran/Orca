@@ -38,7 +38,7 @@ describe("requirement records (N1 spec §4)", () => {
   it("inserts a clarifying group whose ledger mirror a Web reader accepts, with no plan, proposal or work items", async () => {
     const h = await openTestStore();
     try {
-      insertClarifyingGroup(h.store, clarifyingInput("r"));
+      h.store.transaction(() => insertClarifyingGroup(h.store, clarifyingInput("r")));
       const group = readWebGroup(h.store, "r");
       expect(group).toMatchObject({ status: "clarifying", stopped: false, limit: { ...REQUIREMENT_LIMIT_DEFAULT,tokens:10_000_000 }, used: { tokens: 0 }, reserved: { tokens: 0 } });
       expect(group.ledger.explicitUnallocatedReserve).toEqual({...REQUIREMENT_LIMIT_DEFAULT,tokens:10_000_000});
@@ -53,7 +53,7 @@ describe("requirement records (N1 spec §4)", () => {
   it("round-trips a round and a draft, and refuses a row whose state column disagrees with its body", async () => {
     const h = await openTestStore();
     try {
-      insertClarifyingGroup(h.store, clarifyingInput("r"));
+      h.store.transaction(() => insertClarifyingGroup(h.store, clarifyingInput("r")));
       writeRound(h.store, "r", newRound(1));
       writeDraft(h.store, "r", newDraft(1, 0));
       expect(readRound(h.store, "r", 1)).toEqual(newRound(1));
@@ -67,7 +67,7 @@ describe("requirement records (N1 spec §4)", () => {
   it("consensus allocates after the highest draft and leaves terminal draft rows intact", async () => {
     const h = await openTestStore();
     try {
-      insertClarifyingGroup(h.store, clarifyingInput("r"));
+      h.store.transaction(() => insertClarifyingGroup(h.store, clarifyingInput("r")));
       const failed = { ...newDraft(1, 0), state: "failed" as const, output: { notes: "historical output", tasks: [{ taskId: "old", title: "old", labels: [], goal: "old", successCondition: "old", targetPaths: ["old"], checks: ["true"], dependsOn: [], traces: [] }] } };
       writeDraft(h.store, "r", failed);
       writeDraft(h.store, "r", { ...newDraft(2, 2), state: "invalid" });

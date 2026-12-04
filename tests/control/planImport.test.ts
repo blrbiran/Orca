@@ -754,8 +754,8 @@ describe("plan task labels through the import (labels and progress spec §2.3, c
       const wakesBefore = count("SELECT COUNT(*) AS n FROM scheduler_wakes");
       const outboxBefore = count("SELECT COUNT(*) AS n FROM outbox");
       const plan = normalizeControlPlan({ ...readSchedulerControlPlanSource(h.trustedConfig.resolveTarget({ repoId: "repo", planId: "plan" })), repoId: "repo", planId: "plan" });
-      const written = writeImportedPlan(h.deps, { groupId: "deferred", repoId: "repo", planId: "plan", plan, actorId: "operator", commandId: "import-deferred",
-        estimatorProfileId: "estimator", estimatorProfileHash: h.frozen.profileHash, estimateMode: "strict" }, null, { estimate: "deferred" });
+      const written = h.store.transaction(() => writeImportedPlan(h.deps, { groupId: "deferred", repoId: "repo", planId: "plan", plan, actorId: "operator", commandId: "import-deferred",
+        estimatorProfileId: "estimator", estimatorProfileHash: h.frozen.profileHash, estimateMode: "strict" }, null, { estimate: "deferred" }));
       expect(written).toEqual({ estimateId: null, preflight: null });
       expect(count("SELECT COUNT(*) AS n FROM estimates WHERE group_id=?", "deferred")).toBe(0);
       expect(count("SELECT COUNT(*) AS n FROM scheduler_wakes")).toBe(wakesBefore);

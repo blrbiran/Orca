@@ -8,6 +8,7 @@ import { ControlError } from "./errors.js";
 import { budgetAmountSchema, amountSchema, commandSchema, groupSchema, idSchema, workSchema } from "./schema.js";
 import { allWork, getGroup, readGroup, saveGroup, type GroupRecord } from "./queries.js";
 import { controlGraph } from "./graph.js";
+import { insertGroupInTransaction } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { dimensions, zero } from "./budgetBalance.js";
 // Defined in the leaf budgetBalance.ts (survey 2026-11-17 item 11); re-exported for the existing callers.
@@ -47,7 +48,7 @@ export function createGroup(store:ControlStore,input:GroupInput,meta:CommandMeta
     if(store.db.prepare("SELECT id FROM groups WHERE id=?").get(data.groupId)) throw new ControlError("group-already-exists");
     if(!fits(zero(),data.reviewReserve,data.limit)) throw new ControlError("group-budget-unavailable");
     const group:GroupRecord={...data,revision:1,graphVersion:1,stopped:false,status:"draft",used:zero(),reserved:{...data.reviewReserve},reviewRemaining:{...data.reviewReserve},budgetVersion:1};
-    store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run(group.groupId,group.revision,group.graphVersion,JSON.stringify(group));
+    insertGroupInTransaction(store,group.groupId,JSON.stringify(group),{revision:group.revision,graphVersion:group.graphVersion});
     saveTokenPolicy(store,group.groupId,"",data.limit.tokens,data.limit.tokens===null?"optional-v1":"finite-legacy");
     return getGroup(store,group.groupId);
   });

@@ -6,6 +6,7 @@ import { ArchiveRunActiveError, ControlError, durableCommandErrorStatus } from "
 import { appendActivity } from "./activity.js";
 import { terminalGateRefusal } from "./archivedMark.js";
 import { orchestrationRevision } from "./orchestration.js";
+import { writeGroupBody } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import type { ControlStore } from "./store.js";
 import { storedCommandSuccessSchema } from "./checks/retired.js";
@@ -331,7 +332,7 @@ export function updateRevision(store: ControlStore, groupId: string, nextRevisio
   } catch {
     // The indexed revision remains authoritative for normalized Web-only records.
   }
-  store.db.prepare("UPDATE groups SET revision=?,body=? WHERE id=?").run(nextRevision, body, groupId);
+  writeGroupBody(store, groupId, body, { revision: nextRevision });
 }
 
 export function applyWebCommand<T>(store: ControlStore, input: WebCommandInput<T>): StoredCommandOutcome<T> {
@@ -425,11 +426,11 @@ export function applyWebCommand<T>(store: ControlStore, input: WebCommandInput<T
     }
     const projectionGroups = !succeeded ? [] : typeof input.projectionGroupIds === "function"
       ? input.projectionGroupIds(typedOutcome)
-      : input.projectionGroupIds ?? (authorityChanged && commandScope.groupId !== null ? [commandScope.groupId] : []);
+      : input.projectionGroupIds ?? [];
     if (projectionGroups.length > 0) recordProjectionChange(store, projectionGroups);
     // Issue-fixes spec §5.2: a group-targeted command first accepted writes its `command` row (a replay returned above,
     // a refusal is not `succeeded`). appendActivity, not recordActivity: the success body already names its
-    // projectionSeq (assertFinalVersions below), and every group-scoped command recorded that change just above.
+    // projectionSeq (assertFinalVersions below). The authority write or explicit marks already recorded the change.
     if (succeeded && commandScope.groupId !== null) {
       const target = rawCommand.target;
       appendActivity(store, {

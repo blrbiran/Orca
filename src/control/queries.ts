@@ -3,6 +3,7 @@ import type { ControlStore } from "./store.js";
 import type { ArtifactRef, Amount, GroupInput, GroupView, RunView, WorkInput } from "./types.js";
 import type { AgentSelection, FrozenSlot } from "./agentSelection.js";
 import { ControlError } from "./errors.js";
+import { writeGroupBody } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { readCanonicalRecord } from "./snapshot.js";
 import { blockedRequirementCall, refuseClarifying } from "./requirementRecords.js";
@@ -40,8 +41,7 @@ export function groupHasReconcilingRun(store:ControlStore,groupId:string):boolea
     .some((row) => (JSON.parse(String(row.body)) as { state?: unknown }).state === "reconciling");
 }
 export function saveGroup(store:ControlStore,group:GroupRecord):void {
-  store.db.prepare("UPDATE groups SET revision=?,graph_version=?,body=? WHERE id=?").run(group.revision,group.graphVersion,JSON.stringify(group),group.groupId);
-  recordProjectionChange(store,[group.groupId]);
+  writeGroupBody(store,group.groupId,JSON.stringify(group),{revision:group.revision,graphVersion:group.graphVersion});
 }
 export function readVersions(store:ControlStore,id:string):{commandRevision:number;projectionSeq:number} {
   const row=store.db.prepare("SELECT revision,projection_seq FROM groups WHERE id=?").get(id);

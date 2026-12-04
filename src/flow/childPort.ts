@@ -25,7 +25,7 @@ import { savedReport } from "../control/executionDriver.js";
 import { ORCHESTRATION_ACTOR } from "../control/orchestration.js";
 import { normalizeControlPlan, writeImportedPlan, type ImportDeps } from "../control/planImport.js";
 import { readArchivedPlan, readBudgetProposal } from "../control/queries.js";
-import { recordProjectionChange } from "../control/projectionJournal.js";
+import { writeGroupBodyInTransaction } from "../control/groupWrites.js";
 import { reportedFlowOf } from "../control/reportedDecisions.js";
 import type { ControlStore } from "../control/store.js";
 import { applyFlowHandoffStop, groupStopState, readStopIntent, type FlowStopMarker } from "../control/stopIntent.js";
@@ -84,10 +84,9 @@ function importChild(deps: DriverChildPortDeps, request: FlowChildOpen, repoId: 
         // §12.2 phase 1: the step's own skills, injected by the driver's A2 (flowChildSkills).
         ...(request.skills.length === 0 ? {} : { skills: [...request.skills] }),
       };
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(body), request.childGroupId);
+      writeGroupBodyInTransaction(deps.store, request.childGroupId, JSON.stringify(body));
       // Revision 1 with its projection recorded, as the import command it stands in for would leave it.
       updateRevision(deps.store, request.childGroupId, 1);
-      recordProjectionChange(deps.store, [request.childGroupId]);
     });
   } finally { release?.(); }
 }

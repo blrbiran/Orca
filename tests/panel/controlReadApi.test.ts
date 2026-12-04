@@ -160,7 +160,7 @@ async function setup(): Promise<Harness> {
   const url = `http://127.0.0.1:${address.port}`;
   seedUser(join(h.root, "accounts"), "tester");
   return { root: h.root, store: h.store, trustedConfig, profileHash: frozen.profileHash, url, session: await login(url), server,
-    importDeferred: (groupId) => { writeImportedPlan(deps, { groupId, repoId: "repo", planId: "plan", plan: normalizeControlPlan({ ...readSchedulerControlPlanSource(trustedConfig.resolveTarget({ repoId: "repo", planId: "plan" })), repoId: "repo", planId: "plan" }), actorId: "operator", commandId: `import-${groupId}`, estimatorProfileId: "estimator", estimatorProfileHash: frozen.profileHash, estimateMode: "strict" }, null, { estimate: "deferred" }); updateRevision(h.store, groupId, 1); recordProjectionChange(h.store, [groupId]); },
+    importDeferred: (groupId) => h.store.transaction(() => { writeImportedPlan(deps, { groupId, repoId: "repo", planId: "plan", plan: normalizeControlPlan({ ...readSchedulerControlPlanSource(trustedConfig.resolveTarget({ repoId: "repo", planId: "plan" })), repoId: "repo", planId: "plan" }), actorId: "operator", commandId: `import-${groupId}`, estimatorProfileId: "estimator", estimatorProfileHash: frozen.profileHash, estimateMode: "strict" }, null, { estimate: "deferred" }); updateRevision(h.store, groupId, 1); }),
     disposeStore: async () => { auth.close(); await h.dispose(); } };
 }
 

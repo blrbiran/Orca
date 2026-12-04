@@ -2,16 +2,34 @@ import { ControlError } from "./errors.js";
 import { inProjectionTransaction, recordProjectionChange } from "./projectionJournal.js";
 import type { ControlStore } from "./store.js";
 
-/** Persist an encoded group body and invalidate the projections that read it. */
-export function writeGroupBodyInTransaction(store: ControlStore, groupId: string, body: string, dependentGroups: readonly string[] = []): void {
+type GroupAuthority = { revision: number; graphVersion: number };
+type GroupBodyWrite = Partial<GroupAuthority> & { dependentGroups?: readonly string[] };
+
+function requireTransaction(store: ControlStore): void {
   if (!inProjectionTransaction(store)) throw new ControlError("control-projection-transaction-missing");
-  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(body, groupId);
-  recordProjectionChange(store, [groupId, ...dependentGroups]);
+}
+
+/** Persist an encoded group body and invalidate the projections that read it. The caller owns any CAS. */
+export function writeGroupBodyInTransaction(store: ControlStore, groupId: string, body: string, options: GroupBodyWrite = {}): void {
+  requireTransaction(store);
+  const columns = ["body=?"], values: Array<string | number> = [body];
+  if (options.revision !== undefined) { columns.push("revision=?"); values.push(options.revision); }
+  if (options.graphVersion !== undefined) { columns.push("graph_version=?"); values.push(options.graphVersion); }
+  store.db.prepare(`UPDATE groups SET ${columns.join(",")} WHERE id=?`).run(...values, groupId);
+  recordProjectionChange(store, [groupId, ...(options.dependentGroups ?? [])]);
 }
 
 /** Join the owning transaction or open a short one for an already encoded body. */
-export function writeGroupBody(store: ControlStore, groupId: string, body: string): void {
-  const write = () => writeGroupBodyInTransaction(store, groupId, body);
+export function writeGroupBody(store: ControlStore, groupId: string, body: string, options?: GroupBodyWrite): void {
+  const write = () => writeGroupBodyInTransaction(store, groupId, body, options);
   if (inProjectionTransaction(store)) write();
   else store.transaction(write);
+}
+
+/** The creating transaction owns the row, its child records and its first projection. */
+export function insertGroupInTransaction(store: ControlStore, groupId: string, body: string, authority: GroupAuthority): void {
+  requireTransaction(store);
+  store.db.prepare("INSERT INTO groups(id,revision,graph_version,projection_seq,body) VALUES (?,?,?,0,?)")
+    .run(groupId, authority.revision, authority.graphVersion, body);
+  recordProjectionChange(store, [groupId]);
 }

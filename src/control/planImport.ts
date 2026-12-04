@@ -4,6 +4,7 @@ import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { applyWebCommand, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
 import { dimensions, zero } from "./commands.js";
 import { ControlError, type KnownControlErrorCode } from "./errors.js";
+import { insertGroupInTransaction, writeGroupBodyInTransaction } from "./groupWrites.js";
 import { readAgentPreferences } from "./agentPreferences.js";
 import { readGroupAgentOverrides } from "./agentFreeze.js";
 import { descriptorProvenance, estimatorLayerAuthority, frozenSlotOf, resolveSelection, slotLayers, type FrozenSlot, type GroupAgentOverrides, type PartialSelection } from "./agentSelection.js";
@@ -419,10 +420,9 @@ export function writeImportedPlan(deps: ImportDeps, input: ImportedPlanWrite, ca
   if (integration !== null) Object.assign(group, { integration });
   if (input.origin !== undefined) Object.assign(group, { origin: input.origin });
   if (carry === null) {
-    deps.store.db.prepare("INSERT INTO groups(id,revision,graph_version,projection_seq,body) VALUES (?,?,?,0,?)")
-      .run(input.groupId, 0, 1, JSON.stringify(group));
+    insertGroupInTransaction(deps.store, input.groupId, JSON.stringify(group), { revision: 0, graphVersion: 1 });
   } else {
-    deps.store.db.prepare("UPDATE groups SET graph_version=1, body=? WHERE id=?").run(JSON.stringify(group), input.groupId);
+    writeGroupBodyInTransaction(deps.store, input.groupId, JSON.stringify(group), { graphVersion: 1 });
   }
   saveTokenPolicy(deps.store,input.groupId,"",limit.tokens,legacyCarry?"finite-legacy":"optional-v1");
   writeCanonicalRecord(deps.store, input.groupId, planHash, planCanonicalJson);

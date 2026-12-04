@@ -5,7 +5,7 @@ import { budgetBalance } from "./budget.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { dimensions, zero } from "./commands.js";
 import { ControlError } from "./errors.js";
-import { writeGroupBody } from "./groupWrites.js";
+import { insertGroupInTransaction, writeGroupBody } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { amountSchema, canonicalTimestampSchema, idSchema, panelPartialSelectionSchema, safeInteger } from "./schema.js";
 import type { ControlStore } from "./store.js";
@@ -136,7 +136,7 @@ export function insertClarifyingGroup(store: ControlStore, input: ClarifyingGrou
     // Multi-directory projects spec §5.3: likewise top level, and never beside the single-folder `dirWorkspace`.
     ...(input.multiDir === undefined ? {} : { multiDir: input.multiDir }),
   };
-  store.db.prepare("INSERT INTO groups(id,revision,graph_version,projection_seq,body) VALUES (?,?,?,0,?)").run(input.groupId, 0, 1, JSON.stringify(group));
+  insertGroupInTransaction(store, input.groupId, JSON.stringify(group), { revision: 0, graphVersion: 1 });
   saveTokenPolicy(store,input.groupId,"",input.limit.tokens);
 }
 
