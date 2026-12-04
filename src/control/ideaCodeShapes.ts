@@ -188,7 +188,9 @@ export function ideaShapeLine(finding: IdeaShapeFinding): string {
   switch (finding.kind) {
     case "changed": return `Idea signature changed for ${finding.key}. The idea has ${expected}. ${seen}.`;
     case "mixed": return `The requirement includes matching and different signatures for ${finding.key}. The idea has ${expected}. ${seen}.`;
-    case "unstated": return `The requirement mentions ${finding.key} without a comparable signature. The idea has ${expected}.`;
+    case "unstated": return seen === ""
+      ? `The requirement mentions ${finding.key} without a comparable signature. The idea has ${expected}.`
+      : `Possible signature change for ${finding.key}. The idea has ${expected}. ${seen}.`;
     case "not-mentioned": return `The requirement does not mention ${finding.key}. The idea has ${expected}.`;
     case "statement-only": return `The statement keeps ${expected}. No acceptance criterion quotes that shape.`;
   }

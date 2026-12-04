@@ -398,7 +398,7 @@ function IdeaShapeFindings({ entries, blocking = false }: { entries: IdeaShapeFi
   return <div role={blocking ? "alert" : "note"} aria-label={t("requirements.ideaShapesTitle")} data-tone="warn">
     <p>{t("requirements.ideaShapesTitle")}</p>
     <ul>{entries.map((entry) => <li key={entry.key}>
-      {t(`requirements.ideaShapes.${entry.kind}`, { key: entry.key, expected: entry.expected.join(" / "), count: entry.skipped ?? 0 })}
+      {t(`requirements.ideaShapes.${entry.kind === "unstated" && entry.found.length > 0 ? "possible-change" : entry.kind}`, { key: entry.key, expected: entry.expected.join(" / "), count: entry.skipped ?? 0 })}
       {entry.found.map(({ location, signature }, index) => <div key={index}>{location} · <code>{signature}</code></div>)}
     </li>)}</ul>
   </div>;

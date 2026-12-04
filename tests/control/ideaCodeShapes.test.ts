@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareIdeaCodeShapes } from "../../src/control/ideaCodeShapes.js";
+import { compareIdeaCodeShapes, ideaShapeLine } from "../../src/control/ideaCodeShapes.js";
 
 const check = (idea: string, statement: string, criterion?: string) => compareIdeaCodeShapes(idea, {
   statement, acceptanceCriteria: criterion === undefined ? [] : [{ id: "AC1", text: criterion }],
@@ -13,6 +13,12 @@ describe("quoted API shapes at requirement acceptance", () => {
       kind: "changed", key: "staleIds", expected: ["staleIds(issues, { now, staleAfterDays })"],
       found: [{ location: "AC1", signature: "staleIds(issues, now, days)" }],
     }]);
+  });
+
+  it("shows the different positional form as an advisory rather than claiming none was found", () => {
+    const [finding] = check(original, "`staleIds(issues, now, days)` returns the stale IDs.");
+    expect(finding?.kind).toBe("unstated");
+    expect(ideaShapeLine(finding!)).toMatch(/Possible signature change.*staleIds\(issues, \{ now, staleAfterDays \}\).*statement has "staleIds\(issues, now, days\)"/);
   });
 
   it.each([

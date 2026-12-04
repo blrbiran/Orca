@@ -117,6 +117,19 @@ describe("accepting a change to a quoted function signature (#640)", () => {
     expect(onCommand).toHaveBeenCalledWith(expect.objectContaining({ payload: { draftNo: 1, draftHash: "d".repeat(64), despiteIdeaChanges: true } }));
   });
 
+  it.each([
+    ["en", "Function signatures from the idea", "Possible signature change"],
+    ["zh", "构想中的函数签名", "签名可能有变化"],
+  ] as const)("names the different form as a possible change in %s", async (language, title, warning) => {
+    await i18n.changeLanguage(language);
+    const view = withConflicts(undefined);
+    show({ ...view, requirement: { ...view.requirement, ideaShapes: [{ ...finding, kind: "unstated" }] } });
+    const note = screen.getByRole("note", { name: title });
+    expect(note.textContent).toContain(warning);
+    expect(note.textContent).toContain("staleIds(issues, {now})");
+    expect(note.textContent).toContain("AC2 · staleIds(issues, now)");
+  });
+
   it("shows a warning in Chinese and allows a single-click accept", async () => {
     await i18n.changeLanguage("zh");
     const onCommand = vi.fn();

@@ -1680,6 +1680,7 @@ export const zh: Translation<typeof en> = {
       changed: "约定需求改了 {{key}} 的参数形状。构想写的是 {{expected}}。",
       mixed: "约定需求里有与构想一致的 {{key}} 签名，也有不同的写法。构想写的是 {{expected}}。",
       unstated: "需求提到了 {{key}}，但没有写出可比较的签名。构想写的是 {{expected}}。",
+      "possible-change": "{{key}} 的签名可能有变化。构想写的是 {{expected}}，请与下列写法对照。",
       "not-mentioned": "需求没有提到 {{key}}。构想写的是 {{expected}}。",
       "statement-only": "需求陈述保留了 {{expected}}，验收判据里没有写出这个形状。",
       limit: "另有 {{count}} 个构想中的签名形状未检查。",

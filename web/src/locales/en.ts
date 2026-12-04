@@ -1874,6 +1874,7 @@ export const en = {
       changed: "{{key}} has a different shape in the agreed requirement. The idea has {{expected}}.",
       mixed: "{{key}} has matching and different shapes in the agreed requirement. The idea has {{expected}}.",
       unstated: "The requirement mentions {{key}} without a comparable signature. The idea has {{expected}}.",
+      "possible-change": "Possible signature change for {{key}}. The idea has {{expected}}; compare it with the forms below.",
       "not-mentioned": "The requirement does not mention {{key}}. The idea has {{expected}}.",
       "statement-only": "The statement keeps {{expected}}. No acceptance criterion quotes that shape.",
       limit: "{{count}} more idea signature shapes were left unchecked.",
