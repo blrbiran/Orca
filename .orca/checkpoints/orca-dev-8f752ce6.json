@@ -3,39 +3,53 @@
   "runId": "orca-dev-8f752ce6",
   "runtime": "claude-code",
   "sessionRef": "8f752ce6-54d7-4483-8335-b3aac2f9ca6c",
-  "writtenAt": "2026-12-04T15:19:44.817Z",
-  "head": "ece1ba5af13d7391a7c9d6b3f5c7e7a59d103224",
+  "writtenAt": "2026-12-04T15:57:43.799Z",
+  "head": "b912ba33cc0db41ae782f46813993869f1f555df",
   "level": {
     "kind": "reading",
-    "level": 335409,
+    "level": 473237,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Read Orca handoff §3 latest. Verify #646 combined gate on worktree-644-read-integration-8f752ce6 and #645 agent candidate evidence; integrate eligible work with FF only, then run main gate.",
-    "Continue #646 Web history and membership index before default cutover, #648 CLI parity, then #649 durable kernel ownership.",
-    "Read ccloop replay design review; start with isolated storage comparisons, no pin or producer activation."
+    "Read Orca handoff §3 latest. #645 candidate a7ceba54 passed its own gate (394 files, 3498 pass/4 skip/59 deferred, build 0). Its four commits are cherry-picked onto worktree-644-read-integration-8f752ce6 together with the #646 read slices; that combined gate was still typechecking at session end — read /tmp/orca-644-verify.mpf5fW/final-combined-gate.log to exit, then FF into main if green and rerun the main gate.",
+    "Read the compact-status candidate under worktree-agent-aacec254648f87898 (#648, commit 16276a0e): its affected gate was queued behind the lock; verify gate exit, review and 11 mutations already recorded in that worktree's .superpowers/sdd/2026-12-04-compact-control-reads/.",
+    "Only if both candidates are green: rebase the compact one on top, run its gate, then a main gate. Do not push/deploy; pin unchanged.",
+    "#649 next slice: measure driverRunCandidates->visitOrder with the same predicate plus an index under history growth; add the after-accept recovery fixture through a driver-enabled panel before deleting any legacy round path.",
+    "#646 Web cutover still requires bounded history pages for Tasks/Board/Requirements, per-surface counts, history card actions and cursor continuity; keep V1.",
+    "#654/#655: continue the same-durability comparison per docs/superpowers/specs/2026-12-04-ccloop-replay-storage-design.md; #656: first slice is recordWriteHistory after atomic daemon epoch ownership is proven (docs/superpowers/specs/2026-12-04-ccmem-durable-intake-design.md)."
   ],
   "open": [
-    "#649 production pump seam on local main; durable shared kernel still open.",
-    "#646 both backend read endpoints staged together, combined gate in progress at checkpoint; Web/V1 unchanged.",
-    "#645 remaining writers candidate in independent review and gate; #653–#660 not closed."
+    "#644 not complete: pump on main; group-writer, read and CLI candidates passed their own gates or are awaiting the combined gate; no Web default switch; #653-#660 mostly unimplemented.",
+    "#645 final candidate has no per-branch clone mutations (only the structural guard injection) — cover the six source-propagation branches in the next session if cheap.",
+    "The combined gate ran at load 49 (very high); treat any load flakes as such and rerun failed files — not as gate evidence."
   ],
   "awaitingHuman": [
     {
       "kind": "named-authorization",
-      "what": "If returning to ccloop #634, four existing criteria still require per-test named authorization; no need for #644."
+      "what": "ccloop #634: four existing criteria still need per-test named authorization before any merge. Nothing else in this session needs a human decision."
+    },
+    {
+      "kind": "irreversible",
+      "what": "Push of Orca/ccloop/ccmem to origin and any panel restart/deploy were not performed; the human said they would rest before this round's final push decision."
     }
   ],
   "measurements": [
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "ece1ba5af13d7391a7c9d6b3f5c7e7a59d103224",
-      "observedAt": "2026-12-04T15:19:44.700Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-RW79nL/1.txt"
+      "commit": "b912ba33cc0db41ae782f46813993869f1f555df",
+      "observedAt": "2026-12-04T15:57:43.708Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-LO0oBX/1.txt"
+    },
+    {
+      "command": "git -C .claude/worktrees/644-read-integration-8f752ce6 log --oneline -6",
+      "exitCode": 0,
+      "commit": "b912ba33cc0db41ae782f46813993869f1f555df",
+      "observedAt": "2026-12-04T15:57:43.739Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8f752ce6-LO0oBX/2.txt"
     }
   ]
 }
