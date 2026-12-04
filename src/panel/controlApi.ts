@@ -6,6 +6,7 @@ import { readResultOutputBytes } from './taskResultOutputs.js';
 import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview.js";
 import { parseHistoryQuery, readGroupHistory } from "./controlHistory.js";
 import { withAwaitingConfirm } from "../control/autoConfirm.js";
+import { workHealthFacts, workHealthSchema } from "../control/workHealth.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
 import { groupRepoId } from "../control/executionDriver.js";
 import { fundingPreview, limitCheck } from "../control/fundedAllowance.js";
@@ -310,6 +311,14 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   // #552: the same defaults, for the needs-you rule's confirm-review row (controlOverview.ts); undefined without the service.
   const confirmDefaults = () => deps.service?.deps.defaults();
 
+  const readDecoratedSummary = (since: number | null) => {
+    // Tester #393(b): the needs-you flags are the overview pass's own result, not a second walk over the groups; the
+    // request-scoped cache makes both readers decode each group's stored bodies once.
+    const cache: GroupSourceCache = new Map();
+    const summary = readControlSummary(deps.store, deps.epoch, since, false, cache);
+    return { ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache, confirmDefaults()), summary.groups)) };
+  };
+
   app.get("/api/control/summary", asyncRoute((req, res) => {
     let since: number | null;
     try { since = sinceChangeSeq(req); }
@@ -317,11 +326,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       sendControlError(res, 400, "query-invalid", "sinceChangeSeq must be a canonical decimal safe integer");
       return;
     }
-    // Tester #393(b): the needs-you flags are the overview pass's own result, not a second walk over the groups; the
-    // request-scoped cache makes both readers decode each group's stored bodies once.
-    const cache: GroupSourceCache = new Map();
-    const summary = readControlSummary(deps.store, deps.epoch, since, false, cache);
-    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache, confirmDefaults()), summary.groups)) });
+    res.json(readDecoratedSummary(since));
   }));
 
   app.get("/api/control/open-groups", asyncRoute((req, res) => {
@@ -618,6 +623,17 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       }
       res.json(result);
     } catch (error) { next(error); }
+  });
+
+  app.get("/api/control/work-health", (_req, res) => {
+    const view = readOnlySnapshot(deps.store, () => {
+      const summary = readDecoratedSummary(null);
+      let recovery;
+      try { recovery = readControlRecovery(deps.store, deps.epoch); }
+      catch { /* As with the legacy route's JSON non-200, only the recovery blocker count falls back to zero. */ }
+      return workHealthSchema.parse({ schema: "orca-control-work-health-v1", ...workHealthFacts(summary, recovery ?? {}) });
+    });
+    res.json(view);
   });
 
   app.get("/api/control/recovery", (req, res) => {

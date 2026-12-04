@@ -327,6 +327,22 @@ describe("orca status (spec §8)", () => {
     expect(check.fact).not.toContain("g-auto");
   });
 
+  it("trusts needsYou false and falls back to a non-null problem only when the flag is absent", async () => {
+    const { env } = sandbox();
+    const p = await fakePanel({
+      "GET summary": { status: 200, body: { groups: [
+        { groupId: "explicit-false", needsYou: false, groupProblem: { code: "x" } },
+        { groupId: "null-problem", groupProblem: null },
+        { groupId: "absent-problem" },
+      ] } },
+      "GET recovery": { status: 200, body: { blockers: [] } },
+    });
+    const read = () => workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
+    expect(await read()).toMatchObject({ level: "ok", fact: expect.stringContaining("0 needing you") });
+    p.routes["GET summary"] = { status: 200, body: { groups: [{ groupId: "unreadable-overview", groupProblem: { code: "x" } }] } };
+    expect(await read()).toMatchObject({ level: "warn", fact: expect.stringContaining("1 needing you") });
+  });
+
   // Tester #551: a draft whose requirement names a full suite no task runs, in a project with none set, says so and names
   // the confirm that goes on without it (a plain confirm is refused requirement-full-suite-unset).
   it("names the suite's way on for a draft held by full-suite-unset (#551)", async () => {

@@ -11,6 +11,7 @@ import { isTimeZone } from "./usageCalendar.js";
 import { CHECK_KINDS, LOCKABLE_PATHS, globalChecksLayerSchema, integrationCheckLayerSchema, modelReviewLayerSchema, scheduledCheckSchema } from "./checks/settingsSchema.js";
 import { FLOW_LOCKABLE_PATHS, FLOW_SETTING_FIELDS, flowsLayerSchema, globalFlowsLayerSchema } from "../flow/settingsSchema.js";
 import { WORK_ITEM_CATEGORIES } from "./workItemCategory.js";
+import { AWAITING_CONFIRM_CODES } from "./workHealth.js";
 import { CORRECTION_KINDS } from "../corrections/schema.js";
 import { pathPolicyMissesSchema } from "./pathPolicyMisses.js";
 import { historyExpectationSchema } from "./historyExpectation.js";
@@ -1754,7 +1755,7 @@ const acceptanceTestChangesSchema = z.object({
 }).strict();
 
 /** Tester #552: the automatic-confirm blockers a person must act on (autoConfirm.ts says why each is, or is not, here). */
-export const AWAITING_CONFIRM_CODES = ["limited", "delivery-scheme", "defaults-missing", "proposal-not-editable", "already-attempted", "correction-debug", "full-suite-unset"] as const;
+export { AWAITING_CONFIRM_CODES } from "./workHealth.js";
 
 export const groupSummarySchema = z
   .object({
