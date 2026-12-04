@@ -18,7 +18,7 @@ import { readArchivedPlan } from "./queries.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
 import type { WebCommandResult, WebServiceDeps } from "./webService.js";
-import { readSystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
+import { readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 export { readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 
