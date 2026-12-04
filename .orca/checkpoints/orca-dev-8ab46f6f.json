@@ -3,31 +3,37 @@
   "runId": "orca-dev-8ab46f6f",
   "runtime": "claude-code",
   "sessionRef": "8ab46f6f-11cc-4eb9-9586-3303831c4819",
-  "writtenAt": "2026-12-04T11:52:09.768Z",
-  "head": "92b16cc01e80cf82b13fe3b5bb74564444c8cdd5",
+  "writtenAt": "2026-12-04T12:06:44.333Z",
+  "head": "8d894477e5275177639760872d207e18c3419c7f",
   "level": {
     "kind": "reading",
-    "level": 404454,
+    "level": 459200,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Resolve independent architecture review, revise design, then implement the verified #645 foundation."
+    "Read Orca handoff latest section and architecture spec. Review final debug projection candidate, fast-forward only after integration gate, then continue #645 and #652.",
+    "Retain V1 summary; next design #646/#648 and start extraction at production panel pump and flow child driver."
   ],
   "open": [
-    "Design and initial import gate are pending review; do not merge the draft gate or unused orchestration interface.",
-    "The group projection journal loses a later valid change after SQLite rolls back an earlier savepoint."
+    "#644 is not complete; savepoint journal is in local main; debug verdict projection candidate is on worktree-644-debug-projection-8ab46f6f with green candidate gate, focused re-review and main gate pending.",
+    "No pin, sibling product code, production database, or deployed panel changes."
   ],
-  "awaitingHuman": [],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "If returning to ccloop #634 later, obtain four individually named criterion approvals; keep Go/Cargo separate."
+    }
+  ],
   "measurements": [
     {
-      "command": "node scripts/check-imports.mjs",
-      "exitCode": 1,
-      "commit": "92b16cc01e80cf82b13fe3b5bb74564444c8cdd5",
-      "observedAt": "2026-12-04T11:52:09.680Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8ab46f6f-OwFYGC/1.txt"
+      "command": "git status --short",
+      "exitCode": 0,
+      "commit": "8d894477e5275177639760872d207e18c3419c7f",
+      "observedAt": "2026-12-04T12:06:44.275Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8ab46f6f-s0CFje/1.txt"
     }
   ]
 }
