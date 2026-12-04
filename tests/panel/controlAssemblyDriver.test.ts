@@ -4,7 +4,11 @@ import { existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { assembleControlRuntime } from "../../src/panel/controlAssembly.js";
+import * as dispatch from "../../src/control/dispatch.js";
+import * as projection from "../../src/control/projection.js";
+import * as kernel from "../../src/flow/kernel.js";
+import { assembleControlRuntime, type ControlRuntime } from "../../src/panel/controlAssembly.js";
+import { shutdownCommandId } from "../../src/panel/controlLifecycle.js";
 import { controlRepoKey, resolveControlOptions } from "../../src/panel/controlOptions.js";
 
 // Execution driver spec §2.1: the driver exists only with a configured port; without one the panel is
@@ -35,6 +39,172 @@ async function assembled(configured: boolean) {
   if (runtime === null) throw new Error("no runtime");
   return runtime;
 }
+
+function latch() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function recordPump(runtime: ControlRuntime) {
+  const stages: string[] = [];
+  const { service, flow, driver } = runtime;
+  const debug = vi.spyOn(service, "systemDebugPass").mockImplementation(async () => {
+    stages.push("debug");
+    return { redispatched: [], opened: [], confirmed: [], folded: [], settled: [] };
+  });
+  const checks = vi.spyOn(service, "checksPass").mockImplementation(async () => {
+    stages.push("checks");
+    return { started: [], initialised: [], skipped: [], opened: [] };
+  });
+  const schedules = vi.spyOn(service, "schedulesPass").mockImplementation(async () => {
+    stages.push("schedules");
+    return { crashes: [] };
+  });
+  if (flow !== null) vi.spyOn(flow, "refreshAgents").mockImplementation(async () => { stages.push("refresh"); });
+  vi.spyOn(kernel, "advanceFlowRuns").mockImplementation(async () => { stages.push("advance"); });
+  const confirm = vi.spyOn(service, "autoConfirmUnlimitedPass").mockImplementation(async () => {
+    stages.push("confirm");
+    return { confirmed: [], refused: [] };
+  });
+  vi.spyOn(service, "autoStart").mockImplementation(async () => {
+    stages.push("start");
+    return { started: [], refused: [] };
+  });
+  vi.spyOn(service, "autoResolveIntegrationConflicts").mockImplementation(async () => {
+    stages.push("resolve conflicts");
+    return { started: [], refused: [] };
+  });
+  const wakes = vi.spyOn(dispatch, "deliverSchedulerWakes").mockImplementation(async () => {
+    stages.push("deliver wakes");
+    return { delivered: ["wake"], deferred: [] };
+  });
+  if (driver !== null) vi.spyOn(driver, "kick").mockImplementation(() => { stages.push("kick"); });
+  const publish = vi.spyOn(projection, "publishPending").mockImplementation(async () => { stages.push("publish"); });
+  return { stages, debug, checks, schedules, confirm, wakes, publish };
+}
+
+const fullPass = ["debug", "checks", "schedules", "refresh", "advance", "confirm", "start", "resolve conflicts", "deliver wakes", "kick", "publish"];
+
+describe("the assembled orchestration pump (#649)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("fires schedules before advancing flows and kicks the driver before publishing", async () => {
+    const runtime = await assembled(true);
+    try {
+      const { stages } = recordPump(runtime);
+      await runtime.pump();
+      expect(stages).toEqual(fullPass);
+    } finally { await runtime.close(); }
+  });
+
+  it("joins the active pass by promise identity without queuing another pass", async () => {
+    const runtime = await assembled(true);
+    const release = latch();
+    const { stages, publish } = recordPump(runtime);
+    const entered = latch();
+    publish.mockImplementationOnce(() => { stages.push("publish"); entered.resolve(); return release.promise; });
+    const first = runtime.pump();
+    try {
+      await Promise.race([entered.promise, first]);
+      expect(runtime.pump()).toBe(first);
+      release.resolve();
+      await first;
+      expect(stages).toEqual(fullPass);
+      await runtime.pump();
+      expect(stages).toEqual([...fullPass, ...fullPass]);
+    } finally { release.resolve(); await first; await runtime.close(); }
+  });
+
+  it("awaits an active pass before writing the shutdown identity", async () => {
+    const runtime = await assembled(true);
+    const release = latch();
+    const entered = latch();
+    const { publish } = recordPump(runtime);
+    const shutdownRows = () => runtime.store.db.prepare("SELECT id FROM commands WHERE id=?").all(shutdownCommandId(runtime.epoch));
+    let rowsBeforePublicationFinished: ReturnType<typeof shutdownRows> | undefined;
+    publish.mockImplementationOnce(async () => {
+      entered.resolve();
+      await release.promise;
+      rowsBeforePublicationFinished = shutdownRows();
+    });
+    const pass = runtime.pump();
+    await Promise.race([entered.promise, pass]);
+    const shutdown = runtime.shutdown();
+    try {
+      // Flush the shutdown continuation while publication is still held.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      release.resolve();
+      await Promise.all([pass, shutdown]);
+      expect(rowsBeforePublicationFinished).toEqual([]);
+      expect(shutdownRows()).toHaveLength(1);
+    } finally { release.resolve(); await Promise.all([pass, shutdown]); await runtime.close(); }
+  });
+
+  it.each(["debug", "checks"] as const)("a %s failure skips the rest of the upper chain but still delivers and publishes", async (stage) => {
+    const runtime = await assembled(true);
+    try {
+      const { stages, debug, checks } = recordPump(runtime);
+      const failure = new Error(`${stage} failed`);
+      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      if (stage === "debug") debug.mockRejectedValueOnce(failure);
+      else checks.mockRejectedValueOnce(failure);
+      await runtime.pump();
+      expect(stages).toEqual([...(stage === "checks" ? ["debug"] : []), "deliver wakes", "kick", "publish"]);
+      expect(stderr).toHaveBeenCalledWith(`orca-control: auto-start pass failed: ${failure.message}\n`);
+    } finally { await runtime.close(); }
+  });
+
+  it.each([
+    ["schedules", "schedules"],
+    ["confirm", "automatic confirm"],
+  ] as const)("isolates a %s failure so later stages still run", async (stage, diagnostic) => {
+    const runtime = await assembled(true);
+    try {
+      const { stages, schedules, confirm } = recordPump(runtime);
+      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      (stage === "schedules" ? schedules : confirm).mockImplementationOnce(async () => {
+        stages.push(stage);
+        throw new Error("injected failure");
+      });
+      await runtime.pump();
+      expect(stages).toEqual(fullPass);
+      expect(stderr).toHaveBeenCalledWith(`orca-control: ${diagnostic} pass failed: injected failure\n`);
+    } finally { await runtime.close(); }
+  });
+
+  it("publishes after wake delivery fails without kicking the driver", async () => {
+    const runtime = await assembled(true);
+    try {
+      const { stages, wakes } = recordPump(runtime);
+      wakes.mockImplementationOnce(async () => { stages.push("deliver wakes"); throw new Error("wake failed"); });
+      await runtime.pump();
+      expect(stages).toEqual(fullPass.filter((stage) => stage !== "kick"));
+    } finally { await runtime.close(); }
+  });
+
+  it("diagnoses failed publication and releases the next pass", async () => {
+    const runtime = await assembled(true);
+    try {
+      const { stages, publish } = recordPump(runtime);
+      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      publish.mockImplementationOnce(async () => { stages.push("publish"); throw new Error("publication failed"); });
+      await runtime.pump();
+      expect(stderr).toHaveBeenCalledWith("orca-control: projection pass failed: publication failed\n");
+      await runtime.pump();
+      expect(stages).toEqual([...fullPass, ...fullPass]);
+    } finally { await runtime.close(); }
+  });
+
+  it("only delivers wakes and publishes when the driver is unconfigured", async () => {
+    const runtime = await assembled(false);
+    try {
+      const { stages } = recordPump(runtime);
+      await runtime.pump();
+      expect(stages).toEqual(["deliver wakes", "publish"]);
+    } finally { await runtime.close(); }
+  });
+});
 
 describe("the execution driver in the panel's assembly (spec §2.1)", () => {
   it("is absent without an execution port, and no run or workspace directory is created", async () => {

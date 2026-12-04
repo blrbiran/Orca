@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoConfirmStep } from "../../src/panel/controlAssembly.js";
+import { autoConfirmStep } from "../../src/panel/orchestrationPump.js";
 
 /**
  * Review M1 (tester round 2 §7.2): the pump's automatic-confirm step never rejects, so a failing pass cannot skip the

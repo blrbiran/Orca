@@ -15,7 +15,7 @@ import { enactEffect } from "../../src/flow/effects.js";
 import { openAsks, startFlowRun, type FlowDeps } from "../../src/flow/kernel.js";
 import { childGroupIdOf } from "../../src/flow/kinds/work.js";
 import { getFlowRun, listEffects } from "../../src/flow/store.js";
-import { flowScheduleStarter } from "../../src/panel/controlAssembly.js";
+import { flowScheduleStarter } from "../../src/panel/orchestrationPump.js";
 import { permissionRefusal } from "../../src/panel/permissions.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";

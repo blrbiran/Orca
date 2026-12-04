@@ -15,7 +15,7 @@ import { WebControlService, type ConfirmCommand } from "../../src/control/webSer
 import type { IntegrationScheme } from "../../src/control/integrationScheme.js";
 import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
-import { groupScheduleStarter } from "../../src/panel/controlAssembly.js";
+import { groupScheduleStarter } from "../../src/panel/orchestrationPump.js";
 import { FIXTURE_AGENT_ID } from "./fixtures/agents.js";
 import { webFixture } from "./fixtures/web.js";
 

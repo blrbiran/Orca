@@ -1,22 +1,16 @@
 import { sweepWorkingTreeStaging } from "../control/workingTreeDelivery.js";
 import { createArtifactsSizer } from "../control/artifactsSizeCache.js";
 import type { PanelCorrections } from "../control/correctionCommands.js";
-import { advanceFlowRuns, recordRunError, startFlowRun } from "../flow/kernel.js";
-import { getFlowRun, listRunsWithOpenWork } from "../flow/store.js";
-import { registeredDirProject } from "../flow/flowCommands.js";
-import type { SchedulePassDeps } from "../control/schedules/pass.js";
 import { createPanelFlow, type PanelFlow } from "./flowAssembly.js";
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createAdmissionGate, type AdmissionGate } from "../control/admissionGate.js";
-import { ControlError, type KnownControlErrorCode } from "../control/errors.js";
+import { ControlError } from "../control/errors.js";
 import { createCcloopExecutionPort } from "../control/ccloopPort.js";
 import { createUnconfiguredControlPort } from "../control/unconfiguredPort.js";
 import type { ExecutionPort } from "../control/executionPort.js";
-import { deliverSchedulerWakes } from "../control/dispatch.js";
 import { recoverControl } from "../control/recovery.js";
-import { archiveAdmission, createExecutionDriver, settleSlowMsFromEnv, type CrashPoint, type ExecutionDriver } from "../control/executionDriver.js";
-import { publishPending } from "../control/projection.js";
+import { createExecutionDriver, settleSlowMsFromEnv, type CrashPoint, type ExecutionDriver } from "../control/executionDriver.js";
 import { controlWorkspaceRoots } from "../control/workspace.js";
 import { createWebWakeHandlers } from "../control/webDispatch.js";
 import { resolveAstGrepBin } from "../control/requirementOverview.js";
@@ -25,19 +19,17 @@ import { carryProfileBindings } from "../control/profileCarryOver.js";
 import { openControlStore, type ControlStore } from "../control/store.js";
 import { recordSoftLoopSince } from "../control/softLoopSince.js";
 import { stagingSweepLine } from "../control/stagingSweep.js";
-import { WebControlService, type WebCommandResult } from "../control/webService.js";
-import { firedGroupId } from "../control/schedules/model.js";
-import type { ImportCommand, ImportOrigin } from "../control/planImport.js";
-import { ORCHESTRATION_ACTOR } from "../control/orchestration.js";
+import { WebControlService } from "../control/webService.js";
 import { syncskillOptionsFromEnv } from "../skills/syncskill.js";
 import { executionProfileSnapshotSchema } from "../control/webProtocol.js";
 import { createTrustedControlConfig, type TrustedControlConfig } from "./controlConfig.js";
-import { applyPanelShutdown, withAdmission } from "./controlLifecycle.js";
+import { applyPanelShutdown } from "./controlLifecycle.js";
 import { controlRepoKey } from "./controlOptions.js";
 import { createMultiDirProjects, type MultiDirProjects } from "../control/multiGroup.js";
 import { readCorrectionList } from "../control/correctionState.js";
 import { createCorrectionExporter } from "../memory/correctionExport.js";
 import type { ControlOptions } from "./server.js";
+import { createOrchestrationPump } from "./orchestrationPump.js";
 import type { MultiDirMember } from "./projectsFile.js";
 import { DISPATCHED_PERSON_DIRNAME } from "../control/commandClient.js";
 import { vaultPathOfRepoId } from "../flow/groups.js";
@@ -111,7 +103,7 @@ export interface ControlRuntime {
   multiDirProjectOf(repoId: string): { dirs: MultiDirMember[] } | null;
   /** spec §6: runs to completion before the server accepts anything. */
   recover(): Promise<void>;
-  /** One delivery pass. Re-entrant calls while one is in flight are no-ops, not queued. */
+  /** One delivery pass. Re-entrant calls join the active pass. */
   pump(): Promise<void>;
   /**
    * spec §6: close the gate, write exactly one shutdown identity for this epoch, stop the timer.
@@ -358,82 +350,20 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     log: (line) => process.stderr.write(line),
   });
 
-  // spec §6. One pass at a time, and a re-entrant call is dropped rather than queued: the delivery
-  // already drains the whole table, so a second concurrent pass would only race the single-writer
-  // gate for rows the first one is about to take. Dropping is the correct answer, not a shortcut.
   let driver: ExecutionDriver | null = null;
-  let inFlight: Promise<void> | null = null;
-  // Tester follow-up I: a flow pass failing the same way every pass (a ccloop file gone mid-install answered
-  // `control-peer-exit:ENOENT` some 260 times in a real panel log) is logged once until it changes or a pass succeeds. When
-  // the agents cannot be listed, no flow run can advance: each open run shows why on its page (lastError), cleared by the
-  // next clean pass (advanceFlowRuns).
-  let flowFailure: string | null = null;
-  const flowFailed = (message: string): void => {
-    if (message === flowFailure) return;
-    flowFailure = message;
-    process.stderr.write(`orca-control: flow pass failed: ${message}\n`);
-  };
-  const flowPass = async (): Promise<void> => {
-    try { await flow!.refreshAgents(); }
-    catch (error) {
-      const message = `the agents could not be listed: ${error instanceof Error ? error.message : String(error)}`;
-      flowFailed(message);
-      for (const flowRunId of listRunsWithOpenWork(store)) {
-        if (getFlowRun(store, flowRunId)?.state === "stopped") continue;
-        try { recordRunError(flow!.deps, flowRunId, message); } catch { /* the line above already said it */ }
-      }
-      return;
-    }
-    try { await advanceFlowRuns(flow!.deps); flowFailure = null; }
-    catch (error) { flowFailed(error instanceof Error ? error.message : String(error)); }
-  };
+  let flow: PanelFlow | null = null;
   // Tester #468: the artifacts size the default `orca status` reads, measured off the pump at most once per interval.
   const artifactsSizer = createArtifactsSizer(store.stateDir);
-  const pump = (): Promise<void> => {
-    if (inFlight !== null) return inFlight;
-    void correctionExporter?.maybeRun();
-    void artifactsSizer.maybeRun();
-    // Through the admission gate like every other write, so a pass cannot slip a claim past a
-    // shutdown that has already begun draining.
-    // Kanban spec 2026-10-20 §3.1: with a driver, confirmed groups start on their own before the wakes are delivered (each
-    // start is the service's own start path, which takes the admission gate itself). Without one nothing would run them.
-    // System debug task spec 2026-10-21: Orca's own debug groups (the escalation ladder) are opened, confirmed and folded
-    // first, so one that was just confirmed starts in the same pass; a due integration check (kanban §7 layer 1) is
-    // started without being waited for.
-    // Flow engine spec §8.2: flow runs advance at their step boundaries before the auto-start pass, so a child a step just
-    // opened and confirmed starts in the same pass.
-    const autoStart = driver === null || flow === null ? Promise.resolve() : service.systemDebugPass().then(() => service.checksPass())
-      // Scheduled flows and groups spec §7.1: fires are decided after the checks and before the flow pass, so a flow run a
-      // fire just started advances in this same pump. Its own catch keeps a bad schedule from skipping the flow pass.
-      .then(() => schedulesStep(service, {
-        startFlow: flowScheduleStarter(flow!, flowProjects, admissionGate),
-        // §9.1: a group fire is one booked import through the service's own import path, as orca-auto.
-        startGroup: groupScheduleStarter((command, origin) => service.importPlan(command, origin)),
-      }))
-      // A flow error never skips the auto-start pass of every other group (advanceFlowRuns records a run's own error on it).
-      .then(() => flowPass())
-      // Tester round 2 spec §7.2: unlimited-token groups a person created are confirmed before the auto-start pass, so one
-      // confirmed here starts in the same pass. Refusals are booked (one per proposal version) and written here.
-      .then(() => autoConfirmStep(service))
-      .then(() => service.autoStart()).then(() => service.autoResolveIntegrationConflicts()).then(() => undefined, (error: unknown) => {
-      process.stderr.write(`orca-control: auto-start pass failed: ${error instanceof Error ? error.message : String(error)}\n`);
-    });
-    const pass = autoStart.then(() => withAdmission({ admissionGate }, () => deliverSchedulerWakes(store, wakeHandlers)))
-      // A delivered wake is a claimed run the driver can now start (spec §2.1).
-      .then((delivery) => { if (delivery.delivered.length > 0) driver?.kick(); }, () => undefined)
-      // Issue #126: a usage event of a requirement call or a blocked run queues a group-handoff projection that only a
-      // task settle (or a restart) used to deliver; every pass now drains what is pending (one SELECT when nothing is).
-      .then(() => publishPending(store, archiveAdmission({ admissionGate })).catch((error: unknown) => {
-        process.stderr.write(`orca-control: projection pass failed: ${error instanceof Error ? error.message : String(error)}\n`);
-      }))
-      .finally(() => { inFlight = null; });
-    inFlight = pass;
-    return pass;
-  };
+  const { pump, activePass } = createOrchestrationPump({
+    store, service, admissionGate, wakeHandlers, flowProjects,
+    getDriver: () => driver,
+    getFlow: () => flow,
+    startCorrectionExport: () => { void correctionExporter?.maybeRun(); },
+    startArtifactsSizing: () => { void artifactsSizer.maybeRun(); },
+  });
 
   // Execution driver spec §2.1: only with a configured port. Unconfigured, nothing here runs and no
   // directory is created, so the panel is what it was before this slice.
-  let flow: PanelFlow | null = null;
   if (control.executionPort === "configured") {
     flow = createPanelFlow({
       store, env, router, port, admissionGate, confirm: (command) => service.confirm(command as never), kick: () => driver?.kick(),
@@ -498,7 +428,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
       // the pump's pass, then the shutdown is written -- freezing no run the driver owns (spec §4).
       shutdownRun = (async () => {
         await driver?.stop();
-        await inFlight;
+        await activePass();
         await applyPanelShutdown({ store, profileRouter: router, admissionGate, epoch, shutdownGraceMs: config.shutdownGraceMs, exemptDriverRuns: driver !== null });
         return true;
       })();
@@ -522,110 +452,5 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
       try { await Promise.all([artifactsSizer.stop(), correctionExporter?.stop()]); }
       finally { store.close(); }
     },
-  });
-}
-
-/**
- * Tester round 2 spec §7.2 (review M1): the pump's automatic-confirm step. Refusals (booked, one per proposal version) are
- * written one line each; a pass that fails is written and swallowed, so the auto-start and integration-conflict passes
- * chained after it still run.
- */
-export function autoConfirmStep(
-  service: { autoConfirmUnlimitedPass(): Promise<{ refused: Array<{ groupId: string; code: string }> }> },
-  write: (line: string) => void = (line) => { process.stderr.write(line); },
-): Promise<void> {
-  return service.autoConfirmUnlimitedPass().then(({ refused }) => {
-    for (const { groupId, code } of refused) write(`${new Date().toISOString()} orca-control: automatic confirm of ${groupId} refused: ${code}\n`);
-  }, (error: unknown) => { write(`orca-control: automatic confirm pass failed: ${error instanceof Error ? error.message : String(error)}\n`); });
-}
-
-/**
- * Scheduled flows and groups spec §7, §8 step 7: a flow fire's starter. The project's folder is resolved through the
- * registry at fire time; the run is started by `orca-auto` through `schedule:<id>`, its id derived from the fire's
- * commandId so a re-run after a crash finds the same run. The start enters the admission gate like every other write;
- * a draining panel is not a refusal of the start, so the fire stays `starting` for the next process. The template-version
- * check and the effect clamp are Task 7's.
- */
-export function flowScheduleStarter(
-  flow: PanelFlow, projects: () => ReadonlyArray<{ repoId: string; path: string }>, admissionGate: AdmissionGate,
-): NonNullable<SchedulePassDeps["startFlow"]> {
-  return async (fire, schedule) => {
-    const start = schedule.start;
-    const commandId = fire.body.commandId;
-    if (schedule.kind !== "flow" || start.kind !== "flow" || commandId === undefined) throw new ControlError("control-target-not-allowed");
-    const project = projects().find((entry) => entry.repoId === schedule.projectId);
-    if (project === undefined) throw new ControlError("flow-dir-unregistered", schedule.projectId);
-    const projectId = await registeredDirProject(projects(), project.path, schedule.projectId);
-    let started: { flowRunId: string; groupId: string };
-    try {
-      started = await withAdmission({ admissionGate }, () => startFlowRun(flow.deps, {
-        templateRef: start.template, dir: project.path, projectId, params: start.params,
-        ...(start.clarify === undefined ? {} : { clarify: start.clarify }),
-        ...(start.unattended === undefined ? {} : { unattended: start.unattended }),
-        ...(start.pool === undefined ? {} : { pool: start.pool }),
-        by: "orca-auto", via: `schedule:${schedule.id}`, operatorId: schedule.enabledBy, idempotencyKey: commandId,
-        origin: { kind: "schedule", scheduleId: schedule.id, slot: fire.slot },
-      }));
-    } catch (error) {
-      // The gate refuses by throwing `panel-draining`; rethrown as a plain error it is a crash, never a booked refusal.
-      if (error instanceof ControlError && error.code === "panel-draining") throw new Error("panel-draining: the fire stays starting");
-      throw error;
-    }
-    return { flowRunId: started.flowRunId };
-  };
-}
-
-/**
- * Scheduled flows and groups spec §9.1: a group fire's starter. Exactly one `import-plan` command goes through the
- * service's import path (booked, replayable, every check of a person's import applies) as `orca-auto`, with the fire's
- * command id, the pinned library version and the values the owner authorised on the schedule. The imported group's id is
- * the fire's deterministic `sgrp-` id. A refusal is a `ControlError`; a draining panel is not a refusal, so the fire
- * stays `starting` for the next process. The import is the only command a schedule's group path sends (no confirm, C7).
- */
-export function groupScheduleStarter(
-  importScheduledPlan: (command: ImportCommand, origin: ImportOrigin) => Promise<WebCommandResult>,
-): NonNullable<SchedulePassDeps["startGroup"]> {
-  return async (fire, schedule) => {
-    const start = schedule.start;
-    const commandId = fire.body.commandId;
-    if (schedule.kind !== "group" || start.kind !== "group" || commandId === undefined) throw new ControlError("control-target-not-allowed");
-    const groupId = firedGroupId(schedule.id, fire.slot);
-    const command: ImportCommand = {
-      schema: "orca-raw-command-v1", commandId, actorId: ORCHESTRATION_ACTOR, expectedRevision: 0, verb: "import-plan",
-      target: { kind: "group", groupId },
-      payload: {
-        groupId, repoId: schedule.projectId, libraryEntry: { entryId: start.entryId, sha256: start.sha256 },
-        tokenLimit: start.tokenLimit, integration: start.integration,
-      },
-    };
-    let result: WebCommandResult;
-    try { result = await importScheduledPlan(command, { kind: "schedule", scheduleId: schedule.id, slot: fire.slot }); }
-    catch (error) {
-      // The gate refuses by throwing `panel-draining`; rethrown as a plain error it is a crash, never a booked refusal.
-      if (error instanceof ControlError && error.code === "panel-draining") throw new Error("panel-draining: the fire stays starting");
-      throw error;
-    }
-    if ("error" in result) {
-      if (result.error.code === "panel-draining") throw new Error("panel-draining: the fire stays starting");
-      throw new ControlError(result.error.code as KnownControlErrorCode, result.error.message);
-    }
-    return { groupId };
-  };
-}
-
-/**
- * Scheduled flows and groups spec §7.1: the pump's scheduler step, with the same swallow-and-write shape as
- * `autoConfirmStep`, so the flow pass chained after it still runs when one schedule is unreadable. A crash the pass
- * isolated is written one line each.
- */
-export function schedulesStep(
-  service: { schedulesPass(starters?: Omit<SchedulePassDeps, "store" | "now">): Promise<{ crashes: string[] }> },
-  starters: Omit<SchedulePassDeps, "store" | "now">,
-  write: (line: string) => void = (line) => { process.stderr.write(line); },
-): Promise<void> {
-  return service.schedulesPass(starters).then(({ crashes }) => {
-    for (const crash of crashes) write(`orca-control: schedule ${crash}\n`);
-  }, (error: unknown) => {
-    write(`orca-control: schedules pass failed: ${error instanceof Error ? error.message : String(error)}\n`);
   });
 }

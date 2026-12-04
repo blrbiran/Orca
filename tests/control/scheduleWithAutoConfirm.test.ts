@@ -14,7 +14,7 @@ import { WebControlService, type ConfirmCommand } from "../../src/control/webSer
 import type { IntegrationScheme } from "../../src/control/integrationScheme.js";
 import type { ImportDefaults } from "../../src/control/planImport.js";
 import type { PartialSelection } from "../../src/control/agentSelection.js";
-import { groupScheduleStarter } from "../../src/panel/controlAssembly.js";
+import { groupScheduleStarter } from "../../src/panel/orchestrationPump.js";
 import { FIXTURE_AGENT_ID } from "./fixtures/agents.js";
 import { profileSnapshot, webFixture, type WebFixtureOptions } from "./fixtures/web.js";
 
