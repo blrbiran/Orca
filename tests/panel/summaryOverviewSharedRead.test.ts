@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { applySystemDebugOpen, settleSystemDebug, systemDebugGroupId, writeSystemDebugSettled } from "../../src/control/systemDebug.js";
+import { applySystemDebugOpen, settleSystemDebug, systemDebugGroupId, writeSystemDebugSettled, type SystemDebugOpenCommand } from "../../src/control/systemDebug.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { readOverviewGroupSource } from "../../src/panel/controlViews.js";
 import { readControlSummary, type GroupSourceCache } from "../../src/panel/controlViews.js";
@@ -22,6 +22,41 @@ const { panelFixture, seedZeroQuestion } = createOverviewFixtures(h);
  * are told apart by how often one group's work and run bodies are parsed: twice without the cache, at most once
  * with it. It is a behavioural criterion -- it fails on the old code, where the two reads cannot share anything.
  */
+describe("debug group creation in incremental summaries", () => {
+  it.each([
+    { kind: "criteria-review", field: "criteriaReviews" },
+    { kind: "ladder", field: "escalation" },
+  ] as const)("publishes both groups when a $kind opens", async ({ kind, field }) => {
+    const { panel } = await panelFixture();
+    const { store, service } = panel;
+    const taskId = String(store.db.prepare("SELECT id FROM work_items WHERE group_id=?").get(GROUP)!.id);
+    const source = { kind, groupId: GROUP, taskId, runId: "run-parent" };
+    const debugGroupId = systemDebugGroupId(source);
+    const before = readControlSummary(store, "epoch", null);
+    const parent = before.groups.find(group => group.groupId === GROUP)!;
+    expect(parent[field]).toBeUndefined();
+    const deps = { ...service.deps, repositoryPath: () => join(panel.root, "repo") };
+    const command: SystemDebugOpenCommand = {
+      schema: "orca-raw-command-v1", commandId: "open-debug", actorId: "orca-auto", expectedRevision: 0,
+      verb: "system-debug-open", target: { kind: "group", groupId: debugGroupId },
+      payload: { source, stackOn: null, repoId: "repo", facts: ["example"], checks: ["true"] },
+    };
+    const receipt = applySystemDebugOpen(deps, command);
+    expect(receipt).toMatchObject({ commandRevision: 1, projectionSeq: 1, result: { created: true } });
+    const delta = readControlSummary(store, "epoch", before.changeSeq);
+    expect(delta.changeSeq).toBe(before.changeSeq + 1);
+    expect(delta.groups.find(group => group.groupId === debugGroupId)).toMatchObject({
+      commandRevision: 1, projectionSeq: 1, systemDebug: { source, settled: null },
+    });
+    expect(delta.groups.find(group => group.groupId === GROUP)).toMatchObject({
+      commandRevision: parent.commandRevision, projectionSeq: parent.projectionSeq + 1,
+      [field]: [expect.objectContaining({ debugGroupId, state: "debugging" })],
+    });
+    expect(applySystemDebugOpen(deps, command)).toEqual(receipt);
+    expect(readControlSummary(store, "epoch", delta.changeSeq)).toMatchObject({ changeSeq: delta.changeSeq, groups: [] });
+  });
+});
+
 describe("debug verdicts in incremental summaries", () => {
   it.each([
     { kind: "criteria-review", field: "criteriaReviews", verdict: "justified", state: "justified" },

@@ -14,7 +14,6 @@ import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { buildModelReviewPlanSource } from "./modelReview/plan.js";
 import { readOrchestrationSettings } from "./orchestration.js";
 import { normalizeControlPlan, writeImportedPlan } from "./planImport.js";
-import { recordProjectionChange } from "./projectionJournal.js";
 import { readArchivedPlan } from "./queries.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
@@ -257,10 +256,10 @@ export function applySystemDebugOpen(deps: SystemDebugOpenDeps, command: SystemD
         source, stackOn, inputHash, settled: null,
         ...(review === undefined ? {} : { openedAt: deps.store.now(), review: { inputDir: review.inputDir, inputSha256: review.inputSha256, groups: [...review.groups], budgetTokens: review.budgetTokens } }),
       };
-      deps.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...body, systemDebug: mark,
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...body, systemDebug: mark,
         // Tester #419/#485: the effective cap of a criteria-review judge whose source task has no token ceiling, so
         // `group show` can read it (the ledger limit carries it too, but a reader should not have to infer the rule).
-        ...(criteriaTokens === null ? {} : { criteriaReviewBudget: criteriaTokens }) }), groupId);
+        ...(criteriaTokens === null ? {} : { criteriaReviewBudget: criteriaTokens }) }), debugProjectionDependents(deps.store, source));
       deps.beforeCommit?.();
       return success(context, groupId, true);
     },
@@ -281,14 +280,17 @@ export function writeSystemDebugSettled(store: ControlStore, groupId: string, st
   // verdict recorded, counted as a blocked task needing a person. The settle moves it to `review` in the same write.
   const kind = mark.source.kind;
   const ran = body.status === "ready" && (kind === "ladder" || kind === "criteria-review");
-  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, ...(ran ? { status: "review" } : {}), systemDebug: { ...mark, settled: { state, at: store.now(), detail: detail === null ? null : detail.slice(0, 500) } } }));
-  // The source group's escalation and criteria-review views also read the verdict from this row.
-  const source = mark.source;
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, ...(ran ? { status: "review" } : {}), systemDebug: { ...mark, settled: { state, at: store.now(), detail: detail === null ? null : detail.slice(0, 500) } } }), debugProjectionDependents(store, mark.source));
+  return true;
+}
+
+/** Escalation and criteria-review summaries on the source group read this debug group's mark. */
+function debugProjectionDependents(store: ControlStore, source: SystemDebugSource): string[] {
   if ((source.kind === "ladder" || source.kind === "criteria-review") && source.taskId !== null
     && store.db.prepare("SELECT 1 FROM groups WHERE id=?").get(source.groupId)) {
-    recordProjectionChange(store, [source.groupId]);
+    return [source.groupId];
   }
-  return true;
+  return [];
 }
 
 /** The system debug groups, with their marks, in creation order. */
