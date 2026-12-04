@@ -14,8 +14,9 @@ import { PAUSE_LINE_MULTIPLE, pauseLineFor, taskExpectation } from "./expectatio
 import { refuseClarifying } from "./requirementRecords.js";
 import { commandSuccess, readStopIntent } from "./stopIntent.js";
 import { continueRestartsFresh, USAGE_PAUSE_FRESH_START } from "./driveRecord.js";
-import { hasOptionalTaskPolicy } from "./fundedAllowance.js";
+import { hasOptionalTaskPolicy, inheritedWorkUsage } from "./fundedAllowance.js";
 import { retryFundingOf } from "./retryFunding.js";
+import { topUpSum, withTopUp } from "./workTopUp.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 /**
@@ -92,9 +93,13 @@ export function classifyCeilingStop(store: ControlStore, run: { runId: string; g
  * authored grant -- the shape of #513: the ceiling and the task grant were the same number, so overshoot left 0. */
 export function ceilingGrantExhausted(store: ControlStore, groupId: string, run: { runId: string; workItemId: string; state: string; liveCeilingStop?: unknown }): boolean {
   if (run.state !== "settled-recoverable" || run.liveCeilingStop === undefined) return false;
-  const work = readWork(store, groupId, run.workItemId) as unknown as { status?: unknown; currentRunId?: unknown; allowancePredecessorRunId?: unknown };
-  return work.status === "ready" && work.currentRunId === run.runId && work.allowancePredecessorRunId === run.runId
-    && hasOptionalTaskPolicy(store, groupId, run.workItemId);
+  const work = readWork(store, groupId, run.workItemId);
+  const { currentRunId, allowancePredecessorRunId } = work as unknown as { currentRunId?: unknown; allowancePredecessorRunId?: unknown };
+  if (work.status !== "ready" || currentRunId !== run.runId || allowancePredecessorRunId !== run.runId
+    || !hasOptionalTaskPolicy(store, groupId, run.workItemId)) return false;
+  const observed = inheritedWorkUsage(store, groupId, run.workItemId);
+  const authored = withTopUp(work.grant.work, topUpSum(store, groupId, run.workItemId, null));
+  return observed !== null && authored.tokens !== null && observed.tokens >= authored.tokens;
 }
 
 /** Cover the deficit before leaving work for an attempt at the lineage's observed cost (#528). */

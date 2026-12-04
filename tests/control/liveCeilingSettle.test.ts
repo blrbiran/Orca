@@ -70,6 +70,8 @@ describe("a run stopped at its live ceiling (spec §2.1, §2.5)", { timeout: 300
       expect(work(t)).toMatchObject({ status: "ready", allowancePredecessorRunId: first });
       expect(work(t)).not.toHaveProperty("groupCapStop");
       expect(kinds(t, "group-cap-reached").map(entry => entry.body)).toEqual([expect.objectContaining({ autoContinued: true, observedTokens: 2 * M })]);
+      // An optional policy does not itself mean the task needs a top-up. The next claim below proves it is fundable.
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toBeUndefined();
       knobs.exhausted = false;
       const second = await nextRun(t, driver);
       for (let i = 0; i < 400 && t.body(second).drive?.prepared !== true; i++) await driver.round();
@@ -112,6 +114,7 @@ describe("a run stopped at its live ceiling (spec §2.1, §2.5)", { timeout: 300
       expect(withCommandContext(retry.commandId, { client: "web", principal: "user:owner", personAuthority: true }, () => t.service.retryTask(retry))).toMatchObject({ result: { kind: "task-retried" } });
       // The predecessor survives the top-up, so the next claim resumes the stopped attempt instead of re-planning it.
       expect(work(t)).toMatchObject({ status: "ready", allowancePredecessorRunId: first });
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toBeUndefined();
       knobs.exhausted = false;
       const second = await nextRun(t, driver);
       for (let i = 0; i < 400 && t.body(second).drive?.prepared !== true; i++) await driver.round();
