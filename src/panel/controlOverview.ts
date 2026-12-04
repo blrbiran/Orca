@@ -247,11 +247,10 @@ function overviewGroupIds(store: ControlStore, changes: ReturnType<typeof readPr
 
 /** Synchronous, request-local stored facts only. Navigation never asserts command eligibility. `sinceChangeSeq`: only
  * the groups that moved since it, or -- when none did -- the tiny empty shape the summary also answers. */
-export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null): OverviewV1 {
-  const state = readProjectionState(store);
-  const changes = sinceChangeSeq === null ? null : readProjectionChanges(store, sinceChangeSeq);
-  const changed = overviewGroupIds(store, changes);
-  const changeSeq = changes === null ? state.changeSeq : changes.changeSeq;
+export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number }): OverviewV1 {
+  const changes = sinceChangeSeq === null || selected !== undefined ? null : readProjectionChanges(store, sinceChangeSeq);
+  const changed = selected?.groupIds ?? overviewGroupIds(store, changes);
+  const changeSeq = selected?.changeSeq ?? changes?.changeSeq ?? readProjectionState(store).changeSeq;
   if (changed !== null && changed.length === 0) return overviewSchema.parse({ schema: "orca-control-overview-v1", epoch, changeSeq, groups: [], steps: [], issues: [] });
   const groups: OverviewV1["groups"] = [], issues: OverviewV1["issues"] = [];
   const steps = new Map<string, OverviewStepV1>();

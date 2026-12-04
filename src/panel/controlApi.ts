@@ -51,7 +51,7 @@ import { suiteCountEvidenceBriefOmittedSchema, suiteCountEvidenceViewSchema, sui
 import type { TrustedControlConfig } from "./controlConfig.js";
 import { controlErrorCatalog, sendControlError, sendMappedControlError } from "./controlErrors.js";
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
-import { deliveryQuestionView, estimatorInstructionOf, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
+import { deliveryQuestionView, estimatorInstructionOf, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
 import { readStoredHandoff } from "../control/taskHandoffs.js";
 import { costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
 import { confirmKnownRed, knownRedAtBase, type KnownRedAtBase } from "../control/knownRedAtBase.js";
@@ -321,6 +321,22 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     const cache: GroupSourceCache = new Map();
     const summary = readControlSummary(deps.store, deps.epoch, since, false, cache);
     res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache, confirmDefaults()), summary.groups)) });
+  }));
+
+  app.get("/api/control/open-groups", asyncRoute((req, res) => {
+    let since: number | null;
+    try { since = sinceChangeSeq(req); }
+    catch {
+      sendControlError(res, 400, "query-invalid", "sinceChangeSeq must be a canonical decimal safe integer");
+      return;
+    }
+    const view = readOnlySnapshot(deps.store, () => {
+      const cache: GroupSourceCache = new Map();
+      const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache);
+      const overview = readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults(), { groupIds, changeSeq: summary.changeSeq });
+      return { ...summary, schema: "orca-control-open-groups-v1", groups: awaitingConfirm(withNeedsYouFromOverview(overview, summary.groups)), removedGroupIds };
+    });
+    res.json(view);
   }));
 
   // Tester #393(a): `?sinceChangeSeq=` answers only what moved, as the summary does; unchanged is the same tiny shape.

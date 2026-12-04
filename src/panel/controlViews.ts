@@ -1227,6 +1227,34 @@ export function readControlSummary(
     ? { changeSeq: state.changeSeq, resetRequired: true, groups: allGroupIds(store).map(groupId => ({ groupId })) }
     : readProjectionChanges(store, sinceChangeSeq);
   const groupIds = changes.resetRequired || forceComplete ? allGroupIds(store) : withoutFlowGroups(store, changes.groups.map(group => group.groupId));
+  return summarizeGroups(store, epoch, groupIds, changes.changeSeq, forceComplete || changes.resetRequired, cache);
+}
+
+/** Open membership is derived from the same archive mark as V1, without loading historical group snapshots. */
+export function readOpenGroupSummary(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache) {
+  const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
+  const reset = since === null || since > changeSeq || (oldestRetainedSeq > 0 && since < oldestRetainedSeq - 1);
+  const changed = reset ? null : readProjectionChanges(store, since).groups.map(group => group.groupId);
+  const rows = changed === null
+    ? store.db.prepare(`SELECT g.id, CASE WHEN json_valid(g.body) THEN g.body -> '$.archived' END AS mark
+        FROM groups g WHERE ${flowRoleSql("g")} IS NULL ORDER BY g.id`).all()
+    : store.db.prepare(`SELECT g.id, CASE WHEN json_valid(g.body) THEN g.body -> '$.archived' END AS mark
+        FROM json_each(?) ids JOIN groups g ON g.id=ids.value WHERE ${flowRoleSql("g")} IS NULL`).all(JSON.stringify(changed));
+  const groupIds = rows.flatMap(row => {
+    // Invalid marks remain candidates, so the existing group reader can name the diagnostic.
+    try { if (row.mark !== null && archivedMarkOf({ archived: JSON.parse(String(row.mark)) }) !== null) return []; }
+    catch (error) { if (!(error instanceof ControlError) || error.code !== "recovery-blocked") throw error; }
+    return [String(row.id)];
+  });
+  const members = new Set(groupIds);
+  return {
+    summary: summarizeGroups(store, epoch, groupIds, changeSeq, reset, cache),
+    groupIds,
+    removedGroupIds: changed?.filter(groupId => !members.has(groupId)) ?? [],
+  };
+}
+
+function summarizeGroups(store: ControlStore, epoch: string, groupIds: readonly string[], changeSeq: number, resetRequired: boolean, cache?: GroupSourceCache): ControlSummaryV1 {
   // Issue 94: a group whose stored body does not parse is listed by id and parse error instead of failing every
   // group's summary. Tester #298 (follow-up J): so is a group any other stored fact of which refuses while it is read
   // (a run's body, run-invalid:<run>:..., a proposal), with the refusal's detail verbatim. Anything else -- an error that
@@ -1254,8 +1282,8 @@ export function readControlSummary(
   const view = {
     schema: "orca-control-summary-v1" as const,
     epoch,
-    changeSeq: changes.changeSeq,
-    resetRequired: forceComplete || changes.resetRequired,
+    changeSeq,
+    resetRequired,
     dispatchBlocked: store.dispatchBlocked,
     groups,
     ...(unreadable.length === 0 ? {} : { unreadable }),
