@@ -64,7 +64,13 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-05，会话 `4d9a89f2`）—— #644 接手入口
+### 3.最新（2026-12-05，会话 `18e627`）—— #644 真实普通组写入资格
+
+- `test(panel): qualify ordinary membership writers on the control socket (#646)`：真实面板＋临时 projects registry＋Unix socket 驱动已登记 plan 的 import、archive/unarchive、close/unclose，先观察同键 canonical／收据／dirty 与旧 fact 消失，再独立取得 owner 验有界修复；unclose 原请求重放不再弄脏。故意做错的 clean fact 在普通 boot 保持原样且不被用于回答。实际索引 SELECT 与非空损坏诊断同快照对照。导入见证的是整条命令（revision UPDATE 可补 INSERT trigger 的失效），不是孤立 INSERT 证明。
+- 资格与边界见 `docs/research/2026-12-05-membership-writer-results.md`；短 spec 及独立评审处理在 `docs/superpowers/specs/2026-12-05-membership-writer-qualification-design.md`。Darwin Node 22/24 的源构建离线退出复演 exit 0，不能代替部署回退包、Linux 或真实 pump 中断。未启用生产安装、后台写入或 Web 默认，也未改现有判据。旧 GC 两份草稿核对 SHA-256 后存主检出 `.superpowers/sdd/2026-12-05-draft-preservation/`；GC 和读资格产品提交本已在 main，无另案合并。
+- 下一步：flow 父／子、需求、计划库／调度、debug／派生评审等其它真实写入仍须逐一映射或实测；生产安装前锁定实际回退交付物与 Linux 的相同演练。随后证精确计数、损坏诊断与活写历史游标。#649 只读对照发现现有判据保 H 纳入与 E 隔离、未冻结混合 `visitOrder` 实际次序；下一条直接用生产 `driver.round()` 钉普通访问、仅 handoff、两集合重合及去重，不能拿 helper 单测替代。关闭告警仍不当作已修。其它三仓状态见下轮旧节及 ccloop／ccmem 滚动节。
+
+### 3.上一轮（2026-12-05，会话 `4d9a89f2`）—— #644 接手入口
 
 - **先读** `worktree-644-membership-gc` 的 `docs/handoff/handoff.md` §3.最新（本机 `.claude/worktrees/644-membership-gc/`）。GC 产品提交 `fix(control): qualify membership coexistence for artifact GC (#646)` 已快进本地 main；保持主检出的原有测试与计划草稿，勿覆盖。精确 pin 的合入等值树改动门 55/55，零跳过、零延后。
 - 读侧程序化资格已快进本地 main（`feat(control): qualify full open membership snapshots without changing defaults (#646)` 与 `docs(architecture): record membership and cross-repository qualification boundaries (#644)`）。默认路由、生产安装和回填泵都不启用；无公开开关。候选树改动门 exit 0：298 文件、3,107 过／1 opt-in 跳过／16 延后（`/tmp/orca-open-affected.M38bMY`）。等值合入树此前一次门红在 `criteriaBaseRun.test.ts`「a restart while the re-run is in flight…」，形态是已登记的 `index.lock` 负载 flake（`known-load-flakes.md` 第 142/165/188/205/233 行，含未改动 main 对照），同文件单跑 20/20；合入后等值门另跑，以 `/tmp/orca-644-gc-integrate.DXAIuO/merged-gate.log` 的实际退出为准。另有 `test(control): the default panel boot keeps the legacy open route (#646)`（把 `server.ts` 改成无条件启用后该判据见红）和 `docs(control): state the groups alias…`；四条开放组／回填定向判据在该两笔下 12/12。20,000 个历史组的进程内暖读对照及四仓 footprint 口径见 `docs/research/`。精确计数、损坏诊断、活写历史分页、回退包／Linux、Web 默认仍独立。
