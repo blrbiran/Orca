@@ -1,0 +1,240 @@
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { ORCHESTRATION_ACTOR } from "../../src/control/orchestration.js";
+import { openControlStore, readOnlySnapshot, type ControlStore } from "../../src/control/store.js";
+import { CHILD_CONFIRM_COMMAND_ID } from "../../src/flow/childPort.js";
+import { flowVaultRepoId } from "../../src/flow/groups.js";
+import { uuidOf } from "../../src/flow/kernel.js";
+import { answerAsk } from "../../src/flow/kinds/ask.js";
+import { childGroupIdOf } from "../../src/flow/kinds/work.js";
+import { getFlowRun, listExecutions } from "../../src/flow/store.js";
+import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
+import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { bindControlSocket, buildControlSocketApp } from "../../src/panel/controlSocket.js";
+import { readOpenGroupSummary } from "../../src/panel/controlViews.js";
+import { seedPanelOperator } from "../control/fixtures/agents.js";
+import { ccloopWorlds, realBinary } from "../control/fixtures/ccloopWorld.js";
+import { seedBudgetCase } from "../control/fixtures/store.js";
+import { flowWorld } from "../flow/fixtures/flowWorld.js";
+import { overSocket } from "./fixtures/socketPanel.js";
+
+const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-flow-writer-", epochPrefix: "flow-writer-" });
+afterAll(removeRoots);
+
+const template = {
+  yaml: `format: orca-flow-v1
+id: membership
+workspace: {kind: dir}
+roles:
+  writer: {tier: low, suggest: {agent: codex}}
+steps:
+  - {id: inspect, kind: check, acceptance: {checks: [{run: "test -f notes.md", role: gate}]}}
+  - id: approve
+    kind: ask
+    executor: person
+    candidatesFrom: {step: inspect, name: approval}
+    form: {approved: {type: bool}}
+  - {id: write, kind: work, role: writer, prompt: work.md}
+`,
+  assets: { "work.md": "Write answer.txt.\n" },
+};
+
+const route = "/api/control/flows";
+const commandId = "qualify-flow-start";
+const flowRunId = `fr-${uuidOf(commandId)}`;
+const parentId = `flow-${uuidOf(commandId)}`;
+const childId = childGroupIdOf(flowRunId, "write", 1);
+
+const dirty = (store: ControlStore) => store.db.prepare("SELECT id FROM derived_group_membership_dirty ORDER BY id").all();
+const fact = (store: ControlStore, id: string) => store.db.prepare("SELECT membership FROM derived_group_membership WHERE id=?").get(id)?.membership;
+const group = (store: ControlStore, id: string) => store.db.prepare("SELECT id,revision,projection_seq,body FROM groups WHERE id=?").get(id);
+const receipts = (store: ControlStore, id: string) => store.db.prepare("SELECT id,verb,actor_id,original_status,body_json FROM commands WHERE group_id=? ORDER BY id").all(id);
+
+async function withOwner<T>(stateDir: string, run: (store: ControlStore) => T): Promise<T> {
+  const store = await openControlStore({ stateDir, maintenance: "write" });
+  try { return run(store); } finally { store.close(); }
+}
+
+async function withSocket<T>(runtime: ControlRuntime, socketPath: string, run: () => Promise<T>): Promise<T> {
+  const socket = await bindControlSocket(buildControlSocketApp(runtime), socketPath);
+  if ("code" in socket) throw new Error(`${socket.code}: ${socket.detail}`);
+  try { return await run(); } finally { await socket.close(); }
+}
+
+async function call(socket: string, method: string, path: string, body?: unknown) {
+  const reply = await overSocket(socket, method, path, { "x-orca-client": "cli" }, body);
+  return { status: reply.status, body: JSON.parse(reply.text) };
+}
+
+function expectReady(store: ControlStore, id: string): void {
+  expect(advanceGroupMembership(store)).toEqual({ kind: "ready", visited: 1 });
+  expect(fact(store, id)).toBe("not-a-card");
+  expect(dirty(store)).toEqual([]);
+  readOnlySnapshot(store, () => {
+    const legacy = readOpenGroupSummary(store, "flow-qualification", null, new Map());
+    const indexed = readOpenGroupSummary(store, "flow-qualification", null, new Map(), "verified-membership-snapshot");
+    expect(legacy.groupIds).toEqual(["g1"]);
+    expect(indexed.groupIds).toEqual(legacy.groupIds);
+    expect(indexed.summary.unreadable).toEqual(legacy.summary.unreadable);
+  });
+}
+
+// A second SQLite connection can only see committed state, so this records what the database
+// held at the end of every transaction the caller makes. It is used around one HTTP route's own
+// inline advance, and around an explicit pump pass.
+function observeTransactions(runtime: ControlRuntime, run: () => Promise<void>): Promise<unknown[]> {
+  const db = new DatabaseSync(join(runtime.store.stateDir, "control.sqlite"), { readOnly: true });
+  const read = db.prepare("SELECT json_extract(body,'$.flow.role') AS role FROM groups WHERE id=?");
+  const roles: unknown[] = [];
+  const transaction = runtime.store.transaction.bind(runtime.store);
+  const spy = vi.spyOn(runtime.store, "transaction").mockImplementation(work => {
+    const result = transaction(work);
+    const row = read.get(childId);
+    if (row !== undefined) roles.push(row.role);
+    return result;
+  });
+  return run().then(() => roles, (error: unknown) => { throw error; }).finally(() => { spy.mockRestore(); db.close(); });
+}
+
+describe("Flow membership writer qualification (#644/#646)", () => {
+  relocateHome("orca-flow-writer-home-");
+  beforeEach(ctx => { if (!realBinary) ctx.skip(); });
+
+  it("qualifies the socket start's parent and the pump's work child on committed membership", async () => {
+    const f = await flowWorld({ membership: template }, { files: { "notes.md": "Synthetic Flow input.\n" } });
+    try {
+      const projectId = controlRepoKey("flow-writer");
+      const w = await world([], {}, {
+        claudeScript: {}, declaredContextWindowTokens: 1_000_000,
+        env: { ORCA_VAULT_DIR: f.deps.env.ORCA_VAULT_DIR },
+        extraRepos: [{ projectKey: "flow-writer", path: f.folder, kind: "dir" }],
+      });
+      try {
+        const runtime = await w.boot();
+        const stateDir = runtime.store.stateDir;
+        // Qualify work creation and confirmation. The driver need not execute the worker to prove either writer.
+        await runtime.driver!.stop();
+        runtime.flow!.deps.builtinRoot = f.builtinRoot;
+        await runtime.flow!.refreshAgents();
+        seedPanelOperator(runtime.store, { defaultAgent: "codex", perAgent: {}, estimator: { agent: "claude", contextWindow: 1_000_000 } });
+        seedBudgetCase(runtime.store);
+        expect(advanceGroupMembership(runtime.store)).toEqual({ kind: "pending", visited: 0 });
+        expect(advanceGroupMembership(runtime.store)).toEqual({ kind: "ready", visited: 1 });
+        expect(dirty(runtime.store)).toEqual([]);
+        for (const id of [parentId, childId]) {
+          expect(group(runtime.store, id)).toBeUndefined();
+          expect(fact(runtime.store, id)).toBeUndefined();
+        }
+
+        const socket = join(f.root, "flow.sock");
+        const request = { commandId, expectedRevision: 0, payload: { template: "membership", dir: f.folder, params: {} } };
+        const detail = () => call(socket, "GET", `${route}/${flowRunId}`);
+        const started = await withSocket(runtime, socket, async () => {
+          let reply: Awaited<ReturnType<typeof call>> | undefined;
+          // The route's own inline advance is not the pump. While it runs, no committed child may exist.
+          const inlineRoles = await observeTransactions(runtime, async () => { reply = await call(socket, "POST", route, request); });
+          expect(inlineRoles, "start's inline advance must not open the blocked work child").toEqual([]);
+          expect(reply).toMatchObject({ status: 200, body: { commandId, commandRevision: 0, result: { kind: "flow-started", flowRunId, groupId: parentId } } });
+          expect(await detail()).toMatchObject({ status: 200, body: {
+            schema: "orca-flow-run-view-v1", flowRunId, groupId: parentId, lastError: null, steps: [
+              { stepKey: "inspect", latest: { state: "done" } },
+              { stepKey: "approve", latest: { state: "needs-person" } },
+              { stepKey: "write", latest: null },
+            ],
+          } });
+          return reply!;
+        });
+        await w.die(runtime);
+
+        const parent = await withOwner(stateDir, store => {
+          const canonical = group(store, parentId)!;
+          const run = getFlowRun(store, flowRunId)!;
+          const booked = receipts(store, "@flows");
+          expect(run).toMatchObject({ id: flowRunId, groupId: parentId, templateRef: "builtin/membership", workspace: { kind: "dir", projectId } });
+          expect(canonical).toMatchObject({ id: parentId, revision: 1, projection_seq: 1 });
+          expect(JSON.parse(String(canonical.body))).toMatchObject({
+            groupId: parentId, status: "flow", projectKey: flowVaultRepoId(run.vaultId!),
+            flow: { role: "parent", flowRunId, projectId, workspaceKind: "dir", vaultId: run.vaultId },
+          });
+          expect(booked).toEqual([expect.objectContaining({ id: commandId, verb: "flow-start", original_status: 200 })]);
+          expect(JSON.parse(String(booked[0]!.body_json))).toEqual(started.body);
+          expect(group(store, childId)).toBeUndefined();
+          expect(fact(store, parentId)).toBeUndefined();
+          expect(dirty(store), "socket start enqueues only the committed Flow parent").toEqual([{ id: parentId }]);
+          expectReady(store, parentId);
+          expect(group(store, parentId)).toEqual(canonical);
+          expect(receipts(store, "@flows")).toEqual(booked);
+          return { canonical, run, booked };
+        });
+
+        const resumed = await w.boot();
+        await resumed.driver!.stop();
+        const child = await withSocket(resumed, socket, async () => {
+          const { store, flow } = resumed;
+          expect(await call(socket, "POST", route, request)).toEqual(started);
+          expect(store.db.prepare("SELECT id FROM flow_runs").all()).toEqual([{ id: flowRunId }]);
+          expect(group(store, parentId)).toEqual(parent.canonical);
+          expect(getFlowRun(store, flowRunId)).toEqual(parent.run);
+          expect(receipts(store, "@flows")).toEqual(parent.booked);
+          expect(fact(store, parentId)).toBe("not-a-card");
+          expect(dirty(store)).toEqual([]);
+
+          // The flow-answer route advances inline too. Queue the real answer without that advance,
+          // so only the production pump can run the now-unblocked work step.
+          await answerAsk(flow!.deps, { flowRunId, stepKey: "approve" }, { approved: true }, "tester", "cli:test");
+          expect(group(store, childId)).toBeUndefined();
+          expect(fact(store, childId)).toBeUndefined();
+          expect(dirty(store)).toEqual([]);
+          const observedRoles = await observeTransactions(resumed, () => resumed.pump());
+          expect(observedRoles, "the pump committed a child").toContain("child");
+          expect(new Set(observedRoles), "every committed child already carries its Flow mark").toEqual(new Set(["child"]));
+          const executions = listExecutions(store, flowRunId).filter(e => e.stepKey === "write");
+          expect(executions).toEqual([expect.objectContaining({ seq: 1, state: "running", childGroupId: childId })]);
+          expect(await detail()).toMatchObject({ status: 200, body: { flowRunId, groupId: parentId, lastError: null, steps: [
+            { stepKey: "inspect", latest: { state: "done" } },
+            { stepKey: "approve", latest: { state: "done" } },
+            { stepKey: "write", latest: { seq: 1, childGroupId: childId } },
+          ] } });
+          const canonical = group(store, childId)!;
+          const booked = receipts(store, childId);
+          const run = getFlowRun(store, flowRunId)!;
+          expect(canonical.id).toBe(childId);
+          expect(JSON.parse(String(canonical.body))).toMatchObject({ groupId: childId, plan: { repoId: flowVaultRepoId(run.vaultId!), planId: "flow-step" },
+            flow: { role: "child", flowRunId, parentGroupId: parentId, stepKey: "write", seq: 1, baseCommit: executions[0]!.baseCommit },
+          });
+          const confirm = booked.find(row => row.id === CHILD_CONFIRM_COMMAND_ID);
+          expect(confirm).toMatchObject({ verb: "confirm", actor_id: ORCHESTRATION_ACTOR, original_status: 200 });
+          expect(JSON.parse(String(confirm!.body_json))).toMatchObject({ commandId: CHILD_CONFIRM_COMMAND_ID, target: { kind: "group", groupId: childId }, result: { kind: "confirmed" } });
+          expect(dirty(store), "pump pass enqueues only the committed child").toEqual([{ id: childId }]);
+
+          await resumed.pump();
+          expect(store.db.prepare("SELECT id FROM groups WHERE id LIKE 'flow-%' ORDER BY id").all()).toEqual([parentId, childId].sort().map(id => ({ id })));
+          expect(group(store, childId)).toEqual(canonical);
+          expect(receipts(store, childId)).toEqual(booked);
+          expect(getFlowRun(store, flowRunId)).toEqual(run);
+          expect(listExecutions(store, flowRunId).filter(e => e.stepKey === "write")).toEqual(executions);
+          return { canonical, booked };
+        });
+        await w.die(resumed);
+
+        await withOwner(stateDir, store => {
+          expect(group(store, childId)).toEqual(child.canonical);
+          expect(receipts(store, childId)).toEqual(child.booked);
+          expect(group(store, parentId)).toEqual(parent.canonical);
+          expect(fact(store, parentId)).toBe("not-a-card");
+          // The child's own dirty key is repaired by this separately acquired owner, and its fact was
+          // not already correct before it.
+          expect(fact(store, childId)).toBeUndefined();
+          expect(dirty(store)).toEqual([{ id: childId }]);
+          expect(advanceGroupMembership(store)).toEqual({ kind: "ready", visited: 1 });
+          expect(fact(store, childId)).toBe("not-a-card");
+          expect(dirty(store)).toEqual([]);
+          expect(group(store, childId)).toEqual(child.canonical);
+          expect(receipts(store, childId)).toEqual(child.booked);
+        });
+      } finally { await w.teardown(); }
+    } finally { await f.dispose(); }
+  }, 30_000);
+});
