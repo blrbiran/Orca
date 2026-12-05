@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "runId": "orca-dev-74c2a825",
+  "runtime": "claude-code",
+  "sessionRef": "74c2a825-1041-4715-8cd9-2947b4f0e1e4",
+  "writtenAt": "2026-12-05T13:30:28.458Z",
+  "head": "b7dfaa96595fed91c970aa7c4761447f944d6482",
+  "level": {
+    "kind": "reading",
+    "level": 347034,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Read Orca handoff §3.最新 and the membership writer results. Qualify flow/requirements/schedules/derived-review writers and real deployment rollback on Darwin/Linux before any installer flag.",
+    "Qualify exact counts, damaged records and history continuation under live writes before moving Web defaults.",
+    "Keep #649 visit trace; reproduce the in-flight pump/direct-close boundary before migrating claim, evidence and settlement."
+  ],
+  "open": [
+    "Two Orca tests-only commits: test(panel): qualify ordinary membership writers on the control socket (#646), test(control): freeze the mixed production driver visit order (#649). Check git for merge and review status.",
+    "No format selection/writes or repin for ccloop; no ccmem intake; no SyncSkill transport/publication changes. See rolling handoffs.",
+    "GC and plan drafts preserved under .superpowers/sdd/2026-12-05-draft-preservation in the main checkout."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "The actual deployment rollback distribution and a working isolated Linux runtime are still needed for installer qualification; the two Darwin source-build drills are not substitutes."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-644-pin.FFDU0P/ccloop/dist/cli.js npm test -- --base b7dfaa96 --maxWorkers=2 --reporter=dot",
+      "exitCode": 0,
+      "commit": "b7dfaa96595fed91c970aa7c4761447f944d6482",
+      "observedAt": "2026-12-05T13:30:27.185Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-74c2a825-IRuYqX/1.txt"
+    },
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "b7dfaa96595fed91c970aa7c4761447f944d6482",
+      "observedAt": "2026-12-05T13:30:28.403Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-74c2a825-IRuYqX/2.txt"
+    }
+  ]
+}
