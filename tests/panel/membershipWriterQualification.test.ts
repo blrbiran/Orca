@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { openControlStore, readOnlySnapshot, type ControlStore } from "../../src/control/store.js";
+import { QUIET_GIT, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { controlRepoKey } from "../../src/panel/controlOptions.js";
 import { readOpenGroupSummary } from "../../src/panel/controlViews.js";
 import { createPanelServer, parsePanelArgs } from "../../src/panel/server.js";
@@ -55,8 +57,17 @@ it("invalidates and repairs membership after a registered import and real termin
   const w = await workspace();
   const { repo, planPath } = await harness.workspace();
   const planFile = relative(repo, planPath);
-  execFileSync("git", ["init", "-q"], { cwd: repo });
-  execFileSync("git", ["add", "--", planFile], { cwd: repo });
+  const outerDir = join(w.root, "outer-git");
+  const outerIndex = join(w.root, "outer-index");
+  vi.stubEnv("GIT_DIR", outerDir);
+  vi.stubEnv("GIT_WORK_TREE", repo);
+  vi.stubEnv("GIT_INDEX_FILE", outerIndex);
+  try {
+    const options = { cwd: repo, env: { ...process.env, ...unsetInheritedGitEnv() } };
+    execFileSync("git", [...QUIET_GIT, "init", "-q"], options);
+    execFileSync("git", [...QUIET_GIT, "add", "--", planFile], options);
+  } finally { vi.unstubAllEnvs(); }
+  expect([outerDir, outerIndex].filter(existsSync), "fixture Git must ignore inherited repository and index paths").toEqual([]);
   const projects = join(w.root, "projects.json");
   await writeFile(projects, JSON.stringify({ version: 1, projects: [{ id: "qual", name: "Qualification", path: repo }] }), { mode: 0o600 });
   const args = ["--projects-file", projects];
@@ -153,16 +164,32 @@ it("uses the index only after explicit qualification and keeps default boot off 
     insert.run("g-damaged", "{invalid");
     expect(advanceGroupMembership(store).kind).toBe("pending");
     expectReady(store, "open");
-    const queries = vi.spyOn(store.db, "prepare");
+    const reads: Array<"indexed" | "live"> = [];
+    const prepare = store.db.prepare.bind(store.db);
+    const queries = vi.spyOn(store.db, "prepare").mockImplementation(sql => {
+      const statement = prepare(sql);
+      const kind = sql.includes("FROM main.derived_group_membership AS m") ? "indexed"
+        : sql.includes("FROM groups g WHERE") && sql.includes("AS mark") ? "live" : null;
+      if (kind !== null) {
+        const all = statement.all.bind(statement);
+        vi.spyOn(statement, "all").mockImplementation((...params) => {
+          reads.push(kind);
+          return Reflect.apply(all, statement, params);
+        });
+      }
+      return statement;
+    });
     try {
-      const [legacy, indexed] = readOnlySnapshot(store, () => [
-        readOpenGroupSummary(store, "fixed-epoch", null, new Map()),
-        readOpenGroupSummary(store, "fixed-epoch", null, new Map(), "verified-membership-snapshot"),
-      ]);
-      expect(queries.mock.calls.filter(([sql]) => sql.includes("FROM main.derived_group_membership AS m"))).toHaveLength(1);
-      expect(indexed!.groupIds).toEqual(legacy!.groupIds);
-      expect(indexed!.summary.unreadable).toEqual(legacy!.summary.unreadable);
-      expect(indexed!.summary.unreadable).toContainEqual(expect.objectContaining({ groupId: "g-damaged" }));
+      readOnlySnapshot(store, () => {
+        const legacy = readOpenGroupSummary(store, "fixed-epoch", null, new Map());
+        expect(reads, "legacy candidate selection uses only the live scan").toEqual(["live"]);
+        reads.length = 0;
+        const indexed = readOpenGroupSummary(store, "fixed-epoch", null, new Map(), "verified-membership-snapshot");
+        expect(reads, "qualified candidate selection uses only the index").toEqual(["indexed"]);
+        expect(indexed.groupIds).toEqual(legacy.groupIds);
+        expect(indexed.summary.unreadable).toEqual(legacy.summary.unreadable);
+        expect(indexed.summary.unreadable).toContainEqual(expect.objectContaining({ groupId: "g-damaged" }));
+      });
     } finally { queries.mockRestore(); }
     store.db.prepare("UPDATE derived_group_membership SET membership='archived' WHERE id=?").run(group);
     expect(fact(store)).toBe("archived");
