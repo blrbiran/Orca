@@ -1,4 +1,7 @@
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
@@ -41,6 +44,34 @@ steps:
   assets: { "work.md": "Write answer.txt.\n" },
 };
 
+const GIT_REDIRECTS = ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE"] as const;
+
+/**
+ * The fixture's own git calls inherit process.env, so an agent host (or a hook) that exports
+ * GIT_DIR/GIT_INDEX_FILE makes world() write into that repository and index instead of its
+ * temporary one. Removing just those variables around the fixture construction is local to this
+ * test: no shared helper changes, and the host's environment is restored afterwards.
+ */
+async function withoutInheritedGit<T>(run: () => T | Promise<T>): Promise<T> {
+  const saved = new Map<string, string | undefined>();
+  for (const key of GIT_REDIRECTS) { saved.set(key, process.env[key]); delete process.env[key]; }
+  try { return await run(); } finally {
+    for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+}
+
+/** Refuse a supplied binary whose recorded build is not the commit the lockfile pins. */
+function expectPinnedBinary(binary: string | undefined): void {
+  if (binary === undefined) return;
+  const lock = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "package-lock.json"), "utf8")) as {
+    packages: Record<string, { dependencies?: { ccloop?: string } }>;
+  };
+  const pin = /#([0-9a-f]{40})$/.exec(lock.packages[""]?.dependencies?.ccloop ?? "")?.[1];
+  const build = JSON.parse(readFileSync(join(dirname(binary), "build-info.json"), "utf8")) as { commit?: string };
+  expect(pin, "package-lock.json must pin ccloop by full commit").toMatch(/^[0-9a-f]{40}$/);
+  expect(build.commit, `build-info.json beside ${binary}`).toBe(pin);
+}
+
 const route = "/api/control/flows";
 const commandId = "qualify-flow-start";
 const flowRunId = `fr-${uuidOf(commandId)}`;
@@ -52,9 +83,9 @@ const fact = (store: ControlStore, id: string) => store.db.prepare("SELECT membe
 const group = (store: ControlStore, id: string) => store.db.prepare("SELECT id,revision,projection_seq,body FROM groups WHERE id=?").get(id);
 const receipts = (store: ControlStore, id: string) => store.db.prepare("SELECT id,verb,actor_id,original_status,body_json FROM commands WHERE group_id=? ORDER BY id").all(id);
 
-async function withOwner<T>(stateDir: string, run: (store: ControlStore) => T): Promise<T> {
+async function withOwner<T>(stateDir: string, run: (store: ControlStore) => T | Promise<T>): Promise<T> {
   const store = await openControlStore({ stateDir, maintenance: "write" });
-  try { return run(store); } finally { store.close(); }
+  try { return await run(store); } finally { store.close(); }
 }
 
 async function withSocket<T>(runtime: ControlRuntime, socketPath: string, run: () => Promise<T>): Promise<T> {
@@ -81,36 +112,77 @@ function expectReady(store: ControlStore, id: string): void {
   });
 }
 
+type ChildObservation = { role: unknown; dirty: string[]; confirmed: boolean };
 // A second SQLite connection can only see committed state, so this records what the database
 // held at the end of every transaction the caller makes. It is used around one HTTP route's own
 // inline advance, and around an explicit pump pass.
-function observeTransactions(runtime: ControlRuntime, run: () => Promise<void>): Promise<unknown[]> {
+function observeTransactions(runtime: ControlRuntime, run: () => Promise<void>): Promise<ChildObservation[]> {
   const db = new DatabaseSync(join(runtime.store.stateDir, "control.sqlite"), { readOnly: true });
-  const read = db.prepare("SELECT json_extract(body,'$.flow.role') AS role FROM groups WHERE id=?");
-  const roles: unknown[] = [];
+  const readRole = db.prepare("SELECT json_extract(body,'$.flow.role') AS role FROM groups WHERE id=?");
+  const readDirty = db.prepare("SELECT id FROM derived_group_membership_dirty ORDER BY id");
+  const readConfirm = db.prepare("SELECT 1 FROM commands WHERE group_id=? AND id=?");
+  const seen: ChildObservation[] = [];
   const transaction = runtime.store.transaction.bind(runtime.store);
   const spy = vi.spyOn(runtime.store, "transaction").mockImplementation(work => {
     const result = transaction(work);
-    const row = read.get(childId);
-    if (row !== undefined) roles.push(row.role);
+    const row = readRole.get(childId);
+    if (row !== undefined) seen.push({
+      role: row.role,
+      dirty: (readDirty.all() as Array<{ id: string }>).map(entry => entry.id),
+      confirmed: readConfirm.get(childId, CHILD_CONFIRM_COMMAND_ID) !== undefined,
+    });
     return result;
   });
-  return run().then(() => roles, (error: unknown) => { throw error; }).finally(() => { spy.mockRestore(); db.close(); });
+  return run().then(() => seen, (error: unknown) => { throw error; }).finally(() => { spy.mockRestore(); db.close(); });
 }
 
 describe("Flow membership writer qualification (#644/#646)", () => {
   relocateHome("orca-flow-writer-home-");
   beforeEach(ctx => { if (!realBinary) ctx.skip(); });
 
-  it("qualifies the socket start's parent and the pump's work child on committed membership", async () => {
-    const f = await flowWorld({ membership: template }, { files: { "notes.md": "Synthetic Flow input.\n" } });
+  // The fixture's world() runs `git init`/`add` with the inherited environment. This witness sets
+  // private sentinel values, shows the unguarded call is redirected (red), then shows the local
+  // guard is what keeps the fixture's own repository (green). Nothing outside a temp root is used.
+  it("isolates the fixture's git from inherited GIT_DIR/GIT_INDEX_FILE", () => {
+    const root = mkdtempSync(join(tmpdir(), "orca-flow-writer-git-"));
+    const redirected = join(root, "redirected"), isolated = join(root, "isolated");
+    const sentinelIndex = join(root, "sentinel-index");
     try {
-      const projectId = controlRepoKey("flow-writer");
+      mkdirSync(redirected);
+      mkdirSync(isolated);
+      const sentinelGit = join(root, "sentinel-git");
+      const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
+      process.env.GIT_DIR = sentinelGit;
+      process.env.GIT_INDEX_FILE = sentinelIndex;
+      // Red: the fixture's own unguarded call shape writes to the sentinel, not its own repository.
+      execFileSync("git", ["init", "-q", "--", redirected], { env: process.env });
+      expect(existsSync(join(redirected, ".git")), "red: inherited GIT_DIR redirects world()'s init").toBe(false);
+      expect(existsSync(sentinelGit), "red: the inherited path received the repository").toBe(true);
+      rmSync(sentinelGit, { recursive: true, force: true });
+      // Green: the local guard is what makes the same call own the fixture's repository.
+      withoutInheritedGit(() => { execFileSync("git", ["init", "-q", "--", isolated], { env: process.env }); });
+      expect(existsSync(join(isolated, ".git")), "green: the guarded call owns its repository").toBe(true);
+      expect(existsSync(sentinelIndex)).toBe(false);
+      for (const key of ["GIT_DIR", "GIT_INDEX_FILE"] as const) {
+        if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
+      }
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("qualifies the socket start's parent and the pump's work child on committed membership", async () => {
+    expectPinnedBinary(realBinary);
+    const made = await withoutInheritedGit(async () => {
+      const f = await flowWorld({ membership: template }, { files: { "notes.md": "Synthetic Flow input.\n" } });
       const w = await world([], {}, {
         claudeScript: {}, declaredContextWindowTokens: 1_000_000,
         env: { ORCA_VAULT_DIR: f.deps.env.ORCA_VAULT_DIR },
         extraRepos: [{ projectKey: "flow-writer", path: f.folder, kind: "dir" }],
       });
+      return { f, w };
+    });
+    const { f, w } = made;
+    try {
+      const projectId = controlRepoKey("flow-writer");
       try {
         const runtime = await w.boot();
         const stateDir = runtime.store.stateDir;
@@ -134,8 +206,8 @@ describe("Flow membership writer qualification (#644/#646)", () => {
         const started = await withSocket(runtime, socket, async () => {
           let reply: Awaited<ReturnType<typeof call>> | undefined;
           // The route's own inline advance is not the pump. While it runs, no committed child may exist.
-          const inlineRoles = await observeTransactions(runtime, async () => { reply = await call(socket, "POST", route, request); });
-          expect(inlineRoles, "start's inline advance must not open the blocked work child").toEqual([]);
+          const inline = await observeTransactions(runtime, async () => { reply = await call(socket, "POST", route, request); });
+          expect(inline, "start's inline advance must not open the blocked work child").toEqual([]);
           expect(reply).toMatchObject({ status: 200, body: { commandId, commandRevision: 0, result: { kind: "flow-started", flowRunId, groupId: parentId } } });
           expect(await detail()).toMatchObject({ status: 200, body: {
             schema: "orca-flow-run-view-v1", flowRunId, groupId: parentId, lastError: null, steps: [
@@ -187,9 +259,15 @@ describe("Flow membership writer qualification (#644/#646)", () => {
           expect(group(store, childId)).toBeUndefined();
           expect(fact(store, childId)).toBeUndefined();
           expect(dirty(store)).toEqual([]);
-          const observedRoles = await observeTransactions(resumed, () => resumed.pump());
-          expect(observedRoles, "the pump committed a child").toContain("child");
-          expect(new Set(observedRoles), "every committed child already carries its Flow mark").toEqual(new Set(["child"]));
+          const seen = await observeTransactions(resumed, () => resumed.pump());
+          expect(seen.map(entry => entry.role), "the pump committed a child").toContain("child");
+          expect(new Set(seen.map(entry => entry.role)), "every committed child already carries its Flow mark").toEqual(new Set(["child"]));
+          // open() commits the INSERT, the child mark and its revision UPDATE in one transaction,
+// before confirmation. So the dirty key is present before the child is confirmed, but it is
+// command-level: the INSERT trigger cannot be told apart from the revision UPDATE's enqueue.
+          // The later confirmation adds no second membership write.
+          expect(seen[0], "the child's dirty key is committed before its confirmation").toEqual({ role: "child", dirty: [childId], confirmed: false });
+          expect(seen.at(-1), "confirmation adds no second membership write").toEqual({ role: "child", dirty: [childId], confirmed: true });
           const executions = listExecutions(store, flowRunId).filter(e => e.stepKey === "write");
           expect(executions).toEqual([expect.objectContaining({ seq: 1, state: "running", childGroupId: childId })]);
           expect(await detail()).toMatchObject({ status: 200, body: { flowRunId, groupId: parentId, lastError: null, steps: [
