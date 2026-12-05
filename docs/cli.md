@@ -57,6 +57,7 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 ### `orca group`
 
 - `orca group list [--fields <fields>]` — every group (with --project, that project's): id, repository, state, revision, goal
+- `orca group orphans` — groups whose repository belongs to no registered project (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible
 - `orca group show <group> [--runs <runs>]` — one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view
 - `orca group brief <group>` — one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`
 - `orca group import [<plan>] [--group <group>] [--estimator-profile <estimator-profile>] [--estimate-mode <estimate-mode>] [--library <library>] [--version <version>]` — import a registered plan, or a plan library version (--library), as a new draft group

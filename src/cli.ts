@@ -53,7 +53,7 @@ async function runPanel(args: string[]): Promise<number> {
 
 export async function main(argv: string[], stdinText?: string): Promise<number> {
   // CLI v2 spec §11: the registry first; `panel`, `user` and `mcp` keep their own grammar in the arms below.
-  const { processIo, runRegistered, unknownCommand } = await import("./commands/run.js");
+  const { processIo, runRegistered, unknownCommand, jsonRequested } = await import("./commands/run.js");
   const io = processIo(stdinText);
   const registered = await runRegistered(argv, io);
   if (registered !== null) return registered;
@@ -85,8 +85,16 @@ export async function main(argv: string[], stdinText?: string): Promise<number> 
     return runMcpServe(rest, process.env);
   }
 
-  const unknown = unknownCommand(argv, io);
+  const unknown = unknownCommand(argv, io, jsonRequested(argv));
   if (unknown !== null) return unknown;
+  // Nothing matched and nothing was near enough to suggest: the top-level help is a human page. Under --json (a
+  // no-argument run or a word far from every command) the same fact is the envelope, so a caller never parses text.
+  if (jsonRequested(argv)) {
+    const { localError, EntryRejection } = await import("./entry/envelope.js");
+    const subject = argv.filter((word) => !word.startsWith("-")).slice(0, 2).join(" ");
+    process.stdout.write(`${JSON.stringify(localError(new EntryRejection("control-cli-argument-invalid", `no such command ${JSON.stringify(subject)}; run orca help --json for the list`)))}\n`);
+    return 1;
+  }
   const { renderHelp } = await import("./commands/help.js");
   process.stderr.write(`${renderHelp([])}\n${SERVICE_USAGE}`);
   return 1;

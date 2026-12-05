@@ -923,6 +923,17 @@ export const READ_ROWS: CommandDef[] = [
     examples: ["orca group list", "orca group list --json --fields state,completion,counts"],
     compose: (_bodies, context) => readGroupList(context),
     format: groupList }),
+  // #664: groups whose repoId no registered project owns (a removed project leaves its history behind). Read-only and
+  // local: it needs no panel answer, opens the store read-only, and offers no removal -- that stays a person's call.
+  {
+    domain: "group", action: "orphans",
+    summary: "groups whose repository belongs to no registered project (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible",
+    positionals: [], flags: [], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/orphans.js")).runOrphans },
+    exitCodes: { 0: "reported (an empty list means every group belongs to a registered project)", 1: "refused here: no projects file, an invalid projects file, or no readable control store" },
+    examples: ["orca group orphans", "orca group orphans --json"],
+    format: () => "",
+  },
   read({ domain: "group", action: "show", summary: "one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view", positionals: [GROUP],
     flags: [{ name: "runs", type: "string", summary: `${RUNS_MODES.join(" or ")}: full (default) prints each run's whole entry; summary prints one compact entry per run (${RUN_SUMMARY_FIELDS.join(", ")})` }],
     examples: ["orca group show g1", "orca group show g1 --runs summary --json", "orca group show g1 --json | jq .body.summary.acceptance.tip"],

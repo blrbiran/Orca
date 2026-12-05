@@ -87,12 +87,30 @@ export async function runRegistered(typed: readonly string[], io: CommandIo, reg
   }
 }
 
-/** Spec §4: an unknown command names the nearest registered one and exits 1; null when nothing is near. */
-export function unknownCommand(typed: readonly string[], io: Pick<CommandIo, "stderr">, registry: readonly CommandDef[] = REGISTRY): number | null {
+/**
+ * #663: whether the caller asked for the envelope. `--json` before the command words is hoisted like every other global
+ * flag, so `orca --json nope` answers in the same shape as `orca nope --json`.
+ */
+export function jsonRequested(typed: readonly string[], registry: readonly CommandDef[] = REGISTRY): boolean {
+  return hoistGlobalFlags(typed, registry).includes("--json");
+}
+
+/** Spec §4: an unknown command names the nearest registered one and exits 1; null when nothing is near.
+ *
+ * #663: under `--json` the same refusal is the one-line envelope every other refusal uses (`refuse()`'s shape), because
+ * a caller's `JSON.parse(stdout)` must not crash on the most common mistake. Without `--json` the human line is
+ * unchanged. `json` defaults to false so the MCP arm (which answers in its own envelope) keeps its stderr text.
+ */
+export function unknownCommand(typed: readonly string[], io: Pick<CommandIo, "stderr"> & Partial<Pick<CommandIo, "stdout">>, json = false, registry: readonly CommandDef[] = REGISTRY): number | null {
   const argv = hoistGlobalFlags(typed, registry);
   const found = findCommand(argv, registry);
   if ("def" in found || found.suggestion === null) return null;
-  io.stderr(`orca: unknown command ${JSON.stringify(argv.filter((word) => !word.startsWith("-")).slice(0, 2).join(" "))}; did you mean orca ${found.suggestion}?\n`);
+  const message = `unknown command ${JSON.stringify(argv.filter((word) => !word.startsWith("-")).slice(0, 2).join(" "))}; did you mean orca ${found.suggestion}?`;
+  // `stdout` is optional only so a caller that answers in its own channel (a test harness collecting stderr) keeps
+  // working; every real entry point passes it, and a `--json` request without one still lands on stderr rather than
+  // vanishing.
+  if (json && io.stdout !== undefined) io.stdout(`${JSON.stringify(localError(new EntryRejection("control-cli-argument-invalid", message)))}\n`);
+  else io.stderr(`orca: ${message}\n`);
   return 1;
 }
 
