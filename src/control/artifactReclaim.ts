@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { existsSync, realpathSync } from "node:fs";
 import { runDirectories } from "./diskUsage.js";
 import { basicSkip, GcRefusal, type GroupRow, type RunRow } from "./gc.js";
+import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembershipSchema.js";
 import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
 import { idSchema } from "./schema.js";
 import type { ControlStore } from "./store.js";
@@ -17,7 +18,8 @@ import type { ControlStore } from "./store.js";
  * and its `artifacts` row, run-scoped: an artifact is eligible only when something retired names it and nothing live does.
  *
  * The reference scan is computed from the store and fails closed:
- *  - holders: EVERY column of EVERY table except the `artifacts` index itself is read as text, and every token that names
+ *  - holders: scan every column of every main table except the artifact index and the verified membership projection
+ *    (#646). Every token that names
  *    an artifact counts -- the id, the row hash, a 64-hex piece of the id (`checkpoint-<hash>` is built from a hash at
  *    read time), and a run or group id the artifact id embeds (`acceptance-<runId>` is built from the run id). A holder
  *    is retired only when its owner (a run, a group, a flow's group: ARTIFACT_HOLDER_TABLES) is; a table the map does not
@@ -359,7 +361,7 @@ function dataBytes(stateDir: string, id: string): { bytes: number; missing: bool
  * The plan, synchronously, from the store as it is now. Pure reads: the CLI's dry run calls it on a read-only connection,
  * the panel inside its admission gate right before it deletes.
  */
-export function planArtifactReclaim(input: ArtifactPlanInput): ArtifactPlan {
+function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void): ArtifactPlan {
   const now = input.now ?? Date.now();
   const cutoff = now - (input.olderThanDays ?? 30) * DAY_MS;
   const keepLast = Math.max(0, input.keepLast ?? 0);
@@ -451,14 +453,19 @@ export function planArtifactReclaim(input: ArtifactPlanInput): ArtifactPlan {
   };
   for (const id of input.pinned ?? []) if (u.artifacts.has(id) && !live.has(id)) { live.set(id, { reason: "published-since-panel-start" }); queue.push(id); }
 
+  // Only the complete, known membership projection is derived. Refused inventories remain ordinary unknown holders.
+  let derived: readonly string[] = [];
+  try { derived = inspectGroupMembership(db); }
+  catch (error) { if (!(error instanceof GroupMembershipExitRefusal)) throw error; }
   const unclassified: string[] = [];
   let holderRows = 0;
   for (const table of tableNames(db)) {
+    if (derived.includes(table)) continue;
     const spec = ARTIFACT_HOLDER_TABLES[table];
     if (spec?.kind === "artifact-index") continue;
     if (spec === undefined) unclassified.push(table);
     const quoted = `"${table.replaceAll('"', '""')}"`;
-    const statement = db.prepare(`SELECT * FROM ${quoted}`);
+    const statement = db.prepare(`SELECT * FROM main.${quoted}`);
     let checkedColumns = false;
     for (const raw of statement.iterate() as Iterable<Record<string, unknown>>) {
       holderRows += 1;
@@ -478,6 +485,10 @@ export function planArtifactReclaim(input: ArtifactPlanInput): ArtifactPlan {
       for (const key of keys) hold(key, by);
     }
   }
+
+  // The remaining work uses the captured graph and the filesystem only. Do not hold a SQLite
+  // shared read lock while reading artifact bytes on the standalone preview path.
+  finishRead?.();
 
   // --- transitive, through contents --------------------------------------------------------------------------------
   let contentsRead = 0;
@@ -609,8 +620,9 @@ export async function dryRunArtifactsAt(stateDirPath: string, options: ArtifactR
   try { db = new DatabaseSync(dbPath, { readOnly: true }); }
   catch (error) { throw new GcRefusal("control-store-unreadable", `${dbPath}: ${(error as Error).message}`); }
   try {
-    db.exec("PRAGMA busy_timeout=5000");
-    return dryRunArtifactReclaim({ ...options, db, stateDir, runTouched });
+    // Hold a single catalog view from manifest verification through the holder scan.
+    db.exec("PRAGMA busy_timeout=5000; BEGIN");
+    return resultOf(planArtifactReclaim({ ...options, db, stateDir, runTouched }, () => db.exec("COMMIT")), true, []);
   } catch (error) {
     if (error instanceof GcRefusal) throw error;
     throw new GcRefusal("control-store-unreadable", `${dbPath}: ${(error as Error).message}`);
