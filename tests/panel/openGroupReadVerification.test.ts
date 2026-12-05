@@ -92,3 +92,33 @@ it("qualifies full replacement over authenticated HTTP and the actual socket on 
     changeSeq: initial.changeSeq, resetRequired: true, groups: [{ groupId: "open" }, { groupId: "terminal" }], removedGroupIds: [],
   });
 });
+
+it("keeps the legacy route when a production boot supplies no mode, even over a ready index", async () => {
+  const w = await workspace();
+  const store = await openControlStore({ stateDir: w.state });
+  try {
+    for (const groupId of ["open", "terminal"]) seedZeroQuestion({ store }, groupId);
+    store.db.exec(`UPDATE groups SET body=json_set(body,'$.archived',json('{"at":1,"actor":"tester"}')) WHERE id='terminal'`);
+    expect(advanceGroupMembership(store).kind).toBe("pending");
+    expect(advanceGroupMembership(store).kind).toBe("ready");
+  } finally { store.close(); }
+
+  // No third argument: the shape both `orca panel` and the service panel use.
+  const opts = parsePanelArgs(["--by", "tester", "--repo", `proj=${w.repo}`, "--control-state-dir", w.state], w.env);
+  const panel = trackSocketPanel(await createPanelServer(opts, w.env));
+  const session = await sessionFor(panel, w.env);
+  const read = async (path: string) => {
+    const response = await session.fetch(path);
+    expect(response.status).toBe(200);
+    return await response.json();
+  };
+  const initial = await read(route);
+  expect(initial).toMatchObject({ resetRequired: true, groups: [{ groupId: "open" }] });
+  const other = new DatabaseSync(join(w.state, "control.sqlite"));
+  try { other.exec("UPDATE groups SET body=json_remove(body,'$.archived') WHERE id='terminal'"); }
+  finally { other.close(); }
+  // The certified-index answer would list both groups; the default wire keeps today's empty increment.
+  expect(await read(`${route}?sinceChangeSeq=${initial.changeSeq}`)).toMatchObject({
+    changeSeq: initial.changeSeq, resetRequired: false, groups: [], removedGroupIds: [],
+  });
+});
