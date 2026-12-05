@@ -5,7 +5,7 @@
 // task-work tokens, attempts or activeMs in an unlimited group, for loop and non-loop tasks alike; handoff and goal-review
 // reserves are finite-only amounts and keep today's behaviour. A finite group's output must not move by one byte (§7 Q4).
 import { describe, expect, it } from "vitest";
-import { suggestionActions } from "../../src/control/budgetSuggestions.js";
+import { suggestionActions } from "../../src/shared/budgetSuggestions.js";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
 
 const H = "a".repeat(64);

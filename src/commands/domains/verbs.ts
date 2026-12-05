@@ -1,6 +1,6 @@
 /** Helpers every write row uses: the row builder, the reads pins come from, and argument conversions. */
 import { asPerson } from "../../control/asPerson.js";
-import { sessionCleanupCommand } from "../../control/sessionCleanupCommand.js";
+import { sessionCleanupCommand } from "../../shared/sessionCleanupCommand.js";
 import { acceptanceAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +12,7 @@ import type { CommandDef, FlagDef, PositionalDef, VerbMapping, WriteContext } fr
 import { text } from "./format.js";
 import { phaseEndBudgetLines, phaseEndOfRuns, type UsageRun } from "./usageLines.js";
 import { groupUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
-import { adviceOf, usedRatio, type SuggestionView } from "../../control/budgetSuggestions.js";
+import { adviceOf, usedRatio, type SuggestionView } from "../../shared/budgetSuggestions.js";
 import { USAGE_PAUSE_FRESH_START } from "../../control/driveRecord.js";
 
 export const GROUP: PositionalDef = { name: "group", summary: "a group id or a unique prefix", required: true };

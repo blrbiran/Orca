@@ -5,7 +5,7 @@ import type { GroupViewV1 } from "./controlTypes.js";
 import i18n from "./i18n.js";
 import { fetchRunResults } from "./resultApi.js";
 import { shortTokens } from "./TokenInput.js";
-import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, costRunOfView, sumCheckRetries, taskCosts, type CostReason, type TaskCost } from "../../src/control/taskCost.js";
+import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, costRunOfView, sumCheckRetries, taskCosts, type CostReason, type TaskCost } from "../../src/shared/taskCost.js";
 import type { CheckRetry } from "../../src/control/taskResultProtocol.js";
 
 /**

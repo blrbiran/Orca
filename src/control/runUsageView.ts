@@ -1,6 +1,6 @@
 import { isTerminalRunState } from "./budget.js";
 import type { ControlStore } from "./store.js";
-import { costFinished, costOutliers, costUnderWay, type CostRun, type TaskCost } from "./taskCost.js";
+import { costFinished, costOutliers, costUnderWay, type CostRun, type TaskCost } from "../shared/taskCost.js";
 
 /**
  * Tester #285: `used` and the group's total advance only as work events are booked. A Codex response may now provide

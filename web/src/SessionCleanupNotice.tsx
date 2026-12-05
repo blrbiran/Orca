@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { RunViewV1 } from "./controlTypes.js";
-import { sessionCleanupCommand } from "../../src/control/sessionCleanupCommand.js";
+import { sessionCleanupCommand } from "../../src/shared/sessionCleanupCommand.js";
 
 export { sessionCleanupCommand };
 

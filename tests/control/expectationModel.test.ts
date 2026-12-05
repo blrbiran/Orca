@@ -3,7 +3,7 @@
 // makes one task's amount a hard cap only with the separate hard switch. An estimate never writes a task ceiling there.
 // A group created before the release keeps today's rules, and the hard switch is refused there by name.
 import { describe, expect, it } from "vitest";
-import { suggestionActions } from "../../src/control/budgetSuggestions.js";
+import { suggestionActions } from "../../src/shared/budgetSuggestions.js";
 import { hardCapOf, taskExpectation, tokenIntentOf } from "../../src/control/expectationModel.js";
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord, readWork } from "../../src/control/queries.js";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";

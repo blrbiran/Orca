@@ -23,7 +23,7 @@ import { explainBesideCode } from "./ccloopCodes.js";
 import { hasFailureOutcome, reasonCode, retryRunOpen, savedResultSourceRunId, taskRunNumber } from "./runFacts.js";
 import i18n, { enumText } from "./i18n.js";
 import { shortTokens } from "./TokenInput.js";
-import { usedRatio } from "../../src/control/budgetSuggestions.js";
+import { usedRatio } from "../../src/shared/budgetSuggestions.js";
 import { UsageSettlement } from "./UsageSettlement.js";
 import { AcceptAttempt } from "./AcceptAttempt.js";
 import { NoChangeRecord } from "./NoChange.js";
@@ -35,7 +35,7 @@ import { OffPlanWrites } from "./OffPlanWrites.js";
 import type { Role } from "./auth.js";
 import { localDateTime } from "./ui/localTime.js";
 import { TaskCostLine } from "./TaskCost.js";
-import type { TaskCost } from "../../src/control/taskCost.js";
+import type { TaskCost } from "../../src/shared/taskCost.js";
 
 /** A system label and a custom one look different (spec §4.2); the class is the whole difference. */
 export function LabelChips(props: { labels: string[] | undefined }): JSX.Element {

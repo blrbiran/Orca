@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../src/i18n.js";
 import { editedOperations, hardCapKey } from "../src/BudgetEditor.js";
-import { budgetFieldKey } from "../../src/control/budgetSuggestions.js";
+import { budgetFieldKey } from "../../src/shared/budgetSuggestions.js";
 import { budgetWaiting } from "../src/ControlGroupView.js";
 import { UsagePause } from "../src/UsagePause.js";
 import type { GroupViewV1, WorkItemViewV1 } from "../src/controlTypes.js";

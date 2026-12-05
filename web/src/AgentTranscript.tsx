@@ -22,7 +22,7 @@ import { currentLanguage } from "./i18n.js";
 import { clockText } from "./usageNotes.js";
 import { controlFailureFrom, fetchRunTranscripts, fetchTranscriptPage, fetchTranscriptWindow, type TranscriptWindowAsk } from "./controlApi.js";
 import type { RunTranscriptsV1, TranscriptCallV1, TranscriptEventV1, TranscriptWindowV1 } from "./controlTypes.js";
-import { transcriptLive } from "../../src/control/transcriptLiveness.js";
+import { transcriptLive } from "../../src/shared/transcriptLiveness.js";
 
 /** Spec §6.5 / §10.7 T8: the most event rows the list keeps mounted. */
 export const MAX_ROWS = 200;

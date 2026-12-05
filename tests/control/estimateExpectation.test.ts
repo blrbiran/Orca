@@ -3,7 +3,7 @@
 // estimate takes from "Apply all" to a claim -- the shared transform's commands through the service, confirm's freeze,
 // the claim's funded grant and the policy the driver dispatches -- for both group kinds.
 import { describe, expect, it } from "vitest";
-import { suggestionActions, usedRatio, type SuggestionAction } from "../../src/control/budgetSuggestions.js";
+import { suggestionActions, usedRatio, type SuggestionAction } from "../../src/shared/budgetSuggestions.js";
 import { recordUsage } from "../../src/control/usage.js";
 import { readRun } from "../../src/control/budget.js";
 import { canonicalBytes } from "../../src/control/canonicalJson.js";

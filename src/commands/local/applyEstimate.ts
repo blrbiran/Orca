@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { EntryRejection, exitCodeFor, localError, type CliResponseV1 } from "../../entry/envelope.js";
 import {
   MIN_APPLIED_WORK_ATTEMPTS, adviceOf, appliedWorkAttempts, estimateIsAdvisory, suggestionActions, type SuggestionAction, type SuggestionOutput, type SuggestionView,
-} from "../../control/budgetSuggestions.js";
+} from "../../shared/budgetSuggestions.js";
 import { printResponse, type SentRequest } from "../output.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 

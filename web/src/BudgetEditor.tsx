@@ -23,7 +23,7 @@ import { clockText } from "./usageNotes.js";
 import {
   DIMENSIONS, MIN_APPLIED_WORK_ATTEMPTS, adviceOf as sharedAdviceOf, appliedWorkAttempts, budgetFieldKey, estimateIsAdvisory, loopOwned, suggestedLoopActions as sharedSuggestedLoopActions,
   suggestedOperations as sharedSuggestedOperations, suggestionActions as sharedSuggestionActions, targetOf,
-} from "../../src/control/budgetSuggestions.js";
+} from "../../src/shared/budgetSuggestions.js";
 import { Select } from "./ui/Select.js";
 import { localDateTime } from "./ui/localTime.js";
 import type {

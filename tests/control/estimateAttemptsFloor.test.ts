@@ -3,7 +3,7 @@
 // apply-estimate`) now sets a task's work attempts to at least 2, and the server re-checks the applied value against the
 // same floor. A value an earlier apply wrote (the estimate's own 1) is still accepted at confirmation.
 import { describe, expect, it } from "vitest";
-import { suggestionActions } from "../../src/control/budgetSuggestions.js";
+import { suggestionActions } from "../../src/shared/budgetSuggestions.js";
 import { canonicalBytes } from "../../src/control/canonicalJson.js";
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../../src/control/queries.js";
 import { WebControlService } from "../../src/control/webService.js";

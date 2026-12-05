@@ -4,7 +4,7 @@
 // task is flagged, and when it is not -- a notice that fires on ordinary variation would be ignored, and one that needs a
 // median it cannot have would say something false.
 import { describe, expect, it } from "vitest";
-import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, COST_OUTLIER_MULTIPLE, costFinished, costOutliers, costRunOfView, costUnderWay, runMs, taskCosts, viewTaskCost, type CostRun } from "../../src/control/taskCost.js";
+import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, COST_OUTLIER_MULTIPLE, costFinished, costOutliers, costRunOfView, costUnderWay, runMs, taskCosts, viewTaskCost, type CostRun } from "../../src/shared/taskCost.js";
 import { costOutliersOf } from "../../src/control/runUsageView.js";
 
 const NOW = Date.UTC(2026, 10, 16, 4, 0, 0);

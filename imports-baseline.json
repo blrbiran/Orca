@@ -1188,13 +1188,6 @@
     "src/service/command.ts -> src/commands/status.ts"
   ],
   "boundaries": [
-    "browser-value-import web/src/AgentTranscript.tsx -> src/control/transcriptLiveness.ts",
-    "browser-value-import web/src/BudgetEditor.tsx -> src/control/budgetSuggestions.ts",
-    "browser-value-import web/src/GroupFullSuiteWarning.tsx -> src/control/suiteCountEvidenceProtocol.ts",
-    "browser-value-import web/src/RunReason.tsx -> src/control/repeatedFailureStop.ts",
-    "browser-value-import web/src/RunReason.tsx -> src/control/structuredOutputHint.ts",
-    "browser-value-import web/src/SessionCleanupNotice.tsx -> src/control/sessionCleanupCommand.ts",
-    "browser-value-import web/src/TaskCost.tsx -> src/control/taskCost.ts",
-    "browser-value-import web/src/TaskDetail.tsx -> src/control/budgetSuggestions.ts"
+    "browser-value-import web/src/GroupFullSuiteWarning.tsx -> src/control/suiteCountEvidenceProtocol.ts"
   ]
 }

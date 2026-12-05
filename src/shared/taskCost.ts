@@ -5,7 +5,7 @@
  * detail), `orca group brief` (server side, from stored runs) and `orca task show` (from the group view), so the three
  * cannot disagree on a figure or a threshold. Pure: the caller passes `now`.
  */
-import type { CheckRetry } from "./taskResultProtocol.js";
+import type { CheckRetry } from "../control/taskResultProtocol.js";
 
 /**
  * A task is flagged at this multiple of the group median, in tokens or in time. The tester's suggestion (#321: "3×

@@ -3,7 +3,7 @@
 // the panel's "Apply all" sends -- the shared transform's commands, proposal-edit first, then one set-task-loop per loop
 // task, each at the revision the previous answer named -- and nothing when it is a dry run or there is no usable advice.
 import { describe, expect, it } from "vitest";
-import { suggestionActions } from "../../src/control/budgetSuggestions.js";
+import { suggestionActions } from "../../src/shared/budgetSuggestions.js";
 import { cli, useFakePanels, type Recorded } from "./fixtures/fakePanel.js";
 import { H, world } from "./fixtures/world.js";
 

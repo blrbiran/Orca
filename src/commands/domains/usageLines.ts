@@ -4,8 +4,8 @@
  * once the run has ended. Times are UTC.
  */
 import { isTerminalRunState } from "../../control/budget.js";
-import { TRANSCRIPT_STALE_MS, transcriptLive } from "../../control/transcriptLiveness.js";
-import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, type CostReason, type TaskCost } from "../../control/taskCost.js";
+import { TRANSCRIPT_STALE_MS, transcriptLive } from "../../shared/transcriptLiveness.js";
+import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, type CostReason, type TaskCost } from "../../shared/taskCost.js";
 import type { CheckRetry } from "../../control/taskResultProtocol.js";
 
 export interface UsageRun {

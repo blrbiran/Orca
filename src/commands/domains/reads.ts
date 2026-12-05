@@ -12,16 +12,16 @@ import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } fr
 import { compact, field, text } from "./format.js";
 import { acceptanceLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
-import { rejectsOutputSchema } from "../../control/structuredOutputHint.js";
+import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
 import { MODEL_UNAVAILABLE_CAUSE, modelUnavailableCommand, NARRATION_ONLY_CAUSE, recoveryRetryCommand } from "../../control/driveRecord.js";
-import { REPEATED_FAILURE_STOP } from "../../control/repeatedFailureStop.js";
+import { REPEATED_FAILURE_STOP } from "../../shared/repeatedFailureStop.js";
 import { offPlanWriteText, type OffPlanWrite } from "../../control/offPlanWrites.js";
 import { goalPathLine, impliedPathAddedLine, impliedPathLine, requirementUnitLine, type GoalPathOutsideTargets, type ImpliedPathAddition, type ImpliedPathOutsideTargets, type RequirementUnitProblem } from "../../control/splitImpliedPaths.js";
 import { deliveryProblemLine, type DeliveryProblem } from "../../control/requirementDelivery.js";
 import { explainSplitReason } from "../../control/requirementSplit.js";
 import { AGENT_QUOTA_REASON } from "../../control/requirementSchemas.js";
 import { phaseEndBudgetLines, runUsageLines, taskCostLine, type UsageRun } from "./usageLines.js";
-import { sumCheckRetries, viewTaskCost, type TaskCost } from "../../control/taskCost.js";
+import { sumCheckRetries, viewTaskCost, type TaskCost } from "../../shared/taskCost.js";
 import { shellQuote } from "../../level/invocation.js";
 import { runUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
 

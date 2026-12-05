@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { cli, fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
 import { taskCostLine } from "../../src/commands/domains/usageLines.js";
-import type { TaskCost } from "../../src/control/taskCost.js";
+import type { TaskCost } from "../../src/shared/taskCost.js";
 
 useFakePanels();
 
