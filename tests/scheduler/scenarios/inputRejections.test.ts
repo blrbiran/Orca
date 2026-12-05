@@ -62,6 +62,11 @@ describe("input rejections that used to be exit 3 (spec §9.3 / §6.3)", () => {
       expect(stderr).toContain("T1");
       expect(stderr).toContain("no-such-contract.json");
 
+      const preview = await captureStreams(() => runCli(["plan", "preview", planPath]).catch((err: Error) => err.message));
+      expect(preview.result, "preview refuses the same input before any Git write").toBe(1);
+      expect(preview.stderr).toContain("rejected: unreadable-contract:");
+      expect(preview.stderr).toContain("no-such-contract.json");
+
       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
     } finally {
@@ -96,6 +101,11 @@ describe("input rejections that used to be exit 3 (spec §9.3 / §6.3)", () => {
       expect(rc).toBe(1);
       expect(stderr).toContain("rejected: unreadable-contract:");
       expect(stderr).toContain("not valid JSON");
+
+      const preview = await captureStreams(() => runCli(["plan", "preview", planPath]).catch((err: Error) => err.message));
+      expect(preview.result, "preview refuses the same input before any Git write").toBe(1);
+      expect(preview.stderr).toContain("rejected: unreadable-contract:");
+      expect(preview.stderr).toContain("not valid JSON");
 
       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
