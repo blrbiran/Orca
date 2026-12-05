@@ -155,10 +155,10 @@ export async function webFixture(snapshot = profileSnapshot(), tasks: readonly W
     profileIds: { estimator: "all", worker: "all", handoff: "all", goalReview: "all" }, profileHashes: { estimator: frozen.profileHash, worker: frozen.profileHash, handoff: frozen.profileHash, goalReview: frozen.profileHash }, contextPolicy: { handoffAtContextTokens: 800_000 },
     selectionsHash: (await resolveGroupSelections({ store: h.store, port }, "g", "human")).selectionsHash ?? "0".repeat(64) });
   /** Task 5: imports the same plan as a second group with no estimate queued (a debug group's import), outside any command ledger row (its revision is set as a command would). */
-  const importDeferred = (groupId: string) => h.store.transaction(() => {
-    const plan = normalizeControlPlan({ ...readSchedulerControlPlanSource(trustedConfig.resolveTarget()), repoId: "repo", planId: "plan" });
+  const importDeferred = (groupId: string, repoId = "repo") => h.store.transaction(() => {
+    const plan = normalizeControlPlan({ ...readSchedulerControlPlanSource(trustedConfig.resolveTarget()), repoId, planId: "plan" });
     const written = writeImportedPlan({ ...deps, estimatorObservation: () => ({ profile: frozen, observed, probeFailureCode: null, resolution: prepared.observation.resolution }) },
-      { groupId, repoId: "repo", planId: "plan", plan, actorId: "human", commandId: `import-${groupId}`, estimatorProfileId: "all", estimatorProfileHash: frozen.profileHash, estimateMode: "soft" }, null, { estimate: "deferred" });
+      { groupId, repoId, planId: "plan", plan, actorId: "human", commandId: `import-${groupId}`, estimatorProfileId: "all", estimatorProfileHash: frozen.profileHash, estimateMode: "soft" }, null, { estimate: "deferred" });
     updateRevision(h.store, groupId, 1); // what applyWebCommand does after a command's apply: a group row is never read at revision 0
     return written;
   });

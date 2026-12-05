@@ -5,6 +5,8 @@ import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShap
  */
 import { stripVTControlCharacters } from "node:util";
 import { EntryRejection } from "../../entry/envelope.js";
+import type { GroupSummaryField } from "../../control/webProtocol.js";
+import { PanelAnswer } from "../panelCommand.js";
 import { ProjectNotMounted, resolveId } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, field, text } from "./format.js";
@@ -542,21 +544,57 @@ export function evidenceMissingLines(groupId: string, runs: Array<{ runId?: unkn
 
 /**
  * Tester #272 (2): `group list --json` answered every group's whole summary (173 KB on 90 groups). `--fields` keeps the
- * named fields of each group; a name the group summary does not define is refused with the ones it does. The schema is
- * loaded only when --fields is given, so a plain list loads no more than before.
+ * named fields of each group; a name the group summary does not define is refused with the ones it does.
  */
-async function listFields(c: WriteContext): Promise<string[] | null> {
+async function listFields(c: WriteContext): Promise<ReadonlySet<GroupSummaryField> | null> {
   const value = c.args.flags.fields;
   if (value === undefined) return null;
   if (!c.args.global.json) throw new EntryRejection("control-cli-argument-invalid", "--fields shapes the --json items: pass --json");
   const names = String(value).split(",").map((name) => name.trim()).filter((name) => name !== "");
-  const { groupSummarySchema } = await import("../../control/webProtocol.js");
-  const valid = Object.keys(groupSummarySchema.shape);
-  const unknown = names.filter((name) => !valid.includes(name));
+  const { groupSummaryFields } = await import("../../control/webProtocol.js");
+  const unknown = names.filter((name) => !(groupSummaryFields as readonly string[]).includes(name));
   if (names.length === 0 || unknown.length > 0) {
-    throw new EntryRejection("control-cli-argument-invalid", `${names.length === 0 ? "--fields names no field" : `--fields: unknown field${unknown.length === 1 ? "" : "s"} ${unknown.join(", ")}`}; a group has ${valid.join(", ")}`);
+    throw new EntryRejection("control-cli-argument-invalid", `${names.length === 0 ? "--fields names no field" : `--fields: unknown field${unknown.length === 1 ? "" : "s"} ${unknown.join(", ")}`}; a group has ${groupSummaryFields.join(", ")}`);
   }
-  return names;
+  return new Set(names as GroupSummaryField[]);
+}
+
+const GROUP_LIST_TEXT_FIELDS = ["repoId", "state", "storedState", "commandRevision", "goal", "counts", "completion", "stopState", "overGrant", "archived", "archiveKind"] as const satisfies readonly GroupSummaryField[];
+
+async function readCompactGroupList(context: WriteContext, fields: ReadonlySet<GroupSummaryField>): Promise<Summary> {
+  const { commandErrorBodySchema, groupListResponseSchema } = await import("../../control/webProtocol.js");
+  let body: unknown;
+  try {
+    body = await context.read(`group-list?fields=${encodeURIComponent([...fields].join(","))}`, { rejectIncompleteResponse: true });
+  } catch (error) {
+    if (!(error instanceof PanelAnswer) || error.response.status !== 404) throw error;
+    const refusal = commandErrorBodySchema.safeParse(error.response.body);
+    if (!refusal.success || refusal.data.error.code !== "route-not-found") throw error;
+    return await context.read("summary") as Summary;
+  }
+  if (!groupListResponseSchema(fields).safeParse(body).success) {
+    throw new EntryRejection("control-cli-response-invalid", "the panel answered group-list with an invalid response");
+  }
+  // Validate the parsed JSON without replacing it with Zod's schema-ordered object. V1's decorations are appended.
+  const summary = { ...body as Summary, schema: "orca-control-summary-v1" };
+  return summary;
+}
+
+async function readGroupList(context: WriteContext): Promise<unknown> {
+  const repoId = context.args.global.project === undefined ? undefined : (await context.project()).repoId;
+  const keep = await listFields(context);
+  let body: Summary;
+  if (context.args.global.json && keep === null) {
+    body = await context.read("summary") as Summary;
+  } else {
+    const fields = new Set<GroupSummaryField>(keep ?? GROUP_LIST_TEXT_FIELDS);
+    if (repoId !== undefined) fields.add("repoId");
+    body = await readCompactGroupList(context, fields);
+  }
+  if (repoId !== undefined) body = { ...body, groups: body.groups.filter((group) => group.repoId === repoId) };
+  if (keep === null) return body;
+  const { projectGroupSummary } = await import("../../control/webProtocol.js");
+  return { ...body, groups: body.groups.map((group) => projectGroupSummary(group, keep)) };
 }
 
 const groupList = (body: unknown): string => {
@@ -880,18 +918,10 @@ export const READ_ROWS: CommandDef[] = [
     } }),
   // Issue 151: every group by default (spec §4); with --project, only that project's groups.
   read({ domain: "group", action: "list", summary: "every group (with --project, that project's): id, repository, state, revision, goal",
-    paths: async (c) => { await listFields(c); return ["summary"]; },
+    paths: () => [], // The composed read probes the compact route before deciding whether to read summary.
     flags: [{ name: "fields", type: "string", summary: "with --json: keep only these comma-separated fields of each group (groupId is always kept), e.g. state,completion" }],
     examples: ["orca group list", "orca group list --json --fields state,completion,counts"],
-    compose: async ([summary], context) => {
-      const keep = await listFields(context);
-      let body = summary as Summary;
-      if (context.args.global.project !== undefined) {
-        const { repoId } = await context.project();
-        body = { ...body, groups: body.groups.filter((g) => g.repoId === repoId) };
-      }
-      return keep === null ? body : { ...body, groups: body.groups.map((g) => Object.fromEntries(Object.entries(g).filter(([key]) => key === "groupId" || keep.includes(key)))) };
-    },
+    compose: (_bodies, context) => readGroupList(context),
     format: groupList }),
   read({ domain: "group", action: "show", summary: "one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view", positionals: [GROUP],
     flags: [{ name: "runs", type: "string", summary: `${RUNS_MODES.join(" or ")}: full (default) prints each run's whole entry; summary prints one compact entry per run (${RUN_SUMMARY_FIELDS.join(", ")})` }],

@@ -2115,7 +2115,7 @@ export const requirementViewSchema = z.object({
 }).strict();
 export type RequirementViewV1 = z.infer<typeof requirementViewSchema>;
 
-export const controlSummarySchema = z
+const controlSummaryObject = z
   .object({
     schema: z.literal("orca-control-summary-v1"),
     epoch: nonemptyString,
@@ -2126,11 +2126,41 @@ export const controlSummarySchema = z
     // Issue 94: groups whose stored body does not parse, by id and parse error; absent when there are none.
     unreadable: z.array(z.object({ groupId: idSchema, reason: nonemptyString, requirement: z.boolean().nullable() }).strict()).min(1).optional(),
   })
-  .strict()
-  .superRefine((value, ctx) => {
-    requireSortedUnique(value.groups, (group) => group.groupId, ctx, ["groups"]);
-    if (value.unreadable !== undefined) requireSortedUnique(value.unreadable, (row) => row.groupId, ctx, ["unreadable"]);
-  });
+  .strict();
+
+function validateSummaryOrder(value: { groups: Array<{ groupId: string }>; unreadable?: Array<{ groupId: string }> }, ctx: z.RefinementCtx): void {
+  requireSortedUnique(value.groups, (group) => group.groupId, ctx, ["groups"]);
+  if (value.unreadable !== undefined) requireSortedUnique(value.unreadable, (row) => row.groupId, ctx, ["unreadable"]);
+}
+
+export const controlSummarySchema = controlSummaryObject.superRefine(validateSummaryOrder);
+
+const groupSummaryFieldSchema = groupSummarySchema.keyof();
+export type GroupSummaryField = z.infer<typeof groupSummaryFieldSchema>;
+export const groupSummaryFields = groupSummaryFieldSchema.options;
+const maxGroupListFieldsLength = groupSummaryFields.join(",").length;
+export const GROUP_LIST_SCHEMA = "orca-control-group-list-v1";
+
+export function parseGroupListFields(value: unknown): ReadonlySet<GroupSummaryField> | null {
+  if (typeof value !== "string" || value.length > maxGroupListFieldsLength) return null;
+  const names = value.split(",");
+  const parsed = z.array(groupSummaryFieldSchema).max(groupSummaryFields.length).safeParse(names);
+  if (!parsed.success || new Set(names).size !== names.length) return null;
+  return new Set(["groupId", ...parsed.data]);
+}
+
+/** Pick in wire order, including decorations appended after the original summary was validated. */
+export function projectGroupSummary(group: { groupId: string }, fields: ReadonlySet<string>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(group).filter(([key]) => key === "groupId" || fields.has(key)));
+}
+
+export function groupListResponseSchema(fields: ReadonlySet<GroupSummaryField>) {
+  const shape = Object.fromEntries([...fields].map((key) => [key, groupSummarySchema.shape[key]]));
+  return controlSummaryObject.extend({
+    schema: z.literal(GROUP_LIST_SCHEMA),
+    groups: z.array(z.object({ ...shape, groupId: idSchema }).strict()),
+  }).superRefine(validateSummaryOrder);
+}
 
 export const allocationViewSchema = z
   .object({

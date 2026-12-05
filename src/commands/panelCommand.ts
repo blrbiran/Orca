@@ -5,7 +5,7 @@
 import { dispatchedRunHeaders } from "../control/commandClient.js";
 import { discoverSocketPath } from "../entry/discovery.js";
 import { EntryRejection, exitCodeFor, localError, type CliResponseV1 } from "../entry/envelope.js";
-import { controlGet, controlUpload } from "../entry/operations.js";
+import { controlGet, controlUpload, type ControlGetOptions } from "../entry/operations.js";
 import { errorOf, printResponse } from "./output.js";
 import { personTokenHeaders } from "./person.js";
 import { ProjectNotMounted, resolveId, resolveProject, type ProjectRef } from "./resolve.js";
@@ -22,7 +22,7 @@ export interface PanelSession {
   /** Sent with every request of this invocation (CLI v2 spec §15.5: the dispatched-run marker from the environment). */
   headers: Record<string, string>;
   /** GET, memoised for this invocation; a non-2xx answer throws PanelAnswer, a local refusal EntryRejection. */
-  read(path: string): Promise<unknown>;
+  read(path: string, options?: ControlGetOptions): Promise<unknown>;
   /** GET again, bypassing the memo (spec §14 R1: a retry looks the command up fresh). */
   fresh(path: string): Promise<CliResponseV1>;
   /** Forget what was read, so the next read of a path asks the panel again. */
@@ -37,13 +37,15 @@ export function openSession(args: ParsedArgs, io: CommandIo): PanelSession {
   // CLI v2 spec §15.3: the person token only with --as-person (refused here under the dispatched-run marker).
   const headers = { ...dispatchedRunHeaders(io.env), ...(args.global.asPerson ? personTokenHeaders(io.env) : {}) };
   const memo = new Map<string, Promise<unknown>>();
-  const fresh = (path: string) => controlGet({ socketPath, client, path, headers });
+  const strictMemo = new Map<string, Promise<unknown>>();
+  const fresh = (path: string, options?: ControlGetOptions) => controlGet({ socketPath, client, path, headers, ...options });
   return {
     socketPath, client, headers, fresh,
-    read(path) {
-      let pending = memo.get(path);
+    read(path, options) {
+      const cache = options?.rejectIncompleteResponse ? strictMemo : memo;
+      let pending = cache.get(path);
       if (pending === undefined) {
-        pending = fresh(path).then((response) => {
+        pending = fresh(path, options).then((response) => {
           if (response.status === 0) {
             const error = (response.body as { error: { code: string; message: string; retryable: boolean } }).error;
             throw new EntryRejection(error.code, error.message, error.retryable);
@@ -51,11 +53,11 @@ export function openSession(args: ParsedArgs, io: CommandIo): PanelSession {
           if (response.status < 200 || response.status >= 300) throw new PanelAnswer(response);
           return response.body;
         });
-        memo.set(path, pending);
+        cache.set(path, pending);
       }
       return pending;
     },
-    forget() { memo.clear(); },
+    forget() { memo.clear(); strictMemo.clear(); },
     async upload(path, bytes) {
       const response = await controlUpload({ socketPath, client, path, bytes, headers });
       if (response.status === 0) {
@@ -99,7 +101,7 @@ interface ProjectsBody { projects: Array<{ projectKey: string; path: string; con
 export function contextFor(args: ParsedArgs, io: CommandIo, session: PanelSession, ids: Record<string, string>): WriteContext {
   let project: Promise<ProjectRef> | null = null;
   return {
-    args, ids, io, read: (path) => session.read(path), upload: (path, bytes) => session.upload(path, bytes),
+    args, ids, io, read: (path, options) => session.read(path, options), upload: (path, bytes) => session.upload(path, bytes),
     project() {
       project ??= session.read("projects").then((body) => {
         const flag = args.global.project;

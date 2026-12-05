@@ -7,6 +7,7 @@ import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview
 import { parseHistoryQuery, readGroupHistory } from "./controlHistory.js";
 import { withAwaitingConfirm } from "../control/autoConfirm.js";
 import { workHealthFacts, workHealthSchema } from "../control/workHealth.js";
+import { GROUP_LIST_SCHEMA, parseGroupListFields, projectGroupSummary } from "../control/webProtocol.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
 import { groupRepoId } from "../control/executionDriver.js";
 import { fundingPreview, limitCheck } from "../control/fundedAllowance.js";
@@ -327,6 +328,16 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       return;
     }
     res.json(readDecoratedSummary(since));
+  }));
+
+  if (channel === "socket") app.get("/api/control/group-list", asyncRoute((req, res) => {
+    const fields = parseGroupListFields(req.query.fields);
+    if (fields === null) {
+      sendControlError(res, 400, "query-invalid", "fields must be a comma-separated list of distinct group summary fields");
+      return;
+    }
+    const summary = readDecoratedSummary(null);
+    res.json({ ...summary, schema: GROUP_LIST_SCHEMA, groups: summary.groups.map((group) => projectGroupSummary(group, fields)) });
   }));
 
   app.get("/api/control/open-groups", asyncRoute((req, res) => {

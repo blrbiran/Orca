@@ -20,10 +20,12 @@ function checkPath(path: string, allowQuery: boolean): void {
   if (allowQuery && BINARY.test(route)) throw new EntryRejection("control-cli-binary-route", "evidence artifacts are binary; read runs/<id>/evidence for the manifest");
 }
 
-export async function controlGet(input: { socketPath: string; client: string; path: string; headers?: Record<string, string> }): Promise<CliResponseV1> {
+export interface ControlGetOptions { rejectIncompleteResponse?: true }
+
+export async function controlGet(input: { socketPath: string; client: string; path: string; headers?: Record<string, string> } & ControlGetOptions): Promise<CliResponseV1> {
   try {
     checkPath(input.path, true);
-    const { status, body } = await requestOverSocket({ socketPath: input.socketPath, method: "GET", path: input.path, client: input.client, headers: input.headers });
+    const { status, body } = await requestOverSocket({ ...input, method: "GET" });
     return { schema: "orca-cli-response-v1", status, body };
   } catch (error) {
     if (error instanceof EntryRejection) return localError(error);

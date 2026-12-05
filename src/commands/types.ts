@@ -4,6 +4,7 @@
  */
 import type { CommandVerbV1 } from "../control/webProtocol.js";
 import type { CliResponseV1 } from "../entry/envelope.js";
+import type { ControlGetOptions } from "../entry/operations.js";
 
 export type FlagType = "string" | "integer" | "boolean";
 
@@ -84,7 +85,7 @@ export interface WriteContext {
   /** Ids already resolved against the panel (group, task, run, repo, …). */
   ids: Record<string, string>;
   /** GET over the socket, memoised for this invocation only; a non-2xx answer throws a PanelAnswer. */
-  read(path: string): Promise<unknown>;
+  read(path: string, options?: ControlGetOptions): Promise<unknown>;
   /** Gaps spec §4.7: POST raw bytes (an attachment) outside the command ledger; a non-2xx answer throws a PanelAnswer. */
   upload(path: string, bytes: Buffer): Promise<unknown>;
   /** Spec §4 "Project": --project, else the registered repository holding cwd, else the only one. */

@@ -42,7 +42,7 @@ export async function fakePanel(routes: Record<string, Route>) {
       const nth = counts.get(key) ?? 0;
       counts.set(key, nth + 1);
       const route = routes[key] ?? routes[`${req.method} *`];
-      const answer: Answer = route === undefined ? { status: 404, body: { error: { code: "route-not-found", message: key, retryable: false } } } : typeof route === "function" ? route(recorded, nth) : route;
+      const answer: Answer = route === undefined ? { status: 404, body: { error: { code: "route-not-found", message: key, commandRevision: null, evidenceIds: [], retryable: false } } } : typeof route === "function" ? route(recorded, nth) : route;
       if (answer === "drop") { req.socket.destroy(); return; }
       res.writeHead(answer.status, { "content-type": "application/json" }).end(JSON.stringify(answer.body));
     });
