@@ -461,6 +461,8 @@ export function App(): JSX.Element {
   /** The reducer's latest value, for callbacks that outlive the render they were built in. */
   const controlNow = useRef(control);
   controlNow.current = control;
+  /** Receipts may consult the poll already requested by the page, never start another list request. */
+  const summaryPoll = useRef<Promise<ControlSummaryV1> | null>(null);
   /** Command ids whose lookup is already in flight, so one tick does not ask twice. */
   const resolving = useRef<Set<string>>(new Set());
   /** Closed identities bridge the time between a fast lookup and the reducer's next render. */
@@ -499,7 +501,9 @@ export function App(): JSX.Element {
     const state = controlNow.current;
     const since = state.epoch !== null && !state.refetchRequired ? state.changeSeq : undefined;
     try {
-      const summary = await fetchControlSummary(since);
+      const pending = fetchControlSummary(since);
+      summaryPoll.current = pending;
+      const summary = await pending;
       dispatchControl({ type: "summary", value: summary, partial: since !== undefined });
       // N1 spec §11.2: the open requirement's details move with the summary's changeSeq pull -- re-read when it is listed.
       const open = requirementNow.current;
@@ -517,20 +521,22 @@ export function App(): JSX.Element {
     for (const command of controlNow.current.uncertainCommandIds) void resolveUncertain(command);
   };
 
-  const readControlGroup = async (groupId: string): Promise<void> => {
+  const readControlGroup = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
     try {
-      dispatchControl({ type: "group", value: await fetchControlGroup(groupId) });
+      const value = await fetchControlGroup(groupId);
+      if (stillCurrent?.(value.epoch) !== false) dispatchControl({ type: "group", value });
     } catch (err) {
-      dispatchControl({ type: "refusal", place: "group", groupId, value: controlFailureFrom(err) });
+      if (stillCurrent?.() === false) return;
+      dispatchControl({ type: "group-read-failed", groupId, value: controlFailureFrom(err) });
     }
   };
 
-  const readRequirement = async (groupId: string): Promise<void> => {
+  const readRequirement = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
     try {
       const value = await fetchRequirement(groupId);
-      setRequirementViews((all) => ({ ...all, [groupId]: value }));
+      if (stillCurrent?.(value.epoch) !== false) setRequirementViews((all) => ({ ...all, [groupId]: value }));
     } catch (err) {
-      dispatchControl({ type: "refusal", place: "panel", groupId, value: controlFailureFrom(err) });
+      if (stillCurrent?.() !== false) dispatchControl({ type: "refusal", place: "panel", groupId, value: controlFailureFrom(err) });
     }
   };
 
@@ -543,8 +549,10 @@ export function App(): JSX.Element {
     const id = `${command.groupId}\0${command.commandId}`;
     if ((!explicit && (command.parked || closedLookups.current.has(id))) || resolving.current.has(id)) return;
     resolving.current.add(id);
+    const lookupAuth = authNow.current, lookupScope = scopeKeyNow.current;
     const result = await recoverUncertainCommand(command.groupId, command.commandId);
     resolving.current.delete(id);
+    if (lookupAuth !== authNow.current) return;
     if (result.kind === "missing-group") {
       closedLookups.current.add(id);
       dispatchControl({ type: "command-parked", value: command, reason: "group-missing" });
@@ -559,39 +567,32 @@ export function App(): JSX.Element {
       return;
     }
     closedLookups.current.add(id);
-    // Reloaded results may arrive before the first summary is committed into React's cache.
-    let group: ControlSummaryV1["groups"][number] | undefined = controlNow.current.groups[command.groupId];
-    if (command.importPlan !== true && group === undefined) {
-      try { group = (await fetchControlSummary()).groups.find((candidate) => candidate.groupId === command.groupId); }
-      catch (err) {
-        closedLookups.current.delete(id);
-        dispatchControl({ type: "command-lookup-failed", value: command, refusal: controlFailureFrom(err) });
-        return; // Keep the original id until its owner can be read safely.
-      }
-    }
-    // A retained answer resolves the original identity even after its owner group disappeared.
-    // An absent result is typed by the lookup route only while its group still exists.
+    // A retained answer resolves the original identity even after its owner leaves the list. A detail refresh
+    // must not gate the receipt or require a full list read. An absent result is typed only for an existing group.
     dispatchControl({ type: "command-resolved", value: command });
     const place = command.importPlan === true ? ("import" as const) : ("group" as const);
-    if (result.kind === "absent") dispatchControl({ type: "refusal", place, groupId: command.groupId, value: result.refusal });
-    // The command did reach the ledger and succeeded: the unknown outcome shown where the person acted is answered.
     const succeeded = result.kind === "found" && result.lookup.originalStatus < 400;
+    const refusal = result.kind === "absent" ? result.refusal : succeeded ? null
+      : refusalFromAnswer({ kind: "answered", status: result.lookup.originalStatus, body: result.lookup.body });
     if (succeeded) dispatchControl({ type: "command-succeeded", place, groupId: command.groupId });
-    // Final review A5+A6-1: it reached the ledger and was refused -- that refusal replaces the unknown outcome, where this
-    // command's refusals are shown (an import's in the import form, with a refused plan's problems).
-    if (result.kind === "found" && !succeeded) {
-      const refusal = refusalFromAnswer({ kind: "answered", status: result.lookup.originalStatus, body: result.lookup.body });
-      dispatchControl({ type: "refusal", place, groupId: command.groupId, value: refusal });
+    if (refusal !== null) dispatchControl({ type: "refusal", place, groupId: command.groupId, value: refusal });
+    const expectedEpoch = controlNow.current.epoch ?? controlConfig?.epoch;
+    const current = (epoch?: string) => lookupAuth === authNow.current && lookupScope === scopeKeyNow.current
+      && (controlNow.current.epoch ?? controlConfig?.epoch) === expectedEpoch && (epoch === undefined || epoch === expectedEpoch);
+    let group: ControlSummaryV1["groups"][number] | undefined = controlNow.current.groups[command.groupId];
+    if (group === undefined && summaryPoll.current !== null) {
+      // At reload the poll can have returned before React commits it. Its result may classify a detail, but the
+      // receipt above is already applied, including if the poll fails or never arrives.
+      const polled = await summaryPoll.current.catch(() => null);
+      if (polled !== null && current(polled.epoch)) group = polled.groups.find((candidate) => candidate.groupId === command.groupId);
     }
-    // An import that did not succeed made no group: reading it would only store a group-not-found no view shows.
-    if ((command.importPlan === true && !succeeded) || group === undefined) return;
-    if (group?.state === "clarifying" || group?.requirement !== undefined) {
-      const refusal = result.kind === "absent" ? result.refusal : succeeded ? null
-        : refusalFromAnswer({ kind: "answered", status: result.lookup.originalStatus, body: result.lookup.body });
+    if (group === undefined || !current()) return;
+    const requirement = group.state === "clarifying" || group.requirement !== undefined;
+    if (requirement) {
       setRequirementRefusal(refusal);
-      await readRequirement(command.groupId);
-      if (group.state !== "clarifying") await readControlGroup(command.groupId);
-    } else await readControlGroup(command.groupId);
+      await readRequirement(command.groupId, current);
+    }
+    if (current() && group.state !== "clarifying" && (succeeded || requirement)) await readControlGroup(command.groupId, current);
   };
 
   /**

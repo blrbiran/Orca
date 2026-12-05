@@ -212,6 +212,91 @@ describe("App's recovery of an uncertain command", () => {
     expect(reads).toEqual([]);
   });
 
+  it.each([202, 409])("settles a retained %i receipt for an unlisted group without a full-list refresh", async (originalStatus) => {
+    const fallback = globalThis.fetch;
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requests.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.startsWith("/api/control/summary")) return jsonResponse({ ...summary, groups: [] });
+      return fallback(input, init);
+    });
+    await renderWaitingOnReloadedCommand();
+    const duringLookup = requests.filter((request) => request === "GET /api/control/summary").length;
+    expect(duringLookup).toBeGreaterThan(0);
+    const accepted = { schema: "orca-command-success-v1", commandId: COMMAND, commandRevision: 7, projectionSeq: 5 };
+    const refused = { error: { code: "revision-conflict", message: "Conflict", commandRevision: 7, evidenceIds: [], retryable: false } };
+    lookupGate.release(jsonResponse({ schema: "orca-command-lookup-v1", originalStatus, body: originalStatus === 202 ? accepted : refused }));
+    await waitFor(() => expect(storedIds()).toEqual([]));
+    expect(lookups).toEqual([LOOKUP_PATH]);
+    expect(requests.filter((request) => request === "GET /api/control/summary")).toHaveLength(duringLookup);
+    expect(requests.filter((request) => request.startsWith("POST "))).toEqual([]);
+  });
+
+  it("resolves a kept receipt while the initial list is still in flight", async () => {
+    const fallback = globalThis.fetch;
+    const list = gate();
+    const lists: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("/api/control/summary")) {
+        lists.push(url);
+        return list.released;
+      }
+      return fallback(input, init);
+    });
+    window.location.hash = "#tasks";
+    render(<App />);
+    try {
+      await waitFor(() => expect(lists).toEqual(["/api/control/summary"]));
+      await waitFor(() => expect(lookups).toEqual([LOOKUP_PATH]));
+      lookupGate.release(jsonResponse({ schema: "orca-command-lookup-v1", originalStatus: 202, body: {
+        schema: "orca-command-success-v1", commandId: COMMAND, commandRevision: 7, projectionSeq: 5,
+      } }));
+      await waitFor(() => expect(storedIds()).toEqual([]));
+      expect(lists).toHaveLength(1);
+    } finally { list.release(jsonResponse({ ...summary, groups: [] })); }
+  });
+
+  it("does not refresh a listed group's detail after a retained refusal", async () => {
+    const fallback = globalThis.fetch;
+    const details: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === `/api/control/groups/${GROUP}`) {
+        details.push(url);
+        return jsonResponse({ error: { code: "recovery-blocked", message: "Detail unavailable" } }, 503);
+      }
+      return fallback(input, init);
+    });
+    await renderWaitingOnReloadedCommand();
+    lookupGate.release(jsonResponse({ schema: "orca-command-lookup-v1", originalStatus: 409,
+      body: { error: { code: "control-command-conflict", message: "Original refusal", commandRevision: 6, evidenceIds: [], retryable: false } } }));
+    await waitFor(() => expect(storedIds()).toEqual([]));
+    expect(details).toEqual([]);
+  });
+
+  it("keeps a recovered revision refusal when the selected group's invalidation read fails", async () => {
+    const fallback = globalThis.fetch;
+    let detailReads = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/projects") return jsonResponse({ projects: [{ projectKey: "orca", controlRepoId: "orca" }] });
+      if (String(input) === `/api/control/groups/${GROUP}` && ++detailReads > 1) {
+        return jsonResponse({ error: { code: "recovery-blocked", message: "Detail unavailable" } }, 503);
+      }
+      return fallback(input, init);
+    });
+    await renderWaitingOnReloadedCommand();
+    fireEvent.click(await screen.findByRole("button", { name: "g · running" }));
+    await screen.findByRole("region", { name: `Control group ${GROUP}` });
+    lookupGate.release(jsonResponse({ schema: "orca-command-lookup-v1", originalStatus: 409,
+      body: { error: { code: "revision-conflict", message: "Original refusal", commandRevision: 7, evidenceIds: [], retryable: false } } }));
+    await waitFor(() => expect(detailReads).toBeGreaterThan(1));
+    await waitFor(() => expect(storedIds()).toEqual([]));
+    fireEvent.click(screen.getByRole("link", { name: "Board" }));
+    expect((await screen.findByTestId(`card-refusal-${GROUP}`)).textContent).toContain("revision-conflict");
+  });
+
   it("parks a missing group once, preserves its identity after dismissal and reload, then checks once on request", async () => {
     const fallback = globalThis.fetch;
     const posts: string[] = [];

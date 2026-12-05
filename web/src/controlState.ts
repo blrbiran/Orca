@@ -66,6 +66,7 @@ export interface ControlClientState {
 export type ControlClientEvent =
   | { type: "summary"; value: ControlSummaryV1; partial?: boolean }
   | { type: "group"; value: GroupViewV1 }
+  | { type: "group-read-failed"; groupId: string; value: ControlRefusal }
   | { type: "recovery"; value: RecoveryViewV1 }
   | { type: "draft"; key: string; text: string }
   | { type: "command-uncertain"; value: UncertainCommand }
@@ -195,6 +196,11 @@ export function reduceControlState(state: ControlClientState, event: ControlClie
       return reduceSummary(state, event);
     case "group":
       return reduceGroup(state, event.value);
+    case "group-read-failed":
+      // A failed re-read can explain why the detail is unavailable, but not replace its command outcome.
+      return Object.hasOwn(state.refusals, event.groupId)
+        ? { ...state, panelRefusal: event.value }
+        : reduceControlState(state, { type: "refusal", place: "group", groupId: event.groupId, value: event.value });
     case "recovery":
       return reduceRecovery(state, event.value);
     case "draft": {
