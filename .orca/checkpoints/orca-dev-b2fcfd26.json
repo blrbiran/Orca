@@ -3,41 +3,46 @@
   "runId": "orca-dev-b2fcfd26",
   "runtime": "claude-code",
   "sessionRef": "b2fcfd26-19f8-495a-98e1-938fb9aa38d0",
-  "writtenAt": "2026-12-05T15:27:40.114Z",
-  "head": "6b5cef48d9624f36c5290100b59cf2321ea63da3",
+  "writtenAt": "2026-12-05T15:52:23.124Z",
+  "head": "049dc2a482f1f1b420a5b73edba71173a87b61ca",
   "level": {
     "kind": "reading",
-    "level": 351945,
+    "level": 454908,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Integrate verified #646 Flow and requirement qualification only after their independent evidence is available.",
-    "Record review disposition, write the #649 pump-only close plan, and implement its TDD slice without claiming that background/request ownership is complete.",
-    "Record sibling-repo compatibility evidence and finish handoffs before any authorized push."
+    "Use handoff §3 latest. Verify and independently review the Flow Git-isolation follow-up and runtime pump-close candidate from their own worktrees, then rerun gates on integration and main.",
+    "Review ccloop reader-only candidate in /private/tmp/ccloop-format-reader.airYte; no repin until compatible and no new tag until the Orca paths and writer exclusion are qualified.",
+    "Continue #646 history fact matrix and actual packaged rollback qualification; retain V1 and Web default until all gates pass."
   ],
   "open": [
-    "#646 actual rollback distribution and interrupted membership maintenance, remaining writers, exact facets, live-write history, Web default unchanged",
-    "#649 complete ownership, detached identity, shutdown/close race, and legacy recovery not migrated",
-    "#654/#655 old pin and actual revoke boundary, #656 mixed writer exclusion, #659 read-only probe batching"
+    "#646 exact counts, terminal damage, live-writes v2 history, Flow schedule, actual deployment rollback distribution and interrupted membership maintenance",
+    "#649 separated-as-close evidence, full request/check/driver ownership and legacy/new claim/evidence/settlement convergence not complete",
+    "#654/#655 actual prior-writer revocation, #656 legacy-writer exclusion, #659 bounded probe and hash reuse not complete"
   ],
-  "awaitingHuman": [],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "Identify an immutable actual previous Orca deployment distribution if retained externally; otherwise qualify a bridge before enabling membership."
+    }
+  ],
   "measurements": [
     {
       "command": "git status --short --branch",
       "exitCode": 0,
-      "commit": "6b5cef48d9624f36c5290100b59cf2321ea63da3",
-      "observedAt": "2026-12-05T15:27:40.028Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b2fcfd26-Om65Wv/1.txt"
+      "commit": "049dc2a482f1f1b420a5b73edba71173a87b61ca",
+      "observedAt": "2026-12-05T15:52:22.953Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b2fcfd26-8FqThp/1.txt"
     },
     {
-      "command": "git log --oneline -4",
+      "command": "git log --oneline -5",
       "exitCode": 0,
-      "commit": "6b5cef48d9624f36c5290100b59cf2321ea63da3",
-      "observedAt": "2026-12-05T15:27:40.057Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b2fcfd26-Om65Wv/2.txt"
+      "commit": "049dc2a482f1f1b420a5b73edba71173a87b61ca",
+      "observedAt": "2026-12-05T15:52:23.019Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b2fcfd26-8FqThp/2.txt"
     }
   ]
 }
