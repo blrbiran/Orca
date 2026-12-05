@@ -143,15 +143,15 @@ describe("Flow membership writer qualification (#644/#646)", () => {
   // The fixture's world() runs `git init`/`add` with the inherited environment. This witness sets
   // private sentinel values, shows the unguarded call is redirected (red), then shows the local
   // guard is what keeps the fixture's own repository (green). Nothing outside a temp root is used.
-  it("isolates the fixture's git from inherited GIT_DIR/GIT_INDEX_FILE", () => {
+  it("isolates the fixture's git from inherited GIT_DIR/GIT_INDEX_FILE", async () => {
     const root = mkdtempSync(join(tmpdir(), "orca-flow-writer-git-"));
     const redirected = join(root, "redirected"), isolated = join(root, "isolated");
     const sentinelIndex = join(root, "sentinel-index");
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
     try {
       mkdirSync(redirected);
       mkdirSync(isolated);
       const sentinelGit = join(root, "sentinel-git");
-      const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
       process.env.GIT_DIR = sentinelGit;
       process.env.GIT_INDEX_FILE = sentinelIndex;
       // Red: the fixture's own unguarded call shape writes to the sentinel, not its own repository.
@@ -160,13 +160,17 @@ describe("Flow membership writer qualification (#644/#646)", () => {
       expect(existsSync(sentinelGit), "red: the inherited path received the repository").toBe(true);
       rmSync(sentinelGit, { recursive: true, force: true });
       // Green: the local guard is what makes the same call own the fixture's repository.
-      withoutInheritedGit(() => { execFileSync("git", ["init", "-q", "--", isolated], { env: process.env }); });
+      await withoutInheritedGit(() => { execFileSync("git", ["init", "-q", "--", isolated], { env: process.env }); });
       expect(existsSync(join(isolated, ".git")), "green: the guarded call owns its repository").toBe(true);
       expect(existsSync(sentinelIndex)).toBe(false);
+      expect(process.env.GIT_DIR, "the awaited guard restores the caller before it reads the environment").toBe(sentinelGit);
+      expect(process.env.GIT_INDEX_FILE).toBe(sentinelIndex);
+    } finally {
       for (const key of ["GIT_DIR", "GIT_INDEX_FILE"] as const) {
         if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
       }
-    } finally { rmSync(root, { recursive: true, force: true }); }
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("qualifies the socket start's parent and the pump's work child on committed membership", async () => {
