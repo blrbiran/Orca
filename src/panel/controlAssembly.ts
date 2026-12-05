@@ -117,7 +117,7 @@ export interface ControlRuntime {
    * delivery pass for the life of the process.
    */
   startPump(intervalMs: number): boolean;
-  /** Releases the store; resolves once nothing this runtime started off the pump still writes (the state directory, the corrections directory). */
+  /** Releases the store after the active pump pass and the runtime's stop completions settle. */
   close(): Promise<void>;
 }
 
@@ -354,13 +354,15 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
   let flow: PanelFlow | null = null;
   // Tester #468: the artifacts size the default `orca status` reads, measured off the pump at most once per interval.
   const artifactsSizer = createArtifactsSizer(store.stateDir);
-  const { pump, activePass } = createOrchestrationPump({
+  let closeRun: Promise<void> | null = null;
+  const { pump: runPump, activePass } = createOrchestrationPump({
     store, service, admissionGate, wakeHandlers, flowProjects,
     getDriver: () => driver,
     getFlow: () => flow,
     startCorrectionExport: () => { void correctionExporter?.maybeRun(); },
     startArtifactsSizing: () => { void artifactsSizer.maybeRun(); },
   });
+  const pump = () => closeRun === null ? runPump() : Promise.resolve();
 
   // Execution driver spec §2.1: only with a configured port. Unconfigured, nothing here runs and no
   // directory is created, so the panel is what it was before this slice.
@@ -436,7 +438,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     },
     pump,
     startPump(intervalMs: number): boolean {
-      if (timer !== null) return false;
+      if (closeRun !== null || timer !== null) return false;
       // unref'd: the pump is a thing the process does while it is alive, never a reason for it to
       // stay alive. A panel that has closed its server should exit.
       timer = setInterval(() => { void pump(); }, intervalMs);
@@ -444,13 +446,29 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
       driver?.start(intervalMs);
       return true;
     },
-    // Controller ruling P10: a shutdown already stopped the driver and awaited it; close does not
-    // start a second, un-awaited stop behind it.
-    close: async () => {
+    close() {
+      if (closeRun !== null) return closeRun;
+      // Publish the latch before stop callbacks can ask for another pump or close.
+      let finishClose!: (completion: Promise<void>) => void;
+      closeRun = new Promise<void>((resolve) => { finishClose = resolve; });
+      const pass = activePass();
       stopTimer();
-      if (shutdownRun === null) void driver?.stop();
-      try { await Promise.all([artifactsSizer.stop(), correctionExporter?.stop()]); }
-      finally { store.close(); }
+      finishClose((async () => {
+        try {
+          const outcomes = await Promise.allSettled([
+            pass,
+            // P10: join an existing shutdown, which already owns the driver's stop.
+            (async () => shutdownRun ?? driver?.stop())(),
+            (async () => artifactsSizer.stop())(),
+            (async () => correctionExporter?.stop())(),
+          ]);
+          const failure = outcomes.find((outcome) => outcome.status === "rejected");
+          if (failure !== undefined) throw failure.reason;
+        } finally { store.close(); }
+      })());
+      // Observe the shared rejection even if the initiating caller does not await close.
+      void closeRun.catch(() => undefined);
+      return closeRun;
     },
   });
 }

@@ -100,11 +100,15 @@ describe("the wake pump belongs to the process, not to a request", () => {
     } finally { await control.close(); }
   });
 
-  it("can be armed again after a close, because a restart is a new process's business", async () => {
+  // Ruling (#644/#649 Task 1, 2026-12-05): the implementation request authorized necessary test edits;
+  // close retires this runtime, not the timer of a replacement runtime.
+  it("only a new runtime can arm its timer after close", async () => {
     const control = await runtime();
-    expect(control.startPump(1_000)).toBe(true);
-    await control.close();
-    expect(control.startPump(1_000)).toBe(true);
-    await control.close();
+    try { expect(control.startPump(1_000)).toBe(true); }
+    finally { await control.close(); }
+    expect(control.startPump(1_000)).toBe(false);
+    const replacement = await runtime();
+    try { expect(replacement.startPump(1_000)).toBe(true); }
+    finally { await replacement.close(); }
   });
 });

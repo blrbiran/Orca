@@ -4,10 +4,13 @@ import { existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as artifacts from "../../src/control/artifactsSizeCache.js";
 import * as dispatch from "../../src/control/dispatch.js";
+import * as executionDriver from "../../src/control/executionDriver.js";
+import { openControlStore } from "../../src/control/store.js";
 import * as projection from "../../src/control/projection.js";
 import * as kernel from "../../src/flow/kernel.js";
-import { assembleControlRuntime, type ControlRuntime } from "../../src/panel/controlAssembly.js";
+import { assembleControlRuntime, type ControlAssemblyInput, type ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { shutdownCommandId } from "../../src/panel/controlLifecycle.js";
 import { controlRepoKey, resolveControlOptions } from "../../src/panel/controlOptions.js";
 
@@ -16,7 +19,7 @@ import { controlRepoKey, resolveControlOptions } from "../../src/panel/controlOp
 const roots: string[] = [];
 afterEach(async () => { while (roots.length) await rm(roots.pop()!, { recursive: true, force: true }); });
 
-async function assembled(configured: boolean) {
+async function assembled(configured: boolean, wrapPort?: ControlAssemblyInput["wrapPort"]) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "orca-assembly-driver-")));
   roots.push(root);
   const repo = join(root, "repo");
@@ -35,7 +38,7 @@ async function assembled(configured: boolean) {
   }
   const { rejection, ...control } = resolveControlOptions([], env, [{ projectKey: "proj", path: repo }]);
   expect(rejection).toBe(null);
-  const runtime = await assembleControlRuntime({ control, repos: [{ projectKey: "proj", path: repo }], epoch: "epoch-driver", env });
+  const runtime = await assembleControlRuntime({ control, repos: [{ projectKey: "proj", path: repo }], epoch: "epoch-driver", env, wrapPort });
   if (runtime === null) throw new Error("no runtime");
   return runtime;
 }
@@ -203,6 +206,169 @@ describe("the assembled orchestration pump (#649)", () => {
       await runtime.pump();
       expect(stages).toEqual(["deliver wakes", "publish"]);
     } finally { await runtime.close(); }
+  });
+});
+
+const eventLoopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+async function expectWriterHeld(stateDir: string) {
+  // Release a mistakenly acquired writer before asserting so the red control can clean up.
+  await expect(openControlStore({ stateDir }).then((other) => other.close()))
+    .rejects.toMatchObject({ code: "control-writer-active" });
+}
+
+const shutdownCommands = (store: ControlRuntime["store"]) =>
+  store.db.prepare("SELECT id FROM commands WHERE verb = 'shutdown'").all();
+
+describe("direct close of the assembled runtime (#644/#649)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("holds the writer until the entered pump completes its store work", async () => {
+    const entered = latch();
+    const release = latch();
+    const createSizer = artifacts.createArtifactsSizer;
+    const sizingDone = latch();
+    vi.spyOn(artifacts, "createArtifactsSizer").mockImplementation((...args) => {
+      const sizer = createSizer(...args);
+      return { ...sizer, maybeRun: () => sizer.maybeRun().finally(sizingDone.resolve) };
+    });
+    const runtime = await assembled(true, (port) => ({ ...port, async listAgents() {
+      entered.resolve();
+      await release.promise;
+      return { installations: [] };
+    } }));
+    const autoConfirm = runtime.service.autoConfirmUnlimitedPass.bind(runtime.service);
+    const confirmed = vi.fn();
+    vi.spyOn(runtime.service, "autoConfirmUnlimitedPass").mockImplementation(async () => {
+      const result = await autoConfirm();
+      confirmed();
+      return result;
+    });
+    const pass = runtime.pump();
+    const closes: Promise<void>[] = [];
+    const closed = vi.fn();
+    try {
+      await Promise.race([entered.promise, pass.then(() => { throw new Error("pass skipped listAgents"); })]);
+      // No driver round was started, and the sizer is finished. Only the pump can hold close here.
+      await sizingDone.promise;
+      const first = runtime.close();
+      const second = runtime.close();
+      closes.push(first.then(closed), second.then(closed));
+      await eventLoopTurn();
+      await expectWriterHeld(runtime.store.stateDir);
+      expect(closed).not.toHaveBeenCalled();
+      expect(second).toBe(first);
+      release.resolve();
+      await Promise.all([pass, ...closes]);
+      expect(confirmed).toHaveBeenCalledTimes(1);
+      expect(closed).toHaveBeenCalledTimes(2);
+      const reopened = await openControlStore({ stateDir: runtime.store.stateDir });
+      try { expect(shutdownCommands(reopened)).toEqual([]); } finally { reopened.close(); }
+    } finally {
+      release.resolve();
+      await Promise.allSettled([pass, ...closes]);
+      if (closes.length === 0) await runtime.close();
+    }
+  });
+
+  it("refuses timer, callable and driver-kick pump admission after close starts", async () => {
+    const stopping = latch();
+    const release = latch();
+    const createSizer = artifacts.createArtifactsSizer;
+    vi.spyOn(artifacts, "createArtifactsSizer").mockImplementation((...args) => {
+      const sizer = createSizer(...args);
+      return { ...sizer, async stop() {
+        const done = sizer.stop();
+        stopping.resolve();
+        await release.promise;
+        await done;
+      } };
+    });
+    const factory = vi.spyOn(executionDriver, "createExecutionDriver");
+    const listAgents = vi.fn(async () => ({ installations: [] }));
+    const runtime = await assembled(true, (port) => ({ ...port, listAgents }));
+    let close: Promise<void> | undefined;
+    try {
+      await runtime.pump();
+      expect(listAgents).toHaveBeenCalledTimes(1);
+      close = runtime.close();
+      await stopping.promise;
+      expect.soft(runtime.startPump(60_000)).toBe(false);
+      await runtime.pump();
+      expect.soft(listAgents).toHaveBeenCalledTimes(1);
+      const kickPump = factory.mock.calls[0]![0].kickPump!;
+      kickPump(); // The callback actually handed to the real driver, without triggering its business workflow.
+      await eventLoopTurn();
+      expect(listAgents).toHaveBeenCalledTimes(1);
+    } finally {
+      release.resolve();
+      await (close ?? runtime.close());
+    }
+  });
+
+  it("joins an already-started shutdown before releasing the writer", async () => {
+    const runtime = await assembled(true);
+    const release = latch();
+    const driver = runtime.driver!;
+    const originalStop = driver.stop.bind(driver);
+    const stop = vi.spyOn(driver, "stop").mockImplementation(async () => {
+      await originalStop();
+      await release.promise;
+    });
+    const shutdown = runtime.shutdown();
+    const close = runtime.close();
+    const done = Promise.allSettled([shutdown, close]);
+    try {
+      await eventLoopTurn();
+      await expectWriterHeld(runtime.store.stateDir);
+      expect(stop).toHaveBeenCalledTimes(1);
+      release.resolve();
+      expect(await shutdown).toBe(true);
+      await close;
+      const reopened = await openControlStore({ stateDir: runtime.store.stateDir });
+      try { expect(shutdownCommands(reopened)).toEqual([{ id: shutdownCommandId(runtime.epoch) }]); }
+      finally { reopened.close(); }
+    } finally {
+      release.resolve();
+      await done;
+    }
+  });
+
+  it("holds the writer after a stop rejects until the remaining stop settles", async () => {
+    const failure = new Error("sizer stop failed");
+    const createSizer = artifacts.createArtifactsSizer;
+    vi.spyOn(artifacts, "createArtifactsSizer").mockImplementation((...args) => ({
+      ...createSizer(...args), stop: async () => { throw failure; },
+    }));
+    const runtime = await assembled(true);
+    const release = latch();
+    const driver = runtime.driver!;
+    const stop = driver.stop.bind(driver);
+    const driverStopped = vi.fn();
+    let driverDone: Promise<void> | undefined;
+    vi.spyOn(driver, "stop").mockImplementation(() => {
+      driverDone = stop().then(async () => {
+        await release.promise;
+        runtime.store.assertOwner();
+        driverStopped();
+      });
+      void driverDone.catch(() => undefined);
+      return driverDone;
+    });
+    const close = runtime.close();
+    const result = close.catch((error: unknown) => error);
+    try {
+      await eventLoopTurn();
+      await expectWriterHeld(runtime.store.stateDir);
+      release.resolve();
+      expect(await result).toBe(failure);
+      expect(runtime.close()).toBe(close);
+      expect(driverStopped).toHaveBeenCalledTimes(1);
+      (await openControlStore({ stateDir: runtime.store.stateDir })).close();
+    } finally {
+      release.resolve();
+      await Promise.allSettled([result, driverDone]);
+    }
   });
 });
 
