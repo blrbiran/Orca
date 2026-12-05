@@ -42,7 +42,9 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/debugClosing.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "debug input record" },
   "src/control/driverHandoff.ts": { readCanonicalRecord: 0, readStartEnvelope: 4, table: 0, classes: ["envelope-live"], why: "handoff and inspect of a live run" },
   "src/control/estimator.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "estimate contract record" },
-  "src/control/executionDriver.ts": { readCanonicalRecord: 2, readStartEnvelope: 20, table: 1, classes: ["envelope-live", "prompt-live", "raw-sql"], why: "driver paths of live runs; single-call settlement reads the prompt while the run settles; the debug-input existence check; the task-result resolver leaves single calls before reading" },
+  // Ruling (#273, 2026-12-05): 「这次批准改写所有必要的判据。」 The 21st start-envelope read is the B' re-inspect of
+  // the same live run after a dead saved-recovery settles; it is a live-run driver path, not a pruned-prompt reader.
+  "src/control/executionDriver.ts": { readCanonicalRecord: 2, readStartEnvelope: 21, table: 1, classes: ["envelope-live", "prompt-live", "raw-sql"], why: "driver paths of live runs; single-call settlement reads the prompt while the run settles; the debug-input existence check; the task-result resolver leaves single calls before reading" },
   "src/control/executionSnapshot.ts": { readCanonicalRecord: 3, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot and derived contract records" },
   "src/control/fundedAllowance.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "derived contract record" },
   "src/control/groupSingleCall.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "single-call contract record (no prompt)" },

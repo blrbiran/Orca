@@ -36,7 +36,9 @@ describe("the service runs a node build, never tsx (spec §3, plan D4)", () => {
     // "npm run build --workspace web" also contains "npm run build"; pin the root build, which must precede the tests.
     // Spec 2026-10-20 §4.2/§4.3: the release gate refuses first, then the one suite pass behind its env refusal --
     // and no second pass (npm test, test:all or the old re-run scripts) anywhere in the chain.
-    expect(pkg.scripts.verify.startsWith("node scripts/check-release-gate.mjs && npm run typecheck && npm run build && node scripts/check-gate-env.mjs && node scripts/verify-suite.mjs && ")).toBe(true);
+    // Ruling (#652, 2026-12-05): 「这次批准改写所有必要的判据。」 The dependency gate runs immediately after the
+    // release-gate refusal and before typecheck, so a cyclic or layer-violating edge stops the chain first.
+    expect(pkg.scripts.verify.startsWith("node scripts/check-release-gate.mjs && node scripts/check-imports.mjs && npm run typecheck && npm run build && node scripts/check-gate-env.mjs && node scripts/verify-suite.mjs && ")).toBe(true);
     for (const rerun of ["npm test", "test:all", "verify:control", "verify:chain", "verify:scheduler", "vitest"]) expect(pkg.scripts.verify).not.toContain(rerun);
   });
 
