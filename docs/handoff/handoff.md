@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-05，会话 `4a06bc56`）—— #644：四仓生产蓝图与读模型第一道回退资格
+### 3.最新（2026-12-05，会话 `db8760d9`）—— #644/#646：离线原子退出已在本地 main
+
+- **已合入** `feat(control): qualify a locked offline group membership exit (#646)`。`orca control membership-exit --control-state-dir <明确目录>` 默认预览；`--apply` 只在现有兼容 rollback-journal 库、服务锁内单事务卸已登记且定义匹配的 membership 对象。不迁移、不清 staging、不写 GC 可见审计行、不恢复旧库；WAL、外部依赖、未知定义、占锁、MCP/派发请求拒绝。没有产品安装器或索引读者，生产库／面板未动。
+- **资格边界**：`docs/research/2026-12-05-membership-exit-results.md`。独立构建上一版 schema-27 源码（固定 `bc43b5a2`，不是历史发行包）的真 CLI/面板；Darwin Node 22/24，各跑新库及 26→27。编译后的 createGroup 与真实 socket archive/unarchive、裸写跟踪均验证。SIGKILL 留已提交回填、未提交批回滚。退出后权威行（含收据）摘要与制品字节不变，旧 GC 恢复应回收的一项且仍保活跃项；同代游标先续页、同 changeSeq 重启换 epoch 后必须重置。未做 Linux／发布包矩阵，未运行 GC apply。
+- **改动门**：以该产品提交树运行 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<精确 81ab130 独立构建真实路径> npm test -- --base 80ba5080 --maxWorkers=2 --reporter=dot`。候选 63 文件、620 过／3 跳／2 延后（`/tmp/orca-exit-final-gate.bJTokP`）；合入后 62 文件、608 过／3 跳／3 延后（`/tmp/orca-exit-main-gate.4wU4wy`），两门 exit 0；跳过 `ccloopProtocol.integration`，延后 `handoffFailedRetry`、`settleUnknownUsage`，主树另外延后 `baseCheck`。候选 build／依赖门通过；4 个 clone 变异各打红点名行为。没有全量、真 provider 或 repin。
+- **下一刀仍是窄 opt-in open**：先使当前版 GC 在已验证派生表存在时保持回收与保留平价，未知定义仍保守；复用精确 DDL。批内原子推进二进制 keyset、dirty 与就绪；脏或不全用旧读，不返回假空。不在同一 epoch 清掉一次无法证明已通知的 dirty 后继续给旧增量；宁可 reset。再证索引不扫普通历史行与整条端点 fanout。精确计数、损坏诊断、活跃写入下 scoped history 是独立的门；全部通过后再切 Tasks／Requirements／Board（含 Graph），不要物化 39 字段。#649 与 #653–#659 仍按总方案的各自门，ccloop／ccmem 滚动节已更新；没有推送或部署。本轮四仓仅另补 MIT 元数据。
+
+### 3.上一轮（2026-12-05，会话 `4a06bc56`）—— #644：四仓生产蓝图与读模型第一道回退资格
 
 - **方向已定**：读／状态模型优先，四仓一份总设计 `docs/superpowers/specs/2026-12-05-four-repository-production-architecture-design.md`（独立评审的五个边界见 §7），保留独立部署、单一生命周期权威和所有已支持行为。先窄 membership／批量读，再证精确计数、损坏诊断和不被活跃写饿死的 scoped cursor；不整份物化 39 个字段，不翻 Web 默认。性能 100× 和减半是探索方向，不是本轮结果。
 - **#646 已证一个回退阻断**：`docs/research/2026-12-05-membership-rollback-results.md` 含精确命令、构建和日志。旧版 opener / group writer 可与实验侧表共存，但旧 GC dry-run 会因未知表的组 ID 把原本可回收的工件判 held，原样 BLOB 也一样。用同一把服务锁，在合成库事务内只移除实验表和触发器，再用旧构建开库，恢复原 GC 计划、保留安装后权威写入。Node 22/24 Darwin 同结论；不是已上线 index，也没证明跨旧版本、实际命令、回填／cursor 或 Linux。
