@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-05，会话 `18e627`）—— #644 真实普通组写入资格
+### 3.最新（2026-12-05，会话 `b341f838`）—— #644 总方案、Linux 源构建回退复演
+
+- 总方案 `docs/superpowers/specs/2026-12-05-four-repository-master-design.md` 已经两轮独立审阅（实施可行性与对抗复核）。**接手时同时读** `docs/research/2026-12-05-master-qualification-corrections.md`：Web 默认与 V1 分离，WAL 不能凭幸存行推知丢失的人批，ccloop 先兼容读者／真实撤权，ccmem 只迁首个 history writer，SyncSkill 三步发布不能凭 manifest 宣称原子。无新格式选型或生产切换。
+- **#646 Linux Node 24.21.0 有实证**：精确现 pin 的 ccloop、两份 Orca 源码在 Ubuntu arm64 VM 自有 btrfs 盘独立构建，定向 8/8、零跳。实跑 `2026-12-05-membership-exit-drill.mts` 新库和 26→27 两臂 exit 0；派生表存在确实阻止旧 GC 回收，退出后恢复旧计划、保权威行与制品字节、旧游标换 epoch reset。完整命令、观察提交和离线装包偏差见 `docs/research/2026-12-05-membership-linux-rehearsal.md`。**仍缺实际部署回退交付物、Linux Node 22、真实在途维护 pump**；SIGKILL 是合成事务，不是掉电。`docs/research/2026-12-05-membership-writer-map.md` 把 Flow 父子、需求、计划库／调度、debug／派生组逐一映射到生产入口和待观察结果；这是读码，不是新增写入者验收。
+- **Orca 本地还含辅助补丁**：主题 `fix(cli): an unknown command answers the envelope, and orphan groups are visible (#663 #664)`、`feat(gate): ratchet browser value imports and contract back-edges (#651 #652)`、`feat(gate): a deletion ledger that refuses unproven removals (#660)`。计划 `2026-12-05-phase2-architecture-slices.md` 保留原勾选状态。`node scripts/check-imports.mjs` 与 `node scripts/check-deletion-ledger.mjs` exit 0 **只证明现有限定的检查**，空台账不能拦未登记删除，浏览器门不是完整传递闭包；没有删旧判据。整个补丁的 `TMPDIR=/tmp npm test -- --base f1bb8bd5 --maxWorkers=2 --reporter=dot` 因 `package.json` 展宽，交接时尚未取得终局（`/tmp/gate-644-phase2.log`）；后起的第二次已停止，不能当门。主方向未完成；辅助补丁不发布、不推。旧 worktree 不动，检查点 `.orca/checkpoints/orca-dev-b341f838.json` 已写；它的 next 早于本节，接手以本节为准。
+- **下一刀**：把写入者映射变成真实入口的 canonical／receipt／dirty／repair 见证，另锁实际部署回退包。精确计数、损坏诊断和活写历史翻页可独立推进；证据齐才切 Web。#649 仍先做受控 pump/close 交错，再迁认领、取证、结算。ccloop／ccmem 仅滚动交接，SyncSkill 未改；不重启面板或 daemon，不为此跑付费 provider。减码和 100× 均无达成证据。
+
+### 3.上一轮（2026-12-05，会话 `18e627`）—— #644 真实普通组写入资格
 
 - `test(panel): qualify ordinary membership writers on the control socket (#646)`：真实面板＋临时 projects registry＋Unix socket 驱动已登记 plan 的 import、archive/unarchive、close/unclose，先观察同键 canonical／收据／dirty 与旧 fact 消失，再独立取得 owner 验有界修复；unclose 原请求重放不再弄脏。故意做错的 clean fact 在普通 boot 保持原样且不被用于回答。实际索引 SELECT 与非空损坏诊断同快照对照。导入见证的是整条命令（revision UPDATE 可补 INSERT trigger 的失效），不是孤立 INSERT 证明。
 - 资格与边界见 `docs/research/2026-12-05-membership-writer-results.md`；短 spec 及独立评审处理在 `docs/superpowers/specs/2026-12-05-membership-writer-qualification-design.md`。Darwin Node 22/24 的源构建离线退出复演 exit 0，不能代替部署回退包、Linux 或真实 pump 中断。未启用生产安装、后台写入或 Web 默认，也未改现有判据。旧 GC 两份草稿核对 SHA-256 后存主检出 `.superpowers/sdd/2026-12-05-draft-preservation/`；GC 和读资格产品提交本已在 main，无另案合并。
