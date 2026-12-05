@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "runId": "orca-dev-b2fcfd26",
+  "runtime": "claude-code",
+  "sessionRef": "b2fcfd26-19f8-495a-98e1-938fb9aa38d0",
+  "writtenAt": "2026-12-05T15:27:40.114Z",
+  "head": "6b5cef48d9624f36c5290100b59cf2321ea63da3",
+  "level": {
+    "kind": "reading",
+    "level": 351945,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Integrate verified #646 Flow and requirement qualification only after their independent evidence is available.",
+    "Record review disposition, write the #649 pump-only close plan, and implement its TDD slice without claiming that background/request ownership is complete.",
+    "Record sibling-repo compatibility evidence and finish handoffs before any authorized push."
+  ],
+  "open": [
+    "#646 actual rollback distribution and interrupted membership maintenance, remaining writers, exact facets, live-write history, Web default unchanged",
+    "#649 complete ownership, detached identity, shutdown/close race, and legacy recovery not migrated",
+    "#654/#655 old pin and actual revoke boundary, #656 mixed writer exclusion, #659 read-only probe batching"
+  ],
+  "awaitingHuman": [],
+  "measurements": [
+    {
+      "command": "git status --short --branch",
+      "exitCode": 0,
+      "commit": "6b5cef48d9624f36c5290100b59cf2321ea63da3",
+      "observedAt": "2026-12-05T15:27:40.028Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b2fcfd26-Om65Wv/1.txt"
+    },
+    {
+      "command": "git log --oneline -4",
+      "exitCode": 0,
+      "commit": "6b5cef48d9624f36c5290100b59cf2321ea63da3",
+      "observedAt": "2026-12-05T15:27:40.057Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b2fcfd26-Om65Wv/2.txt"
+    }
+  ]
+}
