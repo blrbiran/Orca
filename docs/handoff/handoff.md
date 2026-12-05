@@ -64,7 +64,15 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-05，会话 `0e36ab9d`）—— #644：下一段总设计，#634 repin，CLI 紧凑列表、Web 收据与旧 run 恢复
+### 3.最新（2026-12-05，会话 `4a06bc56`）—— #644：四仓生产蓝图与读模型第一道回退资格
+
+- **方向已定**：读／状态模型优先，四仓一份总设计 `docs/superpowers/specs/2026-12-05-four-repository-production-architecture-design.md`（独立评审的五个边界见 §7），保留独立部署、单一生命周期权威和所有已支持行为。先窄 membership／批量读，再证精确计数、损坏诊断和不被活跃写饿死的 scoped cursor；不整份物化 39 个字段，不翻 Web 默认。性能 100× 和减半是探索方向，不是本轮结果。
+- **#646 已证一个回退阻断**：`docs/research/2026-12-05-membership-rollback-results.md` 含精确命令、构建和日志。旧版 opener / group writer 可与实验侧表共存，但旧 GC dry-run 会因未知表的组 ID 把原本可回收的工件判 held，原样 BLOB 也一样。用同一把服务锁，在合成库事务内只移除实验表和触发器，再用旧构建开库，恢复原 GC 计划、保留安装后权威写入。Node 22/24 Darwin 同结论；不是已上线 index，也没证明跨旧版本、实际命令、回填／cursor 或 Linux。
+- **验证边界**：隔离工作树基于主题 `docs(handoff): record verified #644 slices and the remaining release boundaries` 构建成功，`node scripts/check-imports.mjs` exit 0；`TMPDIR=/tmp ORCA_CCLOOP_BIN=<精确 #634 pin realpath> npm test -- --base main --maxWorkers=2 --reporter=dot` exit 0，typecheck 过、**选中 0、延后 0**，不是业务测试门。两版 Node 的 drill exit 0，三条 clone 故障注入 exit 1，精确命令和日志见结果。未跑全量、发版门或真浏览器。
+- **下一刀**：先设计并验证原子 opt-out（实际回退包、命令级 create/archive/reopen、未完回填、正反两类 GC 夹具）；然后接 opt-in open accelerator。计数／诊断、scoped history 与三处 Web 切换是各自的门。#649 仍先补实装配 Web 恢复与旧 run 分支，再迁认领、取证、结算，不删仍有调用者的旧路径。
+- **其余生产边界**：#653 分开演练丢收据与丢 intent；#654/#655 兼容读者先发，验证 Orca 实际撤销并保护精确 pin；#656 锁行＋epoch 后才接 intake，同 hash 跨会话顺序也须验；#659 先批 probe，目录、manifest、链接分别确认。不动其它反馈。产品、pin、服务均未改，未跑付费 provider；长性能基准中断，不能当性能验收。旧台账未写。
+
+### 3.上一轮（2026-12-05，会话 `0e36ab9d`）—— #644：下一段总设计，#634 repin，CLI 紧凑列表、Web 收据与旧 run 恢复
 
 - **方案与顺序**：`docs/superpowers/specs/2026-12-05-architecture-consolidation-next-design.md` 已独立评审。三份计划 `2026-12-05-{compact-group-list,web-history-operations,production-run-recovery}.md`。保留独立发布、一个权威写入者与跨仓可核验回执；没有人裁取消已有功能。旧台账只读。
 - **精确 repin 已推**：主题 `chore(deps): repin ccloop to 81ab130 for #634 and the storage boundary docs (#644)`。Node 22.23.4/npm 10.9.9 的 `node scripts/pin-ccloop.mjs <pin>` 七项通过（默认入口 12/12）；本仓 `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-644-pin.FFDU0P/ccloop/dist/cli.js npm test -- --base 7a68722c --maxWorkers=2 --reporter=dot`，观察树为 repin 提交，106 文件／431 过／15 跳／0 延后，exit 0。日志 `/tmp/orca-644-repin/{pin,build,affected}.log`。临时构建如失效，按 §4.0 从新的固定 pin 独立重建。装包已核对 pin；没有重启正在运行的面板。
