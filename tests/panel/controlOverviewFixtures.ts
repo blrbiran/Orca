@@ -45,7 +45,7 @@ export function createOverviewFixtures(h: ReturnType<typeof createHarness>) {
     expect(response.status).toBe(200);
     return await json(response) as {schema:string; epoch:string; groups:any[]; steps:any[]; issues:any[]};
   }
-  function seedZeroQuestion(panel: Awaited<ReturnType<typeof panelFixture>>["panel"], groupId = "zero-questions") {
+  function seedZeroQuestion(panel: Pick<Awaited<ReturnType<typeof panelFixture>>["panel"], "store">, groupId = "zero-questions") {
     const classified = classifyClarifyOutput({ ...ROUND_TWO, slug: "markdown-export", classification: CLASSIFICATION }, { roundNo: 1, requirementId: "0123456789abcdef0123456789abcdef", earlierQuestionIds: [] });
     if (!classified.ok) throw new Error(classified.reason);
     panel.store.transaction(() => {

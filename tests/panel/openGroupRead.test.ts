@@ -1,7 +1,10 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { applyArchiveGroup, applyUnarchiveGroup } from "../../src/control/archiveGroup.js";
 import { projectionJournalRetention, recordProjectionChange } from "../../src/control/projectionJournal.js";
 import { readVersions } from "../../src/control/queries.js";
+import { groupMembershipObjects } from "../../src/control/groupMembershipSchema.js";
+import { readOnlySnapshot } from "../../src/control/store.js";
+import { readOpenGroupSummary } from "../../src/panel/controlViews.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { createHarness, get, GROUP, type Panel } from "./fixtures/controlPanel.js";
@@ -37,6 +40,71 @@ describe("opt-in open group reads", () => {
     expect(restored).toMatchObject({ resetRequired: false, changeSeq: archived.changeSeq + 1, groups: [{ groupId: GROUP, archived: false }], removedGroupIds: [] });
     panel.store.dispatchBlocked = true;
     expect(await read(panel, `${path}?sinceChangeSeq=${restored.changeSeq}`)).toMatchObject({ changeSeq: restored.changeSeq, dispatchBlocked: true, groups: [], removedGroupIds: [] });
+  });
+
+  it("certified snapshot mode resets the same cursor before, during and after dirty repair", async () => {
+    const { panel } = await panelFixture();
+    seedZeroQuestion(panel, "terminal-other");
+    const { store } = panel;
+    store.db.prepare("UPDATE groups SET body=json_set(body,'$.archived',json(?)) WHERE id=?").run('{"at":1,"actor":"fixture"}', "terminal-other");
+    const compare = (since: number | null, mode?: "verified-membership-snapshot") =>
+      readOnlySnapshot(store, () => readOpenGroupSummary(store, "overview-epoch", since, new Map(), mode));
+    const initial = compare(null);
+    expect(initial.groupIds).toEqual([GROUP]);
+    const cursor = initial.summary.changeSeq;
+    const mode = "verified-membership-snapshot";
+    expect(compare(cursor, mode)).toEqual(initial);
+    for (const object of groupMembershipObjects) store.db.exec(object.sql);
+    store.db.prepare("INSERT INTO derived_group_membership VALUES ('terminal-other','archived')").run();
+    expect(compare(cursor, mode)).toEqual(initial);
+    store.db.exec("INSERT INTO derived_group_membership_state VALUES (1,1,NULL,0)");
+    expect(compare(cursor, mode)).toEqual(initial);
+    store.db.prepare("INSERT INTO derived_group_membership VALUES (?,'open')").run(GROUP);
+    store.db.exec("UPDATE derived_group_membership_state SET after_id='terminal-other', complete=1");
+    const prepare = vi.spyOn(store.db, "prepare");
+    const usedIndex = () => prepare.mock.calls.some(([sql]) => /FROM\s+(?:main\.)?derived_group_membership\s+(?:AS\s+)?m\b/i.test(sql));
+    try {
+      expect(compare(cursor, mode)).toEqual(initial);
+      expect(usedIndex()).toBe(true);
+      expect(compare(cursor)).toMatchObject({ summary: { resetRequired: false }, groupIds: [] });
+      prepare.mockClear();
+      store.db.exec("UPDATE groups SET body=json_remove(body,'$.archived') WHERE id='terminal-other'");
+      const updated = compare(null);
+      expect(updated.summary.changeSeq).toBe(cursor);
+      expect(updated.groupIds).toEqual([GROUP, "terminal-other"]);
+      expect(compare(cursor, mode)).toEqual(updated);
+      expect(usedIndex()).toBe(false);
+      store.db.exec("INSERT INTO derived_group_membership VALUES ('terminal-other','open'); DELETE FROM derived_group_membership_dirty WHERE id='terminal-other'");
+      expect(compare(cursor, mode)).toEqual(updated);
+      expect(usedIndex()).toBe(true);
+      prepare.mockClear();
+      store.db.exec("DROP INDEX derived_group_membership_by_kind");
+      expect(compare(cursor, mode)).toEqual(updated);
+      expect(usedIndex()).toBe(false);
+    } finally { prepare.mockRestore(); }
+  });
+
+  it("keeps legacy candidate membership for nested marks, deep JSON and non-null flow roles", async () => {
+    const { panel } = await panelFixture();
+    const { store } = panel;
+    const cases = {
+      "duplicate-mark-field": '"archived":{"at":"bad","at":1,"actor":"fixture"}',
+      "deep-body": `"archived":{"at":1,"actor":"fixture"},"opaque":${"[".repeat(1100)}0${"]".repeat(1100)}`,
+      "flow-false": '"flow":{"role":false}',
+      "flow-zero": '"flow":{"role":0}',
+      "flow-structured": '"flow":{"role":{}}',
+      "flow-null": '"flow":{"role":null}',
+    };
+    const bodyFor = store.db.prepare("SELECT body FROM groups WHERE id=?");
+    const update = store.db.prepare("UPDATE groups SET body=? WHERE id=?");
+    for (const [id, fields] of Object.entries(cases)) {
+      seedZeroQuestion(panel, id);
+      const original = String(bodyFor.get(id)?.body);
+      update.run(`${original.slice(0, -1)},${fields}}`, id);
+    }
+    expect(store.db.prepare("SELECT json_valid(body) AS valid FROM groups WHERE id='deep-body'").get()?.valid).toBe(0);
+    const result = readOnlySnapshot(store, () => readOpenGroupSummary(store, "overview-epoch", null, new Map()));
+    expect(result.groupIds).toEqual(["deep-body", "flow-null", GROUP]);
   });
 
   it("preserves unreadable marks and skips archived group snapshots on cursor reset", async () => {

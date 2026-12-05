@@ -84,6 +84,7 @@ import { workingTreeWaitingFor } from "../control/workingTreeDelivery.js";
 import { historyAcceptanceRecordSchema, historySatisfied } from "../control/historyAcceptance.js";
 import { readSchedule } from "../control/schedules/store.js";
 import { archivedMarkOf, terminalKindOf } from "../control/archivedMark.js";
+import { indexedOpenMembershipIds, openMembershipKind, openMembershipMarkSql } from "../control/groupMembershipProjection.js";
 import { workItemCategory, type WorkItemCategory } from "../control/workItemCategory.js";
 import { workBranchRef } from "../control/workspace.js";
 import { orchestrationSummary } from "../control/orchestration.js";
@@ -1231,38 +1232,35 @@ export function readControlSummary(
 }
 
 /** Open membership is derived from the same archive mark as V1, without loading historical group snapshots. */
-export function readOpenGroupSummary(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache) {
+export function readOpenGroupSummary(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode?: "verified-membership-snapshot") {
   const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
-  const reset = since === null || since > changeSeq || (oldestRetainedSeq > 0 && since < oldestRetainedSeq - 1);
-  const changed = reset ? null : readProjectionChanges(store, since).groups.map(group => group.groupId);
-  // JSON paths can pick the first duplicate key, unlike the authoritative JSON.parse. Project a small mark for the
-  // normal single-key shape; a duplicate takes a point read of the full stored body to use the same parser as V1.
-  const mark = `CASE WHEN json_valid(g.body) THEN (SELECT CASE count(*) WHEN 0 THEN NULL
-    WHEN 1 THEN max(CASE WHEN type='object' THEN value ELSE 'null' END) ELSE '' END
-    FROM json_each(g.body) WHERE key='archived') END`;
-  const rows = changed === null
-    ? store.db.prepare(`SELECT g.id, ${mark} AS mark
-        FROM groups g WHERE ${flowRoleSql("g")} IS NULL ORDER BY g.id`).all()
-    : store.db.prepare(`SELECT g.id, ${mark} AS mark
-        FROM json_each(?) ids JOIN groups g ON g.id=ids.value WHERE ${flowRoleSql("g")} IS NULL`).all(JSON.stringify(changed));
-  const groupIds = rows.flatMap(row => {
-    const id = String(row.id);
-    // Invalid marks remain candidates, so the existing group reader can name the diagnostic.
-    try {
-      const body = row.mark === "" ? JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(id)?.body))
-        : row.mark === null ? {} : { archived: JSON.parse(String(row.mark)) };
-      if (archivedMarkOf(body) !== null) return [];
-    } catch (error) {
-      if (!(error instanceof SyntaxError) && !(error instanceof ControlError && error.code === "recovery-blocked")) throw error;
-    }
-    return [id];
-  });
+  // Numeric v1 cursors cannot prove continuity after unjournaled repair. The opt-in reader is replacement-only.
+  const cursor = mode === "verified-membership-snapshot" ? null : since;
+  const reset = cursor === null || cursor > changeSeq || (oldestRetainedSeq > 0 && cursor < oldestRetainedSeq - 1);
+  const changed = reset ? null : readProjectionChanges(store, cursor).groups.map(group => group.groupId);
+  const indexed = mode === "verified-membership-snapshot" ? indexedOpenMembershipIds(store) : null;
+  const groupIds = indexed ?? liveOpenGroupIds(store, changed);
   const members = new Set(groupIds);
   return {
     summary: summarizeGroups(store, epoch, groupIds, changeSeq, reset, cache),
     groupIds,
     removedGroupIds: changed?.filter(groupId => !members.has(groupId)) ?? [],
   };
+}
+
+function liveOpenGroupIds(store: ControlStore, changed: readonly string[] | null): string[] {
+  const rows = changed === null
+    ? store.db.prepare(`SELECT g.id, ${openMembershipMarkSql} AS mark
+        FROM groups g WHERE ${flowRoleSql("g")} IS NULL ORDER BY g.id`).all()
+    : store.db.prepare(`SELECT g.id, ${openMembershipMarkSql} AS mark
+        FROM json_each(?) ids JOIN groups g ON g.id=ids.value WHERE ${flowRoleSql("g")} IS NULL`).all(JSON.stringify(changed));
+  const groupIds: string[] = [];
+  for (const row of rows) {
+    const id = String(row.id);
+    const membership = openMembershipKind(row.mark, () => JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(id)?.body)));
+    if (membership === "open" || membership === "diagnostic") groupIds.push(id);
+  }
+  return groupIds;
 }
 
 function summarizeGroups(store: ControlStore, epoch: string, groupIds: readonly string[], changeSeq: number, resetRequired: boolean, cache?: GroupSourceCache): ControlSummaryV1 {

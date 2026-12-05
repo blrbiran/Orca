@@ -1,10 +1,16 @@
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, expect, it } from "vitest";
+import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { openControlStore } from "../../src/control/store.js";
+import { createPanelServer, parsePanelArgs } from "../../src/panel/server.js";
+import { sessionFor } from "./fixtures/auth.js";
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { command, createHarness, get, GROUP, revision } from "./fixtures/controlPanel.js";
-import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
+import { boot, overSocket, trackSocketPanel, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
 
 const harness = createHarness();
-const { panelFixture } = createOverviewFixtures(harness);
+const { panelFixture, seedZeroQuestion } = createOverviewFixtures(harness);
 const route = "/api/control/open-groups";
 afterAll(() => harness.dispose());
 useSocketPanels();
@@ -47,4 +53,42 @@ it("serves open groups on a real Unix socket with the existing header and token 
   expect([open.status, legacy.status]).toEqual([200, 200]);
   const expected = JSON.parse(legacy.text);
   expect(JSON.parse(open.text)).toEqual({ ...expected, schema: "orca-control-open-groups-v1", removedGroupIds: [] });
+});
+
+it("qualifies full replacement over authenticated HTTP and the actual socket on one store", async () => {
+  const w = await workspace();
+  const store = await openControlStore({ stateDir: w.state });
+  try {
+    for (const groupId of ["open", "terminal"]) seedZeroQuestion({ store }, groupId);
+    store.db.exec(`UPDATE groups SET body=json_set(body,'$.archived',json('{"at":1,"actor":"tester"}')) WHERE id='terminal'`);
+    expect(advanceGroupMembership(store).kind).toBe("pending");
+    expect(advanceGroupMembership(store).kind).toBe("ready");
+  } finally { store.close(); }
+
+  const opts = parsePanelArgs(["--by", "tester", "--repo", `proj=${w.repo}`, "--control-state-dir", w.state], w.env);
+  const mode = { service: false, openMembershipRead: "verified-membership-snapshot" } as const;
+  const panel = trackSocketPanel(await createPanelServer(opts, w.env, mode));
+  const session = await sessionFor(panel, w.env);
+  const socket = panel.socketPath!;
+  const readPair = async (path: string) => {
+    const http = await session.fetch(path);
+    const local = await overSocket(socket, "GET", path);
+    expect([http.status, local.status]).toEqual([200, 200]);
+    const raw = await http.text();
+    expect(local.text).toBe(raw);
+    return JSON.parse(raw);
+  };
+  expect((await fetch(`${panel.url}${route}`)).status).toBe(401);
+  expect((await overSocket(socket, "GET", route, {})).status).toBe(400);
+  const initial = await readPair(route);
+  expect(initial).toMatchObject({ resetRequired: true, groups: [{ groupId: "open" }], removedGroupIds: [] });
+  const cursor = `${route}?sinceChangeSeq=${initial.changeSeq}`;
+  expect(await readPair(cursor)).toEqual(initial);
+
+  const other = new DatabaseSync(join(w.state, "control.sqlite"));
+  try { other.exec("UPDATE groups SET body=json_remove(body,'$.archived') WHERE id='terminal'"); }
+  finally { other.close(); }
+  expect(await readPair(cursor)).toMatchObject({
+    changeSeq: initial.changeSeq, resetRequired: true, groups: [{ groupId: "open" }, { groupId: "terminal" }], removedGroupIds: [],
+  });
 });

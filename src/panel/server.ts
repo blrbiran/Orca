@@ -8,7 +8,7 @@ import { buildApi, panelCorrections } from "./api.js";
 import { createPanelAuth } from "./auth.js";
 import { PANEL_HOST_NOT_ALLOWED, assertBindAllowed, isHostAllowed } from "./bindGuard.js";
 import { controlErrorBody } from "./controlErrors.js";
-import { verifyControlJsonBody, planLibraryImportBody } from "./controlApi.js";
+import { verifyControlJsonBody, planLibraryImportBody, type ControlReadApiDeps } from "./controlApi.js";
 import { createCliLoginRequests } from "./cliLogin.js";
 import { bindControlSocket, buildControlSocketApp, controlSocketPath, panelUrlFor, type ControlSocketHandle } from "./controlSocket.js";
 import { CONTROL_SOCKET_MAX_BYTES, CONTROL_SOCKET_NAME } from "./controlSocketPath.js";
@@ -103,6 +103,8 @@ export interface PanelMode {
   service?: boolean;
   /** Issue 92: why the boot could not fill ORCA_CCLOOP_BIN from the installed ccloop; served in the config read. */
   executionPortReason?: string;
+  /** In-process qualification of an already installed projection. The CLI does not set this mode. */
+  openMembershipRead?: ControlReadApiDeps["openMembershipRead"];
 }
 
 /** The panel's announcement, shared by the foreground panel and the service panel: one machine line on stdout. */
@@ -360,13 +362,17 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
       addPlan: (entry) => control!.config.addPlan(entry),
     },
   });
+  const controlReads = control === null ? undefined : {
+    store: control.store, epoch, config: control.config, service: control.service, port: control.port,
+    openMembershipRead: mode.openMembershipRead,
+  };
   buildApi(app, {
     opts, reviews, statics, projects, auth, cliLogin,
     ...(multiControlRepoId === undefined ? {} : { multiControlRepoId }),
     ...(control === null ? {} : { holdsRepository: (repoId: string) => control!.config.hasRepository(repoId) }),
     // Disabled means no `control` key at all -- byte-for-byte the shape that shipped before this
     // existed, so `controlApi.ts` registers nothing and every /api/control path is a 404.
-    ...(control === null ? {} : { control: { store: control.store, epoch, config: control.config, service: control.service, port: control.port } }),
+    ...(controlReads === undefined ? {} : { control: controlReads }),
   });
   if (control === null && opts.control.enabled) {
     process.stderr.write("orca-panel: another process holds this repository's control store; this panel serves reviews and decisions only\n");
@@ -399,13 +405,13 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
   });
   // Agent entry spec §3.1: only the store's holder binds, and only after recovery -- the same ordering as the TCP listen.
   let socket: ControlSocketHandle | null = null;
-  if (control !== null) {
+  if (controlReads !== undefined) {
     const listening = server.address();
     const cliLoginDeps = listening === null || typeof listening === "string" ? undefined : { requests: cliLogin, panelUrl: panelUrlFor(opts.bind, listening.port) };
     const bound = await bindControlSocket(
-      buildControlSocketApp({ store: control.store, epoch, config: control.config, service: control.service, port: control.port }, projectsDepsOf(opts, projects, true, multiControlRepoId,
-        (repoId) => control!.config.hasRepository(repoId), projectGroupsPort(control.store, control.service)), auth, cliLoginDeps),
-      controlSocketPath(control.store.stateDir),
+      buildControlSocketApp(controlReads, projectsDepsOf(opts, projects, true, multiControlRepoId,
+        (repoId) => controlReads.config.hasRepository(repoId), projectGroupsPort(controlReads.store, controlReads.service)), auth, cliLoginDeps),
+      controlSocketPath(controlReads.store.stateDir),
     );
     if ("code" in bound) {
       // F13: a foreground panel with no control socket cannot serve its CLI/MCP clients. Fail with the service's same

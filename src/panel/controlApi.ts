@@ -70,6 +70,8 @@ export interface ControlReadApiDeps {
   flowProjects?: () => ReadonlyArray<{ repoId: string; path: string }>;
   /** The folder-image read's caps (default: startForm's FOLDER_* constants); a test narrows them instead of writing 20,001 files. */
   folderListCaps?: Partial<FolderListCaps>;
+  /** Only an assembly that qualified the stored projection's producer can select this read mode. */
+  openMembershipRead?: "verified-membership-snapshot";
   /** Agent selection spec §6.8 (W6-10): the reads that ask ccloop about agents. Absent, those routes 404. */
   port?: Pick<ExecutionPort, "listAgents" | "resolveAgent" | "listModels" | "refreshAgentVersions" | "readFeatures" | "agentsTableAbsent">;
 }
@@ -349,7 +351,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     }
     const view = readOnlySnapshot(deps.store, () => {
       const cache: GroupSourceCache = new Map();
-      const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache);
+      const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead);
       const overview = readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults(), { groupIds, changeSeq: summary.changeSeq });
       return { ...summary, schema: "orca-control-open-groups-v1", groups: awaitingConfirm(withNeedsYouFromOverview(overview, summary.groups)), removedGroupIds };
     });
