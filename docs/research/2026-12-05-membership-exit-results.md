@@ -1,0 +1,20 @@
+# Membership exit qualification
+
+#644 / #646 · 2026-12-05 · Orca session `db8760d9`. Rollback binary: frozen source `bc43b5a2` (`docs(handoff): record verified #644 slices and the remaining release boundaries`), built in an independent local clone using Node 22.23.4, `npm ci --offline --ignore-scripts --no-audit --no-fund`, then `npm run build`. Candidate: the product patch `feat(control): qualify a locked offline group membership exit (#646)` on `80ba5080`. This tests compiled CLI/old server code, not a packaging pipeline or a deployed rollback. The older tagged releases with schema 15 or 19 are not this rollback target.
+
+```sh
+TMPDIR=/tmp <node> --import tsx docs/research/2026-12-05-membership-exit-drill.mts <rollback-source-with-dist> <candidate-source-with-dist>
+```
+
+Both Darwin runs exited 0: Node 22.23.4/SQLite 3.53.4 (`/tmp/orca-exit-qualified.vQWb77`), Node 24.22.3/SQLite 3.54.1 (`/tmp/orca-exit-qualified.r6bfJL`). Each used a new schema-27 database and a synthetic schema-26 database upgraded by the old binary. In both fixtures:
+
+- Old GC planned the retired group's artifact and held the live group's artifact. Installing the exact membership schema flipped the retired artifact to `held-by:derived_group_membership`. After the compiled candidate CLI removed those objects, old GC again produced exactly the baseline planned/skipped entries and no unclassified table. Neither artifact's bytes changed; GC apply did not run.
+- The old build wrote a group via the compiled `createGroup` command function, then archived and reopened it via real socket CLI archive/unarchive. Each operation independently dirtied the row. Explicit external SQL INSERT and UPDATE reached the same dirty set. The old CLI was not used to create the group. The candidate command refused while the old panel held ownership.
+- The child died by SIGKILL with one backfill batch committed and the following batch open. Old recovery retained the committed batch, rolled the open batch back and retired the dead owner. The candidate CLI then previewed and removed the partial schema; the old build opened the same database, passed SQLite integrity checking, and the authoritative row digest (including the receipts) was unchanged.
+- The old panel generated a real history token and continued it within the same epoch. After exit and restart the old token required reset at the same `changeSeq`; a new cursor-less walk restarted successfully. This does not implement a scoped history token or prove behavior under active writes.
+
+The exit command refuses missing/old schema, active or stale service locks, WAL, unknown membership definitions and external dependencies. It never restores a database file, rewrites user rows, or adds a GC-visible audit record. The command requires an explicit state directory and `--apply`; MCP/dispatched calls are refused. Only the rehearsal installs membership objects in this slice.
+
+Four local-clone controls exited 1 at their named tests: drop without transaction, omit dependency SQL inspection (inbound cascade), open WAL, and run staging sweep. Logs `/tmp/orca-646-mutations.csDoRI/{non-atomic,foreign-reference,wal-open,staging-sweep}.log`. The script restored each original source byte array after each run; production files were not mutated.
+
+The changed-set gate with the independent pinned ccloop build (`TMPDIR=/tmp ORCA_CCLOOP_BIN=<exact 81ab130 build>/dist/cli.js npm test -- --base 80ba5080 --maxWorkers=2 --reporter=dot`) exited 0: 63 files, 620 passed, 3 skipped in `ccloopProtocol.integration.test.ts`, 2 deferred (`handoffFailedRetry.test.ts`, `settleUnknownUsage.test.ts`). Logs `/tmp/orca-exit-final-gate.bJTokP` and `/tmp/orca-exit-final-build.jpALDF` (build and import gate exited 0). No Linux run, deployed test, indexed-read speedup, or default change is claimed. Before enabling an installer, qualify the next reader against this manifest, keep GC safe while present, prove dirty/backfill fallback and cursor reset without a missing notification, and repeat the exit against the specific rollback distribution being deployed.

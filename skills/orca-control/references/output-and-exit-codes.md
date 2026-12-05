@@ -41,6 +41,7 @@ When `request` is present the outcome is uncertain (timeout, dropped connection,
 - `orca dev correct`: 0 recorded (and closed); 1 the input is wrong; 4 a lock is held; retry later; 5 the ledger is written but not committed; re-run the same --close
 - `orca control get`: 0 the panel answered 2xx; 1 refused here; 2 the panel answered an error
 - `orca control send`: 0 the panel answered 2xx; 1 refused here; 2 the panel answered an error
+- `orca control membership-exit`: 0 previewed or removed; authoritative rows unchanged; 1 refused; no membership objects removed
 
 ## Global flags
 

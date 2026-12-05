@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, realpathSync, openSync, closeSync, fsyncSync } fr
 import { join, parse, resolve, sep } from "node:path";
 import { ControlError } from "./errors.js";
 
-export function privateDirectory(input: string): string {
+export function privateDirectory(input: string, create = true): string {
   let path = resolve(input);
   // macOS system aliases are not user-provided state redirections.
   for (const alias of ["/tmp", "/var", "/etc"]) {
@@ -11,8 +11,10 @@ export function privateDirectory(input: string): string {
   let cursor = parse(path).root;
   for (const part of path.slice(cursor.length).split(sep).filter(Boolean)) {
     cursor = join(cursor, part);
-    try { mkdirSync(cursor, {mode:0o700}); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    if (create) {
+      try { mkdirSync(cursor, {mode:0o700}); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    }
     const stat = lstatSync(cursor);
     if (stat.isSymbolicLink()) throw new ControlError("control-path-symlink", symlinkDetail(cursor, path));
     if (!stat.isDirectory()) throw new ControlError("control-path-not-directory");

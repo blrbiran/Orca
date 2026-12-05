@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
@@ -79,11 +79,11 @@ export function convertToIncrementalVacuum(db: DatabaseSync): void {
   db.exec("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;");
 }
 
-export async function openControlStore(options:{stateDir:string;recovery?:boolean;now?:()=>number;convertAutoVacuum?:(db:DatabaseSync)=>void;startTimeOf?:(pid:number)=>Promise<{kind:"known";value:string}|{kind:"absent"}|{kind:"unavailable";errno:string;detail:string}>}):Promise<ControlStore> {
+export async function openControlStore(options:{stateDir:string;recovery?:boolean;maintenance?:"inspect"|"write";now?:()=>number;convertAutoVacuum?:(db:DatabaseSync)=>void;startTimeOf?:(pid:number)=>Promise<{kind:"known";value:string}|{kind:"absent"}|{kind:"unavailable";errno:string;detail:string}>}):Promise<ControlStore> {
   const [major,minor,patch] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && (minor < 13 || (minor === 13 && patch < 1)))) throw new ControlError("control-node-unsupported");
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
-  const stateDir = privateDirectory(options.stateDir);
+  const stateDir = privateDirectory(options.stateDir, options.maintenance === undefined);
   const host = machineIdentity();
   const lock = join(stateDir,"service-lock");
   const ownerFile = join(lock,"owner.json");
@@ -101,7 +101,7 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
   try { mkdirSync(lock,{mode:0o700}); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    if (!options.recovery) throw new ControlError("control-writer-active");
+    if (!options.recovery || options.maintenance !== undefined) throw new ControlError("control-writer-active");
     const recoveryLock = join(stateDir,"recovery-lock");
     try { mkdirSync(recoveryLock,{mode:0o700}); } catch { throw new ControlError("control-recovery-busy"); }
     try {
@@ -125,21 +125,36 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
     const dbPath = join(stateDir,"control.sqlite");
     if (existsSync(dbPath)) {
       assertRegular(dbPath);
+      if (options.maintenance !== undefined) {
+        // A read-only SQLite WAL open can create sidecars; a writable close can checkpoint. Neither is part of this
+        // exit. SQLite header bytes 18/19 are the write/read format versions (1 = rollback journal, 2 = WAL).
+        const versionBytes = Buffer.alloc(2);
+        const fd = openSync(dbPath, "r");
+        try {
+          if (readSync(fd, versionBytes, 0, 2, 18) !== 2 || versionBytes[0] !== 1 || versionBytes[1] !== 1) {
+            throw new ControlError("control-schema-unsupported", "offline maintenance requires an existing rollback-journal database");
+          }
+        } finally { closeSync(fd); }
+      }
       // Read-only validation leaves unknown schemas byte-for-byte unchanged.
       const probe = new DatabaseSync(dbPath,{readOnly:true});
       try {
         const version = probe.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()?.value;
+        if (options.maintenance !== undefined && version !== schemaVersion) throw new ControlError("control-schema-unsupported", `offline maintenance requires schema ${schemaVersion}`);
         if (version !== schemaVersion && version !== "1" && version !== "2" && version !== "3" && version !== "4" && version !== "5" && version !== "6" && version !== "7" && version !== "8" && version !== "9" && version !== "10" && version !== "11" && version !== "12" && version !== "13" && version !== "14" && version !== "15" && version !== "16" && version !== "17" && version !== "18" && version !== "19" && version !== "20" && version !== "21" && version !== "22" && version !== "23" && version !== "24" && version !== "25" && version !== "26") throw new ControlError("control-schema-unsupported");
         const identity = probe.prepare("SELECT value FROM meta WHERE key='identity'").get()?.value;
         if (identity !== JSON.stringify({host,path:stateDir})) throw new ControlError("control-host-mismatch");
       } finally { probe.close(); }
     } else {
+      if (options.maintenance !== undefined) throw Object.assign(new Error("Control store does not exist"), { code: "ENOENT" });
       const fd = openSync(dbPath,"wx",0o600); closeSync(fd); syncDirectory(stateDir);
     }
-    db = new DatabaseSync(dbPath);
+    db = new DatabaseSync(dbPath, { readOnly: options.maintenance === "inspect" });
     const connection = db;
     privateIO(() => {
-      connection.exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; PRAGMA journal_mode=DELETE;");
+      connection.exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;");
+      if (options.maintenance !== undefined) return;
+      connection.exec("PRAGMA journal_mode=DELETE;");
       if (!connection.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get()) {
         // R1.5: a new store is born INCREMENTAL (only possible before its first table), so its free pages can be returned
         // by `PRAGMA incremental_vacuum` (the record prune's batches) without a rewrite.
@@ -180,13 +195,13 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
     });
     // Tester #364 (b): the service lock is this process's and the database opened, so nothing can be archiving into
     // staging (stagingSweep.ts): what is there was left by a killed process.
-    const stagingSweep = sweepStaging(stateDir);
+    const stagingSweep = options.maintenance === undefined ? sweepStaging(stateDir) : undefined;
     let closed = false;
     let inTransaction = false;
     let operationActive = false;
     const assertOwner=()=>{if(closed || readOwner(ownerFile).nonce!==owner.nonce) throw new ControlError("control-owner-changed");};
     const store:ControlStore = {
-      stateDir, db:connection, stagingSweep, dispatchBlocked:recovered || !!connection.prepare("SELECT id FROM runs WHERE active=1 LIMIT 1").get(),
+      stateDir, db:connection, ...(stagingSweep === undefined ? {} : { stagingSweep }), dispatchBlocked:recovered || !!connection.prepare("SELECT id FROM runs WHERE active=1 LIMIT 1").get(),
       now:options.now ?? Date.now,
       assertOwner,
       beginOperation() {
