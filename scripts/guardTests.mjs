@@ -15,6 +15,10 @@
 const GUARD_FILES = [
   { path: "src/control/errors.ts", test: "tests/commands/drift.test.ts" },
   { path: "src/control/migrations.ts", test: "tests/control/artifactReclaim.test.ts" },
+  // #660: the deletion ledger and its gate. A ledger edit or a script edit selects the test that validates the
+  // committed ledger, not only the fixtures.
+  { path: "docs/superpowers/deletion-ledger.json", test: "tests/scripts/deletionLedger.test.ts" },
+  { path: "scripts/check-deletion-ledger.mjs", test: "tests/scripts/deletionLedger.test.ts" },
   // #601: `generateDocs` reads REGISTRY, which is assembled from `src/commands/domains/*`, plus package.json's version.
   { path: "src/commands/", test: "tests/commands/drift.test.ts" },
   { path: "package.json", test: "tests/commands/drift.test.ts" },
