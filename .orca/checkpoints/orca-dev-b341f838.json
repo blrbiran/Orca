@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "runId": "orca-dev-b341f838",
+  "runtime": "claude-code",
+  "sessionRef": "b341f838-6a18-40cc-a240-bc573087be68",
+  "writtenAt": "2026-12-05T14:20:13.746Z",
+  "head": "f1230f00bfaa0d25ba2864786366986fff35439a",
+  "level": {
+    "kind": "reading",
+    "level": 345009,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "run the deletion-ledger test, then wire check-deletion-ledger into the guard/test selection",
+    "finish the phase-2 plan: mark tasks done, verify build and change gate",
+    "update Orca/ccloop/ccmem handoffs and give the executive summary"
+  ],
+  "open": [
+    "reviewer findings on the master spec are folded in except #646/#653 joint-rollback demo, which needs a deployable package",
+    "the eight existing browser value imports are recorded as debt in imports-baseline.json"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "real deployable rollback package + isolated Linux run for #646/#653 joint exit"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "f1230f00bfaa0d25ba2864786366986fff35439a",
+      "observedAt": "2026-12-05T14:20:12.290Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b341f838-6p7l9M/1.txt"
+    },
+    {
+      "command": "node scripts/check-deletion-ledger.mjs",
+      "exitCode": 0,
+      "commit": "f1230f00bfaa0d25ba2864786366986fff35439a",
+      "observedAt": "2026-12-05T14:20:12.330Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b341f838-6p7l9M/2.txt"
+    },
+    {
+      "command": "npx vitest run tests/scripts/deletionLedger.test.ts",
+      "exitCode": 0,
+      "commit": "f1230f00bfaa0d25ba2864786366986fff35439a",
+      "observedAt": "2026-12-05T14:20:13.694Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b341f838-6p7l9M/3.txt"
+    }
+  ]
+}
