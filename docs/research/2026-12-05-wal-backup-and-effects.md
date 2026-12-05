@@ -6,6 +6,10 @@ Orca #653 · 2026-12-05 · session `0e36ab9d` · source tree `18a47ca2` plus `20
 
 Run `node docs/research/2026-12-05-wal-backup-drill.mjs` on a new temporary directory. On Darwin arm64, both Node v24.22.3 and v22.23.4 exited 0. The drill checks actual WAL/FULL PRAGMAs, pins an older read transaction, commits `before` into the uncheckpointed WAL, takes `VACUUM INTO` and a bare copy of the main file, and then commits `after`. The bare copy passed SQLite integrity/FK checks but had neither receipt. The VACUUM snapshot reopened with `before`; the original live DB contained both `after` and `before`. This demonstrates why integrity alone does not qualify a backup and why replacing the current store with a verified old backup loses accepted work. It is not a test of Orca backup installation, `-shm` permissions, old-binary rollback, power loss, or external effect reconciliation.
 
+## Current opener, busy versus quiescent WAL
+
+`TMPDIR=/tmp node --import tsx docs/research/2026-12-05-wal-opener-drill.mts`, tested on `feat(cli): compact group list responses over the control socket (#648)` plus this script. Node v24.22.3 and v22.23.4 on Darwin arm64 both exited 0. A live WAL read transaction made the current `openControlStore` refuse `database is locked`; after the synthetic connections closed, the same opener took the real service lock, returned to DELETE + FULL and retained the committed marker. This also checks that the refused open did not strand a lock. It does not qualify an older build matrix, a read-only directory with missing sidecars, or power loss.
+
 ## External effects to qualify
 
 | Boundary | Existing evidence | Unclosed failure before NORMAL |
