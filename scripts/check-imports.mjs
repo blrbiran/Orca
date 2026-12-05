@@ -39,32 +39,50 @@ if (diagnostics.length !== 0) throw new Error(diagnostics.map(d => ts.flattenDia
 const options = parsedConfig.options;
 const resolutionCache = ts.createModuleResolutionCache(repoRoot, file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), options);
 
-/** Every module specifier a file writes: static imports, type imports, re-exports, import-equals and literal imports. */
-function dependencies(file) {
-  const parsed = ts.createSourceFile(file, readFileSync(file, "utf8"), options.target ?? ts.ScriptTarget.Latest, true);
-  parsed.impliedNodeFormat = ts.getImpliedNodeFormatForFile(file, resolutionCache.getPackageJsonInfoCache(), ts.sys, options);
+/**
+ * Every module specifier a file writes, split by how it is used. `value` edges are what a bundler must execute;
+ * `type` edges (an `import type`, a type-only re-export, `typeof import`) vanish at build time. Both are real
+ * dependencies for a reader and both count in the cycle graph; only `value` edges cross the browser boundary.
+ */
+function dependencies(file, compiledOptions = options, cache = resolutionCache) {
+  const parsed = ts.createSourceFile(file, readFileSync(file, "utf8"), compiledOptions.target ?? ts.ScriptTarget.Latest, true);
+  parsed.impliedNodeFormat = ts.getImpliedNodeFormatForFile(file, cache.getPackageJsonInfoCache(), ts.sys, compiledOptions);
   const found = new Set();
-  const literal = (node) => {
+  const value = new Set();
+  const typeOnly = new Set();
+  const literal = (node, kind) => {
     if (node === undefined || !ts.isStringLiteralLike(node)) return;
-    const mode = ts.getModeForUsageLocation(parsed, node, options);
-    const result = ts.resolveModuleName(node.text, file, options, ts.sys, resolutionCache, undefined, mode).resolvedModule;
-    if (result !== undefined) found.add(result.resolvedFileName);
+    const mode = ts.getModeForUsageLocation(parsed, node, compiledOptions);
+    const result = ts.resolveModuleName(node.text, file, compiledOptions, ts.sys, cache, undefined, mode).resolvedModule;
+    if (result === undefined) {
+      // `node:*` and package imports do not resolve to a repository file; a browser value import of one is a
+      // violation the boundary check must still see, so it is recorded as its own literal target.
+      if (kind === "value" && (node.text.startsWith("node:") || node.text.startsWith(".") === false)) value.add(`external:${node.text}`);
+      return;
+    }
+    found.add(result.resolvedFileName);
+    if (kind === "value") value.add(result.resolvedFileName);
+    else typeOnly.add(result.resolvedFileName);
   };
   const visit = (node) => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) literal(node.moduleSpecifier);
-    else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) literal(node.moduleReference.expression);
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const clause = node.importClause;
+      const typeOnlyClause = clause !== undefined && clause.isTypeOnly === true;
+      literal(node.moduleSpecifier, typeOnlyClause || node.isTypeOnly === true ? "type" : "value");
+    }
+    else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) literal(node.moduleReference.expression, node.isTypeOnly === true ? "type" : "value");
     // `import("x")` and `typeof import("x")`; a computed argument is not a dependency this gate can claim.
-    else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) literal(node.argument.literal);
-    else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) literal(node.arguments[0]);
+    else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) literal(node.argument.literal, "type");
+    else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) literal(node.arguments[0], "value");
     ts.forEachChild(node, visit);
   };
   visit(parsed);
-  return found;
+  return { all: found, value, typeOnly };
 }
 
 const files = walk(srcRoot);
 const tracked = new Set(files);
-const graph = new Map(files.map(file => [file, new Set([...dependencies(file)].filter(target => tracked.has(target)))]));
+const graph = new Map(files.map(file => [file, new Set([...dependencies(file).all].filter(target => tracked.has(target)))]));
 
 /** Tarjan's SCC over the real graph; a single file importing itself is a cycle of its own. */
 function componentsOf() {
@@ -101,6 +119,80 @@ for (const component of components) for (const from of component) {
 const sorted = [...cyclicEdges].sort();
 const current = { cycles: components.length, filesInCycles: components.reduce((sum, c) => sum + c.length, 0), largest: components[0]?.length ?? 0, edges: sorted };
 
+/**
+ * Browser and layer boundaries (four-repository master design §5.1, #651/#652). A cycle is about a reader; this is
+ * about what a bundler and a browser must be able to run:
+ *
+ *   browser-value-import  web/src reaches src/** by a value import (types vanish at build time, values do not), and the
+ *                         target is outside src/shared/ and src/contracts/.
+ *   browser-node-reach     the value graph reachable from a web/src import of src/** reaches a `node:*` module.
+ *   contract-back-edge    a module under src/contracts/ reaches control, panel, scheduler, service or flow by a value
+ *                         edge: a contract may not depend on storage or business assembly.
+ *
+ * Same ratchet as cyclic edges: the baseline records today's set, a new one fails, removing one is free.
+ */
+const webRoot = join(repoRoot, "web");
+const webSourceFiles = existsSync(join(webRoot, "src")) ? walk(join(webRoot, "src"), []) : [];
+const webConfigPath = join(webRoot, "tsconfig.json");
+const webOptions = (() => {
+  if (!existsSync(webConfigPath)) return options;
+  const config = ts.readConfigFile(webConfigPath, ts.sys.readFile);
+  if (config.error) return options;
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, webRoot, undefined, webConfigPath);
+  return parsed.errors.length === 0 ? { ...parsed.options, baseUrl: parsed.options.baseUrl ?? repoRoot } : options;
+})();
+const webCache = ts.createModuleResolutionCache(repoRoot, file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), webOptions);
+const rel = (file) => relative(repoRoot, file).split(sep).join("/");
+const BROWSER_ALLOWED = ["src/shared/", "src/contracts/"];
+const CONTRACT_FORBIDDEN = ["src/control/", "src/panel/", "src/scheduler/", "src/service/", "src/flow/"];
+
+/** Value-import closure inside src/ from one entry, so a violation two hops down is still seen. */
+function valueReach(start, optionsFor, cache) {
+  const seen = new Set();
+  const externals = [];
+  const stack = [start];
+  while (stack.length > 0) {
+    const file = stack.pop();
+    if (seen.has(file) || !tracked.has(file)) continue;
+    seen.add(file);
+    const deps = dependencies(file, optionsFor, cache);
+    for (const target of deps.value) {
+      if (target.startsWith("external:")) externals.push({ file, module: target.slice("external:".length) });
+      else stack.push(target);
+    }
+  }
+  return { seen, externals };
+}
+
+const boundaryViolations = new Set();
+for (const file of webSourceFiles) {
+  const deps = dependencies(file, webOptions, webCache);
+  for (const target of deps.value) {
+    if (target.startsWith("external:")) {
+      const module = target.slice("external:".length);
+      // A browser bundle may not reach a Node built-in at all (the shared boundary is where platform-free values live).
+      if (module.startsWith("node:")) boundaryViolations.add(`browser-node-reach ${rel(file)} -> ${module}`);
+      continue;
+    }
+    if (!tracked.has(target)) continue;
+    if (!BROWSER_ALLOWED.some((prefix) => rel(target).startsWith(prefix))) {
+      boundaryViolations.add(`browser-value-import ${rel(file)} -> ${rel(target)}`);
+    }
+    for (const reached of valueReach(target, options, resolutionCache).externals) {
+      if (reached.module.startsWith("node:")) boundaryViolations.add(`browser-node-reach ${rel(file)} -> ${rel(reached.file)} -> ${reached.module}`);
+    }
+  }
+}
+for (const file of files) {
+  if (!rel(file).startsWith("src/contracts/")) continue;
+  for (const target of dependencies(file).value) {
+    if (target.startsWith("external:") || !tracked.has(target)) continue;
+    if (CONTRACT_FORBIDDEN.some((prefix) => rel(target).startsWith(prefix))) boundaryViolations.add(`contract-back-edge ${rel(file)} -> ${rel(target)}`);
+  }
+}
+const sortedBoundaries = [...boundaryViolations].sort();
+current.boundaries = sortedBoundaries;
+
 function main() {
   if (process.argv.includes("--write")) {
     writeFileSync(baselinePath, `${JSON.stringify(current, null, 2)}\n`);
@@ -109,19 +201,29 @@ function main() {
   }
   const baseline = existsSync(baselinePath)
     ? JSON.parse(readFileSync(baselinePath, "utf8"))
-    : { cycles: 0, filesInCycles: 0, largest: 0, edges: [] };
+    : { cycles: 0, filesInCycles: 0, largest: 0, edges: [], boundaries: [] };
   const known = new Set(baseline.edges ?? []);
   const added = sorted.filter((edge) => !known.has(edge));
-  const report = { ok: added.length === 0, baseline: { cycles: baseline.cycles, filesInCycles: baseline.filesInCycles, largest: baseline.largest, edges: known.size }, current: { ...current, edges: undefined, edgeCount: sorted.length }, addedEdges: added };
+  const knownBoundaries = new Set(baseline.boundaries ?? []);
+  const addedBoundaries = sortedBoundaries.filter((violation) => !knownBoundaries.has(violation));
+  const report = {
+    ok: added.length === 0 && addedBoundaries.length === 0,
+    baseline: { cycles: baseline.cycles, filesInCycles: baseline.filesInCycles, largest: baseline.largest, edges: known.size, boundaries: knownBoundaries.size },
+    current: { ...current, edges: undefined, boundaryCount: sortedBoundaries.length, edgeCount: sorted.length },
+    addedEdges: added,
+    addedBoundaries,
+  };
   if (process.argv.includes("--json")) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     process.stdout.write(`import cycles: ${current.cycles} (baseline ${baseline.cycles}), ${current.filesInCycles} files (baseline ${baseline.filesInCycles}), largest ${current.largest} (baseline ${baseline.largest}), ${sorted.length} cyclic edges (baseline ${known.size})\n`);
+    process.stdout.write(`boundary violations: ${sortedBoundaries.length} (baseline ${knownBoundaries.size})\n`);
     for (const edge of added) process.stdout.write(`  NEW CYCLIC EDGE: ${edge}\n`);
-    if (added.length === 0) process.stdout.write("ok: no cyclic edge added\n");
-    else process.stdout.write("a new cyclic edge is a call to check the boundary; if it belongs, run --write and review the diff\n");
+    for (const violation of addedBoundaries) process.stdout.write(`  NEW BOUNDARY VIOLATION: ${violation}\n`);
+    if (report.ok) process.stdout.write("ok: no cyclic edge or boundary violation added\n");
+    else process.stdout.write("a new cyclic edge or boundary violation is a call to check the boundary; if it belongs, run --write and review the diff\n");
   }
-  if (added.length > 0) process.exitCode = 1;
+  if (!report.ok) process.exitCode = 1;
 }
 
 main();

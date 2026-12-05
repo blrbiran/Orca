@@ -32,7 +32,7 @@ function run(root: string, ...args: string[]): { status: number | null; stdout: 
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 /** A tree shaped like this repository: the script under scripts/, sources under src/, node_modules/typescript linked. */
-function tree(files: Record<string, string>, edges?: string[]): string {
+function tree(files: Record<string, string>, edges?: string[], options: { web?: Record<string, string>; boundaries?: string[] } = {}): string {
   const root = tempRoot();
   mkdirSync(join(root, "scripts"), { recursive: true });
   mkdirSync(join(root, "node_modules"), { recursive: true });
@@ -41,7 +41,13 @@ function tree(files: Record<string, string>, edges?: string[]): string {
   write(root, "package.json", '{"type":"module"}');
   write(root, "tsconfig.json", '{"compilerOptions":{"module":"NodeNext"},"include":["src"]}');
   for (const [rel, text] of Object.entries(files)) write(root, rel, text);
-  if (edges !== undefined) writeFileSync(join(root, "imports-baseline.json"), `${JSON.stringify({ cycles: 1, filesInCycles: 0, largest: 0, edges }, null, 2)}\n`);
+  if (options.web !== undefined) {
+    // web's own resolution (Bundler, extensionless) is not the root's, so a boundary criterion that reuses the root
+    // options cannot resolve these imports and would pass without seeing them.
+    write(root, "web/tsconfig.json", '{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","noEmit":true,"lib":["ES2022","DOM"]},"include":["src"]}');
+    for (const [rel, text] of Object.entries(options.web)) write(root, rel, text);
+  }
+  if (edges !== undefined) writeFileSync(join(root, "imports-baseline.json"), `${JSON.stringify({ cycles: 1, filesInCycles: 0, largest: 0, edges, boundaries: options.boundaries ?? [] }, null, 2)}\n`);
   return root;
 }
 const importOf = (spec: string) => `import "${spec}";\n`;
@@ -143,5 +149,55 @@ describe("the dependency gate reads the compiler's module graph", () => {
     expect(written.status).toBe(0);
     expect(written.stdout).toContain("1 cycles, 2 files");
     expect(run(root).status).toBe(0);
+  });
+});
+
+/**
+ * Four-repository master design §5.1 (#651/#652): the browser and layer boundaries. Each criterion below is the shape
+ * a real refactor takes -- a value import into a server module, a node built-in two hops inside a shared-looking module,
+ * a contract reaching into storage -- not a direct violation written into the fixture, so an implementation that only
+ * checks direct edges fails.
+ */
+describe("the browser and layer boundaries", () => {
+  const web = (rel: string) => `web/src/${rel}.ts`;
+  const shared = (rel: string) => `src/shared/${rel}.ts`;
+  const contract = (rel: string) => `src/contracts/${rel}.ts`;
+
+  it("passes a browser value import of a pure shared module, and fails the same import of a control module", () => {
+    const root = tree({ [shared("cost")]: "export const one = 1;\n", [t("serverOnly")]: "export const two = 2;\n" }, [], {
+      web: { [web("a")]: 'import { one } from "../../src/shared/cost.js";\nvoid one;\n', [web("b")]: 'import { two } from "../../src/serverOnly.js";\nvoid two;\n' },
+    });
+    writeFileSync(join(root, "imports-baseline.json"), `${JSON.stringify({ cycles: 0, filesInCycles: 0, largest: 0, edges: [], boundaries: ["browser-value-import web/src/b.ts -> src/serverOnly.ts"] }, null, 2)}\n`);
+    expect(run(root).status, run(root).stdout).toBe(0);
+    write(root, web("b"), 'import { two } from "../../src/control/store.js";\nvoid two;\n');
+    write(root, t("control/store"), "export const two = 2;\n");
+    const after = run(root, "--json");
+    expect(after.status, after.stdout).toBe(1);
+    expect(JSON.parse(after.stdout).addedBoundaries).toEqual(["browser-value-import web/src/b.ts -> src/control/store.ts"]);
+  });
+
+  it("fails when a shared-looking module reaches a node built-in two hops down, and accepts a type-only import", () => {
+    const root = tree({
+      [shared("a")]: 'export { x } from "./b.js";\n',
+      [shared("b")]: 'import { readFileSync } from "node:fs";\nexport const x = readFileSync;\n',
+      [shared("c")]: "export type Y = { y: 1 };\n",
+    }, [], { web: { [web("a")]: 'import { x } from "../../src/shared/a.js";\nvoid x;\n', [web("b")]: 'import type { Y } from "../../src/shared/c.js";\nexport type Z = Y;\n' } });
+    const report = run(root, "--json");
+    expect(report.status, report.stdout).toBe(1);
+    expect(JSON.parse(report.stdout).addedBoundaries).toEqual(["browser-node-reach web/src/a.ts -> src/shared/b.ts -> node:fs"]);
+  });
+
+  it("fails a contract that reaches into control by a value edge, and accepts contract-to-contract", () => {
+    const root = tree({
+      [contract("a")]: 'export { b } from "./b.js";\n',
+      [contract("b")]: "export const b = 1;\n",
+      [contract("c")]: 'import type { rev } from "../control/queries.js";\nexport type C = typeof rev;\n',
+      [t("control/queries")]: "export const rev = 1;\n",
+    }, []);
+    expect(run(root).status).toBe(0);
+    write(root, contract("a"), 'export { b } from "./b.js";\nexport { rev } from "../control/queries.js";\n');
+    const after = run(root, "--json");
+    expect(after.status, after.stdout).toBe(1);
+    expect(JSON.parse(after.stdout).addedBoundaries).toEqual(["contract-back-edge src/contracts/a.ts -> src/control/queries.ts"]);
   });
 });
