@@ -3,52 +3,57 @@
   "runId": "orca-dev-5668e95c",
   "runtime": "claude-code",
   "sessionRef": "5668e95c-6016-46f5-9326-71de2ea65448",
-  "writtenAt": "2026-12-05T17:10:31.982Z",
-  "head": "4428c89d36f13b74c55bed858d0526c9a9e7bc22",
+  "writtenAt": "2026-12-05T17:35:34.738Z",
+  "head": "7837829ba4fd575c53f72fac6c4730563d0d1f3f",
   "level": {
     "kind": "reading",
-    "level": 352166,
+    "level": 444395,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 1
   },
   "next": [
-    "Finish Orca #651 shared-module candidate review, exact-pin gate, and import ratchet red control. Continue #646 canonical history facts qualification from its isolated worktree.",
-    "Separate live CLI preview and old recovery witnesses before deleting the retired round. Use the author-qualified Flow and pump-close commits already on Orca local main.",
-    "Qualify Orca handling of incompatible ccloop format refusal before considering a new pin or any writer. Update all three handoffs and verify the authorized final panel restart."
+    "Read Orca handoff §3 latest plus the master design and qualification corrections. Start #646 exact production counts/damage and scope-stable history using the canonical oracle; leave V1 and Web defaults unchanged.",
+    "Run #649 legacy-round-preview-and-recovery Task 2 before deleting any adapter, crash fixture or distinct criterion; full shutdown ownership and shared claim/evidence/settle remain separate.",
+    "Use the ccloop format consumer and failed-cleanup sources in the handoff. Fix and qualify the refusal paths before any repin or tag; do not infer old-writer revocation. Continue unmixed read-only work for ccmem and SyncSkill."
   ],
   "open": [
-    "Orca same-snapshot terminal counts/corruption, v2 history, full shutdown ownership, production membership rollback and joint WAL exit",
-    "ccloop new-format writer exclusion, ccmem old-hook/CLI exclusion and durable intake, SyncSkill bounded probe and hash reuse"
+    "#646 exact counts/damage, v2 history write storm, scheduled Flow writer, real interrupted membership and packaged rollback; #653 durable acknowledgement and joint exit.",
+    "#649 full owner drain, live transaction convergence and legacy retirement; #650 selective actual-query qualification; #651 canonical schema/types and #652 cycles; #657/#658/#660 real retirements.",
+    "#654/#655 reader-only ccloop local, Orca synthetic failed-cleanup counterexample, no producer; #656 legacy writer exclusion and intake; #659 fake-SSH integration/diagnostic parity and hash/publishing."
   ],
   "awaitingHuman": [
     {
       "kind": "tied-evidence",
-      "what": "Exact previous immutable Orca deployment if one is retained externally; otherwise establish a bridge before changing Web read defaults or durable storage."
+      "what": "Whether an immutable previous Orca deployment artifact exists outside the current checkout. If not, qualify a managed bridge before switching the read default or persistence."
+    },
+    {
+      "kind": "irreversible",
+      "what": "ccmem #661 non-additive migration needs its own review and explicit authorization; actual migration and manual backup pruning are outside this session."
     }
   ],
   "measurements": [
     {
       "command": "git status --short --branch",
       "exitCode": 0,
-      "commit": "4428c89d36f13b74c55bed858d0526c9a9e7bc22",
-      "observedAt": "2026-12-05T17:10:29.857Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-5668e95c-A7LnDS/1.txt"
+      "commit": "7837829ba4fd575c53f72fac6c4730563d0d1f3f",
+      "observedAt": "2026-12-05T17:35:33.502Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-5668e95c-tUS6i8/1.txt"
     },
     {
       "command": "git log --oneline -6",
       "exitCode": 0,
-      "commit": "4428c89d36f13b74c55bed858d0526c9a9e7bc22",
-      "observedAt": "2026-12-05T17:10:29.990Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-5668e95c-A7LnDS/2.txt"
+      "commit": "7837829ba4fd575c53f72fac6c4730563d0d1f3f",
+      "observedAt": "2026-12-05T17:35:33.532Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-5668e95c-tUS6i8/2.txt"
     },
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "4428c89d36f13b74c55bed858d0526c9a9e7bc22",
-      "observedAt": "2026-12-05T17:10:31.897Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-5668e95c-A7LnDS/3.txt"
+      "commit": "7837829ba4fd575c53f72fac6c4730563d0d1f3f",
+      "observedAt": "2026-12-05T17:35:34.676Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-5668e95c-tUS6i8/3.txt"
     }
   ]
 }
