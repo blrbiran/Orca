@@ -64,7 +64,13 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-05，会话 `db8760d9`）—— #644/#646：离线原子退出已在本地 main
+### 3.最新（2026-12-05，会话 `4d9a89f2`）—— #644 接手入口
+
+- **先读** `worktree-644-membership-gc` 的 `docs/handoff/handoff.md` §3.最新（本机 `.claude/worktrees/644-membership-gc/`）。GC 产品提交 `fix(control): qualify membership coexistence for artifact GC (#646)` 已快进本地 main；保持主检出的原有测试与计划草稿，勿覆盖。精确 pin 的合入等值树改动门 55/55，零跳过、零延后。
+- 读侧程序化资格已快进本地 main（`feat(control): qualify full open membership snapshots without changing defaults (#646)` 与 `docs(architecture): record membership and cross-repository qualification boundaries (#644)`）。默认路由、生产安装和回填泵都不启用；无公开开关。候选树改动门 exit 0：298 文件、3,107 过／1 opt-in 跳过／16 延后（`/tmp/orca-open-affected.M38bMY`）。等值合入树此前一次门红在 `criteriaBaseRun.test.ts`「a restart while the re-run is in flight…」，形态是已登记的 `index.lock` 负载 flake（`known-load-flakes.md` 第 142/165/188/205/233 行，含未改动 main 对照），同文件单跑 20/20；合入后等值门另跑，以 `/tmp/orca-644-gc-integrate.DXAIuO/merged-gate.log` 的实际退出为准。20,000 个历史组的进程内暖读对照及四仓 footprint 口径见 `docs/research/`。精确计数、损坏诊断、活写历史分页、回退包／Linux、Web 默认仍独立。
+- ccmem #656 锁围栏和 SyncSkill #659 两处 Set 已快进各自本地 main；intake 与 SSH／hash 批次未接。ccloop #654/#655 只做了读者盘点，未改产品或 pin。#649 复验有真实恢复链路绿证，但 pump 关闭告警和生命周期收敛仍留。跨仓详情在指定工作树及 ccloop／ccmem 各自的 handoff 滚动节。
+
+### 3.上一轮（2026-12-05，会话 `db8760d9`）—— #644/#646：离线原子退出已在本地 main
 
 - **已合入** `feat(control): qualify a locked offline group membership exit (#646)`。`orca control membership-exit --control-state-dir <明确目录>` 默认预览；`--apply` 只在现有兼容 rollback-journal 库、服务锁内单事务卸已登记且定义匹配的 membership 对象。不迁移、不清 staging、不写 GC 可见审计行、不恢复旧库；WAL、外部依赖、未知定义、占锁、MCP/派发请求拒绝。没有产品安装器或索引读者，生产库／面板未动。
 - **资格边界**：`docs/research/2026-12-05-membership-exit-results.md`。独立构建上一版 schema-27 源码（固定 `bc43b5a2`，不是历史发行包）的真 CLI/面板；Darwin Node 22/24，各跑新库及 26→27。编译后的 createGroup 与真实 socket archive/unarchive、裸写跟踪均验证。SIGKILL 留已提交回填、未提交批回滚。退出后权威行（含收据）摘要与制品字节不变，旧 GC 恢复应回收的一项且仍保活跃项；同代游标先续页、同 changeSeq 重启换 epoch 后必须重置。未做 Linux／发布包矩阵，未运行 GC apply。
