@@ -3,7 +3,10 @@ import { ControlError } from "./errors.js";
 import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembershipSchema.js";
 import type { ControlStore } from "./store.js";
 
-/** Shared with the snapshot backfill. An invalid SQLite body remains a legacy open candidate. */
+/**
+ * Shared with the snapshot backfill. An invalid SQLite body remains a legacy open candidate.
+ * The fragment names the `groups` alias `g`; every caller must bind the groups row as `g`.
+ */
 export const openMembershipMarkSql = `CASE WHEN json_valid(g.body) THEN (SELECT CASE count(*) WHEN 0 THEN NULL
   WHEN 1 THEN max(CASE WHEN type='object' THEN value ELSE 'null' END) ELSE '' END
   FROM json_each(g.body) WHERE key='archived') ELSE '!' END`;
