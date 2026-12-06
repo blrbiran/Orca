@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { ServiceRejection } from "./rejection.js";
+import { checkDist } from "./config.js";
 
 /**
  * P0.2 of the 2026-12-06 refactor plan: an immutable build artifact and its rollback.
@@ -48,6 +49,9 @@ function walk(dir: string, base = dir, out: string[] = []): string[] {
 export function buildReleaseArtifact(checkout: string, releaseRoot: string): BuildArtifactResult {
   const buildInfoFile = join(checkout, "dist", "build-info.json");
   if (!existsSync(buildInfoFile)) throw new ServiceRejection("release-not-built", `${buildInfoFile} does not exist; run npm run build first`);
+  // #644: package only a build the service itself would start. checkDist refuses a dist older than the sources; a
+  // byte-self-consistent artifact built from stale output would carry the wrong code under a fresh identity.
+  checkDist(checkout);
   const buildInfo = JSON.parse(readFileSync(buildInfoFile, "utf8")) as { commit?: string | null; builtAt: string; version?: string | null; treeSha256?: string | null };
   const key = `${(buildInfo.commit ?? "no-commit").slice(0, 12)}-${buildInfo.builtAt.replace(/[:.]/g, "-")}`;
   mkdirSync(releaseRoot, { recursive: true, mode: 0o700 });
@@ -140,6 +144,10 @@ export function listReleases(releaseRoot: string): Array<{ dir: string; name: st
 export function entryOfCurrentRelease(releaseRoot: string): string | null {
   const current = currentRelease(releaseRoot);
   if (current === null) return null;
-  const entry = join(current, "dist", "cli.js");
-  return existsSync(entry) ? entry : null;
+  // Selection is not verification: bytes may have changed since `release use` wrote the pointer. A broken selected
+  // release is a refusal, never a request to fall back to the checkout or to the previously installed entry.
+  const manifest = verifyReleaseArtifact(current);
+  const entry = "dist/cli.js";
+  if (!Object.hasOwn(manifest.files, entry)) throw new ServiceRejection("release-manifest-invalid", `${current}: ${entry} is not in the manifest`);
+  return join(current, entry);
 }

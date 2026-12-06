@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,7 @@ function fixture(): { checkout: string; releases: string } {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "orca-release-")));
   roots.push(root);
   const checkout = join(root, "checkout");
+  mkdirSync(join(checkout, "src"), { recursive: true });
   mkdirSync(join(checkout, "dist"), { recursive: true });
   mkdirSync(join(checkout, "web", "dist"), { recursive: true });
   writeFileSync(join(checkout, "dist", "cli.js"), "console.log('v1');\n");
@@ -31,6 +32,15 @@ describe("release artifacts", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "orca-release-empty-")));
     roots.push(root);
     expect(() => buildReleaseArtifact(root, join(root, "releases"))).toThrow(expect.objectContaining({ code: "release-not-built" }));
+  });
+
+  it("refuses to package a build whose sources are newer than the dist", () => {
+    const { checkout, releases } = fixture();
+    mkdirSync(join(checkout, "src"), { recursive: true });
+    writeFileSync(join(checkout, "src", "a.ts"), "export const changed = 1;\n");
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(join(checkout, "src", "a.ts"), future, future);
+    expect(() => buildReleaseArtifact(checkout, releases)).toThrow(expect.objectContaining({ code: "service-dist-stale" }));
   });
 
   it("copies the build with a manifest of every file's hash, and verifies clean", () => {

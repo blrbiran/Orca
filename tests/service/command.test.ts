@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
@@ -83,6 +84,21 @@ async function run(sub: string, args: string[], s: ServiceSeams = {}) {
   return { result, stdout, stderr };
 }
 
+async function artifactFixture(dir: string): Promise<void> {
+  const build = { schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "x", files: 1, builtAt: "t", node: "v" };
+  const entries = {
+    "dist/cli.js": "release\n", "dist/build-info.json": JSON.stringify(build), "web/dist/index.html": "release\n",
+  };
+  const files: Record<string, string> = {};
+  for (const [name, bytes] of Object.entries(entries)) {
+    const path = join(dir, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, bytes);
+    files[name] = createHash("sha256").update(bytes).digest("hex");
+  }
+  await writeFile(join(dir, "manifest.json"), JSON.stringify({ schema: "orca-release-artifact-v1", commit: build.commit, builtAt: build.builtAt, version: build.version, backendTreeSha256: build.treeSha256, files }));
+}
+
 describe("orca panel <subcommand> (spec §4)", () => {
   it("install --dry-run prints every file it would write and runs nothing (plan D17)", async () => {
     const s = await setup();
@@ -131,48 +147,55 @@ describe("orca panel <subcommand> (spec §4)", () => {
     expect(restarted.stderr).toContain("launchd accepted restart, but no panel answered");
   });
 
-  // P0.2: once a release artifact is current, install and restart aim the service at that immutable build's dist/cli.js,
-  // not the checkout's mutable one -- this is what makes `orca release use previous` a real rollback.
-  it("install and restart run the current release artifact's entry instead of the checkout's dist", async () => {
+  it("install selects a verified current artifact instead of the checkout's dist", async () => {
     const s = await setup();
     const artifact = join(s.paths.panelDir, "releases", "abc-2026");
-    await mkdir(join(artifact, "dist"), { recursive: true });
-    await writeFile(join(artifact, "dist", "cli.js"), "release\n");
-    await writeFile(join(artifact, "dist", "build-info.json"), JSON.stringify({ schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "x", files: 1, builtAt: "t", node: "v" }));
-    await mkdir(join(artifact, "web", "dist"), { recursive: true });
-    await writeFile(join(artifact, "web", "dist", "index.html"), "release\n");
+    await artifactFixture(artifact);
     await writeFile(join(s.paths.panelDir, "releases", "current"), `${artifact}\n`);
     const url = await answeringPanel();
     const wait = seams(() => plantPanel(s.paths, url, 4242));
     expect((await run("install", install.slice(2), wait)).result).toBe(0);
     expect((JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { entry: string }).entry).toBe(join(artifact, "dist", "cli.js"));
-    // Moving current elsewhere and restarting follows it.
-    await writeFile(join(s.paths.panelDir, "releases", "current"), `${s.checkout}\n`);
-    const again = seams(() => plantPanel(s.paths, url, 4243));
-    await run("restart", [], again);
-    expect((JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { entry: string }).entry).toBe(join(s.checkout, "dist", "cli.js"));
   });
 
+  // Ruling: the approved Task 2 rewrite retains the installed-entry and restart assertions but stages actual
+  // artifacts in both tests. A raw pointer to a checkout was never a target `release use` could select.
   it("restart from one artifact to another does not run checkout freshness checks", async () => {
     const s = await setup();
     const a = join(s.paths.panelDir, "releases", "a-1");
     const b = join(s.paths.panelDir, "releases", "b-2");
-    for (const dir of [a, b]) {
-      await mkdir(join(dir, "dist"), { recursive: true });
-      await writeFile(join(dir, "dist", "cli.js"), "release\n");
-      await writeFile(join(dir, "dist", "build-info.json"), JSON.stringify({ schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "x", files: 1, builtAt: "t", node: "v" }));
-      await mkdir(join(dir, "web", "dist"), { recursive: true });
-      await writeFile(join(dir, "web", "dist", "index.html"), "release\n");
-      await writeFile(join(dir, "manifest.json"), JSON.stringify({ schema: "orca-release-artifact-v1", commit: "a".repeat(40), builtAt: "t", version: "0.1.0", backendTreeSha256: "x", files: { "web/dist/index.html": "0".repeat(64) } }));
-    }
+    await artifactFixture(a);
+    await artifactFixture(b);
     await writeFile(join(s.paths.panelDir, "releases", "current"), `${a}\n`);
     const url = await answeringPanel();
     expect((await run("install", install.slice(2), seams(() => plantPanel(s.paths, url, 4242)))).result).toBe(0);
     await writeFile(join(s.paths.panelDir, "releases", "current"), `${b}\n`);
-    const again = seams(() => plantPanel(s.paths, url, 4243));
-    const restarted = await run("restart", [], again);
+    const restarted = await run("restart", [], seams(() => plantPanel(s.paths, url, 4243)));
     expect(restarted.result).toBe(0);
     expect((JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { entry: string }).entry).toBe(join(b, "dist", "cli.js"));
+  });
+
+  it.each([
+    ["changed bytes", "dist/cli.js", "release-file-changed"],
+    ["missing entry", "dist/cli.js", "release-file-missing"],
+    ["missing manifest", "manifest.json", "release-manifest-missing"],
+  ])("restart refuses a selected artifact with %s before writing service files", async (kind, path, code) => {
+    const s = await setup();
+    const a = join(s.paths.panelDir, "releases", "a-1");
+    const b = join(s.paths.panelDir, "releases", "b-2");
+    await artifactFixture(a);
+    await artifactFixture(b);
+    await writeFile(join(s.paths.panelDir, "releases", "current"), `${a}\n`);
+    const url = await answeringPanel();
+    expect((await run("install", install.slice(2), seams(() => plantPanel(s.paths, url, 4242)))).result).toBe(0);
+    const before = readFileSync(s.paths.configFile, "utf8");
+    await writeFile(join(s.paths.panelDir, "releases", "current"), `${b}\n`);
+    if (kind === "changed bytes") await writeFile(join(b, path), "changed\n");
+    else await rm(join(b, path));
+    const restarted = await run("restart", [], seams(() => plantPanel(s.paths, url, 4243)));
+    expect(restarted.result).toBe(1);
+    expect(restarted.stderr).toContain(code);
+    expect(readFileSync(s.paths.configFile, "utf8")).toBe(before);
   });
 
   it("restart does not count the panel from before it; a new pid answering is success", async () => {

@@ -173,7 +173,7 @@ export async function runServiceCommand(sub: string, args: string[], env: NodeJS
         const stored = readServiceConfig(paths);
         // P0.2: if a release artifact became current since install (or `use previous` ran), the restart follows it.
         const currentEntry = currentReleaseEntry(paths.panelDir);
-        if (currentEntry !== null && currentEntry !== stored.entry) stored.entry = currentEntry;
+        if (currentEntry !== null) stored.entry = currentEntry;
         const missing = missingAgentPathDirs(stored, env.PATH ?? "");
         assertNoOtherManager(ctx, manager, platform, "restart"); // issue #120
         if (missing.length > 0) ctx.err(`orca panel: warning: the service PATH in ${paths.configFile} lacks ${missing.join(", ")}, which the agents in ${stored.env.ORCA_AGENTS_TABLE} need; restart keeps the stored PATH, re-run orca panel install to recompute it`);
