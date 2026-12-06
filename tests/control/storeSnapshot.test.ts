@@ -86,6 +86,46 @@ describe("control store backup and restore", () => {
     });
   });
 
+  it("refuses to replace a live store held by its owner even without a socket", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      try {
+        const snap = snapshotStore(stateDir, join(stateDir, ".."), { name: "owned" });
+        commitOne(store);
+        const live = join(stateDir, "control.sqlite");
+        const before = await readFile(live);
+        await expect(Promise.resolve().then(() => restoreStore(stateDir, snap.path, { force: true })))
+          .rejects.toMatchObject({ code: "control-writer-active" });
+        expect(await readFile(live)).toEqual(before);
+        store.assertOwner();
+      } finally { store.close(); }
+    });
+  });
+
+  it("refuses valid SQLite bytes whose snapshot manifest does not match them", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      const snap = snapshotStore(stateDir, join(stateDir, ".."), { name: "hash" });
+      store.close();
+      const path = join(stateDir, "..", "hash.manifest.json");
+      await writeFile(path, JSON.stringify({ ...snap.manifest, sha256: "0".repeat(64) }));
+      expect(() => planRestore(stateDir, snap.path)).toThrow(expect.objectContaining({ code: "store-restore-manifest-mismatch" }));
+    });
+  });
+
+  it("equal projection markers do not authorize replacing a different database", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      const snap = snapshotStore(stateDir, join(stateDir, ".."), { name: "same-sequence" });
+      store.transaction(() => store.db.prepare("INSERT INTO meta VALUES (?,?)").run("local-decision", "acknowledged"));
+      expect(numberAt(store, "changeSeq")).toBe(snap.manifest.changeSeq);
+      store.close();
+      expect(planRestore(stateDir, snap.path).losesWork).toBe(true);
+      await expect(Promise.resolve().then(() => restoreStore(stateDir, snap.path)))
+        .rejects.toMatchObject({ code: "store-restore-would-lose-work" });
+    });
+  });
+
   it("snapshots a store with the panel's own file layout, leaving no restore temp behind on success", async () => {
     await withStore(async (stateDir) => {
       const back = join(stateDir, "..");
