@@ -4,6 +4,8 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildReleaseArtifact, currentRelease, entryOfCurrentRelease, listReleases, readActivation, switchCurrentRelease, verifyReleaseArtifact } from "../../src/service/release.js";
+import { openControlStore } from "../../src/control/store.js";
+import { schemaVersion } from "../../src/control/migrations.js";
 import { ServiceRejection } from "../../src/service/rejection.js";
 
 /**
@@ -38,6 +40,9 @@ function fixture(): { checkout: string; releases: string } {
   writeFileSync(join(checkout, "dist", "build-info.json"), JSON.stringify({ schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "sha256:t", files: 1, builtAt: "2026-12-06T00:00:00.000Z", node: "v22.23.4" }));
   writeFileSync(join(checkout, "web", "dist", "index.html"), "<html></html>\n");
   writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "orca", version: "0.1.0" }));
+  // The packaged backend's own migration constant, as the real dist carries it.
+  mkdirSync(join(checkout, "dist", "src", "control"), { recursive: true });
+  writeFileSync(join(checkout, "dist", "src", "control", "migrations.js"), `export const schemaVersion = "${schemaVersion}";\n`);
   runtimeFixture(checkout);
   return { checkout, releases: join(root, "releases") };
 }
@@ -142,6 +147,27 @@ describe("release artifacts", () => {
     // A link planted inside a built artifact is refused rather than hashed through.
     symlinkSync(join(artifact.dir, "dist", "cli.js"), join(artifact.dir, "dist", "alias.js"));
     expect(() => verifyReleaseArtifact(artifact.dir)).toThrow(expect.objectContaining({ code: "release-file-unlisted" }));
+  });
+
+  it("refuses a switch to an artifact that cannot open the current store's schema", async () => {
+    const { checkout, releases } = fixture();
+    const artifact = buildReleaseArtifact(checkout, releases);
+    expect(artifact.manifest.storeSchemaVersion).toBe(Number(schemaVersion));
+    // A rollback switches a binary, not a database. An older binary that cannot read the current schema must be refused
+    // at the switch, by name -- not started and left to fail at boot with an opaque exit.
+    const older = buildSecondArtifact(checkout, releases);
+    const manifest = JSON.parse(readFileSync(join(older.dir, "manifest.json"), "utf8"));
+    manifest.storeSchemaVersion = Number(schemaVersion) - 1;
+    writeFileSync(join(older.dir, "manifest.json"), JSON.stringify(manifest));
+    const stateDir = join(checkout, "..", "state");
+    const store = await openControlStore({ stateDir });
+    try {
+      expect(() => switchCurrentRelease(releases, older.dir, { liveStoreStateDir: stateDir }))
+        .toThrow(expect.objectContaining({ code: "release-store-schema-incompatible" }));
+      // The compatible artifact still switches, and the refused one left the pointers untouched.
+      switchCurrentRelease(releases, artifact.dir, { liveStoreStateDir: stateDir });
+      expect(currentRelease(releases)).toBe(artifact.dir);
+    } finally { store.close(); }
   });
 
   it("packages the exact pinned ccloop build identity, and refuses when it is absent", () => {

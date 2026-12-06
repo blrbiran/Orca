@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { closeSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { ServiceRejection } from "./rejection.js";
@@ -31,6 +32,8 @@ export interface ArtifactManifest {
   /** #644: how many production-closure files the artifact carries, and which installed data directories. */
   nodeModules: number;
   assets: string[];
+  /** The control-store schema this build migrates to. An older artifact may not open a newer store. */
+  storeSchemaVersion: number;
 }
 
 export interface BuildArtifactResult { dir: string; manifest: ArtifactManifest }
@@ -88,10 +91,19 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
   const manifest: ArtifactManifest = {
     schema: ARTIFACT_SCHEMA, commit: buildInfo.commit ?? null, builtAt: buildInfo.builtAt, version: buildInfo.version ?? null,
     backendTreeSha256: buildInfo.treeSha256 ?? null, files, nodeModules, assets,
+    // Read from the build that was packaged, not from this process: the artifact answers for itself.
+    storeSchemaVersion: packagedSchemaVersion(checkout),
   };
   writeFileSync(join(staging, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o644 });
   renameSync(staging, dir);
   return { dir, manifest };
+}
+
+/** The schema version the packaged backend migrates to (`migrations.ts` exports it as a constant). */
+function packagedSchemaVersion(checkout: string): number {
+  const file = join(checkout, "dist", "src", "control", "migrations.js");
+  const match = existsSync(file) ? readFileSync(file, "utf8").match(/schemaVersion\s*=\s*["'](\d+)["']/) : null;
+  return match === null ? 0 : Number(match[1]);
 }
 
 /**
@@ -133,12 +145,20 @@ function walkIncludingLinks(dir: string, base = dir, out: string[] = []): string
  * Point `<releaseRoot>/current` at a verified artifact, keeping the displaced one as `previous`. Returns the artifact
  * now current and the one it replaced (null if there was none). Refuses an artifact that fails verification.
  */
-export function switchCurrentRelease(releaseRoot: string, targetDir: string): { current: string; previous: string | null } {
+export function switchCurrentRelease(releaseRoot: string, targetDir: string, options: { liveStoreStateDir?: string } = {}): { current: string; previous: string | null } {
   // Normalize so `current` and the directory listing name the same string (a trailing slash in argv must not make
   // `list` disagree with `current`).
   targetDir = resolve(targetDir);
   const manifest = verifyReleaseArtifact(targetDir);
   if (manifest.schema !== ARTIFACT_SCHEMA) throw new ServiceRejection("release-manifest-invalid", "unreachable");
+  // A rollback switches a binary, not a database. An artifact whose schema predates the live store's cannot open it;
+  // refuse by name now instead of starting it into an opaque boot failure.
+  if (options.liveStoreStateDir !== undefined) {
+    const live = liveStoreSchema(options.liveStoreStateDir);
+    if (live !== null && manifest.storeSchemaVersion < live) {
+      throw new ServiceRejection("release-store-schema-incompatible", `${targetDir} migrates to schema ${manifest.storeSchemaVersion}; the live store is at ${live} and cannot be opened by it`);
+    }
+  }
   mkdirSync(releaseRoot, { recursive: true, mode: 0o700 });
   // An interrupted older switch (two pointer files) is healed before this one starts writing.
   if (existsSync(join(releaseRoot, "activation.json"))) recoverInterruptedActivation(releaseRoot);
@@ -153,6 +173,18 @@ export function switchCurrentRelease(releaseRoot: string, targetDir: string): { 
   pointAt(releaseRoot, "current", targetDir);
   writeActivation(releaseRoot, { schema: ACTIVATION_SCHEMA, phase: "active", target: targetDir, previous: prior === targetDir ? null : prior, at: new Date().toISOString() });
   return { current: targetDir, previous: prior === targetDir ? null : prior };
+}
+
+/** The live control store's schema version, read without opening it through SQLite (a read-only WAL open writes -shm). */
+function liveStoreSchema(stateDir: string): number | null {
+  const db = join(stateDir, "control.sqlite");
+  if (!existsSync(db)) return null;
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+  try {
+    const connection = new DatabaseSync(db, { readOnly: true });
+    try { return Number(connection.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()?.value ?? 0) || null; }
+    finally { connection.close(); }
+  } catch { return null; }
 }
 
 export const ACTIVATION_SCHEMA = "orca-release-activation-v1";

@@ -81,7 +81,9 @@ export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<nu
     : requested;
   if (target === null) throw new EntryRejection("release-none-current", `there is no '${requested}' release under ${root}`);
   try {
-    const switched = switchCurrentRelease(root, target);
+    // The live store is where a panel of this release root keeps it (`ORCA_CONTROL_DIR`, else the panel's state dir).
+    const controlDir = io.env.ORCA_CONTROL_DIR ?? join(io.env.HOME ?? homedir(), ".orca", "control");
+    const switched = switchCurrentRelease(root, target, { liveStoreStateDir: controlDir });
     if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched } })}\n`); return 0; }
     io.stdout(`current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}\nrun: orca panel restart\n`);
     return 0;
