@@ -108,6 +108,18 @@ the budget arm is red.
 
 Tasks 7–8 — detail, history, overview become projections over the same facts, each with its own golden corpus.
 
+Measured detail read at this baseline (one live group; ~9 SQL fixed plus ~2.7 SQL/task, 1 parse/task):
+
+| tasks | SQL | parses | wall |
+|---|---|---|---|
+| 10 | 87 | 11 | 17.2 ms |
+| 30 | 147 | 31 | 16.8 ms |
+| 60 | 237 | 61 | 30.9 ms |
+
+Linear and already far below the 3,070 SQL / 514 ms the 2026-12-06 request-scoped memo removed. So detail, history and
+overview carry **no order-of-magnitude headroom**: those slices buy one shared fact set and one projection each
+(maintainability and a smaller constant), not a multiple. No 100x claim is made for them.
+
 ## 3. Route B — legacy round retirement (S5)
 
 **Task 9 — preconditions already met.** The caller inventory (`docs/research/2026-12-06-legacy-round-caller-inventory.md`)
