@@ -1,0 +1,373 @@
+# Four-repository refactor: one operation surface, one read model, one execution lifecycle
+
+Issue #644 · 2026-12-07 · Orca session `8934914f` continuation (controller) · baseline `0a62dc4c`
+(`fix(service): a background session loads the panel, and health names the build it loaded (#644)`).
+
+The operator's direction for this round: total optimum over local convenience, least technical debt, minimal human
+intervention; preserve every capability while making a representation retirable once its equivalence is proven; a
+system that can be industrialised and deployed, not one that merely works. "Halve the code" and "100×" are directions
+to find candidates, never acceptance lines. The operator chose **route A (contract spine first), with route B's first
+cut (drill → legacy-round deletion) as a parallel branch** because the drill authorization is live and the two touch no
+shared file.
+
+This document is the governing map for the spine. It **extends, and does not rewrite**:
+`2026-12-05-four-repository-master-design.md` (authority map, layers, slice ladder, release gates),
+`docs/research/2026-12-05-master-qualification-corrections.md`,
+`2026-12-06-orca-refactor-master-plan.md` (phase 0 base; production form single-machine single-user),
+`2026-12-06-orca-refactor-qualification-design.md` (release order), and
+`2026-12-06-evidence-led-retirement-design.md` (deletion doctrine). Where they are silent it decides; where it would
+change one of their decisions it appends a ruling in §9 rather than editing them (Rule 13).
+
+## 1. What the measurements say (this is why the plan is shaped this way)
+
+Re-measured at `0a62dc4c` unless a row names another commit. Commands are in Appendix A.
+
+- **Dead code is not the mass.** Of 594 `src` files, 4 (402 lines) are statically unreachable from the real entry points
+  (`src/cli.ts`, `src/panel/server.ts`); 28 files (3,194 lines) are imported only by tests, and most of those are
+  dynamically loaded CLI leaves (`mapsTo.load: () => import(…)`) that are **live**. 126 of 4,977 exports have no second
+  reference. A dead-code sweep cannot reach half.
+- **The mass is duplicated representation of one operation and one read.** 97 command verbs exist. Each is written down
+  **five** times: a `REGISTRY` row (207 rows, `src/commands/registry.ts` + 17 `domains/*` files), a route
+  (`controlCommandRoutes`, 99 `path:` entries in `src/panel/controlApi.ts`), a dispatch `case` (84 explicit + grouped
+  arms), a `VERB_ACCESS` tier (`src/panel/humanOnly.ts`, 100 entries), and a Web client function plus a hand-written
+  type mirror (`web/src/controlApi.ts` 78 exports; `web/src/controlTypes.ts` 247 exports mirroring `webProtocol.ts`'s
+  304). Today the lists agree (0 CLI verbs without a route, 0 routes without a CLI row) **because a test keeps them in
+  step** — that test is the tax, not the absence of duplication. Adding a verb edits five places; the coverage test is
+  the only thing that makes it survivable.
+- **One read is projected four times.** `readGroupSummary`/`readGroupSummaryFromSnapshot` (card), `readOpenGroupSummary`
+  (default Web route), `readControlGroup` (detail), `readGroupHistory` + `readControlOverview` (history/overview) each
+  re-derive membership, readability, repo, facets and needs-you. `src/panel/controlViews.ts` is 2,879 lines with 30 read
+  functions. `webService.ts` (2,993 lines) has 129 outbound module imports; `executionDriver.ts` (2,919) has 91;
+  `flow/kernel.ts` (1,320) has 39 and imports `control` 52 times.
+- **No cycle has been retired.** The import gate at this baseline: `import cycles: 11 (baseline 11), 253 files
+  (baseline 253), largest 197 (baseline 197), 1183 cyclic edges (baseline 1183)`. The target architecture in the
+  2026-12-05 design has not started; the baseline has been frozen, not shrunk.
+- **Tests are 1.67× the runtime and duplicate by *layer*, not by text.** runtime 214k lines vs tests 358k
+  (Orca 170k root + 39k web; ccloop 59k; ccmem 48k; SyncSkill 33k). Normalised whole-body duplicate tests: 44 blocks /
+  ~930 lines. Near-duplicate test files: 1 pair. **There is no "meaningless duplicate test" mass to delete.** What is
+  duplicated is coverage of one rule at three entry layers: 851 unit-ish files (121k lines), 165 spawn-the-CLI files
+  (34k), 59 socket files (10k); **162 files both import `src` in-process and spawn the CLI** (37k lines) — the same
+  behaviour proved twice.
+- **The base work is real and is the deletion key.** The A→B→A drill now passes on real launchd with three verified
+  switching arms (Appendix A). That is the "immutable previous deployment" the legacy round has always waited on.
+
+Two consequences drive the plan:
+
+1. The retirable mass is **representations**, not features. The natural unit is *an operation* and *a read*, because
+   both are already written several times and the copies are kept equal by hand.
+2. Test reduction follows the same line. When five hand-kept copies of an operation become one generated surface, the
+   cross-list coverage tests retire with it; the behaviour criteria stay. Reduction comes from **collapsing layers**,
+   not from finding a duplicate sentence.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+1. Every capability survives. "Capability" = a person or agent can still do it, with the same outcome, refusals by name,
+   permissions and recovery. Byte-identical wire is **not** required where a representation is retired (operator
+   ruling, §9.1); equivalence is proven, then the old representation leaves.
+2. One operation surface. A command is declared once and the HTTP route, dispatch, permission tier, CLI command, MCP
+   tool, Web client function and generated reference are derived from it.
+3. One read model. Group facts are computed once per request; the four card/detail/history/overview projections are pure
+   functions over those facts.
+4. One execution lifecycle. The legacy round engine retires after the drill (done) and a rollback artifact; the
+   production path stays.
+5. Code and tests shrink by provable units, recorded in the deletion ledger with survivor-mutation evidence.
+6. Common-path cost is proportional to what is returned, never to retained history; deterministic counters in the
+   routine gate, wall-clock in named benches.
+7. Each slice independently deployable, reversible, with its rollback artifact exercised on the real platform.
+
+**Non-goals**
+
+- No language migration; no shared database/broker; no second kernel.
+- No deletion quota; no percentage target. "Half" and "100×" are search directions.
+- No ANN change in ccmem; no multi-tenant.
+
+**Anti-goals**
+
+- A generated surface that is a *new* fifth copy checked against the old four by a hand list.
+- Deleting a representation before its reader inventory is empty and its survivor mutation is seen red.
+- Declaring a speedup from a warm core, a different durability level, or a source build.
+- Optimising a path that is not on the measured hot list, at the cost of clarity.
+
+## 3. Route A — the contract spine (this lane's main line)
+
+### 3.1 The operation surface: one declaration, N derivations
+
+Today's five lists per verb become one **operation descriptor** and a set of derivations. The descriptor is a value, not
+an abstraction layer:
+
+```
+operation = {
+  verb,                    // "retry-task"
+  path,                    // "/api/control/groups/:groupId/retry-task"  (route template)
+  target(params, payload, store, commandId) -> { groupId, target },   // today's controlCommandRoutes entry
+  payload,                 // the zod schema the handler parses (today in webProtocol.ts)
+  access,                  // "any" | "human-only" | "panel"  + socket tier (today's + VERB_ACCESS + SOCKET_TIER)
+  handler,                 // today's `service.<verb>(command)` — unchanged
+  cli: { domain, action, positionals, flags, read?, summary, examples },
+  projection: [fields],    // what the CLI/MCP read returns (today's read rows + jsonBody)
+  kind: "write" | "read" | "raw",
+}
+```
+
+Derivations, each **generated from the descriptor table** and each retiring today's hand list:
+
+| Generated | Replaces | Retires |
+|---|---|---|
+| Express `app.post` registrations + dispatch switch | `registerControlMutationRoutes` loop + 84-case switch in `controlApi.ts` | the switch (84 arms) |
+| Permission check | `permissionRefusal` reading `VERB_ACCESS` + `SOCKET_TIER` | the 100-entry hand table |
+| CLI command rows | authored `REGISTRY` write rows (126 verb-mapping rows, 97 distinct verbs) | the hand rows |
+| MCP tool entries | today's registry-driven MCP list | derived |
+| Web client functions | `web/src/controlApi.ts` write fns | derived from one typed client |
+| Generated references | `docs/skills/…`, `gen-cli-docs` | derived |
+| Coverage test | `tests/commands/verbCoverage.test.ts` (keeps five lists equal) | derived; nothing to keep equal |
+
+What the operator sees and how we keep it: **the descriptor table is not a wrapper with no caller** (anti-goal). Every
+field above has a live caller today; the derivation moves the *code* to one place and keeps behaviour in the handler,
+which does not move. Where a verb's CLI row does real work before the write (`requiresIfRevision`, id resolution, the
+`next` hint), that stays in the CLI **runner**, driven by descriptor fields — exactly as §6.3 of the CLI v2 spec
+already describes for `--if-revision`.
+
+Slices (each independently green, each with its own mutation):
+
+- **S1 descriptors for writes.** Move the five lists for the 97 verbs into one table. Generate routes + dispatch +
+  permission. Keep the handlers' bytes. Criterion: for every verb, the generated route, tier and dispatch reproduce
+  today's route table, tier and handler — asserted by comparing the generated table against a **frozen snapshot**
+  captured from `main` before the move (the old lists are the oracle, then deleted). Mutation: change one verb's tier in
+  the descriptor and watch the frozen-snapshot parity fail, then the permission test fail.
+- **S2 CLI rows from descriptors.** Generate the CLI write rows. Criterion: `orca <domain> <action> --json` output for
+  every write row is byte-equal to a captured golden set (the golden is data, not a hand copy). Mutation: drop a
+  positional from the descriptor → that row's help/test red.
+- **S3 Web client + type mirror.** Generate the Web client write functions and the read types from `webProtocol.ts`
+  schemas. Retire `web/src/controlTypes.ts` incrementally: each schema's `z.infer` feeds a generated `.d.ts` under a
+  shared boundary; the drift check becomes "the generated file matches the schema", which is a *generated-vs-source*
+  check, not a hand mirror. Prereq: the import-gate work in 3.3.3 (the browser may import only generated types + pure
+  shared values).
+
+### 3.2 The read model: facts once, projections many
+
+Introduce one **group-fact read** that returns the validated fact set a card needs — membership, readability, repo,
+terminal facets, needs-you inputs, budget figures, first failing task — computed under the existing `withReadScope`
+memo (`src/control/readScope.ts`) so each source row is read and decoded once per request. Then:
+
+```
+readGroupFacts(store, groupId) -> GroupFacts            // one pass, validated, scope-memoised
+cardOf(facts)    -> GroupSummaryV1                       // today readGroupSummary
+detailOf(facts, …) -> GroupViewV1                        // today readControlGroup (adds requirement/runs)
+historyOf(facts) -> HistoryRowV1                         // today readGroupHistory's per-row part
+overviewOf(facts) -> OverviewGroupV1                     // today readControlOverview's per-channel part
+```
+
+`readGroupSummary`, `readControlGroup`, `readGroupHistory`, `readControlOverview`, `readOpenGroupSummary` keep their
+**public signatures** (they are the wire) but become thin projections over `readGroupFacts`. This is the same move the
+2026-12-06 session already landed for authority/plan/proposal (`readScope`), extended to the card facts.
+
+Consequence to measure, not assume: `readGroupSummary` is called per group inside `readOpenGroupSummary`; with a shared
+per-request scope and a per-group fact memo, an N-group summary decodes each group's body once. Today the summary path
+issues 163 SQL at 8 groups and 607 at 32 (Appendix A, `check-read-budgets`). The target is **per-group constant**, which
+the same budget guard can assert (a 4× group increase must stay under 4× SQL, which it already does; the win is the
+constant and the parse count, not the slope).
+
+Slices:
+
+- **S4 group facts behind the card.** Extract `readGroupFacts`; reimplement `readGroupSummary` as a projection; prove the
+  card bytes equal a frozen golden for a corpus of real shapes (archived, blocked, requirement, multi-dir). Then detail /
+  history / overview follow the same shape one at a time. Deterministic guard: extend `check-read-budgets` with a
+  per-group **parse** budget for the summary (today it counts SQL and parses; add "group body parses == groups read",
+  not ×2 or ×4). Mutation: make `readGroupFacts` bypass the scope memo → summary parses double → budget red.
+
+### 3.3 The other two spines (same pattern, after 3.1/3.2)
+
+- **3.3.1 Layering by extraction, not by directory.** Retire cycles by moving a *value or rule* out of the cycle, as the
+  2026-12-05 design already says. The import gate's baseline may only shrink; each extraction names the edges it removed.
+  First three targets, in order and each with a measured edge-count delta: `webService.ts` (129 outbound), then
+  `executionDriver.ts` (91), then `flow/kernel.ts` (39, 52 imports of `control`). This is the **accompaniment** to 3.1/3.2,
+  done per slice; it is not a separate lane (the 2026-12-05 design's own §5.1 target, kept).
+- **3.3.2 Four layers enforced by direction.** `domain` (pure values, no I/O) / `application` (use cases; no SQL, no
+  Express, no `child_process`) / `adapters` (SQLite, Git, ccloop port, HTTP) / `composition` (wiring). `src/ports/` stays
+  empty until a second real implementation needs it (the 2026-12-05 design's rule; unchanged).
+- **3.3.3 Browser boundary.** `web/src` may import only generated types + pure `shared/` values; the rule is transitive
+  (no `node:*`, no store, no assembly anywhere in the reachable graph). Two new import-gate checks, resolved with the Web
+  tsconfig.
+
+## 4. Route B — the drill branch (parallel, already cut)
+
+**Done this round, and it is the deletion key.** The A→B→A drill now runs on real launchd and passes: three switching
+arms, each arm's health answer naming the exact `builtAt` it loaded, `use previous` returning to A (Appendix A). It also
+found a **real product defect** that no criterion exercised: a panel installed from a non-Aqua shell is bootstrapped into
+`user/<uid>` and, without `LimitLoadToSessionType`, launchd refuses it (`bootstrap exited 5`) — fixed, with the criterion
+in `tests/service/realSmoke.test.ts` seen red by mutation (`restart` ignoring the release pointer makes B report A's
+build; that is the defect the drill exists to catch).
+
+With the drill green, the legacy round's retirement unblocks. It is **one slice, gated** (not started this round):
+
+- **S5 legacy round retirement.** Delete `scheduler/run.ts` (1,019 lines), `ControlService.run`/`runProfiled`
+  (`src/control/service.ts`), `makeControlledExecution` and its engine-only bridge, and the engine-only portion of the
+  58 scheduler test files. Preconditions, all already in the design and now unblocked: the caller inventory
+  (`docs/research/2026-12-06-legacy-round-caller-inventory.md`) shows no production caller; the rollback artifact exists
+  and its A→B→A is exercised (this round); the six SIGKILL interleavings, D3 and late acceptance are migrated to the new
+  boot path first. The scheduler *modules* still used (plan reading, Git helpers, landing order) move under `application/`
+  rather than being deleted wholesale. This is the branch that can run while the spine is built; it touches `scheduler/`,
+  `control/service.ts` and its tests, no file in 3.1/3.2.
+
+## 5. Route C — where the 100× can actually live
+
+100× is only credible where work today is **history-proportional or repeated per item**. Measured candidates (current
+numbers at this baseline or named earlier; each must be re-measured at its slice baseline):
+
+| Boundary | Today | Mechanism | Where the order of magnitude comes from |
+|---|---|---|---|
+| all-live detail pump | 36,619 ms (bench, 2026-12-06) | batched read + one scope per request | per-item round trips removed; already partly landed (§4 of master plan) |
+| group detail 50 tasks | 211 SQL / 30 ms (was 3,070/514 before the memo) | facts once per request (S4) | remove the remaining per-task re-derivation |
+| summary, 202 groups | ~1,178 ms / 960 KB (2026-12-04) | open-only route + S4 | archived share (~95%) leaves the request |
+| ccloop collect cursor | NDJSON 0.31 ms at 10k rows (measured) | event-range seek | cost ∝ range, not history |
+| ccmem intake | hook competes for the write lock | daemon single writer batch | no lost write, fewer round trips |
+| SyncSkill push | 9 ssh + 2N per skill | batched control, hash reuse | spawn count |
+
+100× is claimed **only** where a named hot path is history-proportional today and the slice's own bench shows it. It is
+not claimed for startup, provider calls, full exports or fixtures. The memory/CPU side: the read model's fact set is
+per-request and dropped (no cache survives), so the win is allocation churn per request, measurable by RSS peak and
+event-loop lag p95 in the health payload the base already carries.
+
+## 6. Test architecture
+
+Three layers with distinct work (2026-12-05 design §9, unchanged) plus the deletion rule:
+
+| Layer | Defends | Measured today |
+|---|---|---|
+| pure rules (value in, value out) | invariants, decisions | 851 files / 121k lines |
+| state / transaction / crash (real SQLite sandbox) | storage, fencing, recovery | within the unit set |
+| entry coverage (one real entry per contract) | auth, wire, CLI text, real boot | 165 CLI + 59 socket files |
+
+Rules, unchanged from the master design: retired behaviour leaves with its implementation and caller inventory;
+supported behaviour needs a mutation that turns the removed test red **and** the survivor red; a shared mutant does not
+prove two tests defend different faces; keep replay/negative cases that defend different modes.
+
+The spine changes *which files* exist, so test reduction gets a mechanical handle the earlier design lacked: when S1
+generates the route/tier/dispatch lists, the cross-list coverage tests retire **because the lists no longer exist**;
+when S3 generates the Web client/types, `web/src/controlTypes.ts`'s drift tests retire with the mirror. Each retirement
+is a ledger entry (retired-behaviour), not a still-supported one. The 162 files that import `src` *and* spawn the CLI
+are the target of the entry-layer rule: for each, either the in-process half or the spawn half is duplicate evidence for
+the same contract; the survivor is chosen per file with a mutation, never by size.
+
+## 7. Slice order and dependencies
+
+```
+Route B (parallel, now unblocked by the drill)
+  S5 legacy round retirement ────────────────(touches scheduler/, control/service.ts)
+
+Route A (spine)
+  S1 descriptors for writes ── S2 CLI rows ── S3 Web client/types
+        └─ (each per-verb: route+tier+dispatch generated; handlers unchanged)
+  S4 group facts behind the card ── detail ── history ── overview
+  S5' layering extractions accompany each (webService, executionDriver, kernel), edge count shrinks per slice
+```
+
+Ordering rationale: S1 first because every later slice's *tests* get cheaper when there is one surface; S4 next because
+the read path is the measured hot list; S5 runs in parallel because it is independent and the drill is fresh. S3 waits on
+the browser-boundary gate (3.3.3), which S1's owner opens while doing the type move.
+
+## 8. Success criteria (each executable)
+
+- **S1**: generate the operation table from `main`'s five lists; the generated routes/tiers/dispatch equal a frozen
+  snapshot of today's, then the hand lists are deleted; `npm test` green; one verb's tier mutated → parity and
+  permission tests red.
+- **S2**: every CLI write row's `--json` output byte-equal to a captured golden; a dropped positional → red.
+- **S3**: `web/src` value imports land only in `shared/`; a server-only import added → import gate red; the generated
+  type file matches its schema (drift mutation red); `controlTypes.ts` gone once its consumer count is zero (ledger).
+- **S4**: the card's JSON equals a frozen golden corpus; the summary's per-group parse count is constant (extends
+  `check-read-budgets`); disabling the memo → parse budget red.
+- **S5**: caller inventory empty; A→B→A on the rollback artifact (done); the recovery matrix passes on the new boot;
+  `scheduler/run.ts`, `ControlService.run/runProfiled` gone; ledger `retired-behaviour` entries complete.
+- **Cycle gate**: monotone non-increasing baseline; each extraction names removed edges; a reintroduced edge → gate red.
+- **Base parity to other repos**: ccloop already has `build-info.json`; ccmem and SyncSkill gain `build-info.json` +
+  `release build/use/verify` + `store backup` with the same A→B→A criterion (separately deployed; the master design's
+  independent-release-unit constraint).
+
+## 9. Rulings added by this document
+
+1. **Representation retirement.** A capability may keep its behaviour while its *wire/type/route representation* is
+   retired, once equivalence is proven against a frozen snapshot taken before the change (operator ruling, 2026-12-07:
+   "能力保留，表示可退役"). Byte-identical V1 output is not a precondition for retiring V1; a *snapshot of the bytes* is
+   the oracle, and it is captured before the move and deleted with the hand lists.
+2. **The spine is not a fifth copy.** A generated surface must replace at least one hand list in the same slice. A
+   generator whose output is checked against all five old lists by a hand-maintained list is rejected (anti-goal).
+3. **Retirement evidence is a snapshot, not a re-derived expectation.** Where the old implementation is the oracle
+   (S1/S2/S4), the criterion compares against bytes frozen from `main`; where the new rule is the oracle (S5), the old
+   behaviour is named in the ledger as retired.
+4. **The drill is a gate, not a report.** `tests/service/realSmoke.test.ts`'s A→B→A arm (opt-in, real launchd) is the
+   rollback evidence every deletion slice cites; a slice that cannot name it is not qualified.
+5. **Spine slices keep handler bytes.** S1–S3 move *where a route/row/tier/dispatch is written down*, never a handler's
+   behaviour. A slice that also changes a handler's outcome is two slices.
+
+## 10. What is left to the builder
+
+- The exact descriptor file layout (one table per domain vs one file), and whether `controlCommandRoutes` stays as a
+  derived export (it is what the permission criterion walks).
+- The generated-type mechanism for the Web boundary (a `.d.ts` emit vs a checked-in generated file), decided by S3's
+  first consumer.
+- Which of the 162 dual-layer test files retire their in-process half vs their spawn half — decided per file with a
+  mutation, never in bulk.
+- The named bench workloads per repo and their frozen fixtures for the 100× rows in §5.
+
+## Appendix A — measurements at this baseline
+
+Claimed commands, all re-run at `0a62dc4c` unless a row names its own commit.
+
+```
+# Structure and surface
+find src -name '*.ts' | wc -l                                  594 files, 110,747 lines
+find tests -name '*.test.ts' | wc -l                            1,165 files, 170,293 lines (root); web 298 / 39,296
+node scripts/check-imports.mjs                                  11 cycles / 253 files / largest 197 / 1,183 edges; boundary 1
+REGISTRY rows (tsx import)                                      207 = 126 verb + 36 read + 45 local
+controlCommandRoutes                                           97 distinct verbs, 99 paths
+VERB_ACCESS entries                                            100 (3 escape-hatch-only: shutdown, system-debug-open,
+                                                                settle-approximate-usage)
+dispatch cases in controlApi.ts                                 84 explicit + grouped arms
+web/src/controlApi.ts exports                                   78; web/src/controlTypes.ts 247 vs webProtocol.ts 304
+src/panel/controlViews.ts                                       2,879 lines, 30 read functions
+webService.ts / executionDriver.ts / flow/kernel.ts              129 / 91 / 39 outbound imports
+
+# Dead-ish code
+static reachability from cli.ts + panel/server.ts                4 unreachable files / 402 lines
+imported only by tests                                          28 files / 3,194 lines (mostly live dynamic CLI leaves)
+exports with no second reference                                126 of 4,977
+
+# Duplicate tests
+normalised whole-body duplicate test blocks                     44 blocks / ~930 lines
+near-duplicate test files (shingle similarity > 0.55)           1 pair
+tests importing src in-process                                   851 files / 120,901 lines
+tests spawning the CLI                                           165 files / 34,170 lines
+tests using the control socket                                   59 files / 10,172 lines
+files doing BOTH in-process and spawn                            162 files / 37,384 lines
+
+# Read budgets (node --import tsx scripts/check-read-budgets.mts, exit 0)
+group detail   15 tasks 102 SQL · 60 tasks 237 SQL
+summary         8 groups 163 SQL · 32 groups 607 SQL
+acceptance     15 tasks 51 SQL / 45 parses · 60 tasks 186 SQL / 180 parses
+health         2 archived 6 SQL · 40 archived 6 SQL
+
+# A→B→A drill (node --import tsx scripts/drill-release-ab.mts, exit 0)
+A  builtAt 2026-12-06T17:04:05.905Z -> health reports 17:04:05.905Z
+B  builtAt 2026-12-06T17:04:09.687Z -> health reports 17:04:09.687Z
+A (use previous) -> health reports 17:04:05.905Z
+opt-in criterion: ORCA_SERVICE_REAL=1 npx vitest run tests/service/realSmoke.test.ts -> 2 passed / 50.7 s
+gate: npm test exit 0 (104 files, 892 passed, 3 skipped = the opt-in real-smoke arms, 17 deferred)
+typecheck RC 0; build RC 0
+
+# Other repos
+ccloop runtime 25,489 / tests 60,475; ccmem scripts+bin 30,437 / tests 47,605; SyncSkill src 17,477 / tests 32,909
+
+# Appendix-A caveat (carried from the 2026-12-06 report): two earlier performance figures were questioned by the
+# independent review (101 vs 104 records; 29%/10%/7% CPU shares). Treat those as directions, not exact values. The
+# numbers in this appendix were produced by the commands named above at this commit.
+```
+
+## Appendix B — the defect the drill found (recorded here because it is not a plan item)
+
+`renderPlist` did not emit `LimitLoadToSessionType`. Measured on Darwin 25.6.0, same plist: `user/501` bootstrap exits 5
+without the key and 0 with it; `gui/501` exits 0 either way. An install from an agent's Bash or ssh (Background session)
+therefore created no panel at all, and the person saw `bootstrap exited 5: Input/output error`. Fixed to
+`<array><string>Aqua</string><string>Background</string></array>` so the GUI login still starts it. This was invisible
+because every criterion ran from an Aqua shell until this round's opt-in real-launchd arm.
