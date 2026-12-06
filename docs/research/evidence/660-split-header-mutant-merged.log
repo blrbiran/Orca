@@ -1,0 +1,29 @@
+
+ RUN  v5.0.3 /private/tmp/orca-644-local-clone.I7QGeS/orca
+
+··x·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/splitPromptRules130135.test.ts > the split instruction's setup and check rules (#130, #135) > keeps these rules in instruction version 5
+AssertionError: expected 'Orca requirement split, instruction v…' to be 'Orca requirement split, instruction v…' // Object.is equality
+
+Expected: "Orca requirement split, instruction version 5."
+Received: "Orca requirement split, instruction version 5 MUTATED."
+
+ ❯ tests/control/splitPromptRules130135.test.ts:26:43
+     24|
+     25|   it("keeps these rules in instruction version 5", () => {
+     26|     expect(instruction.split("\n", 1)[0]).toBe("Orca requirement split…
+       |                                           ^
+     27|   });
+     28| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  10:42:48
+   Duration  488ms (transform 41%, import 36%, tests 13%, setup 9%, worker 1%)
+
