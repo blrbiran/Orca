@@ -99,11 +99,19 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
   return { dir, manifest };
 }
 
-/** The schema version the packaged backend migrates to (`migrations.ts` exports it as a constant). */
+/**
+ * The schema version the packaged backend migrates to. `tsconfig.build.json` compiles `src/` straight to `dist/`
+ * (rootDir src, outDir dist), so the constant lives at `dist/control/migrations.js`; an artifact that answers 0 here is
+ * refused on a migrated store, so the path is read from the build layout rather than guessed.
+ */
 function packagedSchemaVersion(checkout: string): number {
-  const file = join(checkout, "dist", "src", "control", "migrations.js");
-  const match = existsSync(file) ? readFileSync(file, "utf8").match(/schemaVersion\s*=\s*["'](\d+)["']/) : null;
-  return match === null ? 0 : Number(match[1]);
+  for (const rel of [["dist", "control", "migrations.js"], ["dist", "src", "control", "migrations.js"]]) {
+    const file = join(checkout, ...rel);
+    if (!existsSync(file)) continue;
+    const match = readFileSync(file, "utf8").match(/schemaVersion\s*=\s*["'](\d+)["']/);
+    if (match !== null) return Number(match[1]);
+  }
+  return 0;
 }
 
 /**

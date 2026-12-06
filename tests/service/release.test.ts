@@ -41,8 +41,10 @@ function fixture(): { checkout: string; releases: string } {
   writeFileSync(join(checkout, "web", "dist", "index.html"), "<html></html>\n");
   writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "orca", version: "0.1.0" }));
   // The packaged backend's own migration constant, as the real dist carries it.
-  mkdirSync(join(checkout, "dist", "src", "control"), { recursive: true });
-  writeFileSync(join(checkout, "dist", "src", "control", "migrations.js"), `export const schemaVersion = "${schemaVersion}";\n`);
+  // The real build layout: tsconfig.build.json compiles src/ to dist/ directly (rootDir src, outDir dist), so the
+  // migration constant lives at dist/control/migrations.js -- not dist/src/control.
+  mkdirSync(join(checkout, "dist", "control"), { recursive: true });
+  writeFileSync(join(checkout, "dist", "control", "migrations.js"), `export const schemaVersion = "${schemaVersion}";\n`);
   runtimeFixture(checkout);
   return { checkout, releases: join(root, "releases") };
 }
