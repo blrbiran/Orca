@@ -1,0 +1,78 @@
+
+ RUN  v5.0.3 /private/tmp/orca-scope-mut2
+
+(node:97667) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-zlX7Nk/orca-snapshot-verify-hxyb5z/input.bundle is okay
+/tmp/orca-tmp-zlX7Nk/orca-snapshot-verify-wX58pI/input.bundle is okay
+x/tmp/orca-tmp-zlX7Nk/orca-snapshot-verify-pTKtJz/input.bundle is okay
+·/tmp/orca-tmp-zlX7Nk/orca-snapshot-verify-5g8eae/input.bundle is okay
+x/tmp/orca-tmp-zlX7Nk/orca-snapshot-verify-txTxBL/input.bundle is okay
+·x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > issues canonical-record reads proportional to the task count, not its square
+AssertionError: expected 12.390625 to be less than or equal to 5
+ ❯ tests/control/readScope.test.ts:48:27
+     46|     // A quadratic read would make 60 tasks cost 16x the 15-task read …
+     47|     // each distinct record -- the plan's contracts and each task's de…
+     48|     expect(large / small).toBeLessThanOrEqual(5);
+       |                           ^
+     49|     // And every record still reads at most twice regardless of how ma…
+     50|     expect(small).toBeLessThanOrEqual(15 * 3);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > drops its memo the moment a write opens a transaction inside the scope
+AssertionError: expected { groupId: 'live-000', …(4) } to be { groupId: 'live-000', …(4) } // Object.is equality
+
+If it should pass with deep equality, replace "toBe" with "toStrictEqual"
+
+Expected: { groupId: 'live-000', …(4) }
+Received: serializes to the same string
+
+
+Compared values have no visual difference.
+
+ ❯ tests/control/readScope.test.ts:73:23
+     71|       withReadScope(fixture.store, () => {
+     72|         const first = readArchivedPlan(fixture.store, groupId);
+     73|         expect(first).toBe(readArchivedPlan(fixture.store, groupId));
+       |                       ^
+     74|         expect(first.planHash).toBe(outside.planHash);
+     75|         // A write inside the read drops the scope; the next read is a…
+ ❯ withReadScope src/control/readScope.ts:46:12
+ ❯ tests/control/readScope.test.ts:71:7
+ ❯ withFixture tests/control/readScope.test.ts:17:17
+ ❯ tests/control/readScope.test.ts:68:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > memoized() returns a computed value exactly once per key and computes fresh without a scope
+AssertionError: expected 2 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 2
+
+ ❯ tests/control/readScope.test.ts:101:54
+     99|     withReadScope(store, () => {
+    100|       expect(memoized(store, "plans", "g", compute)).toBe(1);
+    101|       expect(memoized(store, "plans", "g", compute)).toBe(1);
+       |                                                      ^
+    102|       expect(memoized(store, "plans", "other", compute)).toBe(2);
+    103|     });
+ ❯ withReadScope src/control/readScope.ts:46:12
+ ❯ tests/control/readScope.test.ts:99:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 2 passed (5)
+   Start at  12:29:46
+   Duration  16.67s (tests 85%, transform 12%, import 2%)
+

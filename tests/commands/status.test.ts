@@ -609,13 +609,19 @@ describe("status, doctor and version write nothing (spec §8: read-only)", { tim
 });
 
 describe("orca version", () => {
-  it("prints the package version; --json carries it", async () => {
+  // Ruling (2026-12-06, refactor plan P0.1): a built dist names its commit; a dist with no build-info keeps the old
+  // bytes. The criterion asserts both faces instead of pinning the no-identity form as the only one.
+  it("prints the package version, with the build identity when the dist records one; --json carries both", async () => {
+    const { readBuildInfo } = await import("../../src/service/distStamp.js");
+    const build = readBuildInfo(CHECKOUT);
+    const named = build !== null && build.commit !== null;
     const text = capture();
     expect(await runRegistered(["version"], text.io)).toBe(0);
-    expect(text.out()).toBe(`orca ${VERSION}\n`);
+    expect(text.out()).toBe(named ? `orca ${VERSION} (${build!.commit!.slice(0, 12)}${build!.dirty ? "+dirty" : ""})\n` : `orca ${VERSION}\n`);
     const json = capture();
     expect(await runRegistered(["version", "--json"], json.io)).toBe(0);
-    expect(JSON.parse(json.out())).toEqual({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-version-v1", version: VERSION } });
+    const expectedBody = named ? { schema: "orca-version-v1", version: VERSION, build } : { schema: "orca-version-v1", version: VERSION };
+    expect(JSON.parse(json.out())).toEqual({ schema: "orca-cli-response-v1", status: 200, body: expectedBody });
   });
 });
 
@@ -662,5 +668,42 @@ describe("projects check (issue 148)", () => {
 
   it("doctor inherits it", () => {
     expect(DOCTOR_CHECKS).toContain(projectsCheck);
+  });
+});
+
+// P0.1 of the 2026-12-06 refactor plan: a build records its identity, and `orca version` names it -- but only when it is
+// there. A dist built before build-info existed (or outside this checkout) must print exactly what it printed before.
+describe("build identity (P0.1)", () => {
+  it("names the commit and dirty flag the dist recorded, and stays byte-identical without one", async () => {
+    const { readBuildInfo } = await import("../../src/service/distStamp.js");
+    const onDisk = readBuildInfo(CHECKOUT);
+    const text = capture();
+    expect(await runRegistered(["version"], text.io)).toBe(0);
+    const json = capture();
+    expect(await runRegistered(["version", "--json"], json.io)).toBe(0);
+    const body = JSON.parse(json.out()).body;
+    expect(body.schema).toBe("orca-version-v1");
+    expect(body.version).toBe(VERSION);
+    if (onDisk === null || onDisk.commit === null) {
+      // No identity to name: the bytes are the ones the shape shipped with.
+      expect(text.out()).toBe(`orca ${VERSION}\n`);
+      expect(body).toEqual({ schema: "orca-version-v1", version: VERSION });
+    } else {
+      expect(text.out()).toBe(`orca ${VERSION} (${onDisk.commit.slice(0, 12)}${onDisk.dirty ? "+dirty" : ""})\n`);
+      expect(body.build.commit).toBe(onDisk.commit);
+      expect(body.build.treeSha256).toBe(onDisk.treeSha256);
+    }
+  });
+
+  it("reads a build-info of the wrong schema, or none, as absent rather than guessing", async () => {
+    const { readBuildInfo } = await import("../../src/service/distStamp.js");
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "bi-")));
+    roots.push(dir);
+    mkdirSync(join(dir, "dist"), { recursive: true });
+    expect(readBuildInfo(dir)).toBeNull();
+    writeFileSync(join(dir, "dist", "build-info.json"), JSON.stringify({ schema: "something-else", commit: "x" }));
+    expect(readBuildInfo(dir)).toBeNull();
+    writeFileSync(join(dir, "dist", "build-info.json"), JSON.stringify({ schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "9.9.9", treeSha256: "sha256:x", files: 3, builtAt: "t", node: "v" }));
+    expect(readBuildInfo(dir)).toMatchObject({ commit: "a".repeat(40), dirty: false, version: "9.9.9", files: 3 });
   });
 });

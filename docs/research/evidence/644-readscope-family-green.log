@@ -1,0 +1,596 @@
+
+ RUN  v5.0.3 /Users/biran/code/skills/orca/Orca
+
+(node:94321) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:94320) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······························(node:96456) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······································(node:4971) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···/tmp/orca-tmp-9qQode/orca-snapshot-verify-BZSYV7/input.bundle is okay
+····orca-driver: run-670af986-6245-4223-b7d0-ccc3dbe31d78: blocked at C: terminal:failed
+···(node:12174) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-acafecbf-069a-4fa4-8914-8f727b27c40a: blocked at C: terminal:failed
+·orca-driver: run-6ddf313d-c05a-4256-905c-b41424c7fbcb: blocked at C: terminal:failed
+·orca-panel: initial password for tester written to /tmp/orca-tmp-tt3iZZ/orca-test-control-WTTLPR/initial-password
+orca-driver: run-7055d5fc-4cef-4165-9263-24ee2cad06d6: blocked at C: terminal:failed
+·orca-driver: run-482119b1-afa0-46c1-a81a-6b64a8581ac9: blocked at C: terminal:failed
+··········orca-driver: run-dc9326d4-4d61-4e49-81b2-a88790ace105: blocked at C: terminal:failed
+·(node:23163) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-ao04yi/control/initial-password
+orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-KFOrln/control/initial-password
+··orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-p6eshy/control/initial-password
+··orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-A8TNnP/control/initial-password
+·orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-mGgzNp/control/initial-password
+···orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-tVkDpo/control/initial-password
+···orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-NOGucd/control/initial-password
+·orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-LqBFL1/control/initial-password
+·orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-tZVaUZ/control/initial-password
+·····(node:26765) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-MtLwUG/control/initial-password
+·orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-305TwF/control/initial-password
+··orca-panel: initial password for tester written to /tmp/orca-tmp-Dw1foU/orca-auth-2KXqPy/control/initial-password
+····(node:28361) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: initial password for tester written to /tmp/orca-tmp-cTsrxi/orca-test-control-AimwtR/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··(node:31300) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····(node:33660) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: initial password for tester written to /tmp/orca-tmp-D98fVX/orca-test-control-ACxBzW/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:38784) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > batches real summary and group reads for 10 tasks with multiple dependencies
+{"observation":"task1","n":10,"entry":"summary","aliasBuckets":[],"prepares":30,"executions":32,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":10},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":11,"rows":11},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":1,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0}],"usedBodies":11,"parses":11,"maxParsesPerBody":1}
+{"observation":"task1","n":10,"entry":"group","aliasBuckets":[],"prepares":82,"executions":85,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":10},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1},{"sql":"SELECT activity.seq,activity.group_id,activity.task_id,activity.run_id,activity.at,activity.kind,activity.body FROM activity JOIN runs ON runs.id=activity.run_id\n      WHERE runs.group_id=? AND activity.seq=(SELECT MAX(latest.seq) FROM activity AS latest WHERE latest.run_id=runs.id)","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":6,"rows":6},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":22,"rows":22},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT group_id FROM execution_snapshots WHERE hash=?","method":"get","executions":1,"rows":1},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":1},{"sql":"SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":2,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":2,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20","method":"all","executions":1,"rows":3},{"sql":"SELECT change_seq,oldest_retained_seq FROM projection_state WHERE singleton=1","method":"get","executions":1,"rows":1},{"sql":"SELECT work_item_id, from_run_id, body FROM work_grant_top_ups WHERE group_id=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?","method":"get","executions":10,"rows":10},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='off-plan-write' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,work_item_id,body FROM funded_allowances WHERE run_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id FROM runs WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM checkpoints WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT kind,body FROM outbox ORDER BY id","method":"all","executions":1,"rows":2},{"sql":"SELECT id,group_id,state,body FROM handoff_requests WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT max(applied_at) AS at FROM usage_ledger WHERE run_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq DESC","method":"all","executions":1,"rows":0},{"sql":"SELECT * FROM usage_ledger WHERE run_id=? AND quality<>'breakdown-mismatch' ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT checkpoints.id,checkpoints.run_id,checkpoints.body FROM checkpoints JOIN runs ON runs.id=checkpoints.run_id WHERE runs.group_id=? ORDER BY checkpoints.id","method":"all","executions":1,"rows":0},{"sql":"SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM spend_cap_blocks WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT seq,group_id,task_id,run_id,at,kind,body FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT ?","method":"all","executions":1,"rows":6},{"sql":"SELECT result FROM commands WHERE group_id=? AND id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC","method":"all","executions":1,"rows":1}],"usedBodies":11,"parses":11,"maxParsesPerBody":1}
+
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > batches real summary and group reads for 50 tasks with multiple dependencies
+{"observation":"task1","n":50,"entry":"summary","aliasBuckets":[],"prepares":70,"executions":72,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":50},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":51,"rows":51},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":1,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0}],"usedBodies":51,"parses":51,"maxParsesPerBody":1}
+{"observation":"task1","n":50,"entry":"group","aliasBuckets":[],"prepares":202,"executions":205,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":50},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1},{"sql":"SELECT activity.seq,activity.group_id,activity.task_id,activity.run_id,activity.at,activity.kind,activity.body FROM activity JOIN runs ON runs.id=activity.run_id\n      WHERE runs.group_id=? AND activity.seq=(SELECT MAX(latest.seq) FROM activity AS latest WHERE latest.run_id=runs.id)","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":6,"rows":6},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":102,"rows":102},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT group_id FROM execution_snapshots WHERE hash=?","method":"get","executions":1,"rows":1},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":1},{"sql":"SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":2,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":2,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20","method":"all","executions":1,"rows":3},{"sql":"SELECT change_seq,oldest_retained_seq FROM projection_state WHERE singleton=1","method":"get","executions":1,"rows":1},{"sql":"SELECT work_item_id, from_run_id, body FROM work_grant_top_ups WHERE group_id=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?","method":"get","executions":50,"rows":50},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='off-plan-write' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,work_item_id,body FROM funded_allowances WHERE run_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id FROM runs WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM checkpoints WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT kind,body FROM outbox ORDER BY id","method":"all","executions":1,"rows":2},{"sql":"SELECT id,group_id,state,body FROM handoff_requests WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT max(applied_at) AS at FROM usage_ledger WHERE run_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq DESC","method":"all","executions":1,"rows":0},{"sql":"SELECT * FROM usage_ledger WHERE run_id=? AND quality<>'breakdown-mismatch' ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT checkpoints.id,checkpoints.run_id,checkpoints.body FROM checkpoints JOIN runs ON runs.id=checkpoints.run_id WHERE runs.group_id=? ORDER BY checkpoints.id","method":"all","executions":1,"rows":0},{"sql":"SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM spend_cap_blocks WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT seq,group_id,task_id,run_id,at,kind,body FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT ?","method":"all","executions":1,"rows":6},{"sql":"SELECT result FROM commands WHERE group_id=? AND id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC","method":"all","executions":1,"rows":1}],"usedBodies":51,"parses":51,"maxParsesPerBody":1}
+
+··············orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-driver: run-ffbe9532-9683-4324-8604-5b06b1319fbf: blocked at C: terminal:failed
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:42126) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-156c32dd-a4d2-4dde-ac72-e8ab6b2ec32c: blocked at C: terminal:failed
+···orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-4mFdsX/control/initial-password
+·stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once
+{"observation":"overview","n":10,"reads":35,"parses":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}
+
+stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once
+{"observation":"overview","n":50,"reads":35,"parses":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}
+
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-yzB3AM/control/initial-password
+·orca-driver: run-667c5783-a795-473b-8d2e-fb03648cd480: blocked at C: terminal:blocked_waiting_human
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-sanHuU/control/initial-password
+orca-driver: run-68ed34e1-44ea-4b4c-bfac-a51fc8c3280c: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-236a43bb-2421-4a3b-800e-2f0bb436a527: blocked at C: terminal:blocked_waiting_human
+·(node:45373) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-NMHbcp/control/initial-password
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-2o0ovM/control/initial-password
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-BKWyjj/control/initial-password
+···orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-Rs9iNh/control/initial-password
+···orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-NJB1gX/control/initial-password
+···orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-hpcffT/control/initial-password
+···orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-at0bnt/control/initial-password
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-pLmopl/os-dpZaq4/control/initial-password
+····(node:48207) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: initial password for tester written to /tmp/orca-tmp-YIzrf2/orca-test-control-GiEjrt/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:49036) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+/tmp/orca-tmp-WguuuQ/orca-snapshot-verify-0B8bY2/input.bundle is okay
+·········orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·/tmp/orca-tmp-WguuuQ/orca-snapshot-verify-CEd3JU/input.bundle is okay
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··(node:55361) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··(node:56442) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····································(node:63299) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:63291) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-Lly6Br/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-DmO5oJ/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-nJCKYU/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-60ceGY/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-TJt6IT/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-Be71C7/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-RrJAec/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+···orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-nU9V1H/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-UrKY7g/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-pPH3oh/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-k5x6j0/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-P1ziGh/os-TqdyIz/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:64713) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:64783) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-SofOdr/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fkh7Nu/os-PtpUpS/control/initial-password
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-V4yXLE/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-CHmnpm/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-MCOUed/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fkh7Nu/os-RnsyDJ/control/initial-password
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-dThLz4/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-0FGfNK/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fkh7Nu/os-jY8p3B/control/initial-password
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-6FRtJF/control/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-KTIfB5/control/initial-password
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-47ODTd/control/initial-password
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-VmP7oO/control/initial-password
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fkh7Nu/os-WJvDB6/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-qjl4jX/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-Z4BeOk/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fkh7Nu/os-AVSJCm/control/initial-password
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-jb24bN/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-OJxuMG/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+···orca-panel: initial password for t written to /private/tmp/orca-tmp-Fz3BMu/orca-panel-mount-dYp7Nz/control/initial-password
+(node:66330) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····(node:66365) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-4CLGm2/orca-wdg-j2G8MF/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·/tmp/orca-tmp-jCDGxx/orca-snapshot-verify-F2paeN/input.bundle is okay
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-4CLGm2/orca-wdg-mDS6FA/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-4CLGm2/orca-wdg-o56YS5/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+/tmp/orca-tmp-jCDGxx/orca-snapshot-verify-owU17I/input.bundle is okay
+···orca-panel: initial password for tester written to /private/tmp/orca-tmp-4CLGm2/orca-wdg-PBQZAG/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:70437) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······orca-panel: initial password for tester written to /private/tmp/orca-tmp-4CLGm2/orca-wdg-fm0O8c/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-4CLGm2/orca-wdg-KgeIdG/control/initial-password
+·(node:72436) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-KBnICQ/orca-snapshot-verify-73kosF/input.bundle is okay
+/tmp/orca-tmp-uOEHzl/orca-snapshot-verify-IxOtVW/input.bundle is okay
+/tmp/orca-tmp-KBnICQ/orca-snapshot-verify-LI6x9U/input.bundle is okay
+····(node:76733) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-uOEHzl/orca-snapshot-verify-GeJ3ho/input.bundle is okay
+···/tmp/orca-tmp-uOEHzl/orca-snapshot-verify-t2MOWQ/input.bundle is okay
+··(node:78908) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-XQuLz0/prm-BcDBmX/control/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-XQuLz0/prm-AfkkPp/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-XQuLz0/prm-qovC1e/control/initial-password
+orca-control: not mounted, path is gone: repository git-merge-lab: /private/tmp/orca-tmp-XQuLz0/prm-qovC1e/gml
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-XQuLz0/prm-k4ZQw3/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:79783) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····orca-panel: initial password for tester written to /private/tmp/orca-tmp-XQuLz0/prm-2gjL19/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-XQuLz0/prm-7ZnsyM/control/initial-password
+orca-control: not mounted, path is gone: repository git-merge-lab: /private/tmp/orca-tmp-XQuLz0/prm-7ZnsyM/gml
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+···(node:80609) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-h4LVaj/os-yhdNd9/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-h4LVaj/os-OR3oMv/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-h4LVaj/os-S1OYMU/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:80941) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-jYtl6m/pa-0Bbytp/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-h4LVaj/os-5nU0VL/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-h4LVaj/os-jY3Swx/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-jYtl6m/pa-Dj2jg4/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-h4LVaj/os-jrvN8g/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-jYtl6m/pa-sqqICy/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-h4LVaj/os-kXE6ut/control/initial-password
+·orca-panel: working-tree staging sweep /private/tmp/orca-tmp-h4LVaj/os-kXE6ut/repo: fatal: not a git repository (or any of the parent directories): .git
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-jYtl6m/pa-ooKgcE/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:82375) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-jYtl6m/pa-uOKmSM/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·····(node:83212) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:86021) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-qMyQ75/os-ujhhbM/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··(node:86501) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /tmp/orca-tmp-gov3Pr/orca-test-control-iO8KeG/initial-password
+/tmp/orca-tmp-HjqHOb/orca-snapshot-verify-B4ic0I/input.bundle is okay
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·/tmp/orca-tmp-HjqHOb/orca-snapshot-verify-4tAcgF/input.bundle is okay
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:90661) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+······(node:91049) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-EI9oeY/os-bkQPrV/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-iy2HMC/file-mode-1Qi11L/control/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-EI9oeY/os-GSVdft/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····orca-panel: initial password for tester written to /private/tmp/orca-tmp-EI9oeY/os-KosWgS/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-iy2HMC/file-mode-ph6vuC/control/initial-password
+orca-control: not mounted, path is gone: repository moved: /private/tmp/orca-tmp-iy2HMC/file-mode-ph6vuC/gone
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-iy2HMC/file-mode-7fCRyY/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:91785) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-iy2HMC/file-mode-e7PKcd/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-iy2HMC/file-mode-89rToT/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····(node:92444) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:92790) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:93330) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-1Sf2Ig/os-BVZw8u/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-1Sf2Ig/os-1BUvfC/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-1Sf2Ig/os-Noe1sD/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··(node:94489) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-1Sf2Ig/os-rhiSZo/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-1Sf2Ig/os-6xToJD/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-1Sf2Ig/os-5c6z6V/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-1Sf2Ig/os-TTZ0sH/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: working-tree staging sweep /private/tmp/orca-tmp-DZBWvq/orca-control-4GUYai/articles: fatal: not a git repository (or any of the parent directories): .git
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-EBu3Yb/os-nmPf6R/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:95279) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-DZBWvq/orca-control-4GUYai/articles: fatal: not a git repository (or any of the parent directories): .git
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-EBu3Yb/os-LQqIla/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-EBu3Yb/os-swx53n/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-EBu3Yb/os-651bPB/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-EBu3Yb/os-0af10O/control/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-EBu3Yb/os-uUKEVi/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-EBu3Yb/os-RxHwYY/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:97364) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-EBu3Yb/os-wQY5mI/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··(node:97586) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:98557) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:98863) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-5UgUdM/os-ta3uRF/control/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-5UgUdM/os-t2g1LX/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··(node:99832) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:99894) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-2536781c-7626-4de4-b39b-d7166df9ec04: blocked at C: terminal:failed
+··orca-driver: run-2530db72-6ffe-4fab-8a51-1b7ff408d431: blocked at C: terminal:failed
+···orca-driver: run-31cd26db-4c05-405f-9150-fc041be9f07f: blocked at C: terminal:failed
+··(node:1925) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:1907) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·············(node:2169) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2191) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··········orca-panel: initial password for tester written to /private/tmp/orca-tmp-bvLyln/os-f9IgDe/control/initial-password
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·······orca-panel: initial password for tester written to /private/tmp/orca-tmp-bvLyln/os-DFtEGL/control/initial-password
+··orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····(node:3350) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3358) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···/tmp/orca-tmp-vPsC30/orca-snapshot-verify-hQUomp/input.bundle is okay
+······(node:5068) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:5101) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-LwjvfR/os-2Hhlbp/control/initial-password
+·······orca-panel: initial password for tester written to /private/tmp/orca-tmp-LwjvfR/os-A6aV6H/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-LwjvfR/os-Q1vPvE/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····(node:6249) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6256) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····················(node:7386) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····orca-panel: initial password for tester written to /tmp/orca-tmp-VAPyg4/orca-test-control-I1LxLx/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·································(node:8521) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:8540) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-1c815610-9a62-4b68-89cc-24e1ebbd34cc: blocked at C: terminal:failed
+·orca-driver: run-951fafc0-1188-4b66-bd73-c6931a4c1c90: blocked at C: terminal:failed
+··(node:10651) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-EF23ou/plans-api-GRcmo8/control/initial-password
+(node:10979) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-EF23ou/plans-api-jbNjot/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····(node:11533) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:11620) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:12712) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:12698) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-57fJ5m/os-jFbxkX/control/initial-password
+·····(node:12967) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:13156) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··············(node:14342) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···················(node:15844) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:15959) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:16179) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-gAudFY/os-m8ZEWl/control/initial-password
+(node:16215) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:16861) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:16860) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:17058) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:17055) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-be3638a9-7d3b-4ae0-819f-af49c60a4889: blocked at C: terminal:failed
+··(node:17752) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:17805) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:18367) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:18366) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-63d95a5e-d9dd-4097-88b3-a79f041fbc29: blocked at C: terminal:failed
+··(node:19319) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:19318) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····orca-panel: initial password for tester written to /private/tmp/orca-tmp-aTZeWd/projects-kind-panel-7X2PyI/control/initial-password
+·····orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+···················(node:19894) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:20346) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:20401) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:20648) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····························orca-panel: initial password for tester written to /private/tmp/orca-tmp-rYuWzK/sp-ScsHr1/control/initial-password
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-sEh8x4/orca-no-page-token-w5a9RR/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:21680) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:21798) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-rYuWzK/sp-GaieJW/control/initial-password
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-sEh8x4/orca-no-page-token-cCUZSv/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+···(node:22280) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22285) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-driver: run-ca94043c-6c37-450c-b43b-2878909a0e30: blocked at C: terminal:failed
+··(node:24042) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-kWwE1d/os-veiSMA/control/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:24010) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:24804) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:24805) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:26007) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:26009) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···············(node:27020) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:27360) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:27501) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-driver: run-b4a835dc-6027-4442-bcc2-ed5ad4f53e22: blocked at C: flow-call-usage-unknown:omp-stalled
+··(node:28211) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······orca-panel: initial password for tester written to /private/tmp/orca-tmp-bEySbc/os-bYX3q5/control/initial-password
+(node:28347) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+···(node:28429) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:29102) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:29131) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:29405) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:29435) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:29784) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:29887) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:30177) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:30254) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:30551) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:30582) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:30767) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:30798) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:31070) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:31081) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:31182) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:31173) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:31308) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:31302) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:31455) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:31464) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:31564) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:31567) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:31642) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:31645) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:31799) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:31845) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···································································································································································································
+
+ Test Files  169 passed (169)
+      Tests  1079 passed (1079)
+   Start at  12:20:23
+   Duration  313.72s (tests 88%, import 9%, transform 2%, setup 1%)
+

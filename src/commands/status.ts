@@ -269,7 +269,10 @@ export async function serviceCodeCheck(ctx: CheckContext): Promise<StatusCheck> 
   if (onDisk !== read.body.dist) {
     return { level: "warn", subject: "service-code", fact: `panel-stale: the running panel (pid ${read.body.pid}) loaded an earlier build than ${join(ctx.checkout, "dist")}`, fix: restart };
   }
-  return { level: "ok", subject: "service-code", fact: `the running panel runs the dist built from the current sources` };
+  // The build identity is the precise answer; the fingerprint (path/size/mtime) only says "different files".
+  const build = (await import("../service/distStamp.js")).readBuildInfo(ctx.checkout);
+  const built = build?.commit === null || build?.commit === undefined ? "no build-info" : `${build.commit.slice(0, 12)}${build.dirty ? "+dirty" : ""}`;
+  return { level: "ok", subject: "service-code", fact: `the running panel runs the dist built from the current sources (build ${built})` };
 }
 
 /** The build stamp digest the running panel serves; null when there is no panel or it does not answer with one. */
@@ -676,7 +679,18 @@ export async function runStatus(args: ParsedArgs, io: CommandIo, checks: readonl
 
 /** `orca version`: the CLI's package version. */
 export async function runVersion(args: ParsedArgs, io: CommandIo): Promise<number> {
-  const version = packageVersion(cliCheckout());
-  io.stdout(args.global.json ? `${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-version-v1", version } })}\n` : `orca ${version}\n`);
+  const checkout = cliCheckout();
+  const version = packageVersion(checkout);
+  // The build identity this CLI's dist records (scripts/write-build-info.mjs): the commit and bytes a panel loaded.
+  const { readBuildInfo } = await import("../service/distStamp.js");
+  const build = readBuildInfo(checkout);
+  // A dist built before this file existed has no identity to show: the bytes are exactly what they were, not `(null)`.
+  const named = build !== null && build.commit !== null;
+  const text = named ? `${build!.commit!.slice(0, 12)}${build!.dirty ? "+dirty" : ""}` : null;
+  if (args.global.json) {
+    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-version-v1", version, ...(text === null ? {} : { build }) } })}\n`);
+    return 0;
+  }
+  io.stdout(text === null ? `orca ${version}\n` : `orca ${version} (${text})\n`);
   return 0;
 }

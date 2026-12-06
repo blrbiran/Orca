@@ -1,0 +1,1695 @@
+
+> orca@0.1.0 test
+> node scripts/test-affected.mjs --base 95e1834a --maxWorkers=2 --reporter=dot
+
+test-affected: npm test: the changed part (per patch set and per merge into main); npm run test:full runs everything, at release or when the human asks
+test-affected: 16 changed paths against 95e1834a (committed since the merge base, staged, unstaged, untracked)
+  root tests/agentTranscript/runListing.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/agentTranscript/runUsageFacts.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/agentTranscript/runViewUsageUnknown.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/commands/gcArtifacts.test.ts <- src/control/store.ts (imported directly)
+  root tests/commands/groupOrphans.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/abandonLowerBound.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/abandonRun.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/acceptAttemptAcceptRed.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/acceptAttemptCompleted.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/acceptAttemptView.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/acceptNoStatedOrder.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/acceptanceFailureIdentity.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/acceptanceSuiteBaseline.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/activity.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/agentFreeze.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/agentGroupCap.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/agentPlanImport.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/agentPreferences.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/agentUpdates.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/appendReserveConservation.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/approximateFloorMarker.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/archive.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/archiveGroup.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/archiveGroupClosed.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/artifactDataMissing.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/autoConfirmUnlimited.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/autoVacuum.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/blockedAtCNext.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/blockedRunTaskStatus.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/boundStoppedExit.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/budget.test.ts <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly)
+  root tests/control/budgetCommands.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/ccloopProtocol.integration.test.ts <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly)
+  root tests/control/ceilingObservedFloor.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/changeSizedReaders.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/checkSettings.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/checkStateMigration.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/checkpointRecoverability.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/checkpoints.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/cleanup.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/codexLiveUsage.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/codexSessionCleanup.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/commandClient.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/commandLedger.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/commands.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/configHashPerTask.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/confirmSkills.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  root tests/control/confirmWorkerWindow.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/confirmation.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/continuation.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/controlPollBenchmark.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/criteriaProtection.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/criteriaReviewLifecycle.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/criteriaReviewTokens.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/deliveryOrderClarify.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/deliveryOrderDropped.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/deliveryOrderSplit.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/deliveryTail.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/dependencyReady.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/dirGroupLandedTip.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/dirRequirementExport.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  root tests/control/dispatch.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/driveRecord.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/driverEstimate.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/driverEstimateHandoff.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/driverProgress.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/driverRequirementClarify.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/driverSettleLane.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/driverSkills.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/driverTaskHandoff.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/endToEnd.test.ts <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly)
+  root tests/control/estimateAttemptsFloor.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateBreachAdvisory.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateBreachRepairMigration.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/estimateEffectiveContracts.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateExpectation.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateGrant.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/estimateHistory.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateOnConfirmed.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/estimateOutcome.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/estimateParking.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/estimatePromptV2.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/estimateRecordFields.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateRepairSettle.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateRetry.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateSingleCallGate.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimateWithdrawn.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/estimator.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/executionCompleteView.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/executionDriver.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/executionPending.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/executionSnapshot.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/expectationModel.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/expectationModelDefault.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/failureCausePolicy.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/finalRejection.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/flowFeedbackMigration.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/fullSuiteSetting.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/fundedAllowance.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/fundingPreviewDraft.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/groupAcceptanceCommands.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/groupAllowances.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/groupEdges.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/groupSingleCall.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/groupTaskAppend.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/handoffStop.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/handoffStopUnknownUsage.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/handoffTransaction.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/heldTaskVisibility.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/impliedPathHint.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/integrationCheck.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  root tests/control/integrationScheme.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/knownZeroSettlement.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/ladderSettleFold.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/launchNeverClaimed.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/legacyAgentRouting.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/legacyBindingEstimate.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/legacyLandingRecovery.test.ts <- tests/control/legacyLandingRecovery.test.ts (changed test); src/control/queries.ts (imported directly)
+  root tests/control/limitBelowAllocations.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/liveCeilingLedger.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/liveCeilingRefresh.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/loopBudgetOwner.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/loopPlanDrift.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/loopPlanImport.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/loopPlanSkills.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/loopPlanV2Derived.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/loopPlanView.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/loopPlanViewFields.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/modelReviewSchema.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/modelUnavailable.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/multiDirSplit.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  root tests/control/narrationOnlyCause.test.ts <- src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/observedFloorSettlement.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/observedPathAmendment.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/observedPathEvidence.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/offPlanSnapshot.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/orchestration.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/orchestrationKeepsFlows.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/overExpectation.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/overGrantExit.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/peerCodeStored.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/pendingDecisions.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/phaseTimeoutCap.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/planImport.test.ts <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/planLibrary.test.ts <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly)
+  root tests/control/planLibrarySaveEffective.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/postMergeCheckStopped.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/profileCarryOver.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/profiledService.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/projectionJournal.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/proposal.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/quotaRestView.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/rateLimitedCatalogMiss.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/rawUsageDetail.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/readScope.test.ts <- src/control/readScope.ts (name match in tests/control/: 593 tests > 60, not the whole mirror); tests/control/readScope.test.ts (changed test); src/control/queries.ts (imported directly); src/control/readScope.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/recordPrune.test.ts <- src/control/snapshot.ts (imported directly); src/control/store.ts (imported directly)
+  root tests/control/recovery.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/recoverySettlesLostWorker.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/removedVerb.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/reopenTask.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementAccept.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementAmendCriterion.test.ts <- src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementCallQuota.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementClarifyCaps.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementClosingRound.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementDraftEdit.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementFullSuiteUnset.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/requirementGuards.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementIdeaShapes.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementRecords.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/requirementResplit.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementReviewFixFunding.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/requirementReviewRelativePass.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementRevise.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementStaleSelector.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementStopRetry.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/requirementTitle.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/resultCopies.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/resultCopyCleanup.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/retryExhaustedDimension.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/retryTaskModel.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/roundsRekeyMigration.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/runAgentView.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/runBodyWritersReadable.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/runViewGrant.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/runViewLiveCeiling.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/runViewState.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/savedRecoverySkills.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/control/savedResultUnmeteredLineage.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/scheduleCrash.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/scheduleMigration.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/scheduleModel.test.ts <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly)
+  root tests/control/schedulePass.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/scheduleWithAutoConfirm.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/scheduledGroupFire.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/schedulerBridge.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/schema10.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/schema26.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/schema8.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/schema9.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/setLoopExpectation.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/setTaskLoop.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/setTaskLoopConfirmed.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/setTaskLoopLabels.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/setTaskLoopModel.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/setTaskLoopSkills.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/setTaskLoopVersion.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  root tests/control/settleUnknownUsageUnmetered.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/shutdownHealing.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/singleCallOutputBound.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/singleCallOutputCap.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/singleCallRunEstimateId.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/singleCallUsageSettle.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/singleCallWire.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/snapshot.test.ts <- src/control/snapshot.ts (name match in tests/control/: 593 tests > 60, not the whole mirror); src/control/snapshot.ts (imported directly)
+  root tests/control/snapshotV2.test.ts <- src/control/snapshot.ts (name match in tests/control/: 593 tests > 60, not the whole mirror)
+  root tests/control/socketUsageSettlement.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/softModeApproximateUsage.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/spendGate.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/splitFeedbackCarry.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/splitImpliedPaths.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/splitImpliedPathsGoal.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/splitMultiConflicts.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/splitOverlap.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/splitParallelCandidates.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/splitRequirementConflicts.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/splitRuntimeData.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/splitSetup.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/splitTracedCriteria.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/splitWriteSetSerial.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/stagingSweep.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/startQueue.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/stopIntent.test.ts <- src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/store.test.ts <- src/control/store.ts (name match in tests/control/: 593 tests > 60, not the whole mirror); src/control/store.ts (imported directly)
+  root tests/control/storeTriState.test.ts <- src/control/store.ts (name match in tests/control/: 593 tests > 60, not the whole mirror); src/control/store.ts (imported directly)
+  root tests/control/targetVersion.test.ts <- src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/taskAmendments.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/taskLabels.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/terminalRunClosure.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/testerStuckStates.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/tokenPolicy.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/tokenPolicyEditor.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/tokenPolicyMigration.test.ts <- src/control/store.ts (imported directly)
+  root tests/control/tokenPolicyRestartable.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/tokenPolicyStop.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/toolRulesCollect.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/unarchiveNoStart.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/unlimitedRetryFreshAttempts.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/control/usage.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/usagePauseDecision.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/usagePauseFreshStart.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/webContinuation.test.ts <- src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/webDispatch.test.ts <- src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/webFaults.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/webMutations.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/workerLostSettlement.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/control/workerLostStreak.test.ts <- src/control/queries.ts (imported directly)
+  root tests/control/workspaceSettings.test.ts <- src/control/store.ts (imported directly)
+  root tests/flow/clarifyHost.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/flow/clarifyZeroRound.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/flow/driverChildPort.test.ts <- src/control/queries.ts (imported directly)
+  root tests/flow/flowClarifyRevise.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/flow/flowGroupVisibility.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/flow/kindRegistry.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/flow/policyRead.test.ts <- src/control/store.ts (imported directly)
+  root tests/flow/reconcileFlowDecisions.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/flow/startForm.test.ts <- src/control/store.ts (imported directly)
+  root tests/flow/stepSkills.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/panel/accessMatrix.test.ts <- src/control/store.ts (imported directly)
+  root tests/panel/boardCard.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/briefBlockedAtC.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/checkReviewsApi.test.ts <- src/control/snapshot.ts (imported directly)
+  root tests/panel/controlAssemblyDriver.test.ts <- src/control/store.ts (imported directly)
+  root tests/panel/controlOverview.test.ts <- src/control/queries.ts (imported directly)
+  root tests/panel/controlOverviewApi.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/controlPollPerformance.test.ts <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/controlReadApi.test.ts <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  root tests/panel/controlShutdown.test.ts <- src/control/store.ts (imported directly)
+  root tests/panel/debugMembershipWriters.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/estimatorInstructionFact.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/groupCapRaise.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/groupProblemVisible.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/groupStateDerived.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/groupSummaryFields.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/handoffOutboxEndedRun.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/handoffOutboxRecovery.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/historyFactsQualification.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/landingWatchSuperseded.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/landingWatchView.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/membershipWriterQualification.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/multiDirSummary.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/openGroupRead.test.ts <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/openGroupReadVerification.test.ts <- src/control/store.ts (imported directly)
+  root tests/panel/overviewAppendedTasks.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/pathPolicyDiagnosis.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/projectGroupScope.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/recoveryDeferredWakes.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/recoveryFailedRound.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/recoveryFinishedHidden.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/requiredCheckExits.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/requirementApi.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/requirementMembershipWriters.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/requirementRunAfterSetAgent.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/reviewNoteRow.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/runContinuable.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/runEntryRead.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/runGitView.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/scheduleMembershipWriters.test.ts <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/skillsView.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/summaryOverviewSharedRead.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/taskResults.test.ts <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  root tests/panel/unreadableGroup.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/panel/workingTreeConflictVisibility.test.ts <- src/panel/controlViews.ts (imported directly)
+  root tests/scripts/checkImports.test.ts <- src/control/store.ts (imported directly)
+  deferred root tests/control/abandonUnderStop.test.ts: recorded 41.4 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/acceptanceTestChangesE2E.test.ts: recorded 47.4 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/acceptAttemptCommand.test.ts: recorded 34.6 s >= 30 s <- src/control/queries.ts (imported directly)
+  deferred root tests/control/acceptAttemptLanding.test.ts: recorded 46.5 s >= 30 s <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  deferred root tests/control/agentSelectionE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/allowanceHeldSettlement.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly)
+  deferred root tests/control/baseCheck.test.ts: recorded 30.1 s >= 30 s <- src/control/snapshot.ts (imported directly); src/control/store.ts (imported directly)
+  deferred root tests/control/ceilingContinuationSettle.test.ts: recorded 32.2 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/correctionCoarseDebug.test.ts: recorded 37.2 s >= 30 s <- src/control/snapshot.ts (imported directly)
+  deferred root tests/control/criteriaBaseRun.test.ts: recorded 45.6 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/criteriaReview.test.ts: recorded 38.2 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/debugClosing.test.ts: recorded 60.1 s >= 30 s <- src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/debugGroup.test.ts: recorded 52.9 s >= 30 s <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/debugRepro.test.ts: recorded 55.1 s >= 30 s <- src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/deliveredAcceptance.test.ts: recorded 34.0 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/dirRequirementE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly)
+  deferred root tests/control/dirRequirementOutOfRepo.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly)
+  deferred root tests/control/driverContinuation.test.ts: recorded 38.7 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/driverDecisionsEmpty.test.ts: recorded 30.1 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/driverHandoff.test.ts: recorded 59.8 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/driverReconcile.test.ts: recorded 166.0 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/driverReconcileDecisions.test.ts: recorded 33.0 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/driverReconcileN.test.ts: recorded 57.7 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/driverSettle.test.ts: recorded 56.3 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/estimateE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/executionDriverE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/finalReview.test.ts: recorded 45.5 s >= 30 s <- src/control/queries.ts (imported directly)
+  deferred root tests/control/handoffE2EResume.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/handoffFailedRetry.test.ts: recorded 76.0 s >= 30 s <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/handoffNotesE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/historyIntegration.test.ts: recorded 46.9 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/historySource.test.ts: recorded 35.0 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/integrationGh.test.ts: recorded 53.7 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/integrationResolve.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/ladderLevelOne.test.ts: recorded 35.1 s >= 30 s <- src/control/snapshot.ts (imported directly)
+  deferred root tests/control/liveCeilingSettle.test.ts: recorded 46.0 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/loopPlanE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/modelReviewE2E.test.ts: recorded 64.9 s >= 30 s <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  deferred root tests/control/multiDirDeliveryOrder.test.ts: recorded 33.3 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/neverStartedUsage.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/observedPathRetry.test.ts: recorded 33.3 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/observedPathRetryE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/offPlanWriteRecord.test.ts: recorded 34.1 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/offPlanWritesE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/ompSkillsE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/snapshot.ts (imported directly)
+  deferred root tests/control/parallelClaimRetry.test.ts: recorded 32.5 s >= 30 s <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/preexistingFailure.test.ts: recorded 82.0 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/progressE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/quotaFailover.test.ts: recorded 34.8 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/reconcileFunding.test.ts: recorded 32.1 s >= 30 s <- src/control/queries.ts (imported directly)
+  deferred root tests/control/rejectDecision.test.ts: recorded 32.6 s >= 30 s <- src/control/queries.ts (imported directly)
+  deferred root tests/control/requirementCommands.test.ts: recorded 34.1 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/requirementE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  deferred root tests/control/requirementExport.test.ts: recorded 32.6 s >= 30 s <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/requirementReview.test.ts: recorded 61.0 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/requirementReviewCommands.test.ts: recorded 52.3 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/requirementReviewEvidence.test.ts: recorded 45.2 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/requirementReviewFix.test.ts: recorded 122.8 s >= 30 s <- src/control/queries.ts (imported directly)
+  deferred root tests/control/requirementReviewPrepare.test.ts: recorded 51.4 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/requirementReviewShapeRetry.test.ts: recorded 38.3 s >= 30 s <- src/control/queries.ts (imported directly)
+  deferred root tests/control/retryTask.test.ts: recorded 75.3 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/retryTopUp.test.ts: recorded 45.7 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/retryTopUpSavedResult.test.ts: recorded 51.1 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/settleUnknownUsage.test.ts: recorded 106.3 s >= 30 s <- src/control/queries.ts (imported directly); src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/skillsE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/control/snapshot.ts (imported directly)
+  deferred root tests/control/sleepBlockedResumeE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/softModeLoopRunSettlement.test.ts: recorded 36.3 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/systemDebug.test.ts: recorded 57.8 s >= 30 s <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/taskResultCollector.test.ts: recorded 49.7 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/tokenPolicyRuntime.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/webCcloopSmoke.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/snapshot.ts (imported directly)
+  deferred root tests/control/workerLostE2E.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly); src/panel/controlViews.ts (imported directly)
+  deferred root tests/control/workingTreeDelivery.test.ts: recorded 52.7 s >= 30 s <- src/panel/controlViews.ts (imported directly)
+  deferred root tests/flow/roleLessWorkStep.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly)
+  deferred root tests/flow/vaultDriverProbe.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/queries.ts (imported directly)
+  deferred root tests/panel/flowMembershipWriters.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/store.ts (imported directly); src/panel/controlViews.ts (imported directly)
+test-affected: changed paths that select no test: docs/handoff/handoff.md, docs/research/2026-12-06-legacy-round-caller-inventory.md, docs/research/evidence/644-landing-family-v2.log, docs/research/evidence/644-landing-mut-artifact-v2.log, docs/research/evidence/644-landing-mut-ff-v2.log, docs/research/evidence/644-landing-mut-lock-v2.log, docs/research/evidence/644-landing-mut-parent-v2.log, docs/research/evidence/644-review-green.log, docs/research/evidence/644-review-red.log
+test-affected: 314 test files selected (314 root, 0 web)
+test-affected: 76 test files deferred to npm run test:full (listed above as "deferred")
+test-affected: typecheck: npm run typecheck
+test-affected: load at start: 12:30  up 9 days,  6:52, 2 users, load averages: 6.79 8.26 8.79
+
+> orca@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+ RUN  v5.0.3 /Users/biran/code/skills/orca/Orca
+
+(node:14617) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+crash after-claim: marker observed, SIGKILL
+(node:14618) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·crash after-accept: marker observed, SIGKILL
+Cloning into '/private/tmp/orca-tmp-Joa2zh/orca-crash-matrix-JBGBx5/runs/run-7d6694a4-16e2-48f9-8df6-0d3ff8342184/repo'...
+done.
+HEAD is now at c8396e8 base
+/tmp/orca-tmp-onjdc0/orca-snapshot-verify-wsJ8zt/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-arbKr0/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-FxqiIs/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-Lc2y1C/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-5GkrVW/input.bundle is okay
+·crash after-archive: marker observed, SIGKILL
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-7n0a6T/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-cobZrw/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-oMJA7j/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-o07Iqy/input.bundle is okay
+·/tmp/orca-tmp-onjdc0/orca-snapshot-verify-Ns8FR4/input.bundle is okay
+·crash after-transaction: marker observed, SIGKILL
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-GoQo0K/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-oc10dP/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-igRb3q/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-O73HyC/input.bundle is okay
+·/tmp/orca-tmp-onjdc0/orca-snapshot-verify-Z9VEQX/input.bundle is okay
+·crash before-projection: marker observed, SIGKILL
+/tmp/orca-tmp-onjdc0/orca-snapshot-verify-8YLihT/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-fNS2Ev/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-OwCFsx/input.bundle is okay
+·/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-gyHcnX/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-tltrhI/input.bundle is okay
+·/tmp/orca-tmp-onjdc0/orca-snapshot-verify-HPrVOE/input.bundle is okay
+··crash before-cleanup: marker observed, SIGKILL
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-6xZGV7/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-XjxuK4/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-4BLsyD/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-wXy01F/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-ooMEF7/input.bundle is okay
+··crash after-claim: marker observed, SIGKILL
+··(node:28132) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···crash after-accept: marker observed, SIGKILL
+Cloning into '/private/tmp/orca-tmp-Joa2zh/orca-crash-matrix-PWH6XS/runs/run-1235328a-d05c-4d44-94d5-bdba01cd16c9/repo'...
+done.
+HEAD is now at 80b3fc7 base
+Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-ceICAT/runs/run-a394a887-e3ec-4737-b32d-38529e92d797/repo'...
+done.
+HEAD is now at 3bdd276 init
+Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-ceICAT/runs/run-488673ac-66ce-443c-a54c-a870e64573cb/repo'...
+done.
+HEAD is now at 3bdd276 init
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-FvHvdv/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-vkG554/input.bundle is okay
+·crash after-accept: marker observed, SIGKILL
+·/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-PIB5Vh/input.bundle is okay
+crash after-accept: marker observed, SIGKILL
+/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-yH0zUA/input.bundle is okay
+/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-fIEPql/input.bundle is okay
+Cloning into '/private/tmp/orca-tmp-Joa2zh/orca-crash-matrix-qOawY9/runs/run-d581d066-8412-46e0-8319-df562f5f9f6d/repo'...
+done.
+HEAD is now at 30a8afb base
+Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-ceICAT/runs/run-28715d40-4985-4b4b-83ae-a2314a0c1cba/repo'...
+done.
+Note: switching to '772bf4ec8259bf7824d2b5d82362310cd2a7734e'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at 772bf4e orca: the conflict itself, recorded so it can be read (spec §5.2 step 2) — never lands on the work branch
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-Eo4vty/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-YElgHh/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-qGo3Si/input.bundle is okay
+/tmp/orca-tmp-Joa2zh/orca-snapshot-verify-mcrZE6/input.bundle is okay
+·(node:38154) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······························/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-E9k20K/input.bundle is okay
+·/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-t0vDnE/input.bundle is okay
+·/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-Bkxkgm/input.bundle is okay
+·····/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-MrXNh7/input.bundle is okay
+·/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-jkbzEa/input.bundle is okay
+/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-PV6J0d/input.bundle is okay
+··Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-KayQ6b/runs/run-fc8fcc98-4eda-48a1-ba8d-da8ba4fa74f5/repo'...
+done.
+HEAD is now at 431a896 init
+Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-KayQ6b/runs/run-380216d1-8830-408e-b337-24badfdf1d80/repo'...
+done.
+HEAD is now at 431a896 init
+·······/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-fQBMW0/input.bundle is okay
+/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-pdVVmv/input.bundle is okay
+·/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-9PEykh/input.bundle is okay
+·····/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-TILLNI/input.bundle is okay
+/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-z0tPEk/input.bundle is okay
+···Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-47k3hv/runs/run-2f3035a1-cb95-4c79-b473-2555c3fff94c/repo'...
+done.
+HEAD is now at 8718cb6 init
+Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-47k3hv/runs/run-2964ed6b-2891-4dae-b3b6-4c80df4710c9/repo'...
+done.
+HEAD is now at 8718cb6 init
+······/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-SjmifQ/input.bundle is okay
+/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-wMnvVW/input.bundle is okay
+/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-hXe75J/input.bundle is okay
+······/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-JJCD82/input.bundle is okay
+/tmp/orca-tmp-9Wya9g/orca-snapshot-verify-UjxKzu/input.bundle is okay
+··Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-A3q7T4/runs/run-6229a6af-1eb3-4c94-b44f-228ded5cae75/repo'...
+done.
+HEAD is now at eb09fea init
+Cloning into '/private/tmp/orca-tmp-9Wya9g/orca-sched-A3q7T4/runs/run-3fb2fe2a-4110-4f56-bce0-9736ea78bb89/repo'...
+done.
+HEAD is now at eb09fea init
+·(node:57159) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·/tmp/orca-tmp-Ye2uYV/orca-snapshot-verify-dO1sxQ/input.bundle is okay
+/tmp/orca-tmp-Ye2uYV/orca-snapshot-verify-9tdwQ5/input.bundle is okay
+·(node:59834) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-1c8afa04-e68a-4395-b40c-2401fd9e27ad: blocked at C: terminal:failed
+/tmp/orca-tmp-h9K8AV/orca-snapshot-verify-45fkJD/input.bundle is okay
+/tmp/orca-tmp-Ye2uYV/orca-snapshot-verify-MSGucy/input.bundle is okay
+··orca-driver: run-f12eca0f-826d-460e-a8bb-0fe8ded5fb15: blocked at C: terminal:failed
+·orca-driver: run-5dbe2334-0f32-4c01-9b7b-f402c90450ca: blocked at C: terminal:failed
+/tmp/orca-tmp-h9K8AV/orca-snapshot-verify-PFxiMD/input.bundle is okay
+orca-driver: run-91cf2d4f-04da-4d96-a503-a478de316289: blocked at C: terminal:failed
+··orca-driver: run-b469459a-ac67-4ef4-92c3-3c0e8c58e386: blocked at C: terminal:failed
+orca-driver: run-61e303ff-d8a8-4a3c-8c1d-2f2c564fd393: blocked at C: terminal:failed
+·/tmp/orca-tmp-h9K8AV/orca-snapshot-verify-APaO0C/input.bundle is okay
+/tmp/orca-tmp-Ye2uYV/orca-snapshot-verify-rdfn6i/input.bundle is okay
+··orca-driver: run-460358d2-6063-4a1c-be7b-42328c2ae93d: blocked at C: terminal:failed
+·/tmp/orca-tmp-h9K8AV/orca-snapshot-verify-6oMvXy/input.bundle is okay
+··orca-driver: run-00306756-05c2-4a1f-8d6a-9f3877ae9ed2: blocked at C: terminal:failed
+/tmp/orca-tmp-h9K8AV/orca-snapshot-verify-PHN4dB/input.bundle is okay
+·(node:73679) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-040e5f7b-3f15-4a56-b300-950e948ad4cc: blocked at C: terminal:failed
+/tmp/orca-tmp-h9K8AV/orca-snapshot-verify-N0h2bX/input.bundle is okay
+··orca-driver: run-66051673-9f22-4600-8fc6-cbc925916f8c: blocked at C: terminal:failed
+·/tmp/orca-tmp-h9K8AV/orca-snapshot-verify-qu0Uer/input.bundle is okay
+····(node:78059) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······················(node:87581) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··/tmp/orca-tmp-A35SiF/orca-snapshot-verify-XpF1TA/input.bundle is okay
+···/tmp/orca-tmp-A35SiF/orca-snapshot-verify-EfLOEQ/input.bundle is okay
+····/tmp/orca-tmp-A35SiF/orca-snapshot-verify-wlUQEp/input.bundle is okay
+··/tmp/orca-tmp-A35SiF/orca-snapshot-verify-p8mfuL/input.bundle is okay
+····/tmp/orca-tmp-A35SiF/orca-snapshot-verify-NHinmi/input.bundle is okay
+··(node:94737) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-A35SiF/orca-snapshot-verify-OSxVOS/input.bundle is okay
+··orca-driver: run-28f4a148-21e7-49bc-9cfb-d31bd2c177c4: blocked at C: terminal:failed
+orca-driver: run-664cca14-47a2-44c7-966f-c39ea84548a2: blocked at C: terminal:failed
+/tmp/orca-tmp-A35SiF/orca-snapshot-verify-Uu1DZS/input.bundle is okay
+·(node:98064) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-0TBloK/orca-snapshot-verify-HXAl9G/input.bundle is okay
+·orca-driver: run-9c45d6b2-c315-456e-b9e3-4d30c52f139c: blocked at C: terminal:failed
+fatal: Not a valid object name 900c748bf7e8e16ec9060a193113f53ec0353345^{commit}
+·orca-driver: run-b5baddb5-45b7-4ab1-b142-1caa1ed0c19a: blocked at C: terminal:failed
+orca-driver: run-63c7578e-4172-4afd-985b-b494762fb41f: blocked at C: terminal:failed
+orca-driver: run-0c265fa5-a5df-47e4-90e4-f100c158c1ae: blocked at C: terminal:failed
+··orca-driver: run-c324fce6-8389-4c63-8914-7f6df7f42aa0: blocked at C: terminal:failed
+fatal: Not a valid object name 7e4a07ddd5d9be2cf4fbf7b888e5ab1bce4ae252^{commit}
+orca-driver: run-c612f096-8ad5-4cd9-950e-5f96cebc0590: blocked at C: terminal:failed
+·orca-driver: run-be367fbe-64e0-49e0-912e-96afee50b1e1: blocked at C: terminal:failed
+orca-driver: run-cc58e0d1-5286-414a-8688-59de0e8773e7: blocked at C: terminal:failed
+orca-driver: run-132cab88-ed94-42ca-82e6-8f8a74301d84: blocked at E: disk full
+/tmp/orca-tmp-0TBloK/orca-snapshot-verify-O1ktYH/input.bundle is okay
+··orca-driver: run-01f322dd-eb23-4173-ab8d-1d572526dff2: blocked at C: terminal:failed
+·orca-driver: run-dc3cac5b-f423-4d6a-a664-8a4e1ade32cd: blocked at C: terminal:failed
+orca-driver: run-16c6c7ee-6807-4ae2-b508-cf773059d42c: blocked at A2: resume-predecessor-snapshot-v2-unsupported
+···orca-driver: run-6ce2dfc3-89cf-4a3e-a732-967a9b81e88d: blocked at E: disk full
+·orca-driver: run-0b1fe522-c5e9-4aef-8696-74ba85148e76: blocked at C: terminal:failed
+(node:12727) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-de4c817a-230f-4bd7-aca0-5ee9493af0d9: blocked at C: terminal:failed
+··orca-driver: run-67ffd737-7af9-4406-a331-aed12c9f5ae7: blocked at C: terminal:failed
+···(node:15324) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+············/tmp/orca-tmp-hJNlaB/orca-snapshot-verify-Gf0KxP/input.bundle is okay
+····/tmp/orca-tmp-hJNlaB/orca-snapshot-verify-FUXawB/input.bundle is okay
+·······/tmp/orca-tmp-hJNlaB/orca-snapshot-verify-AiJmYr/input.bundle is okay
+····/tmp/orca-tmp-hJNlaB/orca-snapshot-verify-XeOx34/input.bundle is okay
+······/tmp/orca-tmp-hJNlaB/orca-snapshot-verify-CA88qo/input.bundle is okay
+···/tmp/orca-tmp-hJNlaB/orca-snapshot-verify-6N7NuN/input.bundle is okay
+···(node:32790) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:32910) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-jiYIaH/orca-snapshot-verify-of4UcX/input.bundle is okay
+/tmp/orca-tmp-jiYIaH/orca-snapshot-verify-BA7yRX/input.bundle is okay
+/tmp/orca-tmp-crvXfa/orca-snapshot-verify-vUD9dH/input.bundle is okay
+·/tmp/orca-tmp-jiYIaH/orca-snapshot-verify-8ZCWz2/input.bundle is okay
+/tmp/orca-tmp-crvXfa/orca-snapshot-verify-sd0MfM/input.bundle is okay
+/tmp/orca-tmp-jiYIaH/orca-snapshot-verify-WW0rtr/input.bundle is okay
+··/tmp/orca-tmp-crvXfa/orca-snapshot-verify-uG0MCS/input.bundle is okay
+/tmp/orca-tmp-jiYIaH/orca-snapshot-verify-S6PLSk/input.bundle is okay
+/tmp/orca-tmp-jiYIaH/orca-snapshot-verify-p34LKx/input.bundle is okay
+·/tmp/orca-tmp-crvXfa/orca-snapshot-verify-ZiBRka/input.bundle is okay
+/tmp/orca-tmp-jiYIaH/orca-snapshot-verify-WcN4YW/input.bundle is okay
+·/tmp/orca-tmp-jiYIaH/orca-snapshot-verify-rqwaoD/input.bundle is okay
+·(node:48148) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-crvXfa/orca-snapshot-verify-trTLag/input.bundle is okay
+/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-A06nqd/input.bundle is okay
+/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-jrVnAt/input.bundle is okay
+·/tmp/orca-tmp-crvXfa/orca-snapshot-verify-MFo4Bt/input.bundle is okay
+···(node:51852) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-FnLmLp/input.bundle is okay
+···/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-5kB1oo/input.bundle is okay
+·/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-sfQ8Ow/input.bundle is okay
+··/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-oiaO6B/input.bundle is okay
+···/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-zneKXK/input.bundle is okay
+/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-ZMGiKP/input.bundle is okay
+····/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-Zntp9L/input.bundle is okay
+/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-naq2Vg/input.bundle is okay
+/tmp/orca-tmp-VvhhSE/orca-snapshot-verify-Q97rVR/input.bundle is okay
+··(node:57442) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-a66f3ff2-61f0-4671-a549-6f9ae739d284: blocked at C: terminal:failed
+··orca-driver: run-b9867c1c-825a-4346-99f5-35178d7ed97f: blocked at C: terminal:failed
+···orca-driver: run-87097a58-8636-43e5-b23d-878906f61861: blocked at C: terminal:failed
+··orca-driver: run-79cdc04d-740b-471d-ae3e-2f5a706b89e4: blocked at C: terminal:failed
+···orca-driver: run-8188e0ef-f56a-414e-ad01-b113a2890bb7: blocked at C: terminal:failed
+·(node:60507) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-297cc5aa-8bf8-4554-ba47-14d141089c66: blocked at C: terminal:failed
+·orca-driver: run-5b06971b-505a-42f6-933f-a03aa4bf3c4d: blocked at C: terminal:failed
+·/tmp/orca-tmp-oKTOSy/orca-snapshot-verify-1ia2Uz/input.bundle is okay
+orca-driver: run-9f4bcca9-0916-4c4e-bebe-4bd3384b6936: blocked at C: terminal:failed
+·orca-driver: run-191fe308-f15d-48f8-9ddc-d6b4fb13b80c: blocked at C: terminal:failed
+·/tmp/orca-tmp-oKTOSy/orca-snapshot-verify-376S7o/input.bundle is okay
+·orca-driver: run-909975ce-2bf1-493f-b297-9128e31a5452: blocked at C: terminal:failed
+·orca-driver: run-0bdf2702-2a69-4dfb-b932-4786eb89d835: blocked at C: terminal:failed
+·/tmp/orca-tmp-oKTOSy/orca-snapshot-verify-O9XuD7/input.bundle is okay
+·orca-driver: run-e3f7e772-554e-4d1b-9299-0bab1b21ed27: blocked at C: terminal:failed
+·(node:68497) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···/tmp/orca-tmp-oKTOSy/orca-snapshot-verify-ZOO8n1/input.bundle is okay
+···orca-driver: run-85f84d3f-d605-455c-a00a-2fbe963fad1a: blocked at C: terminal:failed
+·orca-driver: run-e4cb6eb5-9c4a-421a-ad22-ae2e4ed208ef: blocked at E: boom
+orca-driver: run-96e5506d-f791-41d8-a9c1-5a8a3e531efc: blocked at C: terminal:failed
+·/tmp/orca-tmp-oKTOSy/orca-snapshot-verify-MmPMmi/input.bundle is okay
+orca-driver: run-bfd43f91-3149-4093-8a6e-20479b8dd868: blocked at C: terminal:failed
+··orca-driver: run-b810ad2e-ec6d-4894-9ae5-cf9302da272e: blocked at C: terminal:failed
+·orca-driver: run-de07c124-b5fe-486b-9b46-75696c9f63f1: blocked at C: terminal:failed
+·/tmp/orca-tmp-oKTOSy/orca-snapshot-verify-EYifpE/input.bundle is okay
+·orca-driver: run-76e90206-4014-47aa-a659-703f4e32f385: blocked at C: terminal:failed
+(node:76025) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··········orca-driver: run-ff89e509-5f39-4864-ba52-ec5829ef603c: blocked at C: terminal:failed
+·············orca-driver: run-8392c57c-2289-47b9-89de-654e9d90a036: blocked at C: terminal:failed
+··············orca-driver: run-faf1bbcc-4ea0-4560-88ed-dcd99b48ebbb: blocked at C: terminal:failed
+·········(node:78809) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···················/tmp/orca-tmp-iMG1Rb/orca-snapshot-verify-f1OsIh/input.bundle is okay
+·························································/tmp/orca-tmp-iMG1Rb/orca-snapshot-verify-LfD8t2/input.bundle is okay
+········································(node:87843) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··/tmp/orca-tmp-AZyEsv/orca-snapshot-verify-zPdoG5/input.bundle is okay
+·(node:92220) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-AZyEsv/orca-snapshot-verify-yW4I71/input.bundle is okay
+····/tmp/orca-tmp-AZyEsv/orca-snapshot-verify-qHdGjN/input.bundle is okay
+··/tmp/orca-tmp-AZyEsv/orca-snapshot-verify-cfR3tb/input.bundle is okay
+·····/tmp/orca-tmp-AZyEsv/orca-snapshot-verify-Ui2fjq/input.bundle is okay
+···························(node:12704) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Cloning into '/private/tmp/orca-tmp-Bs6KaQ/orca-control-iPrWtN/runs/run-f7edf586-e3a0-45ac-b69a-587cf836e650/repo'...
+done.
+·HEAD is now at 26b7a34 base
+···/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-ePPcdZ/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-ZKMjhA/input.bundle is okay
+··/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-13aRxU/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-xO0nxk/input.bundle is okay
+··/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-8sNbBz/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-2ixElg/input.bundle is okay
+·/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-jASF1g/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-95Tef9/input.bundle is okay
+···Cloning into '/private/tmp/orca-tmp-Bs6KaQ/orca-control-hzvsvn/runs/run-f24c7b4b-b510-4531-82e3-174956bc304c/repo'...
+done.
+HEAD is now at 54b38b4 base
+··/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-AjNY42/input.bundle is okay
+·(node:4242) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-5IhA0q/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-xJgfMB/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-wyuozT/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-o1sDpa/input.bundle is okay
+·/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-xAe018/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-3DNcJL/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-9PYs25/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-Bs6KaQ/orca-control-JQ8yud/runs/run-a67239f3-19e1-4a8a-b2c6-f5c9e774276f/repo'...
+done.
+HEAD is now at 5a08fa9 base
+·/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-VTsrTE/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-c3P1RJ/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-qNlwdm/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-GANXBq/input.bundle is okay
+·/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-4Z86Rq/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-ABGyKr/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-2UTbXi/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-msW5k8/input.bundle is okay
+(node:24558) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·Cloning into '/private/tmp/orca-tmp-Bs6KaQ/orca-control-jwNz9H/runs/run-68886507-b64e-4629-8f4a-f5a6efda99d1/repo'...
+done.
+HEAD is now at a123e2d base
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-bVRrXj/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-pj7EEX/input.bundle is okay
+Cloning into '/private/tmp/orca-tmp-Bs6KaQ/orca-control-jwNz9H/runs/run-1563d1fb-b9b0-48bf-bf70-050996266519/repo'...
+done.
+HEAD is now at a123e2d base
+·/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-NpsoVy/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-gAqfJv/input.bundle is okay
+·/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-1fLbEF/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-yi4J3t/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-QXJwoH/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-3ypBbF/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-P99iN3/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-TRq4UG/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-eAAsOp/input.bundle is okay
+/tmp/orca-tmp-Bs6KaQ/orca-snapshot-verify-h1jYaZ/input.bundle is okay
+··(node:31180) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-VKQ29u/orca-snapshot-verify-ZapEDK/input.bundle is okay
+··········orca-driver: placement r: Command failed: git -c core.hooksPath=/dev/null -c core.fsmonitor=false --git-dir /private/tmp/orca-tmp-ypbuPk/orca-control-7Pnrui/vaults/bc4286c3f6cd14a1f3b8566d78cef800ed72db20112e70b2762425c72672eb87.git rev-parse --verify -q refs/heads/orca/r
+
+orca-driver: run-5a4f1e07-d09c-47f8-8957-e54ac9e1f23e: blocked at A2: dir-base-missing
+orca-driver: placement r: Command failed: git -c core.hooksPath=/dev/null -c core.fsmonitor=false --git-dir /private/tmp/orca-tmp-ypbuPk/orca-control-7Pnrui/vaults/bc4286c3f6cd14a1f3b8566d78cef800ed72db20112e70b2762425c72672eb87.git rev-parse --verify -q refs/heads/orca/r
+
+·(node:39890) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:43552) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···/tmp/orca-tmp-1nxYQO/orca-snapshot-verify-Y4Utxm/input.bundle is okay
+····/tmp/orca-tmp-1nxYQO/orca-snapshot-verify-9ygqWQ/input.bundle is okay
+·(node:48038) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······/tmp/orca-tmp-1nxYQO/orca-snapshot-verify-oU2EZc/input.bundle is okay
+····orca-driver: run-bdf22635-e0f9-48d2-b126-83c40ad9ca41: blocked at B: accept-refused:2:control-config-hash-mismatch
+···/tmp/orca-tmp-1nxYQO/orca-snapshot-verify-DeDEGT/input.bundle is okay
+····orca-driver: run-bfb64cbc-0db6-45ac-9e46-e5c78e2b32ce: blocked at C: terminal:exhausted
+···········(node:56596) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-301d8c52-14fa-492b-bd67-36046e76914c: blocked at C: out-of-bounds:elsewhere.txt
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-3b6154f1-8bb3-4c38-96da-6e497b30a6e7: collect-boom
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-7232841c-b8e7-427e-a2be-de79df19ad18: blocked at A2: continuation-registration
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-AOVrYP/orca-snapshot-verify-Hop4p6/input.bundle is okay
+(node:58516) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·/tmp/orca-tmp-AOVrYP/orca-snapshot-verify-cQ5EwF/input.bundle is okay
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-AOVrYP/orca-snapshot-verify-b9jT3x/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-AOVrYP/orca-snapshot-verify-3nyhXx/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+··/tmp/orca-tmp-AOVrYP/orca-snapshot-verify-taZelj/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+··(node:71481) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:72884) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-IbPXk2/orca-snapshot-verify-9y7jKC/input.bundle is okay
+··/tmp/orca-tmp-IbPXk2/orca-snapshot-verify-EdUi5J/input.bundle is okay
+··/tmp/orca-tmp-IbPXk2/orca-snapshot-verify-qm8khy/input.bundle is okay
+··/tmp/orca-tmp-IbPXk2/orca-snapshot-verify-1RgqyM/input.bundle is okay
+··/tmp/orca-tmp-IbPXk2/orca-snapshot-verify-TQA6Hr/input.bundle is okay
+··/tmp/orca-tmp-IbPXk2/orca-snapshot-verify-ivkRAQ/input.bundle is okay
+··/tmp/orca-tmp-IbPXk2/orca-snapshot-verify-3ST7pT/input.bundle is okay
+(node:79998) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+fatal: Not a valid object name aca503005ce5e6fddad0f1008354d40135360e52^{commit}
+/tmp/orca-tmp-IbPXk2/orca-snapshot-verify-nO5izQ/input.bundle is okay
+·····(node:82485) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···················(node:88922) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··/tmp/orca-tmp-OnsQdT/orca-snapshot-verify-8Gp8VU/input.bundle is okay
+(node:91439) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-OnsQdT/orca-snapshot-verify-l4o966/input.bundle is okay
+······/tmp/orca-tmp-OnsQdT/orca-snapshot-verify-KdUBKs/input.bundle is okay
+····/tmp/orca-tmp-OnsQdT/orca-snapshot-verify-2w6tbu/input.bundle is okay
+·····(node:1013) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··/tmp/orca-tmp-MKUhy1/orca-snapshot-verify-Mm1YL0/input.bundle is okay
+····(node:3388) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······orca-driver: run-d305a68b-f3d4-45a9-b9d3-7bbecb4de61a: blocked at A2: skills-inject-failed:syncskill-failed:E_SKILL_NOT_FOUND
+·orca-driver: run-e2d24449-0fc9-4ca3-ab50-59451c1e3505: blocked at A2: skills-inject-failed:syncskill-output-invalid
+·orca-driver: run-2d0fbae9-2006-4211-9b4f-e5b7ff7b52ea: blocked at A2: skills-inject-failed:EACCES: permission denied, mkdir '/private/tmp/orca-tmp-i8bTVI/orca-control-7sRYDP/state.workspaces/skills-run-2d0fbae9-2006-4211-9b4f-e5b7ff7b52ea'
+·orca-driver: run-60fa66cc-a699-47f4-ac12-840219ed7464: blocked at A2: skills-inject-failed:syncskill-unconfigured
+·/tmp/orca-tmp-i8bTVI/orca-snapshot-verify-nhVEmb/input.bundle is okay
+·······orca-driver: run-190ab1f8-6c70-4b9c-add3-4e9ea39c2f11: blocked at A2: skills-inject-failed:syncskill-failed:E_SKILL_NOT_FOUND
+(node:10103) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-fbbbf6cf-06e3-420d-99a7-0abd40d7adb4: blocked at C: terminal:failed
+··orca-driver: run-62378b59-faaf-4d46-b621-2bfd9614ea23: blocked at C: terminal:failed
+···orca-driver: run-a5e764dc-d0e9-4e57-9bc9-cca552e9a8c5: blocked at A2: skills-unsupported-agent:a:claude:other
+·orca-driver: run-d1e35f8a-1ebf-4725-8f18-6dcea1df0bd6: blocked at C: terminal:failed
+·(node:13637) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-55b2c0e4-7207-4d7d-8076-c3084c95f2f9: blocked at C: terminal:failed
+··orca-driver: run-a35e2b30-abf7-464b-81f8-7c72afacef93: blocked at C: terminal:failed
+··orca-driver: run-b17dda67-cff5-49b0-a6e4-9bc034c78778: blocked at C: terminal:failed
+··orca-driver: run-31be05a9-15ab-43b0-9b0c-9230235540c2: blocked at C: terminal:failed
+··(node:17980) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-f5cc6820-029c-45e1-a07c-53350328128f: blocked at C: terminal:failed
+·orca-driver: run-375294b3-eaec-4dd1-85c9-4cef8fb8e0b1: blocked at C: terminal:failed
+··orca-driver: run-54c862a7-f5c7-4955-875f-c029edbed285: blocked at C: terminal:failed
+··orca-driver: run-805fd34e-33c1-431f-8af5-b90d57c48d87: blocked at C: terminal:failed
+··orca-driver: run-b5b7f534-390a-4100-b6f9-028f0225d639: blocked at C: terminal:failed
+··orca-driver: run-a8e80881-3603-418d-b7bb-abc15349cf55: blocked at C: terminal:failed
+···(node:25333) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-929c64e4-a94b-4d29-a961-7477d8144b04: blocked at C: terminal:failed
+·orca-driver: run-62c1b1b3-459b-4a64-b48a-8a84a60f503d: blocked at C: terminal:failed
+orca-driver: run-33c7e806-d737-4b40-977b-f94eb4d6962c: blocked at C: terminal:failed
+···(node:27268) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > batches real summary and group reads for 10 tasks with multiple dependencies
+{"observation":"task1","n":10,"entry":"summary","aliasBuckets":[],"prepares":30,"executions":32,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":10},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":11,"rows":11},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":1,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0}],"usedBodies":11,"parses":11,"maxParsesPerBody":1}
+{"observation":"task1","n":10,"entry":"group","aliasBuckets":[],"prepares":82,"executions":85,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":10},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1},{"sql":"SELECT activity.seq,activity.group_id,activity.task_id,activity.run_id,activity.at,activity.kind,activity.body FROM activity JOIN runs ON runs.id=activity.run_id\n      WHERE runs.group_id=? AND activity.seq=(SELECT MAX(latest.seq) FROM activity AS latest WHERE latest.run_id=runs.id)","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":6,"rows":6},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":22,"rows":22},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT group_id FROM execution_snapshots WHERE hash=?","method":"get","executions":1,"rows":1},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":1},{"sql":"SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":2,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":2,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20","method":"all","executions":1,"rows":3},{"sql":"SELECT change_seq,oldest_retained_seq FROM projection_state WHERE singleton=1","method":"get","executions":1,"rows":1},{"sql":"SELECT work_item_id, from_run_id, body FROM work_grant_top_ups WHERE group_id=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?","method":"get","executions":10,"rows":10},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='off-plan-write' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,work_item_id,body FROM funded_allowances WHERE run_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id FROM runs WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM checkpoints WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT kind,body FROM outbox ORDER BY id","method":"all","executions":1,"rows":2},{"sql":"SELECT id,group_id,state,body FROM handoff_requests WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT max(applied_at) AS at FROM usage_ledger WHERE run_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq DESC","method":"all","executions":1,"rows":0},{"sql":"SELECT * FROM usage_ledger WHERE run_id=? AND quality<>'breakdown-mismatch' ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT checkpoints.id,checkpoints.run_id,checkpoints.body FROM checkpoints JOIN runs ON runs.id=checkpoints.run_id WHERE runs.group_id=? ORDER BY checkpoints.id","method":"all","executions":1,"rows":0},{"sql":"SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM spend_cap_blocks WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT seq,group_id,task_id,run_id,at,kind,body FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT ?","method":"all","executions":1,"rows":6},{"sql":"SELECT result FROM commands WHERE group_id=? AND id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC","method":"all","executions":1,"rows":1}],"usedBodies":11,"parses":11,"maxParsesPerBody":1}
+
+·stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > batches real summary and group reads for 50 tasks with multiple dependencies
+{"observation":"task1","n":50,"entry":"summary","aliasBuckets":[],"prepares":70,"executions":72,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":50},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":51,"rows":51},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":1,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0}],"usedBodies":51,"parses":51,"maxParsesPerBody":1}
+{"observation":"task1","n":50,"entry":"group","aliasBuckets":[],"prepares":202,"executions":205,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":50},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1},{"sql":"SELECT activity.seq,activity.group_id,activity.task_id,activity.run_id,activity.at,activity.kind,activity.body FROM activity JOIN runs ON runs.id=activity.run_id\n      WHERE runs.group_id=? AND activity.seq=(SELECT MAX(latest.seq) FROM activity AS latest WHERE latest.run_id=runs.id)","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":6,"rows":6},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":102,"rows":102},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT group_id FROM execution_snapshots WHERE hash=?","method":"get","executions":1,"rows":1},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":1},{"sql":"SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":2,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":2,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20","method":"all","executions":1,"rows":3},{"sql":"SELECT change_seq,oldest_retained_seq FROM projection_state WHERE singleton=1","method":"get","executions":1,"rows":1},{"sql":"SELECT work_item_id, from_run_id, body FROM work_grant_top_ups WHERE group_id=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?","method":"get","executions":50,"rows":50},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='off-plan-write' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,work_item_id,body FROM funded_allowances WHERE run_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id FROM runs WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM checkpoints WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT kind,body FROM outbox ORDER BY id","method":"all","executions":1,"rows":2},{"sql":"SELECT id,group_id,state,body FROM handoff_requests WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT max(applied_at) AS at FROM usage_ledger WHERE run_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq DESC","method":"all","executions":1,"rows":0},{"sql":"SELECT * FROM usage_ledger WHERE run_id=? AND quality<>'breakdown-mismatch' ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT checkpoints.id,checkpoints.run_id,checkpoints.body FROM checkpoints JOIN runs ON runs.id=checkpoints.run_id WHERE runs.group_id=? ORDER BY checkpoints.id","method":"all","executions":1,"rows":0},{"sql":"SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM spend_cap_blocks WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT seq,group_id,task_id,run_id,at,kind,body FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT ?","method":"all","executions":1,"rows":6},{"sql":"SELECT result FROM commands WHERE group_id=? AND id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC","method":"all","executions":1,"rows":1}],"usedBodies":51,"parses":51,"maxParsesPerBody":1}
+
+····orca-driver: run-a35b3623-6bab-4abd-b7d0-75bd270b3e82: blocked at C: terminal:failed
+·········orca-driver: run-9aa73a48-4164-42af-a27e-bc7a6d7f4e74: blocked at C: terminal:failed
+·orca-driver: run-ecc74334-368a-48f1-9c7e-f98178d0d907: blocked at C: terminal:failed
+·orca-driver: run-931bbbc2-be6d-49e1-bd12-cc8ecd40f157: blocked at C: terminal:failed
+·orca-driver: run-631e6594-a1b1-4e01-af90-b4caf4cc8059: blocked at C: terminal:failed
+(node:31192) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···/tmp/orca-tmp-ZYzCRM/orca-snapshot-verify-ch1BrY/input.bundle is okay
+··stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once
+{"observation":"overview","n":10,"reads":35,"parses":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}
+
+stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once
+{"observation":"overview","n":50,"reads":35,"parses":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}
+
+··orca-driver: run-31ce5fe6-4dc1-4089-bd4e-c762356faa36: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-ZYzCRM/orca-snapshot-verify-JEuLkO/input.bundle is okay
+orca-driver: run-d633cb82-389f-4894-89d3-91aade1673c0: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-82e8910a-01f9-4b67-b0c2-af65077db2d9: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-ZYzCRM/orca-snapshot-verify-ShdP7s/input.bundle is okay
+·(node:36130) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-833dec14-24e9-469c-abda-3fd6c9b3fbca: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-4eb5f001-1eaf-4001-8fb5-c914549686a1: blocked at C: requirement-usage-unknown
+·/tmp/orca-tmp-ZYzCRM/orca-snapshot-verify-r9Gror/input.bundle is okay
+·orca-driver: run-ca2ca99b-4436-44db-a8b1-94368f4f957b: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-e3afea66-4ede-4e8a-b241-6bb4e5a72b34: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-a5e0e61a-8b41-4e11-ab92-eb1f4db9c6ae: blocked at C: requirement-usage-unknown:omp-stalled
+(node:37580) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-7af473e6-3931-428a-81d8-cd9bee82cb87: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-802ed7d1-5de9-47ff-b7f4-4628d83f2a8b: blocked at A2: repository-path
+·orca-driver: run-502fbaac-5032-427d-9db3-e7f53bd8a6a1: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-2326cfb9-c1e0-4b34-acce-8962d75a428b: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-5c0ff8ad-9d79-4d9c-b3a5-f1187e506344: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-11fb4680-5d18-4bb1-acd0-0a28275ff095: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-03f659ac-1b5f-45e1-914e-c951d48ea64e: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-728f694b-8cad-475f-8053-8ea7775c158e: blocked at C: requirement-usage-unknown:omp-stalled
+/tmp/orca-tmp-jKrgc4/orca-snapshot-verify-VOiSOb/input.bundle is okay
+·orca-driver: run-e3ef9209-be87-42b3-a3cc-6ba5ad852651: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-7adc3d39-0471-4899-8072-e7ef6f84ce20: blocked at C: requirement-usage-unknown:omp-stalled
+··orca-driver: run-f9ec0963-ba20-4db6-9328-94d265ecf9ea: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-acdaf749-76a6-4d7a-83f1-94eb39daf0cb: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-cf41bdf9-eb37-4601-9e13-a15e5f894faa: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-0d5d0c75-4e00-4a49-9407-1f7e11bdd0dc: blocked at C: requirement-usage-unknown:omp-stalled
+···orca-driver: run-04b95cbb-e43e-4876-996d-92510cf7ad5d: blocked at C: estimate-usage-unknown
+·orca-driver: run-1040291f-2697-4bd4-9994-2a0fb7e01458: blocked at C: estimate-usage-unknown:single-call-output-invalid
+·orca-driver: run-1c5e4726-1dd9-4030-ae93-133a6f9022cc: blocked at C: estimate-usage-unknown:single-call-output-invalid
+·orca-driver: run-12fbf7ec-85be-4b21-befb-de2b5a674c1c: blocked at C: estimate-usage-unknown:single-call-output-invalid
+·orca-driver: run-5c456025-268e-4f7d-a115-a5f2dff545e5: blocked at C: single-call-record-invalid
+··/tmp/orca-tmp-jKrgc4/orca-snapshot-verify-Kcccfy/input.bundle is okay
+(node:46032) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····orca-driver: run-b3913c71-6e2f-4294-82a2-a50df3da102a: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-fb6009cd-36e0-4769-a63d-70b3f9f0e34e: blocked at C: terminal:blocked_waiting_human
+··(node:49086) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···orca-driver: run-a793b035-d2b2-4b88-9318-2e3847fad78f: blocked at C: terminal:blocked_waiting_human
+······orca-driver: run-4df56a5c-a880-4cb8-8d7a-792ef05dd6fd: blocked at C: terminal:blocked_waiting_human
+·······orca-driver: run-fb65468e-af2b-4979-8005-353d214d1c28: blocked at C: terminal:blocked_waiting_human
+····(node:51833) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····orca-driver: run-6d94ed91-e131-4079-9578-f3f7c5e2507d: blocked at C: terminal:failed
+········orca-driver: run-541d12fa-1a4e-46dc-bf69-fde3f221aa4e: blocked at C: terminal:exhausted
+·(node:53077) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-be03de03-c973-4752-ae0c-785ffa29e21c: blocked at C: terminal:failed
+·orca-driver: run-ca96728a-1003-4f82-a455-e0c8de0994a8: blocked at C: terminal:failed
+·orca-driver: run-4a5e9325-76d6-41fc-8ff4-3763cc2fea58: blocked at C: terminal:failed
+·orca-driver: run-cafd45a6-fc58-45ee-9423-e020ddd2c555: blocked at C: terminal:failed
+·orca-driver: run-41b630b0-2ecf-439a-9eea-3c233ea88789: blocked at C: terminal:failed
+·orca-driver: run-6eaacd95-90b5-4938-add0-aebf41376a7e: blocked at C: terminal:failed
+·orca-driver: run-8b776d04-e1c3-4f14-b5d2-916fc4ab6c7c: blocked at C: terminal:failed
+·orca-driver: run-94d4737f-bc25-47c3-98cb-dbbbf539f09f: blocked at C: terminal:failed
+·orca-driver: run-e4343971-9c7c-4744-8a0a-9768c8c08cb8: blocked at C: terminal:failed
+·orca-driver: run-c1e37270-ff5a-4593-b59e-0d8aa4b0b0db: blocked at C: terminal:failed
+·(node:58428) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-281aed2f-6d09-45ba-9b26-aa758949e71a: blocked at C: terminal:failed
+·orca-driver: run-c2c90ce4-8cc3-4d09-be3b-ac98001b875b: blocked at C: terminal:failed
+··(node:59640) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-d6c92a81-0f25-478d-b891-c75b86b12a17: blocked at C: out-of-bounds:elsewhere.txt
+···orca-driver: run-d4bd5e09-c58f-496d-99f1-b245731aca61: blocked at C: out-of-bounds:elsewhere.txt
+··orca-driver: run-b7f71ca9-f26c-49e0-b1fe-894e2c5bfcb5: blocked at C: out-of-bounds:b
+···/tmp/orca-tmp-dRHgTt/orca-snapshot-verify-Ntf6mY/input.bundle is okay
+···orca-driver: run-493dc448-bb64-40f4-a386-63ee26e5dd6f: blocked at C: out-of-bounds:elsewhere.txt
+··orca-driver: run-b2d94d2e-08e4-40c5-b53d-0b9d2d640380: blocked at C: out-of-bounds:elsewhere.txt
+···(node:63946) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·············(node:64062) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······/tmp/orca-tmp-0edvf9/orca-snapshot-verify-LAQGep/input.bundle is okay
+············/tmp/orca-tmp-0edvf9/orca-snapshot-verify-bftMqT/input.bundle is okay
+··(node:73837) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:73841) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······orca-driver: run-6960deab-4506-466c-9692-089f905637c8: blocked at A2: recovery-blocked
+·orca-driver: run-dfd1c93f-9f6e-4d50-9471-81aa7a4fc1ff: blocked at C: terminal:failed
+··orca-driver: run-1566b7a0-9ad6-4249-ae5f-bcd3710ba5fc: blocked at C: terminal:failed
+·orca-driver: run-560ddcd1-b90e-4ff3-be2a-102f330ea8f9: blocked at C: terminal:failed
+···/tmp/orca-tmp-Fn1Yhr/orca-snapshot-verify-rq9GHh/input.bundle is okay
+(node:79366) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:80600) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····/tmp/orca-tmp-wGh71h/orca-snapshot-verify-GWrNuv/input.bundle is okay
+······/tmp/orca-tmp-wGh71h/orca-snapshot-verify-WhLMJh/input.bundle is okay
+············(node:86268) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:86488) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···················/tmp/orca-tmp-nJiQHf/orca-snapshot-verify-YgLvpS/input.bundle is okay
+·················(node:90511) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-nJiQHf/orca-snapshot-verify-1EzBSJ/input.bundle is okay
+············(node:91338) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·················································(node:95515) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:95435) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-cbf52d0d-14be-4ab6-bbca-ed548964e1ec: blocked at C: terminal:failed
+/tmp/orca-tmp-3p6G9w/orca-snapshot-verify-arA2r2/input.bundle is okay
+·/tmp/orca-tmp-3p6G9w/orca-snapshot-verify-nDJsQQ/input.bundle is okay
+·orca-driver: run-fb5e0594-0e01-4418-9545-a111428dd66f: blocked at C: terminal:failed
+·/tmp/orca-tmp-3p6G9w/orca-snapshot-verify-chEiKO/input.bundle is okay
+·orca-driver: run-3ca97a11-f3ea-4432-988c-c2c9452c8fb7: blocked at C: terminal:failed
+·/tmp/orca-tmp-3p6G9w/orca-snapshot-verify-DTiBhx/input.bundle is okay
+/tmp/orca-tmp-3p6G9w/orca-snapshot-verify-I68m5M/input.bundle is okay
+·orca-driver: run-2f98fb7c-0ce2-492a-b5f5-3970384b2afb: blocked at C: terminal:failed
+···orca-driver: run-f0f427d7-d418-433a-8502-b7b96be4fd3f: blocked at C: terminal:failed
+·orca-driver: run-c0747092-59a6-4aab-83e5-926b88710aa6: blocked at C: terminal:failed
+·/tmp/orca-tmp-3p6G9w/orca-snapshot-verify-bmZTZB/input.bundle is okay
+··(node:744) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:862) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: integration g: the volume is not mounted
+·······················/tmp/orca-tmp-Jz2U75/orca-snapshot-verify-eAt8jz/input.bundle is okay
+······(node:5350) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········/tmp/orca-tmp-Jz2U75/orca-snapshot-verify-tmyqkL/input.bundle is okay
+··························(node:7566) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····························/tmp/orca-tmp-NVnRWU/orca-snapshot-verify-YPgb3E/input.bundle is okay
+·······························/tmp/orca-tmp-NVnRWU/orca-snapshot-verify-7lB9JM/input.bundle is okay
+(node:11581) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-NVnRWU/orca-snapshot-verify-SXJdKm/input.bundle is okay
+/tmp/orca-tmp-0NOXgj/orca-snapshot-verify-W3ojEl/input.bundle is okay
+···(node:14302) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-0NOXgj/orca-snapshot-verify-mmchjN/input.bundle is okay
+/tmp/orca-tmp-YIE4i5/orca-snapshot-verify-ep4y4y/input.bundle is okay
+·/tmp/orca-tmp-0NOXgj/orca-snapshot-verify-q49Hz8/input.bundle is okay
+·/tmp/orca-tmp-YIE4i5/orca-snapshot-verify-dyJoCw/input.bundle is okay
+·(node:19260) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-driver: run-11bb3199-3b17-4960-ab7d-d078b9fbcd52: blocked at C: terminal:failed
+·/tmp/orca-tmp-YIE4i5/orca-snapshot-verify-5w5kN2/input.bundle is okay
+·orca-driver: run-6ade2f7b-b4d8-4602-b300-341ba2160c3d: blocked at C: terminal:failed
+·(node:21795) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-c4515609-81a6-4ad6-a701-71ee4c581b45: blocked at C: terminal:failed
+·orca-driver: run-00b0a6af-1608-4971-a291-50ba10a5d86a: blocked at C: terminal:failed
+·/tmp/orca-tmp-HckuFI/orca-snapshot-verify-t8yZH9/input.bundle is okay
+··orca-driver: run-f241b87d-afb9-4e79-9d62-63895aba38f0: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-851a4d8a-a392-4fd7-b3ab-35c3ecf952dd: blocked at C: requirement-usage-unknown:omp-stalled
+/tmp/orca-tmp-HckuFI/orca-snapshot-verify-3J4hS7/input.bundle is okay
+orca-driver: run-780f8233-b614-4cee-b2b6-fbde397ab806: blocked at C: requirement-usage-unknown:omp-stalled
+··(node:26285) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-0318ae85-f3f3-4175-8d09-a6111c5a406b: blocked at C: terminal:failed
+··orca-driver: run-d82b4a3f-c8f0-4095-b638-9a75434e6304: blocked at C: terminal:failed
+·(node:28650) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···orca-driver: run-34c398b5-c02b-4ee6-a9ac-3ce6cf57ee8f: blocked at C: terminal:failed
+····orca-driver: run-214e78f7-f3fc-43bb-abf3-e15d42c409d2: blocked at C: terminal:failed
+·orca-driver: run-afb640c2-6c08-456f-a239-42e02604fccf: blocked at C: terminal:failed
+·orca-driver: run-2a2bfa82-c5eb-4f18-aa9f-597e2d067e38: blocked at C: terminal:failed
+/tmp/orca-tmp-YPdR19/orca-snapshot-verify-jjBsKw/input.bundle is okay
+·(node:33593) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-YPdR19/orca-snapshot-verify-zaZv5L/input.bundle is okay
+·/tmp/orca-tmp-0Ral3R/orca-snapshot-verify-amMeVr/input.bundle is okay
+··············/tmp/orca-tmp-0Ral3R/orca-snapshot-verify-QWe6L1/input.bundle is okay
+·/tmp/orca-tmp-0Ral3R/orca-snapshot-verify-UyG0Pn/input.bundle is okay
+·/tmp/orca-tmp-0Ral3R/orca-snapshot-verify-hz8Saz/input.bundle is okay
+·(node:38968) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-ab712fc5-6205-4ade-a7db-e17f6ee1ff53: blocked at C: terminal:failed
+·(node:35579) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:39803) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-2a3f862c-2ff6-45e9-b2ff-eb41d4974adb: blocked at C: terminal:failed
+··orca-driver: run-192136c0-130e-41e3-8316-3b5245e47227: blocked at C: terminal:failed
+·orca-driver: run-7c5c8c9f-d295-4393-87b7-56d6d409faac: blocked at C: terminal:failed
+··(node:42385) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+············(node:46674) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-c2fad37b-caa6-41b2-8b50-404ef732c0bf: blocked at C: terminal:failed
+··(node:47840) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-da54b658-1a65-4b99-a528-5d1135c755c6: blocked at C: terminal:failed
+··orca-driver: run-bf2a35c5-fcd5-4c9d-ac76-338a32a829d7: blocked at C: terminal:failed
+·/tmp/orca-tmp-XFr9UZ/orca-snapshot-verify-UI582T/input.bundle is okay
+·orca-driver: run-bd77f8ef-065d-4b3d-8e5e-9959cc7b6b90: blocked at C: terminal:failed
+·orca-driver: run-24432d0d-056a-461e-8480-d9c4f780ab06: blocked at C: terminal:failed
+·/tmp/orca-tmp-XFr9UZ/orca-snapshot-verify-XikMwf/input.bundle is okay
+·(node:51620) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:54017) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-d3d166e6-dfbf-480f-aaff-b0e50bc07a0c: blocked at C: terminal:failed
+··orca-driver: run-17afa829-dcf2-42f6-abdf-9a13decfdd5e: blocked at C: terminal:failed
+·orca-driver: run-dfd58e35-77b7-44bd-9107-6d112b0b5167: blocked at C: terminal:failed
+··(node:58291) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-78549589-5ce9-4896-a2c0-2f49db12e424: blocked at C: terminal:failed
+·(node:58990) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····/tmp/orca-tmp-Z92LDt/orca-snapshot-verify-BwffBb/input.bundle is okay
+··orca-driver: run-75497989-ac40-4158-b74b-619ddbb707cc: blocked at A2: requirement-call-target-moved
+·orca-driver: run-a0413460-c39e-4ba6-a429-4ab0eb1a1d49: blocked at A2: repository-path
+··(node:63100) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······orca-driver: run-5e469306-650a-4529-8215-c378d7333ce5: blocked at C: requirement-usage-unknown
+····orca-driver: run-bfb13b1d-93be-40b6-93bf-4b7c004e603a: blocked at A2: repository-path
+·········orca-driver: run-d1b3b8a0-a13e-4072-8c33-03ee791da845: blocked at C: requirement-usage-unknown
+···········(node:64317) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···········/tmp/orca-tmp-CEaRlZ/orca-snapshot-verify-nR53U5/input.bundle is okay
+······(node:66939) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-a227fa5e-36a7-40f7-a4ec-ac475e3aa4c6: blocked at C: terminal:failed
+·(node:67600) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····/tmp/orca-tmp-zjDeBV/orca-snapshot-verify-6CrG3w/input.bundle is okay
+····/tmp/orca-tmp-zjDeBV/orca-snapshot-verify-OisRoe/input.bundle is okay
+···········(node:71985) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···········(node:72734) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-2c616523-f42f-4fbe-8d28-f9ede2cf4e8f: blocked at C: terminal:failed
+···orca-driver: run-9f7b5be4-0e82-422d-a4ee-f6b3bcb619f3: blocked at C: terminal:failed
+··orca-driver: run-7fda2a82-b275-4219-aa04-b2cc8272d13c: blocked at C: terminal:failed
+······(node:76426) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-b5df4f05-b346-40fe-bb87-c01fdd7c4d44: blocked at C: terminal:failed
+··(node:76775) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····/tmp/orca-tmp-69yA71/orca-snapshot-verify-A7dbBo/input.bundle is okay
+····(node:79577) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-69yA71/orca-snapshot-verify-f8o1xp/input.bundle is okay
+··(node:80204) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···/tmp/orca-tmp-lvBy12/orca-snapshot-verify-JDVwcr/input.bundle is okay
+/tmp/orca-tmp-lvBy12/orca-snapshot-verify-cKcwzA/input.bundle is okay
+/tmp/orca-tmp-lvBy12/orca-snapshot-verify-ptjqAn/input.bundle is okay
+/tmp/orca-tmp-lvBy12/orca-snapshot-verify-lkk54l/input.bundle is okay
+···/tmp/orca-tmp-lvBy12/orca-snapshot-verify-zVeMBJ/input.bundle is okay
+···(node:83505) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:83581) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····orca-driver: run-d573cc33-0cdf-457c-9965-b0c711b2f2b0: blocked at A2: agent-selection-invalid:fixture-model (listed: tokenswitch/fixture-model)
+·orca-driver: run-172b8a77-afff-4fdd-969c-fac3cbae4a5a: blocked at A2: agent-selection-invalid:fixture-model (listed: tokenswitch/fixture-model)
+·orca-driver: run-69cfdccd-cae6-4ce0-a36a-d960a7eba360: blocked at B: accept-refused:2:single-call-unsupported: codex model fixture-model has no single call
+x·orca-driver: run-c880e16f-897e-4e32-a61b-1d18b8d60183: blocked at A2: agent-selection-invalid:fixture-model (listed: tokenswitch/fixture-model)
+xorca-driver: run-eaa86513-ec1f-446b-9d3a-caa1fc42bfc4: blocked at B: accept-refused:2:single-call-unsupported: codex model fixture-model has no single call
+(node:84900) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-driver: run-0f670ffc-23b4-47ce-ae56-440635908217: blocked at B: accept-refused:2:claim-invalid: not this agent's fault
+·······(node:85671) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-driver: run-0351fe9a-cd99-4ee7-b2d3-95018cd9e9da: blocked at C: terminal:exhausted
+·····orca-driver: run-7f41c737-e1aa-4b79-8d84-ba90085318e9: blocked at C: terminal:exhausted
+···orca-driver: run-033027be-9e2f-4d36-9e48-d345faf0855e: blocked at C: terminal:failed
+(node:87143) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:87488) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-79208029-c6be-40ed-87cc-cd44e18b0951: blocked at C: requirement-usage-unknown:omp-stalled
+···orca-driver: run-c28a3932-774c-4699-b35c-70bf8c72dcc0: blocked at C: requirement-usage-unknown:omp-stalled
+··orca-driver: run-403a2d92-eec6-41d7-a33e-479feccc6555: blocked at C: requirement-usage-unknown:omp-stalled
+···orca-driver: run-3ec79ff2-8cac-4536-bb57-8b7322138d0f: blocked at C: requirement-usage-unknown:omp-stalled
+·(node:89844) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-ca6f2038-7018-4bdb-bbc0-8c12413d04e9: blocked at C: terminal:failed
+·········(node:90379) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····················(node:92035) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:93063) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-driver: run-e802e202-485f-405f-99e6-b2f7519693d0: blocked at C: terminal:failed
+·(node:95568) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:96583) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-driver: run-27c7f0b7-4a63-4e53-afda-bc47f5bc3809: blocked at A2: flow-skill-dir-unknown:gamma
+····(node:99381) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:525) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:1820) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-driver: run-0c373943-c681-4b72-bf73-edcfdb1dc6db: blocked at C: terminal:failed
+·(node:2440) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-cf13e60f-6aa2-4e0a-b311-599b2ea4d5b9: blocked at C: terminal:failed
+orca-driver: run-51ce0b67-9a9a-4ad6-b3d5-ca44d0375b9a: blocked at C: quota-probe-usage-unknown:codex-exit-error
+··(node:3338) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····/tmp/orca-tmp-U98a4E/orca-snapshot-verify-Dx3wxm/input.bundle is okay
+···(node:4531) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+············································(node:5404) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:5659) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-6c0d57d4-54e4-49e0-a70c-db88d6806dc9: blocked at C: out-of-bounds:elsewhere.txt
+···orca-driver: run-55b14476-fb4c-4ba0-8d97-25adb10c75af: blocked at C: out-of-bounds:elsewhere.txt
+·orca-driver: run-9d9fe3da-b7e4-4741-9ece-ca2633f752a0: blocked at C: out-of-bounds:elsewhere.txt
+·(node:6989) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:7447) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+/tmp/orca-tmp-cduoyC/orca-snapshot-verify-2sUvih/input.bundle is okay
+···orca-driver: run-3dd80530-cec8-4fb5-9c59-18d6762513c3: blocked at B': launch-never-claimed after 2 relaunch(es) -- no worker wrote its receipt in time
+············(node:9028) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····orca-driver: run-f656e0e3-2d6d-4ee8-94e4-6b6a4973bc83: blocked at B': launch-never-claimed after 2 relaunch(es) -- no worker wrote its receipt in time
+··(node:9926) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····orca-panel: initial password for tester written to /private/tmp/orca-tmp-LWfWUo/os-mxzjYR/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-LWfWUo/os-27YdB8/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:11868) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-LWfWUo/os-kyFvEA/control/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+····(node:12515) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···················(node:14522) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:15558) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······orca-driver: run-845e79c6-7d13-436a-8842-02eca0118748: blocked at C: terminal:failed
+········orca-driver: run-43f93aa3-c645-4e1d-81c4-fca5dbc0d9d2: blocked at C: terminal:failed
+·········(node:17369) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:17629) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-48b19487-2aab-4580-91f9-8b93a7ec6be7: blocked at C: terminal:failed
+/tmp/orca-tmp-AqYFR5/orca-snapshot-verify-mTP32y/input.bundle is okay
+··orca-driver: run-f5b6da17-67a5-4c46-ada5-ec17625b2749: blocked at C: terminal:failed
+·/tmp/orca-tmp-AqYFR5/orca-snapshot-verify-iWcK7W/input.bundle is okay
+··(node:21166) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21381) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····················(node:23028) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··········(node:23453) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··················(node:24442) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···········(node:24880) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··········(node:26081) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:26850) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-sbSnTu/os-AH3aJR/control/initial-password
+··········orca-panel: initial password for tester written to /private/tmp/orca-tmp-sbSnTu/os-ypTIi6/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: initial password for tester written to /private/tmp/orca-tmp-sbSnTu/os-2cSOQU/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·(node:28486) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:28848) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····························(node:29853) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:30619) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·············orca-driver: run-f65e6ae6-6c2e-4098-b61e-6174e6f2b8f0: blocked at C: requirement-usage-unknown:omp-stalled
+·······(node:31836) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:32501) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-8150ae0b-5eea-41eb-9e8c-15a9cd1a0a9e: blocked at C: terminal:failed
+·····orca-driver: run-17a7a5ef-1a53-4f43-9e9d-cd8a3eeb67c3: blocked at C: terminal:failed
+···(node:33890) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······orca-driver: run-30ebe25c-5582-45d0-bfe1-abf1fe73d25e: blocked at C: single-call-prompt-mismatch
+·orca-driver: run-8e3af8cf-53df-4561-a065-c447da5cdf76: blocked at C: estimate-usage-unknown
+·orca-driver: run-f621cd24-45b7-443f-a896-ed8c193c8d8a: blocked at C: estimate-usage-unknown:single-call-output-invalid
+·orca-driver: run-ea6345b6-e6b6-447c-b166-ae69dc264bf2: blocked at C: single-call-record-invalid
+(node:34472) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··orca-panel: initial password for tester written to /private/tmp/orca-tmp-nYr6NU/os-6FeL0N/control/initial-password
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+(node:35109) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+·orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+······orca-panel: initial password for tester written to /private/tmp/orca-tmp-nYr6NU/os-WhW5po/control/initial-password
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+··(node:36004) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:37241) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········/tmp/orca-tmp-hdfife/orca-snapshot-verify-Dbul2Z/input.bundle is okay
+·······(node:39026) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:40209) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-314c99d0-454a-4dd2-8c0e-89bc70eec332: blocked at C: control-peer-timeout
+···orca-driver: run-079debea-0e06-4fd1-b89a-9d2d0dc981db: blocked at C: control-peer-timeout
+·orca-driver: run-5c337d67-159f-490f-8a52-1e123f2623b9: blocked at C: control-peer-timeout
+(node:41554) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-5c337d67-159f-490f-8a52-1e123f2623b9: blocked at C: terminal:failed
+·orca-driver: run-9ead7dfa-ae2f-489f-9c50-ee1e9c31b891: blocked at C: control-peer-timeout
+·(node:42996) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····/tmp/orca-tmp-D6dniw/orca-snapshot-verify-L2ECSb/input.bundle is okay
+············(node:44022) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:44584) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-91c6fca1-96d9-4ed3-a10b-2ddd78636ca4: blocked at C: estimate-usage-unknown
+·orca-driver: run-3e3ab478-2d85-45a7-b5b8-7342b905d856: blocked at C: single-call-prompt-mismatch
+·orca-driver: run-57c6a635-0f25-46c2-94ce-0364f0f9c05d: blocked at C: terminal:failed
+·(node:45159) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-8eb4c050-46c7-40c6-939c-193275bdf200: blocked at C: terminal:failed
+··(node:46396) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···············(node:47311) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·orca-driver: run-dd34c69f-de4f-48be-8950-55c68f6aee69: blocked at C: terminal:blocked_waiting_human
+·(node:48054) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····orca-driver: run-08b031d1-e37d-4f4e-b4aa-b24d080b1221: blocked at C: terminal:blocked_waiting_human
+·······(node:48846) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···············/tmp/orca-tmp-EglDTG/orca-snapshot-verify-TdIyux/input.bundle is okay
+(node:50074) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:50463) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:52648) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:53815) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+················(node:55398) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:55991) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···············(node:57331) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:57857) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···········orca-driver: run-df05da7f-16f6-42c2-8035-1a5bbfa94d2d: blocked at C: requirement-usage-unknown:codex-exit-error
+···orca-driver: run-503f84cd-0f0d-4048-99dd-9ae77e8787bb: blocked at C: requirement-usage-unknown:codex-exit-error
+··(node:59306) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:59389) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·························(node:60257) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:60294) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····················(node:61428) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·············(node:62086) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······orca-driver: run-699ec77d-93ee-41e0-91ea-b06a5e79e772: blocked at C: usage-unknown
+(node:62757) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······orca-driver: run-d9067970-917b-4b0b-a07a-2baf6fd6e361: blocked at C: usage-unknown
+··(node:63868) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:64631) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····················(node:65392) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:66215) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··············(node:67727) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:68150) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+············(node:69568) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:69754) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··········(node:70769) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:70882) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······················orca-driver: record prune failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)
+··········(node:71927) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:71922) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+orca-driver: run-a41ecb23-d86d-4c97-ada9-6a5c3e7224b7: blocked at C: terminal:failed
+··(node:72714) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:72721) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:74220) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:74219) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···········(node:74783) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:74790) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······································(node:75720) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:75914) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···························(node:76644) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···orca-driver: run-b308d3f6-b770-4cc7-a4e7-495e7aefccb7: blocked at C: terminal:failed
+··(node:76751) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:77385) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:77379) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:78154) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:78172) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+················(node:79082) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:79200) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··········(node:79503) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:79507) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········orca-driver: run-a974d432-95a9-4d2d-8bcf-0953f63dfd9b: blocked at C: terminal:failed
+·······(node:80425) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:80299) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:81799) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:81817) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+················(node:82664) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:82660) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+············(node:83266) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:83442) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··········(node:84606) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:84608) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·················(node:85279) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:85310) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:86699) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:86772) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··················(node:87274) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:87335) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··············(node:87889) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:87898) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·············(node:88699) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:88701) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:89152) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:89203) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····································(node:89866) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:89869) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:90709) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:90712) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+························(node:91150) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:91178) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·················(node:91538) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:91539) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···············(node:92278) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:92282) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···········(node:92747) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:92854) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·············(node:93399) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:93495) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:94000) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:94207) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:94718) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:94743) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·············(node:95414) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:95424) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:95762) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:95897) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:96083) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··············(node:96539) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:96390) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:97060) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:97068) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:97480) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:97604) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·········(node:98288) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:98286) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:98731) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:98723) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··········(node:99405) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:99402) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:100) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:99998) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:308) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:581) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:1172) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:1317) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:1698) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:1703) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:1861) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:2115) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+········(node:2283) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:2529) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:2777) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:3378) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:3152) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:3595) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:3623) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:3805) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3905) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·····(node:4206) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:4351) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:4704) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:5128) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:5628) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:5911) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:6203) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6496) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:7162) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:7188) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:7618) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:8141) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·······(node:8420) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:8544) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:8736) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+····(node:9346) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+··(node:9327) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:9809) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·············(node:9962) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:10294) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:10566) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:10643) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:11392) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:11207) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+···(node:11668) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:11666) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······(node:12007) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:12032) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:12182) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:12226) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+······························(node:12258) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·(node:12289) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:12335) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·---
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/panel/controlShutdown.test.ts > a real SIGTERM to a real panel > makes it exit cleanly, having written one shutdown row for its epoch
+ FAIL  tests/panel/controlShutdown.test.ts > a real SIGTERM to a real panel > a second observed signal forces exit 1 during a real HTTP drain without duplicating the shutdown row
+Error: exited 3 before ready; stderr: orca: Error: Transform failed with 1 error:
+/Users/biran/code/skills/orca/Orca/src/panel/controlApi.ts:649:70: ERROR: "await" can only be used inside an "async" function
+    at failureErrorWithLog (/Users/biran/code/skills/orca/Orca/node_modules/esbuild/lib/main.js:1752:15)
+    at /Users/biran/code/skills/orca/Orca/node_modules/esbuild/lib/main.js:1019:50
+    at responseCallbacks.<computed> (/Users/biran/code/skills/orca/Orca/node_modules/esbuild/lib/main.js:886:9)
+    at handleIncomingPacket (/Users/biran/code/skills/orca/Orca/node_modules/esbuild/lib/main.js:941:12)
+    at Socket.readFromStdout (/Users/biran/code/skills/orca/Orca/node_modules/esbuild/lib/main.js:864:7)
+    at Socket.emit (node:events:519:28)
+    at addChunk (node:internal/streams/readable:561:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:512:3)
+    at Readable.push (node:internal/streams/readable:392:5)
+    at Pipe.onStreamRead (node:internal/stream_base_commons:189:23)
+
+ ❯ failureErrorWithLog node_modules/esbuild/lib/main.js:1752:15
+ ❯ node_modules/esbuild/lib/main.js:1019:50
+ ❯ responseCallbacks.<computed> node_modules/esbuild/lib/main.js:886:9
+ ❯ handleIncomingPacket node_modules/esbuild/lib/main.js:941:12
+ ❯ Socket.readFromStdout node_modules/esbuild/lib/main.js:864:7
+ ❯ ChildProcess.<anonymous> tests/panel/controlShutdown.test.ts:118:64
+    116|         if (match) { clearTimeout(timer); resolve(match[1]!); }
+    117|       });
+    118|       child.once("exit", code => { clearTimeout(timer); reject(new Err…
+       |                                                                ^
+    119|     });
+    120|     return {child,exited,url,stateDir:join(controlRoot,controlRepoKey(…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+
+ Test Files  1 failed | 313 passed (314)
+      Tests  2 failed | 2859 passed | 3 skipped (2864)
+   Start at  12:30:57
+   Duration  780.51s (tests 90%, import 7%, transform 2%, setup 1%)
+
+    Isolate  314 workers spawned · ~79ms startup each (spawn + environment, per file)
+             at least ~12.37s faster with isolate: false — reuses workers across files instead of one per file
+
+JSON report written to /Users/biran/code/skills/orca/Orca/.git/orca-gate/last-run.root.json
+test-affected: 3 skipped tests
+  tests/control/ccloopProtocol.integration.test.ts: 3 skipped
+test-affected: JSON report: /Users/biran/code/skills/orca/Orca/.git/orca-gate/last-run.json (vitest results beside it: last-run.root.json, last-run.web.json)
+test-affected: load at end: 12:43  up 9 days,  7:05, 2 users, load averages: 21.27 16.90 12.65
+test-affected: failures by bucket: 0 timeout, 0 assertion, 2 other (load average 21.27)
+test-affected: 0 failing file(s) timed out with no assertion failure at load 21.27 > 20: load-suspect, not a product failure on its own; re-run them on an idle machine (npm test -- --rerun-failed) before filing
+  failed /Users/biran/code/skills/orca/Orca/tests/panel/controlShutdown.test.ts: 2 other
+test-affected: that was npm test (exit 1); 76 files were deferred to npm run test:full
+gate rc=1

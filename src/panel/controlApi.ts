@@ -74,6 +74,10 @@ export interface ControlReadApiDeps {
   openMembershipRead?: "verified-membership-snapshot";
   /** Agent selection spec §6.8 (W6-10): the reads that ask ccloop about agents. Absent, those routes 404. */
   port?: Pick<ExecutionPort, "listAgents" | "resolveAgent" | "listModels" | "refreshAgentVersions" | "readFeatures" | "agentsTableAbsent">;
+  /** P0.3: the process facts the health read cannot derive from the store (its own pid, RSS, lag). Absent: no /health. */
+  health?: () => { pid: number; uptimeMs: number; rssBytes: number; heapUsedBytes: number; eventLoopLagMs: { p50: number; p95: number; max: number } };
+  /** P0.3: this panel's build identity, read once at boot from dist/build-info.json (null when it has none). */
+  buildInfo?: { commit: string | null; dirty: boolean; version: string | null; treeSha256: string | null } | null;
 }
 
 let knownRedFailureLogged = false;
@@ -637,6 +641,22 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       res.json(result);
     } catch (error) { next(error); }
   });
+
+  // P0.3: one bounded, read-only health request. Every fact is a fixed-size counter or a PRAGMA; it reads no group,
+  // run or work body and never scans history, so its cost does not grow with the store.
+  if (channel === "socket" && deps.health !== undefined) app.get("/api/control/health", asyncRoute(async (_req, res) => {
+    try {
+      const { panelHealthSchema, readQueueHealth, readStoreHealth } = await import("./panelHealth.js");
+      const body = panelHealthSchema.parse({
+        schema: "orca-panel-health-v1",
+        process: deps.health!(),
+        build: deps.buildInfo ?? null,
+        store: readStoreHealth(deps.store, deps.store.stateDir),
+        queues: readQueueHealth(deps.store),
+      });
+      res.json(body);
+    } catch (error) { sendMappedControlError(res, error); }
+  }));
 
   if (channel === "socket") app.get("/api/control/work-health", (_req, res) => {
     const view = readOnlySnapshot(deps.store, () => {
