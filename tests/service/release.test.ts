@@ -144,6 +144,24 @@ describe("release artifacts", () => {
     expect(() => verifyReleaseArtifact(artifact.dir)).toThrow(expect.objectContaining({ code: "release-file-unlisted" }));
   });
 
+  it("packages the exact pinned ccloop build identity, and refuses when it is absent", () => {
+    const { checkout, releases } = fixture();
+    // The pinned package's own build identity travels with the artifact, so the shipped ccloop is named, not implied by
+    // a semver range in the lockfile.
+    mkdirSync(join(checkout, "node_modules", "ccloop", "dist"), { recursive: true });
+    const identity = { commit: "8".repeat(40), builtAt: "2026-12-05T01:40:44.581Z" };
+    writeFileSync(join(checkout, "node_modules", "ccloop", "dist", "build-info.json"), JSON.stringify(identity));
+    const artifact = buildReleaseArtifact(checkout, releases);
+    expect(JSON.parse(readFileSync(join(artifact.dir, "ccloop-build-info.json"), "utf8"))).toEqual(identity);
+    expect(artifact.manifest.files["ccloop-build-info.json"]).toMatch(/^[0-9a-f]{64}$/);
+    // A checkout whose linkfile names ccloop but whose installed package lost its build identity is not shippable: the
+    // artifact would name a tool it cannot identify, and a later repin could not be told apart.
+    const second = fixture();
+    mkdirSync(join(second.checkout, "node_modules", "ccloop"), { recursive: true });
+    writeFileSync(join(second.checkout, "node_modules", "ccloop", "package.json"), JSON.stringify({ name: "ccloop", version: "0.1.0" }));
+    expect(() => buildReleaseArtifact(second.checkout, second.releases)).toThrow(expect.objectContaining({ code: "release-pin-missing" }));
+  });
+
   it("records the activation atomically and heals a switch interrupted before its pointers agreed", () => {
     const { checkout, releases } = fixture();
     const a = buildReleaseArtifact(checkout, releases);

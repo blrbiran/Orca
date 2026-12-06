@@ -74,11 +74,17 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
   // with it, under the same manifest; a missing one refuses rather than shipping a silently reduced install.
   const nodeModules = copyProductionClosure(checkout, staging);
   const assets = copyRuntimeAssets(checkout, staging);
-  // The pinned ccloop build identity, so the artifact names the tool it ships against.
+  // The pinned ccloop build identity. Orca dispatches every run through this exact build, so an artifact that carries the
+  // package but not the identity it was built at names a tool it cannot identify: refuse rather than ship the ambiguity.
+  // (A checkout with no ccloop package at all -- a unit fixture -- is not this artifact's business.)
   const pin = join(checkout, "node_modules", "ccloop", "dist", "build-info.json");
   const files: Record<string, string> = {};
   for (const rel of walk(staging)) files[rel] = sha256(join(staging, rel));
-  if (existsSync(pin)) { cpSync(pin, join(staging, "ccloop-build-info.json")); files["ccloop-build-info.json"] = sha256(join(staging, "ccloop-build-info.json")); }
+  if (existsSync(join(checkout, "node_modules", "ccloop"))) {
+    if (!existsSync(pin)) throw new ServiceRejection("release-pin-missing", `${pin} does not exist; the artifact would ship ccloop without the build it was pinned to`);
+    cpSync(pin, join(staging, "ccloop-build-info.json"));
+    files["ccloop-build-info.json"] = sha256(join(staging, "ccloop-build-info.json"));
+  }
   const manifest: ArtifactManifest = {
     schema: ARTIFACT_SCHEMA, commit: buildInfo.commit ?? null, builtAt: buildInfo.builtAt, version: buildInfo.version ?? null,
     backendTreeSha256: buildInfo.treeSha256 ?? null, files, nodeModules, assets,
