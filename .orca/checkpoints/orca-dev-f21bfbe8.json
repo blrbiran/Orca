@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "runId": "orca-dev-f21bfbe8",
+  "runtime": "claude-code",
+  "sessionRef": "f21bfbe8-3783-47a3-852f-79efa657a230",
+  "writtenAt": "2026-12-06T04:55:48.144Z",
+  "head": "4781eb86623b67680d7d22a2fa80347063be0074",
+  "level": {
+    "kind": "reading",
+    "level": 335698,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Wire check-read-budgets.mts into npm run gate (P0.5) and prove it red on a re-introduced quadratic read",
+    "P0.2 release artifact + rollback (unblocks legacy-round deletion)",
+    "P0.1/P0.2 for ccloop, ccmem, SyncSkill",
+    "Then Phase 1 read ladder (#646a-e), Phase 2 #649, Phase 4 tests"
+  ],
+  "open": [
+    "readConfirmedTaskExecution re-validates all tasks per call (193 ms/50 tasks on the write path); registered, not changed",
+    "controlPollBenchmark all-live-detail 36.6 s baseline; not gated yet"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "immutable previous-deployment package for the legacy-round deletion is now producible via P0.2, but P0.2 itself is not yet built"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node --import tsx scripts/check-read-budgets.mts",
+      "exitCode": 0,
+      "commit": "4781eb86623b67680d7d22a2fa80347063be0074",
+      "observedAt": "2026-12-06T04:55:48.075Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f21bfbe8-dhQ30T/1.txt"
+    },
+    {
+      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-644-pin.FFDU0P/ccloop/dist/cli.js npm test -- --base <parent> --maxWorkers=2",
+      "exitCode": 1,
+      "commit": "4781eb86623b67680d7d22a2fa80347063be0074",
+      "observedAt": "2026-12-06T04:55:48.084Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f21bfbe8-dhQ30T/2.txt"
+    }
+  ]
+}
