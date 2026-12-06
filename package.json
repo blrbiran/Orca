@@ -22,6 +22,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.build.json && node scripts/write-build-info.mjs && npm run build --workspace web",
+ "gate": "node scripts/check-imports.mjs && npm run check:deletions && npm test && node --import tsx scripts/check-read-budgets.mts",
+ "gate:perf": "node --import tsx scripts/check-read-budgets.mts",
     "ledger": "tsx src/cli.ts",
     "verify": "node scripts/check-release-gate.mjs && node scripts/check-imports.mjs && npm run typecheck && npm run build && node scripts/check-gate-env.mjs && node scripts/verify-suite.mjs && (npm run ledger -- decision validate .decisions || [ $? -eq 2 ]) && node scripts/check-claude-md-lines.mjs && node scripts/check-hooks-path.mjs && npm run verify:ccloop-pin && npm run verify:panel && npm run --ws check",
     "verify:control": "node scripts/verify-control.mjs",
