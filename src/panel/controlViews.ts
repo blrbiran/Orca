@@ -16,7 +16,7 @@ import { readGroupSnapshot, type GroupReadSnapshot, type StoredJsonResult } from
 import { planOrderTasks } from "../control/planOrder.js";
 import { isTerminalRunState } from "../control/budget.js";
 import { validateRetryGrantSource } from "../control/retryGrant.js";
-import { withReadScope } from "../control/readScope.js";
+import { memoized, withReadScope } from "../control/readScope.js";
 import { denySiblingClaims, derivedPhaseTimeoutMs, frozenAllocationShape, offPlanEntryOf, readConfirmedTaskExecution } from "../control/executionSnapshot.js";
 import { frozenWorkAgent, resolveGroupSelections } from "../control/agentFreeze.js";
 import { runAgentAgrees } from "../control/agentSwitch.js";
@@ -434,11 +434,18 @@ function sortedUnique(values: readonly string[]): string[] {
 }
 
 function groupBody(store: ControlStore, groupId: string): z.infer<typeof groupBodySchema> {
-  const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-  if (!row) throw new ControlError("group-not-found");
-  const body = parseStored(groupBodySchema, row.body, "group-body-invalid");
-  if (body.groupId !== groupId) return blocked("group-identity");
-  return body;
+  // One request reads the same group body from the summary, the overview and the versions read; memoize the decoded
+  // and validated body for the request so the row is read and parsed once. A refusal throws, so it is never cached.
+  return memoized(store, "groups", groupId, () => {
+    const raw = memoized(store, "groupBodies", groupId, () => {
+      const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
+      if (!row) throw new ControlError("group-not-found");
+      return String(row.body);
+    });
+    const body = parseStored(groupBodySchema, raw, "group-body-invalid");
+    if (body.groupId !== groupId) return blocked("group-identity");
+    return body;
+  });
 }
 
 type RecoveryBlockerRow = Readonly<Record<string,unknown>>;

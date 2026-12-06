@@ -56,6 +56,9 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/observedPathAmendment.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "amendment and contract records" },
   "src/control/priorFailures.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["envelope-live"], why: "a continuation's predecessor (loop runs; settled-recoverable is never pruned)" },
   "src/control/queries.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "plan and contract records" },
+  // The request-scoped memo names the snapshot table only in prose (the store query and its fail-closed read stay in
+  // snapshot.ts); it adds no read path of its own and no new prompt reach.
+  "src/control/readScope.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 2, classes: ["raw-sql"], why: "prose only: the memo mentions the table to explain what it caches; the actual strict read is snapshot.ts's readCanonicalRecord, which fails closed by name" },
   "src/control/recordPrune.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 6, classes: ["prune"], why: "this module" },
   "src/control/requirementExport.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "requirement document record" },
   "src/control/requirementReview.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["prompt-live"], why: "#544: the review's evaluate reads the prompt it sent, at settlement" },

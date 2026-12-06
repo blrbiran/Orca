@@ -131,6 +131,28 @@ describe("orca panel <subcommand> (spec §4)", () => {
     expect(restarted.stderr).toContain("launchd accepted restart, but no panel answered");
   });
 
+  // P0.2: once a release artifact is current, install and restart aim the service at that immutable build's dist/cli.js,
+  // not the checkout's mutable one -- this is what makes `orca release use previous` a real rollback.
+  it("install and restart run the current release artifact's entry instead of the checkout's dist", async () => {
+    const s = await setup();
+    const artifact = join(s.paths.panelDir, "releases", "abc-2026");
+    await mkdir(join(artifact, "dist"), { recursive: true });
+    await writeFile(join(artifact, "dist", "cli.js"), "release\n");
+    await writeFile(join(artifact, "dist", "build-info.json"), JSON.stringify({ schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "x", files: 1, builtAt: "t", node: "v" }));
+    await mkdir(join(artifact, "web", "dist"), { recursive: true });
+    await writeFile(join(artifact, "web", "dist", "index.html"), "release\n");
+    await writeFile(join(s.paths.panelDir, "releases", "current"), `${artifact}\n`);
+    const url = await answeringPanel();
+    const wait = seams(() => plantPanel(s.paths, url, 4242));
+    expect((await run("install", install.slice(2), wait)).result).toBe(0);
+    expect((JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { entry: string }).entry).toBe(join(artifact, "dist", "cli.js"));
+    // Moving current elsewhere and restarting follows it.
+    await writeFile(join(s.paths.panelDir, "releases", "current"), `${s.checkout}\n`);
+    const again = seams(() => plantPanel(s.paths, url, 4243));
+    await run("restart", [], again);
+    expect((JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { entry: string }).entry).toBe(join(s.checkout, "dist", "cli.js"));
+  });
+
   it("restart does not count the panel from before it; a new pid answering is success", async () => {
     const s = await setup();
     const url = await answeringPanel();

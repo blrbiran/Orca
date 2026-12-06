@@ -161,6 +161,34 @@ instead of once per task (`src/control/readScope.ts`). Measured on one 50-task g
 drops the scope first, so no memo can hide a mutation. Criteria in `tests/control/readScope.test.ts`; a mutation that
 disables memo reuse turns three of them red.
 
+The same scope also memoizes the raw and decoded group body per request, so the summary read's per-group pass reads
+each `groups` row once instead of twice. `readScope` is a dependency-free leaf (it names the store structurally), so it
+adds no edge to the import graph — an earlier version imported the `ControlStore` type and the import gate caught the
+`readScope -> store -> readScope` cycle; that is why the check exists.
+
+### 5.2 Base slices landed this session (P0.1–P0.5)
+
+- **P0.1 build identity** — `npm run build` writes `dist/build-info.json` (`{schema, commit, dirty, version,
+  treeSha256, files, builtAt, node}`); `orca version` and the `service-code` status check name it; a dist without one
+  keeps exactly its old bytes. `scripts/write-build-info.mjs`.
+- **P0.2 release artifact and rollback** — `orca release build|list|current|verify|use`. An artifact is the built
+  backend, the built panel, the package and a file-hash manifest, copied to `<panel>/releases/<commit>-<builtAt>/`;
+  `use` points the deploy slot at a verified artifact and keeps the displaced one as `previous`, so a rollback is
+  `use previous` plus a panel restart. This is the "exact build last deployed" the legacy-round deletion has been waiting
+  on. `src/service/release.ts`. Outstanding: `use` does not yet rewrite the service entry, so a restart still runs the
+  checkout's `dist`; wiring that is the next step and it needs a real deployed artifact to qualify.
+- **P0.3 bounded health** — `/api/control/health` returns process facts (pid, uptime, RSS, heap, event-loop lag),
+  build identity, store PRAGMAs and fixed-size queue counters. Measured 6 SQL at 2 archived groups and 6 at 40:
+  history-independent. Readable via `orca control get health`. `src/panel/panelHealth.ts`, `src/panel/loopLag.ts`.
+- **P0.4 store backup and restore** — `orca store backup|restore|list`. A snapshot is `VACUUM INTO` (a bare copy loses
+  WAL-committed pages, per the WAL drill), integrity-checked, with a manifest of the bytes' hash and the store's own
+  markers. Restore refuses while a panel holds the store, refuses to lose newer committed work without `--force`, and
+  moves the replaced store aside. `src/control/storeSnapshot.ts`.
+- **P0.5 one-command gate** — `npm run gate` = import boundary check + deletion ledger + changed-part tests +
+  `scripts/check-read-budgets.mts`. The budget guard measures SQL executions and JSON parses for a group detail read, a
+  summary read and the health read, and fails when a read grows with task count or archived history rather than with
+  what it returns. Measured: detail 106 → 241 SQL for 4x tasks (linear), health 6 → 6 for 2 → 40 archived groups.
+
 ## 6. Phase 3 — storage and the other three programs
 
 Unchanged from the published design, re-ordered behind the base:

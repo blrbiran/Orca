@@ -130,3 +130,16 @@ export function listReleases(releaseRoot: string): Array<{ dir: string; name: st
   const names = readdirSync(releaseRoot).filter((name) => name !== "current" && name !== "previous" && statSync(join(releaseRoot, name)).isDirectory() && existsSync(join(releaseRoot, name, "manifest.json")));
   return names.sort().reverse().map((name) => ({ dir: join(releaseRoot, name), name: basename(join(releaseRoot, name)), current: join(releaseRoot, name) === current }));
 }
+
+/**
+ * The `entry` a service should run to launch the artifact `releaseRoot/current` points at. A release directory holds
+ * `dist/cli.js` and `dist/build-info.json` at the same layout the checkout does, so the entry is `<artifact>/dist/cli.js`.
+ * Null when no artifact is current. Used by `orca panel install|restart` to aim the service at the deployed release
+ * instead of the checkout's mutable dist -- the "exact build last deployed" the rollback restores.
+ */
+export function entryOfCurrentRelease(releaseRoot: string): string | null {
+  const current = currentRelease(releaseRoot);
+  if (current === null) return null;
+  const entry = join(current, "dist", "cli.js");
+  return existsSync(entry) ? entry : null;
+}

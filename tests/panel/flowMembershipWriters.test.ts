@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { ORCHESTRATION_ACTOR } from "../../src/control/orchestration.js";
 import { openControlStore, readOnlySnapshot, type ControlStore } from "../../src/control/store.js";
@@ -318,5 +319,5 @@ describe("Flow membership writer qualification (#644/#646)", () => {
         });
       } finally { await w.teardown(); }
     } finally { await f.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

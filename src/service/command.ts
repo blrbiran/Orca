@@ -12,6 +12,7 @@ import { defaultContext, type ServiceContext, type ServiceIo, type ServiceManage
 import { assertNoOtherManager } from "./managerConflict.js";
 import { servicePaths, type ServicePaths } from "./paths.js";
 import { ServiceRejection } from "./rejection.js";
+import { entryOfCurrentRelease } from "./release.js";
 import { renderPlist, renderRunSh, renderServiceEnv, renderUnit } from "./render.js";
 import { statusLines } from "./status.js";
 import { realRuntimeProbe, systemd, systemdEnv } from "./systemd.js";
@@ -68,6 +69,8 @@ export function installedFile(kind: ServiceManager["kind"], paths: ServicePaths)
 }
 
 const defaultCheckout = (): string => join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** The release artifact's entry when one is current, else null. `<panelDir>/releases/current -> <artifact>/dist/cli.js`. */
+const currentReleaseEntry = (panelDir: string): string | null => entryOfCurrentRelease(join(panelDir, "releases"));
 
 function parseLogs(args: string[]): { follow: boolean; lines: number } {
   let follow = false, lines = 200;
@@ -139,6 +142,9 @@ export async function runServiceCommand(sub: string, args: string[], env: NodeJS
         const { config, warnings } = buildServiceConfig({
           // config.ts does not check these: a relative checkout would put a relative entry into run.sh.
           args: rest, env: installEnv, execPath: process.execPath, checkout: resolve(env.ORCA_SERVICE_CHECKOUT || defaultCheckout()), home: homedir(), panelDir: paths.panelDir,
+          // P0.2: when a release artifact is current, the service runs that immutable build, not the checkout's mutable
+          // dist. `orca release use` moves the pointer; install/restart re-render the service files from it.
+          ...(currentReleaseEntry(paths.panelDir) === null ? {} : { entryOverride: currentReleaseEntry(paths.panelDir)! }),
         });
         for (const warning of warnings) ctx.err(`orca panel: warning: ${warning}`);
         if (args.includes("--dry-run")) {
@@ -165,6 +171,9 @@ export async function runServiceCommand(sub: string, args: string[], env: NodeJS
       case "stop": return manager.stop(ctx);
       case "restart": {
         const stored = readServiceConfig(paths);
+        // P0.2: if a release artifact became current since install (or `use previous` ran), the restart follows it.
+        const currentEntry = currentReleaseEntry(paths.panelDir);
+        if (currentEntry !== null && currentEntry !== stored.entry) stored.entry = currentEntry;
         const missing = missingAgentPathDirs(stored, env.PATH ?? "");
         assertNoOtherManager(ctx, manager, platform, "restart"); // issue #120
         if (missing.length > 0) ctx.err(`orca panel: warning: the service PATH in ${paths.configFile} lacks ${missing.join(", ")}, which the agents in ${stored.env.ORCA_AGENTS_TABLE} need; restart keeps the stored PATH, re-run orca panel install to recompute it`);

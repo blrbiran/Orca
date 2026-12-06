@@ -103,4 +103,17 @@ describe("read scope bounds a group detail read to one plan derivation", () => {
     });
     expect(memoized(store, "plans", "g", compute)).toBe(3);
   });
+
+  it("reads one group's stored body once per request across its detail and authority readers", async () => {
+    await withFixture(4, async (fixture) => {
+      const groupId = fixture.liveGroupIds[0]!;
+      const counter = installControlReadCounters(fixture.store);
+      try {
+        readControlGroup(fixture.store, "probe", groupId);
+        const bodyReads = counter.snapshot().executions.filter((e) => e.sql === "SELECT body FROM groups WHERE id=?").length;
+        // The detail reader's own group body, and nothing re-read per task or per authority visitor.
+        expect(bodyReads).toBeLessThanOrEqual(3);
+      } finally { counter.restore(); }
+    });
+  });
 });

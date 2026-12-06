@@ -1,5 +1,9 @@
-import type { BudgetProposalRecord, ArchivedPlanAuthority } from "./queries.js";
-import type { ControlStore } from "./store.js";
+/**
+ * The read scope keys its WeakMap on the store instance; it needs no field of it, so it names the shape structurally
+ * and imports nothing. Importing `ControlStore` here (even type-only) put `readScope -> store -> readScope` in the
+ * import gate's cycle graph; a structural key removes the edge.
+ */
+export type ScopeOwner = object;
 
 /**
  * A request-scoped memo for the authority records a synchronous read derives again and again.
@@ -14,31 +18,38 @@ import type { ControlStore } from "./store.js";
  * transaction inside a read (`invalidateReadScope`) drops the scope first, so a memo can never hide it. Nesting reuses
  * the outer scope.
  *
- * Keys that carry their own supplied canonical records are memoized per map identity: the same map in the same read
- * yields the same records, and a batch that is missing a hash still refuses exactly as it would without the memo.
+ * This module imports nothing but the `ControlStore` type, so it is a leaf: any module may depend on it without adding
+ * a cyclic edge to the import graph (the store itself calls `invalidateReadScope`).
  */
 export interface ReadScope {
+  /** Decoded group authority by id (`queries.ts` `readGroupAuthority`). */
   readonly authorities: Map<string, unknown>;
-  readonly plans: Map<string, ArchivedPlanAuthority>;
-  readonly proposals: Map<string, BudgetProposalRecord>;
+  /** Archived plan authority by id (`queries.ts` `readArchivedPlan`). */
+  readonly plans: Map<string, unknown>;
+  /** Budget proposal record by id (`queries.ts` `readBudgetProposal`). */
+  readonly proposals: Map<string, unknown>;
   /** Verified canonical-record bytes by hash (`execution_snapshots`), so one request hashes each record once. */
   readonly records: Map<string, string>;
-  readonly plansByRecords: WeakMap<ReadonlyMap<string, string>, Map<string, ArchivedPlanAuthority>>;
-  readonly proposalsByRecords: WeakMap<ReadonlyMap<string, string>, Map<string, BudgetProposalRecord>>;
+  /** Decoded, validated group bodies by id, so one request parses a group once. */
+  readonly groups: Map<string, unknown>;
+  /** Raw stored group body text by id, so the detail and authority readers read the row once per request. */
+  readonly groupBodies: Map<string, string>;
+  /** Plan/proposal records derived from a caller-supplied canonical-record batch, per batch identity. */
+  readonly byRecords: WeakMap<ReadonlyMap<string, string>, Map<string, unknown>>;
 }
-const scopes = new WeakMap<ControlStore, ReadScope>();
+const scopes = new WeakMap<ScopeOwner, ReadScope>();
 let active: ReadScope | undefined;
 
 /** The scope wrapping this store's read, or undefined when the read is not scoped (compute everything). */
-export function readScopeOf(store: ControlStore): ReadScope | undefined {
+export function readScopeOf(store: ScopeOwner): ReadScope | undefined {
   return active !== undefined && scopes.get(store) === active ? active : undefined;
 }
 
-export function withReadScope<T>(store: ControlStore, read: () => T): T {
+export function withReadScope<T>(store: ScopeOwner, read: () => T): T {
   if (readScopeOf(store) !== undefined) return read();
   const scope: ReadScope = {
     authorities: new Map(), plans: new Map(), proposals: new Map(), records: new Map(),
-    plansByRecords: new WeakMap(), proposalsByRecords: new WeakMap(),
+    groups: new Map(), groupBodies: new Map(), byRecords: new WeakMap(),
   };
   scopes.set(store, scope);
   active = scope;
@@ -55,15 +66,15 @@ export function withReadScope<T>(store: ControlStore, read: () => T): T {
  * before it. `ControlStore.transaction` calls this before its `BEGIN IMMEDIATE`; reads outside a transaction keep
  * their entries. A later read in the same outer scope simply recomputes.
  */
-export function invalidateReadScope(store: ControlStore): void {
+export function invalidateReadScope(store: ScopeOwner): void {
   if (active !== undefined && scopes.get(store) === active) { active = undefined; scopes.delete(store); }
 }
 
 /** Memoize one value for the current read, or compute it when no scope wraps this read. */
-export function memoized<T>(store: ControlStore, kind: "authorities" | "plans" | "proposals" | "records", key: string, compute: () => T): T {
+export function memoized<T>(store: ScopeOwner, table: "authorities" | "plans" | "proposals" | "records" | "groups" | "groupBodies", key: string, compute: () => T): T {
   const scope = readScopeOf(store);
   if (scope === undefined) return compute();
-  const map = scope[kind] as unknown as Map<string, T>;
+  const map = scope[table] as unknown as Map<string, T>;
   const hit = map.get(key);
   if (hit !== undefined) return hit;
   const value = compute();
@@ -72,16 +83,16 @@ export function memoized<T>(store: ControlStore, kind: "authorities" | "plans" |
 }
 
 /** Memoize one value derived from a caller-supplied canonical-record batch, per batch identity. */
-export function memoizedForRecords<T>(store: ControlStore, kind: "plansByRecords" | "proposalsByRecords",
-  records: ReadonlyMap<string, string>, key: string, compute: () => T): T {
+export function memoizedForRecords<T>(store: ScopeOwner, namespace: "plans" | "proposals", records: ReadonlyMap<string, string>, key: string, compute: () => T): T {
   const scope = readScopeOf(store);
   if (scope === undefined) return compute();
-  const holder = scope[kind] as unknown as WeakMap<ReadonlyMap<string, string>, Map<string, T>>;
-  let map = holder.get(records);
-  if (map === undefined) { map = new Map<string, T>(); holder.set(records, map); }
-  const hit = map.get(key);
-  if (hit !== undefined) return hit;
+  const holder = scope.byRecords;
+  let bucket = holder.get(records);
+  if (bucket === undefined) { bucket = new Map<string, unknown>(); holder.set(records, bucket); }
+  const composite = `${namespace}\0${key}`;
+  const hit = bucket.get(composite);
+  if (hit !== undefined) return hit as T;
   const value = compute();
-  map.set(key, value);
+  bucket.set(composite, value);
   return value;
 }

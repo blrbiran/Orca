@@ -15,6 +15,8 @@ export const SERVICE_CONFIG_SCHEMA = "orca-panel-service-v1";
 export interface ServiceConfigV1 { schema: typeof SERVICE_CONFIG_SCHEMA; node: string; entry: string; args: string[]; env: Record<string, string> }
 export interface ServiceConfigInput {
   args: string[]; env: NodeJS.ProcessEnv; execPath: string; checkout: string; home: string; panelDir: string;
+  /** P0.2: run the current release artifact's `dist/cli.js` instead of the checkout's build. Default: the checkout. */
+  entryOverride?: string;
   isDirectory?: (path: string) => boolean;
   /** The agents table's text, or null when it cannot be read. A seam so a criterion never reads the real ~/.orca. */
   readTable?: (path: string) => string | null;
@@ -103,7 +105,7 @@ export function buildServiceConfig(input: ServiceConfigInput): { config: Service
   env.NODE_OPTIONS = "";
   env.ORCA_PANEL_DIR = input.panelDir;
   const sorted = Object.fromEntries(Object.keys(env).sort().map((key) => [key, env[key]!]));
-  const entry = checkDist(input.checkout);
+  const entry = input.entryOverride ?? checkDist(input.checkout);
   const warnings = VERSION_MANAGER.test(input.execPath)
     ? [`node ${input.execPath} is managed by a version manager; uninstalling that version stops the service. Re-run orca panel install after changing node.`]
     : [];

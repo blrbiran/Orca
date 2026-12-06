@@ -117,9 +117,12 @@ function parseJson(body: unknown): unknown {
 
 function readGroupAuthority(store: ControlStore, groupId: string): z.infer<typeof groupAuthoritySchema> {
   return memoized(store, "authorities", groupId, () => {
-    const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-    if (!row) throw new ControlError("group-not-found");
-    const body = parseJson(row.body);
+    const raw = memoized(store, "groupBodies", groupId, () => {
+      const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
+      if (!row) throw new ControlError("group-not-found");
+      return String(row.body);
+    });
+    const body = parseJson(raw);
     // N1 spec §4.1 (DR6): a clarifying group has no plan, proposal or work items; every reader of them refuses by name.
     if ((body as { status?: unknown } | null)?.status === "clarifying") throw new ControlError("requirement-not-split", blockedRequirementCall(store, groupId));
     const parsed = groupAuthoritySchema.safeParse(body);
@@ -137,7 +140,7 @@ function readGroupAuthority(store: ControlStore, groupId: string): z.infer<typeo
 export interface ArchivedPlanAuthority { groupId: string; graphVersion: number; planHash: string; canonicalJson: string; plan: ControlPlanV1; appendedTaskIds?: string[] }
 
 export function readArchivedPlan(store: ControlStore, groupId: string, canonicalRecords?: ReadonlyMap<string, string>): ArchivedPlanAuthority {
-  if (canonicalRecords !== undefined) return memoizedForRecords(store, "plansByRecords", canonicalRecords, groupId, () => readArchivedPlanUncached(store, groupId, canonicalRecords));
+  if (canonicalRecords !== undefined) return memoizedForRecords(store, "plans", canonicalRecords, groupId, () => readArchivedPlanUncached(store, groupId, canonicalRecords));
   return memoized(store, "plans", groupId, () => readArchivedPlanUncached(store, groupId));
 }
 
@@ -235,7 +238,7 @@ const budgetProposalRecordSchema = z.object({
 export type BudgetProposalRecord = z.infer<typeof budgetProposalRecordSchema>;
 
 export function readBudgetProposal(store: ControlStore, groupId: string, canonicalRecords?: ReadonlyMap<string, string>): BudgetProposalRecord {
-  if (canonicalRecords !== undefined) return memoizedForRecords(store, "proposalsByRecords", canonicalRecords, groupId, () => readBudgetProposalUncached(store, groupId, canonicalRecords));
+  if (canonicalRecords !== undefined) return memoizedForRecords(store, "proposals", canonicalRecords, groupId, () => readBudgetProposalUncached(store, groupId, canonicalRecords));
   return memoized(store, "proposals", groupId, () => readBudgetProposalUncached(store, groupId));
 }
 
