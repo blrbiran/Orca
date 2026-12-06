@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openControlStore } from "../../src/control/store.js";
+import { planRestore, restoreStore, snapshotStore } from "../../src/control/storeSnapshot.js";
+
+async function withStore(run: (stateDir: string) => Promise<void>): Promise<void> {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-store-snap-")));
+  try { await run(join(root, "state")); } finally { await rm(root, { recursive: true, force: true }); }
+}
+
+/** Advance the store one committed transaction, whether or not the caller's schema has a domain row handy. */
+function commitOne(store: Awaited<ReturnType<typeof openControlStore>>): void {
+  store.transaction(() => {
+    const next = Number((store.db.prepare("SELECT change_seq FROM projection_state WHERE singleton=1").get() as { change_seq?: unknown } | undefined)?.change_seq ?? 0) + 1;
+    store.db.prepare("UPDATE projection_state SET change_seq=? WHERE singleton=1").run(next);
+  });
+}
+
+/**
+ * P0.4: a snapshot must be a real point-in-time image (including WAL-committed pages a bare copy loses), and a restore
+ * must not silently drop newer committed work. The drill is the published one from
+ * docs/research/2026-12-05-wal-backup-and-effects.md, made executable.
+ */
+describe("control store backup and restore", () => {
+  it("captures committed work a bare file copy would lose, and a restore brings it back", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      const back = join(stateDir, "..");
+      try {
+        commitOne(store);
+        const snap = snapshotStore(stateDir, back, { name: "one" });
+        expect(snap.manifest.changeSeq).toBeGreaterThan(0);
+        expect(existsSync(snap.path)).toBe(true);
+        // Commit more after the snapshot; the live store is ahead.
+        commitOne(store);
+        expect(numberAt(store, "changeSeq")).toBe(snap.manifest.changeSeq + 1);
+      } finally { store.close(); }
+      // Restoring the older snapshot would lose the second commit: refuse without --force.
+      const plan = planRestore(stateDir, join(back, "one.snapshot"));
+      expect(plan.losesWork).toBe(true);
+      expect(() => restoreStore(stateDir, join(back, "one.snapshot"))).toThrow(/would lose work|store-restore-would-lose-work/);
+      const restored = restoreStore(stateDir, join(back, "one.snapshot"), { force: true });
+      expect(existsSync(restored.replaced)).toBe(true);
+      const reopened = await openControlStore({ stateDir });
+      try { expect(numberAt(reopened, "changeSeq")).toBe(plan.snapshotMarkers.changeSeq); }
+      finally { reopened.close(); }
+    });
+  });
+
+  it("writes a sidecar manifest naming the bytes, schema and markers", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try { commitOne(store); } finally { store.close(); }
+      const snap = snapshotStore(stateDir, back, { name: "m" });
+      const manifest = JSON.parse(await readFile(join(back, "m.manifest.json"), "utf8"));
+      expect(manifest).toMatchObject({ schema: "orca-store-snapshot-v1", bytes: expect.any(Number), sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+      expect(manifest.schemaVersion).toBeGreaterThan(0);
+      expect(manifest.sha256).toBe(snap.manifest.sha256);
+    });
+  });
+
+  it("refuses a second snapshot under a name already taken, rather than overwriting bytes", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try { snapshotStore(stateDir, back, { name: "once" }); expect(() => snapshotStore(stateDir, back, { name: "once" })).toThrow(/store-snapshot-exists/); }
+      finally { store.close(); }
+    });
+  });
+
+  it("refuses a snapshot whose bytes were damaged after it was written", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try { commitOne(store); } finally { store.close(); }
+      const snap = snapshotStore(stateDir, back, { name: "d" });
+      const bytes = await readFile(snap.path);
+      // Flip bytes past the header so the file is still openable-looking but no longer a valid database.
+      bytes.writeUInt8(bytes[bytes.length - 100]! ^ 0xff, bytes.length - 100);
+      await writeFile(snap.path, bytes);
+      expect(() => planRestore(stateDir, snap.path)).toThrow(/integrity/);
+    });
+  });
+
+  it("snapshots a store with the panel's own file layout, leaving no restore temp behind on success", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try { snapshotStore(stateDir, back, { name: "final" }); } finally { store.close(); }
+      restoreStore(stateDir, join(back, "final.snapshot"), { force: true });
+      expect(readdirSync(stateDir).filter((name) => name.includes(".restore-"))).toEqual([]);
+    });
+  });
+});
+
+function numberAt(store: Awaited<ReturnType<typeof openControlStore>>, _key: string): number {
+  return Number((store.db.prepare("SELECT change_seq FROM projection_state WHERE singleton=1").get() as { change_seq?: unknown } | undefined)?.change_seq ?? 0);
+}

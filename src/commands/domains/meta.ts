@@ -82,6 +82,36 @@ export const META_ROWS: CommandDef[] = [
     mapsTo: { kind: "local", load: async () => (await import("../person.js")).runLogout },
     examples: ["orca logout"], format: () => "",
   },
+  // P0.4 of the 2026-12-06 refactor plan: a consistent, verified snapshot of the control store, and a restore that
+  // refuses to lose newer accepted work. Both read --control-state-dir/ORCA_CONTROL_DIR (Rule 17).
+  {
+    domain: "store", action: "backup", summary: "write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running)",
+    positionals: [], flags: [
+      { name: "output", type: "string", summary: "directory for the snapshot and its manifest (default: the control state dir)" },
+      { name: "name", type: "string", summary: "base name for the files (default: control-<timestamp>)" },
+    ], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreBackup },
+    exitCodes: { 0: "the snapshot was written and passed an integrity check", 1: "refused (no store, an existing name, a failed integrity check)" },
+    examples: ["orca store backup", "orca store backup --output ~/backups --name before-upgrade --json"], format: () => "",
+  },
+  {
+    domain: "store", action: "restore", summary: "replace the control store with a snapshot; refuses to lose newer accepted work unless --force, and refuses while a panel holds it",
+    positionals: [], flags: [
+      { name: "from", type: "string", required: true, summary: "the .snapshot file to restore" },
+      { name: "force", type: "boolean", summary: "restore a snapshot older than the live store (loses the commits the live store holds)" },
+      { name: "dry-run", type: "boolean", summary: "print what would happen: both stores' change markers and whether the restore would lose work" },
+      { name: "panel-stopped", type: "boolean", summary: "affirm that no panel holds the store (required when a socket exists)" },
+    ], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreRestore },
+    exitCodes: { 0: "the store was replaced (the previous one was moved aside)", 1: "refused: a panel holds the store, the snapshot is older than the live store without --force, or the snapshot fails integrity" },
+    examples: ["orca store restore --from /backups/control-2026.snapshot --dry-run", "orca store restore --from /backups/control-2026.snapshot --panel-stopped --force"], format: () => "",
+  },
+  {
+    domain: "store", action: "list", summary: "the snapshots under the control state dir, newest first",
+    positionals: [], flags: [], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreList },
+    examples: ["orca store list", "orca store list --json"], format: () => "",
+  },
   {
     domain: "help", action: null, summary: "this list, or one domain's or one command's help (with --json: the same as data)",
     positionals: [{ name: "topic", summary: "a domain, or a domain and an action", required: false, variadic: true }],

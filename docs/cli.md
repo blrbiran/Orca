@@ -39,6 +39,12 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 
 - `orca logout` — revoke the stored person token and remove it
 
+### `orca store`
+
+- `orca store backup [--output <output>] [--name <name>]` — write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running)
+- `orca store restore --from <from> [--force] [--dry-run] [--panel-stopped]` — replace the control store with a snapshot; refuses to lose newer accepted work unless --force, and refuses while a panel holds it
+- `orca store list` — the snapshots under the control state dir, newest first
+
 ### `orca help`
 
 - `orca help [<topic>...]` — this list, or one domain's or one command's help (with --json: the same as data)

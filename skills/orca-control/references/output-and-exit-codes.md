@@ -23,6 +23,8 @@ When `request` is present the outcome is uncertain (timeout, dropped connection,
 - `orca gc`: 0 the plan ran (dry run, or applied); 1 refused here: no control store, or it cannot be read; with --include-artifacts --apply, no panel running (nothing removed); 2 --include-artifacts --apply: the panel refused (nothing removed)
 - `orca doctor`: 0 every check ok (warnings allowed); 1 a check failed
 - `orca auth login`: 2 the panel refused, the request was denied or expired, or its URL was not a loopback URL; 130 interrupted; the request was cancelled
+- `orca store backup`: 0 the snapshot was written and passed an integrity check; 1 refused (no store, an existing name, a failed integrity check)
+- `orca store restore`: 0 the store was replaced (the previous one was moved aside); 1 refused: a panel holds the store, the snapshot is older than the live store without --force, or the snapshot fails integrity
 - `orca group orphans`: 0 reported (an empty list means every group belongs to a registered project); 1 refused here: no projects file, an invalid projects file, or no readable control store
 - `orca decision validate`: 0 every line valid; 1 a line rejected, or nothing found to validate; 2 downgraded (nothing rejected)
 - `orca decision metrics`: 0 reported; 1 refused by name; 6 reported in full, and some lines were malformed
