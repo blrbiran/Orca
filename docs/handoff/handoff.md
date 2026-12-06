@@ -83,7 +83,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 ### 3.最新（2026-12-07，会话 `8934914f` 续 `2d3079f6`）—— #644：基座四条修复＋schema 28＋演练脚本；A→B→A 被 launchd 拦在沙箱里
 
 - **方向与授权（人本轮原话要点）**：`allow-push`；「尽量把这些 task 都完整做完」；「批准改写所有必要的判据」；「允许必要的付费真跑」（本轮未用）；每次主要改动本地合入 main；`allow-push` 覆盖四仓；结卡按建议执行、最后报审。人另裁四问：写总方案→修四条→演练；读路径改为「只核 `sha256(字节)==id`」；演练先隔离 label 再动真面板；减法按可证明单元逐片报告（**50%／100× 是方向不是验收线**）。
-- **已合入本地 main（两笔）**：`fix(release): restore, read and health paths the base claimed, and the schema that follows (#644)`、`docs(skills): regenerate the orca-control references for store scrub (#644)`。**未推**（本轮 `allow-push` 在，收尾时未推，见 §八）。
+- **已合入本地 main（两笔）**：`fix(release): restore, read and health paths the base claimed, and the schema that follows (#644)`、`docs(skills): regenerate the orca-control references for store scrub (#644)`。**已推**（本轮 `allow-push`；`ls-remote` 现核本地＝远端）。
 - **修的四条基底缺陷**（每条都先量、加判据、再在 clone 里跑变异）：
   1. **restore 永远要 `--force`**：`snapshotStore` 记的是 `VACUUM INTO` 副本的 SQLite 头计数（SQLite 把副本重置成 1），拿去和活库累计计数比 ⇒ 任何有历史的库都判「会丢工作」。现读**源库**头计数（在 VACUUM 之前读，偏保守）。实测复现：20 次提交 → 活库 21、副本 1。
   2. **崩溃后 restore 无法接管死锁**：`runStoreRestore` 现传 `{ recovery: true }`；**活 owner 仍拒**（`definitelyDead` 是闸门）。原判据在这条上是**假绿** —— 变异删掉 `recovery: true` 后 3/3 照绿，已补一条「死 owner 的锁可被接管」判据，该变异现在见红。
@@ -1208,7 +1208,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
    - **真实服务演练仍是旧 round 的删除门**：制品闭包、激活记录、restore 所有权与 schema 相容拒绝都已实现并有判据，但**未在真实 launchd/systemd 上跑过 A→B→A**；旧 round 退役还须一个实际部署过、可回退的制品。先隔离实跑，再谈删除。
    - **独立复审的结论**：本轮已派一名独立 agent 复审整批（结果见其回报，若与实现不一致以实现与判据为准并另记）；其清单里可离线的三条（制品全文件集、激活原子性、回退 schema 相容）已在合入前补齐，其余以 §3.最新 为准。
    - **ccmem #661 非加法迁移**仍需单独授权；不在本轮优先事项。
-   - **2026-12-07（会话 `8934914f`）待人**：①**A→B→A 演练需要一个人自己的终端**（沙箱里 launchctl bootstrap 被拒，见 §3.最新）；②本轮两笔已合本地 main、**未推**（`allow-push` 在，但收尾未做推送；远端仍是上一轮锚点）；③`orca store scrub` 是否进 routine gate；④上一轮复审剩两条 Important 的处理（见 §3.最新末）。
+   - **2026-12-07（会话 `8934914f`）待人**：①**A→B→A 演练需要一个人自己的终端**（沙箱里 launchctl bootstrap 被拒，见 §3.最新）；②本轮三笔已本地合入并 push（`ls-remote` 现核）；③`orca store scrub` 是否进 routine gate；④上一轮复审剩两条 Important 的处理（见 §3.最新末）。
    - **推送**：本轮会话有 `allow-push`；Orca（含 #644 基座与 handoff）、ccloop、ccmem 的 main 已推，`/usr/bin/git ls-remote` 现核本地＝远端；syncskill 本轮无改动、未推。
 
 1. **会话 `48bf06d4`（2026-12-06）待人**：①**不可变回退包**——旧 round 集群（`runPreparedRound`／`RunOptions`／`RoundExecution`／`makeControlledExecution`／`ControlService.run`／`runProfiled`）的删除阻在实际上一版不可变交付物（built bundle＋build-info＋状态备份）；现部署是可变 checkout。取得旧包或先部署并资格化一个 bridge 后，按 `docs/research/2026-12-06-legacy-round-caller-inventory.md` 与删除台账执行。②本轮可逆决定供审：减法优先教义（spec 已记 builder check 处置）；#660 试点合并（台账首条）；恢复窗口判据的预留字面量断言。③ccmem #661 非加法迁移仍需单独授权（本轮未动）。④**Orca 本地主线未合入**：本批在复审前即推到远端，之后复审修复留在本地候选；主检出的 fast-forward 与复跑未执行。隔离会话对本地主线的直接更新被闸门拒绝。待在主检出审阅候选并验证后按 `--ff-only` 对齐，勿强制改 ref。
