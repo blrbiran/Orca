@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../src/service/release.js";
 import { ServiceRejection } from "../../src/service/rejection.js";
 
@@ -12,6 +12,21 @@ import { ServiceRejection } from "../../src/service/rejection.js";
  * to a damaged artifact, and a rollback that forgets where it came from.
  */
 const roots: string[] = [];
+function runtimeFixture(checkout: string): void {
+  const write = (rel: string, text: string) => {
+    mkdirSync(dirname(join(checkout, rel)), { recursive: true });
+    writeFileSync(join(checkout, rel), text);
+  };
+  writeFileSync(join(checkout, "package-lock.json"), JSON.stringify({
+    name: "orca", version: "0.1.0", lockfileVersion: 3,
+    packages: { "": { name: "orca", version: "0.1.0", dependencies: { zod: "^3.0.0" } }, "node_modules/zod": { version: "3.0.0" } },
+  }));
+  write("node_modules/zod/package.json", JSON.stringify({ name: "zod", version: "3.0.0", main: "index.js" }));
+  write("node_modules/zod/index.js", "export const z = 1;\n");
+  write("flows/builtin/x/template.yaml", "version: 1\n");
+  write("skills/orca-control/SKILL.md", "# orca-control\n");
+}
+
 function fixture(): { checkout: string; releases: string } {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "orca-release-")));
   roots.push(root);
@@ -23,6 +38,7 @@ function fixture(): { checkout: string; releases: string } {
   writeFileSync(join(checkout, "dist", "build-info.json"), JSON.stringify({ schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "sha256:t", files: 1, builtAt: "2026-12-06T00:00:00.000Z", node: "v22.23.4" }));
   writeFileSync(join(checkout, "web", "dist", "index.html"), "<html></html>\n");
   writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "orca", version: "0.1.0" }));
+  runtimeFixture(checkout);
   return { checkout, releases: join(root, "releases") };
 }
 afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
@@ -49,6 +65,48 @@ describe("release artifacts", () => {
     expect(artifact.manifest.commit).toBe("a".repeat(40));
     expect(artifact.manifest.files["dist/cli.js"]).toMatch(/^[0-9a-f]{64}$/);
     expect(verifyReleaseArtifact(artifact.dir).files).toEqual(artifact.manifest.files);
+  });
+
+  it("the artifact carries its runtime closure and installed data, all under the manifest", () => {
+    const { checkout, releases } = fixture();
+    const artifact = buildReleaseArtifact(checkout, releases);
+    expect(readFileSync(join(artifact.dir, "node_modules/zod/index.js"), "utf8")).toBe("export const z = 1;\n");
+    expect(readFileSync(join(artifact.dir, "flows/builtin/x/template.yaml"), "utf8")).toBe("version: 1\n");
+    expect(readFileSync(join(artifact.dir, "skills/orca-control/SKILL.md"), "utf8")).toBe("# orca-control\n");
+    expect(artifact.manifest.assets).toEqual(["flows/builtin", "skills/orca-control"]);
+    expect(artifact.manifest.nodeModules).toBeGreaterThan(0);
+    for (const rel of ["node_modules/zod/index.js", "flows/builtin/x/template.yaml", "skills/orca-control/SKILL.md"]) {
+      expect(artifact.manifest.files[rel]).toMatch(/^[0-9a-f]{64}$/);
+    }
+    expect(verifyReleaseArtifact(artifact.dir).files).toEqual(artifact.manifest.files);
+    const { createRequire } = require("node:module");
+    const resolved = createRequire(join(artifact.dir, "dist", "cli.js")).resolve("zod/package.json");
+    expect(resolved.startsWith(artifact.dir)).toBe(true);
+  });
+
+  it("does not copy unlisted nested packages and preserves a locked nested production package", () => {
+    const { checkout, releases } = fixture();
+    const prefix = "node_modules/zod/node_modules";
+    for (const name of ["nested", "unlisted"]) {
+      mkdirSync(join(checkout, prefix, name), { recursive: true });
+      writeFileSync(join(checkout, prefix, name, "package.json"), JSON.stringify({ name, version: "1.0.0" }));
+    }
+    const lockPath = join(checkout, "package-lock.json");
+    const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+    lock.packages[`${prefix}/nested`] = { version: "1.0.0" };
+    writeFileSync(lockPath, JSON.stringify(lock));
+    const artifact = buildReleaseArtifact(checkout, releases);
+    expect(artifact.manifest.files).toHaveProperty([`${prefix}/nested/package.json`]);
+    expect(artifact.manifest.files).not.toHaveProperty([`${prefix}/unlisted/package.json`]);
+  });
+
+  it("refuses to package a checkout without its runtime closure or installed data", () => {
+    const { checkout, releases } = fixture();
+    rmSync(join(checkout, "flows"), { recursive: true });
+    expect(() => buildReleaseArtifact(checkout, releases)).toThrow(expect.objectContaining({ code: "release-closure-missing" }));
+    const second = fixture();
+    rmSync(join(second.checkout, "node_modules"), { recursive: true });
+    expect(() => buildReleaseArtifact(second.checkout, second.releases)).toThrow(expect.objectContaining({ code: "release-closure-missing" }));
   });
 
   it("refuses an artifact whose file changed after packaging", () => {

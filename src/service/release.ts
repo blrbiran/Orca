@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { basename, join, resolve } from "node:path";
 import { ServiceRejection } from "./rejection.js";
 import { checkDist } from "./config.js";
+import { copyProductionClosure, copyRuntimeAssets } from "./runtimeAssets.js";
 
 /**
  * P0.2 of the 2026-12-06 refactor plan: an immutable build artifact and its rollback.
@@ -26,6 +27,9 @@ export interface ArtifactManifest {
   version: string | null;
   backendTreeSha256: string | null;
   files: Record<string, string>;
+  /** #644: how many production-closure files the artifact carries, and which installed data directories. */
+  nodeModules: number;
+  assets: string[];
 }
 
 export interface BuildArtifactResult { dir: string; manifest: ArtifactManifest }
@@ -65,6 +69,10 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
     cpSync(source, join(staging, rel), { recursive: true });
   }
   cpSync(join(checkout, "package.json"), join(staging, "package.json"));
+  // #644: the artifact must boot without the checkout. Its production dependency closure and installed data travel
+  // with it, under the same manifest; a missing one refuses rather than shipping a silently reduced install.
+  const nodeModules = copyProductionClosure(checkout, staging);
+  const assets = copyRuntimeAssets(checkout, staging);
   // The pinned ccloop build identity, so the artifact names the tool it ships against.
   const pin = join(checkout, "node_modules", "ccloop", "dist", "build-info.json");
   const files: Record<string, string> = {};
@@ -72,7 +80,7 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
   if (existsSync(pin)) { cpSync(pin, join(staging, "ccloop-build-info.json")); files["ccloop-build-info.json"] = sha256(join(staging, "ccloop-build-info.json")); }
   const manifest: ArtifactManifest = {
     schema: ARTIFACT_SCHEMA, commit: buildInfo.commit ?? null, builtAt: buildInfo.builtAt, version: buildInfo.version ?? null,
-    backendTreeSha256: buildInfo.treeSha256 ?? null, files,
+    backendTreeSha256: buildInfo.treeSha256 ?? null, files, nodeModules, assets,
   };
   writeFileSync(join(staging, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o644 });
   renameSync(staging, dir);
