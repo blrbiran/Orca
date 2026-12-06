@@ -95,4 +95,64 @@ describe("real launchd smoke (opt-in)", () => {
     expect(existsSync(join(root, "la", `${label}.plist`))).toBe(false);
     await untilUnloaded();
   }, loadScaledMs(180_000));
+
+  /**
+   * The one gate the legacy-round deletion waits on (master design §12): a service started from release artifact A is
+   * moved to artifact B and back to A, and the process that answers health is the build that was selected. The health
+   * answer's `builtAt` is what makes two builds of the same commit distinguishable; comparing `commit` alone would pass
+   * even if the service never restarted, which is the exact defect this drill exists to catch.
+   */
+  it("serves release artifact A, switches to B and back to A, and health names the build each time", async () => {
+    checkDist(process.cwd());
+    root = await mkdtemp(join(await realpath("/tmp"), "r"));
+    for (const d of ["repo", "web", "la", "c", "k", "p"]) await mkdir(join(root, d));
+    await writeFile(join(root, "web", "index.html"), "<!doctype html><html><body></body></html>");
+    const blank = Object.fromEntries([...CAPTURED_ENV, "ORCA_SERVICE_CHECKOUT"].map((name) => [name, ""]));
+    env = {
+      ...process.env, ...blank, ORCA_SERVICE_LABEL: label, ORCA_PANEL_DIR: join(root, "p"), ORCA_LAUNCH_AGENTS_DIR: join(root, "la"),
+      ORCA_CONTROL_DIR: join(root, "c"), ORCA_CORRECTIONS_DIR: join(root, "k"), ORCA_PROJECTS_FILE: join(root, "projects.json"),
+      ORCA_SERVICE_MANAGER: "launchd",
+    };
+    const installed = orca("install", "--by", "smoke", "--repo", `s=${join(root, "repo")}`, "--port", "0", "--dist", join(root, "web"));
+    expect(installed.status, installed.stderr).toBe(0);
+
+    // Two artifacts of this checkout, told apart by builtAt: the release key is commit + builtAt, so a second build in
+    // the same second would share an identity and prove nothing.
+    const stamp = join(process.cwd(), "dist", "build-info.json");
+    const original = await readFile(stamp, "utf8");
+    const build = async (): Promise<{ dir: string; builtAt: string }> => {
+      spawnSync(process.execPath, [join(process.cwd(), "scripts", "write-build-info.mjs")], { encoding: "utf8", env });
+      const out = spawnSync(process.execPath, [join(process.cwd(), "dist", "cli.js"), "release", "build", "--json"], { encoding: "utf8", env });
+      expect(out.status, out.stderr).toBe(0);
+      const body = (JSON.parse(out.stdout) as { body: { dir: string; manifest: { builtAt: string } } }).body;
+      return { dir: body.dir, builtAt: body.manifest.builtAt };
+    };
+    let a: { dir: string; builtAt: string };
+    let b: { dir: string; builtAt: string };
+    try {
+      a = await build();
+      await new Promise((r) => setTimeout(r, 1100));
+      b = await build();
+    } finally { await writeFile(stamp, original); }
+    expect(a.dir).not.toBe(b.dir);
+
+    /** Point the deploy slot at an artifact, restart, and return the build the answering service reports. */
+    const switchTo = (which: string): string => {
+      const used = spawnSync(process.execPath, [join(process.cwd(), "dist", "cli.js"), "release", "use", "--artifact", which, "--json"], { encoding: "utf8", env });
+      expect(used.status, used.stderr).toBe(0);
+      const restarted = orca("restart");
+      expect(restarted.status, `${restarted.stdout}${restarted.stderr}`).toBe(0);
+      const health = spawnSync(process.execPath, [join(process.cwd(), "dist", "cli.js"), "control", "get", "health"], { encoding: "utf8", env });
+      expect(health.status, health.stderr).toBe(0);
+      const build = (JSON.parse(health.stdout) as { body: { build: { builtAt: string } | null } }).body.build;
+      expect(build, "the running panel answered health with no build identity").not.toBeNull();
+      return build!.builtAt;
+    };
+
+    expect(switchTo(a.dir)).toBe(a.builtAt);
+    expect(switchTo(b.dir)).toBe(b.builtAt);
+    expect(switchTo("previous")).toBe(a.builtAt);
+    // A persisted read still answers: a panel that boots but cannot read its store is not deployed.
+    expect(orca("status").status).toBe(0);
+  }, loadScaledMs(300_000));
 });

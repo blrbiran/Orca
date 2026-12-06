@@ -57,6 +57,11 @@ export function renderPlist(paths: ServicePaths): string {
     "  <key>Label</key>", `  ${s(paths.label)}`,
     "  <key>ProgramArguments</key>", "  <array>", `    ${s("/bin/sh")}`, `    ${s(paths.runScript)}`, "  </array>",
     "  <key>RunAtLoad</key>", "  <true/>",
+    // Without this launchd loads the job only in Aqua, and a job bootstrapped into `user/<uid>` from a non-Aqua shell
+    // (an agent's Bash, ssh -- where there is no Aqua session) is refused with `bootstrap exited 5: Input/output error`.
+    // Measured on Darwin 25.6.0: the same plist loads in gui/501 either way, and in user/501 only with this key.
+    // `Aqua` stays so the person's GUI login still starts the panel; `Background` covers the install-from-an-agent path.
+    "  <key>LimitLoadToSessionType</key>", "  <array>", "    <string>Aqua</string>", "    <string>Background</string>", "  </array>",
     "  <key>KeepAlive</key>", "  <dict>", "    <key>SuccessfulExit</key>", "    <false/>", "  </dict>",
     "  <key>ThrottleInterval</key>", "  <integer>10</integer>",
     "  <key>ExitTimeOut</key>", "  <integer>20</integer>",

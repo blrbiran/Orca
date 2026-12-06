@@ -83,7 +83,7 @@ describe("panel health is bounded and history-independent", () => {
       const body = panelHealthSchema.parse({
         schema: "orca-panel-health-v1",
         process: { pid: process.pid, uptimeMs: 1, rssBytes: 1, heapUsedBytes: 1, eventLoopLagMs: { p50: 0, p95: 0, max: 0 } },
-        build: { commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "sha256:x" },
+        build: { commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "sha256:x", builtAt: "2026-12-07T00:00:00.000Z", files: 601 },
         store, queues: readQueueHealth(fixture.store),
       });
       expect(body.store.schemaVersion).toBe(store.schemaVersion);

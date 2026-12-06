@@ -77,7 +77,7 @@ export interface ControlReadApiDeps {
   /** P0.3: the process facts the health read cannot derive from the store (its own pid, RSS, lag). Absent: no /health. */
   health?: () => { pid: number; uptimeMs: number; rssBytes: number; heapUsedBytes: number; eventLoopLagMs: { p50: number; p95: number; max: number } };
   /** P0.3: this panel's build identity, read once at boot from dist/build-info.json (null when it has none). */
-  buildInfo?: { commit: string | null; dirty: boolean; version: string | null; treeSha256: string | null } | null;
+  buildInfo?: { commit: string | null; dirty: boolean; version: string | null; treeSha256: string | null; builtAt: string; files: number } | null;
 }
 
 let knownRedFailureLogged = false;

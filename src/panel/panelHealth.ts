@@ -21,7 +21,9 @@ export const panelHealthSchema = z.object({
     rssBytes: z.number().int().nonnegative(), heapUsedBytes: z.number().int().nonnegative(),
     eventLoopLagMs: z.object({ p50: z.number().nonnegative(), p95: z.number().nonnegative(), max: z.number().nonnegative() }),
   }).strict(),
-  build: z.object({ commit: z.string().nullable(), dirty: z.boolean(), version: z.string().nullable(), treeSha256: z.string().nullable() }).strict().nullable(),
+  // `builtAt` and `files` are what let two builds of the same commit be told apart: the release key is commit + builtAt,
+  // so a drill that installs A then B under one commit otherwise reports the same identity for both and proves nothing.
+  build: z.object({ commit: z.string().nullable(), dirty: z.boolean(), version: z.string().nullable(), treeSha256: z.string().nullable(), builtAt: z.string(), files: z.number().int().nonnegative() }).strict().nullable(),
   store: z.object({
     schemaVersion: z.number().int().positive(),
     sizeBytes: z.number().int().nonnegative(),

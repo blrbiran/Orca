@@ -379,7 +379,7 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
       const usage = process.memoryUsage();
       return { pid: process.pid, uptimeMs: Math.round(process.uptime() * 1000), rssBytes: usage.rss, heapUsedBytes: usage.heapUsed, eventLoopLagMs: loopLag!.sample() };
     },
-    buildInfo: buildInfo === null ? null : { commit: buildInfo.commit, dirty: buildInfo.dirty, version: buildInfo.version, treeSha256: buildInfo.treeSha256 },
+    buildInfo: buildInfo === null ? null : { commit: buildInfo.commit, dirty: buildInfo.dirty, version: buildInfo.version, treeSha256: buildInfo.treeSha256, builtAt: buildInfo.builtAt, files: buildInfo.files },
   };
   buildApi(app, {
     opts, reviews, statics, projects, auth, cliLogin,

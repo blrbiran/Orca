@@ -42,6 +42,9 @@ describe("generated files (spec §3, §4)", () => {
       "  <key>Label</key>", "  <string>dev.orca.panel</string>",
       "  <key>ProgramArguments</key>", "  <array>", "    <string>/bin/sh</string>", "    <string>/home/ann/.orca/panel/run.sh</string>", "  </array>",
       "  <key>RunAtLoad</key>", "  <true/>",
+      // Measured on Darwin 25.6.0 (2026-12-07): without this key, a job bootstrapped into `user/<uid>` from a non-Aqua
+      // shell is refused with `bootstrap exited 5`; with it, both gui/<uid> and user/<uid> load. Aqua stays for login.
+      "  <key>LimitLoadToSessionType</key>", "  <array>", "    <string>Aqua</string>", "    <string>Background</string>", "  </array>",
       "  <key>KeepAlive</key>", "  <dict>", "    <key>SuccessfulExit</key>", "    <false/>", "  </dict>",
       "  <key>ThrottleInterval</key>", "  <integer>10</integer>",
       "  <key>ExitTimeOut</key>", "  <integer>20</integer>",
