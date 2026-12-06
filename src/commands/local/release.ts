@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { EntryRejection } from "../../entry/envelope.js";
+import { discoverSocketPath } from "../../entry/discovery.js";
 import { ServiceRejection } from "../../service/rejection.js";
 import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../service/release.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
@@ -22,6 +23,13 @@ function releaseRoot(env: NodeJS.ProcessEnv): string {
   const panelDir = env.ORCA_PANEL_DIR;
   if (panelDir !== undefined && panelDir.length > 0) return join(panelDir, "releases");
   return join(env.HOME ?? homedir(), ".orca", "panel", "releases");
+}
+
+/** Where the live control store is, or undefined when it cannot be resolved (then the schema check has nothing to compare). */
+function liveStoreStateDir(args: ParsedArgs, io: CommandIo): string | undefined {
+  if (args.global.controlStateDir !== undefined) return args.global.controlStateDir;
+  try { return dirname(discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env })); }
+  catch { return undefined; }
 }
 
 function checkout(env: NodeJS.ProcessEnv): string {
@@ -81,9 +89,10 @@ export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<nu
     : requested;
   if (target === null) throw new EntryRejection("release-none-current", `there is no '${requested}' release under ${root}`);
   try {
-    // The live store is where a panel of this release root keeps it (`ORCA_CONTROL_DIR`, else the panel's state dir).
-    const controlDir = io.env.ORCA_CONTROL_DIR ?? join(io.env.HOME ?? homedir(), ".orca", "control");
-    const switched = switchCurrentRelease(root, target, { liveStoreStateDir: controlDir });
+    // The live store is the one this CLI would talk to, resolved the same way `orca store restore` resolves it
+    // (`--control-state-dir`, then panel.json, then the projects file, then the default root). A guessed path would
+    // silently skip the schema check against the store that is actually open.
+    const switched = switchCurrentRelease(root, target, { liveStoreStateDir: liveStoreStateDir(args, io) });
     if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched } })}\n`); return 0; }
     io.stdout(`current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}\nrun: orca panel restart\n`);
     return 0;

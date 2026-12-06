@@ -270,3 +270,20 @@ describe("release artifacts", () => {
     expect(currentRelease(releases)).toBe(first.dir);
   });
 });
+describe("release use resolves the live store like the restore path (#644)", () => {
+  it("refuses through the CLI against a store at --control-state-dir", async () => {
+    const { checkout, releases } = fixture();
+    const artifact = buildReleaseArtifact(checkout, releases);
+    const stateDir = join(checkout, "..", "live-state");
+    const store = await openControlStore({ stateDir });
+    try {
+      const manifest = JSON.parse(readFileSync(join(artifact.dir, "manifest.json"), "utf8"));
+      writeFileSync(join(artifact.dir, "manifest.json"), JSON.stringify({ ...manifest, storeSchemaVersion: Number(schemaVersion) - 1 }));
+      const { runReleaseUse } = await import("../../src/commands/local/release.js");
+      const out: string[] = [];
+      const io = { stdout: (text: string) => out.push(text), stderr: () => {}, env: { HOME: join(checkout, ".."), ORCA_PANEL_DIR: join(checkout, "..") }, cwd: checkout, stdinIsTTY: false };
+      await expect(runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact: artifact.dir } } as never, io as never))
+        .rejects.toMatchObject({ code: "release-store-schema-incompatible" });
+    } finally { store.close(); }
+  });
+});
