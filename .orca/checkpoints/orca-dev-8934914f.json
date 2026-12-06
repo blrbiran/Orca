@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "runId": "orca-dev-8934914f",
+  "runtime": "claude-code",
+  "sessionRef": "8934914f-163c-4d32-bcce-af9a0a177607",
+  "writtenAt": "2026-12-06T15:59:27.826Z",
+  "head": "5d82aa98b218442881a40a0d10a2ce4e82ee21f3",
+  "level": {
+    "kind": "reading",
+    "level": 459196,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 2
+  },
+  "next": [
+    "A->B->A drill: run scripts/drill-release-ab.mts from the human's own terminal (the sandbox refuses launchctl bootstrap with exit 5); it is the gate on the legacy round's deletion",
+    "After the drill: first legacy-round deletion batch per docs/research/2026-12-06-legacy-round-caller-inventory.md",
+    "Decide whether orca store scrub joins the routine gate",
+    "#646a-e read ladder; then port the base (build-info/artifact/backup/gate) to ccloop, ccmem, SyncSkill"
+  ],
+  "open": [
+    "Two Important review findings from 2d3079f6 remain open (putWork index shadowing, group-level parse losing normalization); both reachable only from test fixtures",
+    "Linux/systemd half of the A->B->A drill has no evidence",
+    "The 50% code-reduction figure is unreachable without deleting supported behaviour; report per provable unit instead"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "A->B->A drill on the real launchd service (needs a human terminal or an authorized downtime window)"
+    },
+    {
+      "kind": "named-authorization",
+      "what": "ccmem #661 non-additive migration still needs explicit approval"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "commit": "5d82aa98b218442881a40a0d10a2ce4e82ee21f3",
+      "observedAt": "2026-12-06T15:58:59.931Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8934914f-Jgx0QQ/1.txt"
+    },
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "5d82aa98b218442881a40a0d10a2ce4e82ee21f3",
+      "observedAt": "2026-12-06T15:59:01.272Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8934914f-Jgx0QQ/2.txt"
+    },
+    {
+      "command": "node --import tsx scripts/check-read-budgets.mts",
+      "exitCode": 0,
+      "commit": "5d82aa98b218442881a40a0d10a2ce4e82ee21f3",
+      "observedAt": "2026-12-06T15:59:27.716Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8934914f-Jgx0QQ/3.txt"
+    }
+  ]
+}
