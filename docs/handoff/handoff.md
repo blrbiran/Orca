@@ -1183,7 +1183,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
    - **真实服务演练仍是旧 round 的删除门**：制品闭包、激活记录、restore 所有权与 schema 相容拒绝都已实现并有判据，但**未在真实 launchd/systemd 上跑过 A→B→A**；旧 round 退役还须一个实际部署过、可回退的制品。先隔离实跑，再谈删除。
    - **独立复审的结论**：本轮已派一名独立 agent 复审整批（结果见其回报，若与实现不一致以实现与判据为准并另记）；其清单里可离线的三条（制品全文件集、激活原子性、回退 schema 相容）已在合入前补齐，其余以 §3.最新 为准。
    - **ccmem #661 非加法迁移**仍需单独授权；不在本轮优先事项。
-   - **推送**：本轮会话有 `allow-push`；四仓 push 由本会话按授权执行，未做的项以会话末报告为准。
+   - **推送**：本轮会话有 `allow-push`；Orca（含 #644 基座与 handoff）、ccloop、ccmem 的 main 已推，`/usr/bin/git ls-remote` 现核本地＝远端；syncskill 本轮无改动、未推。
 
 1. **会话 `48bf06d4`（2026-12-06）待人**：①**不可变回退包**——旧 round 集群（`runPreparedRound`／`RunOptions`／`RoundExecution`／`makeControlledExecution`／`ControlService.run`／`runProfiled`）的删除阻在实际上一版不可变交付物（built bundle＋build-info＋状态备份）；现部署是可变 checkout。取得旧包或先部署并资格化一个 bridge 后，按 `docs/research/2026-12-06-legacy-round-caller-inventory.md` 与删除台账执行。②本轮可逆决定供审：减法优先教义（spec 已记 builder check 处置）；#660 试点合并（台账首条）；恢复窗口判据的预留字面量断言。③ccmem #661 非加法迁移仍需单独授权（本轮未动）。④**Orca 本地主线未合入**：本批在复审前即推到远端，之后复审修复留在本地候选；主检出的 fast-forward 与复跑未执行。隔离会话对本地主线的直接更新被闸门拒绝。待在主检出审阅候选并验证后按 `--ff-only` 对齐，勿强制改 ref。
 
