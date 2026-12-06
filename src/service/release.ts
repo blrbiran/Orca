@@ -34,11 +34,22 @@ export interface ArtifactManifest {
   assets: string[];
   /** The control-store schema this build migrates to. An older artifact may not open a newer store. */
   storeSchemaVersion: number;
+  /** One digest over `files` (sorted `path\0hash` lines): the artifact's identity as a set, not a row of hashes. */
+  artifactTreeSha256: string;
 }
 
 export interface BuildArtifactResult { dir: string; manifest: ArtifactManifest }
 
 const sha256 = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/**
+ * The manifest's own digest: every `path\0hash` line, sorted, hashed. The order is the file's sort order already, so
+ * two builds of the same sources produce the same value and any added, dropped or changed entry produces a different one.
+ */
+function treeSha256Of(files: Record<string, string>): string {
+  const lines = Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([path, hash]) => `${path}\0${hash}`);
+  return createHash("sha256").update(lines.join("\n")).digest("hex");
+}
 
 function walk(dir: string, base = dir, out: string[] = []): string[] {
   if (!existsSync(dir)) return out;
@@ -91,6 +102,10 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
   const manifest: ArtifactManifest = {
     schema: ARTIFACT_SCHEMA, commit: buildInfo.commit ?? null, builtAt: buildInfo.builtAt, version: buildInfo.version ?? null,
     backendTreeSha256: buildInfo.treeSha256 ?? null, files, nodeModules, assets,
+    // One digest over the file set itself (paths and hashes, sorted), so an artifact's identity is a single value a
+    // deployment record can carry. Per-file hashes prove nothing about which *set* was built: a manifest with one entry
+    // dropped and nothing else changed still verifies file by file.
+    artifactTreeSha256: treeSha256Of(files),
     // Read from the build that was packaged, not from this process: the artifact answers for itself.
     storeSchemaVersion: packagedSchemaVersion(checkout),
   };
@@ -134,6 +149,11 @@ export function verifyReleaseArtifact(dir: string): ArtifactManifest {
   for (const rel of walkIncludingLinks(dir)) {
     if (rel === "manifest.json") continue;
     if (!Object.hasOwn(manifest.files, rel)) throw new ServiceRejection("release-file-unlisted", `${join(dir, rel)} is present but no manifest hash covers it`);
+  }
+  // The set digest, recomputed from the bytes just verified. A manifest whose own identity disagrees with its contents
+  // is not an artifact anyone can roll back to by name; an artifact copied intact reproduces the same value.
+  if (manifest.artifactTreeSha256 !== undefined && manifest.artifactTreeSha256 !== treeSha256Of(manifest.files)) {
+    throw new ServiceRejection("release-tree-mismatch", `${file}: the file set does not hash to the identity the manifest records`);
   }
   return manifest;
 }

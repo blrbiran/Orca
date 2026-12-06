@@ -44,6 +44,7 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 - `orca store backup [--output <output>] [--name <name>]` — write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running)
 - `orca store restore --from <from> [--force] [--dry-run] [--panel-stopped]` — replace the control store with a snapshot; refuses to lose newer accepted work unless --force, and refuses while a panel holds it
 - `orca store list` — the snapshots under the control state dir, newest first
+- `orca store scrub` — verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)
 
 ### `orca release`
 

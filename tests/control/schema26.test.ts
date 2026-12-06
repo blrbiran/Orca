@@ -13,8 +13,8 @@ describe("acceptance baseline schema", () => {
     const root = await mkdtemp(join(tmpdir(), "orca-schema27-fresh-"));
     const store = await openControlStore({ stateDir: root });
     try {
-      expect(schemaVersion).toBe("27");
-      expect(store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("27");
+      expect(schemaVersion).toBe("28");
+      expect(store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("28");
       expect(store.db.prepare("PRAGMA table_info(acceptance_failure_baselines)").all().map((row) => row.name)).toEqual([
         "repo_id", "base", "command", "setup_digest", "reporter", "identity", "file", "test_path_json", "diagnostic_hash",
         "source", "group_id", "run_id", "first_seen_at", "last_seen_at", "tests", "exit",
@@ -43,7 +43,7 @@ describe("acceptance baseline schema", () => {
       const before = raw.prepare("SELECT * FROM groups").all();
       raw.close();
       store = await openControlStore({ stateDir: root });
-      expect(store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("27");
+      expect(store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("28");
       expect(store.db.prepare("SELECT * FROM groups").all()).toEqual(before);
       expect(store.db.prepare("SELECT count(*) AS n FROM acceptance_failure_baselines").get()!.n).toBe(0);
       expect(store.db.prepare("SELECT count(*) AS n FROM acceptance_suite_baselines").get()!.n).toBe(0);
@@ -61,7 +61,7 @@ describe("acceptance baseline schema", () => {
       raw.prepare("UPDATE meta SET value='26' WHERE key='schemaVersion'").run();
       raw.close();
       store = await openControlStore({ stateDir: root });
-      expect(store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("27");
+      expect(store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("28");
       expect(store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body).toBe('{"groupId":"g"}');
       expect(store.db.prepare("SELECT count(*) AS n FROM acceptance_suite_baselines").get()!.n).toBe(0);
     } finally { store.close(); await rm(root, { recursive: true, force: true }); }
@@ -79,7 +79,7 @@ describe("acceptance baseline schema", () => {
       raw.prepare("UPDATE meta SET value='25' WHERE key='schemaVersion'").run();
       raw.close();
       store = await openControlStore({ stateDir: root });
-      expect(store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("27");
+      expect(store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("28");
       expect(store.db.prepare("SELECT tests, observed_at FROM acceptance_suite_baselines WHERE repo_id='repo'").get()).toEqual({ tests: 552, observed_at: 123 });
     } finally { store.close(); await rm(root, { recursive: true, force: true }); }
   });

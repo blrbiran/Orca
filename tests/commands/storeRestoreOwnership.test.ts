@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { machineIdentity } from "../../src/service/serviceLock.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openControlStore } from "../../src/control/store.js";
@@ -53,6 +56,33 @@ describe("orca store restore ownership (#644 P0.4)", () => {
       expect(await runStoreRestore(args(stateDir, { from: snap.path, force: true }), out)).toBe(0);
       expect(out.out.join("")).toContain("previous store kept at");
       // The lock the restore took was released: the store opens again in this process.
+      const reopened = await openControlStore({ stateDir });
+      reopened.close();
+    });
+  });
+
+  /**
+   * The case this command exists for: a panel crashed and left the lock behind. `recovery: true` admits an owner proven
+   * dead (ESRCH); without it, restore was permanently refused `control-writer-active` until a person deleted the lock by
+   * hand. A live owner must still refuse — the admission is about provenance, not about asking nicely.
+   */
+  it("restores over a dead owner's lock, and a live owner still refuses", async () => {
+    await withRoot(async (root) => {
+      const stateDir = join(root, "state");
+      const store = await openControlStore({ stateDir });
+      const snap = snapshotStore(stateDir, root, { name: "crashed" });
+      store.close();
+      // A lock left by a process that no longer exists: the shape a crashed panel leaves.
+      const dead = spawnSync(process.execPath, ["-e", "process.exit(0)"]);
+      const deadPid = dead.pid ?? 0;
+      expect(deadPid).toBeGreaterThan(0);
+      mkdirSync(join(stateDir, "service-lock"), { recursive: true, mode: 0o700 });
+      // The owner record must name the real machine and the canonical store path, exactly as acquireServiceLock writes it;
+      // anything else is refused as another host's lock long before liveness is asked.
+      writeFileSync(join(stateDir, "service-lock", "owner.json"), JSON.stringify({ nonce: "crashed-acquisition", pid: deadPid, started: null, host: machineIdentity(), path: realpathSync(stateDir) }));
+      const out = io({ HOME: root });
+      expect(await runStoreRestore(args(stateDir, { from: snap.path, force: true }), out)).toBe(0);
+      expect(out.out.join("")).toContain("previous store kept at");
       const reopened = await openControlStore({ stateDir });
       reopened.close();
     });

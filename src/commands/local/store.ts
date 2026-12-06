@@ -1,8 +1,12 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { EntryRejection } from "../../entry/envelope.js";
 import { discoverSocketPath } from "../../entry/discovery.js";
+import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
 import { snapshotName, planRestore, restoreStore, snapshotStore } from "../../control/storeSnapshot.js";
+import { canonicalFormProblem, isPrunedBody } from "../../control/snapshot.js";
 import { ControlError } from "../../control/errors.js";
 import { acquireServiceLock } from "../../service/serviceLock.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
@@ -13,13 +17,15 @@ import type { CommandIo, ParsedArgs } from "../types.js";
  * Backup is a local, read-only operation over the control store (VACUUM INTO), so it works with the panel running and
  * writes nothing to the store. Restore replaces the live store and MUST NOT run while a panel holds it: it refuses
  * unless the snapshot is at least as new as the live store, unless --force is given, and the replaced store is moved
- * aside rather than deleted. Every path comes from --control-state-dir/ORCA_CONTROL_DIR (Rule 17).
+ * aside rather than deleted.
+ *
+ * The state directory is resolved by `entry/stateDir.ts`: `--control-state-dir` first, then the service panel's
+ * `panel.json`, the projects file, `<ORCA_CONTROL_DIR>/panel`, and finally the single socket under the root. It is not
+ * `ORCA_CONTROL_DIR` itself — that is the control *root*, one level above.
  */
 
-function stateDirOf(args: ParsedArgs, io: CommandIo): string {
-  try { return dirname(discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env })); }
-  catch (error) { throw new EntryRejection((error as { code?: string }).code ?? "control-state-dir-missing", (error as Error).message); }
-}
+const stateDirOf = (args: ParsedArgs, io: CommandIo): string =>
+  resolveStateDirOrRefuse({ stateDirFlag: args.global.controlStateDir, env: io.env });
 
 const bytes = (n: number): string => n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1024 / 1024).toFixed(1)} MiB`;
 
@@ -50,6 +56,11 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
   // Ownership, not a socket check: a socket can be stale, and a live owner without one is the case that corrupts. The
   // restore takes the same lock the opener takes; a live panel (socket or not) makes that fail with control-writer-active.
   // `--panel-stopped` stays a named affirmation in the CLI, but it no longer substitutes for taking the lock.
+  //
+  // `recovery: true` admits the one owner this command exists for: one proven dead (ESRCH) by the lock's own probe. A
+  // live owner still refuses — `definitelyDead` is the gate, and it is not relaxed by asking for recovery. Without it,
+  // a panel that crashed without releasing the lock made restore permanently impossible until a person deleted the lock
+  // by hand, which is the situation a disaster-recovery command must not have.
   const socket = (() => { try { return discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env }); } catch { return null; } })();
   const planInput = planRestore(stateDir, snapshotFile);
   if (args.flags["dry-run"] === true) {
@@ -57,7 +68,7 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
     return 0;
   }
   let lock;
-  try { lock = await acquireServiceLock(stateDir); }
+  try { lock = await acquireServiceLock(stateDir, { recovery: true }); }
   catch (error) {
     if (error instanceof ControlError && error.code === "control-writer-active" && socket !== null && existsSync(socket)) {
       throw new EntryRejection("store-restore-panel-running", `a panel holds the store (socket ${socket}); stop the panel (orca panel stop), then restore`);
@@ -100,4 +111,41 @@ export async function runStoreList(args: ParsedArgs, io: CommandIo): Promise<num
   if (rows.length === 0) { io.stdout(`no snapshots under ${stateDir}; run: orca store backup\n`); return 0; }
   for (const row of rows) io.stdout(`${snapshotName(row.file)}  ${bytes(row.bytes)}  ${row.takenAt ?? "no manifest"}\n`);
   return 0;
+}
+
+/**
+ * `orca store scrub`: the canonical-form proof that the read path no longer repeats on every request.
+ *
+ * A read verifies that a record's bytes hash to the id it was looked up by. It does not re-encode the JSON, because the
+ * only writer (`writeCanonicalRecord`) already proves that before inserting, and re-proving it per request cost 4.43 ms
+ * of a 29 ms group read (104 records / 244 KB, measured). This command is where that proof still runs: every record,
+ * once, reported by id and never repaired. A row that fails here was written by a path that bypassed the writer.
+ */
+export async function runStoreScrub(args: ParsedArgs, io: CommandIo): Promise<number> {
+  const stateDir = stateDirOf(args, io);
+  const file = join(stateDir, "control.sqlite");
+  if (!existsSync(file)) throw new EntryRejection("store-scrub-no-store", `no control store at ${file}`);
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+  const db = new DatabaseSync(file, { readOnly: true });
+  const problems: Array<{ hash: string; problem: string }> = [];
+  let checked = 0;
+  try {
+    for (const row of db.prepare("SELECT hash, body FROM execution_snapshots ORDER BY hash").all() as Array<{ hash: unknown; body: unknown }>) {
+      const hash = String(row.hash), body = String(row.body);
+      checked += 1;
+      // The pruned marker is a legal row whose body names the record it stands for; it is not canonical content.
+      if (isPrunedBody(body, hash)) continue;
+      if (createHash("sha256").update(Buffer.from(body, "utf8")).digest("hex") !== hash) { problems.push({ hash, problem: "bytes do not hash to the id" }); continue; }
+      const form = canonicalFormProblem(body);
+      if (form !== null) problems.push({ hash, problem: form });
+    }
+  } finally { db.close(); }
+  if (args.global.json) {
+    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: problems.length === 0 ? 200 : 500, body: { schema: "orca-store-scrub-v1", checked, problems } })}\n`);
+    return problems.length === 0 ? 0 : 1;
+  }
+  if (problems.length === 0) { io.stdout(`${checked} record${checked === 1 ? "" : "s"} verified: each hashes to its id and is canonical\n`); return 0; }
+  io.stdout(`${checked} record${checked === 1 ? "" : "s"} checked, ${problems.length} problem${problems.length === 1 ? "" : "s"}:\n`);
+  for (const problem of problems) io.stdout(`  ${problem.hash}: ${problem.problem}\n`);
+  return 1;
 }

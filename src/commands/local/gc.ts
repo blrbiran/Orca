@@ -1,6 +1,6 @@
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { EntryRejection } from "../../entry/envelope.js";
-import { discoverSocketPath } from "../../entry/discovery.js";
+import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
 import { gcControl, GcRefusal, type GcResult } from "../../control/gc.js";
 import { formatBytes } from "../../control/diskUsage.js";
 import type { ArtifactReclaimResult } from "../../control/artifactReclaim.js";
@@ -12,8 +12,9 @@ import type { CommandIo, ParsedArgs } from "../types.js";
 
 /**
  * Issue #366: `orca gc` is the CLI half of the retention policy -- a local command (it needs no panel answer) that
- * reads the control store READ-ONLY and removes only the two per-run roots, so it works with the panel running. Every
- * path comes from --control-state-dir/ORCA_CONTROL_DIR (Rule 17): the tests run it against a temp state dir.
+ * reads the control store READ-ONLY and removes only the two per-run roots, so it works with the panel running. The
+ * state directory is resolved by `entry/stateDir.ts` (`--control-state-dir`, the service's `panel.json`, the projects
+ * file, `<ORCA_CONTROL_DIR>/panel`, the single socket under the root); `ORCA_CONTROL_DIR` is the control root above it.
  */
 
 function repoResolver(io: CommandIo): (repoId: string) => string | null {
@@ -163,9 +164,7 @@ async function applyArtifactsInPanel(args: ParsedArgs, io: CommandIo): Promise<A
 }
 
 export async function runGc(args: ParsedArgs, io: CommandIo): Promise<number> {
-  let stateDir: string;
-  try { stateDir = dirname(discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env })); }
-  catch (error) { throw new EntryRejection((error as { code?: string }).code ?? "control-state-dir-missing", (error as Error).message); }
+  const stateDir = resolveStateDirOrRefuse({ stateDirFlag: args.global.controlStateDir, env: io.env });
   const includeArtifacts = args.flags["include-artifacts"] === true;
   let artifacts: ArtifactReclaimResult | undefined;
   if (includeArtifacts && args.flags.apply === true) {

@@ -112,6 +112,15 @@ export const META_ROWS: CommandDef[] = [
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreList },
     examples: ["orca store list", "orca store list --json"], format: () => "",
   },
+  // A read proves a stored record's bytes hash to its id; the canonical *form* proof lives at the writer and here, once.
+  // It reports, it never repairs: a record that is not canonical was written by a path that bypassed writeCanonicalRecord.
+  {
+    domain: "store", action: "scrub", summary: "verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)",
+    positionals: [], flags: [], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreScrub },
+    exitCodes: { 0: "every record verified (or the store has none)", 1: "at least one record is damaged or non-canonical; each is named" },
+    examples: ["orca store scrub", "orca store scrub --json"], format: () => "",
+  },
   // P0.2 of the 2026-12-06 refactor plan: an immutable build artifact with a rollback. A release is the exact build a
   // rollback restores; `use` points the deploy slot at a verified artifact and needs a panel restart to take effect.
   {

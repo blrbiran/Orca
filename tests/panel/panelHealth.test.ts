@@ -62,6 +62,19 @@ describe("panel health is bounded and history-independent", () => {
     });
   });
 
+  it("asks the query planner for an index on both undelivered-queue counts", async () => {
+    // A constant statement count is not a bound: `count(*) WHERE delivered=0` on a table with no index on `delivered`
+    // is one statement that scans every row ever delivered. Rows are never deleted, so that scan only grows — measured
+    // 1,467 µs at 20,000 delivered rows and 13,243 µs at 200,000 before the partial indexes (schema 27 → 28), against
+    // 31 µs and 95 µs after. The plan is the deterministic shape of that cost; wall-clock stays out of the routine gate.
+    await withFixture(1, 1, async (fixture) => {
+      const plan = (sql: string): string =>
+        (fixture.store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail?: unknown }>).map((row) => String(row.detail)).join(" | ");
+      expect(plan("SELECT count(*) AS n FROM outbox WHERE delivered=0")).toMatch(/USING (COVERING )?INDEX/);
+      expect(plan("SELECT count(*) AS n FROM scheduler_wakes WHERE delivered=0")).toMatch(/USING (COVERING )?INDEX/);
+    });
+  });
+
   it("parses into the declared shape, with real store facts", async () => {
     await withFixture(1, 1, async (fixture) => {
       const store = readStoreHealth(fixture.store, fixture.store.stateDir);

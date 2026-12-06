@@ -31,8 +31,8 @@ describe("schema 8 to 9 (issue-fixes spec §5.2, ruling H5)", () => {
   it("a fresh store is version 10 with the activity table: STRICT, group-referencing, both indexes", async () => {
     const store = await openControlStore({ stateDir: await stateDir() });
     try {
-      expect(schemaVersion).toBe("27"); // Ruling: 「这次批准改写所有必要的判据」 (schema 23 -> 24, raw usage detail); Ruling: 「这次批准改写所有必要的判据」 (Orca session 2026-11-18; schema 24 -> 25, #341 base_check_results)
-      expect(version(store.db)).toBe("27"); // Ruling: 「这次批准改写所有必要的判据」 (schema 23 -> 24, raw usage detail); Ruling: 「这次批准改写所有必要的判据」 (Orca session 2026-11-18; schema 24 -> 25, #341 base_check_results)
+      expect(schemaVersion).toBe("28"); // Ruling: 「这次批准改写所有必要的判据」 (schema 23 -> 24, raw usage detail); Ruling: 「这次批准改写所有必要的判据」 (Orca session 2026-11-18; schema 24 -> 25, #341 base_check_results)
+      expect(version(store.db)).toBe("28"); // Ruling: 「这次批准改写所有必要的判据」 (schema 23 -> 24, raw usage detail); Ruling: 「这次批准改写所有必要的判据」 (Orca session 2026-11-18; schema 24 -> 25, #341 base_check_results)
       expect(String(store.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='activity'").get()!.sql)).toMatch(/STRICT\s*$/);
       expect(store.db.prepare("PRAGMA table_info(activity)").all().map((row) => [row.name, row.type, row.notnull])).toEqual([
         ["seq", "INTEGER", 0], ["group_id", "TEXT", 1], ["task_id", "TEXT", 0], ["run_id", "TEXT", 0], ["at", "INTEGER", 1], ["kind", "TEXT", 1], ["body", "TEXT", 1],
@@ -59,7 +59,7 @@ describe("schema 8 to 9 (issue-fixes spec §5.2, ruling H5)", () => {
     raw.close();
     const store = await openControlStore({ stateDir: dir });
     try {
-      expect(version(store.db)).toBe("27"); // Ruling: 「这次批准改写所有必要的判据」 (schema 23 -> 24, raw usage detail); Ruling: 「这次批准改写所有必要的判据」 (Orca session 2026-11-18; schema 24 -> 25, #341 base_check_results)
+      expect(version(store.db)).toBe("28"); // Ruling: 「这次批准改写所有必要的判据」 (schema 23 -> 24, raw usage detail); Ruling: 「这次批准改写所有必要的判据」 (Orca session 2026-11-18; schema 24 -> 25, #341 base_check_results)
       expect(dump(store.db)).toEqual(before);
       expect(hasActivity(store.db)).toBe(true);
       expect(store.db.prepare("SELECT COUNT(*) AS n FROM activity").get()).toMatchObject({ n: 0 });
@@ -67,11 +67,13 @@ describe("schema 8 to 9 (issue-fixes spec §5.2, ruling H5)", () => {
   });
 
   // One-way (as 7 to 8 was): a store from a later build is refused, byte for byte unchanged.
-  it("refuses a version-28 store and leaves its bytes unchanged", async () => {
+  it("refuses a version-29 store and leaves its bytes unchanged", async () => {
     const dir = await stateDir();
     (await openControlStore({ stateDir: dir })).close();
     const raw = new DatabaseSync(join(dir, "control.sqlite"));
-    raw.prepare("UPDATE meta SET value='28' WHERE key='schemaVersion'").run();
+    // Ruling 2026-12-06 (schema 27 -> 28, the undelivered-queue indexes): this arm names a version one past the current
+    // one; it must move with the constant, or it asserts that the CURRENT schema is refused.
+    raw.prepare("UPDATE meta SET value='29' WHERE key='schemaVersion'").run();
     raw.close();
     const bytes = await readFile(join(dir, "control.sqlite"));
     await expect(openControlStore({ stateDir: dir })).rejects.toThrow("control-schema-unsupported");

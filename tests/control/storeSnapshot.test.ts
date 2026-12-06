@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openControlStore } from "../../src/control/store.js";
-import { copyFileStreaming, planRestore, restoreStore, snapshotStore } from "../../src/control/storeSnapshot.js";
+import { copyFileStreaming, planRestore, readChangeCounter, restoreStore, snapshotStore } from "../../src/control/storeSnapshot.js";
 import { acquireServiceLock } from "../../src/service/serviceLock.js";
 
 async function withStore(run: (stateDir: string) => Promise<void>): Promise<void> {
@@ -169,13 +169,60 @@ describe("control store backup and restore", () => {
       const store = await openControlStore({ stateDir });
       try { snapshotStore(stateDir, back, { name: "sidecars" }); } finally { store.close(); }
       // A foreign writer may leave a WAL/SHM pair beside the database. Deleting them would detach committed pages from
-      // the image the restore keeps; they must move aside with the database.
+      // the image the restore keeps; they must move aside with the database. A rollback `-journal` belongs to the same
+      // rule: a crashed DELETE-mode writer leaves one, and it must not be left beside the replacement database where
+      // SQLite could roll the new file back with the old journal's pages.
       await writeFile(join(stateDir, "control.sqlite-wal"), "stale-wal-bytes");
       await writeFile(join(stateDir, "control.sqlite-shm"), "stale-shm-bytes");
+      await writeFile(join(stateDir, "control.sqlite-journal"), "stale-journal-bytes");
       const replaced = await withLock(stateDir, (heldUntil) => restoreStore(stateDir, join(back, "sidecars.snapshot"), { heldUntil, force: true }));
       expect(await readFile(`${replaced.replaced}-wal`, "utf8")).toBe("stale-wal-bytes");
       expect(await readFile(`${replaced.replaced}-shm`, "utf8")).toBe("stale-shm-bytes");
+      expect(await readFile(`${replaced.replaced}-journal`, "utf8")).toBe("stale-journal-bytes");
       expect(existsSync(join(stateDir, "control.sqlite-wal"))).toBe(false);
+      expect(existsSync(join(stateDir, "control.sqlite-journal"))).toBe(false);
+    });
+  });
+});
+
+/**
+ * The change counter a manifest records must describe the SOURCE store. SQLite resets the counter on the copy that
+ * `VACUUM INTO` produces (measured: a 20-transaction store has header counter 21, its snapshot 1), so a manifest that
+ * recorded the copy's counter made every snapshot look older than a live store with any history, and restore demanded
+ * `--force` forever.
+ */
+describe("snapshot lineage comes from the source store", () => {
+  it("records the live store's own commit counter, so a snapshot of the current state does not lose work", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try {
+        for (let i = 0; i < 20; i += 1) commitOne(store);
+      } finally { store.close(); }
+      const live = join(stateDir, "control.sqlite");
+      const liveCounter = readChangeCounter(live);
+      expect(liveCounter).toBeGreaterThan(20);
+      const snap = snapshotStore(stateDir, back, { name: "lineage" });
+      // The bug: the copy's counter is ~1. The fix: the manifest names the source's.
+      expect(readChangeCounter(snap.path)).toBeLessThan(liveCounter);
+      expect(snap.manifest.sourceChangeCounter).toBe(liveCounter);
+      // A snapshot of the current state loses nothing, and needs no --force.
+      const plan = planRestore(stateDir, snap.path);
+      expect(plan.reasons).toEqual([]);
+      expect(plan.losesWork).toBe(false);
+    });
+  });
+
+  it("still refuses a snapshot taken before later commits", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try {
+        commitOne(store);
+        const snap = snapshotStore(stateDir, back, { name: "older" });
+        commitOne(store);
+        expect(planRestore(stateDir, snap.path).losesWork).toBe(true);
+      } finally { store.close(); }
     });
   });
 });

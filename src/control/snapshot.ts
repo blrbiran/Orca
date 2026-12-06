@@ -130,15 +130,28 @@ function verifyCanonicalRecord(hash: string, stored: string | undefined): string
   if (stored === undefined) throw new ControlError("recovery-blocked");
   body = stored;
   if (isPrunedBody(body, hash)) throw new ControlError("recovery-blocked", `record-pruned:${hash}`);
-  try {
-    const parsed = JSON.parse(body);
-    const bytes = canonicalBytes(parsed);
-    if (bytes.toString("utf8") !== body || createHash("sha256").update(bytes).digest("hex") !== hash) {
-      throw new ControlError("recovery-blocked");
-    }
-  } catch (error) {
-    if (error instanceof ControlError && error.code === "recovery-blocked") throw error;
-    throw new ControlError("recovery-blocked");
-  }
+  // The read path proves the bytes are the ones this id names, and nothing more. The canonical-form proof (parse,
+  // re-encode, byte equality) belongs to the writer, where it already runs before an insert, and to `orca store scrub`;
+  // every writer goes through `writeCanonicalRecord`, which refuses a non-canonical body, so re-proving form on each read
+  // bought no new guarantee while costing 4.43 ms of a 29 ms group read (104 records / 244 KB, measured). A byte that
+  // changes in place still fails here: the digest is over exactly the stored bytes.
+  if (createHash("sha256").update(Buffer.from(body, "utf8")).digest("hex") !== hash) throw new ControlError("recovery-blocked");
   return body;
+}
+
+/**
+ * The canonical-form half of the old read-path proof, for `orca store scrub`: a record whose bytes hash to its id but
+ * are not the canonical encoding of their own JSON (whitespace, key order, `1.0`) was written by a path that bypassed
+ * `writeCanonicalRecord`. No production writer does that; this reports it rather than refusing every read forever.
+ * Returns null when the record is canonical, else the reason.
+ */
+export function canonicalFormProblem(body: string): string | null {
+  let parsed: unknown;
+  try { parsed = JSON.parse(body); }
+  catch { return "not JSON"; }
+  let bytes: Buffer;
+  try { bytes = canonicalBytes(parsed); }
+  catch (error) { return `not canonical-encodable: ${(error as Error).message}`; }
+  if (bytes.toString("utf8") !== body) return "bytes differ from the canonical encoding of their own JSON";
+  return null;
 }

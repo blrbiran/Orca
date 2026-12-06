@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { EntryRejection } from "../../entry/envelope.js";
-import { discoverSocketPath } from "../../entry/discovery.js";
+import { resolveStateDir } from "../../entry/stateDir.js";
 import { ServiceRejection } from "../../service/rejection.js";
 import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../service/release.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
@@ -28,7 +28,7 @@ function releaseRoot(env: NodeJS.ProcessEnv): string {
 /** Where the live control store is, or undefined when it cannot be resolved (then the schema check has nothing to compare). */
 function liveStoreStateDir(args: ParsedArgs, io: CommandIo): string | undefined {
   if (args.global.controlStateDir !== undefined) return args.global.controlStateDir;
-  try { return dirname(discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env })); }
+  try { return resolveStateDir({ stateDirFlag: args.global.controlStateDir, env: io.env }); }
   catch { return undefined; }
 }
 

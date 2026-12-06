@@ -1,6 +1,5 @@
-import { dirname } from "node:path";
 import { EntryRejection } from "../../entry/envelope.js";
-import { discoverSocketPath } from "../../entry/discovery.js";
+import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
 import { OrphanRefusal, orphanProjectsFileFor, readOrphanGroups, type OrphanReport } from "../../control/orphans.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
@@ -13,15 +12,7 @@ import type { CommandIo, ParsedArgs } from "../types.js";
 export async function runOrphans(args: ParsedArgs, io: CommandIo): Promise<number> {
   // Rule 17: both paths come from the arguments/environment, never from a home directory. `--control-state-dir` skips
   // service discovery entirely (and with it the panel.json probe); otherwise discovery refuses a broken projects file.
-  const viaFlag = args.global.controlStateDir;
-  let stateDir: string;
-  try {
-    stateDir = viaFlag !== undefined
-      ? viaFlag
-      : dirname(discoverSocketPath({ stateDirFlag: undefined, env: io.env }));
-  } catch (error) {
-    throw new EntryRejection((error as { code?: string }).code ?? "control-state-dir-missing", (error as Error).message);
-  }
+  const stateDir = resolveStateDirOrRefuse({ stateDirFlag: args.global.controlStateDir, env: io.env });
   if (stateDir.length === 0) throw new EntryRejection("control-cli-argument-invalid", "--control-state-dir wants a directory, not an empty string");
   let report: OrphanReport;
   try { report = readOrphanGroups(stateDir, orphanProjectsFileFor(io.env)); }

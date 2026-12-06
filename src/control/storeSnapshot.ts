@@ -137,6 +137,7 @@ export function snapshotStore(stateDir: string, outputDir: string, options: { na
   if (existsSync(snapshot)) throw new ControlError("store-snapshot-exists", `${snapshot} already exists`);
   // VACUUM INTO quotes the target with single quotes; a path with one would need doubling. The names here are the
   // timestamp and a caller name, but a manifest name is caller-controlled, so quote defensively.
+  const sourceChangeCounter = readChangeCounter(source);
   const target = snapshot.replaceAll("'", "''");
   const { DatabaseSync } = sqlite();
   const db = new DatabaseSync(source, { readOnly: true });
@@ -149,7 +150,7 @@ export function snapshotStore(stateDir: string, outputDir: string, options: { na
   const manifest: SnapshotManifest = {
     schema: "orca-store-snapshot-v1", source, takenAt: (options.now ?? (() => new Date()))().toISOString(),
     sha256: copyDigestOf(snapshot), bytes: statSync(snapshot).size, ...markers,
-    sourceChangeCounter: readChangeCounter(snapshot),
+    sourceChangeCounter,
   };
   writeFileSync(manifestPathFor(snapshot), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
   return { path: snapshot, manifest };
@@ -262,10 +263,12 @@ export function restoreStore(stateDir: string, snapshotFile: string, options: Re
   assertServiceLock(stateDir, options.heldUntil);
   const replaced = `${plan.live}.replaced-${now}`;
   // The database and its sidecars move together: a WAL's committed pages belong to the image being kept, so deleting
-  // them (as a sidecar cleanup would) detaches acknowledged work from the store it is recovering.
+  // them (as a sidecar cleanup would) detaches acknowledged work from the store it is recovering. A `-journal` is the
+  // rollback journal's own record: a store that crashed mid-transaction (DELETE mode) has one, and leaving it beside a
+  // replacement database would let SQLite roll the *new* file back with the *old* journal's pages.
   const moved: Array<[string, string]> = [];
   try {
-    for (const suffix of ["", "-wal", "-shm"]) {
+    for (const suffix of ["", "-wal", "-shm", "-journal"]) {
       if (!existsSync(`${plan.live}${suffix}`)) continue;
       renameSync(`${plan.live}${suffix}`, `${replaced}${suffix}`);
       moved.push([`${plan.live}${suffix}`, `${replaced}${suffix}`]);

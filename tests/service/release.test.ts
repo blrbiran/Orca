@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -98,6 +99,31 @@ describe("release artifacts", () => {
     const { createRequire } = require("node:module");
     const resolved = createRequire(join(artifact.dir, "dist", "cli.js")).resolve("zod/package.json");
     expect(resolved.startsWith(artifact.dir)).toBe(true);
+  });
+
+  it("an artifact's identity is one digest over its whole file set, and a changed set is refused", () => {
+    const { checkout, releases } = fixture();
+    const artifact = buildReleaseArtifact(checkout, releases);
+    expect(artifact.manifest.artifactTreeSha256).toMatch(/^[0-9a-f]{64}$/);
+    // Intact copy: verification accepts it and reproduces the identity.
+    const copied = join(releases, "copied");
+    cpSync(artifact.dir, copied, { recursive: true });
+    expect(verifyReleaseArtifact(copied).artifactTreeSha256).toBe(artifact.manifest.artifactTreeSha256);
+    // Editing only the identity — every listed file still matches its hash — is caught by the set digest alone.
+    const manifestFile = join(copied, "manifest.json");
+    const reidentified = JSON.parse(readFileSync(manifestFile, "utf8"));
+    reidentified.artifactTreeSha256 = "0".repeat(64);
+    writeFileSync(manifestFile, JSON.stringify(reidentified));
+    expect(() => verifyReleaseArtifact(copied)).toThrow(expect.objectContaining({ code: "release-tree-mismatch" }));
+    // A swapped file whose manifest entry was edited to match also passes every per-file check; only the set digest
+    // notices that this is no longer the build that was named.
+    const swapped = join(releases, "swapped");
+    cpSync(artifact.dir, swapped, { recursive: true });
+    const replaced = JSON.parse(readFileSync(join(swapped, "manifest.json"), "utf8"));
+    writeFileSync(join(swapped, "dist", "cli.js"), "console.log('tampered');\n");
+    replaced.files["dist/cli.js"] = createHash("sha256").update(readFileSync(join(swapped, "dist", "cli.js"))).digest("hex");
+    writeFileSync(join(swapped, "manifest.json"), JSON.stringify(replaced));
+    expect(() => verifyReleaseArtifact(swapped)).toThrow(expect.objectContaining({ code: "release-tree-mismatch" }));
   });
 
   it("does not copy unlisted nested packages and preserves a locked nested production package", () => {
