@@ -431,7 +431,8 @@ export interface ConfirmedTaskExecution {
  */
 function readConfirmedGroupExecutions(store: ControlStore, groupId: string): Map<string, ConfirmedTaskExecution | ControlError> {
   const proposal = readBudgetProposal(store, groupId), plan = readArchivedPlan(store, groupId);
-  const works = store.db.prepare("SELECT body FROM work_items WHERE group_id=?").all(groupId).map((row) => JSON.parse(String(row.body)));
+  const rows = store.db.prepare("SELECT id, body FROM work_items WHERE group_id=?").all(groupId);
+  const works = rows.map((row) => JSON.parse(String(row.body)));
   for (const work of works) validateRetryGrantSource(store, groupId, work);
   if (proposal.state !== "confirmed" || !proposal.executionSnapshotHash) throw new ControlError("group-state-invalid");
   const settledShape = frozenAllocationShape(proposal.allocations);
@@ -442,9 +443,13 @@ function readConfirmedGroupExecutions(store: ControlStore, groupId: string): Map
     || sha256Canonical(snapshot.contextPolicy) !== sha256Canonical(proposal.contextPolicy)
     || sha256Canonical(snapshot.allocations.filter(a => a.ownerKind !== "reserve").map(settledShape)) !== sha256Canonical(proposal.allocations.filter(a => a.ownerKind !== "reserve").map(({ state: _state, ...a }) => settledShape(a)))) throw new ControlError("recovery-blocked");
   const worksByTask = new Map<string, unknown>();
-  for (const work of works) {
-    const taskId = (work as { taskId?: unknown }).taskId;
-    if (typeof taskId === "string") worksByTask.set(taskId, work);
+  // Keyed by the row's `id`, not by `body.taskId`: every other reader addresses a work item by its id (`readWork`,
+  // `workBodyOf`), and a handoff row (`workItemId:"handoff-T1"`, `taskId:"T1"`) must not shadow the task row it
+  // hands off from. With the old key the map was last-write-wins over an unordered scan, so which body a task's
+  // contract derivation saw depended on row order.
+  for (let index = 0; index < rows.length; index += 1) {
+    const id = String(rows[index]!.id);
+    if (id.length > 0) worksByTask.set(id, works[index]);
   }
   const archivedByTask = new Map(plan.plan.tasks.map((task) => [task.taskId, task] as const));
   const refs = new Map(snapshot.derivedContracts.map((ref) => [ref.taskId, ref] as const));
@@ -494,7 +499,13 @@ function readConfirmedGroupExecutions(store: ControlStore, groupId: string): Map
 
 /** Scheduler consumption verifies the archived wrapper, then returns its exact contract bytes. */
 export function readConfirmedTaskExecution(store: ControlStore, groupId: string, taskId: string): ConfirmedTaskExecution {
-  const executions = memoized(store, "executions", groupId, () => readConfirmedGroupExecutions(store, groupId));
+  const executions = memoized(store, "executions", groupId, () => {
+    // The group is one validation, but its failure is this reader's answer: a schema drift in the stored wrapper used to
+    // surface as a bare `ZodError` here (the old per-task reader wrapped it), and callers that catch only ControlError
+    // would have let it escape. Same mapping, at the API boundary where the old one applied it.
+    try { return readConfirmedGroupExecutions(store, groupId); }
+    catch (error) { if (error instanceof ControlError) throw error; throw new ControlError("recovery-blocked"); }
+  });
   const value = executions.get(taskId);
   if (value === undefined) throw new ControlError("recovery-blocked");
   if (value instanceof ControlError) throw value;
