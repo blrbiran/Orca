@@ -9,6 +9,7 @@ import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
 import { pruneOwnBackups } from "./backupRetention.js";
 import { initialSchema, migrateSchema, schemaVersion } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
+import { invalidateReadScope } from "./readScope.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
 
 interface Owner { nonce:string; pid:number; started:string|null; host:string; path:string; startTimeUnreadable?:string }
@@ -212,6 +213,8 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
       transaction<T>(fn:()=>T):T {
         if (closed) throw new ControlError("control-store-closed");
         if (inTransaction) throw new ControlError("control-nested-transaction");
+        // A write inside a scoped read drops that read's memo before it begins, so no entry can hide the write.
+        invalidateReadScope(store);
         return privateIO(() => {
           connection.exec("BEGIN IMMEDIATE"); inTransaction = true; beginProjectionTransaction(store);
           try {

@@ -16,6 +16,7 @@ import { readGroupSnapshot, type GroupReadSnapshot, type StoredJsonResult } from
 import { planOrderTasks } from "../control/planOrder.js";
 import { isTerminalRunState } from "../control/budget.js";
 import { validateRetryGrantSource } from "../control/retryGrant.js";
+import { withReadScope } from "../control/readScope.js";
 import { denySiblingClaims, derivedPhaseTimeoutMs, frozenAllocationShape, offPlanEntryOf, readConfirmedTaskExecution } from "../control/executionSnapshot.js";
 import { frozenWorkAgent, resolveGroupSelections } from "../control/agentFreeze.js";
 import { runAgentAgrees } from "../control/agentSwitch.js";
@@ -935,6 +936,10 @@ function scheduleStartOf(store: ControlStore, groupId: string, body: Record<stri
 }
 
 export function readGroupSummaryFromSnapshot(store: ControlStore, groupId: string, snapshot?: GroupReadSnapshot, canonicalRecords?: ReadonlyMap<string, string>, sampledAt?: number): GroupSummaryV1 {
+  return withReadScope(store, () => readGroupSummaryScoped(store, groupId, snapshot, canonicalRecords, sampledAt));
+}
+
+function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?: GroupReadSnapshot, canonicalRecords?: ReadonlyMap<string, string>, sampledAt?: number): GroupSummaryV1 {
   const body = groupBody(store, groupId);
   // N1 spec §4.1, §11.2: a clarifying group is summarised without a plan or a proposal, and without a completion.
   const clarifying = body.status === "clarifying";
@@ -1223,6 +1228,16 @@ export function readControlSummary(
   forceComplete = false,
   cache?: GroupSourceCache,
 ): ControlSummaryV1 {
+  return withReadScope(store, () => readControlSummaryScoped(store, epoch, sinceChangeSeq, forceComplete, cache));
+}
+
+function readControlSummaryScoped(
+  store: ControlStore,
+  epoch: string,
+  sinceChangeSeq: number | null,
+  forceComplete: boolean,
+  cache?: GroupSourceCache,
+): ControlSummaryV1 {
   const state = readProjectionState(store);
   const changes = forceComplete || sinceChangeSeq === null
     ? { changeSeq: state.changeSeq, resetRequired: true, groups: allGroupIds(store).map(groupId => ({ groupId })) }
@@ -1233,6 +1248,10 @@ export function readControlSummary(
 
 /** Open membership is derived from the same archive mark as V1, without loading historical group snapshots. */
 export function readOpenGroupSummary(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode?: "verified-membership-snapshot") {
+  return withReadScope(store, () => readOpenGroupSummaryScoped(store, epoch, since, cache, mode));
+}
+
+function readOpenGroupSummaryScoped(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode?: "verified-membership-snapshot") {
   const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
   // Numeric v1 cursors cannot prove continuity after unjournaled repair. The opt-in reader is replacement-only.
   const cursor = mode === "verified-membership-snapshot" ? null : since;
@@ -2051,6 +2070,10 @@ export function deliveryQuestionView(store: ControlStore, groupId: string, body:
 }
 
 export function readControlGroup(store: ControlStore, epoch: string, groupId: string): GroupViewV1 {
+  return withReadScope(store, () => readControlGroupScoped(store, epoch, groupId));
+}
+
+function readControlGroupScoped(store: ControlStore, epoch: string, groupId: string): GroupViewV1 {
   // N1 spec §4.1 (DR25): the group view reads a plan; a clarifying group has its own view (requirement view).
   refuseClarifying(store, groupId);
   const body = groupBody(store, groupId);

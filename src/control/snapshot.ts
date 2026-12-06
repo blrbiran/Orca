@@ -10,6 +10,7 @@ import type { ControlStore } from "./store.js";
 import type { ArtifactRef } from "./types.js";
 import { archiveFile, captureTree, readArtifact, writeArtifact, type ArchiveDependencies, type TreeEntry } from "./archive.js";
 import { privateDirectory } from "./paths.js";
+import { memoized } from "./readScope.js";
 import { ControlError } from "./errors.js";
 import { artifactSchema, safeInteger } from "./schema.js";
 import { canonicalBytes } from "./canonicalJson.js";
@@ -114,16 +115,20 @@ export function isPrunedBody(body: string, hash: string): boolean {
 
 /** Read and re-hash a canonical authority record. Missing or damaged authority fails closed. */
 export function readCanonicalRecord(store: ControlStore, hash: string, canonicalRecords?: ReadonlyMap<string, string>): string {
-  let body: string;
-  if (canonicalRecords === undefined) {
+  if (canonicalRecords !== undefined) return verifyCanonicalRecord(hash, canonicalRecords.get(hash));
+  // One request reads the same record from many call sites (a plan's task contracts, a run's derived contract, an
+  // envelope); a scoped read verifies each hash once instead of re-hashing the same bytes per caller.
+  return memoized(store, "records", hash, () => verifyCanonicalRecord(hash, String((() => {
     const row = store.db.prepare("SELECT body FROM execution_snapshots WHERE hash=?").get(hash);
     if (!row) throw new ControlError("recovery-blocked");
-    body = String(row.body);
-  } else {
-    const stored = canonicalRecords.get(hash);
-    if (stored === undefined) throw new ControlError("recovery-blocked");
-    body = stored;
-  }
+    return row.body;
+  })())));
+}
+
+function verifyCanonicalRecord(hash: string, stored: string | undefined): string {
+  let body: string;
+  if (stored === undefined) throw new ControlError("recovery-blocked");
+  body = stored;
   if (isPrunedBody(body, hash)) throw new ControlError("recovery-blocked", `record-pruned:${hash}`);
   try {
     const parsed = JSON.parse(body);

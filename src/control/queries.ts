@@ -6,6 +6,7 @@ import { ControlError } from "./errors.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { readCanonicalRecord } from "./snapshot.js";
+import { memoized, memoizedForRecords } from "./readScope.js";
 import { blockedRequirementCall, refuseClarifying } from "./requirementRecords.js";
 import {
   amountProvenanceSchema,
@@ -115,15 +116,17 @@ function parseJson(body: unknown): unknown {
 }
 
 function readGroupAuthority(store: ControlStore, groupId: string): z.infer<typeof groupAuthoritySchema> {
-  const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-  if (!row) throw new ControlError("group-not-found");
-  const body = parseJson(row.body);
-  // N1 spec §4.1 (DR6): a clarifying group has no plan, proposal or work items; every reader of them refuses by name.
-  if ((body as { status?: unknown } | null)?.status === "clarifying") throw new ControlError("requirement-not-split", blockedRequirementCall(store, groupId));
-  const parsed = groupAuthoritySchema.safeParse(body);
-  if (!parsed.success || parsed.data.groupId !== groupId || parsed.data.plan.planHash !== parsed.data.planHash
-    || parsed.data.proposal.planHash !== parsed.data.planHash) return recoveryBlocked();
-  return parsed.data;
+  return memoized(store, "authorities", groupId, () => {
+    const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
+    if (!row) throw new ControlError("group-not-found");
+    const body = parseJson(row.body);
+    // N1 spec §4.1 (DR6): a clarifying group has no plan, proposal or work items; every reader of them refuses by name.
+    if ((body as { status?: unknown } | null)?.status === "clarifying") throw new ControlError("requirement-not-split", blockedRequirementCall(store, groupId));
+    const parsed = groupAuthoritySchema.safeParse(body);
+    if (!parsed.success || parsed.data.groupId !== groupId || parsed.data.plan.planHash !== parsed.data.planHash
+      || parsed.data.proposal.planHash !== parsed.data.planHash) return recoveryBlocked();
+    return parsed.data;
+  });
 }
 
 /**
@@ -134,6 +137,11 @@ function readGroupAuthority(store: ControlStore, groupId: string): z.infer<typeo
 export interface ArchivedPlanAuthority { groupId: string; graphVersion: number; planHash: string; canonicalJson: string; plan: ControlPlanV1; appendedTaskIds?: string[] }
 
 export function readArchivedPlan(store: ControlStore, groupId: string, canonicalRecords?: ReadonlyMap<string, string>): ArchivedPlanAuthority {
+  if (canonicalRecords !== undefined) return memoizedForRecords(store, "plansByRecords", canonicalRecords, groupId, () => readArchivedPlanUncached(store, groupId, canonicalRecords));
+  return memoized(store, "plans", groupId, () => readArchivedPlanUncached(store, groupId));
+}
+
+function readArchivedPlanUncached(store: ControlStore, groupId: string, canonicalRecords?: ReadonlyMap<string, string>): ArchivedPlanAuthority {
   // A supplied request-local batch is complete authority: absence refuses, never falls back to per-task SQL.
   const record = (hash: string): string => readCanonicalRecord(store, hash, canonicalRecords);
   const group = readGroupAuthority(store, groupId);
@@ -227,6 +235,11 @@ const budgetProposalRecordSchema = z.object({
 export type BudgetProposalRecord = z.infer<typeof budgetProposalRecordSchema>;
 
 export function readBudgetProposal(store: ControlStore, groupId: string, canonicalRecords?: ReadonlyMap<string, string>): BudgetProposalRecord {
+  if (canonicalRecords !== undefined) return memoizedForRecords(store, "proposalsByRecords", canonicalRecords, groupId, () => readBudgetProposalUncached(store, groupId, canonicalRecords));
+  return memoized(store, "proposals", groupId, () => readBudgetProposalUncached(store, groupId));
+}
+
+function readBudgetProposalUncached(store: ControlStore, groupId: string, canonicalRecords?: ReadonlyMap<string, string>): BudgetProposalRecord {
   const row = store.db.prepare("SELECT proposal_version,body FROM budget_proposals WHERE group_id=?").get(groupId);
   if (!row) {
     // N1 spec §4.1 (DR6): a clarifying group has no proposal row; it is refused by name, not as a broken store.
