@@ -47,3 +47,16 @@ the snapshots under the control state dir, newest first
 orca store list
 orca store list --json
 ```
+
+## `orca store scrub`
+
+verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)
+
+- What it does: runs locally.
+- Who may: anyone; runs here, needs no panel.
+- Exit codes: 0 every record verified (or the store has none); 1 at least one record is damaged or non-canonical; each is named.
+
+```
+orca store scrub
+orca store scrub --json
+```

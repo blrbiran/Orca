@@ -25,6 +25,7 @@ When `request` is present the outcome is uncertain (timeout, dropped connection,
 - `orca auth login`: 2 the panel refused, the request was denied or expired, or its URL was not a loopback URL; 130 interrupted; the request was cancelled
 - `orca store backup`: 0 the snapshot was written and passed an integrity check; 1 refused (no store, an existing name, a failed integrity check)
 - `orca store restore`: 0 the store was replaced (the previous one was moved aside); 1 refused: a panel holds the store, the snapshot is older than the live store without --force, or the snapshot fails integrity
+- `orca store scrub`: 0 every record verified (or the store has none); 1 at least one record is damaged or non-canonical; each is named
 - `orca release build`: 0 the artifact was written; 1 refused (not built, a build output missing, the name is taken)
 - `orca release verify`: 0 every file matches; 1 a file is missing or changed, or no artifact was named
 - `orca release use`: 0 the slot now points at the artifact; 1 refused (no such release, or the artifact fails its manifest)
