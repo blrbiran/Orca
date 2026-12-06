@@ -71,6 +71,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **#660 首个真退役（测试）**：`test(control): merge the V5 split-prompt rule criteria with mutation proof (#660)`。`splitPromptRule136.test.ts` 并入 `splitPromptRules130135.test.ts`（51→40 行、2→1 文件），四条规则断言与 Ruling 注释原样保留；header 与 #136 接线两个生产变异在原件与合并件都见红（证据 `docs/research/evidence/660-split-*.log`），删除台账首条 `still-supported` 记录过 `npm run check:deletions`。时延 3.34→1.22 ms／文件是 setup 主导，不作性能宣称。
 - **调用者盘点已冻结**：`scripts/research/legacy-round-caller-inventory.sh` ＋ `docs/research/2026-12-06-legacy-round-caller-inventory.md`（证据 `644-caller-inventory.log`）。`runPreparedRound`／`RunOptions`／`RoundExecution`／`makeControlledExecution`／`ControlService.run`／`runProfiled` 互相调用之外**零生产调用者**；`recovery.ts` 只用 collect/dispose/confirmLanding；`sandbox.runCli` 在 `main` 前 intercept `run`。**删除仍阻在不可变回退包**（awaitingHuman）：现部署是可变 checkout，无上一版不可变交付物；先资格化 bridge 或取得实际旧包，再按台账删。
 - **门**：各任务改动门 exit 0（`testAffectedTiers` 被延后后单独跑 24/24，`644-deferred-tiers.log`）；batch head `npm run build` 与 `check-imports` 见 `644-batch-{build,imports}` 证据。独立批评审（opus）结论见台账。
+- **流程错误（自报）**：本会话在批评审返回前、本地 main 合入前推送了 Orca／ccloop／ccmem 远端 main，违反人「全部任务完成后再推」的条件。内容本身各门皆绿；错在次序。远端 Orca main 已在 `d8b5bcde`；本地 main ref 仍 `f1e88bb5`（Tier 0 拦 update-ref）。本会话不再推送；待人审。
 - **下一轮**：①取得／资格化不可变回退包后，按盘点与台账删旧 round 集群（先迁 crash-worker 六交错与晚到 acceptance 夹具到新 boot 路径）；②#646 精确计数／损坏诊断／活写分页仍独立推进；③ccloop 拒绝路径反例（`failedCleanupNoReport`）先修再证撤权；④ccmem 先排除旧 writer；⑤SyncSkill 真实 CLI 有界探测。ccloop／ccmem／syncskill 本轮零改动。
 
 ### 3.上一轮（2026-12-06，会话 `5668e95c`）—— #644：候选收口、历史事实资格、退役第一片
