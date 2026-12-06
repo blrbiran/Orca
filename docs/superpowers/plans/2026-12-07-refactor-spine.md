@@ -89,10 +89,22 @@ descriptor table is the new single source. A first estimate from file sizes is ~
 
 **Task 6 — `readGroupFacts`.** One function computes the validated group fact set (membership, readability, repo,
 terminal facets, needs-you inputs, budget figures, first failing task) under `withReadScope`; `readGroupSummary`
-becomes a pure projection over it. Criterion: the card's JSON equals a frozen golden corpus (archived, blocked,
-requirement, multi-dir — captured from `main` before the change); the summary's per-group parse count is constant
-(extend `check-read-budgets` with a parse budget: parses == groups, not ×2). Mutation: bypass the scope memo in
-`readGroupFacts` → the parse budget is red.
+becomes a pure projection over it.
+
+**The measured target is the per-group constant, not the slope** (probe at this baseline, 10 tasks/group, live=archived):
+
+| groups | SQL | SQL/group | parses | group-body parses | parses/group |
+|---|---|---|---|---|---|
+| 8 | 163 | 20.4 | 48 | 16 | 2.0 |
+| 32 | 607 | 19.0 | 192 | 64 | 2.0 |
+| 64 | 1,199 | 18.7 | 384 | 128 | 2.0 |
+
+The read is already linear, so S4 cannot claim "linear instead of quadratic". What it can claim: each group's body is
+decoded **twice** (2 parses/group) and costs ~19 SQL, mostly per-group re-derivation that the fact set would share.
+Criterion: the card's JSON equals a frozen golden corpus (archived, blocked, requirement, multi-dir — captured from
+`main` before the change); **parses/group drops to 1** and SQL/group drops by a named amount, both asserted by an
+extended `check-read-budgets` arm. Mutation: bypass the scope memo in `readGroupFacts` → parses/group returns to 2 →
+the budget arm is red.
 
 Tasks 7–8 — detail, history, overview become projections over the same facts, each with its own golden corpus.
 
