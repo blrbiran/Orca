@@ -608,6 +608,10 @@ export const nonDurableControlErrorClassifications = {
   "store-snapshot-integrity": "internal",
   "store-restore-snapshot-missing": "internal",
   "store-restore-integrity": "internal",
+  // #644 P0.4: a restore verifies the sidecar manifest before it replaces anything. Missing names a snapshot with no
+  // manifest (its bytes alone are not lineage); mismatch names a manifest that does not describe these bytes.
+  "store-restore-manifest-missing": "internal",
+  "store-restore-manifest-mismatch": "internal",
   "store-restore-would-lose-work": "internal",
   "snapshot-base-unavailable": "internal",
   "snapshot-bundle-heads-mismatch": "internal",

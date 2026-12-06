@@ -1,0 +1,149 @@
+import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, writeFileSync, fsyncSync } from "node:fs";
+import { join } from "node:path";
+import { ControlError } from "../control/errors.js";
+import { assertRegular, privateDirectory, syncDirectory } from "../control/paths.js";
+
+/**
+ * P0.4 of the 2026-12-06 refactor plan: ownership of a control state directory, extracted from `openControlStore`
+ * so a restore can take it without opening SQLite.
+ *
+ * `openControlStore` acquires this lock before it opens the database and releases it on close. `orca store restore`
+ * replaces the database file and therefore needs the same ownership, but it must not open (and thereby create or
+ * migrate) the store it is about to replace. The two callers now share one primitive: one owner at a time, a nonce that
+ * identifies the acquisition, recovery only for an owner that is provably dead, and a release that never removes
+ * another acquisition's lock.
+ *
+ * Nothing here imports SQLite. `openControlStore` keeps its own umask handling and database work.
+ */
+
+export interface LockOwner {
+  nonce: string;
+  pid: number;
+  started: string | null;
+  host: string;
+  path: string;
+  startTimeUnreadable?: string;
+}
+
+export interface HeldLock {
+  /** This acquisition's identity. Every later assertion on this lock names it. */
+  readonly nonce: string;
+  /** True when the acquisition displaced a dead owner's lock rather than creating a fresh one. */
+  readonly recovered: boolean;
+  /** Assert that the lock is still this acquisition's (the holder's fast path: no path re-walk). */
+  assert(): void;
+  /** Remove the lock only if it is still this acquisition's. Idempotent. */
+  release(): void;
+}
+
+export interface AcquireOptions {
+  /** Take over the lock of an owner that is provably dead. Never a live one. */
+  recovery?: boolean;
+  /** A seam for the criteria: how the owner's start time is read (default `ps -p <pid> -o lstart=`). */
+  startTimeOf?: (pid: number, stateDir: string) => Promise<{ kind: "known"; value: string } | { kind: "absent" } | { kind: "unavailable"; errno: string; detail: string }>;
+}
+
+export function machineIdentity(): string {
+  let raw: string;
+  if (process.platform === "darwin") {
+    raw = execFileSync("/usr/sbin/ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"], { encoding: "utf8" }).match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/)?.[1] ?? "";
+  } else if (process.platform === "linux") raw = readFileSync("/etc/machine-id", "utf8").trim();
+  else throw new ControlError("control-host-identity-unavailable");
+  if (!/^[a-fA-F0-9-]{32,36}$/.test(raw)) throw new ControlError("control-host-identity-unavailable");
+  return createHash("sha256").update(raw).digest("hex");
+}
+
+function readOwner(path: string): LockOwner {
+  assertRegular(path);
+  const owner = JSON.parse(readFileSync(path, "utf8")) as LockOwner;
+  // #592: `started` may be null when ps could not be asked; the error text says how. An owner written before this
+  // change always has a string.
+  if (!owner.nonce || !Number.isSafeInteger(owner.pid) || owner.pid <= 0 || owner.started === undefined || !owner.host || !owner.path) throw new ControlError("control-owner-invalid");
+  return owner;
+}
+
+/** True only for ESRCH. A pid the caller may not signal (EPERM) is alive, not dead. */
+function definitelyDead(pid: number): boolean {
+  try { process.kill(pid, 0); return false; }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "ESRCH"; }
+}
+
+const defaultStartTimeOf: NonNullable<AcquireOptions["startTimeOf"]> = async (pid) => {
+  try { return { kind: "known", value: execFileSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).trim() }; }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return { kind: "unavailable", errno: typeof code === "string" ? code : "OTHER", detail: (error as Error).message };
+  }
+};
+
+/**
+ * Take the state directory's service lock. Throws `control-writer-active` while a live owner holds it; with
+ * `recovery`, displaces a lock whose owner is provably dead (the owner's host and path must match this directory, and
+ * the nonce is re-read so a racing recovery cannot take over a lock that changed hands).
+ */
+export async function acquireServiceLock(stateDirInput: string, options: AcquireOptions = {}): Promise<HeldLock> {
+  const stateDir = privateDirectory(stateDirInput, true);
+  const host = machineIdentity();
+  const lock = join(stateDir, "service-lock");
+  const ownerFile = join(lock, "owner.json");
+  const startState = await (options.startTimeOf ?? defaultStartTimeOf)(process.pid, stateDir);
+  const owner: LockOwner = startState.kind === "known"
+    ? { nonce: randomUUID(), pid: process.pid, started: startState.value, host, path: stateDir }
+    : { nonce: randomUUID(), pid: process.pid, started: null, host, path: stateDir, startTimeUnreadable: startState.kind === "unavailable" ? startState.errno : "absent" };
+  let recovered = false;
+  try { mkdirSync(lock, { mode: 0o700 }); chmodSync(lock, 0o700); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    if (!options.recovery) throw new ControlError("control-writer-active");
+    const recoveryLock = join(stateDir, "recovery-lock");
+    try { mkdirSync(recoveryLock, { mode: 0o700 }); } catch { throw new ControlError("control-recovery-busy"); }
+    try {
+      const old = readOwner(ownerFile);
+      if (old.host !== host || old.path !== stateDir) throw new ControlError("control-host-mismatch");
+      if (!definitelyDead(old.pid)) throw new ControlError("control-writer-active");
+      if (readOwner(ownerFile).nonce !== old.nonce) throw new ControlError("control-owner-changed");
+      renameSync(lock, join(stateDir, "retired-lock-" + randomUUID()));
+      mkdirSync(lock, { mode: 0o700 }); chmodSync(lock, 0o700);
+      recovered = true;
+    } finally { rmSync(recoveryLock, { recursive: true }); }
+  }
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    try { if (existsSync(ownerFile) && readOwner(ownerFile).nonce === owner.nonce) { rmSync(lock, { recursive: true }); syncDirectory(stateDir); } }
+    catch { /* A lock we can no longer read is not ours to remove. */ }
+  };
+  const assert = (): void => {
+    let current: LockOwner;
+    try { current = readOwner(ownerFile); }
+    catch (error) { throw error instanceof ControlError && error.code === "control-owner-invalid" ? error : new ControlError("control-owner-changed"); }
+    if (current.nonce !== owner.nonce) throw new ControlError("control-owner-changed");
+  };
+  try {
+    const fd = openSync(ownerFile, "wx", 0o600);
+    try { writeFileSync(fd, JSON.stringify(owner)); fsyncSync(fd); } finally { closeSync(fd); }
+    chmodSync(ownerFile, 0o600);
+    syncDirectory(lock); syncDirectory(stateDir);
+  } catch (error) { release(); throw error; }
+  return { nonce: owner.nonce, recovered, assert, release };
+}
+
+/** Assert that the lock belongs to the named acquisition. Throws `control-owner-changed` otherwise. */
+export function assertServiceLock(stateDirInput: string, nonce: string): void {
+  const stateDir = privateDirectory(stateDirInput, false);
+  const ownerFile = join(stateDir, "service-lock", "owner.json");
+  let owner: LockOwner;
+  try { owner = readOwner(ownerFile); }
+  catch (error) { throw error instanceof ControlError && error.code === "control-owner-invalid" ? error : new ControlError("control-owner-changed"); }
+  if (owner.nonce !== nonce) throw new ControlError("control-owner-changed");
+}
+
+/** The live owner's record, or null when the directory has no lock. Used by tests and diagnostics. */
+export function readServiceLockOwner(stateDirInput: string): LockOwner | null {
+  const stateDir = privateDirectory(stateDirInput, false);
+  const ownerFile = join(stateDir, "service-lock", "owner.json");
+  return existsSync(ownerFile) ? readOwner(ownerFile) : null;
+}

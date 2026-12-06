@@ -4,6 +4,7 @@ import { EntryRejection } from "../../entry/envelope.js";
 import { discoverSocketPath } from "../../entry/discovery.js";
 import { snapshotName, planRestore, restoreStore, snapshotStore } from "../../control/storeSnapshot.js";
 import { ControlError } from "../../control/errors.js";
+import { acquireServiceLock } from "../../service/serviceLock.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
 /**
@@ -46,18 +47,30 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
   const stateDir = stateDirOf(args, io);
   const snapshotFile = typeof args.flags.from === "string" ? args.flags.from : undefined;
   if (snapshotFile === undefined) throw new EntryRejection("store-restore-snapshot-required", "orca store restore needs --from <snapshot file>");
-  // A restore while a panel holds the store would interleave two stores' pages. Refuse unless the caller proves none.
+  // Ownership, not a socket check: a socket can be stale, and a live owner without one is the case that corrupts. The
+  // restore takes the same lock the opener takes; a live panel (socket or not) makes that fail with control-writer-active.
+  // `--panel-stopped` stays a named affirmation in the CLI, but it no longer substitutes for taking the lock.
   const socket = (() => { try { return discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env }); } catch { return null; } })();
-  if (socket !== null && existsSync(socket) && args.flags["panel-stopped"] !== true) {
-    throw new EntryRejection("store-restore-panel-running", `a panel socket exists at ${socket}; stop the panel (orca panel stop) and pass --panel-stopped`);
+  const planInput = planRestore(stateDir, snapshotFile);
+  if (args.flags["dry-run"] === true) {
+    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-plan-v1", ...planInput, socketPresent: socket !== null && existsSync(socket) } })}\n`);
+    return 0;
+  }
+  let lock;
+  try { lock = await acquireServiceLock(stateDir); }
+  catch (error) {
+    if (error instanceof ControlError && error.code === "control-writer-active" && socket !== null && existsSync(socket)) {
+      throw new EntryRejection("store-restore-panel-running", `a panel holds the store (socket ${socket}); stop the panel (orca panel stop), then restore`);
+    }
+    if (error instanceof ControlError) throw new EntryRejection(error.code, error.message);
+    throw error;
   }
   try {
     const plan = planRestore(stateDir, snapshotFile);
-    if (args.flags["dry-run"] === true) {
-      io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-plan-v1", ...plan } })}\n`);
-      return 0;
+    if (args.flags["panel-stopped"] !== true && socket !== null && existsSync(socket)) {
+      throw new EntryRejection("store-restore-panel-running", `a panel socket exists at ${socket}; stop the panel (orca panel stop) and pass --panel-stopped`);
     }
-    const result = restoreStore(stateDir, snapshotFile, { force: args.flags.force === true });
+    const result = restoreStore(stateDir, snapshotFile, { force: args.flags.force === true, heldUntil: lock.nonce });
     if (args.global.json) {
       io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-v1", ...result } })}\n`);
       return 0;
@@ -67,7 +80,7 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
   } catch (error) {
     if (error instanceof ControlError) throw new EntryRejection(error.code, error.message);
     throw error;
-  }
+  } finally { lock.release(); }
 }
 
 /** The snapshots already under the state dir, newest first, for `orca store list`. */

@@ -1,8 +1,6 @@
 import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
-import { createHash, randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
@@ -11,29 +9,8 @@ import { initialSchema, migrateSchema, schemaVersion } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { invalidateReadScope } from "./readScope.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
+import { acquireServiceLock, machineIdentity } from "../service/serviceLock.js";
 
-interface Owner { nonce:string; pid:number; started:string|null; host:string; path:string; startTimeUnreadable?:string }
-function machineIdentity(): string {
-  let raw: string;
-  if (process.platform === "darwin") {
-    raw = execFileSync("/usr/sbin/ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"], {encoding:"utf8"}).match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/)?.[1] ?? "";
-  } else if (process.platform === "linux") raw = readFileSync("/etc/machine-id", "utf8").trim();
-  else throw new ControlError("control-host-identity-unavailable");
-  if (!/^[a-fA-F0-9-]{32,36}$/.test(raw)) throw new ControlError("control-host-identity-unavailable");
-  return createHash("sha256").update(raw).digest("hex");
-}
-function readOwner(path: string): Owner {
-  assertRegular(path);
-  const owner = JSON.parse(readFileSync(path,"utf8")) as Owner;
-  // #592: `started` may be null when ps could not be asked; the error text says how. An owner written before this
-  // change always has a string.
-  if (!owner.nonce || !Number.isSafeInteger(owner.pid) || owner.pid <= 0 || owner.started === undefined || !owner.host || !owner.path) throw new ControlError("control-owner-invalid");
-  return owner;
-}
-function definitelyDead(pid: number): boolean {
-  try { process.kill(pid,0); return false; }
-  catch (error) { return (error as NodeJS.ErrnoException).code === "ESRCH"; }
-}
 function privateIO<T>(fn:()=>T):T {
   const old = process.umask(0o077);
   try { return fn(); } finally { process.umask(old); }
@@ -86,43 +63,18 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
   const stateDir = privateDirectory(options.stateDir, options.maintenance === undefined);
   const host = machineIdentity();
-  const lock = join(stateDir,"service-lock");
-  const ownerFile = join(lock,"owner.json");
   // #592 criterion 1: an unreadable ps must not keep the store from opening. The owner then carries `started: null`
   // plus the errno; recovery compares the nonce (it already re-reads the owner), which #592 spec §4.2 accepts.
-  const startReading = options.startTimeOf === undefined
-    ? (() => { try { return Promise.resolve({ kind: "known" as const, value: execFileSync("ps",["-p",String(process.pid),"-o","lstart="],{encoding:"utf8"}).trim() }); }
-               catch (error) { const code = (error as NodeJS.ErrnoException).code; return Promise.resolve({ kind: "unavailable" as const, errno: typeof code === "string" ? code : "OTHER", detail: (error as Error).message }); } })()
-    : options.startTimeOf(process.pid);
-  const startState = await startReading;
-  const owner:Owner = startState.kind === "known"
-    ? {nonce:randomUUID(),pid:process.pid,started:startState.value,host,path:stateDir}
-    : {nonce:randomUUID(),pid:process.pid,started:null,host,path:stateDir,startTimeUnreadable:startState.kind === "unavailable" ? startState.errno : "absent"};
-  let recovered = false;
-  try { mkdirSync(lock,{mode:0o700}); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    if (!options.recovery || options.maintenance !== undefined) throw new ControlError("control-writer-active");
-    const recoveryLock = join(stateDir,"recovery-lock");
-    try { mkdirSync(recoveryLock,{mode:0o700}); } catch { throw new ControlError("control-recovery-busy"); }
-    try {
-      const old = readOwner(ownerFile);
-      if (old.host !== host || old.path !== stateDir) throw new ControlError("control-host-mismatch");
-      if (!definitelyDead(old.pid)) throw new ControlError("control-writer-active");
-      if (readOwner(ownerFile).nonce !== old.nonce) throw new ControlError("control-owner-changed");
-      renameSync(lock,join(stateDir,"retired-lock-"+randomUUID()));
-      mkdirSync(lock,{mode:0o700});
-      recovered = true;
-    } finally { rmSync(recoveryLock,{recursive:true}); }
-  }
+  // Open must never recover: a CLI read or the panel that finds another owner is refused (maintenance too).
+  const held = await acquireServiceLock(stateDir, {
+    recovery: options.recovery === true && options.maintenance === undefined,
+    ...(options.startTimeOf === undefined ? {} : { startTimeOf: options.startTimeOf }),
+  });
+  const released = { value: false };
+  const release = () => { if (released.value) return; released.value = true; held.release(); };
+  const recovered = held.recovered;
   let db:DatabaseSync|undefined;
-  const release = () => {
-    if (existsSync(ownerFile) && readOwner(ownerFile).nonce === owner.nonce) { rmSync(lock,{recursive:true}); syncDirectory(stateDir); }
-  };
   try {
-    const fd = openSync(ownerFile,"wx",0o600);
-    try { writeFileSync(fd,JSON.stringify(owner)); fsyncSync(fd); } finally { closeSync(fd); }
-    syncDirectory(lock); syncDirectory(stateDir);
     const dbPath = join(stateDir,"control.sqlite");
     if (existsSync(dbPath)) {
       assertRegular(dbPath);
@@ -200,7 +152,7 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
     let closed = false;
     let inTransaction = false;
     let operationActive = false;
-    const assertOwner=()=>{if(closed || readOwner(ownerFile).nonce!==owner.nonce) throw new ControlError("control-owner-changed");};
+    const assertOwner=()=>{if(closed) throw new ControlError("control-owner-changed");held.assert();};
     const store:ControlStore = {
       stateDir, db:connection, ...(stagingSweep === undefined ? {} : { stagingSweep }), dispatchBlocked:recovered || !!connection.prepare("SELECT id FROM runs WHERE active=1 LIMIT 1").get(),
       now:options.now ?? Date.now,

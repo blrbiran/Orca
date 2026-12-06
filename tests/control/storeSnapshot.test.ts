@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { existsSync, readdirSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, statSync, writeSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openControlStore } from "../../src/control/store.js";
-import { planRestore, restoreStore, snapshotStore } from "../../src/control/storeSnapshot.js";
+import { copyFileStreaming, planRestore, restoreStore, snapshotStore } from "../../src/control/storeSnapshot.js";
+import { acquireServiceLock } from "../../src/service/serviceLock.js";
 
 async function withStore(run: (stateDir: string) => Promise<void>): Promise<void> {
   const root = await realpath(await mkdtemp(join(tmpdir(), "orca-store-snap-")));
   try { await run(join(root, "state")); } finally { await rm(root, { recursive: true, force: true }); }
+}
+
+/** Restore takes the same ownership the opener takes (P0.4): acquire it, run, release. */
+async function withLock<T>(stateDir: string, run: (heldUntil: string) => T | Promise<T>): Promise<T> {
+  const lock = await acquireServiceLock(stateDir);
+  try { return await run(lock.nonce); } finally { lock.release(); }
 }
 
 /** Advance the store one committed transaction, whether or not the caller's schema has a domain row handy. */
@@ -41,9 +49,11 @@ describe("control store backup and restore", () => {
       // Restoring the older snapshot would lose the second commit: refuse without --force.
       const plan = planRestore(stateDir, join(back, "one.snapshot"));
       expect(plan.losesWork).toBe(true);
-      expect(() => restoreStore(stateDir, join(back, "one.snapshot"))).toThrow(/would lose work|store-restore-would-lose-work/);
-      const restored = restoreStore(stateDir, join(back, "one.snapshot"), { force: true });
-      expect(existsSync(restored.replaced)).toBe(true);
+      await withLock(stateDir, (heldUntil) => {
+        expect(() => restoreStore(stateDir, join(back, "one.snapshot"), { heldUntil })).toThrow(/would lose work|store-restore-would-lose-work/);
+        const restored = restoreStore(stateDir, join(back, "one.snapshot"), { heldUntil, force: true });
+        expect(existsSync(restored.replaced)).toBe(true);
+      });
       const reopened = await openControlStore({ stateDir });
       try { expect(numberAt(reopened, "changeSeq")).toBe(plan.snapshotMarkers.changeSeq); }
       finally { reopened.close(); }
@@ -60,6 +70,9 @@ describe("control store backup and restore", () => {
       expect(manifest).toMatchObject({ schema: "orca-store-snapshot-v1", bytes: expect.any(Number), sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
       expect(manifest.schemaVersion).toBeGreaterThan(0);
       expect(manifest.sha256).toBe(snap.manifest.sha256);
+      // The lineage evidence a projection marker cannot carry: the store's own durable commit counter and identity.
+      expect(manifest.sourceChangeCounter).toBeGreaterThan(0);
+      expect(JSON.parse(manifest.identity)).toEqual({ host: expect.any(String), path: stateDir });
     });
   });
 
@@ -82,7 +95,7 @@ describe("control store backup and restore", () => {
       // Flip bytes past the header so the file is still openable-looking but no longer a valid database.
       bytes.writeUInt8(bytes[bytes.length - 100]! ^ 0xff, bytes.length - 100);
       await writeFile(snap.path, bytes);
-      expect(() => planRestore(stateDir, snap.path)).toThrow(/integrity/);
+      expect(() => planRestore(stateDir, snap.path)).toThrow(/integrity|manifest/);
     });
   });
 
@@ -94,8 +107,11 @@ describe("control store backup and restore", () => {
         commitOne(store);
         const live = join(stateDir, "control.sqlite");
         const before = await readFile(live);
-        await expect(Promise.resolve().then(() => restoreStore(stateDir, snap.path, { force: true })))
-          .rejects.toMatchObject({ code: "control-writer-active" });
+        // The real ownership test: taking the lock fails while the store's owner is alive, socket or no socket.
+        await expect(acquireServiceLock(stateDir)).rejects.toMatchObject({ code: "control-writer-active" });
+        // And a restore that merely claims an acquisition it does not hold cannot publish.
+        await expect(Promise.resolve().then(() => restoreStore(stateDir, snap.path, { force: true, heldUntil: "not-this-acquisition" })))
+          .rejects.toMatchObject({ code: "control-owner-changed" });
         expect(await readFile(live)).toEqual(before);
         store.assertOwner();
       } finally { store.close(); }
@@ -113,6 +129,16 @@ describe("control store backup and restore", () => {
     });
   });
 
+  it("refuses a snapshot with no manifest rather than trusting its bytes alone", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      const snap = snapshotStore(stateDir, join(stateDir, ".."), { name: "nomanifest" });
+      store.close();
+      await rm(join(stateDir, "..", "nomanifest.manifest.json"));
+      expect(() => planRestore(stateDir, snap.path)).toThrow(expect.objectContaining({ code: "store-restore-manifest-missing" }));
+    });
+  });
+
   it("equal projection markers do not authorize replacing a different database", async () => {
     await withStore(async (stateDir) => {
       const store = await openControlStore({ stateDir });
@@ -121,8 +147,9 @@ describe("control store backup and restore", () => {
       expect(numberAt(store, "changeSeq")).toBe(snap.manifest.changeSeq);
       store.close();
       expect(planRestore(stateDir, snap.path).losesWork).toBe(true);
-      await expect(Promise.resolve().then(() => restoreStore(stateDir, snap.path)))
-        .rejects.toMatchObject({ code: "store-restore-would-lose-work" });
+      await withLock(stateDir, (heldUntil) => {
+        expect(() => restoreStore(stateDir, snap.path, { heldUntil })).toThrow(expect.objectContaining({ code: "store-restore-would-lose-work" }));
+      });
     });
   });
 
@@ -131,9 +158,47 @@ describe("control store backup and restore", () => {
       const back = join(stateDir, "..");
       const store = await openControlStore({ stateDir });
       try { snapshotStore(stateDir, back, { name: "final" }); } finally { store.close(); }
-      restoreStore(stateDir, join(back, "final.snapshot"), { force: true });
+      await withLock(stateDir, (heldUntil) => restoreStore(stateDir, join(back, "final.snapshot"), { heldUntil, force: true }));
       expect(readdirSync(stateDir).filter((name) => name.includes(".restore-"))).toEqual([]);
     });
+  });
+
+  it("keeps the replaced store's sidecars with it instead of deleting them", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try { snapshotStore(stateDir, back, { name: "sidecars" }); } finally { store.close(); }
+      // A foreign writer may leave a WAL/SHM pair beside the database. Deleting them would detach committed pages from
+      // the image the restore keeps; they must move aside with the database.
+      await writeFile(join(stateDir, "control.sqlite-wal"), "stale-wal-bytes");
+      await writeFile(join(stateDir, "control.sqlite-shm"), "stale-shm-bytes");
+      const replaced = await withLock(stateDir, (heldUntil) => restoreStore(stateDir, join(back, "sidecars.snapshot"), { heldUntil, force: true }));
+      expect(await readFile(`${replaced.replaced}-wal`, "utf8")).toBe("stale-wal-bytes");
+      expect(await readFile(`${replaced.replaced}-shm`, "utf8")).toBe("stale-shm-bytes");
+      expect(existsSync(join(stateDir, "control.sqlite-wal"))).toBe(false);
+    });
+  });
+});
+
+describe("bounded restore copy", () => {
+  it("copies a large file in bounded chunks and reports its digest", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "orca-stream-copy-")));
+    try {
+      const source = join(root, "big.bin");
+      const target = join(root, "big.copy");
+      const chunk = Buffer.alloc(1 << 20, 0x5a);
+      const fd = openSync(source, "wx", 0o600);
+      try { for (let i = 0; i < 64; i++) writeSync(fd, chunk); } finally { closeSync(fd); }
+      const expected = createHash("sha256").update(Buffer.concat(Array.from({ length: 64 }, () => chunk))).digest("hex");
+      const before = process.memoryUsage().arrayBuffers;
+      const result = copyFileStreaming(source, target);
+      const growth = process.memoryUsage().arrayBuffers - before;
+      expect(result.bytes).toBe(64 * (1 << 20));
+      expect(result.sha256).toBe(expected);
+      expect(statSync(target).size).toBe(64 * (1 << 20));
+      // A whole-file read would hold >= 64 MiB; the streaming copy holds one chunk at a time.
+      expect(growth).toBeLessThan(24 * (1 << 20));
+    } finally { await rm(root, { recursive: true, force: true }); }
   });
 });
 
