@@ -1,0 +1,102 @@
+# Legacy round caller inventory
+
+Observed at commit:
+b2a7cffbf78c43323ae37199a8ca5c3f0f177e17 docs(spec): evidence-led retirement order with builder-check dispositions (#644 #660)
+
+## grep -rn "runPreparedRound|RunOptions|RoundExecution|makeControlledExecution" src tests scripts skills package.json
+src/scheduler/preflight.ts:103: * `--adapter-config` guard are deleted; this rejection is printed by `runPreparedRound`, the round the control path
+src/scheduler/reconcile.ts:515: * function is used by `runPreparedRound`'s reconciliation. Text above kept verbatim. ***
+src/scheduler/ledgerWiring.ts:242: * deleted, `runPreparedRound` prints it ***) — both sides' intent, the conflict
+src/scheduler/planReport.ts:112: * other caller is `runPreparedRound`, which prints this report before a round executes. Text above kept verbatim. ***
+src/scheduler/roundPreview.ts:67: * needs this before a round spends anything is now runPreparedRound, called by the control path and the test
+src/scheduler/roundPreview.ts:77: * deleted; the round this describes now runs through `runPreparedRound` from the control path (and, in tests,
+src/scheduler/roundPreview.ts:191:    // schedules on these values is runPreparedRound's. ***
+src/scheduler/run.ts:44:export interface RoundExecution {
+src/scheduler/run.ts:60:export interface RunOptions {
+src/scheduler/run.ts:149:  execution: RoundExecution;
+src/scheduler/run.ts:446:export async function runPreparedRound(round: Round, options: RunOptions, execution: RoundExecution): Promise<number> {
+src/commands/local/devTools.ts:127:  // deleted; loadRound and renderRound are now the calls the control path's `runPreparedRound` round makes. ***
+src/control/schedulerBridge.ts:4:import type { Round, RoundExecution } from "../scheduler/run.js";
+src/control/schedulerBridge.ts:125:export function makeControlledExecution(service:ControlService,groupId:string,selection?:ExecutionProfileSelection,handoffSelection?:ExecutionProfileSelection):RoundExecution {
+src/control/service.ts:46:  async run(groupId:string, planPath:string, options: import("../scheduler/run.js").RunOptions = {}):Promise<number> {
+src/control/service.ts:50:    const {loadRound,runPreparedRound}=await import("../scheduler/run.js");
+src/control/service.ts:51:    const {makeControlledExecution}=await import("./schedulerBridge.js");
+src/control/service.ts:54:    return await runPreparedRound(loaded.round,options,makeControlledExecution(this,groupId));
+src/control/service.ts:57:  async runProfiled(groupId:string,planPath:string,selection:ExecutionProfileSelection,handoffSelection:ExecutionProfileSelection,options:import("../scheduler/run.js").RunOptions={}):Promise<number> {
+src/control/service.ts:60:      const {loadRound,runPreparedRound}=await import("../scheduler/run.js");
+src/control/service.ts:61:      const {makeControlledExecution}=await import("./schedulerBridge.js");
+src/control/service.ts:64:      return await runPreparedRound(loaded.round,options,makeControlledExecution(this,groupId,selection,handoffSelection));
+src/corrections/correct.ts:177: * now blocks every future round on this repository (runPreparedRound takes the same lock, on the control path). ***
+src/corrections/correct.ts:183: * round that takes the repo lock is now `runPreparedRound` (control path), which also never takes the store lock. ***
+tests/scheduler/sandbox.ts:17:import { loadRound, runPreparedRound } from "../../src/scheduler/run.js";
+tests/scheduler/sandbox.ts:18:import type { RoundExecution } from "../../src/scheduler/run.js";
+tests/scheduler/sandbox.ts:356: * `runPreparedRound` -- the function the control path also calls -- the same no-op preflight / reconcileBudget / land
+tests/scheduler/sandbox.ts:359: * `mode` is "legacy" (controller ruling C-5, src/scheduler/run.ts RoundExecution): "controlled" requires an approved
+tests/scheduler/sandbox.ts:378:  const execution: RoundExecution = {
+tests/scheduler/sandbox.ts:391:  return runPreparedRound(loaded.round, runOptions, execution);
+tests/control/finalReview.test.ts:19:import { collectControlled,makeControlledExecution,disposeControlled } from "../../src/control/schedulerBridge.js";
+tests/control/finalReview.test.ts:83:   try{const plan={targetRepo:h.info.target,workBranch:"orca/w",runsDir:join(h.root,"runs")} as Parameters<ReturnType<typeof makeControlledExecution>["land"]>[0];await makeControlledExecution(service,"g1").land(plan,[run],run.attemptSha!,async()=>{merges++;return landIntoW(plan,run);});}finally{await lock.release();}
+tests/control/finalReview.test.ts:110:   await expect(makeControlledExecution(service,"distinct").preflight({plan:{targetRepo:h.root,tasks:[{taskId:"T1",dependsOn:[]},{taskId:"T2",dependsOn:["T1"]}]},contracts:new Map([["T1",s.w1.contract],["T2",s.w2.contract]])} as never)).resolves.toBeUndefined();
+tests/control/legacyAgentRouting.test.ts:11:import { makeControlledExecution } from "../../src/control/schedulerBridge.js";
+tests/control/legacyAgentRouting.test.ts:72:      const execution = makeControlledExecution(new ControlService(h.store, preflight.port), "g1");
+tests/control/fixtures/crash-worker.mjs:9:import { collectControlled,makeControlledExecution } from "../../../src/control/schedulerBridge.ts";
+tests/control/fixtures/crash-worker.mjs:30:await makeControlledExecution(service,"g1").land(plan,[run],run.attemptSha,()=>landIntoW(plan,run));
+tests/control/schedulerBridge.test.ts:26: const {runPreparedRound}=await import("../../src/scheduler/run.js");
+tests/control/schedulerBridge.test.ts:28: await expect(runPreparedRound({} as never,{}, {
+tests/control/schedulerBridge.test.ts:78: const {makeControlledExecution}=await import("../../src/control/schedulerBridge.js");
+tests/control/schedulerBridge.test.ts:79: const {runPreparedRound,loadRound}=await import("../../src/scheduler/run.js");
+tests/control/schedulerBridge.test.ts:96:  const execution=makeControlledExecution(service,"g");
+tests/control/schedulerBridge.test.ts:110:  expect(await (mode==="success"?service.run("g",p.planPath,{log:x=>messages.push(x),logError:x=>messages.push(x)}):runPreparedRound(loaded.round,{log:x=>messages.push(x),logError:x=>messages.push(x)},execution)),messages.join("\n")).toBe(mode==="success"?2:3);
+scripts/research/legacy-round-caller-inventory.sh:10:echo '## grep -rn "runPreparedRound|RunOptions|RoundExecution|makeControlledExecution" src tests scripts skills package.json'
+scripts/research/legacy-round-caller-inventory.sh:11:grep -rn "runPreparedRound\|RunOptions\|RoundExecution\|makeControlledExecution" src tests scripts skills package.json
+scripts/research/legacy-round-caller-inventory.sh:23:grep -rn "runPreparedRound\|scheduler/run" src/commands src/entry
+
+## grep -rn "scheduler/run" src tests scripts
+src/ledger/writer.ts:11: * Exported so subsystem C's allocator (src/scheduler/runId.ts) can check a
+src/control/schedulerBridge.ts:4:import type { Round, RoundExecution } from "../scheduler/run.js";
+src/control/service.ts:46:  async run(groupId:string, planPath:string, options: import("../scheduler/run.js").RunOptions = {}):Promise<number> {
+src/control/service.ts:50:    const {loadRound,runPreparedRound}=await import("../scheduler/run.js");
+src/control/service.ts:57:  async runProfiled(groupId:string,planPath:string,selection:ExecutionProfileSelection,handoffSelection:ExecutionProfileSelection,options:import("../scheduler/run.js").RunOptions={}):Promise<number> {
+src/control/service.ts:60:      const {loadRound,runPreparedRound}=await import("../scheduler/run.js");
+src/corrections/fields.ts:2:import { deriveRunId } from "../scheduler/runId.js";
+tests/scheduler/loopPlanCli.test.ts:3:import { loadRound } from "../../src/scheduler/run.js";
+tests/scheduler/sandbox.ts:17:import { loadRound, runPreparedRound } from "../../src/scheduler/run.js";
+tests/scheduler/sandbox.ts:18:import type { RoundExecution } from "../../src/scheduler/run.js";
+tests/scheduler/sandbox.ts:19:import { allocateRunId } from "../../src/scheduler/runId.js";
+tests/scheduler/sandbox.ts:359: * `mode` is "legacy" (controller ruling C-5, src/scheduler/run.ts RoundExecution): "controlled" requires an approved
+tests/scheduler/harvest.test.ts:5:import { allocateRunId } from "../../src/scheduler/runId.js";
+tests/scheduler/ccloopRunner.test.ts:5:import { allocateRunId } from "../../src/scheduler/runId.js";
+tests/scheduler/runId.test.ts:3:import { deriveRunId } from "../../src/scheduler/runId.js";
+tests/scheduler/otherSide.test.ts:4:import { otherSideOf } from "../../src/scheduler/run.js";
+tests/scheduler/scenarios/S6.test.ts:6:import { allocateRunId } from "../../../src/scheduler/runId.js";
+tests/scheduler/scenarios/S16.test.ts:6:import { allocateRunId } from "../../../src/scheduler/runId.js";
+tests/scheduler/scenarios/S7.test.ts:8:import { allocateRunId } from "../../../src/scheduler/runId.js";
+tests/scheduler/scenarios/S5.test.ts:6:import { allocateRunId } from "../../../src/scheduler/runId.js";
+tests/scheduler/scenarios/S15.test.ts:5:import { allocateRunId, deriveRunId } from "../../../src/scheduler/runId.js";
+tests/scheduler/scenarios/S8.test.ts:6:import { allocateRunId } from "../../../src/scheduler/runId.js";
+tests/scheduler/scenarios/S9.test.ts:5:import { allocateRunId } from "../../../src/scheduler/runId.js";
+tests/scheduler/ledgerWiring.test.ts:7:import { deriveRunId } from "../../src/scheduler/runId.js";
+tests/control/schedulerBridge.test.ts:26: const {runPreparedRound}=await import("../../src/scheduler/run.js");
+tests/control/schedulerBridge.test.ts:79: const {runPreparedRound,loadRound}=await import("../../src/scheduler/run.js");
+scripts/research/legacy-round-caller-inventory.sh:13:echo '## grep -rn "scheduler/run" src tests scripts'
+scripts/research/legacy-round-caller-inventory.sh:14:grep -rn "scheduler/run" src tests scripts
+scripts/research/legacy-round-caller-inventory.sh:23:grep -rn "runPreparedRound\|scheduler/run" src/commands src/entry
+scripts/research/legacy-round-caller-inventory.sh:27:grep -rn "import(.*scheduler/run" src tests
+
+## grep -rn "new ControlService" src
+src/control/recovery.ts:47: const service=new ControlService(store,port),blocked=new Set<string>();
+
+## package entry
+{"bin":{"orca":"bin/orca"},"exports":null}
+
+## registry/MCP/CLI sweep (zero hits expected)
+src/commands/local/devTools.ts:127:  // deleted; loadRound and renderRound are now the calls the control path's `runPreparedRound` round makes. ***
+grep_rc=0
+
+## dynamic import sweep
+src/control/service.ts:46:  async run(groupId:string, planPath:string, options: import("../scheduler/run.js").RunOptions = {}):Promise<number> {
+src/control/service.ts:50:    const {loadRound,runPreparedRound}=await import("../scheduler/run.js");
+src/control/service.ts:57:  async runProfiled(groupId:string,planPath:string,selection:ExecutionProfileSelection,handoffSelection:ExecutionProfileSelection,options:import("../scheduler/run.js").RunOptions={}):Promise<number> {
+src/control/service.ts:60:      const {loadRound,runPreparedRound}=await import("../scheduler/run.js");
+tests/control/schedulerBridge.test.ts:26: const {runPreparedRound}=await import("../../src/scheduler/run.js");
+tests/control/schedulerBridge.test.ts:79: const {runPreparedRound,loadRound}=await import("../../src/scheduler/run.js");
