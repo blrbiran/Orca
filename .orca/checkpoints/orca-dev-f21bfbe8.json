@@ -3,46 +3,59 @@
   "runId": "orca-dev-f21bfbe8",
   "runtime": "claude-code",
   "sessionRef": "f21bfbe8-3783-47a3-852f-79efa657a230",
-  "writtenAt": "2026-12-06T04:55:48.144Z",
-  "head": "4781eb86623b67680d7d22a2fa80347063be0074",
+  "writtenAt": "2026-12-06T05:57:40.967Z",
+  "head": "44cf3de202f171f944bfb22444bf5501d87d47b4",
   "level": {
     "kind": "reading",
-    "level": 335698,
+    "level": 551761,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Wire check-read-budgets.mts into npm run gate (P0.5) and prove it red on a re-introduced quadratic read",
-    "P0.2 release artifact + rollback (unblocks legacy-round deletion)",
-    "P0.1/P0.2 for ccloop, ccmem, SyncSkill",
-    "Then Phase 1 read ladder (#646a-e), Phase 2 #649, Phase 4 tests"
+    "Rehearse P0.2 on a real service: install artifact -> upgrade -> 'release use previous' -> restart, checking build identity and a read (entry wiring is implemented and tested in-process)",
+    "Phase 1 read ladder: #646a open-membership accelerator, #646b batched open read, #646c exact facets, #646d scoped cursor, #646e Web default switch",
+    "P0.1/P0.2 parity for ccloop (build-info exists), ccmem, SyncSkill",
+    "Independent review of 2026-12-06-orca-refactor-master-plan.md (the human asked for a spec review before the next plan)"
   ],
   "open": [
-    "readConfirmedTaskExecution re-validates all tasks per call (193 ms/50 tasks on the write path); registered, not changed",
-    "controlPollBenchmark all-live-detail 36.6 s baseline; not gated yet"
+    "readConfirmedTaskExecution re-validates every task per call: 50 tasks 193 ms on the write path; registered, not changed",
+    "summary still one full pass: 164 groups ~3,159 SQL / 249 ms; not yet the open-only route",
+    "full gate green (8,129 passed / 0 failed / 11 skipped, exit 0) ran BEFORE the final entry-wiring commit; that commit is covered by 8 targeted files / 56 tests + typecheck only",
+    "the 2026-12-05 master design's import-cycle target is untouched: 11 cycles / 253 files / 1,183 edges"
   ],
   "awaitingHuman": [
     {
+      "kind": "irreversible",
+      "what": "push Orca local main (allow-push is active but nothing was pushed this session)"
+    },
+    {
       "kind": "named-authorization",
-      "what": "immutable previous-deployment package for the legacy-round deletion is now producible via P0.2, but P0.2 itself is not yet built"
+      "what": "a real deployed artifact must be exercised before the legacy round is deleted"
     }
   ],
   "measurements": [
     {
-      "command": "node --import tsx scripts/check-read-budgets.mts",
+      "command": "npm run gate",
       "exitCode": 0,
-      "commit": "4781eb86623b67680d7d22a2fa80347063be0074",
-      "observedAt": "2026-12-06T04:55:48.075Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f21bfbe8-dhQ30T/1.txt"
+      "commit": "44cf3de202f171f944bfb22444bf5501d87d47b4",
+      "observedAt": "2026-12-06T05:57:04.059Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f21bfbe8-DHGGxV/1.txt"
     },
     {
-      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-644-pin.FFDU0P/ccloop/dist/cli.js npm test -- --base <parent> --maxWorkers=2",
-      "exitCode": 1,
-      "commit": "4781eb86623b67680d7d22a2fa80347063be0074",
-      "observedAt": "2026-12-06T04:55:48.084Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f21bfbe8-dhQ30T/2.txt"
+      "command": "node --import tsx scripts/check-read-budgets.mts",
+      "exitCode": 0,
+      "commit": "44cf3de202f171f944bfb22444bf5501d87d47b4",
+      "observedAt": "2026-12-06T05:57:21.547Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f21bfbe8-DHGGxV/2.txt"
+    },
+    {
+      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-644-pin.FFDU0P/ccloop/dist/cli.js npx vitest run --maxWorkers=2 tests/control/readScope.test.ts tests/control/storeSnapshot.test.ts tests/service/release.test.ts tests/service/command.test.ts tests/panel/panelHealth.test.ts",
+      "exitCode": 0,
+      "commit": "44cf3de202f171f944bfb22444bf5501d87d47b4",
+      "observedAt": "2026-12-06T05:57:40.870Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f21bfbe8-DHGGxV/3.txt"
     }
   ]
 }
