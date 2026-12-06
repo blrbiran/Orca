@@ -90,3 +90,25 @@ read-budget guard's three named reads.
 Each run makes one call per fixture size. Node 22 was run twice (626.9 and 654.3 ms at 15 tasks); the counts matched on every run. This is a work-shape observation, not a latency claim, and not a measured production acceptance pass. No fix was
 attempted and no criterion was changed in this session. The elapsed column is reported only to show the scale of the
 repeated work; the counters are the evidence.
+
+## Follow-up (2026-12-06, session `644` continuation): the slice landed
+
+`readConfirmedTaskExecution` now validates the group once per synchronous read (`readScope.ts` memo, key
+`executions`) and answers each task from that index; `acceptanceCommands` wraps its union in one read scope, and
+`acceptanceCommandViews` serves the landing watch's landed subset and its `all` view from a single validation.
+The per-task checks are unchanged: the same proposal, archived plan, every work item's retry source, the frozen
+snapshot's identity and allocations, each derived contract, the frozen agent entry and skills entry, the same
+precedence (a corrupt sibling refuses the whole group), `recovery-blocked` for the same failures.
+
+Re-measured with the same fixture and counters (Node 22.23.4, Darwin arm64, commit `afbaa094`):
+
+| Tasks | SQL before | SQL after | parses before | parses after | elapsed after (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 5 | 331 | 21 | 40 | 15 | 3.8 |
+| 15 | 4,891 | 51 | 270 | 45 | 7.3 |
+| 30 | 32,731 | 96 | 990 | 90 | 14.5 |
+| 60 | — | 186 | — | 180 | 27.1 |
+
+Cost is now proportional to the tasks the union selects. The routine guard (`scripts/check-read-budgets.mts`) pins it:
+15 tasks ≤ 200 SQL, and 4× tasks may not grow SQL or parses by more than 4×. Mutations that remove the read scope, that
+remove the memo, and that skip sibling validation each turn a named criterion red (clone `/tmp/644-mut-t6.*`).
