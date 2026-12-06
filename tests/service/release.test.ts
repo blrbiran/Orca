@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -107,6 +107,32 @@ describe("release artifacts", () => {
     const second = fixture();
     rmSync(join(second.checkout, "node_modules"), { recursive: true });
     expect(() => buildReleaseArtifact(second.checkout, second.releases)).toThrow(expect.objectContaining({ code: "release-closure-missing" }));
+  });
+
+  it("refuses an artifact with a file the manifest does not list", () => {
+    const { checkout, releases } = fixture();
+    const artifact = buildReleaseArtifact(checkout, releases);
+    // A file added after packaging is not covered by any hash; installing it would run bytes nobody verified.
+    writeFileSync(join(artifact.dir, "dist", "injected.js"), "console.log('injected');\n");
+    expect(() => verifyReleaseArtifact(artifact.dir)).toThrow(expect.objectContaining({ code: "release-file-unlisted" }));
+  });
+
+  it("refuses a symlink that ships bytes the manifest did not hash", () => {
+    const { checkout, releases } = fixture();
+    // A package installed through a link (a worktree's node_modules) must be copied by content; a link inside the
+    // artifact would resolve to whatever the target holds at run time, which the manifest never saw.
+    rmSync(join(checkout, "node_modules", "zod"), { recursive: true });
+    const real = join(checkout, "..", "linked-zod");
+    mkdirSync(real, { recursive: true });
+    writeFileSync(join(real, "package.json"), JSON.stringify({ name: "zod", version: "3.0.0" }));
+    writeFileSync(join(real, "index.js"), "export const z = 1;\n");
+    symlinkSync(real, join(checkout, "node_modules", "zod"), "dir");
+    const artifact = buildReleaseArtifact(checkout, releases);
+    expect(lstatSync(join(artifact.dir, "node_modules", "zod")).isSymbolicLink()).toBe(false);
+    expect(readFileSync(join(artifact.dir, "node_modules", "zod", "index.js"), "utf8")).toBe("export const z = 1;\n");
+    // A link planted inside a built artifact is refused rather than hashed through.
+    symlinkSync(join(artifact.dir, "dist", "cli.js"), join(artifact.dir, "dist", "alias.js"));
+    expect(() => verifyReleaseArtifact(artifact.dir)).toThrow(expect.objectContaining({ code: "release-file-unlisted" }));
   });
 
   it("refuses an artifact whose file changed after packaging", () => {

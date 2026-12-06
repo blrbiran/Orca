@@ -87,7 +87,11 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
   return { dir, manifest };
 }
 
-/** Re-hash every file the manifest names; a release with a missing or changed file is refused, not installed. */
+/**
+ * Re-hash every file the manifest names, and require the artifact to hold nothing else: a file added after packaging is
+ * bytes no hash covers, and a symlink would resolve to content the manifest never saw. A release with a missing,
+ * changed or unlisted file (or any symlink) is refused, never installed.
+ */
 export function verifyReleaseArtifact(dir: string): ArtifactManifest {
   const file = join(dir, "manifest.json");
   if (!existsSync(file)) throw new ServiceRejection("release-manifest-missing", `${file} does not exist`);
@@ -98,7 +102,24 @@ export function verifyReleaseArtifact(dir: string): ArtifactManifest {
     if (!existsSync(target)) throw new ServiceRejection("release-file-missing", `${target} is listed in the manifest but absent`);
     if (sha256(target) !== hash) throw new ServiceRejection("release-file-changed", `${target} does not match the manifest`);
   }
+  // Coverage, not only integrity: walk what is actually on disk and require every path to be a regular file the manifest
+  // names. `manifest.json` is the one file that describes itself.
+  for (const rel of walkIncludingLinks(dir)) {
+    if (rel === "manifest.json") continue;
+    if (!Object.hasOwn(manifest.files, rel)) throw new ServiceRejection("release-file-unlisted", `${join(dir, rel)} is present but no manifest hash covers it`);
+  }
   return manifest;
+}
+
+/** Every path under `dir`, symlinks included (walk() reports regular files only, which is what packaging copies). */
+function walkIncludingLinks(dir: string, base = dir, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkIncludingLinks(full, base, out);
+    else out.push(full.slice(base.length + 1));
+  }
+  return out;
 }
 
 /**
