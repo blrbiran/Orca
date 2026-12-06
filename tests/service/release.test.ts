@@ -125,6 +125,13 @@ describe("release artifacts", () => {
     expect(() => buildReleaseArtifact(second.checkout, second.releases)).toThrow(expect.objectContaining({ code: "release-closure-missing" }));
   });
 
+  it("verifies an artifact named with a trailing slash", () => {
+    const { checkout, releases } = fixture();
+    const artifact = buildReleaseArtifact(checkout, releases);
+    // A person copies a path out of `ls -d` and gets a trailing slash; the coverage walk must name the same files.
+    expect(() => verifyReleaseArtifact(`${artifact.dir}/`)).not.toThrow();
+  });
+
   it("refuses an artifact with a file the manifest does not list", () => {
     const { checkout, releases } = fixture();
     const artifact = buildReleaseArtifact(checkout, releases);

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { closeSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { ServiceRejection } from "./rejection.js";
 import { checkDist } from "./config.js";
 import { syncDirectory } from "../control/paths.js";
@@ -144,7 +144,9 @@ function walkIncludingLinks(dir: string, base = dir, out: string[] = []): string
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) walkIncludingLinks(full, base, out);
-    else out.push(full.slice(base.length + 1));
+    // `relative` rather than a slice: an artifact named `.../` (a path copied out of `ls -d`) has one more
+    // separator than the joined children, and a slice would shift every name by one character.
+    else out.push(relative(base, full).split(sep).join("/"));
   }
   return out;
 }
