@@ -1,0 +1,6 @@
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.92s
+web-build-stamp: sha256:5d459ed929d0f10c1ebd6526d552799a8e467ed2b91fe41e94ab02677e0bb6ac
+cat: dist/build-info.json: No such file or directory

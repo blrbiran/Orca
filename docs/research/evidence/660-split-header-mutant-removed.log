@@ -1,0 +1,45 @@
+
+ RUN  v5.0.3 /private/tmp/orca-644-local-clone.I7QGeS/orca
+
+··x·x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/splitPromptRule136.test.ts > the split instruction's no-verify-only rule (#136) > keeps the rule in instruction version 5
+AssertionError: expected 'Orca requirement split, instruction v…' to be 'Orca requirement split, instruction v…' // Object.is equality
+
+Expected: "Orca requirement split, instruction version 5."
+Received: "Orca requirement split, instruction version 5 MUTATED."
+
+ ❯ tests/control/splitPromptRule136.test.ts:21:43
+     19|
+     20|   it("keeps the rule in instruction version 5", () => {
+     21|     expect(instruction.split("\n", 1)[0]).toBe("Orca requirement split…
+       |                                           ^
+     22|   });
+     23| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/control/splitPromptRules130135.test.ts > the split instruction's setup and check rules (#130, #135) > keeps these rules in instruction version 5
+AssertionError: expected 'Orca requirement split, instruction v…' to be 'Orca requirement split, instruction v…' // Object.is equality
+
+Expected: "Orca requirement split, instruction version 5."
+Received: "Orca requirement split, instruction version 5 MUTATED."
+
+ ❯ tests/control/splitPromptRules130135.test.ts:26:43
+     24|
+     25|   it("keeps these rules in instruction version 5", () => {
+     26|     expect(instruction.split("\n", 1)[0]).toBe("Orca requirement split…
+       |                                           ^
+     27|   });
+     28| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 3 passed (5)
+   Start at  10:24:46
+   Duration  2.08s (transform 67%, import 19%, setup 8%, tests 6%)
+
