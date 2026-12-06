@@ -1,0 +1,63 @@
+
+ RUN  v5.0.3 /Users/biran/code/skills/orca/Orca/.claude/worktrees/644-retirement-batch
+
+(node:71939) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Cloning into '/private/tmp/orca-tmp-DRhFRu/orca-control-T6EqE4/runs/run-c191d862-2117-45c6-bdbd-d5291c53f141/repo'...
+done.
+HEAD is now at 13adec3 base
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-o6MQJr/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-k46T7e/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-le7K37/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-jTsJGf/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-NssRnj/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-87yGbe/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-wN81zL/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-tSw7CX/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-DRhFRu/orca-control-bEXtk3/runs/run-7c33da61-4c31-420e-81f0-9aa86ff284be/repo'...
+done.
+HEAD is now at 09afd89 base
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-EhjFg6/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-7g6JeJ/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-OykdP6/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-mtTKqT/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-D8cBYw/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-Ncg2ev/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-hdqhfH/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-bW3ppi/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-DRhFRu/orca-control-Iuwwbb/runs/run-b6e687a0-7e39-4b50-9afa-bda664c591fb/repo'...
+done.
+HEAD is now at 962eb58 base
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-Z5taXf/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-0cgYUe/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-17D0Mq/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-ZZcff3/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-7yQ70C/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-azAUYz/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-YhN0fl/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-NDHvU6/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-DRhFRu/orca-control-aDjytG/runs/run-a4302b43-2fe5-4c94-9df0-e5e2d941134e/repo'...
+done.
+HEAD is now at eb17046 base
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-C1gQRf/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-q2WQ2l/input.bundle is okay
+Cloning into '/private/tmp/orca-tmp-DRhFRu/orca-control-aDjytG/runs/run-21de8df9-d53c-4df8-a875-8e7ca3434adf/repo'...
+done.
+HEAD is now at eb17046 base
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-FN7rl4/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-dObDAN/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-4V4Oa5/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-sLe2FG/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-aKSI4V/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-g36Eg7/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-iLRNAX/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-hOpfnv/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-9aVS37/input.bundle is okay
+/tmp/orca-tmp-DRhFRu/orca-snapshot-verify-HisGdg/input.bundle is okay
+·
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  10:34:44
+   Duration  13.67s (tests 94%, transform 3%, import 3%)
+
