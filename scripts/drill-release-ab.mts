@@ -34,6 +34,8 @@ const env = {
   ORCA_PANEL_BIND: "127.0.0.1",
   ORCA_PANEL_PORT: String(19000 + Math.floor(Math.random() * 900)),
   ORCA_PROJECTS_FILE: join(home, "projects.json"),
+  ORCA_LAUNCH_AGENTS_DIR: join(root, "LaunchAgents"),
+  ORCA_SYSTEMD_USER_DIR: join(root, "systemd-user"),
 };
 
 const log = (arm: string, value: Record<string, unknown>): void => console.log(JSON.stringify({ arm, ...value }));
@@ -77,10 +79,12 @@ function runningEntry(): string | null {
 
 const keyOf = (dir: string): string => dir.split("/").at(-1) ?? dir;
 
-function useAndRestart(which: string): { commit: string | null; treeSha256: string | null; storeSchemaVersion: number } {
-  orca(["release", "use", which, "--json"]);
+function useAndRestart(which: string): string {
+  const used = JSON.parse(orca(["release", "use", which, "--json"])) as { body: { current: string } };
   orca(["panel", "restart"]);
-  return runningIdentity();
+  // The panel must answer at all: a restart that did not come up is a failed arm, not a passing one.
+  runningIdentity();
+  return used.body.current;
 }
 
 try {
@@ -93,7 +97,9 @@ try {
   log("artifacts", { a, b, distinct: a !== b });
 
   // Isolated label, control root and panel dir: this must not touch the person's service or ~/.orca.
-  orca(["panel", "install", "--by", "drill", "--no-control", "--root", join(root, "repo")]);
+  // The control plane must mount: the running identity is read over its socket. HOME and the two service-manager
+  // directories are relocated too, or `install` writes a real plist/unit into the person's home.
+  orca(["panel", "install", "--by", "drill", "--root", join(root, "repo"), "--repo", `drill=${join(root, "repo")}`]);
   const atA = useAndRestart("current");
   log("A", atA);
   const atB = useAndRestart("current");
@@ -105,7 +111,9 @@ try {
   // them is the release key (commit + builtAt) the manifest records. Compare that instead.
   const wantA = keyOf(a), wantB = keyOf(b);
   if (wantA === wantB) failures.push("the two builds share an identity; the drill proves nothing");
+  const failures: string[] = [];
   // The running service names its own build; it is compared to the artifact that was selected, not to a source digest.
+  // `use` returns the artifact directory it selected; the entry the service runs is that artifact's dist/cli.js.
   if (runningEntry() !== join(atA, "dist", "cli.js")) failures.push(`A ran ${runningEntry()}, expected ${join(atA, "dist", "cli.js")}`);
   if (runningEntry() !== join(atB, "dist", "cli.js")) failures.push(`B ran ${runningEntry()}, expected ${join(atB, "dist", "cli.js")}`);
   if (runningEntry() !== join(backAtA, "dist", "cli.js")) failures.push(`rollback ran ${runningEntry()}, expected ${join(backAtA, "dist", "cli.js")}`);
