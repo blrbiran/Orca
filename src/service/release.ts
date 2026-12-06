@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { ServiceRejection } from "./rejection.js";
 import { checkDist } from "./config.js";
+import { syncDirectory } from "../control/paths.js";
 import { copyProductionClosure, copyRuntimeAssets } from "./runtimeAssets.js";
 
 /**
@@ -133,16 +134,70 @@ export function switchCurrentRelease(releaseRoot: string, targetDir: string): { 
   const manifest = verifyReleaseArtifact(targetDir);
   if (manifest.schema !== ARTIFACT_SCHEMA) throw new ServiceRejection("release-manifest-invalid", "unreachable");
   mkdirSync(releaseRoot, { recursive: true, mode: 0o700 });
+  // An interrupted older switch (two pointer files) is healed before this one starts writing.
+  if (existsSync(join(releaseRoot, "activation.json"))) recoverInterruptedActivation(releaseRoot);
   const currentLink = join(releaseRoot, "current");
-  const previousLink = join(releaseRoot, "previous");
   const prior = existsSync(currentLink) ? readTarget(currentLink) : null;
-  if (prior !== null && prior !== targetDir) {
-    rmSync(previousLink, { force: true });
-    pointAt(previousLink, prior);
-  }
-  rmSync(currentLink, { force: true });
-  pointAt(currentLink, targetDir);
+  // One record, one atomic rename: the target, the artifact it displaces and the phase all become visible together, so
+  // a restart after any interruption can name exactly which build was selected and which one it replaced.
+  writeActivation(releaseRoot, { schema: ACTIVATION_SCHEMA, phase: "activating", target: targetDir, previous: prior === targetDir ? null : prior, at: new Date().toISOString() });
+  // The pointer files are views of the record for people and older readers; a crash between them is healed above.
+  if (prior !== null && prior !== targetDir) pointAt(releaseRoot, "previous", prior);
+  else if (prior === targetDir) { /* same artifact: nothing was displaced */ }
+  pointAt(releaseRoot, "current", targetDir);
+  writeActivation(releaseRoot, { schema: ACTIVATION_SCHEMA, phase: "active", target: targetDir, previous: prior === targetDir ? null : prior, at: new Date().toISOString() });
   return { current: targetDir, previous: prior === targetDir ? null : prior };
+}
+
+export const ACTIVATION_SCHEMA = "orca-release-activation-v1";
+export interface ActivationRecord {
+  schema: typeof ACTIVATION_SCHEMA;
+  /** `activating`: the record was written but the pointer files may not agree with it yet. `active`: both agree. */
+  phase: "activating" | "active";
+  target: string;
+  previous: string | null;
+  at: string;
+}
+
+const activationPath = (releaseRoot: string): string => join(releaseRoot, "activation.json");
+
+/** The deployment record, or null when this release root has none (an install that never switched). */
+export function readActivation(releaseRoot: string): ActivationRecord | null {
+  const file = activationPath(releaseRoot);
+  if (!existsSync(file)) return null;
+  try {
+    const record = JSON.parse(readFileSync(file, "utf8")) as ActivationRecord;
+    return record.schema === ACTIVATION_SCHEMA && (record.phase === "activating" || record.phase === "active") ? record : null;
+  } catch { return null; }
+}
+
+function writeActivation(releaseRoot: string, record: ActivationRecord): void {
+  // tmp + fsync + rename: a reader sees the previous record or this one, never a torn write. The directory is synced
+  // after the rename so the name survives the same crash the record is meant to describe.
+  const file = activationPath(releaseRoot);
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  const fd = openSync(temp, "wx", 0o600);
+  try { writeFileSync(fd, `${JSON.stringify(record, null, 2)}\n`); fsyncSync(fd); } finally { closeSync(fd); }
+  renameSync(temp, file);
+  syncDirectory(releaseRoot);
+}
+
+/**
+ * Bring the pointer files into agreement with an `activating` record (a crash after the record was written but before
+ * the pointers were: `current` may still name the old artifact, or the switch died between `previous` and `current`).
+ * Returns the record that is now in force. Never guesses: a record naming an artifact that no longer verifies is left
+ * alone and the caller refuses (`entryOfCurrentRelease` verifies whatever `current` names).
+ */
+export function recoverInterruptedActivation(releaseRoot: string): ActivationRecord | null {
+  const record = readActivation(releaseRoot);
+  if (record === null || record.phase !== "activating") return record;
+  if (existsSync(record.target)) {
+    pointAt(releaseRoot, "current", record.target);
+    if (record.previous !== null && existsSync(record.previous) && existsSync(join(releaseRoot, "previous")) === false) pointAt(releaseRoot, "previous", record.previous);
+  }
+  const healed: ActivationRecord = { ...record, phase: "active" };
+  writeActivation(releaseRoot, healed);
+  return healed;
 }
 
 /** The artifact `<releaseRoot>/current` currently points at, or null. */
@@ -152,9 +207,16 @@ export function currentRelease(releaseRoot: string): string | null {
 }
 
 const readTarget = (link: string): string => readFileSync(link, "utf8").trim();
+const pointAt = (releaseRoot: string, name: string, target: string): void => {
+  const file = join(releaseRoot, name);
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  const fd = openSync(temp, "wx", 0o600);
+  try { writeFileSync(fd, `${target}\n`); fsyncSync(fd); } finally { closeSync(fd); }
+  renameSync(temp, file);
+};
 // A plain pointer file rather than a symlink: a release root copied between machines or backed up by a tool that does
 // not preserve symlinks keeps working, and "which build is current" stays one file a person can read.
-const pointAt = (link: string, target: string): void => writeFileSync(link, `${target}\n`, { mode: 0o600 });
+
 
 /** Every release artifact under the root, newest first by the `builtAt` in its directory name. */
 export function listReleases(releaseRoot: string): Array<{ dir: string; name: string; current: boolean }> {
@@ -171,6 +233,8 @@ export function listReleases(releaseRoot: string): Array<{ dir: string; name: st
  * instead of the checkout's mutable dist -- the "exact build last deployed" the rollback restores.
  */
 export function entryOfCurrentRelease(releaseRoot: string): string | null {
+  // Heal an interrupted switch first (its record names the target that was being selected); then read the pointer.
+  if (readActivation(releaseRoot)?.phase === "activating") recoverInterruptedActivation(releaseRoot);
   const current = currentRelease(releaseRoot);
   if (current === null) return null;
   // Selection is not verification: bytes may have changed since `release use` wrote the pointer. A broken selected

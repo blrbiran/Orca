@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../src/service/release.js";
+import { buildReleaseArtifact, currentRelease, entryOfCurrentRelease, listReleases, readActivation, switchCurrentRelease, verifyReleaseArtifact } from "../../src/service/release.js";
 import { ServiceRejection } from "../../src/service/rejection.js";
 
 /**
@@ -40,6 +40,15 @@ function fixture(): { checkout: string; releases: string } {
   writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "orca", version: "0.1.0" }));
   runtimeFixture(checkout);
   return { checkout, releases: join(root, "releases") };
+}
+/** A second, distinct artifact from the same checkout: the release key is commit + build time, so the clock moves. */
+function buildSecondArtifact(checkout: string, releases: string): ReturnType<typeof buildReleaseArtifact> {
+  const info = join(checkout, "dist", "build-info.json");
+  const original = readFileSync(info, "utf8");
+  try {
+    writeFileSync(info, JSON.stringify({ ...JSON.parse(original), builtAt: "2026-12-06T01:00:00.000Z" }));
+    return buildReleaseArtifact(checkout, releases);
+  } finally { writeFileSync(info, original); }
 }
 afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
 
@@ -133,6 +142,32 @@ describe("release artifacts", () => {
     // A link planted inside a built artifact is refused rather than hashed through.
     symlinkSync(join(artifact.dir, "dist", "cli.js"), join(artifact.dir, "dist", "alias.js"));
     expect(() => verifyReleaseArtifact(artifact.dir)).toThrow(expect.objectContaining({ code: "release-file-unlisted" }));
+  });
+
+  it("records the activation atomically and heals a switch interrupted before its pointers agreed", () => {
+    const { checkout, releases } = fixture();
+    const a = buildReleaseArtifact(checkout, releases);
+    const b = buildSecondArtifact(checkout, releases);
+    switchCurrentRelease(releases, a.dir);
+    expect(readActivation(releases)).toMatchObject({ phase: "active", target: a.dir, previous: null });
+    // Simulate a crash inside the next switch: the record was written, `previous` was written, `current` was not.
+    writeFileSync(join(releases, "activation.json"), JSON.stringify({ schema: "orca-release-activation-v1", phase: "activating", target: b.dir, previous: a.dir, at: "t" }));
+    expect(currentRelease(releases)).toBe(a.dir);
+    // Selecting the entry (a restart) heals the pointers to the record that was being committed, never to a guess.
+    expect(entryOfCurrentRelease(releases)).toBe(join(b.dir, "dist", "cli.js"));
+    expect(currentRelease(releases)).toBe(b.dir);
+    expect(readActivation(releases)).toMatchObject({ phase: "active", target: b.dir });
+  });
+
+  it("does not heal an interrupted switch onto an artifact that no longer verifies", () => {
+    const { checkout, releases } = fixture();
+    const a = buildReleaseArtifact(checkout, releases);
+    const b = buildSecondArtifact(checkout, releases);
+    switchCurrentRelease(releases, a.dir);
+    writeFileSync(join(b.dir, "dist", "cli.js"), "tampered\n");
+    writeFileSync(join(releases, "activation.json"), JSON.stringify({ schema: "orca-release-activation-v1", phase: "activating", target: b.dir, previous: a.dir, at: "t" }));
+    // The heal points current at the named target; the entry read then refuses the damaged artifact by name.
+    expect(() => entryOfCurrentRelease(releases)).toThrow(expect.objectContaining({ code: "release-file-changed" }));
   });
 
   it("refuses an artifact whose file changed after packaging", () => {
