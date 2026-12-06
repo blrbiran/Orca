@@ -3,11 +3,11 @@
   "runId": "orca-dev-f7a4c10c",
   "runtime": "claude-code",
   "sessionRef": "f7a4c10c-7a19-4133-812b-345b3fb74b3b",
-  "writtenAt": "2026-12-06T17:36:28.933Z",
-  "head": "272eaa82532d67596722b68e367c09912fa1b33b",
+  "writtenAt": "2026-12-06T17:53:42.812Z",
+  "head": "fa16d9426a12fb54a4cbd5988858c02832468399",
   "level": {
     "kind": "reading",
-    "level": 353882,
+    "level": 410932,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
@@ -36,23 +36,23 @@
     {
       "command": "npm test",
       "exitCode": 0,
-      "commit": "272eaa82532d67596722b68e367c09912fa1b33b",
-      "observedAt": "2026-12-06T17:36:02.978Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-HULFyG/1.txt"
+      "commit": "fa16d9426a12fb54a4cbd5988858c02832468399",
+      "observedAt": "2026-12-06T17:52:24.074Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-eBVJ8a/1.txt"
     },
     {
       "command": "node --import tsx scripts/check-read-budgets.mts",
       "exitCode": 0,
-      "commit": "272eaa82532d67596722b68e367c09912fa1b33b",
-      "observedAt": "2026-12-06T17:36:27.165Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-HULFyG/2.txt"
+      "commit": "fa16d9426a12fb54a4cbd5988858c02832468399",
+      "observedAt": "2026-12-06T17:52:50.202Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-eBVJ8a/2.txt"
     },
     {
       "command": "ORCA_SERVICE_REAL=1 npx vitest run tests/service/realSmoke.test.ts",
-      "exitCode": 1,
-      "commit": "272eaa82532d67596722b68e367c09912fa1b33b",
-      "observedAt": "2026-12-06T17:36:28.833Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-HULFyG/3.txt"
+      "exitCode": 0,
+      "commit": "fa16d9426a12fb54a4cbd5988858c02832468399",
+      "observedAt": "2026-12-06T17:53:42.759Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-eBVJ8a/3.txt"
     }
   ]
 }
