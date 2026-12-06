@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "runId": "orca-dev-48bf06d4",
+  "runtime": "claude-code",
+  "sessionRef": "48bf06d4-7689-4e1e-807c-260aaf1f6f00",
+  "writtenAt": "2026-12-06T02:33:41.736Z",
+  "head": "948ca3388e616ce435bab3da8388b3fec1038536",
+  "level": {
+    "kind": "reading",
+    "level": 334525,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Task 1 in progress: fix the new legacyLandingRecovery criteria's reserve expectation. Root cause found: seedBudgetCase groups carry planHash (Web ledger), so releaseRunReserve takes the Web branch (releaseCommitment of run.remaining) — reserved stays at the handoff reserve (10) after settlement, not 0. The criterion must assert reserved equals the pre-boot reserved minus released work remainder, or simply freeze reserved before boot and assert unchanged across boots (settlement already happened in the fixture). Read src/control/budget.ts:167-188 and stopIntent.ts releaseCommitment. Then rerun the 4 criteria, clone mutations (lock/git/artifact), family gate, changed-part gate, commit.",
+    "Task 2: freeze executable caller inventory (commands in plan).",
+    "Task 3: #660 pilot merge splitPromptRule136 into splitPromptRules130135; wire-up mutant in clone; ledger entry; check:deletions; gates; commit.",
+    "Task 4: one batch review, ff-only main, main gate, build, handoff §3.最新 rolling update, checkpoint, push Orca (allow-push until 2026-12-06T14:08:56Z)."
+  ],
+  "open": [
+    "Legacy round deletion (runPreparedRound/RunOptions/RoundExecution/makeControlledExecution/ControlService.run/runProfiled) blocked on immutable previous-deployment rollback artifact — awaitingHuman. Preparation + inventory + pilot proceed.",
+    "ccloop/ccmem/syncskill untouched this round; their handoff Orca sections need at most a pointer line.",
+    "SDD ledger: .superpowers/sdd/2026-12-06-evidence-led-retirement/progress.md; spec+plan committed b2a7cffb; worktree 644-retirement-batch; mutation clone /private/tmp/orca-644-local-clone.I7QGeS/orca (node_modules symlinked); pin /private/tmp/orca-644-pin.FFDU0P/ccloop/dist/cli.js (81ab130)."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "Immutable previous Orca deployment artifact (built bundle + build-info + state backup) for the legacy-round deletion rollback matrix; current deployment is a mutable checkout. Without it the deletion waits; preparation lands."
+    },
+    {
+      "kind": "irreversible",
+      "what": "ccmem #661 non-additive migration still needs its own authorization (untouched this round)."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-644-pin.FFDU0P/ccloop/dist/cli.js ./node_modules/.bin/vitest run --maxWorkers=1 --reporter=dot tests/control/legacyLandingRecovery.test.ts",
+      "exitCode": 1,
+      "commit": "948ca3388e616ce435bab3da8388b3fec1038536",
+      "observedAt": "2026-12-06T02:33:41.493Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-48bf06d4-FjXTd0/1.txt"
+    },
+    {
+      "command": "npm run check:deletions",
+      "exitCode": 0,
+      "commit": "948ca3388e616ce435bab3da8388b3fec1038536",
+      "observedAt": "2026-12-06T02:33:41.674Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-48bf06d4-FjXTd0/2.txt"
+    }
+  ]
+}
