@@ -1,0 +1,99 @@
+
+ RUN  v5.0.3 /Users/biran/code/skills/orca/Orca/.claude/worktrees/644-retirement-batch
+
+(node:82957) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Cloning into '/private/tmp/orca-tmp-jwERZc/orca-control-JlkCLH/runs/run-5df349ac-cac8-4ba7-854e-f92ad40a3a35/repo'...
+done.
+HEAD is now at ff5f7ea base
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-M0YbV5/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-cL77N2/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-BCxGal/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-LFblXW/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-1bgsFg/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-oLHxOW/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-iYU3zg/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-zAp606/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-jwERZc/orca-control-YWpR59/runs/run-d56a5547-83a0-4614-9e9b-320fe977048d/repo'...
+done.
+HEAD is now at 4e23ae5 base
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-ghYUXy/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-Btdj9Z/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-ltI0Mz/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-orFtrh/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-Pm0RVk/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-L2EamB/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-kxBJeZ/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-9gFpDz/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-jwERZc/orca-control-l6JCkN/runs/run-9764181b-6b2f-4a8b-b3ba-ac66c2187d64/repo'...
+done.
+HEAD is now at 5d00d95 base
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-8tiJWM/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-lKsWR3/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-tA9aWS/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-wFFdZZ/input.bundle is okay
+xCloning into '/private/tmp/orca-tmp-jwERZc/orca-control-jbV9Ms/runs/run-92e7ac3c-c18c-4b97-8856-cf0ff83d9b48/repo'...
+done.
+HEAD is now at 78943ba base
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-jXYuBX/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-qE4ah5/input.bundle is okay
+Cloning into '/private/tmp/orca-tmp-jwERZc/orca-control-jbV9Ms/runs/run-31860f13-1ef9-4ec5-bc36-f63c08187019/repo'...
+done.
+HEAD is now at 78943ba base
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-FrqqOH/input.bundle is okay
+/tmp/orca-tmp-jwERZc/orca-snapshot-verify-9GMkoa/input.bundle is okay
+x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/legacyLandingRecovery.test.ts > assembled boot recovers an old landing only from confirmed evidence: missing-artifact
+AssertionError: expected undefined to deeply equal { Object (hash) }
+
+- Expected:
+{
+  "hash": "ae5f2ce12205fb9fbef5233c6856eda4eb8ed0ad3f9b50c84b738d8a80c2de24",
+}
+
++ Received:
+undefined
+
+ ❯ tests/control/legacyLandingRecovery.test.ts:148:106
+    146|             assertNoRelaunchOrCharge(store);
+    147|             if (arm === "missing-artifact") {
+    148|               expect(store.db.prepare("SELECT hash FROM artifacts WHER…
+       |                                                                                                          ^
+    149|               await expect(lstat(join(store.stateDir, "artifacts", art…
+    150|               await writeArtifact(store, artifact.artifactId, artifact…
+ ❯ Object.boot tests/control/legacyLandingRecovery.test.ts:109:15
+ ❯ tests/control/legacyLandingRecovery.test.ts:141:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/control/legacyLandingRecovery.test.ts > assembled boot recovers an old landing only from confirmed evidence: partial-acceptance
+AssertionError: expected [ 'b.txt', 'shared.txt' ] to deeply equal [ 'a.txt', 'b.txt', 'shared.txt' ]
+
+- Expected
++ Received
+
+  [
+-   "a.txt",
+    "b.txt",
+    "shared.txt",
+  ]
+
+ ❯ tests/control/legacyLandingRecovery.test.ts:123:28
+    121|     if (arm === "partial-acceptance") {
+    122|       const landingFiles = git(h.target, "ls-tree", "--name-only", h.t…
+    123|       expect(landingFiles).toEqual(["a.txt", "b.txt", "shared.txt"]);
+       |                            ^
+    124|       expect(git(h.target, "rev-parse", `${h.tip}^1`).toString().trim(…
+    125|       expect(h.intent.incoming).toBe(h.tip);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  11:07:55
+   Duration  12.34s (tests 89%, transform 5%, import 4%, setup 2%)
+

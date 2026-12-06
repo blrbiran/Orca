@@ -1,0 +1,82 @@
+
+ RUN  v5.0.3 /private/tmp/orca-644-local-clone.I7QGeS/orca
+
+(node:65407) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Cloning into '/private/tmp/orca-tmp-ihwa3M/orca-control-9fzJ1F/runs/run-918061e8-6368-45a6-85ba-52ac1e236804/repo'...
+done.
+HEAD is now at 112ab07 base
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-3yNmoi/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-hOpvM1/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-FsukAG/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-o0asES/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-mIZDj7/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-cC4uoc/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-3wtdIf/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-lVEVue/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-ihwa3M/orca-control-Z8SKLV/runs/run-e58fbe5a-4d02-4172-960f-d409e0f49acf/repo'...
+done.
+HEAD is now at 8cebc15 base
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-y44Yv4/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-wtANrJ/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-06fLkZ/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-FpfhGT/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-LVV8Lv/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-aD9FC2/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-c3jAid/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-rLl7h5/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-ihwa3M/orca-control-HhQ1Fi/runs/run-d87ab63a-7cc2-472d-9450-7f27288048b7/repo'...
+done.
+HEAD is now at 1d44882 base
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-8Y2DjP/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-lIlfoc/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-UtBPhJ/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-8ggUqV/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-2o9gVt/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-3CC7Yx/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-WaiVxD/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-Yx6267/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-ihwa3M/orca-control-fFWe9y/runs/run-4643215d-c769-433a-a94f-c34f7266a25a/repo'...
+done.
+HEAD is now at 20b31f4 base
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-5tgeoO/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-k7RCIe/input.bundle is okay
+Cloning into '/private/tmp/orca-tmp-ihwa3M/orca-control-fFWe9y/runs/run-fb61dd97-84e5-49a0-acab-b0e12a807aeb/repo'...
+done.
+HEAD is now at 20b31f4 base
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-E39qZJ/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-Jd30yk/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-uqZKYt/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-Gcko5L/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-Kd1VRd/input.bundle is okay
+/tmp/orca-tmp-ihwa3M/orca-snapshot-verify-5QeIbn/input.bundle is okay
+x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/legacyLandingRecovery.test.ts > assembled boot recovers an old landing only from confirmed evidence: partial-acceptance
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ finalizeAndObserve tests/control/legacyLandingRecovery.test.ts:172:39
+    170|       const correctGit = h.gitState();
+    171|       const finalizeAndObserve = async (store: ControlStore) => {
+    172|         expect(store.dispatchBlocked).toBe(false);
+       |                                       ^
+    173|         expect(outbox(store, "landing")).toEqual([{ ...pending, body: …
+    174|         const acceptance = outbox(store, "acceptance");
+ ❯ Object.boot tests/control/legacyLandingRecovery.test.ts:123:15
+ ❯ tests/control/legacyLandingRecovery.test.ts:187:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  11:12:50
+   Duration  13.90s (tests 93%, transform 3%, import 3%, setup 1%)

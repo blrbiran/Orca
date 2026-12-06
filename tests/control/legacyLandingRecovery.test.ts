@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readArtifact, writeArtifact } from "../../src/control/archive.js";
 import { claimWork, readRun } from "../../src/control/budget.js";
 import { hashPayload } from "../../src/control/commands.js";
@@ -17,6 +17,18 @@ import { acquireRepoLock } from "../../src/scheduler/repoLock.js";
 import { git } from "./fixtures/archive.js";
 import { roundPeer } from "./fixtures/roundPeer.js";
 import { openTestStore, seedBudgetCase } from "./fixtures/store.js";
+
+// Both the fixture and production recovery invoke Git. Do not inherit the checkout's
+// gitdir/index from a hook, or run a user's Git hooks against the scratch repository.
+beforeEach(() => {
+  for (const key of Object.keys(process.env).filter((key) => key.startsWith("GIT_"))) vi.stubEnv(key, undefined);
+  vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+  vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+  vi.stubEnv("GIT_CONFIG_COUNT", "1");
+  vi.stubEnv("GIT_CONFIG_KEY_0", "core.hooksPath");
+  vi.stubEnv("GIT_CONFIG_VALUE_0", "/dev/null");
+});
+afterEach(() => vi.unstubAllEnvs());
 
 const outbox = (store: ControlStore, kind: string) => store.db.prepare(
   "SELECT id, body, delivered FROM outbox WHERE kind=? ORDER BY id",
@@ -58,7 +70,18 @@ async function landingCase(arm: "lock" | "wrong-parent" | "missing-artifact" | "
       expect(readWork(h.store, "g1", claim.taskId!).status).toBe("blocked");
     }
     const makeLanding = (sha: string) => git(target, "merge", "-q", "--no-ff", "-m", "historical landing", sha);
-    makeLanding(incoming);
+    if (arm === "partial-acceptance") {
+      // A reconciled landing uses the rebuilt commit itself as incoming. Stage the
+      // independent contributions and resolve their shared file in the scratch repo.
+      const originalAttempt = `refs/orca/${runIds[0]}`;
+      git(target, "checkout", originalAttempt, "--", "a.txt");
+      git(target, "checkout", incoming, "--", "b.txt");
+      await writeFile(join(target, "shared.txt"), "T1 and T2 changed\n", { mode: 0o600 });
+      git(target, "add", "shared.txt");
+      const tree = git(target, "write-tree").toString().trim();
+      incoming = git(target, "commit-tree", tree, "-p", base, "-p", originalAttempt, "-m", "reconciled landing").toString().trim();
+      git(target, "update-ref", "-m", "reconciled landing", "refs/heads/orca/w", incoming, base);
+    } else makeLanding(incoming);
     const tip = git(target, "rev-parse", "HEAD").toString().trim();
     if (arm === "wrong-parent") {
       // A distinct, advanced first-parent chain that really merges the same incoming SHA.
@@ -66,7 +89,10 @@ async function landingCase(arm: "lock" | "wrong-parent" | "missing-artifact" | "
       git(target, "commit", "--allow-empty", "-qm", "unrelated parent");
       makeLanding(incoming);
     }
-    if (arm !== "missing-artifact") await writeArtifact(h.store, artifact.artifactId, artifactBytes);
+    const dataFile = join(h.store.stateDir, "artifacts", artifact.artifactId, "data");
+    const withheldData = join(h.root, "withheld-landing-data");
+    await writeArtifact(h.store, artifact.artifactId, artifactBytes);
+    if (arm === "missing-artifact") await rename(dataFile, withheldData);
     const intentId = `landing-${hashPayload({ repo: target, branch: "orca/w", incoming, runIds })}`;
     const intent = { repo: target, branch: "orca/w", base, incoming, runIds, artifacts: [artifact] };
     h.store.db.prepare("INSERT INTO outbox VALUES (?, 'landing', ?, 0)").run(intentId, JSON.stringify(intent));
@@ -97,7 +123,7 @@ async function landingCase(arm: "lock" | "wrong-parent" | "missing-artifact" | "
         await observe(runtime.store);
       } finally { await runtime.driver?.stop(); await runtime.close(); }
     };
-    return { ...h, target, intent, intentId, runIds, tip, proof, boot, gitState, calls };
+    return { ...h, target, intent, intentId, runIds, tip, proof, boot, gitState, calls, dataFile, withheldData };
   } catch (error) { await h.dispose(); throw error; }
 }
 
@@ -117,7 +143,12 @@ it.each(["lock", "wrong-parent", "missing-artifact", "partial-acceptance"] as co
       expect(getGroup(store, "g1").reserved).toEqual({ tokens: 10, activeMs: 100, attempts: 1, sessions: 1 });
     };
     try {
-      if (arm !== "partial-acceptance") {
+      if (arm === "partial-acceptance") {
+        const landingFiles = git(h.target, "ls-tree", "--name-only", h.tip).toString().trim().split("\n");
+        expect(landingFiles).toEqual(["a.txt", "b.txt", "shared.txt"]);
+        expect(git(h.target, "rev-parse", `${h.tip}^1`).toString().trim()).toBe(h.intent.base);
+        expect(h.intent.incoming).toBe(h.tip);
+      } else {
         const lock = arm === "lock" ? await acquireRepoLock(h.target) : undefined;
         try {
           await h.boot(async (store) => {
@@ -126,7 +157,12 @@ it.each(["lock", "wrong-parent", "missing-artifact", "partial-acceptance"] as co
             expect(outbox(store, "acceptance")).toEqual([]);
             expect(h.gitState()).toEqual(originalGit);
             assertNoRelaunchOrCharge(store);
-            if (arm === "missing-artifact") await writeArtifact(store, artifact.artifactId, artifactBytes);
+            if (arm === "missing-artifact") {
+              expect(store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(artifact.artifactId)).toEqual({ hash: artifact.hash });
+              await expect(lstat(h.dataFile)).rejects.toMatchObject({ code: "ENOENT" });
+              await expect(readArtifact(store, artifact)).rejects.toMatchObject({ code: "artifact-data-missing" });
+              await rename(h.withheldData, h.dataFile);
+            }
           });
         } finally { await lock?.release(); }
         if (arm === "wrong-parent") git(h.target, "update-ref", "refs/heads/orca/w", h.tip, originalGit.head.trim());

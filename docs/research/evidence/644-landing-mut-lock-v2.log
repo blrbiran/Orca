@@ -1,0 +1,82 @@
+
+ RUN  v5.0.3 /private/tmp/orca-644-local-clone.I7QGeS/orca
+
+(node:46625) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Cloning into '/private/tmp/orca-tmp-92Fst3/orca-control-QJTRzP/runs/run-e8efbe9d-5ccc-4717-babf-2d415287bd4d/repo'...
+done.
+HEAD is now at 6ebae87 base
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-xzhwK6/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-LlWNJB/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-YUNhwf/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-8ZVYrB/input.bundle is okay
+xCloning into '/private/tmp/orca-tmp-92Fst3/orca-control-pUU5FM/runs/run-378b1f83-99fc-40a3-91ae-513dadd2df78/repo'...
+done.
+HEAD is now at fd98bfd base
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-cmjluA/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-lrPzgU/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-oququJ/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-wc2oF0/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-L2hUny/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-ZvGfKL/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-Wy2uhi/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-x9lr6O/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-92Fst3/orca-control-1HMGZg/runs/run-2ad1de78-7a84-47b0-9520-6d4ddd889ab2/repo'...
+done.
+HEAD is now at 6c0404a base
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-MKNCFB/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-tgqpLO/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-AwtkDH/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-Ux24TT/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-Jbf6U9/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-5qrQ3I/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-Z1QcG5/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-YQZBoD/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-92Fst3/orca-control-FvXqug/runs/run-a5aebaeb-bc54-45ae-872d-f6eee5232cb6/repo'...
+done.
+HEAD is now at 18b7646 base
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-bKD2bs/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-sAVuCo/input.bundle is okay
+Cloning into '/private/tmp/orca-tmp-92Fst3/orca-control-FvXqug/runs/run-23c3a09b-ea1f-4ef9-8cb9-94bfaf7ad739/repo'...
+done.
+HEAD is now at 18b7646 base
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-zgmCEv/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-QGoTDf/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-Ih8lbO/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-uptbZe/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-UnvKuD/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-GO2QB7/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-DhdWv7/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-U2e1mH/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-9TYOQD/input.bundle is okay
+/tmp/orca-tmp-92Fst3/orca-snapshot-verify-trXhZi/input.bundle is okay
+·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/legacyLandingRecovery.test.ts > assembled boot recovers an old landing only from confirmed evidence: lock
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/control/legacyLandingRecovery.test.ts:155:43
+    153|         try {
+    154|           await h.boot(async (store) => {
+    155|             expect(store.dispatchBlocked).toBe(true);
+       |                                           ^
+    156|             expect(outbox(store, "landing")).toEqual([pending]);
+    157|             expect(outbox(store, "acceptance")).toEqual([]);
+ ❯ Object.boot tests/control/legacyLandingRecovery.test.ts:123:15
+ ❯ tests/control/legacyLandingRecovery.test.ts:154:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  11:12:20
+   Duration  14.33s (tests 92%, transform 4%, import 3%)

@@ -11,3 +11,5 @@
 | Durable recovery tests | `crash-worker.mjs` still passes through `.land` after `after-accept`; the six SIGKILL cases and D3 fixture have not been migrated. `legacyLandingRecovery.test.ts` adds the independently seeded Git-before-acceptance window, including a partially acknowledged two-run intent; it does not replace those existing cases. |
 
 The local build with Node 22 is a source-build reference, not an immutable previously deployed package. No removal claimed. A later patch needs a per-criterion survivor/retirement inventory, the fixture migration, and the actual deployment rollback matrix under the reviewed spec.
+
+**Correction (2026-12-06, session `48bf06d4`):** The frozen log's observation commit predates the rebase. The published source-equivalent design commit is `c7b0631e`; `/usr/bin/git diff --exit-code b2a7cffb c7b0631e -- src tests scripts package.json` returned 0. The inventory records literal references, not proof that every indirect scenario or dynamic caller has been retired.

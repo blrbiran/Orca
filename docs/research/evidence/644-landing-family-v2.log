@@ -1,0 +1,149 @@
+
+ RUN  v5.0.3 /Users/biran/code/skills/orca/Orca/.claude/worktrees/644-retirement-batch
+
+(node:18166) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Cloning into '/private/tmp/orca-tmp-VRZjTu/orca-control-Rtj3FY/runs/run-e2f50208-ac3d-4add-8281-0208a5f64ec4/repo'...
+done.
+HEAD is now at f8ac48f base
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-ORhjpe/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-1GWgn8/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-C8rwlB/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-PsO99X/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-V0sVKD/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-2dZ0ra/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-Srb76a/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-n0Ebj3/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-VRZjTu/orca-control-FE4K1e/runs/run-2ad6beec-c8f2-4b80-847b-557b3554e3a6/repo'...
+done.
+HEAD is now at 95c3086 base
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-TVhVVP/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-5gZQbO/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-vzFRDG/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-YrWeqW/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-8wcaVy/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-8eW3Ib/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-FBcKaq/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-KY4VoI/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-VRZjTu/orca-control-ZjBDsh/runs/run-ca077171-5bbf-44d6-86b1-eac389b651a5/repo'...
+done.
+HEAD is now at f9e4563 base
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-Q8XP23/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-9ZnPv0/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-BMA1qD/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-QlIq5G/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-n73s7H/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-mAVsiV/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-wbyRAM/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-Pdg6Wp/input.bundle is okay
+·Cloning into '/private/tmp/orca-tmp-VRZjTu/orca-control-SkdyKC/runs/run-c70d16d7-3cdc-4c23-846c-fb10d4ad0006/repo'...
+done.
+HEAD is now at 133a3d0 base
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-qbiXPY/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-oCKnoZ/input.bundle is okay
+Cloning into '/private/tmp/orca-tmp-VRZjTu/orca-control-SkdyKC/runs/run-a7fa1967-9cf8-4ffb-bcf8-1c26f020c6b3/repo'...
+done.
+HEAD is now at 133a3d0 base
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-qFRx04/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-NmBO27/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-9XgLb0/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-02B0fi/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-f4CGfi/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-Y51eqC/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-uqEQUE/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-UEsyLn/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-G4jYCi/input.bundle is okay
+/tmp/orca-tmp-VRZjTu/orca-snapshot-verify-QxIbFS/input.bundle is okay
+·crash after-claim: marker observed, SIGKILL
+(node:24258) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·crash after-accept: marker observed, SIGKILL
+Cloning into '/private/tmp/orca-tmp-a46424/orca-crash-matrix-efyvZA/runs/run-54ca42cb-bd55-49ba-8c0f-d697fc34b667/repo'...
+done.
+HEAD is now at 7e85548 base
+/tmp/orca-tmp-a46424/orca-snapshot-verify-bzVWBa/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-Kr8rOb/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-RPqJbp/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-0WE0Kw/input.bundle is okay
+·crash after-archive: marker observed, SIGKILL
+/tmp/orca-tmp-a46424/orca-snapshot-verify-bMm0H5/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-E2nUPV/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-NQLFo5/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-OQssi8/input.bundle is okay
+·crash after-transaction: marker observed, SIGKILL
+/tmp/orca-tmp-a46424/orca-snapshot-verify-1ZCsqu/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-wz4T91/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-TWDfmP/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-WW7MCh/input.bundle is okay
+·crash before-projection: marker observed, SIGKILL
+/tmp/orca-tmp-a46424/orca-snapshot-verify-mwxrnk/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-Ov9Szk/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-LkBLfS/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-yj7PHG/input.bundle is okay
+·crash before-cleanup: marker observed, SIGKILL
+/tmp/orca-tmp-a46424/orca-snapshot-verify-Y2k20h/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-w6DHWp/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-ASOPCQ/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-5wIMkk/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-X7r4lX/input.bundle is okay
+·crash after-claim: marker observed, SIGKILL
+·crash after-accept: marker observed, SIGKILL
+Cloning into '/private/tmp/orca-tmp-a46424/orca-crash-matrix-z3wqD2/runs/run-c0d15ce6-27ff-4c1e-99c1-e1b016a699c1/repo'...
+done.
+HEAD is now at ef7ba57 base
+/tmp/orca-tmp-a46424/orca-snapshot-verify-ApyyTP/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-9JNtxI/input.bundle is okay
+·crash after-accept: marker observed, SIGKILL
+·crash after-accept: marker observed, SIGKILL
+Cloning into '/private/tmp/orca-tmp-a46424/orca-crash-matrix-9ZkF3V/runs/run-8b9a7b0c-815d-4998-b8bb-fa851460dd0d/repo'...
+done.
+HEAD is now at a5270e4 base
+/tmp/orca-tmp-a46424/orca-snapshot-verify-x2xYE9/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-GW7Rwe/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-syOch1/input.bundle is okay
+/tmp/orca-tmp-a46424/orca-snapshot-verify-Lis6Bo/input.bundle is okay
+·crash after-accept: marker observed, SIGKILL
+(node:33801) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Cloning into '/private/tmp/orca-tmp-G4dkv0/orca-crash-matrix-g0Soid/runs/run-6bd57d37-6ad1-4513-9ac7-30cbddd10b47/repo'...
+done.
+HEAD is now at 3a11f84 base
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-HE04XC/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-MY6lwi/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-8QYO2i/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-qFF9Fh/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-Rns8AN/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-BcpDqB/input.bundle is okay
+·/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-YwQ3cA/input.bundle is okay
+·/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-6X4E11/input.bundle is okay
+·/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-85ICdw/input.bundle is okay
+·/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-Is8e5q/input.bundle is okay
+·/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-RVE6nN/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-UGem4o/input.bundle is okay
+·/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-YAsuru/input.bundle is okay
+·/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-Zp7FpJ/input.bundle is okay
+·crash after-accept: marker observed, SIGKILL
+Cloning into '/private/tmp/orca-tmp-G4dkv0/orca-crash-matrix-iYAZbw/runs/run-6a65c776-e8db-4e4e-88e2-b9596a994d65/repo'...
+done.
+HEAD is now at 3fe31cd base
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-mHKxw4/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-zexRgV/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-9PDpRx/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-2tW85c/input.bundle is okay
+·crash after-accept: marker observed, SIGKILL
+Cloning into '/private/tmp/orca-tmp-G4dkv0/orca-crash-matrix-yHSkTo/runs/run-a48a9bbe-6670-4f1a-923f-e5e21bca5d91/repo'...
+done.
+HEAD is now at 8a0a0be base
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-erpw4k/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-ttwSME/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-UJqHsF/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-BM9zVX/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-8pIRR1/input.bundle is okay
+/tmp/orca-tmp-G4dkv0/orca-snapshot-verify-Jk2wOm/input.bundle is okay
+····
+
+ Test Files  3 passed (3)
+      Tests  27 passed (27)
+   Start at  11:10:43
+   Duration  62.49s (tests 98%, import 1%, transform 1%)
+
