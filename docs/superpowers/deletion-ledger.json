@@ -3,18 +3,30 @@
     "id": "660-split-v5-rules-merge",
     "slice": "660",
     "rule": "still-supported",
-    "removed": ["tests/control/splitPromptRule136.test.ts"],
-    "survivor": ["tests/control/splitPromptRules130135.test.ts", "tests/control/requirementSplit.test.ts"],
+    "removed": [
+      "tests/control/splitPromptRule136.test.ts"
+    ],
+    "survivor": [
+      "tests/control/splitPromptRules130135.test.ts",
+      "tests/control/requirementSplit.test.ts"
+    ],
     "mutation": {
       "file": "src/control/requirementSplit.ts",
-      "change": "Two mutants in a git clone --local copy: (1) SPLIT_PROMPT_HEAD string mutated — both prior files' V5 header checks red (660-split-header-mutant-removed.log) and the surviving requirementSplit.test.ts header check red (660-split-header-mutant-survivor.log); (2) NO_VERIFY_ONLY_RULE dropped from the V5 assembly with the exported constant kept — the #136 prompt-containment assertion red in the original file (660-split-136-mutant-removed.log) and in the merged survivor (660-split-136-mutant-survivor.log).",
+      "change": "Two mutants in a git clone --local copy: (1) SPLIT_PROMPT_HEAD string mutated \u2014 both prior files' V5 header checks red (660-split-header-mutant-removed.log) and the surviving requirementSplit.test.ts header check red (660-split-header-mutant-survivor.log); (2) NO_VERIFY_ONLY_RULE dropped from the V5 assembly with the exported constant kept \u2014 the #136 prompt-containment assertion red in the original file (660-split-136-mutant-removed.log) and in the merged survivor (660-split-136-mutant-survivor.log).",
       "removed_test_red": true,
       "survivor_red": true
     },
     "evidence": {
       "command": "git clone --local --no-hardlinks <worktree> /private/tmp/orca-644-local-clone.I7QGeS/orca; node -e <single-anchor mutation>; ./node_modules/.bin/vitest run --maxWorkers=1 --reporter=dot <named files>; git checkout -- src/control/requirementSplit.ts between mutants",
       "commit": "948ca338",
-      "log": "docs/research/evidence/660-split-136-mutant-survivor.log"
+      "log": "docs/research/evidence/660-split-header-mutant-removed.log",
+      "logs": [
+        "docs/research/evidence/660-split-header-mutant-removed.log",
+        "docs/research/evidence/660-split-header-mutant-survivor.log",
+        "docs/research/evidence/660-split-header-mutant-merged.log",
+        "docs/research/evidence/660-split-136-mutant-removed.log",
+        "docs/research/evidence/660-split-136-mutant-survivor.log"
+      ]
     }
   }
 ]
