@@ -3,24 +3,24 @@
   "runId": "orca-dev-cb24af09",
   "runtime": "claude-code",
   "sessionRef": "cb24af09-bdf0-4e9f-80ee-157692147084",
-  "writtenAt": "2026-12-06T10:26:32.648Z",
-  "head": "cc1fc0d821196bc6b0e8d1fc4815b8fad1ad9f36",
+  "writtenAt": "2026-12-06T10:49:00.864Z",
+  "head": "02b82351ddd0aad4100bca63f35dc97d5c4c5999",
   "level": {
     "kind": "reading",
-    "level": 337682,
+    "level": 454211,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Implement plan docs/superpowers/plans/2026-12-06-production-base-artifact-restore-acceptance.md tasks 1-7",
-    "Merge to local main, push with allow-push",
-    "Update three handoffs and executive summary"
+    "T2 handoff: candidate branch 644-artifact-restore-accept in .wt-644-artifact-restore-accept holds Tasks 1-4 (green) plus Task 5 red criteria; finish Task 5 restore ownership, Task 6 acceptance scope, Task 7 gate/merge",
+    "Final whole-branch review then --ff-only merge and push under allow-push",
+    "Update three handoffs (done in main docs commit) and give executive summary"
   ],
   "open": [
-    "P0.3 health counters deferred to its own slice",
-    "ccloop/ccmem/SyncSkill slices need their own gates"
+    "Task 5 restore implementation not started (red criteria committed)",
+    "P0.3 health counters and ccloop/ccmem/SyncSkill slices deferred"
   ],
   "awaitingHuman": [
     {
@@ -36,9 +36,9 @@
     {
       "command": "npm run gate",
       "exitCode": 0,
-      "commit": "cc1fc0d821196bc6b0e8d1fc4815b8fad1ad9f36",
-      "observedAt": "2026-12-06T10:26:32.548Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-cb24af09-45h68T/1.txt"
+      "commit": "02b82351ddd0aad4100bca63f35dc97d5c4c5999",
+      "observedAt": "2026-12-06T10:49:00.794Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-cb24af09-OlwYPq/1.txt"
     }
   ]
 }
