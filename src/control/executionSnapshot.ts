@@ -23,6 +23,7 @@ import { directoryQualifiedWriteSetOf, parallelClaimsOf, type SiblingClaims } fr
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord, readWork } from "./queries.js";
 import type { ControlStore } from "./store.js";
 import { readCanonicalRecord } from "./snapshot.js";
+import { memoized } from "./readScope.js";
 import { effectivePlanTask, workBodyOf } from "./taskAmendments.js";
 
 type ExecutionAllocation = ExecutionSnapshotV1["allocations"][number];
@@ -406,49 +407,98 @@ export function frozenAllocationShape(allocations: ReadonlyArray<{ ownerKind: st
   };
 }
 
-/** Scheduler consumption verifies the archived wrapper, then returns its exact contract bytes. */
-export function readConfirmedTaskExecution(store: ControlStore, groupId: string, taskId: string) {
+export interface ConfirmedTaskExecution {
+  derivedContractHash: string;
+  contractCanonicalJson: string;
+  contract: z.infer<typeof taskContractSchema>;
+  grant: { work: ExecutionSnapshotV1["allocations"][number]["amount"]; handoff: z.infer<typeof amountSchema> };
+  agent: FrozenWorkAgent;
+  skills: { profile: string | null; names: string[] } | null;
+  siblings: SiblingClaims[];
+}
+
+/**
+ * #644: the one group-wide validation a synchronous read performs. The per-task reader used to re-read the group's
+ * proposal and archived plan and re-validate every sibling's retry source on each call, so a group view and the
+ * acceptance union were quadratic in the task count (docs/research/2026-12-06-acceptance-union-read-cost.md).
+ *
+ * This validates once -- the frozen wrapper, every work item's retry source, the snapshot's identity -- and indexes the
+ * result by task. It reads the same rows, hashes and dispositions in the same order as before; the whole-group
+ * corruption contract is unchanged (a bad sibling or a bad historical retry refuses the whole read, not just its task).
+ *
+ * Scope: one stable synchronous read. It lives in the request-scoped read memo (`readScope.ts`), which is dropped when a
+ * write opens a transaction, so no authorization decision can be served from a stale validation.
+ */
+function readConfirmedGroupExecutions(store: ControlStore, groupId: string): Map<string, ConfirmedTaskExecution | ControlError> {
   const proposal = readBudgetProposal(store, groupId), plan = readArchivedPlan(store, groupId);
-  for (const row of store.db.prepare("SELECT body FROM work_items WHERE group_id=?").all(groupId)) validateRetryGrantSource(store, groupId, JSON.parse(String(row.body)));
+  const works = store.db.prepare("SELECT body FROM work_items WHERE group_id=?").all(groupId).map((row) => JSON.parse(String(row.body)));
+  for (const work of works) validateRetryGrantSource(store, groupId, work);
   if (proposal.state !== "confirmed" || !proposal.executionSnapshotHash) throw new ControlError("group-state-invalid");
   const settledShape = frozenAllocationShape(proposal.allocations);
-  try {
-    const snapshot = executionSnapshotSchema.parse(JSON.parse(readCanonicalRecord(store, proposal.executionSnapshotHash)));
-    if (snapshot.groupId !== groupId || snapshot.planHash !== plan.planHash || snapshot.graphVersion !== plan.graphVersion
-      || snapshot.proposalVersion !== proposal.proposalVersion || snapshot.budgetMode !== proposal.budgetMode
-      || sha256Canonical(snapshot.profiles) !== sha256Canonical(proposal.profiles)
-      || sha256Canonical(snapshot.contextPolicy) !== sha256Canonical(proposal.contextPolicy)
-      || sha256Canonical(snapshot.allocations.filter(a => a.ownerKind !== "reserve").map(settledShape)) !== sha256Canonical(proposal.allocations.filter(a => a.ownerKind !== "reserve").map(({ state: _state, ...a }) => settledShape(a)))) throw new ControlError("recovery-blocked");
-    const archived = plan.plan.tasks.find(t => t.taskId === taskId), ref = snapshot.derivedContracts.find(t => t.taskId === taskId);
+  const snapshot = executionSnapshotSchema.parse(JSON.parse(readCanonicalRecord(store, proposal.executionSnapshotHash)));
+  if (snapshot.groupId !== groupId || snapshot.planHash !== plan.planHash || snapshot.graphVersion !== plan.graphVersion
+    || snapshot.proposalVersion !== proposal.proposalVersion || snapshot.budgetMode !== proposal.budgetMode
+    || sha256Canonical(snapshot.profiles) !== sha256Canonical(proposal.profiles)
+    || sha256Canonical(snapshot.contextPolicy) !== sha256Canonical(proposal.contextPolicy)
+    || sha256Canonical(snapshot.allocations.filter(a => a.ownerKind !== "reserve").map(settledShape)) !== sha256Canonical(proposal.allocations.filter(a => a.ownerKind !== "reserve").map(({ state: _state, ...a }) => settledShape(a)))) throw new ControlError("recovery-blocked");
+  const worksByTask = new Map<string, unknown>();
+  for (const work of works) {
+    const taskId = (work as { taskId?: unknown }).taskId;
+    if (typeof taskId === "string") worksByTask.set(taskId, work);
+  }
+  const archivedByTask = new Map(plan.plan.tasks.map((task) => [task.taskId, task] as const));
+  const refs = new Map(snapshot.derivedContracts.map((ref) => [ref.taskId, ref] as const));
+  const agents = new Map(snapshot.agents.tasks.map((entry) => [entry.taskId, entry] as const));
+  const skills = new Map((snapshot.skills ?? []).map((entry) => [entry.taskId, entry] as const));
+  const workAllocations = new Map(snapshot.allocations.filter((a) => a.ownerKind === "task" && a.bucket === "work").map((a) => [a.ownerId, a] as const));
+  const handoffAllocations = new Map(snapshot.allocations.filter((a) => a.ownerKind === "task" && a.bucket === "handoff").map((a) => [a.ownerId, a] as const));
+  const out = new Map<string, ConfirmedTaskExecution | ControlError>();
+  // Every task id the archived plan, the snapshot or the work rows name, so a task the caller asks for is answered from
+  // the one validation (and both refused in the same shape when it is not confirmed).
+  const taskIds = new Set<string>([...archivedByTask.keys(), ...refs.keys(), ...agents.keys(), ...worksByTask.keys()]);
+  for (const taskId of taskIds) {
+    try { out.set(taskId, deriveOne(taskId)); }
+    catch (error) { out.set(taskId, error instanceof ControlError ? error : new ControlError("recovery-blocked")); }
+  }
+  return out;
+
+  function deriveOne(taskId: string): ConfirmedTaskExecution {
+    const archived = archivedByTask.get(taskId), ref = refs.get(taskId);
     // Loop plans spec §5.1 (C5): A2 derives from the task's effective contract, never the archived entry alone.
-    const task = archived === undefined ? undefined : effectivePlanTask(store, groupId, archived, workBodyOf(store, groupId, taskId));
-    const work = snapshot.allocations.find(a => a.ownerKind === "task" && a.ownerId === taskId && a.bucket === "work");
-    const handoff = snapshot.allocations.find(a => a.ownerKind === "task" && a.ownerId === taskId && a.bucket === "handoff");
+    const task = archived === undefined ? undefined : effectivePlanTask(store, groupId, archived, worksByTask.get(taskId) ?? null);
+    const work = workAllocations.get(taskId), handoff = handoffAllocations.get(taskId);
     if (!task || !ref || !work || !handoff) throw new ControlError("recovery-blocked");
     // Off-plan writes spec W2: the task's frozen siblings are part of its derivation.
     const expected = deriveContract({ ...task, work: work.amount, handoff: amountSchema.parse(handoff.amount) }, proposal.proposalVersion, offPlanEntryOf(snapshot, taskId));
     const canonicalJson = readCanonicalRecord(store, ref.derivedContractHash);
     if (canonicalJson !== expected.canonicalJson || ref.derivedContractHash !== expected.derivedContractHash) throw new ControlError("recovery-blocked");
     // Agent selection spec §6.4 step 4 (§12 I3): the snapshot is the authority for the frozen selection; the work item must agree.
-    const entry = snapshot.agents.tasks.find(t => t.taskId === taskId);
+    const entry = agents.get(taskId);
     if (!entry) throw new ControlError("recovery-blocked");
     const { taskId: _taskId, ...agent } = entry;
     if (sha256Canonical(frozenWorkAgent(readWork(store, groupId, taskId))) !== sha256Canonical(agent)) throw new ControlError("recovery-blocked");
-    const frozen: FrozenWorkAgent = agent;
     // Syncskill integration spec §10.5: an entry exists exactly when the effective recipe declares skills, and it agrees with it.
-    const skillEntry = snapshot.skills?.find(t => t.taskId === taskId), declared = task.loop?.skills;
+    const skillEntry = skills.get(taskId), declared = task.loop?.skills;
     if ((skillEntry === undefined) !== (declared === undefined)) throw new ControlError("recovery-blocked");
     if (skillEntry !== undefined && declared !== undefined
       && ("names" in declared ? skillEntry.profile !== null || sha256Canonical(skillEntry.names) !== sha256Canonical(declared.names) : skillEntry.profile !== declared.profile)) throw new ControlError("recovery-blocked");
-    const skills = skillEntry === undefined ? null : { profile: skillEntry.profile, names: [...skillEntry.names] };
     return { derivedContractHash: ref.derivedContractHash, contractCanonicalJson: expected.contractCanonicalJson,
-      contract: taskContractSchema.parse(JSON.parse(expected.contractCanonicalJson)), grant: { work: work.amount, handoff: amountSchema.parse(handoff.amount) }, agent: frozen, skills,
+      contract: taskContractSchema.parse(JSON.parse(expected.contractCanonicalJson)),
+      grant: { work: work.amount, handoff: amountSchema.parse(handoff.amount) },
+      agent: agent as FrozenWorkAgent,
+      skills: skillEntry === undefined ? null : { profile: skillEntry.profile, names: [...skillEntry.names] },
       // Off-plan writes W4 (plan Task 5): the frozen siblings the contract denies, so a stop on one can name it.
       siblings: offPlanEntryOf(snapshot, taskId) };
-  } catch (error) {
-    if (error instanceof ControlError) throw error;
-    throw new ControlError("recovery-blocked");
   }
+}
+
+/** Scheduler consumption verifies the archived wrapper, then returns its exact contract bytes. */
+export function readConfirmedTaskExecution(store: ControlStore, groupId: string, taskId: string): ConfirmedTaskExecution {
+  const executions = memoized(store, "executions", groupId, () => readConfirmedGroupExecutions(store, groupId));
+  const value = executions.get(taskId);
+  if (value === undefined) throw new ControlError("recovery-blocked");
+  if (value instanceof ControlError) throw value;
+  return value;
 }
 
 /** Spec §6.1 / §6.4 step 4: the group's frozen reconcile slot, as the confirmed snapshot records it (plan T12's reconciliation run uses it). */

@@ -19,6 +19,7 @@ import { acceptanceOf, groupBaseCommit, landedRunCount, landedTaskCount, maxLand
 import { fullSuiteCommand, suggestFullSuiteCommand } from "./fullSuite.js";
 import { loadSuiteCountBaselineOnce, type SuiteCountBaseline, type SuiteCountBaselineKey } from "./acceptanceSuiteBaseline.js";
 import type { ControlStore } from "./store.js";
+import { withReadScope } from "./readScope.js";
 
 /**
  * Tester follow-up E §5 (#241): a group is accepted on its final tree before it is delivered and done. Each task's required
@@ -187,6 +188,24 @@ function tasksComplete(store: ControlStore, groupId: string): boolean {
  * watch: the tasks that have landed, tester #603).
  */
 export function acceptanceCommands(store: ControlStore, groupId: string, which: "done" | "all" | readonly string[] = "done"): { setup: string[]; checks: string[]; timeoutMs: number } {
+  // #644: one synchronous read of this group is one validation, however many tasks the union selects.
+  return withReadScope(store, () => unionOf(store, groupId, which));
+}
+
+/**
+ * #644: the landed subset and the `all` view of one group, from one validation. `landingWatch` asked for both in the
+ * same pass; each call re-derived the group per task. Both views now come from a single `readConfirmedTaskExecution`
+ * scope, so the group is validated once and each view is a union over the tasks it selects.
+ */
+export function acceptanceCommandViews(store: ControlStore, groupId: string, landed: readonly string[], all = "all" as const): {
+  landed: { setup: string[]; checks: string[]; timeoutMs: number };
+  all: { setup: string[]; checks: string[]; timeoutMs: number };
+} {
+  return withReadScope(store, () => ({ landed: unionOf(store, groupId, landed), all: unionOf(store, groupId, all) }));
+}
+
+/** The union over the selected tasks' confirmed contracts. Reads each contract through the task reader (memoized per read). */
+function unionOf(store: ControlStore, groupId: string, which: "done" | "all" | readonly string[]): { setup: string[]; checks: string[]; timeoutMs: number } {
   const contracts = store.db.prepare("SELECT body FROM work_items WHERE group_id=? ORDER BY rowid").all(groupId)
     .map((row) => JSON.parse(String(row.body)) as { kind?: string; status?: string; taskId?: string | null })
     .filter((work) => work.kind === "task" && typeof work.taskId === "string"

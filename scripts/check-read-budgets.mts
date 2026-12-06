@@ -23,11 +23,14 @@ try {
   const { buildControlPollFixture } = await import("../tests/control/fixtures/controlPollPerformance.ts");
   const { installControlReadCounters } = await import("../tests/control/fixtures/controlReadCounters.ts");
   const { readControlGroup, readControlSummary } = await import("../src/panel/controlViews.ts");
+  const { acceptanceCommands } = await import("../src/control/groupAcceptance.ts");
   const { readQueueHealth, readStoreHealth } = await import("../src/panel/panelHealth.ts");
 
   /** A read's SQL executions and JSON parses, counted from the fixture's own instrumentation. */
+  let workload = 0;
   const measure = async (live: number, archived: number, tasks: number, read: (f: any) => void) => {
-    process.env.ORCA_PERFORMANCE_ROOT = join(root, `f-${live}-${archived}-${tasks}`);
+    // Each workload gets its own fixture root: the same shape measured twice must not share an existing store.
+    process.env.ORCA_PERFORMANCE_ROOT = join(root, `f-${++workload}-${live}-${archived}-${tasks}`);
     const fixture = await buildControlPollFixture({ liveGroups: live, archivedGroups: archived, tasksPerGroup: tasks, now: 1791518400000 });
     const counter = installControlReadCounters(fixture.store);
     try {
@@ -49,6 +52,14 @@ try {
   const summaryLarge = await measure(16, 16, 10, (f) => readControlSummary(f.store, "gate", null));
   note(`summary: 8 groups -> ${summarySmall.sql} SQL, 32 groups -> ${summaryLarge.sql} SQL`);
   if (summaryLarge.sql > 4 * summarySmall.sql) failures.push(`summary SQL grew ${(summaryLarge.sql / summarySmall.sql).toFixed(1)}x for 4x groups (budget 4x)`);
+
+  // 2b. The acceptance union is one group validation per read: linear in tasks, never quadratic (#644).
+  const accept15 = await measure(1, 0, 15, (f) => acceptanceCommands(f.store, f.liveGroupIds[0]!, "all"));
+  const accept60 = await measure(1, 0, 60, (f) => acceptanceCommands(f.store, f.liveGroupIds[0]!, "all"));
+  note(`acceptance union: 15 tasks -> ${accept15.sql} SQL / ${accept15.parses} parses, 60 tasks -> ${accept60.sql} SQL / ${accept60.parses} parses`);
+  if (accept15.sql > 200) failures.push(`acceptance union (15 tasks) issued ${accept15.sql} SQL (budget 200)`);
+  if (accept60.sql > 4 * accept15.sql) failures.push(`acceptance union SQL grew ${(accept60.sql / accept15.sql).toFixed(1)}x for 4x tasks (budget 4x; a quadratic read fails this)`);
+  if (accept60.parses > 4 * accept15.parses) failures.push(`acceptance union parses grew ${(accept60.parses / accept15.parses).toFixed(1)}x for 4x tasks (budget 4x)`);
 
   // 3. The health read is bounded and history-independent: its cost must be the same with 40 archived groups as with 2.
   const healthSmall = await measure(1, 2, 5, (f) => { readQueueHealth(f.store); readStoreHealth(f.store, f.store.stateDir); });

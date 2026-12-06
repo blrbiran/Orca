@@ -2,7 +2,7 @@ import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { runEveryCheck, type EveryCheckOutcome } from "./checkCommand.js";
 import { groupRepoId, isDirGroup } from "./dirGroup.js";
-import { acceptanceCommands, clearGroupFailure, logGroupFailureOnce, recordWorkBranchMissing, runOnScratchTip, workBranchKnownMissing, type GroupAcceptanceDeps } from "./groupAcceptance.js";
+import { acceptanceCommands, acceptanceCommandViews, clearGroupFailure, logGroupFailureOnce, recordWorkBranchMissing, runOnScratchTip, workBranchKnownMissing, type GroupAcceptanceDeps } from "./groupAcceptance.js";
 import { landedRuns, landingWatchOf, nextLandingWatch, watchHasNothingLeft } from "./landingWatchRecord.js";
 import { isMultiGroup } from "./multiGroup.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
@@ -91,8 +91,10 @@ async function watchGroup(deps: GroupAcceptanceDeps, checks: Map<string, Landing
   if (tip === null) { recordWorkBranchMissing(deps, groupId, "landing watch"); return true; }
   // Tester #603: only the checks (and setup) of tasks that have landed run; a later task's check names a file this tip
   // does not have yet. Those are counted as not run, never read from their output.
-  const { setup, checks: commands, timeoutMs } = acceptanceCommands(store, groupId, [...new Set(landed.map((run) => run.taskId))]);
-  const notRun = acceptanceCommands(store, groupId, "all").checks.filter((command) => !commands.includes(command));
+  // #644: one validation of the group serves both the landed subset and the `all` view (one read scope, two unions).
+  const views = acceptanceCommandViews(store, groupId, [...new Set(landed.map((run) => run.taskId))]);
+  const { setup, checks: commands, timeoutMs } = views.landed;
+  const notRun = views.all.checks.filter((command) => !commands.includes(command));
   const controller = new AbortController();
   const landedTaskIds = [...new Set(later.map((run) => run.taskId))];
   const entry: LandingWatchCheck = { controller, tip, coveredRunIds: landed.map((run) => run.runId), landedTaskIds, notRun, settled: null, done: Promise.resolve() };

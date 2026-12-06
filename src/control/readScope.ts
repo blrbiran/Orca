@@ -36,6 +36,8 @@ export interface ReadScope {
   readonly groupBodies: Map<string, string>;
   /** Plan/proposal records derived from a caller-supplied canonical-record batch, per batch identity. */
   readonly byRecords: WeakMap<ReadonlyMap<string, string>, Map<string, unknown>>;
+  /** One group-wide execution validation per synchronous read (#644): the acceptance union maps it over every task. */
+  readonly executions: Map<string, unknown>;
 }
 const scopes = new WeakMap<ScopeOwner, ReadScope>();
 let active: ReadScope | undefined;
@@ -49,7 +51,7 @@ export function withReadScope<T>(store: ScopeOwner, read: () => T): T {
   if (readScopeOf(store) !== undefined) return read();
   const scope: ReadScope = {
     authorities: new Map(), plans: new Map(), proposals: new Map(), records: new Map(),
-    groups: new Map(), groupBodies: new Map(), byRecords: new WeakMap(),
+    groups: new Map(), groupBodies: new Map(), byRecords: new WeakMap(), executions: new Map(),
   };
   scopes.set(store, scope);
   active = scope;
@@ -71,7 +73,7 @@ export function invalidateReadScope(store: ScopeOwner): void {
 }
 
 /** Memoize one value for the current read, or compute it when no scope wraps this read. */
-export function memoized<T>(store: ScopeOwner, table: "authorities" | "plans" | "proposals" | "records" | "groups" | "groupBodies", key: string, compute: () => T): T {
+export function memoized<T>(store: ScopeOwner, table: "authorities" | "plans" | "proposals" | "records" | "groups" | "groupBodies" | "executions", key: string, compute: () => T): T {
   const scope = readScopeOf(store);
   if (scope === undefined) return compute();
   const map = scope[table] as unknown as Map<string, T>;
