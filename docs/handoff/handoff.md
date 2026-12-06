@@ -64,7 +64,15 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-06 下午，会话 `f21bfbe8`）—— #644：基座先行（P0.1–P0.5）＋ 读路径去平方
+### 3.最新（2026-12-06，会话 `cb24af09`）—— #644：四仓总方案的生产资格补充
+
+- 保留路线 A（单机单人自托管、四仓独立部署、先基座再减法）。本轮补充设计在 `docs/superpowers/specs/2026-12-06-orca-refactor-qualification-design.md`，发布过的 spec 不改。P0.2 不是只差面板重启：现制品缺运行时依赖与精确 ccloop 可执行 pin，两根指针也不是原子切换；P0.4 当前只有 socket 判断、未取得实际 store 锁，不能靠 projection 序号认定无损；P0.3 的六条 SQL 是固定语句数，三个 `COUNT` 仍可扫描。补齐后再做隔离服务演练；旧 round 删前仍需已经实际部署、可回退的制品。**独立评审的 restart 缺陷已复现**：`checkDist(<artifact>)` 抛 `ENOENT src/`、`webBundleOnDisk` 抛缺 `web/build-stamp.mjs`，而 restart 的 catch 只认 `ServiceRejection`；现测试在 restart 前把 current 指回 checkout，未覆盖这条路径。
+- **新增热点实测**：`acceptanceCommands(..., "all")` 每个 task 重验全组，内层 retry 还重复查 proposal 和归档 plan。`docs/research/2026-12-06-acceptance-union-read-cost.md` 有命令与观察提交；Node 22.23.4／24.22.3 在 5／15／30 任务的 SQL 计数同为 **331／4,891／32,731**。这不是面板详情路径。方案先按组批量验证一次、任务按索引取值，不放过坏 sibling 或 retry 历史。#646 与这条可先做候选验证，Web 默认切换另过门。
+- **本轮只写设计和证据**：四仓 `ls-remote` 现核远端 main 均与各自本地 main 一致；没有产品改动、部署、迁移、repin、真 provider。文档树 `npm run gate` exit 0，选择 0 个测试；导入门仍只证明未新增违规。不宣称全量门、生产回滚资格、减半或 100× 已达成。
+
+### 3.上一轮（2026-12-06 下午，会话 `f21bfbe8`）—— #644：基座先行（P0.1–P0.5）＋ 读路径去平方
+
+> 以下为上轮原报；当前远端、P0.2/P0.4 的生产边界与 health 的 SQL/scanning 区分以 §3.最新为准。
 
 - **方向（人本轮原话要点）**：路线 A「基座先行，再减法」；生产形态「单机单人自托管」；`allow-push`；「尽量把 task 都完整做完」；「批准改写所有必要的判据」；「允许必要的付费真跑」；每次主要改动本地合入 main；「卡住先按建议执行，最后报审」。总方案 **新写** `docs/superpowers/specs/2026-12-06-orca-refactor-master-plan.md`（不修改 12-05 已发布诸文，引用并扩展），独立评审待补（见 §八）。**未 repin、未切默认、未跑真 provider、未重启真实面板。**
 - **上一轮的候选已快进合入本地 main**：`worktree-644-retirement-batch` 11 笔（`10e3abf5` 起）在候选树重跑改动门 12 文件／107 过、台账与导入门均 0，`--ff-only` 合入后 main 同树重跑改动门 12 文件、exit 0（`/private/tmp/main-gate-after-ff.log`）。**这些只在本地 main，未推**（远端仍是上一轮实核的锚点；本文不写哈希）。
@@ -1159,12 +1167,10 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
 
-0. **会话 `f21bfbe8`（2026-12-06 下午）待人**：
-   - **P0.2 的真实演练（删旧 round 的门）**：服务 entry 接线已实现（`buildServiceConfig` 接受 entryOverride；`install`／`restart` 跟随 `<panel>/releases/current`），并有判据。**但仍未在真实 launchd/systemd 上演练**：装 artifact→升级→`use previous`→重启，各步核对 running build identity 与一次读。这是「上一版不可变交付物」这个 await 的落地；未做前不删旧 round。
-   - **本轮可逆决定供审**：新总方案 `docs/superpowers/specs/2026-12-06-orca-refactor-master-plan.md`（路线 A、单机单人、基座先行、请求级读 memo、确定性读预算进门）——独立评审尚未派（本轮先落地再报），如需评审请在下一轮点名。
-   - **Orca 本地 main 已含本批，未推**：本会话 `allow-push` 有效但尚未 push；远端仍是上一轮实核锚点。要推由人择时或人授权。
-   - **ccmem #661 非加法迁移**仍需单独授权（本轮未动）。
-   - **上一轮遗留**：不可变回退包、减法优先教义与 #660 试点的复核（已随候选快进本地 main）；ccmem/SyncSkill 的 Orca 滚动节仅原位更新。
+0. **#644（会话 `cb24af09`）待人**：
+   - 先审 `docs/superpowers/specs/2026-12-06-orca-refactor-qualification-design.md`（两轮独立评审的处置在其 §8）。本轮优先总方案；确认后再写实施计划并按切片执行。现制品和恢复入口尚未达生产资格（见 §3.最新）。
+   - **真实服务演练仍是旧 round 的删除门**：补齐制品依赖闭包、激活与恢复所有权后，先隔离实跑；旧 round 退役还须验证可回退到实际部署过的制品。本会话未运行真实演练。
+   - **ccmem #661 非加法迁移**仍需单独授权；不在本轮优先事项。
 
 1. **会话 `48bf06d4`（2026-12-06）待人**：①**不可变回退包**——旧 round 集群（`runPreparedRound`／`RunOptions`／`RoundExecution`／`makeControlledExecution`／`ControlService.run`／`runProfiled`）的删除阻在实际上一版不可变交付物（built bundle＋build-info＋状态备份）；现部署是可变 checkout。取得旧包或先部署并资格化一个 bridge 后，按 `docs/research/2026-12-06-legacy-round-caller-inventory.md` 与删除台账执行。②本轮可逆决定供审：减法优先教义（spec 已记 builder check 处置）；#660 试点合并（台账首条）；恢复窗口判据的预留字面量断言。③ccmem #661 非加法迁移仍需单独授权（本轮未动）。④**Orca 本地主线未合入**：本批在复审前即推到远端，之后复审修复留在本地候选；主检出的 fast-forward 与复跑未执行。隔离会话对本地主线的直接更新被闸门拒绝。待在主检出审阅候选并验证后按 `--ff-only` 对齐，勿强制改 ref。
 
