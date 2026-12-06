@@ -64,6 +64,25 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
+### 3.最新（2026-12-07 续，会话 `f7a4c10c`）—— #644：A→B→A 首次跑通（真 launchd）＋两条 Important 修复＋重构总设计与脊柱 Task 1
+
+- **人的授权（本轮原话要点）**：`allow-push`；「尽量把这些 task 都完整做完」；「批准改写所有必要的判据」；「允许必要的付费真跑」；每次主要改动本地合入 main；四仓 push 授权；卡住先按建议执行、最后报审；本 session 不按 context 大小停。路线选择：**A（契约脊柱先行）＋B 第一刀（演练→legacy 删除）并行**，理由是两个不碰同一批文件。
+- **A→B→A 首次取得证据（真 launchd，不再是沙箱阻断）**：根因是**产品缺陷**，不是权限边界——`renderPlist` 不写 `LimitLoadToSessionType`，从非 Aqua shell（agent Bash、ssh）安装时 `panel install` 把 job bootstrap 进 `user/<uid>`，launchd 以 `bootstrap exited 5: Input/output error` 拒载。实测（Darwin 25.6.0，同一 plist）：`user/501` 无该键 exit 5、有该键 exit 0；`gui/501` 两种情况都 exit 0。修法：`<array><string>Aqua</string><string>Background</string></array>`（GUI 登录照常启动）。**为什么一直没被发现**：所有既有判据都在 Aqua 终端里跑。
+- **health 之前不能说出「跑的是哪个构建」**：`build` 只有 commit/dirty/version/treeSha256，而同一 commit 的两版只差 `builtAt` ⇒ 选了 B 仍在跑 A 也报同一身份。现补 `builtAt`、`files`。
+- **演练脚本三处自身缺陷已修**：temp root 要 `realpath`（macOS `$TMPDIR` 过 `/var` 软链，panel 拒软链下的 agents table）、`release …` 要 `--json` 而 `control get <path>` 是 raw 逃生口不收 `--json`、单仓 install 需 `--control-state-dir`。**证据**：三臂切换，每臂 health 的 `builtAt` 等于所选制品的，`use previous` 回到 A，RC 0（`/tmp/drill-ab6.log`）。
+- **已合入本地 main 并 push（本轮 `allow-push`，`ls-remote` 现核）**：
+  - `fix(service): a background session loads the panel, and health names the build it loaded (#644)`（`0a62dc4c`）。判据 `tests/service/realSmoke.test.ts` 新增 A→B→A 臂（opt-in `ORCA_SERVICE_REAL=1`，真 launchd，/tmp 下隔离 label）。**三个变异都见红**：删 `LimitLoadToSessionType` → 两条 real-smoke 都红（连带把原有的 install/restart 臂也打红——它此前只在 Aqua shell 里绿过）；health 报空 `builtAt` → A→B→A 臂红；`restart` 不跟 release 指针 → 臂红（旧构建答 health），**这正是判据要抓的缺陷**。
+  - `fix(control): key group work rows by id, and answer a bad wrapper as recovery-blocked (#644)`（`730a6882`）。上一轮复审剩的两条 Important：
+    1. **group reader 按 `body.taskId` 给 work 行建索引**（其余读法都按行 `id`）。handoff 行（`workItemId:"handoff-T1"`、`taskId:"T1"`）会顶替它 hands off 的那个 task，取哪个 body 取决于扫描顺序；**更要紧**的是 `taskIds` 集合也从同一 map 建，非 task 行（taskId 不指向归档 task 的）在 `validateRetryGrantSource` 看到它之前就被丢掉 ⇒ 一条坏的辅助行不被任何读校验。生产可达性：今天为 0（`src` 无 `putWork` 调用者；无生产 writer 写 `kind:"handoff"` 行），但 reader 必须按 id 建键。现按行 `id` 建。
+    2. **存储 wrapper 的 schema 漂移漏成裸 `ZodError`**：被替换的 per-task reader 用 `try/catch` 包住整个 body 答 `recovery-blocked`；新 group reader 的 `executionSnapshotSchema.parse` 在任何 catch 外。现把映射放回 API 边界（`readConfirmedTaskExecution` 的 memo 回调）。只经绕过 `writeCanonicalRecord` 的路径可达。
+    - 判据 `tests/control/acceptanceUnion.test.ts` 两条，**clone 里都见红**：handoff 行排序在 task id 之后（`zz-handoff`）不改该 task 的派生 → 恢复 `body.taskId` 键则红；哈希自洽的非 snapshot 记录（proposal 与 group body 两处 hash 都改指它）答 `ControlError`/`recovery-blocked` → 删边界映射则红，打印出裸 `ZodError`。
+  - `docs(spec): the four-repository refactor spine …`（`272eaa82`）：总设计 `docs/superpowers/specs/2026-12-07-four-repository-refactor-master-design.md`（**独立 builder review 已派出、尚未回报**）。
+  - `docs(plan): the route-A spine execution plan and the frozen operation-surface oracle`（`acc09226`）：计划 `docs/superpowers/plans/2026-12-07-refactor-spine.md`；冻结快照 `docs/research/evidence/644-operation-surface.json`（97 route verbs／100 paths、207 registry rows 含 126 verb／36 read／45 local、100 access entries，sha256 `146a1473…`）。
+  - `feat(panel): assemble one operation descriptor table from today's five lists (#644 S1 Task 1)`（`1044c2f7`）：`scripts/derive-operations.mts` 从四个手写源读出 97 个 verb 的 descriptor（routes、access、`SOCKET_TIER` 含 `verb.field` 与谓词行、dispatch 语句、CLI spellings）；判据 `tests/panel/operations.test.ts` 逐项对冻结快照，**三个变异见红**（丢一个 verb／丢第二个 route／丢 field tiers）。**无行为改动**。
+- **本轮结束时正卡在**：S1 Task 2（用 descriptor 生成 route 注册与 dispatch）会改写**每个命令都过的请求路径**，其 descriptor 设计正是**在跑的独立 review 正在论证的对象**；决定等 review 回来再动它，不先改活路径。Task 2 前置的难点已量清：84 个 dispatch 语句里**只有 `apply-agent-update` 一条**不是 `[await ]service.x(command);` 形式（它还吃 `{client, principal}`）；`controlCommandRoutes` 的 `target` 是逐 verb 的函数，要逐个搬进 descriptor。
+- **门（现测）**：`npm test` 各次 exit 0（最后一次 load 42 时 0 skip、2 deferred）；`node --import tsx scripts/check-read-budgets.mts` exit 0；`ORCA_SERVICE_REAL=1 npx vitest run tests/service/realSmoke.test.ts` 2 passed；build／typecheck RC 0。checkpoint measure 里 real-smoke 一次 exit 1 是**没先 `npm run build`**（`executionSnapshot.ts` 比 dist 新），非缺陷。
+- **未做**：S1 Task 2–5、S4、S5（legacy 退役）、其余三仓基座平价、`orca store scrub` 进发布门/restore 后（本轮建议：进发布门＋restore 后＋面板按需，不进每次改动的 routine gate，因它是全库 O(size) 扫描，且 WAL 库只读打开仍写 `-shm` 需加「持锁或拒绝」守卫）。未 repin、未跑真 provider、未动 ccloop/ccmem/syncskill。
+
 ### 3.最新（2026-12-06，会话 `2d3079f6` 续 `cb24af09`）—— #644：#644 计划 Task 5–7 完成，候选本地合入 main
 
 - 接手计划 `docs/superpowers/plans/2026-12-06-production-base-artifact-restore-acceptance.md` 的 Task 5–7。**候选分支 `644-artifact-restore-accept`（worktree `/Users/biran/code/skills/orca/.wt-644-artifact-restore-accept`）已完成全部 7 个 Task，本地 `--ff-only` 合入 main（main 已在合入后重跑 `npm run gate`），未推**（推送以本轮 `allow-push` 为准，见 §八）。逐 Task 红绿、Ruling 与变异在候选 worktree 台账 `.superpowers/sdd/2026-12-06-production-base-artifact-restore-acceptance/progress.md`（gitignored，随 worktree 存续；删 worktree 前先取回）。
@@ -80,7 +99,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
    - Minor（择机）：激活修复在 target 目录**不存在**时回退旧制品；`liveStoreSchema` 注释说不开 SQLite 实际开了只读连接；status 对制品的 Web 哈希只 `existsSync` 不重算；单任务读现在派生全组（常数变大、渐近不变）；`.restore-*`/`.replaced-*` 无保留期。
    - **2026-12-06 夜（会话接续）：其中两条 Important 已修并加判据（restore 永久 `--force`、崩溃后无法接管死锁），见上方新一节。其余两条（`putWork` 索引遮挡、组级 parse 丢归一化）只在 `tests` 里造得出该形状，仍开放。**
 
-### 3.最新（2026-12-07，会话 `8934914f` 续 `2d3079f6`）—— #644：基座四条修复＋schema 28＋演练脚本；A→B→A 被 launchd 拦在沙箱里
+### 3.上一轮（2026-12-07，会话 `8934914f` 续 `2d3079f6`）—— #644：基座四条修复＋schema 28＋演练脚本（其中「A→B→A 被 launchd 拦在沙箱」的真因是产品缺陷，见上一节）
 
 - **方向与授权（人本轮原话要点）**：`allow-push`；「尽量把这些 task 都完整做完」；「批准改写所有必要的判据」；「允许必要的付费真跑」（本轮未用）；每次主要改动本地合入 main；`allow-push` 覆盖四仓；结卡按建议执行、最后报审。人另裁四问：写总方案→修四条→演练；读路径改为「只核 `sha256(字节)==id`」；演练先隔离 label 再动真面板；减法按可证明单元逐片报告（**50%／100× 是方向不是验收线**）。
 - **已合入本地 main（两笔）**：`fix(release): restore, read and health paths the base claimed, and the schema that follows (#644)`、`docs(skills): regenerate the orca-control references for store scrub (#644)`。**已推**（本轮 `allow-push`；`ls-remote` 现核本地＝远端）。
