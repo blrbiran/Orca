@@ -180,6 +180,29 @@ describe("control store backup and restore", () => {
   });
 });
 
+describe("restore ownership at publish", () => {
+  it("refuses when another acquisition took the lock after preflight, and leaves the live store untouched", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try { commitOne(store); } finally { store.close(); }
+      const snap = snapshotStore(stateDir, back, { name: "takeover" });
+      const lock = await acquireServiceLock(stateDir);
+      try {
+        const live = join(stateDir, "control.sqlite");
+        const before = await readFile(live);
+        // Another process takes the lock between the caller's acquisition and the publish (a second panel starting).
+        const file = join(stateDir, "service-lock", "owner.json");
+        const owner = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+        await writeFile(file, JSON.stringify({ ...owner, nonce: "other-acquisition", pid: process.pid }));
+        expect(() => restoreStore(stateDir, snap.path, { heldUntil: lock.nonce, force: true }))
+          .toThrow(expect.objectContaining({ code: "control-owner-changed" }));
+        expect(await readFile(live)).toEqual(before);
+      } finally { lock.release(); }
+    });
+  });
+});
+
 describe("bounded restore copy", () => {
   it("copies a large file in bounded chunks and reports its digest", async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "orca-stream-copy-")));

@@ -247,8 +247,6 @@ export function restoreStore(stateDir: string, snapshotFile: string, options: Re
     throw new ControlError("store-restore-would-lose-work", `${plan.reasons.join("; ")}; pass --force to restore an older snapshot`);
   }
   if (options.heldUntil === undefined) throw new ControlError("control-writer-active", "restore needs the service lock; pass the acquisition it holds");
-  // Ownership right before the publish: a lock taken by someone else between preflight and here must not be ignored.
-  assertServiceLock(stateDir, options.heldUntil);
   const now = (options.now ?? Date.now)();
   const temp = `${plan.live}.restore-${now}`;
   // Stage and verify before touching the live store.
