@@ -45,6 +45,14 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 - `orca store restore --from <from> [--force] [--dry-run] [--panel-stopped]` — replace the control store with a snapshot; refuses to lose newer accepted work unless --force, and refuses while a panel holds it
 - `orca store list` — the snapshots under the control state dir, newest first
 
+### `orca release`
+
+- `orca release build` — copy the built backend, panel bundle and package into an immutable release artifact with a file-hash manifest
+- `orca release list` — the release artifacts under the panel dir, newest first, the current one starred
+- `orca release current` — the artifact the deploy slot points at
+- `orca release verify [--artifact <artifact>]` — re-hash an artifact against its manifest; a changed or missing file is a refusal
+- `orca release use --artifact <artifact>` — point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it
+
 ### `orca help`
 
 - `orca help [<topic>...]` — this list, or one domain's or one command's help (with --json: the same as data)

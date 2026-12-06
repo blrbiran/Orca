@@ -112,6 +112,41 @@ export const META_ROWS: CommandDef[] = [
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreList },
     examples: ["orca store list", "orca store list --json"], format: () => "",
   },
+  // P0.2 of the 2026-12-06 refactor plan: an immutable build artifact with a rollback. A release is the exact build a
+  // rollback restores; `use` points the deploy slot at a verified artifact and needs a panel restart to take effect.
+  {
+    domain: "release", action: "build", summary: "copy the built backend, panel bundle and package into an immutable release artifact with a file-hash manifest",
+    positionals: [], flags: [], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseBuild },
+    exitCodes: { 0: "the artifact was written", 1: "refused (not built, a build output missing, the name is taken)" },
+    examples: ["npm run build && orca release build", "orca release build --json"], format: () => "",
+  },
+  {
+    domain: "release", action: "list", summary: "the release artifacts under the panel dir, newest first, the current one starred",
+    positionals: [], flags: [], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseList },
+    examples: ["orca release list"], format: () => "",
+  },
+  {
+    domain: "release", action: "current", summary: "the artifact the deploy slot points at",
+    positionals: [], flags: [], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseCurrent },
+    examples: ["orca release current", "orca release current --json"], format: () => "",
+  },
+  {
+    domain: "release", action: "verify", summary: "re-hash an artifact against its manifest; a changed or missing file is a refusal",
+    positionals: [], flags: [{ name: "artifact", type: "string", summary: "a release directory (default: the current one)" }], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseVerify },
+    exitCodes: { 0: "every file matches", 1: "a file is missing or changed, or no artifact was named" },
+    examples: ["orca release verify", "orca release verify --artifact ~/.orca/panel/releases/<name>"], format: () => "",
+  },
+  {
+    domain: "release", action: "use", summary: "point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it",
+    positionals: [], flags: [{ name: "artifact", type: "string", required: true, summary: "a release directory, or current|previous" }], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseUse },
+    exitCodes: { 0: "the slot now points at the artifact", 1: "refused (no such release, or the artifact fails its manifest)" },
+    examples: ["orca release use --artifact previous", "orca release use --artifact ~/.orca/panel/releases/<name> && orca panel restart"], format: () => "",
+  },
   {
     domain: "help", action: null, summary: "this list, or one domain's or one command's help (with --json: the same as data)",
     positionals: [{ name: "topic", summary: "a domain, or a domain and an action", required: false, variadic: true }],

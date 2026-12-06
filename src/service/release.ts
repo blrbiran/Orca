@@ -1,0 +1,132 @@
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { ServiceRejection } from "./rejection.js";
+
+/**
+ * P0.2 of the 2026-12-06 refactor plan: an immutable build artifact and its rollback.
+ *
+ * The rule the whole subtraction phase waits on (master design §12) is "the rollback artifact is the exact build the
+ * operator last deployed, not a source checkout". This module produces exactly that: a directory holding the built
+ * backend (`dist/`), the built panel bundle (`web/dist/`), the `package.json` and a `manifest.json` with each file's
+ * sha256. Nothing here edits the checkout; it copies out of it.
+ *
+ * Releases live under `<root>/<commit>-<builtAt>/`. `current` and `previous` are sibling symlinks (or, where symlinks
+ * are awkward, small pointer files) so a rollback is "point the service at the other directory". A switch is refused
+ * unless the target artifact passes its own manifest check, so a damaged release is never installed.
+ */
+
+export const ARTIFACT_SCHEMA = "orca-release-artifact-v1";
+
+export interface ArtifactManifest {
+  schema: typeof ARTIFACT_SCHEMA;
+  commit: string | null;
+  builtAt: string;
+  version: string | null;
+  backendTreeSha256: string | null;
+  files: Record<string, string>;
+}
+
+export interface BuildArtifactResult { dir: string; manifest: ArtifactManifest }
+
+const sha256 = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
+
+function walk(dir: string, base = dir, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, base, out);
+    else if (entry.isFile()) out.push(full.slice(base.length + 1));
+  }
+  return out.sort();
+}
+
+/**
+ * Copy the checkout's built output into `releaseRoot/<commit>-<builtAt>/`. Refuses when the backend has not been built
+ * (no `dist/build-info.json`), because an artifact without an identity cannot be rolled forward or back by name.
+ */
+export function buildReleaseArtifact(checkout: string, releaseRoot: string): BuildArtifactResult {
+  const buildInfoFile = join(checkout, "dist", "build-info.json");
+  if (!existsSync(buildInfoFile)) throw new ServiceRejection("release-not-built", `${buildInfoFile} does not exist; run npm run build first`);
+  const buildInfo = JSON.parse(readFileSync(buildInfoFile, "utf8")) as { commit?: string | null; builtAt: string; version?: string | null; treeSha256?: string | null };
+  const key = `${(buildInfo.commit ?? "no-commit").slice(0, 12)}-${buildInfo.builtAt.replace(/[:.]/g, "-")}`;
+  mkdirSync(releaseRoot, { recursive: true, mode: 0o700 });
+  const dir = join(releaseRoot, key);
+  if (existsSync(dir)) throw new ServiceRejection("release-exists", `${dir} already exists; releases are immutable`);
+  const staging = `${dir}.staging-${Date.now()}`;
+  mkdirSync(staging, { mode: 0o700 });
+  for (const rel of ["dist", "web/dist"]) {
+    const source = join(checkout, rel);
+    if (!existsSync(source)) throw new ServiceRejection("release-build-missing", `${source} does not exist; run npm run build first`);
+    cpSync(source, join(staging, rel), { recursive: true });
+  }
+  cpSync(join(checkout, "package.json"), join(staging, "package.json"));
+  // The pinned ccloop build identity, so the artifact names the tool it ships against.
+  const pin = join(checkout, "node_modules", "ccloop", "dist", "build-info.json");
+  const files: Record<string, string> = {};
+  for (const rel of walk(staging)) files[rel] = sha256(join(staging, rel));
+  if (existsSync(pin)) { cpSync(pin, join(staging, "ccloop-build-info.json")); files["ccloop-build-info.json"] = sha256(join(staging, "ccloop-build-info.json")); }
+  const manifest: ArtifactManifest = {
+    schema: ARTIFACT_SCHEMA, commit: buildInfo.commit ?? null, builtAt: buildInfo.builtAt, version: buildInfo.version ?? null,
+    backendTreeSha256: buildInfo.treeSha256 ?? null, files,
+  };
+  writeFileSync(join(staging, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o644 });
+  renameSync(staging, dir);
+  return { dir, manifest };
+}
+
+/** Re-hash every file the manifest names; a release with a missing or changed file is refused, not installed. */
+export function verifyReleaseArtifact(dir: string): ArtifactManifest {
+  const file = join(dir, "manifest.json");
+  if (!existsSync(file)) throw new ServiceRejection("release-manifest-missing", `${file} does not exist`);
+  const manifest = JSON.parse(readFileSync(file, "utf8")) as ArtifactManifest;
+  if (manifest.schema !== ARTIFACT_SCHEMA) throw new ServiceRejection("release-manifest-invalid", `${file}: unknown schema`);
+  for (const [rel, hash] of Object.entries(manifest.files)) {
+    const target = join(dir, rel);
+    if (!existsSync(target)) throw new ServiceRejection("release-file-missing", `${target} is listed in the manifest but absent`);
+    if (sha256(target) !== hash) throw new ServiceRejection("release-file-changed", `${target} does not match the manifest`);
+  }
+  return manifest;
+}
+
+/**
+ * Point `<releaseRoot>/current` at a verified artifact, keeping the displaced one as `previous`. Returns the artifact
+ * now current and the one it replaced (null if there was none). Refuses an artifact that fails verification.
+ */
+export function switchCurrentRelease(releaseRoot: string, targetDir: string): { current: string; previous: string | null } {
+  // Normalize so `current` and the directory listing name the same string (a trailing slash in argv must not make
+  // `list` disagree with `current`).
+  targetDir = resolve(targetDir);
+  const manifest = verifyReleaseArtifact(targetDir);
+  if (manifest.schema !== ARTIFACT_SCHEMA) throw new ServiceRejection("release-manifest-invalid", "unreachable");
+  mkdirSync(releaseRoot, { recursive: true, mode: 0o700 });
+  const currentLink = join(releaseRoot, "current");
+  const previousLink = join(releaseRoot, "previous");
+  const prior = existsSync(currentLink) ? readTarget(currentLink) : null;
+  if (prior !== null && prior !== targetDir) {
+    rmSync(previousLink, { force: true });
+    pointAt(previousLink, prior);
+  }
+  rmSync(currentLink, { force: true });
+  pointAt(currentLink, targetDir);
+  return { current: targetDir, previous: prior === targetDir ? null : prior };
+}
+
+/** The artifact `<releaseRoot>/current` currently points at, or null. */
+export function currentRelease(releaseRoot: string): string | null {
+  const currentLink = join(releaseRoot, "current");
+  return existsSync(currentLink) ? readTarget(currentLink) : null;
+}
+
+const readTarget = (link: string): string => readFileSync(link, "utf8").trim();
+// A plain pointer file rather than a symlink: a release root copied between machines or backed up by a tool that does
+// not preserve symlinks keeps working, and "which build is current" stays one file a person can read.
+const pointAt = (link: string, target: string): void => writeFileSync(link, `${target}\n`, { mode: 0o600 });
+
+/** Every release artifact under the root, newest first by the `builtAt` in its directory name. */
+export function listReleases(releaseRoot: string): Array<{ dir: string; name: string; current: boolean }> {
+  if (!existsSync(releaseRoot)) return [];
+  const current = currentRelease(releaseRoot);
+  const names = readdirSync(releaseRoot).filter((name) => name !== "current" && name !== "previous" && statSync(join(releaseRoot, name)).isDirectory() && existsSync(join(releaseRoot, name, "manifest.json")));
+  return names.sort().reverse().map((name) => ({ dir: join(releaseRoot, name), name: basename(join(releaseRoot, name)), current: join(releaseRoot, name) === current }));
+}
