@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { buildControlPollFixture } from "../control/fixtures/controlPollPerformance.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
 import { panelHealthSchema, readQueueHealth, readStoreHealth } from "../../src/panel/panelHealth.js";
+import * as stamp from "../../src/service/distStamp.js";
+import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
 import { createLoopLagSampler } from "../../src/panel/loopLag.js";
 
 async function withFixture(live: number, archived: number, run: (fixture: Awaited<ReturnType<typeof buildControlPollFixture>>) => Promise<void>): Promise<void> {
@@ -83,4 +85,15 @@ describe("panel health is bounded and history-independent", () => {
     expect(lag.p95).toBeGreaterThanOrEqual(lag.p50);
     expect(lag.max).toBeGreaterThanOrEqual(lag.p95);
   });
+});
+useSocketPanels();
+it("health names the loaded backend without inferring it from a Web asset path", async () => {
+  const checkout = resolve(import.meta.dirname, "../..");
+  const stampValue: stamp.BuildInfo = { schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "sha256:backend", files: 1, builtAt: "", node: process.version };
+  vi.spyOn(stamp, "readBuildInfo").mockImplementation(root => root === checkout ? stampValue : null);
+  const w = await workspace();
+  const panel = await boot(w);
+  const health = await overSocket(panel.socketPath!, "GET", "/api/control/health");
+  expect(health.status).toBe(200);
+  expect(JSON.parse(health.text).build).toMatchObject({ commit: stampValue.commit, treeSha256: stampValue.treeSha256 });
 });

@@ -258,6 +258,23 @@ describe("orca status (spec §8)", () => {
       expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("records no dist fingerprint"), fix: "orca panel restart" });
     });
 
+    it("a selected release is compared with the running entry, not the CLI checkout", async () => {
+      const { home, env } = sandbox();
+      checkoutWithDist(home);
+      const releases = join(env.ORCA_PANEL_DIR!, "releases");
+      const artifact = join(releases, "selected");
+      mkdirSync(join(artifact, "dist"), { recursive: true });
+      writeFileSync(join(artifact, "dist", "cli.js"), "built");
+      writeFileSync(join(releases, "current"), `${artifact}\n`);
+      const { distFingerprint } = await import("../../src/service/distStamp.js");
+      writePanel(env, { checkout: home, dist: distFingerprint(home) });
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("panel-stale") });
+      writePanel(env, { checkout: artifact, dist: "sha256:other" });
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("panel-stale") });
+      writePanel(env, { checkout: artifact, dist: distFingerprint(artifact) });
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "ok", fact: expect.stringContaining("selected release") });
+    });
+
     it("a panel started from another checkout is not compared with this one", async () => {
       const { home, env } = sandbox();
       checkoutWithDist(home);

@@ -258,6 +258,21 @@ export async function serviceCodeCheck(ctx: CheckContext): Promise<StatusCheck> 
   const { distFingerprint } = await import("../service/distStamp.js");
   const { servicePaths } = await import("../service/paths.js");
   const { readPanelJson } = await import("../service/instance.js");
+  const paths = servicePaths(envOf(ctx));
+  const read = readPanelJson(paths.panelJson);
+  const restart = "orca panel restart";
+  const { currentRelease } = await import("../service/release.js");
+  const selected = currentRelease(join(paths.panelDir, "releases"));
+  if (selected !== null) {
+    const onDisk = distFingerprint(selected);
+    if (read.kind !== "valid" || read.body.checkout === undefined || resolve(read.body.checkout) !== resolve(selected)
+      || onDisk === null || read.body.dist !== onDisk) {
+      return { level: "warn", subject: "service-code", fact: `panel-stale: the running panel does not match the selected release ${selected}`, fix: restart };
+    }
+    const build = (await import("../service/distStamp.js")).readBuildInfo(selected);
+    const built = build?.commit === null || build?.commit === undefined ? "no build-info" : `${build.commit.slice(0, 12)}${build.dirty ? "+dirty" : ""}`;
+    return { level: "ok", subject: "service-code", fact: `the running panel runs the selected release ${selected} (build ${built})` };
+  }
   try { checkDist(ctx.checkout); }
   catch (error) {
     if (!(error instanceof ServiceRejection)) throw error;
@@ -265,10 +280,8 @@ export async function serviceCodeCheck(ctx: CheckContext): Promise<StatusCheck> 
     if (error.code === "service-dist-stale") return { level: "warn", subject: "service-code", fact: `dist-stale: ${error.message}`, fix };
     return { level: "warn", subject: "service-code", fact: `${error.code}: ${error.message}`, fix };
   }
-  const read = readPanelJson(servicePaths(envOf(ctx)).panelJson);
   // No service panel (or an unreadable panel.json, which panelHttpCheck already fails): the dist alone was checked.
   if (read.kind !== "valid") return { level: "ok", subject: "service-code", fact: `dist built from the sources in ${ctx.checkout}; no service panel to compare` };
-  const restart = "orca panel restart";
   if (read.body.dist === undefined || read.body.checkout === undefined) {
     return { level: "warn", subject: "service-code", fact: `the running panel (pid ${read.body.pid}) records no dist fingerprint in panel.json: it predates the check, so whether it runs the current build cannot be told`, fix: restart };
   }

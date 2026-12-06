@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import { correctionsDir } from "../corrections/paths.js";
 import type { CcmemAdapterOptions } from "../memory/ccmem.js";
@@ -366,9 +367,11 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
   // panel's life; each health request reports the lag since the previous one.
   const { createLoopLagSampler } = control === null ? { createLoopLagSampler: null } : await import("./loopLag.js");
   const loopLag = control === null ? null : createLoopLagSampler!();
-  // The build identity sits beside the dist that was loaded: `<checkout>/dist/build-info.json`, where distDir is
-  // `<checkout>/dist`. Deriving the checkout from distDir keeps this read a pure function of what was loaded.
-  const buildInfo = control === null || opts.distDir === undefined ? null : (await import("../service/distStamp.js")).readBuildInfo(join(opts.distDir, ".."));
+  // The build identity belongs to the backend this process loaded, not to an optional Web asset directory. Without
+  // --dist the backend root is derived from this module's own location (dist/panel or src/panel), exactly as the
+  // service's loadedCode does; with --dist the explicit directory still wins for the assets it names.
+  const backendRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const buildInfo = control === null ? null : (await import("../service/distStamp.js")).readBuildInfo(backendRoot);
   const controlReads = control === null ? undefined : {
     store: control.store, epoch, config: control.config, service: control.service, port: control.port,
     openMembershipRead: mode.openMembershipRead,
