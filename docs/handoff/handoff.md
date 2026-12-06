@@ -77,7 +77,26 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
    - **崩溃后 restore 无法接管死锁**：`runStoreRestore` 调 `acquireServiceLock` 没传 `{ recovery: true }`，面板硬崩留下的死 owner 让灾备命令被 `control-writer-active` 拒到有人手动清锁。活 owner 仍应拒。
    - **handoff 工作行会遮挡任务体**：Task 6 的索引按 `body.taskId` 建，handoff 行（`workItemId="handoff-T1"`、`taskId="T1"`）可能覆盖任务的 body；旧读法按 `WHERE id = taskId`。且查询无 `ORDER BY`，选中不确定。修法：按工作项 `id` 建索引（对齐 `workBodyOf`），或限定 `kind==="task"`。可达性：`src` 里没找到 `putWork` 的生产调用者，只有判断据造出该形状。
    - **组级 snapshot 解析丢了归一化**：旧读法把非 `ControlError` 的解析失败变成 `recovery-blocked`，新代码的组级 parse 在所有 try 之外，schema 偏移时会漏出裸 `ZodError`，拒绝名变了。
-   - Minor（择机）：激活修复在 target 目录**不存在**时回退旧制品（与我的 Ruling 只说「存在但损坏仍然拒」有差）；`liveStoreSchema` 注释说不开 SQLite 实际开了只读连接；status 对制品的 Web 哈希只 `existsSync` 不重算；单任务读现在派生全组（常数变大、渐近不变）；`.restore-*`/`.replaced-*` 无保留期；Task 4 的 manifest commit 比较、Task 6 计划里 `baseCheck` 等处未按计划收成一次 scope。
+   - Minor（择机）：激活修复在 target 目录**不存在**时回退旧制品；`liveStoreSchema` 注释说不开 SQLite 实际开了只读连接；status 对制品的 Web 哈希只 `existsSync` 不重算；单任务读现在派生全组（常数变大、渐近不变）；`.restore-*`/`.replaced-*` 无保留期。
+   - **2026-12-06 夜（会话接续）：其中两条 Important 已修并加判据（restore 永久 `--force`、崩溃后无法接管死锁），见上方新一节。其余两条（`putWork` 索引遮挡、组级 parse 丢归一化）只在 `tests` 里造得出该形状，仍开放。**
+
+### 3.最新（2026-12-07，会话 `8934914f` 续 `2d3079f6`）—— #644：基座四条修复＋schema 28＋演练脚本；A→B→A 被 launchd 拦在沙箱里
+
+- **方向与授权（人本轮原话要点）**：`allow-push`；「尽量把这些 task 都完整做完」；「批准改写所有必要的判据」；「允许必要的付费真跑」（本轮未用）；每次主要改动本地合入 main；`allow-push` 覆盖四仓；结卡按建议执行、最后报审。人另裁四问：写总方案→修四条→演练；读路径改为「只核 `sha256(字节)==id`」；演练先隔离 label 再动真面板；减法按可证明单元逐片报告（**50%／100× 是方向不是验收线**）。
+- **已合入本地 main（两笔）**：`fix(release): restore, read and health paths the base claimed, and the schema that follows (#644)`、`docs(skills): regenerate the orca-control references for store scrub (#644)`。**未推**（本轮 `allow-push` 在，收尾时未推，见 §八）。
+- **修的四条基底缺陷**（每条都先量、加判据、再在 clone 里跑变异）：
+  1. **restore 永远要 `--force`**：`snapshotStore` 记的是 `VACUUM INTO` 副本的 SQLite 头计数（SQLite 把副本重置成 1），拿去和活库累计计数比 ⇒ 任何有历史的库都判「会丢工作」。现读**源库**头计数（在 VACUUM 之前读，偏保守）。实测复现：20 次提交 → 活库 21、副本 1。
+  2. **崩溃后 restore 无法接管死锁**：`runStoreRestore` 现传 `{ recovery: true }`；**活 owner 仍拒**（`definitelyDead` 是闸门）。原判据在这条上是**假绿** —— 变异删掉 `recovery: true` 后 3/3 照绿，已补一条「死 owner 的锁可被接管」判据，该变异现在见红。
+  3. **`-journal` 侧车没跟着移动**：`restoreStore` 现在把 `-journal` 与 `-wal`/`-shm` 一起移作 `.replaced-<ms>`（否则旧回滚日志能把替换后的库回滚成旧页）。
+  4. **读路径每条 canonical 记录都 parse＋规范重编码**：单组读 104 条记录／244 KB，实测这一步 4.43 ms（整读 29 ms）；CPU profile 里 `canonicalJson` 从 29% 降到 3.1%。现读路径只核 `sha256(存储字节)==id`；**规范形式的证明留在写方**（`writeCanonicalRecord` 本就先验）＋新命令 `orca store scrub`（只报告不修）。**已写成判据的残余风险**：一条哈希自洽但非规范的记录，读路径**接受**、scrub **点名**。
+- **schema 27 → 28**：`readQueueHealth` 的两条 `count(*) WHERE delivered=0` 在 `outbox`／`scheduler_wakes` 上是全表扫描，而队列行**从不删除** —— 实测 20k 行 1,467 µs、200k 行 13,243 µs。加两条**部分索引**（`WHERE delivered=0`）后 31 µs／95 µs（**48×／139×**），`EXPLAIN QUERY PLAN` 从 `SCAN` 变 `SEARCH … COVERING INDEX`。判据是**查询计划**，不是墙钟。加法迁移，旧二进制忽略未知索引。
+- **`ORCA_CONTROL_DIR` 是 control root，不是 state dir**（人裁）：新增叶子模块 `src/entry/stateDir.ts` 做唯一解析（`--control-state-dir` → `panel.json` → projects 文件 → `<root>/panel` → root 下唯一 socket），`store`／`gc`／`release`／`orphans` 四处改用它；三处注释与生成的 help 一并改正。判据 `tests/entry/stateDir.test.ts`（5 条，用「放进 flag 目录的快照被列出来」做正向观测）。
+- **制品身份**：manifest 增 `artifactTreeSha256`（排序后的 `path\0hash` 行取 sha256），`verifyReleaseArtifact` 重算并拒；判据只改 identity 时**只有**这条会红（改文件集同时会撞 per-file 检查，不能归因）。
+- **演练脚本** `scripts/drill-release-ab.mts`（仓内，未运行成功）：隔离 label／control root／panel dir 下 `release build` 两版 → `panel install` → `use`+`restart` 三次读运行身份与一次持久读。**实测卡点**：`launchctl bootstrap` 在本会话的沙箱里 exit 5（`Input/output error`）——**这是会话权限边界，不是代码缺陷**；真面板的 `dev.orca.panel` 服务仍在跑、未受影响，演练留下的临时目录与 plist 已清干净（无残留）。**A→B→A 仍未取得证据**，旧 round 退役仍被它挡着。
+- **门（现测）**：`npm test`（改动部分，119 文件）**exit 0，1255 过／4 跳**，30 个 ≥30 s 文件按规则推迟到 `test:full`（`/private/tmp/orca-gate-m1b.log`）；`npm run build` RC 0；`check-imports` 与 `check:deletions` RC 0。
+- **变异（8/8 见红，均在 `git clone --local` 副本）**：副本计数器／无 `recovery`／无 `-journal`／读路径重编码／删哈希核／删树摘要／删两条队列索引／stateDir 换实现。
+- **本轮自己踩的坑**：按字面把「27」全局换成「28」时，把两条「拒绝**未来** schema」的判据也换成了当前版本 ⇒ 它们断言「今天的 schema 被拒」。已改回「比当前大 1」并在旁边写明理由。同类替换必须逐条读语义，不能全文替换。
+
 
 ### 3.最新（2026-12-06，会话 `cb24af09`）—— #644：生产资格补充＋制品/身份切片候选（T2 交接）
 
@@ -984,7 +1003,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-04 会话 `c151418a` 的新状态以 §3.最新为准；以下保留上一轮操作配方）
 
-**2026-12-06 会话 `2d3079f6` 后的直接入口**：①在真实 launchd/systemd 上做 A→B→A 隔离演练（`orca release build` → `use` → `panel restart` → `use previous` → `restart`，每步核运行构建身份与一次持久化读），这是旧 round 退役与其余三个 P0.2 的前置；②演练通过后按 `docs/research/2026-12-06-legacy-round-caller-inventory.md` 与删除台账开旧 round 第一个删除批；③再进 #646a–e 读阶梯，并把同样的基座（build-info／artifact／backup／gate）平价到 ccloop、ccmem、SyncSkill。
+**2026-12-07 会话 `8934914f` 后的直接入口**：①**A→B→A 仍未取得证据**：脚本已在仓内（`scripts/drill-release-ab.mts`），但在 Claude Code 沙箱里 `launchctl bootstrap` 返回 5；下一位要么在**人自己的终端**跑它，要么接受一次真实面板的短暂停机演练（后者需人单独授权）。②演练通过后才开旧 round 第一个删除批（`docs/research/2026-12-06-legacy-round-caller-inventory.md` ＋ 删除台账）。③`orca store scrub` 应加进 routine gate 或发布门（现在只有判据，没有计划中的定时跑法）。④#646a–e 读阶梯；把基座（build-info／artifact／backup／gate）平价到 ccloop、ccmem、SyncSkill。⑤上一轮复审剩的两条 Important（`putWork` 索引遮挡、组级 parse 丢归一化）只在测试夹具里可达，动手前先确认生产可达性。
 
 1. 先读 §3.最新与 §八 第 0 条，再用 `/usr/bin/git ls-remote` 核四仓；本地 `origin/main` 是缓存。Tier 0 每条命令放一个 git 动作、路径用字面量；硬拒后不改写命令绕开。
 2. **Orca 面板/repin**：先核 `orca status` 当前运行版本、负载和是否有活动组。repin 的发行锚点取 ccloop handoff「最新」；候选门和面板状态见 §3.最新，不要把 `pin-ccloop.mjs` 7/7 等同集成门。低负载复核 `chainsApi` 返回体及其 supervisor.log、`taskResultPaired` 真 pin 的观察窗口、H5 额外 verify；使用合成 agent，不为这一轮补跑付费模型。
@@ -1189,6 +1208,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
    - **真实服务演练仍是旧 round 的删除门**：制品闭包、激活记录、restore 所有权与 schema 相容拒绝都已实现并有判据，但**未在真实 launchd/systemd 上跑过 A→B→A**；旧 round 退役还须一个实际部署过、可回退的制品。先隔离实跑，再谈删除。
    - **独立复审的结论**：本轮已派一名独立 agent 复审整批（结果见其回报，若与实现不一致以实现与判据为准并另记）；其清单里可离线的三条（制品全文件集、激活原子性、回退 schema 相容）已在合入前补齐，其余以 §3.最新 为准。
    - **ccmem #661 非加法迁移**仍需单独授权；不在本轮优先事项。
+   - **2026-12-07（会话 `8934914f`）待人**：①**A→B→A 演练需要一个人自己的终端**（沙箱里 launchctl bootstrap 被拒，见 §3.最新）；②本轮两笔已合本地 main、**未推**（`allow-push` 在，但收尾未做推送；远端仍是上一轮锚点）；③`orca store scrub` 是否进 routine gate；④上一轮复审剩两条 Important 的处理（见 §3.最新末）。
    - **推送**：本轮会话有 `allow-push`；Orca（含 #644 基座与 handoff）、ccloop、ccmem 的 main 已推，`/usr/bin/git ls-remote` 现核本地＝远端；syncskill 本轮无改动、未推。
 
 1. **会话 `48bf06d4`（2026-12-06）待人**：①**不可变回退包**——旧 round 集群（`runPreparedRound`／`RunOptions`／`RoundExecution`／`makeControlledExecution`／`ControlService.run`／`runProfiled`）的删除阻在实际上一版不可变交付物（built bundle＋build-info＋状态备份）；现部署是可变 checkout。取得旧包或先部署并资格化一个 bridge 后，按 `docs/research/2026-12-06-legacy-round-caller-inventory.md` 与删除台账执行。②本轮可逆决定供审：减法优先教义（spec 已记 builder check 处置）；#660 试点合并（台账首条）；恢复窗口判据的预留字面量断言。③ccmem #661 非加法迁移仍需单独授权（本轮未动）。④**Orca 本地主线未合入**：本批在复审前即推到远端，之后复审修复留在本地候选；主检出的 fast-forward 与复跑未执行。隔离会话对本地主线的直接更新被闸门拒绝。待在主检出审阅候选并验证后按 `--ff-only` 对齐，勿强制改 ref。
