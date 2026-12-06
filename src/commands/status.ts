@@ -208,6 +208,16 @@ export async function webBundleOnDisk(checkout: string): Promise<StatusCheck | {
   const index = join(web, "dist", "index.html");
   const stampPath = join(web, "dist", "build-stamp.json");
   const fix = "npm run build, then orca panel restart";
+  // P0.2 (#644): an artifact has no Web sources beside the bundle. Its manifest names the bundle's hash; that is the
+  // freshness answer, and importing web/build-stamp.mjs (absent from an artifact) would throw instead of reporting.
+  const { isReleaseArtifact, readReleaseManifest } = await import("../service/config.js");
+  if (isReleaseArtifact(checkout)) {
+    const manifest = readReleaseManifest(checkout);
+    const recorded = manifest?.files["web/dist/index.html"];
+    if (recorded === undefined) return { level: "warn", subject: "web", fact: `${checkout}: manifest lists no web/dist/index.html`, fix: "orca release build, then orca release use" };
+    if (!existsSync(index)) return { level: "warn", subject: "web", fact: `missing ${index} in release artifact ${checkout}`, fix: "orca release build, then orca release use" };
+    return { level: "ok", digest: recorded };
+  }
   const readIfPresent = (path: string) => readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") throw error;
     return undefined;

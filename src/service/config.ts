@@ -128,6 +128,12 @@ export function missingAgentPathDirs(config: ServiceConfigV1, shellPath: string)
 /** Spec §3: the service runs the built dist/cli.js; a missing or stale build is refused by name. */
 export function checkDist(checkout: string): string {
   const entry = join(checkout, "dist", "cli.js");
+  // P0.2 (#644): a release artifact has no sources beside its dist. Its freshness is its manifest, not a source scan.
+  if (isReleaseArtifact(checkout)) {
+    if (!existsSyncFile(entry)) throw new ServiceRejection("service-dist-missing", `${entry} does not exist in release artifact ${checkout}`);
+    if (!existsSyncFile(join(checkout, "dist", "build-info.json"))) throw new ServiceRejection("service-dist-missing", `${checkout} has no dist/build-info.json`);
+    return entry;
+  }
   let built: number;
   try { built = statSync(entry).mtimeMs; }
   catch { throw new ServiceRejection("service-dist-missing", `${entry} does not exist; run npm run build in ${checkout}`); }
@@ -137,4 +143,27 @@ export function checkDist(checkout: string): string {
     if (statSync(file).mtimeMs > built) throw new ServiceRejection("service-dist-stale", `${file} is newer than ${entry}; run npm run build in ${checkout}`);
   }
   return entry;
+}
+
+const existsSyncFile = (path: string): boolean => { try { return statSync(path).isFile(); } catch { return false; } };
+
+/**
+ * P0.2 (#644): a release artifact root is identified by its own manifest schema, not by directory names. Anything else
+ * (a checkout, a directory without a manifest) keeps the source-tree checks byte for byte.
+ */
+export function isReleaseArtifact(root: string): boolean {
+  try {
+    const parsed = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")) as { schema?: unknown } | null;
+    return parsed !== null && typeof parsed === "object" && parsed.schema === "orca-release-artifact-v1";
+  } catch { return false; }
+}
+
+/** The artifact's manifest, or null when the root is not an artifact or its manifest cannot be read as one. */
+export function readReleaseManifest(root: string): { schema: string; commit: string | null; files: Record<string, string> } | null {
+  try {
+    const parsed = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")) as { schema?: unknown; commit?: unknown; files?: unknown } | null;
+    if (parsed === null || typeof parsed !== "object" || parsed.schema !== "orca-release-artifact-v1") return null;
+    const files = parsed.files !== null && typeof parsed.files === "object" ? parsed.files as Record<string, string> : {};
+    return { schema: "orca-release-artifact-v1", commit: typeof parsed.commit === "string" ? parsed.commit : null, files };
+  } catch { return null; }
 }

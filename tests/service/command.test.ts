@@ -153,6 +153,28 @@ describe("orca panel <subcommand> (spec §4)", () => {
     expect((JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { entry: string }).entry).toBe(join(s.checkout, "dist", "cli.js"));
   });
 
+  it("restart from one artifact to another does not run checkout freshness checks", async () => {
+    const s = await setup();
+    const a = join(s.paths.panelDir, "releases", "a-1");
+    const b = join(s.paths.panelDir, "releases", "b-2");
+    for (const dir of [a, b]) {
+      await mkdir(join(dir, "dist"), { recursive: true });
+      await writeFile(join(dir, "dist", "cli.js"), "release\n");
+      await writeFile(join(dir, "dist", "build-info.json"), JSON.stringify({ schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256: "x", files: 1, builtAt: "t", node: "v" }));
+      await mkdir(join(dir, "web", "dist"), { recursive: true });
+      await writeFile(join(dir, "web", "dist", "index.html"), "release\n");
+      await writeFile(join(dir, "manifest.json"), JSON.stringify({ schema: "orca-release-artifact-v1", commit: "a".repeat(40), builtAt: "t", version: "0.1.0", backendTreeSha256: "x", files: { "web/dist/index.html": "0".repeat(64) } }));
+    }
+    await writeFile(join(s.paths.panelDir, "releases", "current"), `${a}\n`);
+    const url = await answeringPanel();
+    expect((await run("install", install.slice(2), seams(() => plantPanel(s.paths, url, 4242)))).result).toBe(0);
+    await writeFile(join(s.paths.panelDir, "releases", "current"), `${b}\n`);
+    const again = seams(() => plantPanel(s.paths, url, 4243));
+    const restarted = await run("restart", [], again);
+    expect(restarted.result).toBe(0);
+    expect((JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { entry: string }).entry).toBe(join(b, "dist", "cli.js"));
+  });
+
   it("restart does not count the panel from before it; a new pid answering is success", async () => {
     const s = await setup();
     const url = await answeringPanel();
