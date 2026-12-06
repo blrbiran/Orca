@@ -159,6 +159,25 @@ describe("release artifacts", () => {
     expect(readActivation(releases)).toMatchObject({ phase: "active", target: b.dir });
   });
 
+  it("the record exists before the pointers are touched, so a crash mid-switch is describable", () => {
+    const { checkout, releases } = fixture();
+    const a = buildReleaseArtifact(checkout, releases);
+    const b = buildSecondArtifact(checkout, releases);
+    switchCurrentRelease(releases, a.dir);
+    // Make the next switch die at its first pointer write: a directory where `previous` must be renamed into place.
+    mkdirSync(join(releases, "previous.tmp-blocker"));
+    const blocker = join(releases, "previous");
+    rmSync(blocker, { force: true });
+    mkdirSync(blocker, { recursive: true });
+    expect(() => switchCurrentRelease(releases, b.dir)).toThrow();
+    // The activation record names what was being selected and what it displaces, before any pointer moved.
+    expect(readActivation(releases)).toMatchObject({ phase: "activating", target: b.dir, previous: a.dir });
+    expect(currentRelease(releases)).toBe(a.dir);
+    // A restart heals the pointers to the record's target once the obstruction is gone.
+    rmSync(blocker, { recursive: true, force: true });
+    expect(entryOfCurrentRelease(releases)).toBe(join(b.dir, "dist", "cli.js"));
+  });
+
   it("does not heal an interrupted switch onto an artifact that no longer verifies", () => {
     const { checkout, releases } = fixture();
     const a = buildReleaseArtifact(checkout, releases);
