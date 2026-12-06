@@ -1,0 +1,1858 @@
+{
+  "schema": "orca-operation-surface-snapshot-v1",
+  "capturedFrom": "REGISTRY + VERB_ACCESS + controlCommandRoutes (the hand lists this slice retires)",
+  "counts": {
+    "registryRows": 207,
+    "registryVerbRows": 126,
+    "distinctCliVerbs": 97,
+    "registryReadRows": 36,
+    "registryLocalRows": 45,
+    "routeVerbs": 97,
+    "routePaths": 100,
+    "verbsInAccessTable": 100
+  },
+  "routes": [
+    {
+      "verb": "import-plan",
+      "path": "/api/control/groups/import-plan"
+    },
+    {
+      "verb": "proposal-edit",
+      "path": "/api/control/groups/:groupId/proposal/edit"
+    },
+    {
+      "verb": "estimate",
+      "path": "/api/control/groups/:groupId/estimates"
+    },
+    {
+      "verb": "confirm",
+      "path": "/api/control/groups/:groupId/confirm"
+    },
+    {
+      "verb": "set-limit",
+      "path": "/api/control/groups/:groupId/set-limit"
+    },
+    {
+      "verb": "start",
+      "path": "/api/control/groups/:groupId/start"
+    },
+    {
+      "verb": "pause-dispatch",
+      "path": "/api/control/groups/:groupId/pause-dispatch"
+    },
+    {
+      "verb": "handoff-stop",
+      "path": "/api/control/groups/:groupId/handoff-stop"
+    },
+    {
+      "verb": "resume-dispatch",
+      "path": "/api/control/groups/:groupId/resume-dispatch"
+    },
+    {
+      "verb": "resume-from-handoff",
+      "path": "/api/control/groups/:groupId/resume-from-handoff"
+    },
+    {
+      "verb": "continue-task",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/continue"
+    },
+    {
+      "verb": "usage-pause-decide",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/usage-pause"
+    },
+    {
+      "verb": "recovery-retry",
+      "path": "/api/control/recovery/retry"
+    },
+    {
+      "verb": "set-workspace-mode",
+      "path": "/api/control/repositories/:repoId/workspace-mode"
+    },
+    {
+      "verb": "set-integration-scheme",
+      "path": "/api/control/repositories/:repoId/integration"
+    },
+    {
+      "verb": "set-check-settings",
+      "path": "/api/control/repositories/:repoId/checks/settings"
+    },
+    {
+      "verb": "set-scheduled-check",
+      "path": "/api/control/repositories/:repoId/checks/scheduled"
+    },
+    {
+      "verb": "run-check-now",
+      "path": "/api/control/repositories/:repoId/checks/run"
+    },
+    {
+      "verb": "resume-check",
+      "path": "/api/control/repositories/:repoId/checks/resume"
+    },
+    {
+      "verb": "set-check-settings",
+      "path": "/api/control/operator/checks/settings"
+    },
+    {
+      "verb": "set-scheduled-check",
+      "path": "/api/control/operator/checks/scheduled"
+    },
+    {
+      "verb": "set-check-locks",
+      "path": "/api/control/operator/checks/locks"
+    },
+    {
+      "verb": "set-flow-settings",
+      "path": "/api/control/repositories/:repoId/flows/settings"
+    },
+    {
+      "verb": "set-flow-settings",
+      "path": "/api/control/operator/flows/settings"
+    },
+    {
+      "verb": "set-flow-locks",
+      "path": "/api/control/operator/flows/locks"
+    },
+    {
+      "verb": "flow-start",
+      "path": "/api/control/flows"
+    },
+    {
+      "verb": "flow-message",
+      "path": "/api/control/flows/messages"
+    },
+    {
+      "verb": "flow-plan",
+      "path": "/api/control/flows/plan"
+    },
+    {
+      "verb": "flow-rerun",
+      "path": "/api/control/flows/rerun"
+    },
+    {
+      "verb": "flow-answer",
+      "path": "/api/control/flows/answer"
+    },
+    {
+      "verb": "flow-effect",
+      "path": "/api/control/flows/effect"
+    },
+    {
+      "verb": "flow-pool",
+      "path": "/api/control/flows/pool"
+    },
+    {
+      "verb": "flow-plan-step",
+      "path": "/api/control/flows/plan-step"
+    },
+    {
+      "verb": "plan-library-save",
+      "path": "/api/control/plan-library/save"
+    },
+    {
+      "verb": "plan-library-import",
+      "path": "/api/control/plan-library/import"
+    },
+    {
+      "verb": "plan-library-archive",
+      "path": "/api/control/plan-library/archive"
+    },
+    {
+      "verb": "schedule-set",
+      "path": "/api/control/schedules/:scheduleId"
+    },
+    {
+      "verb": "schedule-enable",
+      "path": "/api/control/schedules/:scheduleId/enable"
+    },
+    {
+      "verb": "schedule-remove",
+      "path": "/api/control/schedules/:scheduleId/remove"
+    },
+    {
+      "verb": "schedule-resume",
+      "path": "/api/control/schedules/:scheduleId/resume"
+    },
+    {
+      "verb": "schedule-from-group",
+      "path": "/api/control/groups/:groupId/schedule"
+    },
+    {
+      "verb": "set-criteria-review",
+      "path": "/api/control/repositories/:repoId/criteria-review"
+    },
+    {
+      "verb": "set-group-integration",
+      "path": "/api/control/groups/:groupId/integration"
+    },
+    {
+      "verb": "retry-integration",
+      "path": "/api/control/groups/:groupId/integration/retry"
+    },
+    {
+      "verb": "integrate-now",
+      "path": "/api/control/groups/:groupId/integration/now"
+    },
+    {
+      "verb": "resolve-integration-conflict",
+      "path": "/api/control/groups/:groupId/integration/resolve"
+    },
+    {
+      "verb": "recheck-acceptance",
+      "path": "/api/control/groups/:groupId/acceptance/recheck"
+    },
+    {
+      "verb": "waive-acceptance",
+      "path": "/api/control/groups/:groupId/acceptance/waive"
+    },
+    {
+      "verb": "accept-test-changes",
+      "path": "/api/control/groups/:groupId/acceptance/test-changes"
+    },
+    {
+      "verb": "answer-preexisting-failure",
+      "path": "/api/control/groups/:groupId/preexisting-failure"
+    },
+    {
+      "verb": "review-accept",
+      "path": "/api/control/groups/:groupId/review/accept"
+    },
+    {
+      "verb": "review-rerun",
+      "path": "/api/control/groups/:groupId/review/rerun"
+    },
+    {
+      "verb": "review-fix",
+      "path": "/api/control/groups/:groupId/review/fix"
+    },
+    {
+      "verb": "resolve-folder-change",
+      "path": "/api/control/groups/:groupId/folder-change"
+    },
+    {
+      "verb": "multi-dir-landing",
+      "path": "/api/control/groups/:groupId/multi-dir-landing"
+    },
+    {
+      "verb": "archive-group",
+      "path": "/api/control/groups/:groupId/archive"
+    },
+    {
+      "verb": "unarchive-group",
+      "path": "/api/control/groups/:groupId/unarchive"
+    },
+    {
+      "verb": "close-group",
+      "path": "/api/control/groups/:groupId/close"
+    },
+    {
+      "verb": "unclose-group",
+      "path": "/api/control/groups/:groupId/unclose"
+    },
+    {
+      "verb": "approve-pending-decision",
+      "path": "/api/control/groups/:groupId/decisions/approve"
+    },
+    {
+      "verb": "ratify-flagged-decision",
+      "path": "/api/control/groups/:groupId/decisions/ratify"
+    },
+    {
+      "verb": "allow-request",
+      "path": "/api/control/groups/:groupId/allowances/allow"
+    },
+    {
+      "verb": "revoke-allowance",
+      "path": "/api/control/groups/:groupId/allowances/revoke"
+    },
+    {
+      "verb": "add-group-dependency",
+      "path": "/api/control/groups/:groupId/dependencies/add"
+    },
+    {
+      "verb": "remove-group-dependency",
+      "path": "/api/control/groups/:groupId/dependencies/remove"
+    },
+    {
+      "verb": "reject-pending-decision",
+      "path": "/api/control/groups/:groupId/decisions/reject"
+    },
+    {
+      "verb": "correction-debug-open",
+      "path": "/api/control/corrections/:correctionId/debug-group"
+    },
+    {
+      "verb": "correction-record",
+      "path": "/api/control/corrections"
+    },
+    {
+      "verb": "correction-close",
+      "path": "/api/control/corrections/:correctionId/close"
+    },
+    {
+      "verb": "correction-withdraw",
+      "path": "/api/control/corrections/:correctionId/withdraw"
+    },
+    {
+      "verb": "set-agent-preferences",
+      "path": "/api/control/operator/agent-preferences"
+    },
+    {
+      "verb": "apply-agent-update",
+      "path": "/api/control/operator/apply-agent-update"
+    },
+    {
+      "verb": "set-spend-cap",
+      "path": "/api/control/operator/set-spend-cap"
+    },
+    {
+      "verb": "clear-spend-cap",
+      "path": "/api/control/operator/clear-spend-cap"
+    },
+    {
+      "verb": "set-usage-calendar",
+      "path": "/api/control/operator/set-usage-calendar"
+    },
+    {
+      "verb": "set-orchestration-settings",
+      "path": "/api/control/operator/set-orchestration-settings"
+    },
+    {
+      "verb": "proposal-set-agent",
+      "path": "/api/control/groups/:groupId/proposal/agent"
+    },
+    {
+      "verb": "requirement-open",
+      "path": "/api/control/requirements"
+    },
+    {
+      "verb": "requirement-answer",
+      "path": "/api/control/groups/:groupId/requirement/answer"
+    },
+    {
+      "verb": "requirement-consensus",
+      "path": "/api/control/groups/:groupId/requirement/consensus"
+    },
+    {
+      "verb": "requirement-draft-feedback",
+      "path": "/api/control/groups/:groupId/requirement/feedback"
+    },
+    {
+      "verb": "requirement-draft-accept",
+      "path": "/api/control/groups/:groupId/requirement/accept"
+    },
+    {
+      "verb": "requirement-draft-edit",
+      "path": "/api/control/groups/:groupId/requirement/edit"
+    },
+    {
+      "verb": "requirement-clarify-more",
+      "path": "/api/control/groups/:groupId/requirement/clarify-more"
+    },
+    {
+      "verb": "requirement-resplit",
+      "path": "/api/control/groups/:groupId/requirement/resplit"
+    },
+    {
+      "verb": "requirement-amend-criterion",
+      "path": "/api/control/groups/:groupId/requirement/criteria/amend"
+    },
+    {
+      "verb": "requirement-revise",
+      "path": "/api/control/groups/:groupId/requirement/revise"
+    },
+    {
+      "verb": "requirement-classify",
+      "path": "/api/control/groups/:groupId/requirement/classify"
+    },
+    {
+      "verb": "requirement-set-agent",
+      "path": "/api/control/groups/:groupId/requirement/set-agent"
+    },
+    {
+      "verb": "set-task-labels",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/labels"
+    },
+    {
+      "verb": "add-live-note",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/live-notes"
+    },
+    {
+      "verb": "set-task-loop",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/loop"
+    },
+    {
+      "verb": "settle-unknown-usage",
+      "path": "/api/control/groups/:groupId/settle-unknown-usage"
+    },
+    {
+      "verb": "verify-saved-result",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/verify-saved-result"
+    },
+    {
+      "verb": "retry-task",
+      "path": "/api/control/groups/:groupId/retry-task"
+    },
+    {
+      "verb": "close-run",
+      "path": "/api/control/groups/:groupId/close-run"
+    },
+    {
+      "verb": "accept-attempt",
+      "path": "/api/control/groups/:groupId/accept-attempt"
+    },
+    {
+      "verb": "abandon-run",
+      "path": "/api/control/groups/:groupId/abandon-run"
+    },
+    {
+      "verb": "reopen-task",
+      "path": "/api/control/groups/:groupId/reopen-task"
+    },
+    {
+      "verb": "accept-no-change",
+      "path": "/api/control/groups/:groupId/accept-no-change"
+    }
+  ],
+  "access": {
+    "import-plan": "any",
+    "proposal-edit": "any",
+    "estimate": "any",
+    "confirm": "any",
+    "start": "any",
+    "pause-dispatch": "any",
+    "handoff-stop": "any",
+    "resume-dispatch": "any",
+    "resume-from-handoff": "any",
+    "set-limit": "human-only",
+    "continue-task": "any",
+    "add-live-note": "any",
+    "usage-pause-decide": "any",
+    "recovery-retry": "any",
+    "retry-task": "any",
+    "verify-saved-result": "any",
+    "settle-unknown-usage": "human-only",
+    "close-run": "any",
+    "accept-attempt": "human-only",
+    "abandon-run": "human-only",
+    "reopen-task": "any",
+    "accept-no-change": "any",
+    "settle-approximate-usage": "panel",
+    "shutdown": "panel",
+    "set-workspace-mode": "any",
+    "set-agent-preferences": "any",
+    "apply-agent-update": "human-only",
+    "proposal-set-agent": "any",
+    "set-task-labels": "any",
+    "set-task-loop": "any",
+    "requirement-open": "any",
+    "requirement-answer": "any",
+    "requirement-consensus": "any",
+    "requirement-draft-feedback": "any",
+    "requirement-draft-accept": "any",
+    "requirement-draft-edit": "any",
+    "requirement-resplit": "any",
+    "requirement-clarify-more": "any",
+    "requirement-classify": "any",
+    "requirement-revise": "any",
+    "requirement-set-agent": "any",
+    "requirement-amend-criterion": "human-only",
+    "set-spend-cap": "human-only",
+    "clear-spend-cap": "human-only",
+    "set-usage-calendar": "human-only",
+    "set-integration-scheme": "human-only",
+    "set-criteria-review": "human-only",
+    "resolve-folder-change": "human-only",
+    "multi-dir-landing": "human-only",
+    "set-group-integration": "human-only",
+    "retry-integration": "human-only",
+    "integrate-now": "human-only",
+    "resolve-integration-conflict": "human-only",
+    "recheck-acceptance": "any",
+    "waive-acceptance": "human-only",
+    "accept-test-changes": "human-only",
+    "answer-preexisting-failure": "human-only",
+    "review-accept": "any",
+    "review-rerun": "any",
+    "review-fix": "any",
+    "archive-group": "any",
+    "unarchive-group": "any",
+    "close-group": "any",
+    "unclose-group": "any",
+    "approve-pending-decision": "human-only",
+    "ratify-flagged-decision": "human-only",
+    "allow-request": "human-only",
+    "revoke-allowance": "human-only",
+    "set-orchestration-settings": "human-only",
+    "add-group-dependency": "human-only",
+    "remove-group-dependency": "human-only",
+    "reject-pending-decision": "human-only",
+    "correction-debug-open": "any",
+    "system-debug-open": "panel",
+    "correction-record": "human-only",
+    "correction-close": "human-only",
+    "correction-withdraw": "human-only",
+    "set-check-settings": "human-only",
+    "set-scheduled-check": "human-only",
+    "set-check-locks": "human-only",
+    "run-check-now": "human-only",
+    "resume-check": "human-only",
+    "set-flow-settings": "human-only",
+    "set-flow-locks": "human-only",
+    "flow-start": "any",
+    "flow-message": "any",
+    "flow-plan": "any",
+    "flow-rerun": "human-only",
+    "flow-answer": "human-only",
+    "flow-effect": "human-only",
+    "flow-pool": "human-only",
+    "flow-plan-step": "human-only",
+    "plan-library-save": "human-only",
+    "plan-library-import": "human-only",
+    "plan-library-archive": "human-only",
+    "schedule-set": "human-only",
+    "schedule-enable": "human-only",
+    "schedule-remove": "human-only",
+    "schedule-resume": "human-only",
+    "schedule-from-group": "human-only"
+  },
+  "cli": {
+    "verbs": [
+      {
+        "domain": "requirement",
+        "action": "open",
+        "verb": "requirement-open",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "answer",
+        "verb": "requirement-answer",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "consensus",
+        "verb": "requirement-consensus",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "continue",
+        "verb": "requirement-clarify-more",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "revise",
+        "verb": "requirement-revise",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "feedback",
+        "verb": "requirement-draft-feedback",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "resplit",
+        "verb": "requirement-resplit",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "accept",
+        "verb": "requirement-draft-accept",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "apply-parallel",
+        "verb": "requirement-draft-edit",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "add-implied-path",
+        "verb": "requirement-draft-edit",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "narrow-path",
+        "verb": "requirement-draft-edit",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "drop-path",
+        "verb": "requirement-draft-edit",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "classify",
+        "verb": "requirement-classify",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "set-agent",
+        "verb": "requirement-set-agent",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "requirement",
+        "action": "amend-criterion",
+        "verb": "requirement-amend-criterion",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "import",
+        "verb": "import-plan",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "estimate",
+        "verb": "estimate",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "confirm",
+        "verb": "confirm",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "start",
+        "verb": "start",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "pause",
+        "verb": "pause-dispatch",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "resume",
+        "verb": "resume-dispatch",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "stop-handoff",
+        "verb": "handoff-stop",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "resume-handoff",
+        "verb": "resume-from-handoff",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "archive",
+        "verb": "archive-group",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "unarchive",
+        "verb": "unarchive-group",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "close",
+        "verb": "close-group",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "unclose",
+        "verb": "unclose-group",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "close-run",
+        "verb": "close-run",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "run",
+        "action": "abandon",
+        "verb": "abandon-run",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "set-limit",
+        "verb": "set-limit",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "cap",
+        "verb": "proposal-edit",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "set-integration",
+        "verb": "set-group-integration",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "retry-integration",
+        "verb": "retry-integration",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "integrate",
+        "verb": "integrate-now",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "resolve-integration",
+        "verb": "resolve-integration-conflict",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "recheck",
+        "verb": "recheck-acceptance",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "review-accept",
+        "verb": "review-accept",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "review-rerun",
+        "verb": "review-rerun",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "review-fix",
+        "verb": "review-fix",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "waive-acceptance",
+        "verb": "waive-acceptance",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "accept-test-changes",
+        "verb": "accept-test-changes",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "preexisting-failure",
+        "verb": "answer-preexisting-failure",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "folder-change",
+        "verb": "resolve-folder-change",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "multi-land",
+        "verb": "multi-dir-landing",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "depend",
+        "verb": "add-group-dependency",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "undepend",
+        "verb": "remove-group-dependency",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "retry",
+        "verb": "retry-task",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "continue",
+        "verb": "continue-task",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "note",
+        "verb": "add-live-note",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "decide-usage",
+        "verb": "usage-pause-decide",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "set-loop",
+        "verb": "set-task-loop",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "set-labels",
+        "verb": "set-task-labels",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "verify-saved-result",
+        "verb": "verify-saved-result",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "accept-attempt",
+        "verb": "accept-attempt",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "reopen",
+        "verb": "reopen-task",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "accept-no-change",
+        "verb": "accept-no-change",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "task",
+        "action": "settle-usage",
+        "verb": "settle-unknown-usage",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "proposal",
+        "action": "set-budget",
+        "verb": "proposal-edit",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "proposal",
+        "action": "set-agent",
+        "verb": "proposal-set-agent",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "proposal",
+        "action": "replace",
+        "verb": "proposal-edit",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "project",
+        "action": "set-workspace-mode",
+        "verb": "set-workspace-mode",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "project",
+        "action": "set-integration",
+        "verb": "set-integration-scheme",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "project",
+        "action": "set-criteria-review",
+        "verb": "set-criteria-review",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "decision",
+        "action": "approve",
+        "verb": "approve-pending-decision",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "decision",
+        "action": "reject",
+        "verb": "reject-pending-decision",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "decision",
+        "action": "ratify",
+        "verb": "ratify-flagged-decision",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "decision",
+        "action": "allow",
+        "verb": "allow-request",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "decision",
+        "action": "allow-paths",
+        "verb": "allow-request",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "decision",
+        "action": "revoke-allowance",
+        "verb": "revoke-allowance",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "correction",
+        "action": "record",
+        "verb": "correction-record",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "correction",
+        "action": "close",
+        "verb": "correction-close",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "correction",
+        "action": "withdraw",
+        "verb": "correction-withdraw",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "correction",
+        "action": "debug",
+        "verb": "correction-debug-open",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "agent",
+        "action": "set-preferences",
+        "verb": "set-agent-preferences",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "agent",
+        "action": "apply-update",
+        "verb": "apply-agent-update",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "usage",
+        "action": "set-cap",
+        "verb": "set-spend-cap",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "usage",
+        "action": "clear-cap",
+        "verb": "clear-spend-cap",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "usage",
+        "action": "set-calendar",
+        "verb": "set-usage-calendar",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "orchestration",
+        "action": "set",
+        "verb": "set-orchestration-settings",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "recovery",
+        "action": "retry",
+        "verb": "recovery-retry",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "check",
+        "action": "set",
+        "verb": "set-check-settings",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "check",
+        "action": "adopt",
+        "verb": "set-check-settings",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "check",
+        "action": "reset",
+        "verb": "set-check-settings",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "check",
+        "action": "schedule",
+        "verb": "set-scheduled-check",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "check",
+        "action": "lock",
+        "verb": "set-check-locks",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "check",
+        "action": "run",
+        "verb": "run-check-now",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "check",
+        "action": "resume",
+        "verb": "resume-check",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "settings set",
+        "verb": "set-flow-settings",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "settings clear",
+        "verb": "set-flow-settings",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "settings lock",
+        "verb": "set-flow-locks",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "settings unlock",
+        "verb": "set-flow-locks",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "start",
+        "verb": "flow-start",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "feedback",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "edit",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "plan",
+        "verb": "flow-plan",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "rerun",
+        "verb": "flow-rerun",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "discard-plan",
+        "verb": "flow-rerun",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "rewind",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "revise",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "include",
+        "verb": "flow-plan-step",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "accept",
+        "verb": "flow-plan-step",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "skip",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "defer",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "fill",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "params",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "pause",
+        "verb": "flow-message",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "resume",
+        "verb": "flow-message",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "stop",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "retry",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "repin",
+        "verb": "flow-message",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "answer",
+        "verb": "flow-answer",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "effect confirm",
+        "verb": "flow-effect",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "effect enact",
+        "verb": "flow-effect",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "effect discard",
+        "verb": "flow-effect",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "flow",
+        "action": "pool raise",
+        "verb": "flow-pool",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "plan",
+        "action": "save",
+        "verb": "plan-library-save",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "plan",
+        "action": "import",
+        "verb": "plan-library-import",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "plan",
+        "action": "archive",
+        "verb": "plan-library-archive",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "schedule",
+        "action": "add flow",
+        "verb": "schedule-set",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "schedule",
+        "action": "add group",
+        "verb": "schedule-set",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "schedule",
+        "action": "edit",
+        "verb": "schedule-set",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "schedule",
+        "action": "enable",
+        "verb": "schedule-enable",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "schedule",
+        "action": "disable",
+        "verb": "schedule-enable",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "schedule",
+        "action": "remove",
+        "verb": "schedule-remove",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "schedule",
+        "action": "resume",
+        "verb": "schedule-resume",
+        "access": "open",
+        "raw": false,
+        "hidden": false
+      },
+      {
+        "domain": "group",
+        "action": "schedule",
+        "verb": "schedule-from-group",
+        "access": "token",
+        "raw": false,
+        "hidden": false
+      }
+    ],
+    "reads": [
+      {
+        "domain": "project",
+        "action": "list"
+      },
+      {
+        "domain": "project",
+        "action": "show"
+      },
+      {
+        "domain": "group",
+        "action": "list"
+      },
+      {
+        "domain": "group",
+        "action": "show"
+      },
+      {
+        "domain": "group",
+        "action": "brief"
+      },
+      {
+        "domain": "requirement",
+        "action": "show"
+      },
+      {
+        "domain": "proposal",
+        "action": "show"
+      },
+      {
+        "domain": "task",
+        "action": "show"
+      },
+      {
+        "domain": "task",
+        "action": "handoff"
+      },
+      {
+        "domain": "run",
+        "action": "show"
+      },
+      {
+        "domain": "run",
+        "action": "activity"
+      },
+      {
+        "domain": "run",
+        "action": "evidence"
+      },
+      {
+        "domain": "run",
+        "action": "transcript"
+      },
+      {
+        "domain": "run",
+        "action": "results"
+      },
+      {
+        "domain": "run",
+        "action": "eligibility"
+      },
+      {
+        "domain": "decision",
+        "action": "list"
+      },
+      {
+        "domain": "correction",
+        "action": "list"
+      },
+      {
+        "domain": "agent",
+        "action": "list"
+      },
+      {
+        "domain": "agent",
+        "action": "preferences"
+      },
+      {
+        "domain": "agent",
+        "action": "models"
+      },
+      {
+        "domain": "usage",
+        "action": "show"
+      },
+      {
+        "domain": "orchestration",
+        "action": "show"
+      },
+      {
+        "domain": "recovery",
+        "action": "list"
+      },
+      {
+        "domain": "command",
+        "action": "show"
+      },
+      {
+        "domain": "check",
+        "action": "show"
+      },
+      {
+        "domain": "check",
+        "action": "findings"
+      },
+      {
+        "domain": "flow",
+        "action": "settings show"
+      },
+      {
+        "domain": "flow",
+        "action": "list"
+      },
+      {
+        "domain": "flow",
+        "action": "show"
+      },
+      {
+        "domain": "flow",
+        "action": "journal"
+      },
+      {
+        "domain": "plan",
+        "action": "list"
+      },
+      {
+        "domain": "plan",
+        "action": "show"
+      },
+      {
+        "domain": "plan",
+        "action": "export"
+      },
+      {
+        "domain": "schedule",
+        "action": "list"
+      },
+      {
+        "domain": "schedule",
+        "action": "show"
+      },
+      {
+        "domain": "schedule",
+        "action": "fires"
+      }
+    ],
+    "local": [
+      {
+        "domain": "status",
+        "action": null
+      },
+      {
+        "domain": "gc",
+        "action": null
+      },
+      {
+        "domain": "doctor",
+        "action": null
+      },
+      {
+        "domain": "version",
+        "action": null
+      },
+      {
+        "domain": "auth",
+        "action": "login"
+      },
+      {
+        "domain": "auth",
+        "action": "logout"
+      },
+      {
+        "domain": "auth",
+        "action": "status"
+      },
+      {
+        "domain": "login",
+        "action": null
+      },
+      {
+        "domain": "logout",
+        "action": null
+      },
+      {
+        "domain": "store",
+        "action": "backup"
+      },
+      {
+        "domain": "store",
+        "action": "restore"
+      },
+      {
+        "domain": "store",
+        "action": "list"
+      },
+      {
+        "domain": "store",
+        "action": "scrub"
+      },
+      {
+        "domain": "release",
+        "action": "build"
+      },
+      {
+        "domain": "release",
+        "action": "list"
+      },
+      {
+        "domain": "release",
+        "action": "current"
+      },
+      {
+        "domain": "release",
+        "action": "verify"
+      },
+      {
+        "domain": "release",
+        "action": "use"
+      },
+      {
+        "domain": "help",
+        "action": null
+      },
+      {
+        "domain": "group",
+        "action": "orphans"
+      },
+      {
+        "domain": "group",
+        "action": "apply-estimate"
+      },
+      {
+        "domain": "proposal",
+        "action": "edit"
+      },
+      {
+        "domain": "project",
+        "action": "register-plan"
+      },
+      {
+        "domain": "project",
+        "action": "add"
+      },
+      {
+        "domain": "project",
+        "action": "remove"
+      },
+      {
+        "domain": "command",
+        "action": "retry"
+      },
+      {
+        "domain": "decision",
+        "action": "validate"
+      },
+      {
+        "domain": "decision",
+        "action": "metrics"
+      },
+      {
+        "domain": "decision",
+        "action": "compact-reviews"
+      },
+      {
+        "domain": "plan",
+        "action": "preview"
+      },
+      {
+        "domain": "agent",
+        "action": "init"
+      },
+      {
+        "domain": "agent",
+        "action": "show"
+      },
+      {
+        "domain": "agent",
+        "action": "refresh"
+      },
+      {
+        "domain": "dev",
+        "action": "gate"
+      },
+      {
+        "domain": "dev",
+        "action": "level"
+      },
+      {
+        "domain": "dev",
+        "action": "checkpoint write"
+      },
+      {
+        "domain": "dev",
+        "action": "resume"
+      },
+      {
+        "domain": "dev",
+        "action": "chain start"
+      },
+      {
+        "domain": "dev",
+        "action": "chain stop"
+      },
+      {
+        "domain": "dev",
+        "action": "chain unlock"
+      },
+      {
+        "domain": "dev",
+        "action": "check-append-only"
+      },
+      {
+        "domain": "dev",
+        "action": "correct"
+      },
+      {
+        "domain": "control",
+        "action": "get"
+      },
+      {
+        "domain": "control",
+        "action": "send"
+      },
+      {
+        "domain": "control",
+        "action": "membership-exit"
+      }
+    ]
+  }
+}
