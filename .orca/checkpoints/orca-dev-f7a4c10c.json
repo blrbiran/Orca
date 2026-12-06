@@ -1,0 +1,58 @@
+{
+  "v": 1,
+  "runId": "orca-dev-f7a4c10c",
+  "runtime": "claude-code",
+  "sessionRef": "f7a4c10c-7a19-4133-812b-345b3fb74b3b",
+  "writtenAt": "2026-12-06T17:36:28.933Z",
+  "head": "272eaa82532d67596722b68e367c09912fa1b33b",
+  "level": {
+    "kind": "reading",
+    "level": 353882,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Finish proving the acceptanceUnion criterion discriminates: run mutant (body.taskId key) and confirm red, then restore",
+    "Commit the two Important fixes (executionSnapshot work-row key by id; recovery-blocked at the API boundary) with criteria",
+    "Write the plan from docs/superpowers/specs/2026-12-07-four-repository-refactor-master-design.md once the independent review returns",
+    "S1 descriptors-for-writes slice (route+dispatch+tier generated from one table; frozen-snapshot parity)",
+    "S4 group-facts-behind-the-card slice",
+    "S5 legacy round retirement (drill is green; caller inventory says no production caller)"
+  ],
+  "open": [
+    "Independent review agent a5cd0971ac306c089 still running on the 2026-12-07 master design spec",
+    "acceptanceUnion discrimination: the rewritten criterion passes on the mutant; validateRetryGrantSource already runs over all rows, so only taskIds membership differs -- need a shape that changes the requested task's answer",
+    "drill + health builtAt + LimitLoadToSessionType committed as 0a62dc4c and pushed"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "none this checkpoint; push already authorized for this session"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "commit": "272eaa82532d67596722b68e367c09912fa1b33b",
+      "observedAt": "2026-12-06T17:36:02.978Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-HULFyG/1.txt"
+    },
+    {
+      "command": "node --import tsx scripts/check-read-budgets.mts",
+      "exitCode": 0,
+      "commit": "272eaa82532d67596722b68e367c09912fa1b33b",
+      "observedAt": "2026-12-06T17:36:27.165Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-HULFyG/2.txt"
+    },
+    {
+      "command": "ORCA_SERVICE_REAL=1 npx vitest run tests/service/realSmoke.test.ts",
+      "exitCode": 1,
+      "commit": "272eaa82532d67596722b68e367c09912fa1b33b",
+      "observedAt": "2026-12-06T17:36:28.833Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f7a4c10c-HULFyG/3.txt"
+    }
+  ]
+}
