@@ -1,0 +1,504 @@
+{
+  "schema": "orca-escape-hatch-routes-snapshot-v1",
+  "capturedFrom": "skills/orca-control/references/escape-hatch.md section 8 route table, before S1 batch 2f",
+  "counts": {
+    "rows": 99
+  },
+  "rows": [
+    {
+      "route": "groups/import-plan",
+      "verb": "import-plan",
+      "payload": "`{\"groupId\":\"g1\",\"repoId\":\"r1\",\"planId\":\"p1\"}`"
+    },
+    {
+      "route": "groups/<groupId>/proposal/edit",
+      "verb": "proposal-edit",
+      "payload": "`{\"baseProposalVersion\":1,\"operations\":[{\"target\":{\"scope\":\"task\",\"taskId\":\"t1\",\"allocation\":\"work\",\"dimension\":\"tokens\"},\"value\":500000,\"provenance\":\"human\"}]}`"
+    },
+    {
+      "route": "groups/<groupId>/proposal/agent",
+      "verb": "proposal-set-agent",
+      "payload": "`{\"baseProposalVersion\":1,\"scope\":{\"kind\":\"group\",\"slot\":\"worker\"},\"partial\":null}`"
+    },
+    {
+      "route": "groups/<groupId>/estimates",
+      "verb": "estimate",
+      "payload": "`{\"proposalVersion\":1,\"estimatorProfileId\":\"e1\",\"estimatorProfileHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"estimateMode\":\"soft\"}`"
+    },
+    {
+      "route": "groups/<groupId>/confirm",
+      "verb": "confirm",
+      "payload": "`{\"planHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"proposalVersion\":1,\"budgetMode\":\"strict\",\"profileIds\":{\"estimator\":\"e1\",\"worker\":\"w1\",\"handoff\":\"h1\",\"goalReview\":\"gr1\"},\"profileHashes\":{\"estimator\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"worker\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"handoff\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"goalReview\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"contextPolicy\":{\"handoffAtContextTokens\":null},\"selectionsHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}`"
+    },
+    {
+      "route": "groups/<groupId>/set-limit",
+      "verb": "set-limit",
+      "payload": "`{\"limit\":{\"tokens\":1000000,\"activeMs\":3600000,\"attempts\":10,\"sessions\":10}}`"
+    },
+    {
+      "route": "groups/<groupId>/start",
+      "verb": "start",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/pause-dispatch",
+      "verb": "pause-dispatch",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/handoff-stop",
+      "verb": "handoff-stop",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/resume-dispatch",
+      "verb": "resume-dispatch",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/resume-from-handoff",
+      "verb": "resume-from-handoff",
+      "payload": "`{\"selections\":[{\"taskId\":\"t1\",\"predecessorRunId\":\"run1\",\"checkpointId\":\"cp1\"}]}`"
+    },
+    {
+      "route": "groups/<groupId>/tasks/<taskId>/continue",
+      "verb": "continue-task",
+      "payload": "`{\"predecessorRunId\":\"run1\",\"checkpointId\":\"cp1\"}`"
+    },
+    {
+      "route": "groups/<groupId>/tasks/<taskId>/live-notes",
+      "verb": "add-live-note",
+      "payload": "`{\"text\":\"the fixture lives in test/data\"}`"
+    },
+    {
+      "route": "groups/<groupId>/tasks/<taskId>/usage-pause",
+      "verb": "usage-pause-decide",
+      "payload": "`{\"decision\":\"continue\",\"note\":{\"text\":\"finish the parser\",\"scope\":\"next-attempt\"}}`"
+    },
+    {
+      "route": "groups/<groupId>/tasks/<taskId>/labels",
+      "verb": "set-task-labels",
+      "payload": "`{\"labels\":[\"area:cli\"],\"baseLabelsVersion\":0}`"
+    },
+    {
+      "route": "groups/<groupId>/tasks/<taskId>/loop",
+      "verb": "set-task-loop",
+      "payload": "`{\"baseLoopVersion\":0,\"plan\":\"standard\",\"inputs\":{\"goal\":\"g\",\"successCondition\":\"s\",\"targetPaths\":[\"src\"],\"checks\":[\"npm test\"],\"nonGoals\":[],\"relevantDocs\":[],\"protectedPaths\":[],\"maxFilesTouched\":null},\"work\":{\"tokens\":500000,\"activeMs\":600000,\"attempts\":3}}`"
+    },
+    {
+      "route": "groups/<groupId>/retry-task",
+      "verb": "retry-task",
+      "payload": "`{\"taskId\":\"t1\"}`"
+    },
+    {
+      "route": "groups/<groupId>/close-run",
+      "verb": "close-run",
+      "payload": "`{\"runId\":\"run-0123456789abcdef\"}`"
+    },
+    {
+      "route": "groups/<groupId>/accept-attempt",
+      "verb": "accept-attempt",
+      "payload": "`{\"taskId\":\"a\",\"runId\":\"run-a\",\"note\":\"read the diff; land it after its checks\"}`"
+    },
+    {
+      "route": "groups/<groupId>/abandon-run",
+      "verb": "abandon-run",
+      "payload": "`{\"runId\":\"run-a\",\"note\":\"the criterion is about the plan, not the files\"}`"
+    },
+    {
+      "route": "groups/<groupId>/reopen-task",
+      "verb": "reopen-task",
+      "payload": "`{\"taskId\":\"a\",\"runId\":\"run-a\",\"note\":\"the goal also needs the README updated\"}`"
+    },
+    {
+      "route": "groups/<groupId>/accept-no-change",
+      "verb": "accept-no-change",
+      "payload": "`{\"taskId\":\"a\",\"runId\":\"run-a\",\"note\":\"base.txt already does this; no change was needed\"}`"
+    },
+    {
+      "route": "groups/<groupId>/tasks/<taskId>/verify-saved-result",
+      "verb": "verify-saved-result",
+      "payload": "`{\"sourceRunId\":\"run1\",\"sourceAttempt\":1,\"capsuleHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}`"
+    },
+    {
+      "route": "groups/<groupId>/settle-unknown-usage",
+      "verb": "settle-unknown-usage",
+      "payload": "`{\"taskId\":\"a\",\"runId\":\"run-a\",\"generation\":1,\"acknowledge\":\"charge-remaining-grant\"}`"
+    },
+    {
+      "route": "requirements",
+      "verb": "requirement-open",
+      "payload": "`{\"groupId\":\"g1\",\"repoId\":\"r1\",\"idea\":\"what to build\"}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/answer",
+      "verb": "requirement-answer",
+      "payload": "`{\"roundNo\":1,\"answers\":[{\"id\":\"R1.Q1\",\"kind\":\"recommended\"},{\"id\":\"R1.Q2\",\"kind\":\"text\",\"text\":\"my answer\"}],\"glossaryDecisions\":[],\"adrDecisions\":[]}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/consensus",
+      "verb": "requirement-consensus",
+      "payload": "`{\"roundNo\":1}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/feedback",
+      "verb": "requirement-draft-feedback",
+      "payload": "`{\"draftNo\":1,\"feedback\":\"what to change\"}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/accept",
+      "verb": "requirement-draft-accept",
+      "payload": "`{\"draftNo\":1,\"draftHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/edit",
+      "verb": "requirement-draft-edit",
+      "payload": "`{\"draftNo\":1,\"draftHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"edit\":{\"kind\":\"add-implied-path\",\"taskId\":\"cli\",\"path\":\"README.md\"}}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/clarify-more",
+      "verb": "requirement-clarify-more",
+      "payload": "`{\"roundNo\":1}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/classify",
+      "verb": "requirement-classify",
+      "payload": "`{\"scope\":\"medium\",\"clarity\":\"fair\"}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/revise",
+      "verb": "requirement-revise",
+      "payload": "`{\"roundNo\":1,\"answers\":[{\"id\":\"R1.Q1\",\"kind\":\"text\",\"text\":\"CommonMark\"}],\"glossaryDecisions\":[],\"adrDecisions\":[],\"reason\":\"we publish on GitHub\"}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/set-agent",
+      "verb": "requirement-set-agent",
+      "payload": "`{\"agent\":{\"model\":\"tokenswitch/mode-x\"}}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/resplit",
+      "verb": "requirement-resplit",
+      "payload": "`{\"newGroupId\":\"g2\",\"feedback\":\"what was wrong with the split\"}`"
+    },
+    {
+      "route": "groups/<groupId>/requirement/criteria/amend",
+      "verb": "requirement-amend-criterion",
+      "payload": "`{\"ac\":\"AC1\",\"text\":\"the corrected criterion\",\"note\":\"why the accepted text was wrong\"}`"
+    },
+    {
+      "route": "groups/<groupId>/integration",
+      "verb": "set-group-integration",
+      "payload": "`{\"integration\":{\"delivery\":\"keep\"}}`"
+    },
+    {
+      "route": "groups/<groupId>/integration/retry",
+      "verb": "retry-integration",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/integration/now",
+      "verb": "integrate-now",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/integration/resolve",
+      "verb": "resolve-integration-conflict",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/acceptance/recheck",
+      "verb": "recheck-acceptance",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/acceptance/test-changes",
+      "verb": "accept-test-changes",
+      "payload": "`{\"note\":\"reviewed the changed test paths\",\"tip\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}`"
+    },
+    {
+      "route": "groups/<groupId>/review/accept",
+      "verb": "review-accept",
+      "payload": "`{\"note\":\"AC2 is out of scope after all\"}`"
+    },
+    {
+      "route": "groups/<groupId>/review/rerun",
+      "verb": "review-rerun",
+      "payload": "`{\"note\":\"look at docs/usage.md too\"}`"
+    },
+    {
+      "route": "groups/<groupId>/review/fix",
+      "verb": "review-fix",
+      "payload": "`{\"goal\":\"add the usage section the review asked for\",\"paths\":[\"README.md\"]}`"
+    },
+    {
+      "route": "groups/<groupId>/acceptance/waive",
+      "verb": "waive-acceptance",
+      "payload": "`{\"note\":\"the red test is the known flaky one; tracked in #12\"}`"
+    },
+    {
+      "route": "groups/<groupId>/preexisting-failure",
+      "verb": "answer-preexisting-failure",
+      "payload": "`{\"command\":\"npm test\",\"answer\":\"relative\"}`"
+    },
+    {
+      "route": "groups/<groupId>/folder-change",
+      "verb": "resolve-folder-change",
+      "payload": "`{\"action\":\"take-folder\"}`"
+    },
+    {
+      "route": "groups/<groupId>/multi-dir-landing",
+      "verb": "multi-dir-landing",
+      "payload": "`{\"action\":\"retry-rest\"}`"
+    },
+    {
+      "route": "groups/<groupId>/archive",
+      "verb": "archive-group",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/unarchive",
+      "verb": "unarchive-group",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/close",
+      "verb": "close-group",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/unclose",
+      "verb": "unclose-group",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/decisions/approve",
+      "verb": "approve-pending-decision",
+      "payload": "`{\"pendingId\":\"pending-run-x-0\",\"undoHow\":\"git revert --no-edit <sha>\"}`"
+    },
+    {
+      "route": "groups/<groupId>/decisions/reject",
+      "verb": "reject-pending-decision",
+      "payload": "`{\"pendingId\":\"pending-run-x-0\",\"because\":\"the premise was false\"}`"
+    },
+    {
+      "route": "groups/<groupId>/decisions/ratify",
+      "verb": "ratify-flagged-decision",
+      "payload": "`{\"decisionId\":\"run-x/agent-0\"}`"
+    },
+    {
+      "route": "groups/<groupId>/allowances/allow",
+      "verb": "allow-request",
+      "payload": "`{\"request\":{\"kind\":\"pending-decision\",\"pendingId\":\"pending-run-x-0\"},\"scope\":\"group\"}`"
+    },
+    {
+      "route": "groups/<groupId>/allowances/revoke",
+      "verb": "revoke-allowance",
+      "payload": "`{\"allowanceId\":\"allow-1\"}`"
+    },
+    {
+      "route": "groups/<groupId>/dependencies/add",
+      "verb": "add-group-dependency",
+      "payload": "`{\"dependsOn\":\"g0\"}`"
+    },
+    {
+      "route": "groups/<groupId>/dependencies/remove",
+      "verb": "remove-group-dependency",
+      "payload": "`{\"dependsOn\":\"g0\"}`"
+    },
+    {
+      "route": "corrections/<correctionId>/debug-group",
+      "verb": "correction-debug-open",
+      "payload": "`{\"correctionId\":\"c_0123456789abcdef\"}`"
+    },
+    {
+      "route": "corrections",
+      "verb": "correction-record",
+      "payload": "`{\"repoId\":\"repo-1\",\"decisionId\":\"run-1/1\",\"kind\":\"wrong\",\"because\":\"the premise was false\"}`"
+    },
+    {
+      "route": "corrections/<correctionId>/close",
+      "verb": "correction-close",
+      "payload": "`{\"correctionId\":\"c_0123456789abcdef\",\"choseInstead\":\"a file lease\",\"undoHow\":\"git revert --no-edit <sha>\"}`"
+    },
+    {
+      "route": "corrections/<correctionId>/withdraw",
+      "verb": "correction-withdraw",
+      "payload": "`{\"correctionId\":\"c_0123456789abcdef\"}`"
+    },
+    {
+      "route": "recovery/retry",
+      "verb": "recovery-retry",
+      "payload": "`{\"scope\":\"run\",\"runId\":\"run1\"}`"
+    },
+    {
+      "route": "repositories/<repoId>/workspace-mode",
+      "verb": "set-workspace-mode",
+      "payload": "`{\"workspaceMode\":\"worktree\"}`"
+    },
+    {
+      "route": "repositories/<repoId>/integration",
+      "verb": "set-integration-scheme",
+      "payload": "`{\"integration\":{\"delivery\":\"keep\"}}`"
+    },
+    {
+      "route": "repositories/<repoId>/checks/settings",
+      "verb": "set-check-settings",
+      "payload": "`{\"kind\":\"model-review\",\"set\":{\"enabled\":false},\"clear\":[]}`"
+    },
+    {
+      "route": "repositories/<repoId>/checks/scheduled",
+      "verb": "set-scheduled-check",
+      "payload": "`{\"id\":\"weekly\",\"kind\":\"model-review\",\"cron\":\"0 9 * * 1\",\"enabled\":true}`"
+    },
+    {
+      "route": "repositories/<repoId>/checks/run",
+      "verb": "run-check-now",
+      "payload": "`{\"kind\":\"model-review\"}`"
+    },
+    {
+      "route": "repositories/<repoId>/checks/resume",
+      "verb": "resume-check",
+      "payload": "`{\"kind\":\"model-review\"}`"
+    },
+    {
+      "route": "repositories/<repoId>/criteria-review",
+      "verb": "set-criteria-review",
+      "payload": "`{\"enabled\":false}`"
+    },
+    {
+      "route": "repositories/<repoId>/flows/settings",
+      "verb": "set-flow-settings",
+      "payload": "`{\"set\":{\"effects\":{\"external\":\"confirm\"}},\"clear\":[]}`"
+    },
+    {
+      "route": "operator/agent-preferences",
+      "verb": "set-agent-preferences",
+      "payload": "`{\"preferences\":{\"perAgent\":{}}}`"
+    },
+    {
+      "route": "operator/set-spend-cap",
+      "verb": "set-spend-cap",
+      "payload": "`{\"scope\":\"all\",\"period\":\"week\",\"tokens\":5000000}`"
+    },
+    {
+      "route": "operator/clear-spend-cap",
+      "verb": "clear-spend-cap",
+      "payload": "`{\"scope\":\"all\",\"period\":\"week\"}`"
+    },
+    {
+      "route": "operator/set-usage-calendar",
+      "verb": "set-usage-calendar",
+      "payload": "`{\"timeZone\":\"UTC\",\"weekStart\":1}`"
+    },
+    {
+      "route": "operator/set-orchestration-settings",
+      "verb": "set-orchestration-settings",
+      "payload": "`{\"maxRunningGroups\":3}`"
+    },
+    {
+      "route": "operator/checks/settings",
+      "verb": "set-check-settings",
+      "payload": "`{\"kind\":\"integration-check\",\"set\":{\"enabled\":true,\"command\":null},\"clear\":[]}`"
+    },
+    {
+      "route": "operator/checks/scheduled",
+      "verb": "set-scheduled-check",
+      "payload": "`{\"id\":\"weekly\",\"remove\":true}`"
+    },
+    {
+      "route": "operator/checks/locks",
+      "verb": "set-check-locks",
+      "payload": "`{\"locks\":[\"modelReview.budgetTokens\"]}`"
+    },
+    {
+      "route": "operator/flows/settings",
+      "verb": "set-flow-settings",
+      "payload": "`{\"set\":{\"budgets\":{\"tokensPerRun\":1000000}},\"clear\":[\"rerunReview\"]}`"
+    },
+    {
+      "route": "operator/flows/locks",
+      "verb": "set-flow-locks",
+      "payload": "`{\"locks\":[\"effects.irreversible\"]}`"
+    },
+    {
+      "route": "flows",
+      "verb": "flow-start",
+      "payload": "`{\"template\":\"wechat-article\",\"dir\":\"/Users/me/posts/tea\",\"params\":{\"idea\":\"Tea for engineers\"}}`"
+    },
+    {
+      "route": "flows/messages",
+      "verb": "flow-message",
+      "payload": "`{\"runId\":\"fr-00000000-0000-0000-0000-000000000000\",\"kind\":\"feedback\",\"target\":{\"kind\":\"step\",\"stepKey\":\"voice\"},\"body\":{\"text\":\"warmer, please\"}}`"
+    },
+    {
+      "route": "flows/plan",
+      "verb": "flow-plan",
+      "payload": "`{\"runId\":\"fr-00000000-0000-0000-0000-000000000000\"}`"
+    },
+    {
+      "route": "flows/rerun",
+      "verb": "flow-rerun",
+      "payload": "`{\"runId\":\"fr-00000000-0000-0000-0000-000000000000\",\"planNo\":1,\"skip\":[\"cover\"]}`"
+    },
+    {
+      "route": "flows/answer",
+      "verb": "flow-answer",
+      "payload": "`{\"runId\":\"fr-00000000-0000-0000-0000-000000000000\",\"stepKey\":\"pick-title\",\"values\":{\"title\":\"Tea, slowly\"}}`"
+    },
+    {
+      "route": "flows/effect",
+      "verb": "flow-effect",
+      "payload": "`{\"recordId\":\"eff-00000000-0000-0000-0000-000000000000\",\"action\":\"enact\"}`"
+    },
+    {
+      "route": "flows/pool",
+      "verb": "flow-pool",
+      "payload": "`{\"runId\":\"fr-00000000-0000-0000-0000-000000000000\",\"raiseTokens\":500000}`"
+    },
+    {
+      "route": "flows/plan-step",
+      "verb": "flow-plan-step",
+      "payload": "`{\"runId\":\"fr-00000000-0000-0000-0000-000000000000\",\"planNo\":2,\"stepKey\":\"cover\",\"choice\":\"accept-unchanged\"}`"
+    },
+    {
+      "route": "plan-library/save",
+      "verb": "plan-library-save",
+      "payload": "`{\"source\":{\"kind\":\"group\",\"groupId\":\"g1\"},\"name\":\"weekly report\"}`"
+    },
+    {
+      "route": "plan-library/import",
+      "verb": "plan-library-import",
+      "payload": "`{\"projectId\":\"r1\",\"name\":\"weekly.json\",\"doc\":{\"schema\":\"orca-plan-v1\",\"goal\":\"g\",\"successConditions\":[\"s\"],\"tasks\":[]},\"provenance\":{\"fileName\":\"weekly.json\",\"fileSha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"format\":\"orca-plan-v1\"}}`"
+    },
+    {
+      "route": "plan-library/archive",
+      "verb": "plan-library-archive",
+      "payload": "`{\"entryId\":\"pl-0123456789abcdef\"}`"
+    },
+    {
+      "route": "schedules/<scheduleId>",
+      "verb": "schedule-set",
+      "payload": "`{\"projectId\":\"r1\",\"name\":\"weekly\",\"cron\":\"0 9 * * 1\",\"enabled\":false,\"start\":{\"kind\":\"flow\",\"template\":\"wechat-article\",\"params\":{\"idea\":\"a topic\"}}}`"
+    },
+    {
+      "route": "schedules/<scheduleId>/enable",
+      "verb": "schedule-enable",
+      "payload": "`{\"enabled\":true}`"
+    },
+    {
+      "route": "schedules/<scheduleId>/remove",
+      "verb": "schedule-remove",
+      "payload": "`{}`"
+    },
+    {
+      "route": "schedules/<scheduleId>/resume",
+      "verb": "schedule-resume",
+      "payload": "`{}`"
+    },
+    {
+      "route": "groups/<groupId>/schedule",
+      "verb": "schedule-from-group",
+      "payload": "`{\"scheduleId\":\"sch-weekly\",\"name\":\"weekly\",\"cron\":\"0 9 * * 1\",\"enabled\":false}`"
+    }
+  ]
+}

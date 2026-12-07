@@ -25,9 +25,16 @@ describe("generated CLI docs (spec §11)", () => {
     const onDisk = readdirSync(REFERENCES).filter((name) => readFileSync(join(REFERENCES, name), "utf8").startsWith(GENERATED_HEADER));
     const expected = [...generated.keys()].filter((path) => path.startsWith("skills/orca-control/references/")).map((path) => path.split("/").at(-1)!);
     expect(onDisk.sort()).toEqual(expected.sort());
+    // Ruling (2026-12-07, S1 batch 2f, #644): escape-hatch.md's ROUTE TABLE is now generated from the operation descriptor
+    // (scripts/gen-escape-hatch-table.mts); its prose stays hand-written. The file therefore must NOT start with the
+    // whole-file header, but must carry the table markers -- asserted below. troubleshooting.md stays wholly hand-written.
     for (const name of ["troubleshooting.md", "escape-hatch.md"]) {
       expect(readFileSync(join(REFERENCES, name), "utf8").startsWith(GENERATED_HEADER), `${name} is hand-written`).toBe(false);
     }
+    // The table's own generated block: proved against the frozen route snapshot, and stale-checked by the script.
+    const escapeHatch = readFileSync(join(REFERENCES, "escape-hatch.md"), "utf8");
+    expect(escapeHatch).toContain("<!-- generated:routes -->");
+    expect(escapeHatch).toContain("<!-- /generated:routes -->");
   });
 
   it("a registry row change shows in the regenerated reference (the generator reads the registry, not a copy)", () => {
