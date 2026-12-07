@@ -42,7 +42,8 @@
       "src/control/schedulerBridge.ts#makeControlledExecution",
       "src/scheduler/exitCode.ts",
       "src/scheduler/pool.ts",
-      "src/scheduler/land.ts"
+      "src/scheduler/land.ts",
+      "src/scheduler/roundExecution.ts#RoundExecution"
     ],
     "removed_with_implementation": true,
     "caller_inventory": {
@@ -57,7 +58,7 @@
     },
     "survivor": [],
     "mutation": null,
-    "note": "`orca run` and `runRound` were deleted 2026-10-01 (session be653b22, ruling C-2). What remained had no production caller: the panel dispatches through executionDriver, and the only caller of ControlService.run/runProfiled was itself. The recovery matrix that proved the engine's crash windows is migrated to the driver by S5 Task 10 (tests/control/driverSettleRecovery.test.ts, commit 9a9666ae) before this entry's removal. `scheduler/run.ts` survives as a re-export of loadRound/renderRound/RoundExecution for the two live importers (commands/local/devTools.ts, control/schedulerBridge.ts); `ConflictState` moved to src/scheduler/conflictState.ts."
+    "note": "`orca run` and `runRound` were deleted 2026-10-01 (session be653b22, ruling C-2). What remained had no production caller: the panel dispatches through executionDriver, and the only caller of ControlService.run/runProfiled was itself. The recovery matrix that proved the engine's crash windows is migrated to the driver by S5 Task 10 (tests/control/driverSettleRecovery.test.ts, commit 9a9666ae) before this entry's removal. `scheduler/run.ts` survives as a re-export of loadRound/renderRound/RoundExecution for the two live importers (commands/local/devTools.ts, control/schedulerBridge.ts); `ConflictState` moved to src/scheduler/conflictState.ts. A follow-up commit removed `roundExecution.ts` too: after Task 10 both of its importers were gone, so the type had no implementer and no reader (Rule 2)."
   },
   {
     "id": "644-s3-dead-web-types",

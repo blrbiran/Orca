@@ -15,7 +15,6 @@ import { createCcloopExecutionPort } from "../../src/control/ccloopPort.js";
 import { disposeWorkdir, runTask } from "../../src/scheduler/ccloopRunner.js";
 import type { PlanFile } from "../../src/scheduler/planFile.js";
 import { loadRound } from "../../src/scheduler/run.js";
-import type { RoundExecution } from "../../src/scheduler/run.js";
 import { allocateRunId } from "../../src/scheduler/runId.js";
 import { KILL_GRACE_MS, versionOf } from "../control/fixtures/ccloopWorld.js";
 

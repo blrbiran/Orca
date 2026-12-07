@@ -4,7 +4,6 @@ import { join } from "node:path";
 import type { Round } from "../scheduler/roundPreview.js";
 // S5 precondition (#644): the port's type moved out of `scheduler/run.ts` (a leaf), so the bridge no longer depends on
 // the legacy engine it must outlive.
-import type { RoundExecution } from "../scheduler/roundExecution.js";
 import type { TaskRun, DisposeOptions } from "../scheduler/ccloopRunner.js";
 import { TERMINAL_OUTCOMES } from "../scheduler/ccloopRunner.js";
 import { git } from "../scheduler/gitExec.js";

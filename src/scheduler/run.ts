@@ -5,10 +5,8 @@
  * caller of `ControlService.run`/`runProfiled` was itself. The recovery matrix that proved the engine's crash windows
  * now runs on the driver (tests/control/driverSettleRecovery.test.ts, S5 Task 10).
  *
- * This module survives only as the names two live callers still import through it:
- *   - `commands/local/devTools.ts` (plan preview) imports `loadRound`/`renderRound` through `roundPreview.ts` directly;
- *   - `control/schedulerBridge.ts` imports `Round`/`RoundExecution`, both of which live in leaf modules.
- * Both are re-exported here so a caller that named this module keeps working, and nothing else remains.
+ * What survives is the plan-preview vocabulary, re-exported so a caller that named this module keeps working:
+ * `loadRound`/`renderRound`/`Round` live in `roundPreview.ts` and `orca plan preview` is their reader. The execution
+ * port type went with the engine -- it had no implementer and no importer after Task 10.
  */
 export { loadRound, renderRound, type Round } from "./roundPreview.js";
-export type { RoundExecution } from "./roundExecution.js";
