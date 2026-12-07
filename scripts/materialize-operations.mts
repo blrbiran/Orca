@@ -6,9 +6,15 @@
 //
 // The header and the interfaces are hand-written text at the top of the module; everything below `export const OPERATIONS`
 // is replaced. Running it twice on the same tree must reproduce the same bytes, which is what makes the table reviewable
-// in a diff. `--check` is what the routine gate can run: it says "the table matches the lists it was built from" *before*
-// the lists are deleted, and after they are deleted it is the hand-owned table that the criteria compare against the
-// frozen oracle.
+// in a diff.
+//
+// WHAT `--check` PROVES, AND WHAT IT NO LONGER CAN (S1 batch 2c, 2026-12-07): after 2c a write row's CLI data is read
+// back *from this table* (`src/commands/domains/verbs.ts` `cliDataOf`), so the deriver's `cli` section is now a fixed
+// point of the module rather than a copy of an independent list. A hand edit of a CLI field therefore round-trips and
+// `--check` stays green -- measured, not assumed. The cli segment's equivalence proof is
+// `tests/panel/cliRegistry.test.ts` against the frozen full-REGISTRY snapshot (`docs/research/evidence/644-cli-registry.json`);
+// `--check` still guards the route, tier and dispatch segments, which continue to derive from the route-behaviour evidence
+// and the tier tables.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { deriveOperations } from "./derive-operations.mjs";
