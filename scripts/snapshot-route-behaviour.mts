@@ -11,7 +11,7 @@
 //
 // It must run on the tree where the old lists are still the authority (before 2a). A function's source text is stable for
 // an unchanged function, so the comparison is exact, not fuzzy.
-import { controlCommandRoutes } from "../src/panel/controlApi.js";
+import { controlCommandRoutes, type RouteTarget } from "../src/panel/controlApi.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -47,8 +47,30 @@ const routes = controlCommandRoutes("route-behaviour-snapshot").map((route) => (
   verb: route.verb,
   path: route.path,
   // `String(fn)` is the function's own source; a target builder that changes (or is swapped for another) changes this.
+  // It does NOT distinguish two closures over different values: measured, `controlCommandRoutes("A")` and
+  // `controlCommandRoutes("B")` print the same source for `set-agent-preferences` and return different targets. So the
+  // probe below records what the builder *does*, not only what it looks like.
   target: String(route.target),
+  probe: probeTarget(route.target),
 }));
+
+/**
+ * Call the builder with fixed arguments and record the answer, or the refusal's code. The store is an inert stub: a
+ * builder that needs real rows (recovery-retry, correction-debug-open) throws, and the thrown code is itself a stable,
+ * comparable behaviour. Anything non-serialisable is reduced to a string so the file stays diffable.
+ */
+function probeTarget(target: RouteTarget): unknown {
+  const store = { db: { prepare: () => ({ get: () => undefined, all: () => [] }) } };
+  const params = { groupId: "g-probe", taskId: "t-probe", repoId: "r-probe", correctionId: "c-probe", scheduleId: "s-probe" };
+  const payload = { groupId: "g-probe", correctionId: "c-probe", taskId: "t-probe", scope: "group", runId: "run-probe" };
+  try {
+    const value = target(params, payload, store, "cid-probe");
+    return value === undefined ? null : (JSON.parse(JSON.stringify(value)) as unknown);
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    return { threw: typeof code === "string" ? code : (error as Error).constructor?.name ?? "Error" };
+  }
+}
 const arms = dispatchArms(apiSource);
 const verbs = [...new Set(routes.map((route) => route.verb))].sort();
 

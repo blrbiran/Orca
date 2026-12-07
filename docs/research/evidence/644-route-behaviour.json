@@ -10,502 +10,1177 @@
     {
       "verb": "import-plan",
       "path": "/api/control/groups/import-plan",
-      "target": "(_params,payload)=>scoped(idSchema.parse(payloadFields(payload).groupId))"
+      "target": "(_params,payload)=>scoped(idSchema.parse(payloadFields(payload).groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "proposal-edit",
       "path": "/api/control/groups/:groupId/proposal/edit",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "estimate",
       "path": "/api/control/groups/:groupId/estimates",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "confirm",
       "path": "/api/control/groups/:groupId/confirm",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "set-limit",
       "path": "/api/control/groups/:groupId/set-limit",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "start",
       "path": "/api/control/groups/:groupId/start",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "pause-dispatch",
       "path": "/api/control/groups/:groupId/pause-dispatch",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "handoff-stop",
       "path": "/api/control/groups/:groupId/handoff-stop",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "resume-dispatch",
       "path": "/api/control/groups/:groupId/resume-dispatch",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "resume-from-handoff",
       "path": "/api/control/groups/:groupId/resume-from-handoff",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "continue-task",
       "path": "/api/control/groups/:groupId/tasks/:taskId/continue",
-      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "task",
+          "groupId": "g-probe",
+          "taskId": "t-probe"
+        }
+      }
     },
     {
       "verb": "usage-pause-decide",
       "path": "/api/control/groups/:groupId/tasks/:taskId/usage-pause",
-      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "task",
+          "groupId": "g-probe",
+          "taskId": "t-probe"
+        }
+      }
     },
     {
       "verb": "recovery-retry",
       "path": "/api/control/recovery/retry",
-      "target": "(_params,payload,store)=>{const retry=recoveryRetryPayloadSchema.parse(payload);if(retry.scope===\"group\")return scoped(retry.groupId);const row=store.db.prepare(\"SELECT group_id FROM runs WHERE id=?\").get(retry.runId);if(!row)throw new ControlError(\"run-not-found\");const groupId=idSchema.parse(String(row.group_id));return{groupId,target:{kind:\"run\",groupId,runId:retry.runId}}}"
+      "target": "(_params,payload,store)=>{const retry=recoveryRetryPayloadSchema.parse(payload);if(retry.scope===\"group\")return scoped(retry.groupId);const row=store.db.prepare(\"SELECT group_id FROM runs WHERE id=?\").get(retry.runId);if(!row)throw new ControlError(\"run-not-found\");const groupId=idSchema.parse(String(row.group_id));return{groupId,target:{kind:\"run\",groupId,runId:retry.runId}}}",
+      "probe": {
+        "threw": "ZodError"
+      }
     },
     {
       "verb": "set-workspace-mode",
       "path": "/api/control/repositories/:repoId/workspace-mode",
-      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}",
+      "probe": {
+        "groupId": "@repository:r-probe",
+        "target": {
+          "kind": "repository",
+          "repoId": "r-probe"
+        }
+      }
     },
     {
       "verb": "set-integration-scheme",
       "path": "/api/control/repositories/:repoId/integration",
-      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}",
+      "probe": {
+        "groupId": "@repository:r-probe",
+        "target": {
+          "kind": "repository",
+          "repoId": "r-probe"
+        }
+      }
     },
     {
       "verb": "set-check-settings",
       "path": "/api/control/repositories/:repoId/checks/settings",
-      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}",
+      "probe": {
+        "groupId": "@repository:r-probe",
+        "target": {
+          "kind": "repository",
+          "repoId": "r-probe"
+        }
+      }
     },
     {
       "verb": "set-scheduled-check",
       "path": "/api/control/repositories/:repoId/checks/scheduled",
-      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}",
+      "probe": {
+        "groupId": "@repository:r-probe",
+        "target": {
+          "kind": "repository",
+          "repoId": "r-probe"
+        }
+      }
     },
     {
       "verb": "run-check-now",
       "path": "/api/control/repositories/:repoId/checks/run",
-      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}",
+      "probe": {
+        "groupId": "@repository:r-probe",
+        "target": {
+          "kind": "repository",
+          "repoId": "r-probe"
+        }
+      }
     },
     {
       "verb": "resume-check",
       "path": "/api/control/repositories/:repoId/checks/resume",
-      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}",
+      "probe": {
+        "groupId": "@repository:r-probe",
+        "target": {
+          "kind": "repository",
+          "repoId": "r-probe"
+        }
+      }
     },
     {
       "verb": "set-check-settings",
       "path": "/api/control/operator/checks/settings",
-      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})",
+      "probe": {
+        "groupId": "@orchestration",
+        "target": {
+          "kind": "orchestration"
+        }
+      }
     },
     {
       "verb": "set-scheduled-check",
       "path": "/api/control/operator/checks/scheduled",
-      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})",
+      "probe": {
+        "groupId": "@orchestration",
+        "target": {
+          "kind": "orchestration"
+        }
+      }
     },
     {
       "verb": "set-check-locks",
       "path": "/api/control/operator/checks/locks",
-      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})",
+      "probe": {
+        "groupId": "@orchestration",
+        "target": {
+          "kind": "orchestration"
+        }
+      }
     },
     {
       "verb": "set-flow-settings",
       "path": "/api/control/repositories/:repoId/flows/settings",
-      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}",
+      "probe": {
+        "groupId": "@repository:r-probe",
+        "target": {
+          "kind": "repository",
+          "repoId": "r-probe"
+        }
+      }
     },
     {
       "verb": "set-flow-settings",
       "path": "/api/control/operator/flows/settings",
-      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})",
+      "probe": {
+        "groupId": "@orchestration",
+        "target": {
+          "kind": "orchestration"
+        }
+      }
     },
     {
       "verb": "set-flow-locks",
       "path": "/api/control/operator/flows/locks",
-      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})",
+      "probe": {
+        "groupId": "@orchestration",
+        "target": {
+          "kind": "orchestration"
+        }
+      }
     },
     {
       "verb": "flow-start",
       "path": "/api/control/flows",
-      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})",
+      "probe": {
+        "groupId": "@flows",
+        "target": {
+          "kind": "flows"
+        }
+      }
     },
     {
       "verb": "flow-message",
       "path": "/api/control/flows/messages",
-      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})",
+      "probe": {
+        "groupId": "@flows",
+        "target": {
+          "kind": "flows"
+        }
+      }
     },
     {
       "verb": "flow-plan",
       "path": "/api/control/flows/plan",
-      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})",
+      "probe": {
+        "groupId": "@flows",
+        "target": {
+          "kind": "flows"
+        }
+      }
     },
     {
       "verb": "flow-rerun",
       "path": "/api/control/flows/rerun",
-      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})",
+      "probe": {
+        "groupId": "@flows",
+        "target": {
+          "kind": "flows"
+        }
+      }
     },
     {
       "verb": "flow-answer",
       "path": "/api/control/flows/answer",
-      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})",
+      "probe": {
+        "groupId": "@flows",
+        "target": {
+          "kind": "flows"
+        }
+      }
     },
     {
       "verb": "flow-effect",
       "path": "/api/control/flows/effect",
-      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})",
+      "probe": {
+        "groupId": "@flows",
+        "target": {
+          "kind": "flows"
+        }
+      }
     },
     {
       "verb": "flow-pool",
       "path": "/api/control/flows/pool",
-      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})",
+      "probe": {
+        "groupId": "@flows",
+        "target": {
+          "kind": "flows"
+        }
+      }
     },
     {
       "verb": "flow-plan-step",
       "path": "/api/control/flows/plan-step",
-      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})",
+      "probe": {
+        "groupId": "@flows",
+        "target": {
+          "kind": "flows"
+        }
+      }
     },
     {
       "verb": "plan-library-save",
       "path": "/api/control/plan-library/save",
-      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})"
+      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})",
+      "probe": {
+        "groupId": "@plan-library",
+        "target": {
+          "kind": "plan-library"
+        }
+      }
     },
     {
       "verb": "plan-library-import",
       "path": "/api/control/plan-library/import",
-      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})"
+      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})",
+      "probe": {
+        "groupId": "@plan-library",
+        "target": {
+          "kind": "plan-library"
+        }
+      }
     },
     {
       "verb": "plan-library-archive",
       "path": "/api/control/plan-library/archive",
-      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})"
+      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})",
+      "probe": {
+        "groupId": "@plan-library",
+        "target": {
+          "kind": "plan-library"
+        }
+      }
     },
     {
       "verb": "schedule-set",
       "path": "/api/control/schedules/:scheduleId",
-      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}"
+      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}",
+      "probe": {
+        "groupId": "@schedule:s-probe",
+        "target": {
+          "kind": "schedule",
+          "scheduleId": "s-probe"
+        }
+      }
     },
     {
       "verb": "schedule-enable",
       "path": "/api/control/schedules/:scheduleId/enable",
-      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}"
+      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}",
+      "probe": {
+        "groupId": "@schedule:s-probe",
+        "target": {
+          "kind": "schedule",
+          "scheduleId": "s-probe"
+        }
+      }
     },
     {
       "verb": "schedule-remove",
       "path": "/api/control/schedules/:scheduleId/remove",
-      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}"
+      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}",
+      "probe": {
+        "groupId": "@schedule:s-probe",
+        "target": {
+          "kind": "schedule",
+          "scheduleId": "s-probe"
+        }
+      }
     },
     {
       "verb": "schedule-resume",
       "path": "/api/control/schedules/:scheduleId/resume",
-      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}"
+      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}",
+      "probe": {
+        "groupId": "@schedule:s-probe",
+        "target": {
+          "kind": "schedule",
+          "scheduleId": "s-probe"
+        }
+      }
     },
     {
       "verb": "schedule-from-group",
       "path": "/api/control/groups/:groupId/schedule",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "set-criteria-review",
       "path": "/api/control/repositories/:repoId/criteria-review",
-      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}",
+      "probe": {
+        "groupId": "@repository:r-probe",
+        "target": {
+          "kind": "repository",
+          "repoId": "r-probe"
+        }
+      }
     },
     {
       "verb": "set-group-integration",
       "path": "/api/control/groups/:groupId/integration",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "retry-integration",
       "path": "/api/control/groups/:groupId/integration/retry",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "integrate-now",
       "path": "/api/control/groups/:groupId/integration/now",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "resolve-integration-conflict",
       "path": "/api/control/groups/:groupId/integration/resolve",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "recheck-acceptance",
       "path": "/api/control/groups/:groupId/acceptance/recheck",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "waive-acceptance",
       "path": "/api/control/groups/:groupId/acceptance/waive",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "accept-test-changes",
       "path": "/api/control/groups/:groupId/acceptance/test-changes",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "answer-preexisting-failure",
       "path": "/api/control/groups/:groupId/preexisting-failure",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "review-accept",
       "path": "/api/control/groups/:groupId/review/accept",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "review-rerun",
       "path": "/api/control/groups/:groupId/review/rerun",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "review-fix",
       "path": "/api/control/groups/:groupId/review/fix",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "resolve-folder-change",
       "path": "/api/control/groups/:groupId/folder-change",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "multi-dir-landing",
       "path": "/api/control/groups/:groupId/multi-dir-landing",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "archive-group",
       "path": "/api/control/groups/:groupId/archive",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "unarchive-group",
       "path": "/api/control/groups/:groupId/unarchive",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "close-group",
       "path": "/api/control/groups/:groupId/close",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "unclose-group",
       "path": "/api/control/groups/:groupId/unclose",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "approve-pending-decision",
       "path": "/api/control/groups/:groupId/decisions/approve",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "ratify-flagged-decision",
       "path": "/api/control/groups/:groupId/decisions/ratify",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "allow-request",
       "path": "/api/control/groups/:groupId/allowances/allow",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "revoke-allowance",
       "path": "/api/control/groups/:groupId/allowances/revoke",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "add-group-dependency",
       "path": "/api/control/groups/:groupId/dependencies/add",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "remove-group-dependency",
       "path": "/api/control/groups/:groupId/dependencies/remove",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "reject-pending-decision",
       "path": "/api/control/groups/:groupId/decisions/reject",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "correction-debug-open",
       "path": "/api/control/corrections/:correctionId/debug-group",
-      "target": "(params,payload,store,commandId)=>{const open=correctionDebugOpenPayloadSchema.parse(payload);if(String(params.correctionId)!==open.correctionId)throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\");const booked=debugGroupIds(store,open.correctionId).find(groupId=>store.db.prepare(\"SELECT 1 FROM commands WHERE group_id=? AND id=?\").get(groupId,commandId)!==void 0);return scoped(booked??debugGroupIdFor(store,open.correctionId,open.reopen===true))}"
+      "target": "(params,payload,store,commandId)=>{const open=correctionDebugOpenPayloadSchema.parse(payload);if(String(params.correctionId)!==open.correctionId)throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\");const booked=debugGroupIds(store,open.correctionId).find(groupId=>store.db.prepare(\"SELECT 1 FROM commands WHERE group_id=? AND id=?\").get(groupId,commandId)!==void 0);return scoped(booked??debugGroupIdFor(store,open.correctionId,open.reopen===true))}",
+      "probe": {
+        "threw": "ZodError"
+      }
     },
     {
       "verb": "correction-record",
       "path": "/api/control/corrections",
-      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}"
+      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}",
+      "probe": {
+        "groupId": "@corrections",
+        "target": {
+          "kind": "corrections"
+        }
+      }
     },
     {
       "verb": "correction-close",
       "path": "/api/control/corrections/:correctionId/close",
-      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}"
+      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}",
+      "probe": {
+        "groupId": "@corrections",
+        "target": {
+          "kind": "corrections"
+        }
+      }
     },
     {
       "verb": "correction-withdraw",
       "path": "/api/control/corrections/:correctionId/withdraw",
-      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}"
+      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}",
+      "probe": {
+        "groupId": "@corrections",
+        "target": {
+          "kind": "corrections"
+        }
+      }
     },
     {
       "verb": "set-agent-preferences",
       "path": "/api/control/operator/agent-preferences",
-      "target": "()=>({groupId:`@operator:${actorId}`,target:{kind:\"operator\",operatorId:actorId}})"
+      "target": "()=>({groupId:`@operator:${actorId}`,target:{kind:\"operator\",operatorId:actorId}})",
+      "probe": {
+        "groupId": "@operator:route-behaviour-snapshot",
+        "target": {
+          "kind": "operator",
+          "operatorId": "route-behaviour-snapshot"
+        }
+      }
     },
     {
       "verb": "apply-agent-update",
       "path": "/api/control/operator/apply-agent-update",
-      "target": "()=>({groupId:`@operator:${actorId}`,target:{kind:\"operator\",operatorId:actorId}})"
+      "target": "()=>({groupId:`@operator:${actorId}`,target:{kind:\"operator\",operatorId:actorId}})",
+      "probe": {
+        "groupId": "@operator:route-behaviour-snapshot",
+        "target": {
+          "kind": "operator",
+          "operatorId": "route-behaviour-snapshot"
+        }
+      }
     },
     {
       "verb": "set-spend-cap",
       "path": "/api/control/operator/set-spend-cap",
-      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})"
+      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})",
+      "probe": {
+        "groupId": "@spend",
+        "target": {
+          "kind": "spend"
+        }
+      }
     },
     {
       "verb": "clear-spend-cap",
       "path": "/api/control/operator/clear-spend-cap",
-      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})"
+      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})",
+      "probe": {
+        "groupId": "@spend",
+        "target": {
+          "kind": "spend"
+        }
+      }
     },
     {
       "verb": "set-usage-calendar",
       "path": "/api/control/operator/set-usage-calendar",
-      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})"
+      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})",
+      "probe": {
+        "groupId": "@spend",
+        "target": {
+          "kind": "spend"
+        }
+      }
     },
     {
       "verb": "set-orchestration-settings",
       "path": "/api/control/operator/set-orchestration-settings",
-      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})",
+      "probe": {
+        "groupId": "@orchestration",
+        "target": {
+          "kind": "orchestration"
+        }
+      }
     },
     {
       "verb": "proposal-set-agent",
       "path": "/api/control/groups/:groupId/proposal/agent",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-open",
       "path": "/api/control/requirements",
-      "target": "(_params,payload)=>scoped(idSchema.parse(payloadFields(payload).groupId))"
+      "target": "(_params,payload)=>scoped(idSchema.parse(payloadFields(payload).groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-answer",
       "path": "/api/control/groups/:groupId/requirement/answer",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-consensus",
       "path": "/api/control/groups/:groupId/requirement/consensus",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-draft-feedback",
       "path": "/api/control/groups/:groupId/requirement/feedback",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-draft-accept",
       "path": "/api/control/groups/:groupId/requirement/accept",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-draft-edit",
       "path": "/api/control/groups/:groupId/requirement/edit",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-clarify-more",
       "path": "/api/control/groups/:groupId/requirement/clarify-more",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-resplit",
       "path": "/api/control/groups/:groupId/requirement/resplit",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-amend-criterion",
       "path": "/api/control/groups/:groupId/requirement/criteria/amend",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-revise",
       "path": "/api/control/groups/:groupId/requirement/revise",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-classify",
       "path": "/api/control/groups/:groupId/requirement/classify",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "requirement-set-agent",
       "path": "/api/control/groups/:groupId/requirement/set-agent",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "set-task-labels",
       "path": "/api/control/groups/:groupId/tasks/:taskId/labels",
-      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "task",
+          "groupId": "g-probe",
+          "taskId": "t-probe"
+        }
+      }
     },
     {
       "verb": "add-live-note",
       "path": "/api/control/groups/:groupId/tasks/:taskId/live-notes",
-      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "task",
+          "groupId": "g-probe",
+          "taskId": "t-probe"
+        }
+      }
     },
     {
       "verb": "set-task-loop",
       "path": "/api/control/groups/:groupId/tasks/:taskId/loop",
-      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "task",
+          "groupId": "g-probe",
+          "taskId": "t-probe"
+        }
+      }
     },
     {
       "verb": "settle-unknown-usage",
       "path": "/api/control/groups/:groupId/settle-unknown-usage",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "verify-saved-result",
       "path": "/api/control/groups/:groupId/tasks/:taskId/verify-saved-result",
-      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "task",
+          "groupId": "g-probe",
+          "taskId": "t-probe"
+        }
+      }
     },
     {
       "verb": "retry-task",
       "path": "/api/control/groups/:groupId/retry-task",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "close-run",
       "path": "/api/control/groups/:groupId/close-run",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "accept-attempt",
       "path": "/api/control/groups/:groupId/accept-attempt",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "abandon-run",
       "path": "/api/control/groups/:groupId/abandon-run",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "reopen-task",
       "path": "/api/control/groups/:groupId/reopen-task",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     },
     {
       "verb": "accept-no-change",
       "path": "/api/control/groups/:groupId/accept-no-change",
-      "target": "params=>scoped(idSchema.parse(params.groupId))"
+      "target": "params=>scoped(idSchema.parse(params.groupId))",
+      "probe": {
+        "groupId": "g-probe",
+        "target": {
+          "kind": "group",
+          "groupId": "g-probe"
+        }
+      }
     }
   ],
   "dispatch": {
