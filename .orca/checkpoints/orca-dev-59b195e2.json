@@ -3,64 +3,57 @@
   "runId": "orca-dev-59b195e2",
   "runtime": "claude-code",
   "sessionRef": "59b195e2-4bad-4e2c-8743-e22de4983397",
-  "writtenAt": "2026-12-07T00:40:31.415Z",
-  "head": "58649c0e2aeee5a5911087d37a879410ae86497b",
+  "writtenAt": "2026-12-07T01:23:43.855Z",
+  "head": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
   "level": {
     "kind": "reading",
-    "level": 332579,
+    "level": 415628,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 1
   },
   "next": [
-    "S1 batch 2a: routes + dispatch derived from OPERATIONS; compare to 644-route-behaviour.json (target source + probe)",
-    "S1 batch 2c: CLI verb rows from OPERATIONS[].cli",
-    "S1 batch 2d: commandVerbSchema + raw/effective authority unions",
-    "S1 batch 2e: web controlCommandPath switch",
-    "S1 batch 2f: retire verbCoverage/skill.test route half/drift hand-written assertion; deletion ledger",
-    "S4 readGroupFacts behind the card; S5 legacy round retirement (real-panel A->B->A now green)"
+    "S1 batch 2c: CLI verb rows derived from OPERATIONS[].cli (need full CommandDef fields first — freeze a full-REGISTRY snapshot)",
+    "S1 batch 2d: commandVerbSchema + raw/effective authority unions from a frozen 100-member list",
+    "S1 batch 2e: web controlCommandPath switch from a frozen verb->path map",
+    "S1 batch 2f: retire verbCoverage + drift hand-written assertion + humanOnly hand tables; deletion ledger",
+    "S4 readGroupFacts behind the card; S5 legacy round retirement"
   ],
   "open": [
-    "independent review of the correction is still running (agent aecce32492b2eee8f)",
-    "humanOnly.ts still owns VERB_ACCESS/SOCKET_TIER/HUMAN_ONLY_FIELDS; derivedAccess duplicates them until 2f"
+    "review findings 5/6/7/8/9/11/12/13 still need spec/plan text corrections (numbers + 2c/2d/2f oracles)",
+    "descriptor lacks CLI route()/payload/scope/flag fields needed by 2c",
+    "accessMatrix ROWS covers 55 entries, not all 100"
   ],
   "awaitingHuman": [],
   "measurements": [
     {
-      "command": "node --import tsx scripts/snapshot-mirror-inventory.mts",
+      "command": "npm test",
       "exitCode": 0,
-      "commit": "58649c0e2aeee5a5911087d37a879410ae86497b",
-      "observedAt": "2026-12-07T00:39:11.205Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-ZBPN79/1.txt"
+      "commit": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
+      "observedAt": "2026-12-07T01:23:18.078Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-qWZsvF/1.txt"
     },
     {
       "command": "node --import tsx scripts/materialize-operations.mts --check",
       "exitCode": 0,
-      "commit": "58649c0e2aeee5a5911087d37a879410ae86497b",
-      "observedAt": "2026-12-07T00:39:11.621Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-ZBPN79/2.txt"
-    },
-    {
-      "command": "npm test",
-      "exitCode": 0,
-      "commit": "58649c0e2aeee5a5911087d37a879410ae86497b",
-      "observedAt": "2026-12-07T00:40:06.563Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-ZBPN79/3.txt"
+      "commit": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
+      "observedAt": "2026-12-07T01:23:18.574Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-qWZsvF/2.txt"
     },
     {
       "command": "node --import tsx scripts/check-read-budgets.mts",
       "exitCode": 0,
-      "commit": "58649c0e2aeee5a5911087d37a879410ae86497b",
-      "observedAt": "2026-12-07T00:40:30.240Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-ZBPN79/4.txt"
+      "commit": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
+      "observedAt": "2026-12-07T01:23:42.728Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-qWZsvF/3.txt"
     },
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "58649c0e2aeee5a5911087d37a879410ae86497b",
-      "observedAt": "2026-12-07T00:40:31.345Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-ZBPN79/5.txt"
+      "commit": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
+      "observedAt": "2026-12-07T01:23:43.782Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-qWZsvF/4.txt"
     }
   ]
 }
