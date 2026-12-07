@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildControlPollFixture } from "../control/fixtures/controlPollPerformance.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
-import { panelHealthSchema, readQueueHealth, readStoreHealth } from "../../src/panel/panelHealth.js";
+import { panelHealthSchema, readMembershipHealth, readQueueHealth, readStoreHealth } from "../../src/panel/panelHealth.js";
 import * as stamp from "../../src/service/distStamp.js";
 import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
 import { createLoopLagSampler } from "../../src/panel/loopLag.js";
@@ -59,6 +59,39 @@ describe("panel health is bounded and history-independent", () => {
           expect(execution.sql).not.toMatch(/FROM\s+work_items\b/i);
         }
       } finally { counter.restore(); }
+    });
+  });
+
+  it("reads the derived membership projection in a fixed number of statements, and none when it is absent", async () => {
+    // #644 / #646: the health answer is where an operator checks whether the opt-in index is safe to keep on, so its own
+    // cost has to obey the same rule as the rest of this payload. Two arms: absent (no statement may touch the
+    // projection at all) and present (a fixed count that does not grow with the number of facts).
+    await withFixture(1, 4, async (fixture) => {
+      const touching = (): { projection: number; sqliteMaster: number } => {
+        const counter = installControlReadCounters(fixture.store);
+        try {
+          readMembershipHealth(fixture.store);
+          const run = counter.snapshot().executions;
+          return {
+            projection: run.filter(({ sql }) => /derived_group_membership/.test(sql)).length,
+            sqliteMaster: run.filter(({ sql }) => /sqlite_master/i.test(sql)).length,
+          };
+        } finally { counter.restore(); }
+      };
+      expect(readMembershipHealth(fixture.store)).toBeNull();
+      // Only the `sqlite_master` name lookup runs; everything else is gated behind "an object exists". Counted by
+      // EXECUTION, not by prepare: a still-cached statement is re-executed without preparing again.
+      expect(touching()).toEqual({ projection: 0, sqliteMaster: 1 });
+      const { advanceGroupMembership } = await import("../../src/control/groupMembershipBackfill.js");
+      for (let i = 0; i < 20 && advanceGroupMembership(fixture.store).kind !== "ready";) { /* drain */ }
+      const present = (): number => {
+        const counter = installControlReadCounters(fixture.store);
+        try { readMembershipHealth(fixture.store); return counter.snapshot().executions.filter(({ sql }) => /derived_group_membership/.test(sql)).length; } finally { counter.restore(); }
+      };
+      // The state row, the fact count and the dirty count: three statements, the same three whether the store holds one
+      // fact or a thousand. (inspect()'s own schema sweep reads `sqlite_schema` and is not counted here.)
+      expect(present()).toBe(3);
+      expect(readMembershipHealth(fixture.store)).toMatchObject({ state: "ready", dirty: 0 });
     });
   });
 
