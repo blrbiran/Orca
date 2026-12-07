@@ -22,6 +22,11 @@ what evidence each slice must leave. Every count below was re-measured at `42c9a
 
 ## 1. The operation-surface slice (S1)
 
+> **Correction (2026-12-07, after the REWORK review):** the surface is thirteen mirrors, not five; the list with counts is
+> in the master design's §9.1 C1 and reproducible with `scripts/snapshot-mirror-inventory.mts`. Task 1 as written below
+> produced a *generator*, not a table — Task 1b materialises it. Task 2 is split per mirror group so each batch has one
+> equivalence proof and its own mutant. Read §1.3 before starting any of them.
+
 ### 1.1 The measured variation the descriptor must carry
 
 A descriptor is a value; it must not become a fifth hand list. The variation it has to represent, measured:
@@ -50,6 +55,36 @@ Create `src/panel/operations.ts` exporting `OPERATIONS: readonly Operation[]`, o
 Criterion: `tests/panel/operations.test.ts` asserts the descriptor table agrees with the frozen snapshot
 (`644-operation-surface.json`) field by field; a verb present in one and not the other fails by name.
 Mutation: delete one verb's `socketTier` → that verb's parity row is red.
+
+**Status after 2026-12-07:** the generator landed (`1044c2f7`, 153 KB of JSON, 6 criteria green) but `src/panel/operations.ts`
+was never written, and the criterion compares the generator *function* against the oracle rather than the shipped table.
+So the criterion cannot fail if the table is missing — there is no table. Task 1b closes that.
+
+**Task 1b — materialise `src/panel/operations.ts` and point the criterion at it.**
+Write the generator's output as a checked-in module (a TS literal typed `readonly Operation[]`, so a malformed edit is a
+compile error). The criterion imports the *module*, not `derive-operations`, and asserts the module equals the oracle.
+Mutation that must be seen red: delete one verb's entry from the module → the criterion names that verb. This also gives
+Task 2 something to move: today there is nothing to move.
+
+### 1.3 Per-mirror batches (replaces the single all-at-once Task 2)
+
+Each batch: one equivalence proof against the frozen oracle, one derived output, one mutation seen red, one commit. The
+handlers' bytes never move (§9.5 of the master design).
+
+| Batch | Retires | Derives | Criterion |
+|---|---|---|---|
+| **2a route + dispatch** | the 226-line route array; the 84-arm switch | `registerControlMutationRoutes` loops `OPERATIONS[].routes`; dispatch is `OPERATIONS_BY_ROUTE[path]` | generated route set == oracle routes; each route's handler is the same `service.*` the old arm called (identity test over a frozen arm→handler map) |
+| **2b permission tier** | `VERB_ACCESS` (100), `SOCKET_TIER` (60), `HUMAN_ONLY_FIELDS` (7) | derived tables from each descriptor's `access` / `socketTier` / `humanOnlyFields` | `tests/panel/accessMatrix.test.ts` passes **unchanged** (it is the oracle); mutant: change one tier in the descriptor |
+| **2c CLI rows** | 126 hand `REGISTRY` verb rows | rows built from `OPERATIONS[].cli`; payload builders move verbatim | `snapshot-operation-surface.mts` on the new tree reproduces the oracle's `cli` section; mutant: drop one flag |
+| **2d verb enum + authority unions** | `commandVerbSchema` (100), raw union (100 literals), effective union (100 literals) | `z.enum` from `OPERATIONS`, unions built by mapping the descriptor's `target`/`payload` | the three structures keep exactly today's members (oracle diff); mutant: drop one verb from the enum |
+| **2e web client switch** | the 64-case `controlCommandPath` switch | one table `verb → path template` derived from the oracle's routes | every case maps to the same path; mutant: swap two verbs' templates |
+| **2f coverage tests** | `verbCoverage.test.ts`; the route-reading half of `skill.test.ts`; the `drift.test.ts` assertion that `escape-hatch.md` is hand-written | `escape-hatch.md` generated from `OPERATIONS` | the ledger records each as `retired-behaviour`; `npm test` green |
+
+Batch 2d is the one the review's C1 says was missed. It is deliberately last among the code batches because it is a schema
+change (wire validation), not a list move: the criterion must prove the accepted set is unchanged, not merely that it parses.
+
+The Web client's *type* file is not in this table: `web/src/controlTypes.ts` is not a mirror (C2), so it is S3's own problem,
+scoped as "derive the real per-type delta first".
 
 **Task 2 — generate the route registration and the dispatch.**
 `registerControlMutationRoutes` iterates `OPERATIONS` and registers `route.path` for every route of every verb; the

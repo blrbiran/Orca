@@ -23,10 +23,16 @@ export interface OperationRow {
   verb: string;
   routes: string[];
   access: string | null;
-  /** SOCKET_TIER's own row for the bare verb, or null. A value may be a predicate over the payload. */
-  socketTier: unknown;
+  /**
+   * SOCKET_TIER's own row for the bare verb, or null. A value may be a predicate over the payload, so this is carried as
+   * *either* a tier string *or* the predicate's source text — never as the function itself, because this table is written
+   * out as JSON and `JSON.stringify` silently drops function-valued properties (measured: all 9 predicate rows became
+   * null, `scripts/snapshot-mirror-inventory.mts` and this file's own round-trip check).
+   */
+  socketTier: string | null;
+  socketTierPredicate: boolean;
   /** SOCKET_TIER's `verb.field` rows: the field-level tiering the access matrix walks. */
-  socketTierFields: Array<{ field: string; tier: unknown }>;
+  socketTierFields: Array<{ field: string; tier: string; predicate: boolean }>;
   humanOnlyFields: readonly string[] | null;
   /** The exact statement the old switch ran for this verb, or null when it could not be parsed. */
   dispatch: string | null;
@@ -88,21 +94,26 @@ export function deriveOperations(controlApiSource: string): OperationSurfaceData
   }
   for (const verb of Object.keys(VERB_ACCESS)) if (!routesByVerb.has(verb)) gaps.push(`${verb}: access entry with no route (escape-hatch only)`);
 
-  const rows: OperationRow[] = verbs.map((verb) => ({
-    verb,
-    routes: routesByVerb.get(verb)!,
-    access: (VERB_ACCESS as Record<string, string>)[verb] ?? null,
-    // SOCKET_TIER is keyed by a verb *and* by `verb.field`, and a value may be a predicate over the payload. Both the
-    // field rows and the predicate case have to survive into the descriptor; reducing it to a string per verb would drop
-    // the field-level tiering the access matrix walks.
-    socketTier: (SOCKET_TIER as Record<string, unknown>)[verb] ?? null,
-    socketTierFields: Object.entries(SOCKET_TIER as Record<string, unknown>)
-      .filter(([entry]) => entry.startsWith(`${verb}.`))
-      .map(([entry, tier]) => ({ field: entry.slice(verb.length + 1), tier: typeof tier === "function" ? String(tier) : tier })),
-    humanOnlyFields: (HUMAN_ONLY_FIELDS as Record<string, readonly string[] | undefined>)[verb] ?? null,
-    dispatch: arms.get(verb) ?? null,
-    cli: cliByVerb.get(verb) ?? [],
-  }));
+  const rows: OperationRow[] = verbs.map((verb) => {
+    const tier = (SOCKET_TIER as Record<string, unknown>)[verb];
+    const tierIsPredicate = typeof tier === "function";
+    return {
+      verb,
+      routes: routesByVerb.get(verb)!,
+      access: (VERB_ACCESS as Record<string, string>)[verb] ?? null,
+      // A predicate's source text is the value that has to survive into the table: `String(fn)` is the arrow function's
+      // exact source, which a generated module can rebuild with `Function` or (preferably) keep as a named export whose
+      // source the table references. Losing it was the measured defect this field replaces.
+      socketTier: tier === undefined ? null : String(tier),
+      socketTierPredicate: tierIsPredicate,
+      socketTierFields: Object.entries(SOCKET_TIER as Record<string, unknown>)
+        .filter(([entry]) => entry.startsWith(`${verb}.`))
+        .map(([entry, value]) => ({ field: entry.slice(verb.length + 1), tier: String(value), predicate: typeof value === "function" })),
+      humanOnlyFields: (HUMAN_ONLY_FIELDS as Record<string, readonly string[] | undefined>)[verb] ?? null,
+      dispatch: arms.get(verb) ?? null,
+      cli: cliByVerb.get(verb) ?? [],
+    };
+  });
   return { schema: "orca-operations-v1", rows, gaps };
 }
 

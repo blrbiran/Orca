@@ -371,3 +371,103 @@ without the key and 0 with it; `gui/501` exits 0 either way. An install from an 
 therefore created no panel at all, and the person saw `bootstrap exited 5: Input/output error`. Fixed to
 `<array><string>Aqua</string><string>Background</string></array>` so the GUI login still starts it. This was invisible
 because every criterion ran from an Aqua shell until this round's opt-in real-launchd arm.
+
+## §9.1 Correction — 2026-12-07, after the independent REWORK review and a re-measurement (appended, original text untouched)
+
+The review's verdict was REWORK. This section records what was verified independently of it, because two of its claims
+were themselves wrong and the plan would have inherited the error. Every number below is produced by a command named
+here on the commit that carries this section; the inventory is reproducible with
+`node --import tsx scripts/snapshot-mirror-inventory.mts` (json: `docs/research/evidence/644-mirror-inventory.json`).
+
+### C1. It is thirteen copies of one operation, not five — and one of the six the review added is a seventh category
+
+Measured (runtime import of the live modules, plus anchored source counts):
+
+| Mirror | Count | Where |
+|---|---|---|
+| `controlCommandRoutes` | 100 paths / 97 verbs / 3 dual-route verbs | `src/panel/controlApi.ts` |
+| dispatch switch | 97 verbs / 84 arms | `src/panel/controlApi.ts` |
+| `REGISTRY` verb rows | 126 rows → 97 verbs (read 36, local 45) | `src/commands/domains/*` |
+| `VERB_ACCESS` | 100 | `src/panel/humanOnly.ts` |
+| `SOCKET_TIER` | 60 entries (10 are payload predicates) | `src/panel/humanOnly.ts` |
+| `HUMAN_ONLY_FIELDS` | 7 verbs / 8 fields | `src/panel/humanOnly.ts` |
+| `commandVerbSchema` | 100 | `src/control/webProtocol.ts` |
+| raw authority union | 100 `z.literal` members | `src/control/webProtocol.ts` |
+| effective authority union | 100 `z.literal` members | `src/control/webProtocol.ts` |
+| Web `ControlAction` union | 57 members / 55 verbs | `web/src/controlApi.ts` |
+| Web path switch | 64 cases (33 route verbs have none) | `web/src/controlApi.ts` |
+| `escape-hatch.md` route table | 99 rows / 361 lines, asserted **hand-written** by `tests/commands/drift.test.ts` | `skills/orca-control/references/escape-hatch.md` |
+| `web/src/controlTypes.ts` | 247 exports; `webProtocol.ts` has 298; 46 names shared | `web/src/controlTypes.ts` |
+
+The review's C1 (the `z.enum`, the two unions, `commandScope.ts`, `escape-hatch.md`) is confirmed and understated: the
+two authority unions are two more copies each keyed by all 100 verbs, and `web/src/controlApi.ts` writes the route list a
+second time even though the server's list is the authority. `src/commands/commandScope.ts` is a fourteenth, but it maps a
+*route* to a ledger scope rather than a verb to a handler, so it is not folded into the descriptor by this slice; it is
+named here so the count is not silently short.
+
+`scripts/derive-operations.mts` (S1 Task 1) reads four of these and emits 153 KB of JSON. That is why Task 1's output
+must be a checked-in module, not a generator invocation per build.
+
+### C2. The web type file is not a mirror, and the review's mechanism for it does not exist
+
+`web/src/controlTypes.ts` exports 247 names against `webProtocol.ts`'s 298, and only 46 share a name, so it is not a copy.
+The review explained the divergence as deliberate widening/narrowing through a `webParallel` helper: **grep over
+`src/`, `web/src/` and `tests/` finds zero occurrences of `webParallel`**. The divergence is real; the stated reason for it
+is not. S3 therefore starts by deriving the actual per-type delta (which fields the browser needs and the server does not
+send) rather than by generating `z.infer` and calling it done. Any type the browser genuinely narrows keeps a hand
+declaration with the reason named.
+
+### C3. `tests/entry/skill.test.ts` fails, it does not go vacuously green, when the route array leaves `controlApi.ts`
+
+The review's C3 said the test would become `0 == 0`. Simulated against a source with no `path: "…", verb: "…"` pairs: the
+first assertion is `panelRoutes.get("operator/apply-agent-update")` → `undefined`, so the test is **red**, not empty-green.
+The conclusion stands and is sharper: the test must be rewritten in the same slice that moves the route table (a named
+criterion rewrite, Rule 15), and it will tell you loudly if you forget. It reads the route table out of `controlApi.ts`
+source text; after S1 it must read it from `OPERATIONS`.
+
+### C4. S5's precondition about the bridge is real; the bridge answer in the plan is not enough
+
+`src/control/recovery.ts:10` imports `collectControlled`, `disposeControlled` and `confirmLanding` from
+`schedulerBridge.ts` in production, and `schedulerBridge.ts:4` imports the types `Round` / `RoundExecution` from
+`scheduler/run.ts`. Deleting `scheduler/run.ts` while those types live there is not a deletion, it is a break. The types
+move first (into a leaf module), the bridge's engine-only half is retired, and `recovery.ts` is untouched.
+
+### C5. Appendix A's counts (this document's own) are stale; these are the replacements
+
+| Claimed | Measured now | Note |
+|---|---|---|
+| 99 route paths | **100** | 97 verbs, 3 of them dual-route |
+| `controlViews.ts` 2,879 lines | **2,878** | |
+| `flow/kernel.ts` imports `control` 52 times | **8 imports; 9 occurrences of the word** | 52 is a repository-wide reverse edge count from 2026-12-05, a different measurement |
+| 851 / 165 / 59 / 162 test files | **1,048 import `src` / 87 spawn a CLI / 58 use the socket / 64 do both** (1,166 files, 171,662 lines) | The "162 prove one behaviour twice" figure is now over half too high; test reduction from that row is smaller than planned |
+
+Consequence for §6: the dual-layer test opportunity is 64 files, not 162. It is still the largest single test-side
+opportunity, and it is still decided per file with a mutation, never in bulk.
+
+### C6. What "half" and "100×" can and cannot be
+
+Retiring the operation mirrors above is roughly **3.4k hand-written lines replaced by one descriptor table plus a
+generator**; the deletion ledger will carry the real number. Adding the legacy round (1,018 + 199 lines plus the
+engine-only test portion) and the read-model collapse gets the round to roughly **4–6k net**. The repository is 110,765
+source lines and 170,496 test lines. **A 55k-line "half" cannot be reached without removing a capability**, which §2 goal 1
+forbids. The operator's own wording — "目标不是强制" — is therefore the ruling: half is a direction, and the report names
+the largest remaining mass after each slice instead of targeting a percentage.
+
+100× stays where §5 put it: history-proportional or per-item work. The measured read paths are already linear (detail 15→60
+tasks: 102→237 SQL), so no multiple is claimed for detail/history/overview.
+
+### C7. `orca store scrub` is not a routine-gate check (operator asked for the recommendation; here it is)
+
+Measured on a copy of the live store (5.9 MB, 266 records, rollback-journal): **0.42 s, 139% CPU**. The read path already
+verifies `sha256(bytes) == id` per record on every request; what scrub adds is the *canonical form* proof, which is a
+writer invariant (`writeCanonicalRecord` proves it before insert) and which a reader cannot be asked to re-pay. Put it in
+the release gate, immediately after `store restore`, and as an on-demand maintenance action — not in `npm run gate`.
+The live store is rollback-journal today (header bytes 18/19 = 1,1), so the WAL `-shm` concern does not apply yet; if the
+store moves to WAL, scrub must gain a "hold the lock or refuse" guard before it opens the live file.
+
+### C8. Two open Important findings from the previous round are already closed
+
+`730a6882` fixed both: group work rows are keyed by the row `id` (`executionSnapshot.ts`, with the comment naming the
+handoff-row case) and the group-level snapshot parse is wrapped so a schema drift answers `recovery-blocked`
+(`readConfirmedTaskExecution`'s per-task catch). Both criteria are in `tests/control/acceptanceUnion.test.ts` and were seen
+red in a clone. Nothing is owed on them this round.

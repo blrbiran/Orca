@@ -1,0 +1,136 @@
+{
+  "schema": "orca-mirror-inventory-v1",
+  "mirrors": [
+    [
+      "routes (controlCommandRoutes)",
+      "100 paths / 97 verbs",
+      "src/panel/controlApi.ts"
+    ],
+    [
+      "  dual-route verbs",
+      "3",
+      ""
+    ],
+    [
+      "dispatch switch",
+      "97 verbs / 84 arms",
+      "src/panel/controlApi.ts"
+    ],
+    [
+      "REGISTRY verb rows",
+      "126 rows / 97 verbs",
+      "src/commands/domains/*.ts"
+    ],
+    [
+      "REGISTRY read / local rows",
+      "36 / 45",
+      ""
+    ],
+    [
+      "VERB_ACCESS",
+      "100",
+      "src/panel/humanOnly.ts"
+    ],
+    [
+      "SOCKET_TIER",
+      "60 (10 predicates)",
+      "src/panel/humanOnly.ts"
+    ],
+    [
+      "HUMAN_ONLY_FIELDS",
+      "7 verbs / 8 fields",
+      "src/panel/humanOnly.ts"
+    ],
+    [
+      "ESCAPE_HATCH_ONLY",
+      "3",
+      "src/commands/registry.ts"
+    ],
+    [
+      "commandVerbSchema",
+      "100",
+      "src/control/webProtocol.ts"
+    ],
+    [
+      "raw authority union",
+      "100",
+      "src/control/webProtocol.ts"
+    ],
+    [
+      "effective authority union",
+      "100",
+      "src/control/webProtocol.ts"
+    ],
+    [
+      "web ControlAction union",
+      "57 members / 55 verbs",
+      "web/src/controlApi.ts"
+    ],
+    [
+      "web path switch",
+      "64 cases",
+      "web/src/controlApi.ts"
+    ],
+    [
+      "  route verbs with no web case",
+      "33",
+      ""
+    ],
+    [
+      "escape-hatch route table",
+      "99 rows / 361 lines",
+      "skills/orca-control/references/escape-hatch.md (asserted hand-written)"
+    ],
+    [
+      "web/src/controlTypes.ts",
+      "247 exports (webProtocol 298; 46 share a name)",
+      "web/src/controlTypes.ts"
+    ]
+  ],
+  "touched": [
+    [
+      "src/panel/controlApi.ts",
+      1457
+    ],
+    [
+      "src/panel/humanOnly.ts",
+      350
+    ],
+    [
+      "src/control/webProtocol.ts",
+      3518
+    ],
+    [
+      "web/src/controlApi.ts",
+      725
+    ],
+    [
+      "web/src/controlTypes.ts",
+      1747
+    ],
+    [
+      "skills/orca-control/references/escape-hatch.md",
+      361
+    ],
+    [
+      "tests/panel/accessMatrix.test.ts",
+      389
+    ],
+    [
+      "tests/commands/verbCoverage.test.ts",
+      24
+    ],
+    [
+      "tests/entry/skill.test.ts",
+      203
+    ],
+    [
+      "tests/panel/webParity.test.ts",
+      455
+    ],
+    [
+      "tests/commands/drift.test.ts",
+      47
+    ]
+  ]
+}
