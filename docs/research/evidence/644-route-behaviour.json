@@ -1,0 +1,610 @@
+{
+  "schema": "orca-route-behaviour-snapshot-v1",
+  "capturedFrom": "controlCommandRoutes + the dispatch switch, before S1 batch 2a moves them",
+  "counts": {
+    "routes": 100,
+    "verbs": 97,
+    "verbsWithDispatch": 97
+  },
+  "routes": [
+    {
+      "verb": "import-plan",
+      "path": "/api/control/groups/import-plan",
+      "target": "(_params,payload)=>scoped(idSchema.parse(payloadFields(payload).groupId))"
+    },
+    {
+      "verb": "proposal-edit",
+      "path": "/api/control/groups/:groupId/proposal/edit",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "estimate",
+      "path": "/api/control/groups/:groupId/estimates",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "confirm",
+      "path": "/api/control/groups/:groupId/confirm",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "set-limit",
+      "path": "/api/control/groups/:groupId/set-limit",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "start",
+      "path": "/api/control/groups/:groupId/start",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "pause-dispatch",
+      "path": "/api/control/groups/:groupId/pause-dispatch",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "handoff-stop",
+      "path": "/api/control/groups/:groupId/handoff-stop",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "resume-dispatch",
+      "path": "/api/control/groups/:groupId/resume-dispatch",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "resume-from-handoff",
+      "path": "/api/control/groups/:groupId/resume-from-handoff",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "continue-task",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/continue",
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+    },
+    {
+      "verb": "usage-pause-decide",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/usage-pause",
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+    },
+    {
+      "verb": "recovery-retry",
+      "path": "/api/control/recovery/retry",
+      "target": "(_params,payload,store)=>{const retry=recoveryRetryPayloadSchema.parse(payload);if(retry.scope===\"group\")return scoped(retry.groupId);const row=store.db.prepare(\"SELECT group_id FROM runs WHERE id=?\").get(retry.runId);if(!row)throw new ControlError(\"run-not-found\");const groupId=idSchema.parse(String(row.group_id));return{groupId,target:{kind:\"run\",groupId,runId:retry.runId}}}"
+    },
+    {
+      "verb": "set-workspace-mode",
+      "path": "/api/control/repositories/:repoId/workspace-mode",
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+    },
+    {
+      "verb": "set-integration-scheme",
+      "path": "/api/control/repositories/:repoId/integration",
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+    },
+    {
+      "verb": "set-check-settings",
+      "path": "/api/control/repositories/:repoId/checks/settings",
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+    },
+    {
+      "verb": "set-scheduled-check",
+      "path": "/api/control/repositories/:repoId/checks/scheduled",
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+    },
+    {
+      "verb": "run-check-now",
+      "path": "/api/control/repositories/:repoId/checks/run",
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+    },
+    {
+      "verb": "resume-check",
+      "path": "/api/control/repositories/:repoId/checks/resume",
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+    },
+    {
+      "verb": "set-check-settings",
+      "path": "/api/control/operator/checks/settings",
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+    },
+    {
+      "verb": "set-scheduled-check",
+      "path": "/api/control/operator/checks/scheduled",
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+    },
+    {
+      "verb": "set-check-locks",
+      "path": "/api/control/operator/checks/locks",
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+    },
+    {
+      "verb": "set-flow-settings",
+      "path": "/api/control/repositories/:repoId/flows/settings",
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+    },
+    {
+      "verb": "set-flow-settings",
+      "path": "/api/control/operator/flows/settings",
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+    },
+    {
+      "verb": "set-flow-locks",
+      "path": "/api/control/operator/flows/locks",
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+    },
+    {
+      "verb": "flow-start",
+      "path": "/api/control/flows",
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+    },
+    {
+      "verb": "flow-message",
+      "path": "/api/control/flows/messages",
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+    },
+    {
+      "verb": "flow-plan",
+      "path": "/api/control/flows/plan",
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+    },
+    {
+      "verb": "flow-rerun",
+      "path": "/api/control/flows/rerun",
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+    },
+    {
+      "verb": "flow-answer",
+      "path": "/api/control/flows/answer",
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+    },
+    {
+      "verb": "flow-effect",
+      "path": "/api/control/flows/effect",
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+    },
+    {
+      "verb": "flow-pool",
+      "path": "/api/control/flows/pool",
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+    },
+    {
+      "verb": "flow-plan-step",
+      "path": "/api/control/flows/plan-step",
+      "target": "()=>({groupId:\"@flows\",target:{kind:\"flows\"}})"
+    },
+    {
+      "verb": "plan-library-save",
+      "path": "/api/control/plan-library/save",
+      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})"
+    },
+    {
+      "verb": "plan-library-import",
+      "path": "/api/control/plan-library/import",
+      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})"
+    },
+    {
+      "verb": "plan-library-archive",
+      "path": "/api/control/plan-library/archive",
+      "target": "()=>({groupId:\"@plan-library\",target:{kind:\"plan-library\"}})"
+    },
+    {
+      "verb": "schedule-set",
+      "path": "/api/control/schedules/:scheduleId",
+      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}"
+    },
+    {
+      "verb": "schedule-enable",
+      "path": "/api/control/schedules/:scheduleId/enable",
+      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}"
+    },
+    {
+      "verb": "schedule-remove",
+      "path": "/api/control/schedules/:scheduleId/remove",
+      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}"
+    },
+    {
+      "verb": "schedule-resume",
+      "path": "/api/control/schedules/:scheduleId/resume",
+      "target": "params=>{const scheduleId=idSchema.parse(params.scheduleId);return{groupId:`@schedule:${scheduleId}`,target:{kind:\"schedule\",scheduleId}}}"
+    },
+    {
+      "verb": "schedule-from-group",
+      "path": "/api/control/groups/:groupId/schedule",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "set-criteria-review",
+      "path": "/api/control/repositories/:repoId/criteria-review",
+      "target": "params=>{const repoId=idSchema.parse(params.repoId);return{groupId:`@repository:${repoId}`,target:{kind:\"repository\",repoId}}}"
+    },
+    {
+      "verb": "set-group-integration",
+      "path": "/api/control/groups/:groupId/integration",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "retry-integration",
+      "path": "/api/control/groups/:groupId/integration/retry",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "integrate-now",
+      "path": "/api/control/groups/:groupId/integration/now",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "resolve-integration-conflict",
+      "path": "/api/control/groups/:groupId/integration/resolve",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "recheck-acceptance",
+      "path": "/api/control/groups/:groupId/acceptance/recheck",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "waive-acceptance",
+      "path": "/api/control/groups/:groupId/acceptance/waive",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "accept-test-changes",
+      "path": "/api/control/groups/:groupId/acceptance/test-changes",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "answer-preexisting-failure",
+      "path": "/api/control/groups/:groupId/preexisting-failure",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "review-accept",
+      "path": "/api/control/groups/:groupId/review/accept",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "review-rerun",
+      "path": "/api/control/groups/:groupId/review/rerun",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "review-fix",
+      "path": "/api/control/groups/:groupId/review/fix",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "resolve-folder-change",
+      "path": "/api/control/groups/:groupId/folder-change",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "multi-dir-landing",
+      "path": "/api/control/groups/:groupId/multi-dir-landing",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "archive-group",
+      "path": "/api/control/groups/:groupId/archive",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "unarchive-group",
+      "path": "/api/control/groups/:groupId/unarchive",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "close-group",
+      "path": "/api/control/groups/:groupId/close",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "unclose-group",
+      "path": "/api/control/groups/:groupId/unclose",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "approve-pending-decision",
+      "path": "/api/control/groups/:groupId/decisions/approve",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "ratify-flagged-decision",
+      "path": "/api/control/groups/:groupId/decisions/ratify",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "allow-request",
+      "path": "/api/control/groups/:groupId/allowances/allow",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "revoke-allowance",
+      "path": "/api/control/groups/:groupId/allowances/revoke",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "add-group-dependency",
+      "path": "/api/control/groups/:groupId/dependencies/add",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "remove-group-dependency",
+      "path": "/api/control/groups/:groupId/dependencies/remove",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "reject-pending-decision",
+      "path": "/api/control/groups/:groupId/decisions/reject",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "correction-debug-open",
+      "path": "/api/control/corrections/:correctionId/debug-group",
+      "target": "(params,payload,store,commandId)=>{const open=correctionDebugOpenPayloadSchema.parse(payload);if(String(params.correctionId)!==open.correctionId)throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\");const booked=debugGroupIds(store,open.correctionId).find(groupId=>store.db.prepare(\"SELECT 1 FROM commands WHERE group_id=? AND id=?\").get(groupId,commandId)!==void 0);return scoped(booked??debugGroupIdFor(store,open.correctionId,open.reopen===true))}"
+    },
+    {
+      "verb": "correction-record",
+      "path": "/api/control/corrections",
+      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}"
+    },
+    {
+      "verb": "correction-close",
+      "path": "/api/control/corrections/:correctionId/close",
+      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}"
+    },
+    {
+      "verb": "correction-withdraw",
+      "path": "/api/control/corrections/:correctionId/withdraw",
+      "target": "(params,payload)=>{if(params.correctionId!==void 0&&String(params.correctionId)!==payloadFields(payload).correctionId){throw new ControlError(\"control-non-json-payload\",\"correction-id-mismatch\")}return{groupId:\"@corrections\",target:{kind:\"corrections\"}}}"
+    },
+    {
+      "verb": "set-agent-preferences",
+      "path": "/api/control/operator/agent-preferences",
+      "target": "()=>({groupId:`@operator:${actorId}`,target:{kind:\"operator\",operatorId:actorId}})"
+    },
+    {
+      "verb": "apply-agent-update",
+      "path": "/api/control/operator/apply-agent-update",
+      "target": "()=>({groupId:`@operator:${actorId}`,target:{kind:\"operator\",operatorId:actorId}})"
+    },
+    {
+      "verb": "set-spend-cap",
+      "path": "/api/control/operator/set-spend-cap",
+      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})"
+    },
+    {
+      "verb": "clear-spend-cap",
+      "path": "/api/control/operator/clear-spend-cap",
+      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})"
+    },
+    {
+      "verb": "set-usage-calendar",
+      "path": "/api/control/operator/set-usage-calendar",
+      "target": "()=>({groupId:\"@spend\",target:{kind:\"spend\"}})"
+    },
+    {
+      "verb": "set-orchestration-settings",
+      "path": "/api/control/operator/set-orchestration-settings",
+      "target": "()=>({groupId:\"@orchestration\",target:{kind:\"orchestration\"}})"
+    },
+    {
+      "verb": "proposal-set-agent",
+      "path": "/api/control/groups/:groupId/proposal/agent",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-open",
+      "path": "/api/control/requirements",
+      "target": "(_params,payload)=>scoped(idSchema.parse(payloadFields(payload).groupId))"
+    },
+    {
+      "verb": "requirement-answer",
+      "path": "/api/control/groups/:groupId/requirement/answer",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-consensus",
+      "path": "/api/control/groups/:groupId/requirement/consensus",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-draft-feedback",
+      "path": "/api/control/groups/:groupId/requirement/feedback",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-draft-accept",
+      "path": "/api/control/groups/:groupId/requirement/accept",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-draft-edit",
+      "path": "/api/control/groups/:groupId/requirement/edit",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-clarify-more",
+      "path": "/api/control/groups/:groupId/requirement/clarify-more",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-resplit",
+      "path": "/api/control/groups/:groupId/requirement/resplit",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-amend-criterion",
+      "path": "/api/control/groups/:groupId/requirement/criteria/amend",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-revise",
+      "path": "/api/control/groups/:groupId/requirement/revise",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-classify",
+      "path": "/api/control/groups/:groupId/requirement/classify",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "requirement-set-agent",
+      "path": "/api/control/groups/:groupId/requirement/set-agent",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "set-task-labels",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/labels",
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+    },
+    {
+      "verb": "add-live-note",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/live-notes",
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+    },
+    {
+      "verb": "set-task-loop",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/loop",
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+    },
+    {
+      "verb": "settle-unknown-usage",
+      "path": "/api/control/groups/:groupId/settle-unknown-usage",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "verify-saved-result",
+      "path": "/api/control/groups/:groupId/tasks/:taskId/verify-saved-result",
+      "target": "params=>{const groupId=idSchema.parse(params.groupId);return{groupId,target:{kind:\"task\",groupId,taskId:idSchema.parse(params.taskId)}}}"
+    },
+    {
+      "verb": "retry-task",
+      "path": "/api/control/groups/:groupId/retry-task",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "close-run",
+      "path": "/api/control/groups/:groupId/close-run",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "accept-attempt",
+      "path": "/api/control/groups/:groupId/accept-attempt",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "abandon-run",
+      "path": "/api/control/groups/:groupId/abandon-run",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "reopen-task",
+      "path": "/api/control/groups/:groupId/reopen-task",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    },
+    {
+      "verb": "accept-no-change",
+      "path": "/api/control/groups/:groupId/accept-no-change",
+      "target": "params=>scoped(idSchema.parse(params.groupId))"
+    }
+  ],
+  "dispatch": {
+    "abandon-run": "service.abandonRun(command);",
+    "accept-attempt": "await service.acceptAttempt(command);",
+    "accept-no-change": "await service.acceptNoChange(command);",
+    "accept-test-changes": "await service.acceptTestChanges(command);",
+    "add-group-dependency": "service.addGroupDependency(command);",
+    "add-live-note": "service.addLiveNote(command);",
+    "allow-request": "await service.allowRequest(command);",
+    "answer-preexisting-failure": "service.answerPreexistingFailure(command);",
+    "apply-agent-update": "await service.applyAgentUpdate(command, { client, principal: principalLabel(principal) });",
+    "approve-pending-decision": "await service.approvePendingDecision(command);",
+    "archive-group": "service.archiveGroup(command);",
+    "clear-spend-cap": "service.clearSpendCap(command);",
+    "close-group": "service.closeGroup(command);",
+    "close-run": "service.closeRun(command);",
+    "confirm": "await service.confirm(command);",
+    "continue-task": "await service.continueTask(command);",
+    "correction-close": "await service.closeCorrection(command);",
+    "correction-debug-open": "await service.openCorrectionDebugGroup(command);",
+    "correction-record": "await service.recordCorrection(command);",
+    "correction-withdraw": "await service.withdrawCorrection(command);",
+    "estimate": "await service.createEstimate(command);",
+    "flow-answer": "await service.flowCommand(command);",
+    "flow-effect": "await service.flowCommand(command);",
+    "flow-message": "await service.flowCommand(command);",
+    "flow-plan": "await service.flowCommand(command);",
+    "flow-plan-step": "await service.flowCommand(command);",
+    "flow-pool": "await service.flowCommand(command);",
+    "flow-rerun": "await service.flowCommand(command);",
+    "flow-start": "await service.flowCommand(command);",
+    "handoff-stop": "await service.handoffStop(command);",
+    "import-plan": "await service.importPlan(command);",
+    "integrate-now": "await service.integrateNow(command);",
+    "multi-dir-landing": "service.multiDirLanding(command);",
+    "pause-dispatch": "await service.pauseDispatch(command);",
+    "plan-library-archive": "service.planLibraryCommand(command);",
+    "plan-library-import": "service.planLibraryCommand(command);",
+    "plan-library-save": "service.planLibraryCommand(command);",
+    "proposal-edit": "service.editProposal(command);",
+    "proposal-set-agent": "await service.proposalSetAgent(command);",
+    "ratify-flagged-decision": "service.ratifyFlaggedDecision(command);",
+    "recheck-acceptance": "service.recheckAcceptance(command);",
+    "recovery-retry": "await service.recoveryRetry(command);",
+    "reject-pending-decision": "await service.rejectPendingDecision(command);",
+    "remove-group-dependency": "service.removeGroupDependency(command);",
+    "reopen-task": "service.reopenTask(command);",
+    "requirement-amend-criterion": "service.requirementAmendCriterion(command);",
+    "requirement-answer": "service.answerRequirement(command);",
+    "requirement-clarify-more": "service.requirementClarifyMore(command);",
+    "requirement-classify": "service.requirementClassify(command);",
+    "requirement-consensus": "service.requirementConsensus(command);",
+    "requirement-draft-accept": "await service.acceptRequirementDraft(command);",
+    "requirement-draft-edit": "await service.editRequirementDraft(command);",
+    "requirement-draft-feedback": "service.requirementDraftFeedback(command);",
+    "requirement-open": "await service.openRequirement(command);",
+    "requirement-resplit": "service.requirementResplit(command);",
+    "requirement-revise": "service.requirementRevise(command);",
+    "requirement-set-agent": "await service.requirementSetAgent(command);",
+    "resolve-folder-change": "service.resolveFolderChange(command);",
+    "resolve-integration-conflict": "await service.resolveIntegrationConflict(command);",
+    "resume-check": "service.resumeCheck(command);",
+    "resume-dispatch": "await service.resumeDispatch(command);",
+    "resume-from-handoff": "await service.resumeFromHandoff(command);",
+    "retry-integration": "await service.retryIntegration(command);",
+    "retry-task": "await service.retryTaskOnAgent(command);",
+    "review-accept": "service.reviewAccept(command);",
+    "review-fix": "service.reviewFix(command);",
+    "review-rerun": "service.reviewRerun(command);",
+    "revoke-allowance": "service.revokeAllowance(command);",
+    "run-check-now": "service.runCheckNow(command);",
+    "schedule-enable": "service.scheduleCommand(command);",
+    "schedule-from-group": "service.scheduleCommand(command);",
+    "schedule-remove": "service.scheduleCommand(command);",
+    "schedule-resume": "service.scheduleCommand(command);",
+    "schedule-set": "service.scheduleCommand(command);",
+    "set-agent-preferences": "await service.setAgentPreferences(command);",
+    "set-check-locks": "service.setCheckLocks(command);",
+    "set-check-settings": "service.setCheckSettings(command);",
+    "set-criteria-review": "service.setCriteriaReview(command);",
+    "set-flow-locks": "service.setFlowLocks(command);",
+    "set-flow-settings": "service.setFlowSettings(command);",
+    "set-group-integration": "await service.setGroupIntegration(command);",
+    "set-integration-scheme": "await service.setIntegrationScheme(command);",
+    "set-limit": "service.setLimit(command);",
+    "set-orchestration-settings": "service.setOrchestrationSettings(command);",
+    "set-scheduled-check": "service.setScheduledCheck(command);",
+    "set-spend-cap": "service.setSpendCap(command);",
+    "set-task-labels": "service.setTaskLabels(command);",
+    "set-task-loop": "await service.setTaskLoop(command);",
+    "set-usage-calendar": "service.setUsageCalendar(command);",
+    "set-workspace-mode": "await service.setWorkspaceMode(command);",
+    "settle-unknown-usage": "await service.settleUnknownUsage(command);",
+    "start": "await service.start(command);",
+    "unarchive-group": "service.unarchiveGroup(command);",
+    "unclose-group": "service.uncloseGroup(command);",
+    "usage-pause-decide": "service.usagePauseDecide(command);",
+    "verify-saved-result": "await service.verifySavedResult(command);",
+    "waive-acceptance": "service.waiveAcceptance(command);"
+  }
+}
