@@ -265,3 +265,14 @@ Poll benchmark at 10e3abf5 (tests/bench/controlPollPerformance.ts, warmup 5 / sa
 ```
 
 Test counts use the repository's own runner output, not a hand count.
+## Measured correction (2026-12-08, session `fe168f21`) — the `all-live-detail` row is a bench, not a path
+
+The line above reads `all-live-detail 36,619 ms` and has been quoted twice as if it were a production cost. It is the
+benchmark workload that calls `readControlGroup` for **every live group in one tick**
+(`tests/bench/controlPollPerformance.ts`, the `all-live-detail` workload). The Web client reads detail for the selected
+group only (`web/src/App.tsx`'s `fetchControlGroup` call sites all take one `groupId`), so no production caller fans out
+that way. The one-group figure in the same run is 551 ms at that fixture's 50 tasks/group, and the routine gate's
+`check-read-budgets` measures 15 tasks → 102 SQL / 60 → 237 (linear).
+
+Consequence: the row stays in the file as a bench result, but it is **not** a target. If a batch caller ever appears,
+the answer is one batched query (`#646b`), not a fact-set refactor. See the four-repository master design's §9.4 B'.
