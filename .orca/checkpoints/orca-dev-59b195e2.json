@@ -3,57 +3,69 @@
   "runId": "orca-dev-59b195e2",
   "runtime": "claude-code",
   "sessionRef": "59b195e2-4bad-4e2c-8743-e22de4983397",
-  "writtenAt": "2026-12-07T01:23:43.855Z",
-  "head": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
+  "writtenAt": "2026-12-07T01:41:29.110Z",
+  "head": "8e91cc34f62caa2f975b70f1b8a953cd25ef7fea",
   "level": {
     "kind": "reading",
-    "level": 415628,
+    "level": 452887,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "S1 batch 2c: CLI verb rows derived from OPERATIONS[].cli (need full CommandDef fields first — freeze a full-REGISTRY snapshot)",
-    "S1 batch 2d: commandVerbSchema + raw/effective authority unions from a frozen 100-member list",
-    "S1 batch 2e: web controlCommandPath switch from a frozen verb->path map",
-    "S1 batch 2f: retire verbCoverage + drift hand-written assertion + humanOnly hand tables; deletion ledger",
-    "S4 readGroupFacts behind the card; S5 legacy round retirement"
+    "S1 batch 2e: turn web/src/controlApi.ts controlCommandPath into a table; oracle docs/research/evidence/644-web-paths.json (64 verbs) already frozen and committed",
+    "S1 batch 2c: CLI verb rows; needs a full-REGISTRY snapshot (every CommandDef field) frozen first",
+    "S1 batch 2f: retire verbCoverage + skill.test route half + drift hand-written assertion + humanOnly hand tables; deletion-ledger entries; escape-hatch.md route rows generated from a frozen route+example snapshot, prose stays hand-owned",
+    "S4 readGroupFacts behind the card (per-group constant is the target; parse 2/group -> 1)",
+    "S5 legacy round retirement: real-panel A->B->A done this session; caller inventory empty; move recovery matrix then delete scheduler/run.ts + ControlService.run/runProfiled"
   ],
   "open": [
-    "review findings 5/6/7/8/9/11/12/13 still need spec/plan text corrections (numbers + 2c/2d/2f oracles)",
-    "descriptor lacks CLI route()/payload/scope/flag fields needed by 2c",
-    "accessMatrix ROWS covers 55 entries, not all 100"
+    "accessMatrix ROWS covers 55 entries, not all 100 -- broaden or keep a frozen per-verb tier snapshot before 2f deletes derivedAccess.test.ts's oracle",
+    "controlTypes.ts (247 exports, 46 shared with webProtocol's 294) is S3's own problem, not a mirror",
+    "ccloop/ccmem/syncskill untouched this session, pins unchanged"
   ],
-  "awaitingHuman": [],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "push Orca main: 12 local commits (944fc9a9..8e91cc34) are unpushed; this session had allow-push but the overrun ended it -- human decides"
+    }
+  ],
   "measurements": [
     {
       "command": "npm test",
       "exitCode": 0,
-      "commit": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
-      "observedAt": "2026-12-07T01:23:18.078Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-qWZsvF/1.txt"
+      "commit": "8e91cc34f62caa2f975b70f1b8a953cd25ef7fea",
+      "observedAt": "2026-12-07T01:41:01.531Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-cIrl03/1.txt"
     },
     {
       "command": "node --import tsx scripts/materialize-operations.mts --check",
       "exitCode": 0,
-      "commit": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
-      "observedAt": "2026-12-07T01:23:18.574Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-qWZsvF/2.txt"
-    },
-    {
-      "command": "node --import tsx scripts/check-read-budgets.mts",
-      "exitCode": 0,
-      "commit": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
-      "observedAt": "2026-12-07T01:23:42.728Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-qWZsvF/3.txt"
+      "commit": "8e91cc34f62caa2f975b70f1b8a953cd25ef7fea",
+      "observedAt": "2026-12-07T01:41:02.078Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-cIrl03/2.txt"
     },
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "642e44c0eef2dabf7c526e07041f388524d1b1a7",
-      "observedAt": "2026-12-07T01:23:43.782Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-qWZsvF/4.txt"
+      "commit": "8e91cc34f62caa2f975b70f1b8a953cd25ef7fea",
+      "observedAt": "2026-12-07T01:41:03.150Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-cIrl03/3.txt"
+    },
+    {
+      "command": "node --import tsx scripts/check-read-budgets.mts",
+      "exitCode": 0,
+      "commit": "8e91cc34f62caa2f975b70f1b8a953cd25ef7fea",
+      "observedAt": "2026-12-07T01:41:26.391Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-cIrl03/4.txt"
+    },
+    {
+      "command": "ORCA_SERVICE_REAL=1 npx vitest run tests/service/realSmoke.test.ts",
+      "exitCode": 1,
+      "commit": "8e91cc34f62caa2f975b70f1b8a953cd25ef7fea",
+      "observedAt": "2026-12-07T01:41:28.978Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-59b195e2-cIrl03/5.txt"
     }
   ]
 }
