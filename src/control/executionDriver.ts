@@ -116,6 +116,10 @@ export type CrashPoint = "A2-after-workspace" | "B-after-accept" | "C-after-term
   // Change-sized runs spec 2026-11-19 §5.6 (P0, review I1): around the result copy's removal at step E and in a failed
   // run's cleanup, before the `cleanedUp` write that must stay last.
   | "E-before-result-copies" | "cleanup-failed-after-result-copies"
+  // #644 S5 Task 10: the four windows the legacy round's recovery matrix proved, expressed on this driver so that
+  // retirement of `scheduler/run.ts` does not remove the evidence. Each sits at the same boundary the legacy fixture
+  // marked: after the archive, after the settle transaction, before publication, before the workspace is removed.
+  | "E-after-archive" | "E-after-commit" | "E-before-publish" | "E-before-cleanup"
   // Integration spec §6.1: the integration pass's outward actions (integrationPass.ts).
   | IntegrationCrashPoint
   // Dir-requirements spec §8.5 (D7): the placement pass's journal, folder writes and swap (dirPlacement.ts).
@@ -1884,6 +1888,7 @@ export async function stepE(deps: ExecutionDriverDeps, runId: string, lane?: { w
     }
     const archive = await archiveDriveRun(deps, runId, raw.stopProof, report);
     mark("archive");
+    deps.crash?.("E-after-archive");
     if (landed || noChange !== null) {
       // Same evidence shape `confirmLanding` writes (schedulerBridge.ts). checksPassed: ccloop's verifier
       // ran the contract's requiredChecks in this run and it ended `succeeded`.
@@ -1917,6 +1922,7 @@ export async function stepE(deps: ExecutionDriverDeps, runId: string, lane?: { w
     mark("commit");
     reportSlowSettle();
     if (readDriverRun(store, runId).state !== "settled") { blockRun(deps, runId, "E", "settle-incomplete"); return true; }
+    deps.crash?.("E-after-commit");
     // Issues #153/#127: D14 left the task blocked (an empty or ledger-only result has no acceptance); the reason is
     // recorded so the board card and the overview say why. The run stays `settled`; this is not a driver block.
     if (!landed && noChange === null) write(deps, () => {
@@ -1936,6 +1942,7 @@ export async function stepE(deps: ExecutionDriverDeps, runId: string, lane?: { w
   const settled = readDriverRun(store, runId);
   if (settled.state !== "settled" || settled.drive === undefined) return settledJustNow;
   if (!deps.admissionGate?.draining) {
+    deps.crash?.("E-before-publish");
     try {
       await publishPending(store, archiveAdmission(deps));
       write(deps, () => {
@@ -1960,6 +1967,7 @@ export async function stepE(deps: ExecutionDriverDeps, runId: string, lane?: { w
   }
   const afterPublish = readDriverRun(store, runId);
   if (afterPublish.state !== "settled" || afterPublish.drive === undefined || afterPublish.drive.cleanedUp) return settledJustNow;
+  deps.crash?.("E-before-cleanup");
   await cleanupRunWorkspace(deps.resolveRepository(cleanupRepoIdOf(store, afterPublish)), deps.roots, runId, workspaceOf(afterPublish.drive));
   for (const dir of afterPublish.drive.dirs?.slice(1) ?? []) await cleanupExtraWorkspace(dir.targetRepo, deps.roots, runId, dir.key);
   // Change-sized runs spec 2026-11-19 §5.6 (P0): the result copy goes once the archive above holds it; every extra's
