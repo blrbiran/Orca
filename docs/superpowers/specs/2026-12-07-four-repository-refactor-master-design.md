@@ -696,8 +696,9 @@ So S4's remainder buys a smaller constant and one shared fact set — what §9.3
 one.
 
 Decision: **retire it as a standalone slice.** Extract a fact set only where a *named* consumer needs it later — #646c's
-exact terminal counts, or #646d's scoped cursor — and let that consumer's own criteria justify the extraction. Record it
-in the deletion ledger as a measured non-slice, with these numbers as the reason.
+exact terminal counts, or #646d's scoped cursor — and let that consumer's own criteria justify the extraction. This
+paragraph is the record, with these numbers as the reason: `docs/superpowers/deletion-ledger.json` accepts only removals
+(one of its two rules against paths that are gone), so a slice simply not taken has no shelf there.
 
 ### §9.4 Correction appended the same day — where the S1 remainder actually sits
 
