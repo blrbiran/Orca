@@ -715,3 +715,18 @@ The C row above says the remaining mirrors are "the `REGISTRY` read rows (36) an
 
 So the honest statement of S1's remaining cost is "one small slice in `commandScope.ts`, plus nothing else", and the
 next Orca structural work with real mass is not the operation surface.
+
+### §9.4 E. The membership accelerator, re-measured after it became a production slice (same day)
+
+`node --import tsx docs/research/2026-12-05-open-membership-read-benchmark.mts`, load 30.9, Node v24.22.3. The 20,000-
+archived-group cell, which is the only one where the index matters:
+
+| | p50 | p95 | candidate rows | plan |
+|---|---:|---:|---:|---|
+| live scan (today's route) | 48.90 ms | 62.77 ms | 20,003 | `SCAN g USING INDEX` + correlated subquery |
+| verified index | 1.23 ms | 1.47 ms | 3 | `SEARCH m USING COVERING INDEX derived_group_membership_by_kind` |
+
+**≈40×**, unchanged from the 2026-12-07 round, and the CPU figure moves with it (50.8 ms → 1.2 ms per request). The
+backfill that makes it readable is 158 bounded turns / 342 ms for 20,003 rows — paid once, by the pump, not per request.
+This is still **not** a claim about any Web default: the route the Web polls is `/summary`, and switching it is `#646e`
+with its own gates. What the number now buys is that the opt-in is real and measurable in production, not a test fixture.
