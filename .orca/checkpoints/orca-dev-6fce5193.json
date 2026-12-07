@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "runId": "orca-dev-6fce5193",
+  "runtime": "claude-code",
+  "sessionRef": "6fce5193-7de6-4be6-8b9e-76e034a71033",
+  "writtenAt": "2026-12-07T16:24:00.179Z",
+  "head": "eef1d4e22975a8541f2df5693e0dd818e0b523af",
+  "level": {
+    "kind": "reading",
+    "level": 360934,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "verify S5 net line delta and record it in the handoff",
+    "push Orca main (allow-push is live)",
+    "update Orca/ccloop/ccmem handoffs and give the 10-line executive summary"
+  ],
+  "open": [
+    "S5 engine retired and committed as eef1d4e2; full changed-part gate green"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "test:full not run this round (release-only per Rule 18)"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "commit": "eef1d4e22975a8541f2df5693e0dd818e0b523af",
+      "observedAt": "2026-12-07T16:23:34.548Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-6fce5193-ENDJo7/1.txt"
+    },
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "eef1d4e22975a8541f2df5693e0dd818e0b523af",
+      "observedAt": "2026-12-07T16:23:35.602Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-6fce5193-ENDJo7/2.txt"
+    },
+    {
+      "command": "node --import tsx scripts/check-read-budgets.mts",
+      "exitCode": 0,
+      "commit": "eef1d4e22975a8541f2df5693e0dd818e0b523af",
+      "observedAt": "2026-12-07T16:24:00.078Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-6fce5193-ENDJo7/3.txt"
+    },
+    {
+      "command": "node scripts/check-deletion-ledger.mjs",
+      "exitCode": 0,
+      "commit": "eef1d4e22975a8541f2df5693e0dd818e0b523af",
+      "observedAt": "2026-12-07T16:24:00.122Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-6fce5193-ENDJo7/4.txt"
+    }
+  ]
+}
