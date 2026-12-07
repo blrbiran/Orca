@@ -374,7 +374,10 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
   const buildInfo = control === null ? null : (await import("../service/distStamp.js")).readBuildInfo(backendRoot);
   const controlReads = control === null ? undefined : {
     store: control.store, epoch, config: control.config, service: control.service, port: control.port,
-    openMembershipRead: mode.openMembershipRead,
+    // #644 / #646: the opt-in membership index, read from the store's own orchestration setting at boot. `mode` remains
+    // the in-process qualification seam (the CLI never sets it); when either names it on, the open route may use the
+    // verified, clean index and otherwise falls back to the legacy live scan (controlViews.readOpenGroupSummary).
+    openMembershipRead: mode.openMembershipRead ?? (control.membershipIndexEnabled() ? "verified-membership-snapshot" : undefined),
     health: () => {
       const usage = process.memoryUsage();
       return { pid: process.pid, uptimeMs: Math.round(process.uptime() * 1000), rssBytes: usage.rss, heapUsedBytes: usage.heapUsed, eventLoopLagMs: loopLag!.sample() };

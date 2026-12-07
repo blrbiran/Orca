@@ -49,6 +49,8 @@ it("repairs exactly the group created by a due schedule and keeps the same creat
     const { pump } = createOrchestrationPump({
       store, service, admissionGate, wakeHandlers: {}, getDriver: () => driver, getFlow: () => flow,
       flowProjects: () => [], startCorrectionExport: () => {}, startArtifactsSizing: () => {},
+      // This criterion drives its own backfill turns explicitly; the pass must not also install/advance one.
+      membershipIndex: () => false,
     });
     return { service, pump };
   };

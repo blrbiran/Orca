@@ -10,6 +10,7 @@ import { createCcloopExecutionPort } from "../control/ccloopPort.js";
 import { createUnconfiguredControlPort } from "../control/unconfiguredPort.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { recoverControl } from "../control/recovery.js";
+import { readOrchestrationSettings } from "../control/orchestration.js";
 import { createExecutionDriver, settleSlowMsFromEnv, type CrashPoint, type ExecutionDriver } from "../control/executionDriver.js";
 import { controlWorkspaceRoots } from "../control/workspace.js";
 import { createWebWakeHandlers } from "../control/webDispatch.js";
@@ -106,6 +107,12 @@ export interface ControlRuntime {
   /** One delivery pass. Re-entrant calls join the active pass. */
   pump(): Promise<void>;
   /**
+   * #644 / #646: whether the orchestration setting `membershipIndex` is on for this boot. Read once by `server.ts` to
+   * decide whether the open-group route may use the index; the pump re-reads it per pass so turning it off stops the
+   * writer at once. False when the setting is absent or unreadable -- an unreadable settings row never turns it on.
+   */
+  membershipIndexEnabled(): boolean;
+  /**
    * spec §6: close the gate, write exactly one shutdown identity for this epoch, stop the timer.
    * Answers whether this call was the one that ran it, so a second signal is observably a no-op
    * rather than a second ledger identity discovered as a conflict.
@@ -119,6 +126,20 @@ export interface ControlRuntime {
   startPump(intervalMs: number): boolean;
   /** Releases the store after the active pump pass and the runtime's stop completions settle. */
   close(): Promise<void>;
+}
+
+/**
+ * #644 / #646: is the opt-in derived membership index on for this store? Read from the orchestration settings row, never
+ * a boot flag: `src/service/config.ts`'s CAPTURED_ENV admits only absolute paths, so a service installed for a person
+ * could not carry an `on`, while a setting is what `orca orchestration set --membership-index on|off` writes and what a
+ * restored store keeps. Absent, unreadable, or refused (a schema-drifted row) is OFF -- the legacy read is the safe side.
+ */
+export function membershipIndexSetting(store: Pick<ControlStore, "db">, write?: (line: string) => void): boolean {
+  try { return readOrchestrationSettings(store as ControlStore).membershipIndex === true; }
+  catch (error) {
+    write?.(`orca-control: membership index setting unreadable: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
 }
 
 export interface ControlAssemblyInput {
@@ -361,6 +382,10 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     getFlow: () => flow,
     startCorrectionExport: () => { void correctionExporter?.maybeRun(); },
     startArtifactsSizing: () => { void artifactsSizer.maybeRun(); },
+    // #644 / #646 (spec 2026-12-05-open-membership-cursor-safety-design.md): the opt-in membership index, read from the
+    // orchestration settings on EVERY pass rather than once at boot, so a person turning it off stops the writer without
+    // a restart and a store whose settings row is unreadable keeps the previous decision (off) instead of guessing on.
+    membershipIndex: () => membershipIndexSetting(store),
   });
   const pump = () => closeRun === null ? runPump() : Promise.resolve();
 
@@ -407,6 +432,9 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
   return Object.freeze({
     store, config, service, router, admissionGate, port, epoch, driver, flow,
     multiDirProjectOf,
+    // #644 / #646: the same setting the pump reads per pass, asked once here for the boot's read decision. Unreadable
+    // settings are said once on stderr and answer false, so a corrupt row can never turn an unproven index on.
+    membershipIndexEnabled: () => membershipIndexSetting(store, (line) => process.stderr.write(`${line}\n`)),
     recover: async () => {
       await recoverControl(store, port, { handlers: wakeHandlers }, { driverOwnsWebRuns: driver !== null });
       await service.recoverAgentUpdates();

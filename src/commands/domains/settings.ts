@@ -224,6 +224,8 @@ export const SETTINGS_ROWS: CommandDef[] = [
       if (review !== undefined && review !== "on" && review !== "off") throw invalid("--criteria-review wants on|off");
       const prune = str(c, "record-prune");
       if (prune !== undefined && prune !== "on" && prune !== "off") throw invalid("--record-prune wants on|off");
+      const membership = str(c, "membership-index");
+      if (membership !== undefined && membership !== "on" && membership !== "off") throw invalid("--membership-index wants on|off");
       const cap = str(c, "agent-top-up-cap");
       if (cap !== undefined && c.args.flags["agent-top-up-cap-off"] === true) throw invalid("give one of --agent-top-up-cap and --agent-top-up-cap-off");
       let parsedCap: unknown;
@@ -235,6 +237,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
         ...(c.args.flags["agent-top-up-cap-off"] === true ? { agentTopUpCap: null } : cap === undefined ? {} : { agentTopUpCap: parsedCap }),
         ...(c.args.flags["criteria-review-tokens"] === undefined ? {} : { criteriaReviewTokens: c.args.flags["criteria-review-tokens"] }),
         ...(prune === undefined ? {} : { recordPrune: prune === "on" }),
+        ...(membership === undefined ? {} : { membershipIndex: membership === "on" }),
       };
     } }),
 

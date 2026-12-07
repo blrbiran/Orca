@@ -4811,6 +4811,11 @@ export const OPERATIONS: OperationSurface = {
               "name": "record-prune",
               "type": "string",
               "summary": "on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop"
+            },
+            {
+              "name": "membership-index",
+              "type": "string",
+              "summary": "on|off (default off): when on, the panel maintains a derived group-membership index in one bounded turn per pass and the open-group route reads it when it is verified and clean, falling back to the live scan otherwise; `orca control get health` reports its state"
             }
           ],
           "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant",

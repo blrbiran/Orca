@@ -1,5 +1,6 @@
 import { deliverSchedulerWakes, type WakeHandlers } from "../control/dispatch.js";
 import type { AdmissionGate } from "../control/admissionGate.js";
+import { advanceGroupMembership } from "../control/groupMembershipBackfill.js";
 import { ControlError, type KnownControlErrorCode } from "../control/errors.js";
 import { archiveAdmission, type ExecutionDriver } from "../control/executionDriver.js";
 import { ORCHESTRATION_ACTOR } from "../control/orchestration.js";
@@ -25,6 +26,8 @@ interface OrchestrationPumpDeps {
   flowProjects: () => ReadonlyArray<{ repoId: string; path: string }>;
   startCorrectionExport: () => void;
   startArtifactsSizing: () => void;
+  /** #644 / #646: the orchestration setting `membershipIndex`, read per pass so turning it off stops the writer at once. */
+  membershipIndex: () => boolean;
 }
 
 export function createOrchestrationPump(deps: OrchestrationPumpDeps) {
@@ -93,6 +96,9 @@ export function createOrchestrationPump(deps: OrchestrationPumpDeps) {
       .then(() => publishPending(store, archiveAdmission({ admissionGate })).catch((error: unknown) => {
         process.stderr.write(`orca-control: projection pass failed: ${error instanceof Error ? error.message : String(error)}\n`);
       }))
+      // #644 / #646: one bounded builder turn, inside the gate so a turn in flight is drained at shutdown like any other
+      // write. After the projection pass, so the index never runs ahead of the rows the projection is about to publish.
+      .then(() => { withAdmission({ admissionGate }, () => membershipStep(store, deps.membershipIndex())); })
       .finally(() => { inFlight = null; });
     inFlight = pass;
     return pass;
@@ -114,6 +120,46 @@ export function autoConfirmStep(
     for (const { groupId, code } of refused) write(`${new Date().toISOString()} orca-control: automatic confirm of ${groupId} refused: ${code}\n`);
   }, (error: unknown) => { write(`orca-control: automatic confirm pass failed: ${error instanceof Error ? error.message : String(error)}\n`); });
 }
+
+/**
+ * #644 / #646 (spec 2026-12-05-open-membership-cursor-safety-design.md §"Classification and bounded maintenance", plan
+ * 2026-12-05-open-membership-snapshot.md Task 2): one bounded maintenance turn for the opt-in derived membership index.
+ *
+ * One turn writes at most `keysPerTurn` (128) keys, selected/written/anchored in ONE transaction by
+ * `advanceGroupMembership` itself; this step never opens a transaction of its own. The pump runs it once per pass, so a
+ * large store backfills over passes and never in a request. `enabled` is read by the caller from the orchestration
+ * settings each pass (a setting, not a boot fact: turning it off must stop the writer without a restart).
+ *
+ * A refusal is written once per distinct reason, the same shape `autoConfirmStep` uses, and never fails the pass: a store
+ * whose runtime the index cannot be proven against keeps serving the legacy read.
+ */
+export function membershipStep(
+  store: ControlStore,
+  enabled: boolean,
+  write: (line: string) => void = (line) => { process.stderr.write(line); },
+): { kind: "skipped" } | { kind: "pending" | "ready"; visited: number } | { kind: "refused"; reason: string } | { kind: "failed"; reason: string } {
+  if (!enabled) return { kind: "skipped" };
+  let result;
+  try { result = advanceGroupMembership(store); }
+  // A closed or re-owned store (shutdown mid-pass) is not a reason to reject the pump's promise: the next process's first
+  // pass resumes from the committed anchor. Written rather than swallowed, because a turn that never runs is otherwise
+  // invisible (Rule 12).
+  catch (error) { return failOnce(`membership turn failed: ${error instanceof Error ? error.message : String(error)}`, write); }
+  if (result.kind !== "refused") return result;
+  return failOnce(result.reason, write);
+}
+
+/**
+ * One line per CHANGE of reason, the shape the flow pass uses for the same job (`flowFailure`): a projection refused for
+ * a permanent reason must not write a line every five seconds, and a refusal that changes must be seen. Exported so a
+ * criterion can reset it between stores.
+ */
+let membershipFailure: string | null = null;
+function failOnce(reason: string, write: (line: string) => void) {
+  if (reason !== membershipFailure) { membershipFailure = reason; write(`${new Date().toISOString()} orca-control: membership index refused: ${reason}\n`); }
+  return { kind: "refused" as const, reason };
+}
+export function resetMembershipFailureLog(): void { membershipFailure = null; }
 
 /**
  * Scheduled flows and groups spec §7, §8 step 7: a flow fire's starter. The project's folder is resolved through the

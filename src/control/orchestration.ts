@@ -59,7 +59,12 @@ const settingsSchema = z.object({ maxRunningGroups: z.number().int().min(1).max(
   criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily pass that prunes sealed single
   // calls' prompts (recordPrune.ts); absent is off, true turns it on (spec Revision 2).
-  recordPrune: z.boolean().optional() }).strict();
+  recordPrune: z.boolean().optional(),
+  // #644 / #646 (spec 2026-12-05-open-membership-cursor-safety-design.md §"Scope and release boundary"): the opt-in
+  // derived group-membership index. Absent is OFF, and off asks for no DDL, no maintenance turn and no indexed read --
+  // the open-group route is byte-identical to before. On asks the pump for one bounded turn per pass and the read route
+  // for a verified, clean index; an unready or dirty index always falls back to the legacy live scan.
+  membershipIndex: z.boolean().optional() }).strict();
 export type OrchestrationSettings = z.infer<typeof settingsSchema>;
 
 export function readGroupOrchestration(store: ControlStore, groupId: string): GroupOrchestration | null {

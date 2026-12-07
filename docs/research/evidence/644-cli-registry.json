@@ -1,6 +1,6 @@
 {
   "schema": "orca-cli-registry-snapshot-v1",
-  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c",
+  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture.",
   "counts": {
     "rows": 126
   },
@@ -3410,6 +3410,11 @@
           "name": "record-prune",
           "summary": "on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop",
           "type": "string"
+        },
+        {
+          "name": "membership-index",
+          "type": "string",
+          "summary": "on|off (default off): when on, the panel maintains a derived group-membership index in one bounded turn per pass and the open-group route reads it when it is verified and clean, falling back to the live scan otherwise; `orca control get health` reports its state"
         }
       ],
       "hasConflictDocument": false,

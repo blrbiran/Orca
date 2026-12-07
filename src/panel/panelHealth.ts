@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { GroupMembershipExitRefusal, inspectGroupMembership } from "../control/groupMembershipSchema.js";
 import type { ControlStore } from "../control/store.js";
 
 /**
@@ -36,6 +37,22 @@ export const panelHealthSchema = z.object({
     outbox: z.number().int().nonnegative(),
     recoveryBlockers: z.number().int().nonnegative(),
   }).strict(),
+  /**
+   * #644 / #646: the opt-in derived membership index, if this store has one. Absent means "no such projection was ever
+   * installed or asked for", which is the default state and must stay byte-identical to the payload before this field.
+   * `state` mirrors `advanceGroupMembership`'s four answers plus `unreadable`, which is a store whose projection objects
+   * exist but cannot be inspected -- the reader must then take the legacy path, and this field is how an operator sees
+   * that instead of guessing from latency.
+   */
+  derived: z.object({
+    membership: z.object({
+      state: z.enum(["unreadable", "pending", "ready", "refused"]),
+      facts: z.number().int().nonnegative(),
+      dirty: z.number().int().nonnegative(),
+      /** The reason a refused/unreadable projection gives; omitted when the state needs none. */
+      reason: z.string().max(200).optional(),
+    }).strict(),
+  }).strict().optional(),
 }).strict();
 export type PanelHealthV1 = z.infer<typeof panelHealthSchema>;
 
@@ -63,4 +80,41 @@ export function readStoreHealth(store: ControlStore, stateDir: string): StoreHea
   const size = (path: string): number => { try { return statSync(path).size; } catch { return 0; } };
   const dbPath = join(stateDir, "control.sqlite");
   return { schemaVersion, sizeBytes: size(dbPath), walBytes: size(`${dbPath}-wal`), journalMode: journal, autoVacuum: pragmaInt("auto_vacuum") };
+}
+
+export interface MembershipHealthFacts { state: "unreadable" | "pending" | "ready" | "refused"; facts: number; dirty: number; reason?: string }
+
+/** One `sqlite_master` probe, two `count(*)`s and one singleton row: no body is read and nothing grows with history. */
+const MEMBERSHIP_TABLES = ["derived_group_membership", "derived_group_membership_state", "derived_group_membership_dirty"] as const;
+
+/**
+ * #644 / #646: the derived membership index's readiness, for an operator deciding whether the opt-in is safe to keep on.
+ * Returns `null` when no projection object exists -- the default state, and the one where `/api/control/health` keeps its
+ * pre-#644 shape. Every failure here answers `unreadable` with a reason rather than throwing: health is what a person
+ * reads AFTER something broke, so it must not itself be the thing that fails.
+ */
+export function readMembershipHealth(store: ControlStore): MembershipHealthFacts | null {
+  try {
+    const present = store.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?)").all(...MEMBERSHIP_TABLES).length;
+    if (present === 0) return null;
+    if (present !== MEMBERSHIP_TABLES.length) return { state: "unreadable", facts: 0, dirty: 0, reason: "membership-projection-partial" };
+    // inspectGroupMembership is the one authority on "the installed objects are EXACTLY the registered v1 ones"; asking it
+    // first means a hand-edited trigger reads as unreadable here instead of as a plausible-looking `ready`.
+    try { if (inspectGroupMembership(store.db).length === 0) return null; }
+    catch (error) {
+      if (error instanceof GroupMembershipExitRefusal) return { state: "unreadable", facts: 0, dirty: 0, reason: error.code };
+      throw error;
+    }
+    const count = (sql: string): number => Number((store.db.prepare(sql).get() as { n?: unknown } | undefined)?.n ?? 0);
+    const facts = count("SELECT count(*) AS n FROM derived_group_membership");
+    const dirty = count("SELECT count(*) AS n FROM derived_group_membership_dirty");
+    const row = store.db.prepare("SELECT complete FROM derived_group_membership_state WHERE singleton=1").get() as { complete?: unknown } | undefined;
+    if (row === undefined) return { state: "unreadable", facts, dirty, reason: "membership-state-missing" };
+    // The reader's own readiness rule (groupMembershipProjection.indexedOpenMembershipIds): complete AND no unresolved
+    // dirty key. Reporting `ready` on anything weaker would tell an operator the accelerator is on when the reader is
+    // silently on the legacy path.
+    return { state: row.complete === 1 && dirty === 0 ? "ready" : "pending", facts, dirty };
+  } catch (error) {
+    return { state: "unreadable", facts: 0, dirty: 0, reason: `membership-health-failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 200) };
+  }
 }

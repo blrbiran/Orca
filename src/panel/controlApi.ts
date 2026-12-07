@@ -648,13 +648,16 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   // run or work body and never scans history, so its cost does not grow with the store.
   if (channel === "socket" && deps.health !== undefined) app.get("/api/control/health", asyncRoute(async (_req, res) => {
     try {
-      const { panelHealthSchema, readQueueHealth, readStoreHealth } = await import("./panelHealth.js");
+      const { panelHealthSchema, readMembershipHealth, readQueueHealth, readStoreHealth } = await import("./panelHealth.js");
+      const membership = readMembershipHealth(deps.store);
       const body = panelHealthSchema.parse({
         schema: "orca-panel-health-v1",
         process: deps.health!(),
         build: deps.buildInfo ?? null,
         store: readStoreHealth(deps.store, deps.store.stateDir),
         queues: readQueueHealth(deps.store),
+        // Absent unless an installation exists; the payload of a store that never opted in stays byte-identical.
+        ...(membership === null ? {} : { derived: { membership } }),
       });
       res.json(body);
     } catch (error) { sendMappedControlError(res, error); }
