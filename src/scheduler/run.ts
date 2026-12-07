@@ -40,22 +40,10 @@ import { renderRound, type Round } from "./roundPreview.js";
 import type { ApprovedReconcileBudget } from "./reconcile.js";
 
 export { loadRound, renderRound, type Round } from "./roundPreview.js";
-
-export interface RoundExecution {
-  /**
-   * Consolidation step 3 (2026-10-01, Orca session be653b22, controller ruling C-5): `orca run` and `runRound` are
-   * deleted, but "legacy" stays. Its one reader below (`reconcileConflict`) throws for a "controlled" execution that
-   * has no approved reconciliation grant; the test harness's round (tests/scheduler/sandbox.ts runRoundForTest)
-   * reconciles with no grant exactly as `runRound` did, so "legacy" now names that execution and nothing in src/.
-   */
-  mode: "legacy" | "controlled";
-  preflight(round: Round): Promise<void>;
-  execute(input: {plan: PlanFile; task: PlanTask; base: string; kind: "task" | "reconcile"}): Promise<TaskRun>;
-  dispose(run: TaskRun, options: DisposeOptions): Promise<Disposal>;
-  reconcileBudget(taskId: string): Promise<ApprovedReconcileBudget | undefined>;
-  land(plan: PlanFile, runs: TaskRun[], incomingSha: string,
-    perform: () => Promise<Awaited<ReturnType<typeof landIntoW>>>): Promise<Awaited<ReturnType<typeof landIntoW>>>;
-}
+// S5 precondition (#644): the execution port lives in a leaf so `control/schedulerBridge.ts` can keep reading it after
+// this engine retires; re-exported here for the round callers that still name it through this module.
+export type { RoundExecution } from "./roundExecution.js";
+import type { RoundExecution } from "./roundExecution.js";
 
 export interface RunOptions {
   verbose?: boolean;
