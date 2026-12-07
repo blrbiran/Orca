@@ -120,8 +120,16 @@ export function deriveOperations(): OperationSurfaceData {
     const spelling: Record<string, unknown> = {
       domain: def.domain, action: def.action, access: def.access ?? null,
       ...(def.raw === true ? { raw: true } : {}), ...(def.hidden === true ? { hidden: true } : {}),
-      positionals: def.positionals.map((p) => ({ name: p.name, summary: p.summary, required: p.required ?? false })),
-      flags: def.flags.map((f) => ({ name: f.name, type: f.type, summary: f.summary, ...(f.required === true ? { required: true } : {}) })),
+      ...(def.answersUnmounted === true ? { answersUnmounted: true } : {}),
+      ...(def.exitCodes === undefined ? {} : { exitCodes: Object.fromEntries(Object.entries(def.exitCodes).map(([code, text]) => [String(code), text])) }),
+      positionals: def.positionals.map((p) => ({
+        name: p.name, summary: p.summary, required: p.required ?? false,
+        ...(p.variadic === true ? { variadic: true } : {}), ...(p.isProject === true ? { isProject: true } : {}),
+      })),
+      flags: def.flags.map((f) => ({
+        name: f.name, type: f.type, summary: f.summary,
+        ...(f.required === true ? { required: true } : {}), ...(f.repeatable === true ? { repeatable: true } : {}), ...(f.humanOnly === true ? { humanOnly: true } : {}),
+      })),
       summary: def.summary, examples: [...def.examples],
       ...(def.mapsTo.requiresIfRevision === true ? { requiresIfRevision: true } : {}),
     };

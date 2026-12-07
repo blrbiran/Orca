@@ -12,10 +12,15 @@
 // dispatch statement the old switch ran, and the CLI spellings. The handler is NOT here — it is still the switch's
 // `service.*` call, moved in Task 2a, so that this file carries no behaviour at all.
 export interface OperationSocketTierField { field: string; tier: string; predicate: boolean }
+export interface OperationCliPositional { name: string; summary: string; required: boolean; variadic?: true; isProject?: true }
+export interface OperationCliFlag { name: string; type: string; summary: string; required?: true; repeatable?: true; humanOnly?: true }
 export interface OperationCliSpelling {
   domain: string; action: string; access: string | null; raw?: true; hidden?: true;
-  positionals: Array<{ name: string; summary: string; required: boolean }>;
-  flags: Array<{ name: string; type: string; summary: string; required?: true }>;
+  answersUnmounted?: true;
+  /** Per-command exit codes beyond 0/1/2 (CLI v2 spec §7, §14 R8). */
+  exitCodes?: Record<string, string>;
+  positionals: OperationCliPositional[];
+  flags: OperationCliFlag[];
   summary: string; examples: string[];
   requiresIfRevision?: true;
 }
@@ -129,7 +134,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "accept-red",
               "type": "string",
-              "summary": "a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass"
+              "summary": "a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass",
+              "repeatable": true
             }
           ],
           "summary": "land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)",
@@ -464,7 +470,8 @@ export const OPERATIONS: OperationSurface = {
               "name": "accept",
               "type": "string",
               "summary": "a change id from the update preview (repeatable)",
-              "required": true
+              "required": true,
+              "repeatable": true
             }
           ],
           "summary": "apply the detected installation changes named by --accept",
@@ -890,7 +897,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "check",
               "type": "string",
-              "summary": "a check the debug task is held to (repeatable)"
+              "summary": "a check the debug task is held to (repeatable)",
+              "repeatable": true
             },
             {
               "name": "undo-how",
@@ -1077,7 +1085,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "set",
               "type": "string",
-              "summary": "an ask's form field as key=value (repeatable)"
+              "summary": "an ask's form field as key=value (repeatable)",
+              "repeatable": true
             },
             {
               "name": "file",
@@ -1092,17 +1101,20 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "answer",
               "type": "string",
-              "summary": "clarify: <question id> (take the recommended answer) or <id>=<text>; a question not named takes its recommendation and a glossary entry or ADR not named is accepted"
+              "summary": "clarify: <question id> (take the recommended answer) or <id>=<text>; a question not named takes its recommendation and a glossary entry or ADR not named is accepted",
+              "repeatable": true
             },
             {
               "name": "glossary",
               "type": "string",
-              "summary": "clarify: <entry id>=accept|reject"
+              "summary": "clarify: <entry id>=accept|reject",
+              "repeatable": true
             },
             {
               "name": "adr",
               "type": "string",
-              "summary": "clarify: <adr id>=accept|reject"
+              "summary": "clarify: <adr id>=accept|reject",
+              "repeatable": true
             },
             {
               "name": "consensus",
@@ -1227,7 +1239,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "quote",
               "type": "string",
-              "summary": "a passage as it reads in the article (repeatable; each is one anchor)"
+              "summary": "a passage as it reads in the article (repeatable; each is one anchor)",
+              "repeatable": true
             },
             {
               "name": "heading",
@@ -1242,7 +1255,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "attach",
               "type": "string",
-              "summary": "a png, jpg or webp screenshot (repeatable, at most 4); uploaded first"
+              "summary": "a png, jpg or webp screenshot (repeatable, at most 4); uploaded first",
+              "repeatable": true
             },
             {
               "name": "replaces",
@@ -1299,7 +1313,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "set",
               "type": "string",
-              "summary": "a record field as key=value (repeatable)"
+              "summary": "a record field as key=value (repeatable)",
+              "repeatable": true
             }
           ],
           "summary": "the person's own output for a step (record fields, or workspace files); the step is not re-run",
@@ -1328,7 +1343,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "exclude",
               "type": "string",
-              "summary": "a later message number not to re-apply"
+              "summary": "a later message number not to re-apply",
+              "repeatable": true
             }
           ],
           "summary": "move a step's active output back (to execution n, or to not run); later messages are re-applied unless excluded",
@@ -1417,7 +1433,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "effects",
               "type": "string",
-              "summary": "<effect step>=proceed|wait for an external effect after it (default wait; proceed needs a person token)"
+              "summary": "<effect step>=proceed|wait for an external effect after it (default wait; proceed needs a person token)",
+              "repeatable": true
             }
           ],
           "summary": "defer a step (fill it later): later steps go on without its output; external effects after it wait unless --effects <step>=proceed (proceed needs a person token); taken at the next step boundary, so read the run (orca flow journal) to see if it applied",
@@ -1466,7 +1483,8 @@ export const OPERATIONS: OperationSurface = {
               "name": "set",
               "type": "string",
               "summary": "a param as key=value (repeatable)",
-              "required": true
+              "required": true,
+              "repeatable": true
             }
           ],
           "summary": "change the run's params mid-run (values folder-relative); changed steps become plan candidates",
@@ -1847,7 +1865,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "param",
               "type": "string",
-              "summary": "a template parameter as key=value (repeatable)"
+              "summary": "a template parameter as key=value (repeatable)",
+              "repeatable": true
             },
             {
               "name": "clarify",
@@ -1857,7 +1876,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "pool",
               "type": "integer",
-              "summary": "the run's token pool (default: settings, then the template)"
+              "summary": "the run's token pool (default: settings, then the template)",
+              "humanOnly": true
             },
             {
               "name": "unattended",
@@ -2216,7 +2236,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "entry",
               "type": "string",
-              "summary": "append a version to this entry instead of making a new one"
+              "summary": "append a version to this entry instead of making a new one",
+              "humanOnly": true
             }
           ],
           "summary": "save a group's plan, or a requirement's split draft, to the plan library (--entry appends a version: person token)",
@@ -2317,7 +2338,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "proposed-group-limit",
               "type": "string",
-              "summary": "also propose the group limit (JSON)"
+              "summary": "also propose the group limit (JSON)",
+              "humanOnly": true
             },
             {
               "name": "hard",
@@ -2751,17 +2773,20 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "answer",
               "type": "string",
-              "summary": "<questionId> or <questionId>=<text>"
+              "summary": "<questionId> or <questionId>=<text>",
+              "repeatable": true
             },
             {
               "name": "glossary",
               "type": "string",
-              "summary": "<id>=accept|reject"
+              "summary": "<id>=accept|reject",
+              "repeatable": true
             },
             {
               "name": "adr",
               "type": "string",
-              "summary": "<id>=accept|reject"
+              "summary": "<id>=accept|reject",
+              "repeatable": true
             },
             {
               "name": "finish",
@@ -2967,7 +2992,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "pair",
               "type": "string",
-              "summary": "<before>:<after> of a candidate requirement show lists (repeatable); naming none drops nothing"
+              "summary": "<before>:<after> of a candidate requirement show lists (repeatable); naming none drops nothing",
+              "repeatable": true
             },
             {
               "name": "all",
@@ -3040,7 +3066,8 @@ export const OPERATIONS: OperationSurface = {
               "name": "to",
               "type": "string",
               "summary": "a path inside it the task writes (repeatable)",
-              "required": true
+              "required": true,
+              "repeatable": true
             }
           ],
           "summary": "replace one of a task's target paths in the current draft with paths inside it; the result is the next draft",
@@ -3169,7 +3196,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "limit",
               "type": "string",
-              "summary": "a token count, or the requirement's budget as JSON {tokens,activeMs,attempts,sessions} (a partial one takes the default for the rest: {\"tokens\":null,\"activeMs\":14400000,\"attempts\":40,\"sessions\":40})"
+              "summary": "a token count, or the requirement's budget as JSON {tokens,activeMs,attempts,sessions} (a partial one takes the default for the rest: {\"tokens\":null,\"activeMs\":14400000,\"attempts\":40,\"sessions\":40})",
+              "humanOnly": true
             },
             {
               "name": "agent",
@@ -3503,7 +3531,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "continue",
               "type": "string",
-              "summary": "a task to continue (repeatable)"
+              "summary": "a task to continue (repeatable)",
+              "repeatable": true
             },
             {
               "name": "note",
@@ -3691,7 +3720,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "path",
               "type": "string",
-              "summary": "a file the fix task may write (default: the files the review named)"
+              "summary": "a file the fix task may write (default: the files the review named)",
+              "repeatable": true
             }
           ],
           "summary": "open a fix task in the group for what its requirement review found (does not use up an automatic round)",
@@ -4027,7 +4057,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "param",
               "type": "string",
-              "summary": "a template param, k=v (repeatable)"
+              "summary": "a template param, k=v (repeatable)",
+              "repeatable": true
             },
             {
               "name": "clarify",
@@ -4135,7 +4166,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "param",
               "type": "string",
-              "summary": "a template param, k=v (repeatable)"
+              "summary": "a template param, k=v (repeatable)",
+              "repeatable": true
             },
             {
               "name": "name",
@@ -4232,7 +4264,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "lock",
               "type": "string",
-              "summary": "integrationCheck.command|modelReview.budgetTokens (repeatable)"
+              "summary": "integrationCheck.command|modelReview.budgetTokens (repeatable)",
+              "repeatable": true
             }
           ],
           "summary": "set the global lock list (needs a person token); no --lock clears every lock",
@@ -4297,7 +4330,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "command",
               "type": "string",
-              "summary": "integration-check: a command to run instead of the groups' own checks"
+              "summary": "integration-check: a command to run instead of the groups' own checks",
+              "humanOnly": true
             },
             {
               "name": "no-command",
@@ -4307,7 +4341,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "budget-tokens",
               "type": "integer",
-              "summary": "model-review: the review's token budget"
+              "summary": "model-review: the review's token budget",
+              "humanOnly": true
             },
             {
               "name": "max-groups",
@@ -4346,7 +4381,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "field",
               "summary": "enabled|trigger|command (integration-check); enabled|trigger|budgetTokens|maxGroupsPerReview (model-review)",
-              "required": true
+              "required": true,
+              "variadic": true
             }
           ],
           "flags": [
@@ -4509,7 +4545,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "field",
               "summary": "effects.local|effects.cost|effects.external|effects.irreversible|rerunReview|rerunAskTimeoutSeconds|roles|allowedSkillSources|budgets.tokensPerRun|paramDefaults.<template>.<param>|paramDefaults",
-              "required": true
+              "required": true,
+              "variadic": true
             }
           ],
           "flags": [
@@ -4583,12 +4620,14 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "history-source",
               "type": "string",
-              "summary": "local only: <taskId>=refs/heads/<branch>, in merge order (repeatable); delivers each task's named source branch as a direct second parent on the target (needs --trigger group --method merge)"
+              "summary": "local only: <taskId>=refs/heads/<branch>, in merge order (repeatable); delivers each task's named source branch as a direct second parent on the target (needs --trigger group --method merge)",
+              "repeatable": true
             },
             {
               "name": "history-artifact",
               "type": "string",
-              "summary": "with --history-source: a file the final target tree must hold (repeatable)"
+              "summary": "with --history-source: a file the final target tree must hold (repeatable)",
+              "repeatable": true
             }
           ],
           "summary": "where this group's finished work goes",
@@ -4646,12 +4685,14 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "history-source",
               "type": "string",
-              "summary": "local only: <taskId>=refs/heads/<branch>, in merge order (repeatable); delivers each task's named source branch as a direct second parent on the target (needs --trigger group --method merge)"
+              "summary": "local only: <taskId>=refs/heads/<branch>, in merge order (repeatable); delivers each task's named source branch as a direct second parent on the target (needs --trigger group --method merge)",
+              "repeatable": true
             },
             {
               "name": "history-artifact",
               "type": "string",
-              "summary": "with --history-source: a file the final target tree must hold (repeatable)"
+              "summary": "with --history-source: a file the final target tree must hold (repeatable)",
+              "repeatable": true
             }
           ],
           "summary": "where the project's finished work goes by default",
@@ -4737,12 +4778,14 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "quota-wait",
               "type": "string",
-              "summary": "an installation whose quota failures are retried after 30 min (repeatable)"
+              "summary": "an installation whose quota failures are retried after 30 min (repeatable)",
+              "repeatable": true
             },
             {
               "name": "failover-order",
               "type": "string",
-              "summary": "the installations a quota failure switches a task to, in order (repeatable; unset = the agents table's order)"
+              "summary": "the installations a quota failure switches a task to, in order (repeatable; unset = the agents table's order)",
+              "repeatable": true
             },
             {
               "name": "failover-off",
@@ -4920,7 +4963,8 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "label",
               "type": "string",
-              "summary": "a label"
+              "summary": "a label",
+              "repeatable": true
             },
             {
               "name": "clear",

@@ -35,7 +35,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "operator",
-      "summary": "apply the detected installation changes named by --accept"
+      "summary": "apply the detected installation changes named by --accept",
+      "verb": "apply-agent-update"
     },
     {
       "access": "open",
@@ -70,7 +71,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "operator",
-      "summary": "set the operator's agent preferences from a JSON file, or only the model review's agent (--review)"
+      "summary": "set the operator's agent preferences from a JSON file, or only the model review's agent (--review)",
+      "verb": "set-agent-preferences"
     },
     {
       "access": "token",
@@ -96,7 +98,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "repository",
-      "summary": "set this project's full-suite (integration-check) command to the one Orca detected (check show: suggestedCommand); needs a person token"
+      "summary": "set this project's full-suite (integration-check) command to the one Orca detected (check show: suggestedCommand); needs a person token",
+      "verb": "set-check-settings"
     },
     {
       "access": "token",
@@ -130,7 +133,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "orchestration",
-      "summary": "set the global lock list (needs a person token); no --lock clears every lock"
+      "summary": "set the global lock list (needs a person token); no --lock clears every lock",
+      "verb": "set-check-locks"
     },
     {
       "access": "open",
@@ -174,7 +178,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "function",
-      "summary": "remove a kind's fields from this project (or --global) so the next layer applies"
+      "summary": "remove a kind's fields from this project (or --global) so the next layer applies",
+      "verb": "set-check-settings"
     },
     {
       "access": "open",
@@ -206,7 +211,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "repository",
-      "summary": "re-arm a check kind paused after three errored runs in this project"
+      "summary": "re-arm a check kind paused after three errored runs in this project",
+      "verb": "resume-check"
     },
     {
       "access": "open",
@@ -238,7 +244,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "repository",
-      "summary": "run a check kind now in this project (ignores its trigger; still waits for a run in flight and skips an empty range)"
+      "summary": "run a check kind now in this project (ignores its trigger; still waits for a run in flight and skips an empty range)",
+      "verb": "run-check-now"
     },
     {
       "access": "open",
@@ -297,7 +304,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "function",
-      "summary": "add, replace or remove a scheduled check in this project (or --global); adding or enabling one needs a person token"
+      "summary": "add, replace or remove a scheduled check in this project (or --global); adding or enabling one needs a person token",
+      "verb": "set-scheduled-check"
     },
     {
       "access": "open",
@@ -374,7 +382,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "function",
-      "summary": "set a check kind's fields in this project (or --global); --command and --budget-tokens need a person token"
+      "summary": "set a check kind's fields in this project (or --global); --command and --budget-tokens need a person token",
+      "verb": "set-check-settings"
     },
     {
       "access": "open",
@@ -426,7 +435,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "corrections",
-      "summary": "close a correction by hand with its undo.how"
+      "summary": "close a correction by hand with its undo.how",
+      "verb": "correction-close"
     },
     {
       "access": "open",
@@ -473,7 +483,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "open the correction's debug group (spends nothing); --reopen for the next one"
+      "summary": "open the correction's debug group (spends nothing); --reopen for the next one",
+      "verb": "correction-debug-open"
     },
     {
       "access": "open",
@@ -530,7 +541,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "corrections",
-      "summary": "record a correction of a decision, a run (--run) or, with neither, the project"
+      "summary": "record a correction of a decision, a run (--run) or, with neither, the project",
+      "verb": "correction-record"
     },
     {
       "access": "open",
@@ -560,7 +572,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "corrections",
-      "summary": "withdraw a correction"
+      "summary": "withdraw a correction",
+      "verb": "correction-withdraw"
     },
     {
       "access": "open",
@@ -601,7 +614,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "let a decision request through: every request of its kind in this group (default), or only this one with --one"
+      "summary": "let a decision request through: every request of its kind in this group (default), or only this one with --one",
+      "verb": "allow-request"
     },
     {
       "access": "open",
@@ -643,7 +657,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "let a task's allowlist-blocked paths through and retry it: for every task of this group (default), or only this task with --one"
+      "summary": "let a task's allowlist-blocked paths through and retry it: for every task of this group (default), or only this task with --one",
+      "verb": "allow-request"
     },
     {
       "access": "open",
@@ -685,7 +700,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "approve a decision a landing refused, with an executable undo.how"
+      "summary": "approve a decision a landing refused, with an executable undo.how",
+      "verb": "approve-pending-decision"
     },
     {
       "access": "open",
@@ -726,7 +742,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "accept a landed decision Orca flagged (dismiss a review finding, with --note saying why)"
+      "summary": "accept a landed decision Orca flagged (dismiss a review finding, with --note saying why)",
+      "verb": "ratify-flagged-decision"
     },
     {
       "access": "open",
@@ -767,7 +784,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "reject a decision a landing refused (records a correction)"
+      "summary": "reject a decision a landing refused (records a correction)",
+      "verb": "reject-pending-decision"
     },
     {
       "access": "open",
@@ -802,7 +820,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "stop an allowance of this group for later requests (what it let through stays)"
+      "summary": "stop an allowance of this group for later requests (what it let through stays)",
+      "verb": "revoke-allowance"
     },
     {
       "access": "open",
@@ -846,7 +865,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "accept a step of the running plan as unchanged: its output stands for its new inputs (what the timeout does)"
+      "summary": "accept a step of the running plan as unchanged: its output stands for its new inputs (what the timeout does)",
+      "verb": "flow-plan-step"
     },
     {
       "access": "token",
@@ -930,7 +950,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "answer a step that waits for the person (an ask's form, a step's question, a clarify round, or consensus) or a feedback's clarify round; needs a person token"
+      "summary": "answer a step that waits for the person (an ask's form, a step's question, a clarify round, or consensus) or a feedback's clarify round; needs a person token",
+      "verb": "flow-answer"
     },
     {
       "access": "open",
@@ -976,7 +997,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "defer a step (fill it later): later steps go on without its output; external effects after it wait unless --effects <step>=proceed (proceed needs a person token); taken at the next step boundary, so read the run (orca flow journal) to see if it applied"
+      "summary": "defer a step (fill it later): later steps go on without its output; external effects after it wait unless --effects <step>=proceed (proceed needs a person token); taken at the next step boundary, so read the run (orca flow journal) to see if it applied",
+      "verb": "flow-message"
     },
     {
       "access": "token",
@@ -1014,7 +1036,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "withdraw the open plan instead of running it: nothing re-runs, the feedback that made it is excluded; needs a person token"
+      "summary": "withdraw the open plan instead of running it: nothing re-runs, the feedback that made it is excluded; needs a person token",
+      "verb": "flow-rerun"
     },
     {
       "access": "open",
@@ -1064,7 +1087,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "the person's own output for a step (record fields, or workspace files); the step is not re-run"
+      "summary": "the person's own output for a step (record fields, or workspace files); the step is not re-run",
+      "verb": "flow-message"
     },
     {
       "access": "token",
@@ -1096,7 +1120,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "confirm an effect card: its step runs now (needs a person token)"
+      "summary": "confirm an effect card: its step runs now (needs a person token)",
+      "verb": "flow-effect"
     },
     {
       "access": "token",
@@ -1128,7 +1153,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "discard a staged effect record: the step never runs (needs a person token)"
+      "summary": "discard a staged effect record: the step never runs (needs a person token)",
+      "verb": "flow-effect"
     },
     {
       "access": "token",
@@ -1160,7 +1186,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "enact a staged effect record: its step runs now (needs a person token)"
+      "summary": "enact a staged effect record: its step runs now (needs a person token)",
+      "verb": "flow-effect"
     },
     {
       "access": "open",
@@ -1248,7 +1275,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "feedback on the run, a step or one execution: code locates the passage, the model picks the steps that take it, a plan says what re-runs"
+      "summary": "feedback on the run, a step or one execution: code locates the passage, the model picks the steps that take it, a plan says what re-runs",
+      "verb": "flow-message"
     },
     {
       "access": "open",
@@ -1287,7 +1315,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "fill a skipped or deferred step: a plan re-runs it and what depends on it; taken at the next step boundary, so read the run (orca flow journal) to see if it applied"
+      "summary": "fill a skipped or deferred step: a plan re-runs it and what depends on it; taken at the next step boundary, so read the run (orca flow journal) to see if it applied",
+      "verb": "flow-message"
     },
     {
       "access": "token",
@@ -1331,7 +1360,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "run a step the running plan asks about (it spends); needs a person token"
+      "summary": "run a step the running plan asks about (it spends); needs a person token",
+      "verb": "flow-plan-step"
     },
     {
       "access": "open",
@@ -1371,7 +1401,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "change the run's params mid-run (values folder-relative); changed steps become plan candidates"
+      "summary": "change the run's params mid-run (values folder-relative); changed steps become plan candidates",
+      "verb": "flow-message"
     },
     {
       "access": "token",
@@ -1403,7 +1434,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "pause the run at its next step boundary (a running step is never interrupted)"
+      "summary": "pause the run at its next step boundary (a running step is never interrupted)",
+      "verb": "flow-message"
     },
     {
       "access": "open",
@@ -1435,7 +1467,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "compute and propose a re-run plan from what changed (spends one single call)"
+      "summary": "compute and propose a re-run plan from what changed (spends one single call)",
+      "verb": "flow-plan"
     },
     {
       "access": "token",
@@ -1474,7 +1507,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "raise a run's token pool; steps parked on an exhausted pool start again (needs a person token)"
+      "summary": "raise a run's token pool; steps parked on an exhausted pool start again (needs a person token)",
+      "verb": "flow-pool"
     },
     {
       "access": "open",
@@ -1513,7 +1547,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "move the run to another version of its template (changed steps become plan candidates)"
+      "summary": "move the run to another version of its template (changed steps become plan candidates)",
+      "verb": "flow-message"
     },
     {
       "access": "token",
@@ -1561,7 +1596,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "run the open plan: its candidates minus the skips (default: the model's proposed skips) plus additions; needs a person token"
+      "summary": "run the open plan: its candidates minus the skips (default: the model's proposed skips) plus additions; needs a person token",
+      "verb": "flow-rerun"
     },
     {
       "access": "token",
@@ -1593,7 +1629,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "resume a paused run"
+      "summary": "resume a paused run",
+      "verb": "flow-message"
     },
     {
       "access": "open",
@@ -1632,7 +1669,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "run a failed step again (an effect step's retry makes a new effect record)"
+      "summary": "run a failed step again (an effect step's retry makes a new effect record)",
+      "verb": "flow-message"
     },
     {
       "access": "open",
@@ -1683,7 +1721,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "revise an answered round of a flow clarify step; later rounds are asked again from it"
+      "summary": "revise an answered round of a flow clarify step; later rounds are asked again from it",
+      "verb": "flow-message"
     },
     {
       "access": "open",
@@ -1728,7 +1767,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "move a step's active output back (to execution n, or to not run); later messages are re-applied unless excluded"
+      "summary": "move a step's active output back (to execution n, or to not run); later messages are re-applied unless excluded",
+      "verb": "flow-message"
     },
     {
       "access": "token",
@@ -1768,7 +1808,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "function",
-      "summary": "remove flow settings from this project (or --global) so the next layer applies; needs a person token"
+      "summary": "remove flow settings from this project (or --global) so the next layer applies; needs a person token",
+      "verb": "set-flow-settings"
     },
     {
       "access": "token",
@@ -1800,7 +1841,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "orchestration",
-      "summary": "lock one global flow setting (needs a person token): a locked field may only be tightened in a project"
+      "summary": "lock one global flow setting (needs a person token): a locked field may only be tightened in a project",
+      "verb": "set-flow-locks"
     },
     {
       "access": "token",
@@ -1846,7 +1888,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "function",
-      "summary": "set one flow setting in this project (or --global); needs a person token"
+      "summary": "set one flow setting in this project (or --global); needs a person token",
+      "verb": "set-flow-settings"
     },
     {
       "access": "token",
@@ -1878,7 +1921,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "orchestration",
-      "summary": "unlock one global flow setting (needs a person token): a locked field may only be tightened in a project"
+      "summary": "unlock one global flow setting (needs a person token): a locked field may only be tightened in a project",
+      "verb": "set-flow-locks"
     },
     {
       "access": "open",
@@ -1917,7 +1961,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "skip a step in this run until filled: later steps go on without its output; taken at the next step boundary, so read the run (orca flow journal) to see if it applied"
+      "summary": "skip a step in this run until filled: later steps go on without its output; taken at the next step boundary, so read the run (orca flow journal) to see if it applied",
+      "verb": "flow-message"
     },
     {
       "access": "open",
@@ -1983,7 +2028,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "start a flow from a built-in template on a folder (--pool needs a person token)"
+      "summary": "start a flow from a built-in template on a folder (--pool needs a person token)",
+      "verb": "flow-start"
     },
     {
       "access": "open",
@@ -2015,7 +2061,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "flows",
-      "summary": "stop the run for good at its next step boundary"
+      "summary": "stop the run for good at its next step boundary",
+      "verb": "flow-message"
     },
     {
       "access": "token",
@@ -2066,7 +2113,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "approve changes to existing tests for this exact acceptance tip (a person's act)"
+      "summary": "approve changes to existing tests for this exact acceptance tip (a person's act)",
+      "verb": "accept-test-changes"
     },
     {
       "access": "open",
@@ -2102,7 +2150,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived. --derived-of <parent> cleans up its criteria-review groups instead"
+      "summary": "archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived. --derived-of <parent> cleans up its criteria-review groups instead",
+      "verb": "archive-group"
     },
     {
       "access": "open",
@@ -2141,7 +2190,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "lower a draft group's token ceiling; raising or removing it requires a person"
+      "summary": "lower a draft group's token ceiling; raising or removing it requires a person",
+      "verb": "proposal-edit"
     },
     {
       "access": "open",
@@ -2171,7 +2221,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "close a done group (finished, hide it): records stay, it refuses every command but unclose and archive; an archived done group closed becomes closed. Not close-run"
+      "summary": "close a done group (finished, hide it): records stay, it refuses every command but unclose and archive; an archived done group closed becomes closed. Not close-run",
+      "verb": "close-group"
     },
     {
       "access": "open",
@@ -2208,7 +2259,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "close a proved terminal failed run's accounting (it stays failed; retry or archive next)"
+      "summary": "close a proved terminal failed run's accounting (it stays failed; retry or archive next)",
+      "verb": "close-run"
     },
     {
       "access": "open",
@@ -2279,7 +2331,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "confirm the task plan as shown now; it starts when a slot is free unless --hold"
+      "summary": "confirm the task plan as shown now; it starts when a slot is free unless --hold",
+      "verb": "confirm"
     },
     {
       "access": "open",
@@ -2321,7 +2374,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "make the group wait until --on <group> has landed"
+      "summary": "make the group wait until --on <group> has landed",
+      "verb": "add-group-dependency"
     },
     {
       "access": "open",
@@ -2362,7 +2416,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "ask the estimator for budgets at the current proposal version"
+      "summary": "ask the estimator for budgets at the current proposal version",
+      "verb": "estimate"
     },
     {
       "access": "token",
@@ -2413,7 +2468,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "answer a folder change that stopped placement: --take-folder, --recheck or --withhold"
+      "summary": "answer a folder change that stopped placement: --take-folder, --recheck or --withhold",
+      "verb": "resolve-folder-change"
     },
     {
       "access": "open",
@@ -2472,7 +2528,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "import a registered plan, or a plan library version (--library), as a new draft group"
+      "summary": "import a registered plan, or a plan library version (--library), as a new draft group",
+      "verb": "import-plan"
     },
     {
       "access": "open",
@@ -2502,7 +2559,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "integrate the group's finished work at the next round (an idle integration; skips only the retry wait)"
+      "summary": "integrate the group's finished work at the next round (an idle integration; skips only the retry wait)",
+      "verb": "integrate-now"
     },
     {
       "access": "token",
@@ -2543,7 +2601,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "answer a stopped multi-directory landing: --retry-rest or --mark-resolved"
+      "summary": "answer a stopped multi-directory landing: --retry-rest or --mark-resolved",
+      "verb": "multi-dir-landing"
     },
     {
       "access": "open",
@@ -2573,7 +2632,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "stop dispatching new runs (running ones finish)"
+      "summary": "stop dispatching new runs (running ones finish)",
+      "verb": "pause-dispatch"
     },
     {
       "access": "token",
@@ -2618,7 +2678,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "answer a check that already failed before the work: allow-fix, relative or edit-requirement (a person's act)"
+      "summary": "answer a check that already failed before the work: allow-fix, relative or edit-requirement (a person's act)",
+      "verb": "answer-preexisting-failure"
     },
     {
       "access": "open",
@@ -2648,7 +2709,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "run a failed group acceptance again on the same tip (a flaky check)"
+      "summary": "run a failed group acceptance again on the same tip (a flaky check)",
+      "verb": "recheck-acceptance"
     },
     {
       "access": "open",
@@ -2678,7 +2740,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "approve an agent resolving the group's integration conflict"
+      "summary": "approve an agent resolving the group's integration conflict",
+      "verb": "resolve-integration-conflict"
     },
     {
       "access": "open",
@@ -2708,7 +2771,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "dispatch again after a pause"
+      "summary": "dispatch again after a pause",
+      "verb": "resume-dispatch"
     },
     {
       "access": "open",
@@ -2755,7 +2819,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "resume after a completed handoff; --continue <task> continues that task from its checkpoint"
+      "summary": "resume after a completed handoff; --continue <task> continues that task from its checkpoint",
+      "verb": "resume-from-handoff"
     },
     {
       "access": "open",
@@ -2785,7 +2850,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "a blocked or conflicted integration back to idle"
+      "summary": "a blocked or conflicted integration back to idle",
+      "verb": "retry-integration"
     },
     {
       "access": "open",
@@ -2822,7 +2888,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "accept a group whose requirement review did not pass as it is, with why"
+      "summary": "accept a group whose requirement review did not pass as it is, with why",
+      "verb": "review-accept"
     },
     {
       "access": "open",
@@ -2865,7 +2932,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "open a fix task in the group for what its requirement review found (does not use up an automatic round)"
+      "summary": "open a fix task in the group for what its requirement review found (does not use up an automatic round)",
+      "verb": "review-fix"
     },
     {
       "access": "open",
@@ -2904,7 +2972,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "run a group's requirement review again, telling the reviewer what to look at"
+      "summary": "run a group's requirement review again, telling the reviewer what to look at",
+      "verb": "review-rerun"
     },
     {
       "access": "token",
@@ -2963,7 +3032,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "schedule this group from its archived plan: one library version pins the fires; needs a person token"
+      "summary": "schedule this group from its archived plan: one library version pins the fires; needs a person token",
+      "verb": "schedule-from-group"
     },
     {
       "access": "open",
@@ -3032,7 +3102,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "where this group's finished work goes"
+      "summary": "where this group's finished work goes",
+      "verb": "set-group-integration"
     },
     {
       "access": "token",
@@ -3073,7 +3144,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "set the group's budget limit"
+      "summary": "set the group's budget limit",
+      "verb": "set-limit"
     },
     {
       "access": "open",
@@ -3103,7 +3175,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "start a confirmed group (one confirmed with --hold); at the running-group cap it is queued"
+      "summary": "start a confirmed group (one confirmed with --hold); at the running-group cap it is queued",
+      "verb": "start"
     },
     {
       "access": "open",
@@ -3139,7 +3212,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "stop: running tasks hand off and stop"
+      "summary": "stop: running tasks hand off and stop",
+      "verb": "handoff-stop"
     },
     {
       "access": "open",
@@ -3169,7 +3243,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "unarchive a group (one that would run on its own is paused: orca group resume lets it run)"
+      "summary": "unarchive a group (one that would run on its own is paused: orca group resume lets it run)",
+      "verb": "unarchive-group"
     },
     {
       "access": "open",
@@ -3199,7 +3274,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "unclose a closed group: it is done and listed again"
+      "summary": "unclose a closed group: it is done and listed again",
+      "verb": "unclose-group"
     },
     {
       "access": "open",
@@ -3236,7 +3312,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "remove that wait"
+      "summary": "remove that wait",
+      "verb": "remove-group-dependency"
     },
     {
       "access": "token",
@@ -3275,7 +3352,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "accept a group whose acceptance failed on its tip anyway (a person's act)"
+      "summary": "accept a group whose acceptance failed on its tip anyway (a person's act)",
+      "verb": "waive-acceptance"
     },
     {
       "access": "open",
@@ -3348,7 +3426,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "orchestration",
-      "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant"
+      "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant",
+      "verb": "set-orchestration-settings"
     },
     {
       "access": "open",
@@ -3380,7 +3459,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "plan-library",
-      "summary": "hide a library entry from lists (refused while a schedule uses it)"
+      "summary": "hide a library entry from lists (refused while a schedule uses it)",
+      "verb": "plan-library-archive"
     },
     {
       "access": "token",
@@ -3424,7 +3504,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "plan-library",
-      "summary": "import a plan file (orca-plan-v1, or a scheduler plan file whose contracts are inlined) into this project's library; needs a person token"
+      "summary": "import a plan file (orca-plan-v1, or a scheduler plan file whose contracts are inlined) into this project's library; needs a person token",
+      "verb": "plan-library-import"
     },
     {
       "access": "open",
@@ -3479,7 +3560,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "plan-library",
-      "summary": "save a group's plan, or a requirement's split draft, to the plan library (--entry appends a version: person token)"
+      "summary": "save a group's plan, or a requirement's split draft, to the plan library (--entry appends a version: person token)",
+      "verb": "plan-library-save"
     },
     {
       "access": "open",
@@ -3514,7 +3596,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "repository",
-      "summary": "whether Orca's reviewer judges a flagged test change before a person sees it"
+      "summary": "whether Orca's reviewer judges a flagged test change before a person sees it",
+      "verb": "set-criteria-review"
     },
     {
       "access": "token",
@@ -3577,7 +3660,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "repository",
-      "summary": "where the project's finished work goes by default"
+      "summary": "where the project's finished work goes by default",
+      "verb": "set-integration-scheme"
     },
     {
       "access": "open",
@@ -3608,7 +3692,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "repository",
-      "summary": "worktree or clone for the project's runs"
+      "summary": "worktree or clone for the project's runs",
+      "verb": "set-workspace-mode"
     },
     {
       "access": "open",
@@ -3648,7 +3733,8 @@
       "raw": null,
       "requiresIfRevision": true,
       "scope": "group",
-      "summary": "send a whole operation list {operations, proposedGroupLimit?} from a file; refused without --if-revision"
+      "summary": "send a whole operation list {operations, proposedGroupLimit?} from a file; refused without --if-revision",
+      "verb": "proposal-edit"
     },
     {
       "access": "open",
@@ -3704,7 +3790,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "set one agent selection layer (--slot worker|estimator|reconcile, or --task <t>); --clear removes it"
+      "summary": "set one agent selection layer (--slot worker|estimator|reconcile, or --task <t>); --clear removes it",
+      "verb": "proposal-set-agent"
     },
     {
       "access": "open",
@@ -3776,7 +3863,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "set one budget value: --task <t> --allocation work|handoff, or --goal-review; --dimension; --value <n>|none"
+      "summary": "set one budget value: --task <t> --allocation work|handoff, or --goal-review; --dimension; --value <n>|none",
+      "verb": "proposal-edit"
     },
     {
       "access": "open",
@@ -3816,7 +3904,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "resume a run (--run) or a group (--group) blocked for a reason other than a terminal failure"
+      "summary": "resume a run (--run) or a group (--group) blocked for a reason other than a terminal failure",
+      "verb": "recovery-retry"
     },
     {
       "access": "open",
@@ -3862,7 +3951,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts"
+      "summary": "accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts",
+      "verb": "requirement-draft-accept"
     },
     {
       "access": "open",
@@ -3907,7 +3997,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "add a path the current draft lists as implied to that task's target paths; the result is the next draft"
+      "summary": "add a path the current draft lists as implied to that task's target paths; the result is the next draft",
+      "verb": "requirement-draft-edit"
     },
     {
       "access": "token",
@@ -3958,7 +4049,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "correct one accepted acceptance criterion's text after a review that did not pass (a person's act; the accepted text is kept)"
+      "summary": "correct one accepted acceptance criterion's text after a review that did not pass (a person's act; the accepted text is kept)",
+      "verb": "requirement-amend-criterion"
     },
     {
       "access": "open",
@@ -4012,7 +4104,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "answer the current round: --answer <qid> takes the recommendation, --answer <qid>=<text> answers in words; a question not named takes its recommendation and a glossary entry or ADR not named is accepted, as the Web's defaults"
+      "summary": "answer the current round: --answer <qid> takes the recommendation, --answer <qid>=<text> answers in words; a question not named takes its recommendation and a glossary entry or ADR not named is accepted, as the Web's defaults",
+      "verb": "requirement-answer"
     },
     {
       "access": "open",
@@ -4058,7 +4151,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "drop the dependsOn edges of the parallel-candidate pairs a person names (--pair, repeatable) or of all of them (--all); the result is the next draft"
+      "summary": "drop the dependsOn edges of the parallel-candidate pairs a person names (--pair, repeatable) or of all of them (--all); the result is the next draft",
+      "verb": "requirement-draft-edit"
     },
     {
       "access": "open",
@@ -4101,7 +4195,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "set the requirement's class (it sets the clarification caps)"
+      "summary": "set the requirement's class (it sets the clarification caps)",
+      "verb": "requirement-classify"
     },
     {
       "access": "open",
@@ -4137,7 +4232,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "close clarification at the current round; a round still awaiting answers is refused unless --unanswered"
+      "summary": "close clarification at the current round; a round still awaiting answers is refused unless --unanswered",
+      "verb": "requirement-consensus"
     },
     {
       "access": "open",
@@ -4167,7 +4263,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "grant exactly one more clarification round after the cap"
+      "summary": "grant exactly one more clarification round after the cap",
+      "verb": "requirement-clarify-more"
     },
     {
       "access": "open",
@@ -4213,7 +4310,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "remove one of a task's target paths in the current draft (never its last); the result is the next draft"
+      "summary": "remove one of a task's target paths in the current draft (never its last); the result is the next draft",
+      "verb": "requirement-draft-edit"
     },
     {
       "access": "open",
@@ -4250,7 +4348,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "ask for a new draft of the split"
+      "summary": "ask for a new draft of the split",
+      "verb": "requirement-draft-feedback"
     },
     {
       "access": "open",
@@ -4303,7 +4402,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "replace one of a task's target paths in the current draft with paths inside it; the result is the next draft"
+      "summary": "replace one of a task's target paths in the current draft with paths inside it; the result is the next draft",
+      "verb": "requirement-draft-edit"
     },
     {
       "access": "open",
@@ -4358,7 +4458,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "open a requirement from an idea; the group id is generated unless --group names one"
+      "summary": "open a requirement from an idea; the group id is generated unless --group names one",
+      "verb": "requirement-open"
     },
     {
       "access": "open",
@@ -4402,7 +4503,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "split an accepted requirement again as a new group (before confirm): the clarification is copied, the new split gets the feedback, this group is archived"
+      "summary": "split an accepted requirement again as a new group (before confirm): the clarification is copied, the new split gets the feedback, this group is archived",
+      "verb": "requirement-resplit"
     },
     {
       "access": "open",
@@ -4445,7 +4547,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "revise an answered clarification round (a new round; at most one clarify call)"
+      "summary": "revise an answered clarification round (a new round; at most one clarify call)",
+      "verb": "requirement-revise"
     },
     {
       "access": "open",
@@ -4489,7 +4592,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "re-select the requirement's agent; a round or draft blocked on the old one is drafted again"
+      "summary": "re-select the requirement's agent; a round or draft blocked on the old one is drafted again",
+      "verb": "requirement-set-agent"
     },
     {
       "access": "token",
@@ -4532,7 +4636,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "end a running attempt now: Orca stops it and settles it failed, its task blocked until a person retries it (a person's act)"
+      "summary": "end a running attempt now: Orca stops it and settles it failed, its task blocked until a person retries it (a person's act)",
+      "verb": "abandon-run"
     },
     {
       "access": "token",
@@ -4607,7 +4712,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "schedule",
-      "summary": "a builtin flow template on a cron (at most hourly), at the version the build ships; needs a person token"
+      "summary": "a builtin flow template on a cron (at most hourly), at the version the build ships; needs a person token",
+      "verb": "schedule-set"
     },
     {
       "access": "token",
@@ -4672,7 +4778,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "schedule",
-      "summary": "a plan library entry at one explicit version on a cron; --version is required (orca plan show lists an entry's versions); needs a person token"
+      "summary": "a plan library entry at one explicit version on a cron; --version is required (orca plan show lists an entry's versions); needs a person token",
+      "verb": "schedule-set"
     },
     {
       "access": "open",
@@ -4704,7 +4811,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "schedule",
-      "summary": "turn a schedule's fires off (its row and fires stay)"
+      "summary": "turn a schedule's fires off (its row and fires stay)",
+      "verb": "schedule-enable"
     },
     {
       "access": "token",
@@ -4774,7 +4882,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "schedule",
-      "summary": "change a schedule's cron or name, a flow's params and pool, or a group's pinned version and token limit; needs a person token"
+      "summary": "change a schedule's cron or name, a flow's params and pool, or a group's pinned version and token limit; needs a person token",
+      "verb": "schedule-set"
     },
     {
       "access": "token",
@@ -4806,7 +4915,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "schedule",
-      "summary": "turn a schedule's fires on; needs a person token"
+      "summary": "turn a schedule's fires on; needs a person token",
+      "verb": "schedule-enable"
     },
     {
       "access": "open",
@@ -4838,7 +4948,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "schedule",
-      "summary": "mark a schedule removed: it never fires again and frees its place in the limit"
+      "summary": "mark a schedule removed: it never fires again and frees its place in the limit",
+      "verb": "schedule-remove"
     },
     {
       "access": "open",
@@ -4870,7 +4981,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "schedule",
-      "summary": "resume a schedule paused after repeated failed starts"
+      "summary": "resume a schedule paused after repeated failed starts",
+      "verb": "schedule-resume"
     },
     {
       "access": "token",
@@ -4924,7 +5036,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)"
+      "summary": "land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)",
+      "verb": "accept-attempt"
     },
     {
       "access": "open",
@@ -4966,7 +5079,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "accept a task that stopped with no change on its current run as done, with why"
+      "summary": "accept a task that stopped with no change on its current run as done, with why",
+      "verb": "accept-no-change"
     },
     {
       "access": "open",
@@ -5012,7 +5126,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "continue a task's current run from its newest complete checkpoint; --note tells its agent something"
+      "summary": "continue a task's current run from its newest complete checkpoint; --note tells its agent something",
+      "verb": "continue-task"
     },
     {
       "access": "open",
@@ -5067,7 +5182,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "decide on a task waiting at its pause line: --decision continue (to the next line; --note tells its agent something) or stop"
+      "summary": "decide on a task waiting at its pause line: --decision continue (to the next line; --note tells its agent something) or stop",
+      "verb": "usage-pause-decide"
     },
     {
       "access": "open",
@@ -5109,7 +5225,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "add a note to a task's agent, delivered at its next step (plan, execute, verify, next attempt or continuation)"
+      "summary": "add a note to a task's agent, delivered at its next step (plan, execute, verify, next attempt or continuation)",
+      "verb": "add-live-note"
     },
     {
       "access": "open",
@@ -5151,7 +5268,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "revoke a task's no-change completion and run it again in this group with a note for its agent"
+      "summary": "revoke a task's no-change completion and run it again in this group with a note for its agent",
+      "verb": "reopen-task"
     },
     {
       "access": "open",
@@ -5212,7 +5330,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "start again a task whose current run failed (the run read now is the one retried), optionally on another installation"
+      "summary": "start again a task whose current run failed (the run read now is the one retried), optionally on another installation",
+      "verb": "retry-task"
     },
     {
       "access": "open",
@@ -5259,7 +5378,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "set a task's labels (--label repeatable), or --clear back to the plan's"
+      "summary": "set a task's labels (--label repeatable), or --clear back to the plan's",
+      "verb": "set-task-labels"
     },
     {
       "access": "open",
@@ -5301,7 +5421,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "set a task's loop plan from a JSON file {plan,inputs,work,workProvenance?,skills?}"
+      "summary": "set a task's loop plan from a JSON file {plan,inputs,work,workProvenance?,skills?}",
+      "verb": "set-task-loop"
     },
     {
       "access": "open",
@@ -5343,7 +5464,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "settle a run's unknown usage (cannot be undone)"
+      "summary": "settle a run's unknown usage (cannot be undone)",
+      "verb": "settle-unknown-usage"
     },
     {
       "access": "open",
@@ -5384,7 +5506,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "verify the current run's saved result instead of re-running (after run eligibility says eligible)"
+      "summary": "verify the current run's saved result instead of re-running (after run eligibility says eligible)",
+      "verb": "verify-saved-result"
     },
     {
       "access": "token",
@@ -5421,7 +5544,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "spend",
-      "summary": "clear a spend cap"
+      "summary": "clear a spend cap",
+      "verb": "clear-spend-cap"
     },
     {
       "access": "token",
@@ -5458,7 +5582,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "spend",
-      "summary": "the usage calendar's time zone and first weekday"
+      "summary": "the usage calendar's time zone and first weekday",
+      "verb": "set-usage-calendar"
     },
     {
       "access": "token",
@@ -5501,7 +5626,8 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "spend",
-      "summary": "set a spend cap"
+      "summary": "set a spend cap",
+      "verb": "set-spend-cap"
     }
   ]
 }

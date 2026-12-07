@@ -20,6 +20,7 @@ const rows = REGISTRY.filter((def) => def.mapsTo.kind === "verb").map((def) => {
   const mapsTo = def.mapsTo as Extract<typeof def.mapsTo, { kind: "verb" }>;
   return {
     key: `${def.domain} ${def.action}`,
+    verb: mapsTo.verb,
     domain: def.domain,
     action: def.action,
     summary: def.summary,
