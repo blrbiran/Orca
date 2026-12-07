@@ -698,3 +698,20 @@ one.
 Decision: **retire it as a standalone slice.** Extract a fact set only where a *named* consumer needs it later — #646c's
 exact terminal counts, or #646d's scoped cursor — and let that consumer's own criteria justify the extraction. Record it
 in the deletion ledger as a measured non-slice, with these numbers as the reason.
+
+### §9.4 Correction appended the same day — where the S1 remainder actually sits
+
+The C row above says the remaining mirrors are "the `REGISTRY` read rows (36) and local rows (45) … and
+`commandScope.ts`". Two qualifications, both measured at the tip of this round:
+
+1. **The read and local rows are not a verb mirror.** Nothing routes, tiers or dispatches them; they are read mappings
+   (`mapsTo: {kind:"read", paths}`, `src/commands/domains/reads.ts`) and local runners. Folding them into `OPERATIONS`
+   would create a descriptor field with one consumer and no derivation — the anti-goal §2 names. What is left of the
+   surface is genuinely 97 verbs and is done.
+2. **`commandScope.ts` maps a ROUTE to a ledger scope** (§9.1 C1 already says this), and the descriptor's routes now carry
+   the same paths. It is a candidate, not a duplicate: its rows would be derived from the descriptor's `routes[]` only if
+   a slice also proves the scope *decision* it makes per route. That is a small, self-contained slice with its own
+   frozen-scope oracle, not part of S1.
+
+So the honest statement of S1's remaining cost is "one small slice in `commandScope.ts`, plus nothing else", and the
+next Orca structural work with real mass is not the operation surface.
