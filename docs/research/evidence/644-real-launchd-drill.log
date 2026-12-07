@@ -1,0 +1,43 @@
+# #644 A→B→A on the REAL panel (not an isolated label)
+# 2026-12-07, checkout 944fc9a9, Darwin 25.6.0
+# Operator authorization: "授权，真实面板的短暂停机演练。多少次都可以" (this session, allow-push given)
+#
+# Before: panel pid 58344, running the mutable checkout, store schema 27, release root EMPTY.
+# Backup: `orca store backup --name pre-real-drill` -> pre-real-drill.snapshot, 5.9 MiB, schema 27, changeSeq 1015.
+# Also backed up: panel.json, dev.orca.panel.plist, agents.json -> ~/.orca-drill-1796603065/
+
+## Isolated-label rehearsal first (proves the script, touches nothing of the person's)
+$ node --import tsx scripts/drill-release-ab.mts --keep
+{"arm":"A","builtAt":"2026-12-07T00:24:34.994Z"}
+{"arm":"B","builtAt":"2026-12-07T00:24:39.508Z"}
+{"arm":"A-from-previous","builtAt":"2026-12-07T00:24:34.994Z"}
+{"arm":"verdict","ok":true,"failures":[]}
+# Real panel after: pid 58344 unchanged, `launchctl print gui/501/dev.orca.drill.ab` -> not found.
+
+## The real panel
+$ orca release build                                  -> 944fc9a9cde8-2026-12-07T00-24-13-411Z (storeSchemaVersion 28)
+$ orca release use --artifact <A>                     -> current -> A
+$ orca panel restart                                  -> pid 96205
+$ orca control get health                             -> builtAt 2026-12-07T00:24:13.411Z, schema 28, journalMode delete
+$ orca status                                         -> "the running panel runs the selected release 944fc9a9cde8-2026-12-07T00-24-13-411Z"
+$ grep exec ~/.orca/panel/run.sh                      -> .../releases/944fc9a9cde8-2026-12-07T00-24-13-411Z/dist/cli.js
+
+$ node scripts/write-build-info.mjs                   -> builtAt 2026-12-07T00:27:23.349Z
+$ orca release build                                  -> 944fc9a9cde8-2026-12-07T00-27-23-349Z (storeSchemaVersion 28)
+$ orca release use --artifact <B>                     -> current -> B (previous A)
+$ orca panel restart                                  -> pid 5356
+$ orca control get health                             -> builtAt 2026-12-07T00:27:23.349Z, schema 28
+
+$ orca release use --artifact previous                -> current -> A (previous B)
+$ orca panel restart                                  -> pid 8606
+$ orca control get health                             -> builtAt 2026-12-07T00:24:13.411Z, schema 28
+$ orca control get open-groups                        -> schema orca-control-open-groups-v1, changeSeq 1015
+$ orca status                                         -> service-code ok: runs the selected release A
+
+## What this proves, and what it does not
+Proves: an immutable artifact can be selected, the running service loads THAT artifact (health names its builtAt,
+run.sh names its dist/cli.js), a second artifact switches it, `use previous` returns to the first, and the store stays
+readable across all three arms after the one-way 27 -> 28 migration.
+Does not prove: a crash mid-activation (the activation record path is covered by unit criteria, not by this drill);
+the systemd path (Linux untested this round); a rollback to an artifact that migrates to a LOWER schema (refused by
+release-store-schema-incompatible, by design and not exercised here).
