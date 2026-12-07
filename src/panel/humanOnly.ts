@@ -1,5 +1,6 @@
 import type { CommandVerbV1 } from "../control/webProtocol.js";
 import { AGENT_SETTLE_ACKNOWLEDGE, AGENT_SETTLE_NOTE } from "../control/commandClient.js";
+import { deliveryTier as sharedDeliveryTier, TIER_PREDICATES } from "./tierPredicates.js";
 
 /**
  * Accounts spec §3.5 (extends agent entry spec §5, human ruling H3): every command verb and who may send it. `any`: every
@@ -194,11 +195,6 @@ export const HUMAN_ONLY_FIELDS: Readonly<Partial<Record<CommandVerbV1, readonly 
  */
 export type SocketTier = "open" | "token";
 type Payload = Readonly<Record<string, unknown>>;
-// §15.1: `keep` changes nothing about where work goes; any other delivery (a merge, a push, a PR) does.
-const deliveryTier = (p: Payload): SocketTier => {
-  const integration = p.integration;
-  return typeof integration === "object" && integration !== null && (integration as Payload).delivery === "keep" ? "open" : "token";
-};
 export const SOCKET_TIER: Readonly<Record<string, SocketTier | ((payload: Payload) => SocketTier)>> = {
   "correction-record": "open",
   "correction-close": "open",
@@ -213,7 +209,7 @@ export const SOCKET_TIER: Readonly<Record<string, SocketTier | ((payload: Payloa
   "remove-group-dependency": "open",
   "set-criteria-review": "open",
   // Tester #174: the criteria-review judge's grant is a spend amount, a person's (as set-check-settings' budgetTokens).
-  "set-orchestration-settings": (p) => (Object.hasOwn(p, "criteriaReviewTokens") ? "token" : "open"),
+  "set-orchestration-settings": TIER_PREDICATES["set-orchestration-settings"],
   // Moved to open by the human: Orca already dispatches conflict resolution itself (kanban S5).
   "retry-integration": "open",
   // Delivery tail spec D6 (#333): open as retry-integration -- it skips no gate a person owns (tasks done, acceptance).
@@ -223,12 +219,8 @@ export const SOCKET_TIER: Readonly<Record<string, SocketTier | ((payload: Payloa
   // budget (spend) is token; switching, triggers and group counts are open. Adding or enabling a schedule spends review
   // budget unattended: token; disabling or removing one is open. Locks are an admin act: token. Run-now and resume:
   // open (as retry-integration).
-  "set-check-settings": (p) => {
-    const set = typeof p.set === "object" && p.set !== null ? p.set as Payload : null;
-    if (set === null) return "token";
-    return typeof set.command === "string" || Object.hasOwn(set, "budgetTokens") ? "token" : "open";
-  },
-  "set-scheduled-check": (p) => (p.remove !== true && p.enabled !== false ? "token" : "open"),
+  "set-check-settings": TIER_PREDICATES["set-check-settings"],
+  "set-scheduled-check": TIER_PREDICATES["set-scheduled-check"],
   "set-check-locks": "token",
   // Flow plan Global Constraints (Access): all six human-only flow verbs are token; a dispatched run is refused them.
   "set-flow-settings": "token",
@@ -240,21 +232,11 @@ export const SOCKET_TIER: Readonly<Record<string, SocketTier | ((payload: Payloa
   "flow-start.pool": "token",
   // Gaps spec §13: running a step the plan asked about spends (as flow-rerun); accepting it unchanged does what the
   // timeout would do.
-  "flow-plan-step": (p) => (p.choice === "accept-unchanged" ? "open" : "token"),
+  "flow-plan-step": TIER_PREDICATES["flow-plan-step"],
   // Gaps spec §6.3: a `defer` whose `effects` says `proceed` for any step releases a held external effect (as flow-effect);
   // any other message is open. Effects it cannot read are token. Live transcript spec §10.5.3: pause, resume and note want
   // a person on the socket (a dispatched run is refused); a Web member is not tiered.
-  "flow-message": (p) => {
-    const body = typeof p.body === "object" && p.body !== null ? p.body as Payload : null;
-    if (p.kind !== "command") return "open";
-    if (body === null) return "open";
-    const command = body.command;
-    if (command === "pause" || command === "resume" || command === "note") return "token";
-    if (command !== "defer" || body.effects === undefined) return "open";
-    const effects = body.effects;
-    if (typeof effects !== "object" || effects === null || Array.isArray(effects)) return "token";
-    return Object.values(effects).some((choice) => choice !== "wait") ? "token" : "open";
-  },
+  "flow-message": TIER_PREDICATES["flow-message"],
   "run-check-now": "open",
   "resume-check": "open",
   // R3a: confirming under the configured integration (any delivery) carries only its hash; a mismatch is refused anyway.
@@ -262,11 +244,10 @@ export const SOCKET_TIER: Readonly<Record<string, SocketTier | ((payload: Payloa
   // Working-tree delivery spec §4.2 (controller ruling I2): the repository default is where every later group's work goes,
   // and a stored `keep` silences the first-use question for good -- a person's act for every payload.
   "set-integration-scheme": "token",
-  "set-group-integration": deliveryTier,
+  "set-group-integration": sharedDeliveryTier,
   "set-limit": "token",
   "requirement-open.limit": "token",
-  "proposal-edit.proposedGroupLimit": (p) => p.capOnly === true && Array.isArray(p.operations) && p.operations.length === 0
-    ? "open" : "token",
+  "proposal-edit.proposedGroupLimit": TIER_PREDICATES["proposal-edit.proposedGroupLimit"],
   "set-spend-cap": "token",
   "clear-spend-cap": "token",
   "set-usage-calendar": "token",
@@ -279,7 +260,7 @@ export const SOCKET_TIER: Readonly<Record<string, SocketTier | ((payload: Payloa
   // the predicate cannot read, want a person. A run Orca dispatched is still refused every form (permissions.ts).
   // Tester follow-up F §2 (#116, ledger C3): charge-observed-floor is in AGENT_SETTLE_ACKNOWLEDGE too (open), as is the
   // single call's same form under recovery-retry.acknowledge below.
-  "settle-unknown-usage": (p) => (typeof p.acknowledge === "string" && AGENT_SETTLE_ACKNOWLEDGE.includes(p.acknowledge) ? "open" : "token"),
+  "settle-unknown-usage": TIER_PREDICATES["settle-unknown-usage"],
   // Reviewed acceptance (spec 2026-11-11 §7, Q3): an owner on the Web, or the socket agent with an owner's person token.
   "accept-attempt": "token",
   // Stuck-runs spec 2026-11-17 S2: as accept-attempt -- ending a running attempt is a person's judgement.
@@ -297,14 +278,14 @@ export const SOCKET_TIER: Readonly<Record<string, SocketTier | ((payload: Payloa
   // Scheduled flows and groups spec §11.1 (I-3): a new entry copies data Orca already holds (open); appending a version
   // changes what an existing entry offers every repin and one-off import (token). Importing outside bytes is the owner's
   // act of trust (token); archiving only hides (open).
-  "plan-library-save": (p) => (p.entryId === undefined ? "open" : "token"),
+  "plan-library-save": TIER_PREDICATES["plan-library-save"],
   "plan-library-import": "token",
   "plan-library-archive": "open",
   // Scheduled flows and groups spec 2026-10-24 §11.1: setting a schedule (its pool and token limit are budgets, its scheme
   // a delivery choice) and making one from a group are token; enabling is token as set-scheduled-check; disabling,
   // removing and resuming stop spending (open).
   "schedule-set": "token",
-  "schedule-enable": (p) => (p.enabled === false ? "open" : "token"),
+  "schedule-enable": TIER_PREDICATES["schedule-enable"],
   "schedule-remove": "open",
   "schedule-resume": "open",
   "schedule-from-group": "token",

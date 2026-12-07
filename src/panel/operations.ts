@@ -1124,7 +1124,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/flows/messages"
       ],
       "access": "any",
-      "socketTier": "p=>{const body=typeof p.body===\"object\"&&p.body!==null?p.body:null;if(p.kind!==\"command\")return\"open\";if(body===null)return\"open\";const command=body.command;if(command===\"pause\"||command===\"resume\"||command===\"note\")return\"token\";if(command!==\"defer\"||body.effects===void 0)return\"open\";const effects=body.effects;if(typeof effects!==\"object\"||effects===null||Array.isArray(effects))return\"token\";return Object.values(effects).some(choice=>choice!==\"wait\")?\"token\":\"open\"}",
+      "socketTier": "flow-message",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,
@@ -1540,7 +1540,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/flows/plan-step"
       ],
       "access": "human-only",
-      "socketTier": "p=>p.choice===\"accept-unchanged\"?\"open\":\"token\"",
+      "socketTier": "flow-plan-step",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,
@@ -2070,7 +2070,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/plan-library/save"
       ],
       "access": "human-only",
-      "socketTier": "p=>p.entryId===void 0?\"open\":\"token\"",
+      "socketTier": "plan-library-save",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,
@@ -2128,7 +2128,7 @@ export const OPERATIONS: OperationSurface = {
       "socketTierFields": [
         {
           "field": "proposedGroupLimit",
-          "tier": "p=>p.capOnly===true&&Array.isArray(p.operations)&&p.operations.length===0?\"open\":\"token\"",
+          "tier": "proposal-edit.proposedGroupLimit",
           "predicate": true
         }
       ],
@@ -3610,7 +3610,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/schedules/:scheduleId/enable"
       ],
       "access": "human-only",
-      "socketTier": "p=>p.enabled===false?\"open\":\"token\"",
+      "socketTier": "schedule-enable",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,
@@ -4022,7 +4022,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/operator/checks/settings"
       ],
       "access": "human-only",
-      "socketTier": "p=>{const set=typeof p.set===\"object\"&&p.set!==null?p.set:null;if(set===null)return\"token\";return typeof set.command===\"string\"||Object.hasOwn(set,\"budgetTokens\")?\"token\":\"open\"}",
+      "socketTier": "set-check-settings",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,
@@ -4287,7 +4287,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/groups/:groupId/integration"
       ],
       "access": "human-only",
-      "socketTier": "p=>{const integration=p.integration;return typeof integration===\"object\"&&integration!==null&&integration.delivery===\"keep\"?\"open\":\"token\"}",
+      "socketTier": "set-group-integration",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,
@@ -4453,7 +4453,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/operator/set-orchestration-settings"
       ],
       "access": "human-only",
-      "socketTier": "p=>Object.hasOwn(p,\"criteriaReviewTokens\")?\"token\":\"open\"",
+      "socketTier": "set-orchestration-settings",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,
@@ -4524,7 +4524,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/operator/checks/scheduled"
       ],
       "access": "human-only",
-      "socketTier": "p=>p.remove!==true&&p.enabled!==false?\"token\":\"open\"",
+      "socketTier": "set-scheduled-check",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,
@@ -4776,7 +4776,7 @@ export const OPERATIONS: OperationSurface = {
         "/api/control/groups/:groupId/settle-unknown-usage"
       ],
       "access": "human-only",
-      "socketTier": "p=>typeof p.acknowledge===\"string\"&&AGENT_SETTLE_ACKNOWLEDGE.includes(p.acknowledge)?\"open\":\"token\"",
+      "socketTier": "settle-unknown-usage",
       "socketTierPredicate": true,
       "socketTierFields": [],
       "humanOnlyFields": null,

@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REGISTRY } from "../src/commands/registry.js";
 import { HUMAN_ONLY_FIELDS, SOCKET_TIER, VERB_ACCESS } from "../src/panel/humanOnly.js";
+import { tierPredicateName } from "../src/panel/tierPredicates.js";
 import { controlCommandRoutes } from "../src/panel/controlApi.js";
 
 export interface OperationRow {
@@ -24,10 +25,11 @@ export interface OperationRow {
   routes: string[];
   access: string | null;
   /**
-   * SOCKET_TIER's own row for the bare verb, or null. A value may be a predicate over the payload, so this is carried as
-   * *either* a tier string *or* the predicate's source text — never as the function itself, because this table is written
-   * out as JSON and `JSON.stringify` silently drops function-valued properties (measured: all 9 predicate rows became
-   * null, `scripts/snapshot-mirror-inventory.mts` and this file's own round-trip check).
+   * SOCKET_TIER's own row for the bare verb, or null: the tier string ("open" / "token"), or the *name* of a predicate in
+   * `src/panel/tierPredicates.ts` when the tier depends on the payload. Never the function itself: this table is written
+   * out as JSON, and `JSON.stringify` drops function values (measured: 9 predicate rows became null). Never the
+   * predicate's source text either: a rebuilt copy of `settle-unknown-usage` throws because it closes over
+   * `AGENT_SETTLE_ACKNOWLEDGE`, and a predicate that silently degrades to a string widens a spending verb.
    */
   socketTier: string | null;
   socketTierPredicate: boolean;
@@ -96,19 +98,24 @@ export function deriveOperations(controlApiSource: string): OperationSurfaceData
 
   const rows: OperationRow[] = verbs.map((verb) => {
     const tier = (SOCKET_TIER as Record<string, unknown>)[verb];
-    const tierIsPredicate = typeof tier === "function";
+    // A predicate is recorded by the name of the shared function it is, never by its source text: a rebuilt copy loses
+    // the module constants it closes over (measured: settle-unknown-usage's AGENT_SETTLE_ACKNOWLEDGE). A function that is
+    // not one of the named predicates is a hard error, not a stringified function -- a silent fallback would widen a tier.
+    const tierName = tier === undefined ? null : typeof tier === "function" ? tierPredicateName(tier) : (tier as string);
+    if (typeof tier === "function" && tierName === null) throw new Error(`${verb}: SOCKET_TIER predicate is not one of TIER_PREDICATES`);
     return {
       verb,
       routes: routesByVerb.get(verb)!,
       access: (VERB_ACCESS as Record<string, string>)[verb] ?? null,
-      // A predicate's source text is the value that has to survive into the table: `String(fn)` is the arrow function's
-      // exact source, which a generated module can rebuild with `Function` or (preferably) keep as a named export whose
-      // source the table references. Losing it was the measured defect this field replaces.
-      socketTier: tier === undefined ? null : String(tier),
-      socketTierPredicate: tierIsPredicate,
+      socketTier: tierName,
+      socketTierPredicate: typeof tier === "function",
       socketTierFields: Object.entries(SOCKET_TIER as Record<string, unknown>)
         .filter(([entry]) => entry.startsWith(`${verb}.`))
-        .map(([entry, value]) => ({ field: entry.slice(verb.length + 1), tier: String(value), predicate: typeof value === "function" })),
+        .map(([entry, value]) => {
+          const name = typeof value === "function" ? tierPredicateName(value) : (value as string);
+          if (typeof value === "function" && name === null) throw new Error(`${entry}: SOCKET_TIER predicate is not one of TIER_PREDICATES`);
+          return { field: entry.slice(verb.length + 1), tier: name!, predicate: typeof value === "function" };
+        }),
       humanOnlyFields: (HUMAN_ONLY_FIELDS as Record<string, readonly string[] | undefined>)[verb] ?? null,
       dispatch: arms.get(verb) ?? null,
       cli: cliByVerb.get(verb) ?? [],

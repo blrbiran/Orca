@@ -62,12 +62,13 @@ describe("the checked-in operations table matches the frozen surface (#644 S1 Ta
     expect(fields.get("import-plan")?.map((entry) => entry.field).sort()).toEqual(["integration", "tokenLimit"]);
     const proposal = fields.get("proposal-edit") ?? [];
     expect(proposal.map((entry) => entry.field)).toEqual(["proposedGroupLimit"]);
-    // The predicate's *source text* must survive into the table: this was the measured defect when the table was written
-    // as the generator's JSON (all 9 predicate rows became null, json.stringify drops function values).
+    // A predicate is recorded by the *name* of the shared function, never dropped and never source text: the JSON form
+    // lost all 9 predicate rows (stringify drops functions), and a rebuilt source loses the module constants it closes
+    // over. Every predicate row therefore names something tierPredicates.ts exports.
     expect(proposal[0]!.predicate).toBe(true);
-    expect(proposal[0]!.tier).toContain("=>");
+    expect(proposal[0]!.tier).toBe("proposal-edit.proposedGroupLimit");
     const predicates = OPERATIONS.rows.filter((row) => row.socketTierPredicate);
     expect(predicates).toHaveLength(9);
-    for (const row of predicates) expect(row.socketTier, row.verb).toContain("=>");
+    for (const row of predicates) expect(row.socketTier, row.verb).toMatch(/^[a-z][A-Za-z0-9.-]*$/);
   });
 });

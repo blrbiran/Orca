@@ -63,9 +63,10 @@ describe("the operation descriptors match the frozen surface (#644 S1)", () => {
     const fields = new Map(derived.rows.filter((row) => row.socketTierFields.length > 0).map((row) => [row.verb, row.socketTierFields]));
     expect(fields.get("confirm")?.map((entry) => entry.field)).toEqual(["integrationHash"]);
     expect(fields.get("import-plan")?.map((entry) => entry.field).sort()).toEqual(["integration", "tokenLimit"]);
-    // proposal-edit's tier is a predicate over the payload: its source must survive, or the field rule is lost.
+    // proposal-edit's tier is a predicate over the payload: it must survive as the name of the shared function, or the
+    // field rule is lost.
     const proposal = fields.get("proposal-edit") ?? [];
     expect(proposal.map((entry) => entry.field)).toEqual(["proposedGroupLimit"]);
-    expect(String(proposal[0]!.tier)).toContain("=>");
+    expect(proposal[0]!.tier).toBe("proposal-edit.proposedGroupLimit");
   });
 });
