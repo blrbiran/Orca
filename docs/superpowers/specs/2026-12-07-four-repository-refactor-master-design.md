@@ -518,3 +518,111 @@ line for each is `wc -l`-consistent: 1,170 files / 170,859 lines at this commit.
 `controlApi.ts` 1,457 → 1,124 lines. Three mutants seen red in a clone (a shared builder answering the wrong scope, a swapped
 handler, and `runDispatch` awaiting every arm). Two criteria were rewritten order-insensitively because the factory now
 iterates the descriptor instead of the hand array (Ruling: 「批准改写所有必要的判据」).
+
+## §9.3 Remaining refactor mass — the measured inventory (2026-12-07, session `871abe65` continuation)
+
+This section is the "what is left, what it costs, what proves it" ledger the operator asked for. Every figure was
+re-measured at `26f9af4b` with the command named beside it; anything re-measured later must say so. It does **not**
+re-open a decision — it sizes the remaining work so a later session can pick a slice instead of re-deriving the map.
+Ordering in each table is by *provable* mass, not by ease.
+
+### A. Orca — the legacy round engine (largest single retirement, blocked on one migration)
+
+Command: `grep -rn 'makeControlledExecution\|runPreparedRound\|ControlService.run' src/`; `node -e <member-scan>` over
+`src/control/service.ts` (a scan for `service.<member>` in every other `src` file).
+
+| Item | Lines | Callers today (measured) |
+|---|---:|---|
+| `src/scheduler/run.ts` | 1,006 | **only** `src/control/service.ts` |
+| `ControlService.run` + `runProfiled` | 52 | **none** in `src` (only their own dynamic import of the engine) |
+| `makeControlledExecution` | 71 | **only** `ControlService.run/runProfiled` |
+| `src/scheduler/exitCode.ts` | 43 | only `run.ts` |
+| `src/scheduler/pool.ts` (round half) | 104 | only `run.ts`; `flow/pool.ts` is a different file |
+| `src/scheduler/land.ts` | 178 | only `run.ts` + tests (`landIntoW`); the driver lands via `driverLanding.ts` |
+| Engine-driven test files | **3,808** | 21 of 36 `scenarios/*.test.ts` + `ledgerWiring.test.ts` + `schedulerBridge.test.ts` + `sandbox.ts` (1,196) |
+
+**Retained, must not be deleted with the engine** (each has a live production caller):
+`roundPreview.ts` (`commands/local/devTools.ts`), `preflight.ts` (`devTools.ts`, `corrections/correct.ts`),
+`reconcile.ts` (`integrationResolve.ts`, `driverLanding.ts`, `service.ts`), `planReport.ts` (`preflight.ts`,
+`roundPreview.ts`), `schedulerBridge.ts` (`recovery.ts` → `collectControlled`/`disposeControlled`/`confirmLanding`),
+`ControlService` **the class** (`recovery.ts` constructs it; 15 of its members have no `src` caller but the bridge uses
+14, and the rest are the engine's own), `roundExecution.ts` (the leaf type).
+
+**What blocks deletion (measured, not assumed):** the recovery matrix still runs on the legacy fixtures —
+`tests/control/fixtures/crash-worker.mjs` drives `makeControlledExecution(...).land(...)`. The six SIGKILL points
+(`after-claim`, `after-accept`, `after-archive`, `after-transaction`, `before-projection`, `before-cleanup`) and D3
+(`handoff.md` not duplicated) are covered by `tests/control/recovery.test.ts` + `ccloopProtocol.integration.test.ts`
+through that fixture. The **production** driver already has 14 crash points of its own
+(`A2-after-workspace`, `B-after-accept`, `C-after-terminal`, `D-after-cas` (10 criteria), `E-after-acceptance`,
+`H-after-deliver`, `H-after-candidate`, `H-between-commit-and-settle`, `A2-after-bundle`, `accept-after-cas`,
+`E-after-ledger-cas`, `E-before-result-copies`, `cleanup-failed-after-result-copies`) — measured by counting each string
+in `tests/`. So the migration is to re-express the six legacy interleavings **on the driver's own harness**
+(`tests/control/fixtures/driverHarness.ts`, `fakeCcloopPort`), not to build new machinery.
+
+Also measured: the 20 engine-driven scenario files prove **engine-specific policy** the driver does not share
+(`poolStopsLaunching`, `workdirDisposal`, `upstreamNotRun`, `nonSucceededNeverLands`, `S10 --serial`, `S21` repo lock,
+`runOnNonGitTarget`, `roundFailure` exit 3). Those are **retired-behaviour** when the engine leaves — they are not
+duplicated by driver tests, and must not be "ported" wholesale (the driver's retry/stop model is different). The
+`inputRejections` file mixes `plan` criteria (retained: preview keeps working) with `run` ones (retired).
+
+**Sizing:** deleting the engine removes ~1,383 source lines and ~3,808 test lines that exist only for it. That is
+**the single biggest remaining unit** and it is why S5 goes first — but it needs Task 10 (the fixture migration) done
+first, and a ledger entry with the caller inventory as its evidence.
+
+### B. Orca — the read model (S4), measured constant not slope
+
+`node --import tsx scripts/check-read-budgets.mts` at `26f9af4b`: summary 8 groups → 8 parses, 32 → 32 (the 2c-era
+"parse once per group" is already landed); acceptance 15 tasks → 51 SQL / 45 parses, 60 → 186 / 180; health 6/6 flat;
+detail 15 tasks 102 SQL, 60 tasks 237 SQL. `readGroupFacts` **does not exist yet** (`grep -rn readGroupFacts src/` → 0).
+The four projections are still separate functions: `readGroupSummary` (701), `readGroupSummaryFromSnapshot` (949),
+`readControlGroup` (2083) in `controlViews.ts` (2,882 lines).
+
+**Honest bound:** the read path is already linear, so this buys a smaller constant and one shared fact set, **not a
+multiple**. It also touches ~2,900 lines of read model and needs one golden per projection. It is the right second
+slice for maintainability, the wrong one to expect a 100× from.
+
+### C. Orca — the operation surface (S1 remainder) and the Web mirror (S3)
+
+- **2c landed**; descriptor is `src/panel/operations.ts` (5,386 lines, 97 verbs), the CLI rows project from it.
+  Remaining mirrors the master design's C1 names and 2c/2f did **not** fold: the `REGISTRY` read rows (36) and local
+  rows (45) in `src/commands/domains/*` (5,181 lines total across 17 files) and `commandScope.ts`.
+- **S3 mirror, measured now:** `web/src/controlTypes.ts` is 1,747 lines, 247 exports; **72 exports (≈329 lines) have no
+  importer anywhere** in `web/src`, `web/tests` or `tests` (script in this session: import-scan over 455 files). That
+  is a *dead-representation* slice with no behavioural risk — the first honest cut at the mirror. The remaining ~175
+  used types are the real S3 problem (per-type delta, not `z.infer` wholesale; the master design's C2 stands).
+
+### D. ccloop — the writers (format already qualified, not switched)
+
+`grep -c 'writeFile(' src/` = 87; `writeRunState` has **6** call sites, all funnelled through
+`src/controller/ownedRunStateWriter.ts`; `appendEvent` has 49. The event-log + snapshot format is qualified
+(#654/#655, `2026-12-05-ccloop-format-reader.md`) but no writer defaults to it. `src/persistence/fileStore.ts` is 2,030
+lines. This is **writer switching**, not a new design — and the handoff records that it waits behind Orca's work.
+
+### E. ccmem — intake slice 2
+
+`scripts/lib/` 18,208 lines, `scripts/daemon/` 5,825. #656 slice 1 (atomic lock takeover + epoch fence) is landed;
+`consumeOwnedWrite` has **no production caller** (`grep -rn consumeOwnedWrite scripts/` → the definition only). Slice 2
+(spool intake, same-transaction receipt, dedupe, ordering) is designed in
+`2026-12-04-ccmem-durable-intake-design.md` and not started.
+
+### F. SyncSkill — transport batching
+
+`src/index.ts` 4,300 lines, `src/source.ts` 2,875, `src/core/sync_engine.ts` 1,563, `src/core/transport.ts` 1,194;
+60 spawn/exec sites; 8 hashing sites. The measured hot path is "9 ssh + 2N per skill". This is the least-started of the
+four programs and has no blocking dependency on Orca.
+
+### G. What each slice can and cannot claim
+
+| Slice | Provable mass | Proves itself by | Cannot claim |
+|---|---|---|---|
+| S5 engine retirement | ~1.4k src + ~3.8k test | caller inventory + recovery matrix on the driver harness + ledger | a speedup (the path has no production traffic) |
+| S4 read facts | constant only | frozen golden per projection + parse/SQL budget arms | any 100× |
+| S3 dead-type cut | ≈329 lines, 0 behaviour | import scan + build + web tests | the mirror is gone (175 types remain) |
+| ccloop writers | write path, barrier count | mixed-reader qualification + A→B→A | collect-cursor latency (already measured) |
+| ccmem intake | hook write loss | same-transaction receipt, drain | a single-writer claim (slice 2 only) |
+| SyncSkill batching | spawn/exchange counts | measured counts on frozen inputs | manifest/publication correctness (already qualified) |
+
+**Why "half" is still not reachable** (unchanged from C6): Orca src is 115,771 lines at `26f9af4b`
+(`find src -name '*.ts' | xargs wc -l`). S5 (1.4k) + S4's constant + S3's 329 + the ccloop/ccmem/SyncSkill programs, all
+summed, do not approach half of Orca alone, let alone four repos. The operator's "目标不是强制" is the ruling; this
+section names the largest remaining masses instead of a percentage.
