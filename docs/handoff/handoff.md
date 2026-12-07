@@ -64,6 +64,17 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
+### 3.最新（2026-12-08 第二轮，会话 `fe168f21`）—— #644：membership 索引有了生产写入方／读取方／诊断；§9.4 用实测裁掉两条「别只挑简单的做」
+
+- **人的授权（原话要点）**：开头 `allow-push`（至 2026-12-08T05:15Z）；「尽量把这些 task 都完整做完」「暂时不要考虑 context 大小」；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；主要改动本地合 main；可 push 四仓。**「都按你的建议做」**。
+- **先说结论**：§9.3 里两条「等人」的开放项已用测量裁掉（§9.4，见下），并把 membership 加速器从「测试专属」接成了真产品路径——**但默认仍关**，Web 默认切换没有做。
+- **membership 索引接上生产（三笔）**：设置 `orchestrationSettings.membershipIndex`（缺省 off，**不是环境变量**：`service/config.ts` 的 CAPTURED_ENV 只收绝对路径，装不进 `on`）；泵每趟一次 ≤128 键的有界 turn（admission gate 内，拒绝/关库按「原因变化」写一次不打断 pass）；`/api/control/open-groups` 在 setting 开且索引 verified+clean 时才用，否则回落 legacy live scan；`/api/control/health` 多一个 **可选** `derived.membership{state,facts,dirty}`（未安装投影时整段不出现，旧 payload 逐字节不变）；`orca orchestration set --membership-index on|off`（descriptor 行 + 冻结 CLI oracle 追加一个 flag + 重生成文档）。**修掉一个真 bug**：`applySetOrchestrationSettings` 收下 `membershipIndex` 却从 `next` 里漏掉（绿但是空的形状）。
+- **判据（`tests/panel/membershipIndexPump.test.ts` 9 条 + `panelHealth.test.ts` 1 条）**：每条索引主张都由 **SELECT 本身**见证（未就绪的索引在小库上答案与就绪时相同，只比答案会绿——独立复审 finding 6）；off 不装任何对象；脏键导致回落、修复后恢复；partial/drifted 投影报 `unreadable` 且不用索引；回退是「停→exit→setting off→重启」，且 setting 仍 on 时下趟会重装。**4 个变异各打红自己**（泵忽略 setting=2 红、读方忽略 dirty=1、apply 丢字段=2、未读即视为 on=1、拒绝每趟都写=1）。**踩坑**：首版用 `while (… !== "ready")` 排水，变异让它死循环而不是红——已改为 64 趟有界并见红。
+- **§9.4 两条裁定（带测量，`docs/research/2026-12-08-ccloop-write-cost-at-equal-durability.mjs`）**：①**ccloop writer 不切**——引用的「SQLite 0.14 ms vs 文件 22–27 ms」是含 fsync 的提交对**从不 fsync** 的写；等耐久实测文件 `writeFile+rename` 0.20–0.27 ms、append 0.04 ms、SQLite DELETE+NORMAL 0.37–0.39、WAL+FULL 0.09–0.10 ms ⇒ 没有速度可买，除非改耐久契约（那是另一个决定）。`storageFormat` 读取器留作未来的缝，不启用。下一步若要做，先减 `writeRunState` 的整份重写次数（6 个调用点，全在 `ownedRunStateWriter`）。②**S4 后半不单独做**——读路径线性（detail 15→60 任务 102→237 SQL）、summary 每群已只 parse 一次（8→8、32→32）、36.6 s 的 `all-live-detail` 是无生产调用者的台架泵；只在该消费者出现时（#646c 精确计数或 #646d scoped cursor）按需抽事实集。③**更正**：S1 剩余的 read/local 行不是 verb 镜像，`commandScope.ts` 是独立小片。
+- **体检**：`npm test` 见本节末（改动门）；typecheck 0；`check-read-budgets` ok；`materialize-operations --check` up to date；`gen:cli-docs` 已重生成，`drift.test.ts` 绿。
+- **没做的（下一轮按序）**：① **#646e Web 默认切换**（现在只差浏览器/写风暴演练：索引只有 `/open-groups` 这一个可选读者，Web 仍轮询 `/summary`）；② #646c 精确终端计数 / #646d scoped cursor（都仍需要，且是 Web 默认的前置）；③ `commandScope.ts` 小片；④ ccmem #656 slice 2、syncskill 批处理（都不被 Orca 挡）；⑤ `test:full`（本次 37 个 ≥30 s 文件被推迟）。
+- **等人的**：无强制阻塞。可选裁量：是否把 `membershipIndex` 打开到真面板上观测一段时间（本机 11 群，收益看不见；要的是 20k 归档那样的库）。
+
 ### 3.最新（2026-12-08，会话 `6fce5193`）—— #644：四仓剩余质量清单入 spec；S5 旧 round 引擎退役（净 −3,618 行）
 
 - **人的授权（本轮原话要点）**：开头 `allow-push`（12h 至 2026-12-08T03:11Z）；「尽量把这些 task 都完整做完」「这个 session 暂时不要考虑 context 大小」；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；每次主要改动本地合入 main；repin 可 push ccloop，repin 后与全部完成后可 push 四仓；卡住先按建议执行、最后报审；本 session 先做 **issue #644 的整体架构重构总方案**，代码减半与 100× 是方向不是硬指标。
