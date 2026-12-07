@@ -6,12 +6,11 @@ import { claimWork } from "../../../src/control/budget.ts";
 import { startClaim } from "../../../src/control/dispatch.ts";
 import { hashPayload } from "../../../src/control/commands.ts";
 import { ControlService } from "../../../src/control/service.ts";
-import { collectControlled,makeControlledExecution } from "../../../src/control/schedulerBridge.ts";
+import { collectControlled,confirmLanding } from "../../../src/control/schedulerBridge.ts";
 import { archiveRun } from "../../../src/control/archive.ts";
 import { commitCandidate } from "../../../src/control/checkpoints.ts";
 import { publishPending } from "../../../src/control/projection.ts";
 import { cleanupCommittedRun } from "../../../src/control/cleanup.ts";
-import { landIntoW } from "../../../src/scheduler/land.ts";
 import { roundPeer } from "./roundPeer.ts";
 import { git } from "./archive.ts";
 const [root,point]=process.argv.slice(2);
@@ -26,8 +25,17 @@ await startClaim(store,peer,{protocol:3,claim,contractHash:hashPayload(seed.w1.c
 await mark("after-accept");
 const report=await collectControlled(service,claim.runId),terminal=report.terminal;
 const run={runId:claim.runId,workdir:sourceDir,outcome:terminal.outcome,attemptSha:terminal.attemptSha};
+// #644 S5: the landing intent used to be written by makeControlledExecution(...).land, which retired with the round
+// engine. The durable row it wrote is what recovery reconciles, so the fixture writes that row itself and makes the Git
+// landing directly -- the same shape tests/control/legacyLandingRecovery.test.ts builds.
 const plan={targetRepo:target,workBranch:"orca/w",runsDir:join(root,"runs")};
-await makeControlledExecution(service,"g1").land(plan,[run],run.attemptSha,()=>landIntoW(plan,run));
+const incoming=run.attemptSha;
+const landingId=`landing-${hashPayload({repo:plan.targetRepo,branch:plan.workBranch,incoming,runIds:[run.runId]})}`;
+const intent={repo:plan.targetRepo,branch:plan.workBranch,base,incoming,runIds:[run.runId],artifacts:[]};
+store.db.prepare("INSERT INTO outbox VALUES (?, 'landing', ?, 0)").run(landingId,JSON.stringify(intent));
+git(target,"fetch","-q",join(sourceDir,"repo"),`${incoming}:refs/orca/${run.runId}`);
+git(target,"merge","-q","--no-ff","-m","landing",incoming);
+await confirmLanding(service,landingId,intent);
 const archive=await archiveRun(store,{runId:claim.runId,sourceDir,repoDir:join(sourceDir,"repo"),stopProof:report.candidate.stopProof});
 await mark("after-archive");
 const {groupId,workItemId,taskId,runId,generation,graphVersion,targetVersion}=claim;

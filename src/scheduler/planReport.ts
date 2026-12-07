@@ -110,6 +110,7 @@ function checkLine(code: string, rejections: PlanRejection[], evaluated: boolean
  * only ever formats — no filesystem, no git, no spawn.
  * *** ERRATUM (consolidation step 3, 2026-10-01, Orca session be653b22, controller ruling C-1) -- `orca run` is deleted; the
  * other caller is `runPreparedRound`, which prints this report before a round executes. Text above kept verbatim. ***
+ * *** #644 S5 (2026-12-08): `runPreparedRound` has retired; `orca plan preview` is the one caller left. ***
  */
 export function renderPlanReport(
   g: TaskGraph & PlanGraphExtras,

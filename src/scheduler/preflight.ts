@@ -101,6 +101,8 @@ async function porcelainOf(targetRepo: string): Promise<{ output: string } | { u
  * `ledgerMode`, and `orca plan preview`'s report is left exactly as it was.
  * *** ERRATUM (consolidation step 3, 2026-10-01, Orca session be653b22, controller ruling C-1) -- `orca run` and its
  * `--adapter-config` guard are deleted; this rejection is printed by `runPreparedRound`, the round the control path
+ * *** #644 S5 (2026-12-08): `runPreparedRound` has retired; `orca plan preview` is the surviving caller of this
+ * preflight (src/commands/local/devTools.ts), and it prints the same rejection. ***
  * runs. Text above kept verbatim. ***
  *
  * The question asked is narrower than "is this a repository": it is whether

@@ -175,12 +175,15 @@ export async function refuseMidOperation(repo: string): Promise<void> {
  * repository until someone deletes it by hand.
  * *** ERRATUM (consolidation step 3 final review, 2026-10-01, Orca session be653b22, controller ruling FW-8) -- `orca run` is deleted; the leftover lock
  * now blocks every future round on this repository (runPreparedRound takes the same lock, on the control path). ***
+ * *** #644 S5 (2026-12-08): runPreparedRound has retired. The panel's execution driver holds this same repo lock
+ * for a landing (src/control/driverLanding.ts), which is what blocks a concurrent correction now. ***
  *
  * 闭-6: the store's critical section (its own lock, inside this one —
  * the order is fixed at repo → store, and `orca run` never takes the
  * store lock, so the two cannot deadlock).
  * *** ERRATUM (consolidation step 3, 2026-10-01, Orca session be653b22, controller ruling C-1) -- `orca run` is deleted; the
  * round that takes the repo lock is now `runPreparedRound` (control path), which also never takes the store lock. ***
+ * *** #644 S5 (2026-12-08): the surviving lock taker is the execution driver's landing path. ***
  */
 export async function acquireClosingLock(repo: string): Promise<{ release(): Promise<void> }> {
   return acquireRepoLock(repo).catch((err: unknown) => {

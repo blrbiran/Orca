@@ -5,6 +5,7 @@ import { candidateCase } from "./fixtures/candidate.js";
 import { archiveCase } from "./fixtures/archive.js";
 import { crashCase } from "./fixtures/crashCase.js";
 import { roundPeer } from "./fixtures/roundPeer.js";
+import { git } from "./fixtures/archive.js";
 // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
 import { agentsView,caps,amount,openTestStore,resolvedAs,seedBudgetCase } from "./fixtures/store.js";
 import { commitCandidate,readCommittedCheckpoint } from "../../src/control/checkpoints.js";
@@ -16,11 +17,11 @@ import { ControlService } from "../../src/control/service.js";
 import { recoverControl } from "../../src/control/recovery.js";
 import { archiveRun,writeArtifact } from "../../src/control/archive.js";
 import { recordUsage } from "../../src/control/usage.js";
-import { collectControlled,makeControlledExecution,disposeControlled } from "../../src/control/schedulerBridge.js";
-import { landIntoW } from "../../src/scheduler/land.js";
+import { collectControlled,confirmLanding,disposeControlled } from "../../src/control/schedulerBridge.js";
 import { acquireRepoLock } from "../../src/scheduler/repoLock.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
 import { createHash } from "node:crypto";
+import { hashPayload } from "../../src/control/commands.js";
 function latch(){let release!:()=>void;const promise=new Promise<void>(r=>{release=r;});return {promise,release};}
 describe("final review regressions",{timeout:30000},()=>{
  it("retains reserve until the producer final usage watermark arrives",async()=>{
@@ -79,20 +80,37 @@ describe("final review regressions",{timeout:30000},()=>{
    const peer=roundPeer(join(h.root,"peer")),service=new ControlService(h.store,peer);const report=await collectControlled(service,h.info.runId),t=report.terminal!;
    const run={runId:h.info.runId,workdir:t.sourceDir,outcome:t.outcome,attemptSha:t.attemptSha};
    await recoverControl(h.store,peer);expect(readWork(h.store,"g1","T1").status).toBe("blocked");const used=getGroup(h.store,"g1").used;
+   // #644 S5: the landing intent used to be written by `makeControlledExecution(...).land`, which retired with the
+   // engine. The row it wrote is the durable intent `recoverControl` reconciles, so the fixture writes that row itself
+   // — the same shape `legacyLandingRecovery.test.ts` builds, and the same one the production driver's landing
+   // bookmark implies. `confirmLanding` then proves the Git landing against it.
    const lock=await acquireRepoLock(h.info.target);let merges=0;
-   try{const plan={targetRepo:h.info.target,workBranch:"orca/w",runsDir:join(h.root,"runs")} as Parameters<ReturnType<typeof makeControlledExecution>["land"]>[0];await makeControlledExecution(service,"g1").land(plan,[run],run.attemptSha!,async()=>{merges++;return landIntoW(plan,run);});}finally{await lock.release();}
+   try{
+    const gitShow=(args:string[])=>git(h.info.target,...args).toString().trim();
+    const base=gitShow(["rev-parse","HEAD"]);
+    const incoming=t.attemptSha!;
+    const plan={targetRepo:h.info.target,workBranch:"orca/w",runsDir:join(h.root,"runs")};
+    git(h.info.target,"fetch","-q",join(t.sourceDir,"repo"),`${incoming}:refs/orca/${h.info.runId}`);
+    const id=`landing-${hashPayload({repo:plan.targetRepo,branch:plan.workBranch,incoming,runIds:[run.runId]})}`;
+    const intent={repo:plan.targetRepo,branch:plan.workBranch,base,incoming,runIds:[run.runId],artifacts:[]};
+    h.store.db.prepare("INSERT INTO outbox VALUES (?, 'landing', ?, 0)").run(id,JSON.stringify(intent));
+    git(h.info.target,"merge","-q","--no-ff","-m","landing",incoming);merges=1;
+    await confirmLanding(service,id,intent);
+   }finally{await lock.release();}
    for(let i=0;i<2;i++)if(route==="dispose")await disposeControlled(service,run,{keepWorkdirs:true});else await recoverControl(h.store,peer);
    expect(readWork(h.store,"g1","T1").status).toBe("done");expect(getGroup(h.store,"g1").used).toEqual(used);expect(merges).toBe(1);expect(getGroup(h.store,"g1").status).toBe("review");
   }finally{await h.dispose();}
  });
  it("refuses recovery while live service orchestration owns the store",async()=>{
-  const h=await openTestStore(),entered=latch(),resume=latch();try{
-   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
-   seedBudgetCase(h.store);const service=new ControlService(h.store,{...roundPeer(join(h.root,"peer")),resolveAgent:async()=>{entered.release();await resume.promise;throw new Error("end-live-probe");}} as ExecutionPort);
-   const running=service.run("g1","unused").catch(e=>e.message);await entered.promise;
-   await expect(recoverControl(h.store,{inspect:async()=>{throw new Error("unexpected inspect");}} as unknown as ExecutionPort)).rejects.toThrow("control-operation-in-progress");
-   resume.release();expect(await running).toBe("end-live-probe");
-  }finally{resume.release();await h.dispose();}
+  const h=await openTestStore();try{
+   seedBudgetCase(h.store);
+   // #644 S5: the owner used to be `ControlService.run`, which held the store through `beginOperation()` for a whole
+   // round. The engine retired; the property is the store's, not the engine's -- any live operation latch must make
+   // recovery refuse. Holding the latch directly keeps this criterion measuring exactly that.
+   const release=h.store.beginOperation();
+   try{await expect(recoverControl(h.store,{inspect:async()=>{throw new Error("unexpected inspect");}} as unknown as ExecutionPort)).rejects.toThrow("control-operation-in-progress");}
+   finally{release();}
+  }finally{await h.dispose();}
  });
  it("refuses goal review after a soft overshoot until the limit authorizes it",async()=>{
   const h=await openTestStore();try{
@@ -101,13 +119,5 @@ describe("final review regressions",{timeout:30000},()=>{
    const before=getGroup(h.store,"g1");expect(()=>claimWork(h.store,{...s.t1Claim,workItemId:"review",commandId:"claim-review",expectedRevision:5})).toThrow("group-budget-unavailable");expect(getGroup(h.store,"g1")).toEqual(before);
   }finally{await h.dispose();}
  });
- it("maps work item dependencies to task dependencies in controlled preflight",async()=>{
-  const h=await openTestStore();try{
-   const s=seedBudgetCase(h.store);createGroup(h.store,{groupId:"distinct",projectKey:"project",goal:"goal",successConditions:["okay"],limit:amount(200),reviewReserve:amount(0,0,0,0),deadlineAt:null},{commandId:"create",expectedRevision:0,by:"human"});
-   putWork(h.store,"distinct",{...s.w1,workItemId:"WI1"},{commandId:"w1",expectedRevision:1,by:"human"});putWork(h.store,"distinct",{...s.w2,workItemId:"WI2",dependsOn:["WI1"]},{commandId:"w2",expectedRevision:2,by:"human"});
-   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
-   const service=new ControlService(h.store,{...roundPeer(join(h.root,"peer")),resolveAgent:async partial=>resolvedAs(caps,partial),readEvidence:async()=>Buffer.from("")},{targetRepo:h.root});
-   await expect(makeControlledExecution(service,"distinct").preflight({plan:{targetRepo:h.root,tasks:[{taskId:"T1",dependsOn:[]},{taskId:"T2",dependsOn:["T1"]}]},contracts:new Map([["T1",s.w1.contract],["T2",s.w2.contract]])} as never)).resolves.toBeUndefined();
-  }finally{await h.dispose();}
- });
+
 });

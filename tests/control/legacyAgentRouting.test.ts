@@ -8,7 +8,6 @@ import { hashPayload, putWork } from "../../src/control/commands.js";
 import { startClaim } from "../../src/control/dispatch.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
 import { readWork, workAgents } from "../../src/control/queries.js";
-import { makeControlledExecution } from "../../src/control/schedulerBridge.js";
 import { ControlService } from "../../src/control/service.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { candidateCase } from "./fixtures/candidate.js";
@@ -16,7 +15,7 @@ import { fakePeer } from "./fixtures/peer.js";
 import { amount, caps, openTestStore, resolvedAs, seedBudgetCase } from "./fixtures/store.js";
 
 /**
- * Agent selection spec §6.4 (C3), legacy (non-Web) paths of plan T7 (M-7): every capability gate asks ccloop about the
+ * Agent selection spec §6.4 (C3), the surviving legacy (non-Web) entry points of plan T7 (M-7): every capability gate asks ccloop about the
  * selection it is about to dispatch -- a claim about its work item's frozen selection, a group gate about each distinct
  * task selection, a reconciliation about its conflicted task's, a handoff about the handed-off run's, a continuation
  * about its predecessor's -- and the claims copy that selection. The fixtures freeze selections that are neither the
@@ -51,27 +50,6 @@ describe("legacy dispatch asks about, and freezes, the selection it dispatches (
       expect(asked).toEqual([AGENT_B]);
       expect(claim.agent).toEqual(AGENT_B);
       expect(readRun(h.store, claim.runId).agent).toEqual(AGENT_B);
-    } finally { await h.dispose(); }
-  });
-
-  it("probes each distinct task selection once at the group gates (run and the controlled round's preflight)", async () => {
-    const h = await openTestStore(); try {
-      const seeded = seedBudgetCase(h.store);
-      putWork(h.store, "g1", { ...seeded.w1, workItemId: "T3", taskId: "T3", agent: AGENT_A }, { commandId: "w3", expectedRevision: 3, by: "human" });
-      freezeAgent(h.store, "work_items", "T1", AGENT_A);
-      freezeAgent(h.store, "work_items", "T2", AGENT_B);
-      const distinct = workAgents(h.store, "g1");
-      expect(distinct).toHaveLength(2);
-      expect(distinct).toEqual(expect.arrayContaining([AGENT_A, AGENT_B]));
-
-      const run = recording();
-      await expect(new ControlService(h.store, run.port).run("g1", join(h.root, "no-such-plan.json"))).rejects.toThrow();
-      expect(run.asked).toEqual(distinct);
-
-      const preflight = recording();
-      const execution = makeControlledExecution(new ControlService(h.store, preflight.port), "g1");
-      await execution.preflight({} as never).catch(() => undefined);
-      expect(preflight.asked).toEqual(distinct);
     } finally { await h.dispose(); }
   });
 

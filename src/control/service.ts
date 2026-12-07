@@ -43,27 +43,6 @@ export class ControlService {
   async writeAsync<T>(operation:()=>Promise<T>):Promise<T> {
     const release=this.admissionGate.enter();try{return await operation();}finally{release();}
   }
-  async run(groupId:string, planPath:string, options: import("../scheduler/run.js").RunOptions = {}):Promise<number> {
-    const release=this.store.beginOperation();
-    try {
-    for(const agent of workAgents(this.store,groupId))await this.legacyCapabilities(groupId,agent);
-    const {loadRound,runPreparedRound}=await import("../scheduler/run.js");
-    const {makeControlledExecution}=await import("./schedulerBridge.js");
-    const loaded=await loadRound(planPath);
-    if("rejections" in loaded) throw new ControlError("control-plan-rejected", loaded.rejections.map(rejection => rejection.code).join(","));
-    return await runPreparedRound(loaded.round,options,makeControlledExecution(this,groupId));
-    } finally {release();}
-  }
-  async runProfiled(groupId:string,planPath:string,selection:ExecutionProfileSelection,handoffSelection:ExecutionProfileSelection,options:import("../scheduler/run.js").RunOptions={}):Promise<number> {
-    const release=this.store.beginOperation();
-    try {
-      const {loadRound,runPreparedRound}=await import("../scheduler/run.js");
-      const {makeControlledExecution}=await import("./schedulerBridge.js");
-      const loaded=await loadRound(planPath);
-      if("rejections" in loaded) throw new ControlError("control-plan-rejected", loaded.rejections.map(rejection => rejection.code).join(","));
-      return await runPreparedRound(loaded.round,options,makeControlledExecution(this,groupId,selection,handoffSelection));
-    } finally {release();}
-  }
   executionProfile(selection: ExecutionProfileSelection): FrozenProfile {
     if (!this.options.profileRouter) throw new ControlError("control-protocol-unavailable");
     return this.options.profileRouter.resolve(selection.workKind, selection.profileId, selection.profileHash);

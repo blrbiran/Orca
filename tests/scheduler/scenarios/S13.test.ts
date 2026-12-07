@@ -8,7 +8,6 @@ import {
   runCli,
   seedRejectablePlan,
   writeContract,
-  writeScriptedConfig,
 } from "../sandbox.js";
 
 // One case per remaining code in spec §2.3's six up-front rejections (S11 and
@@ -18,14 +17,12 @@ import {
 // specific rejection code (from the CLI's own stderr, not just the exit
 // code — six different checks all exit 1, so pinning only that cannot tell
 // one check from the other five), and the target repo genuinely untouched —
-// because all six share the exact same gate in loadRound/runRound, and that
+// because all six share the exact same gate in loadPlan (reached through loadRound), and that
 // is the property this file exists to protect.
 //
-// A real --adapter-config is passed in every case (fix round 1's finding):
-// without one, an unrelated guard (`options.adapterConfig === undefined`)
-// also returns exit 1 before `checkoutWorkBranch` — the first line that can
-// touch the target repo — is ever reached, so a broken rejection check would
-// be masked by that guard and none of these six could ever fail.
+// #644 S5: these criteria drive `orca plan preview` rather than the retired round command; the engine they named has retired and
+// `planFile.loadPlan` owns each rejection, so the preview is the path that still exercises them. The
+// --adapter-config guard the old note described went with the engine.
 describe("S13 (spec §2.3: the remaining four up-front rejections)", () => {
   it("S13: a relative path is rejected as relative-path at exit 1, target repo untouched", async () => {
     const s = await makeSandbox();
@@ -37,8 +34,7 @@ describe("S13 (spec §2.3: the remaining four up-front rejections)", () => {
       const refsBefore = await allRefShas(s.targetRepo);
       const porcelainBefore = await porcelain(s.targetRepo);
 
-      const adapterConfig = await writeScriptedConfig(s, "s13-relative", [{}]);
-      const { result: rc, stderr } = await captureStreams(() => runCli(["run", planPath, "--adapter-config", adapterConfig]));
+      const { result: rc, stderr } = await captureStreams(() => runCli(["plan", "preview", planPath]));
 
       expect(rc).toBe(1);
       expect(stderr).toContain("rejected: relative-path:");
@@ -64,8 +60,7 @@ describe("S13 (spec §2.3: the remaining four up-front rejections)", () => {
       const refsBefore = await allRefShas(s.targetRepo);
       const porcelainBefore = await porcelain(s.targetRepo);
 
-      const adapterConfig = await writeScriptedConfig(s, "s13-dup", [{}]);
-      const { result: rc, stderr } = await captureStreams(() => runCli(["run", planPath, "--adapter-config", adapterConfig]));
+      const { result: rc, stderr } = await captureStreams(() => runCli(["plan", "preview", planPath]));
 
       expect(rc).toBe(1);
       expect(stderr).toContain("rejected: duplicate-task-id:");
@@ -92,8 +87,7 @@ describe("S13 (spec §2.3: the remaining four up-front rejections)", () => {
       const refsBefore = await allRefShas(s.targetRepo);
       const porcelainBefore = await porcelain(s.targetRepo);
 
-      const adapterConfig = await writeScriptedConfig(s, "s13-cycle", [{}]);
-      const { result: rc, stderr } = await captureStreams(() => runCli(["run", planPath, "--adapter-config", adapterConfig]));
+      const { result: rc, stderr } = await captureStreams(() => runCli(["plan", "preview", planPath]));
 
       expect(rc).toBe(1);
       expect(stderr).toContain("rejected: cycle:");
@@ -115,8 +109,7 @@ describe("S13 (spec §2.3: the remaining four up-front rejections)", () => {
       const refsBefore = await allRefShas(s.targetRepo);
       const porcelainBefore = await porcelain(s.targetRepo);
 
-      const adapterConfig = await writeScriptedConfig(s, "s13-inside", [{}]);
-      const { result: rc, stderr } = await captureStreams(() => runCli(["run", planPath, "--adapter-config", adapterConfig]));
+      const { result: rc, stderr } = await captureStreams(() => runCli(["plan", "preview", planPath]));
 
       expect(rc).toBe(1);
       expect(stderr).toContain("rejected: contract-inside-target-repo:");

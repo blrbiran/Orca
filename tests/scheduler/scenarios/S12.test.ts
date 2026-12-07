@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allRefShas, captureStreams, makeSandbox, porcelain, runCli, seedRejectablePlan, writeScriptedConfig } from "../sandbox.js";
+import { allRefShas, captureStreams, makeSandbox, porcelain, runCli, seedRejectablePlan } from "../sandbox.js";
 
 describe("S12 (spec §2.3 / §4.2: policy other than local-merge)", () => {
   it("S12: rejected as unsupported-policy at exit 1 rather than silently downgraded, before anything touches the target repo", async () => {
@@ -10,14 +10,10 @@ describe("S12 (spec §2.3 / §4.2: policy other than local-merge)", () => {
       const refsBefore = await allRefShas(s.targetRepo);
       const porcelainBefore = await porcelain(s.targetRepo);
 
-      // A real --adapter-config, deliberately: without one, an unrelated
-      // guard (`options.adapterConfig === undefined`) also returns exit 1
-      // before `checkoutWorkBranch` — the first line that can touch the
-      // target repo — is ever reached, so a broken rejection check here
-      // would be masked by that guard and this scenario could never fail.
-      // Fix round 1's finding.
-      const adapterConfig = await writeScriptedConfig(s, "s12", [{}]);
-      const { result: rc, stderr } = await captureStreams(() => runCli(["run", planPath, "--adapter-config", adapterConfig]));
+      // #644 S5: this criterion now drives `orca plan preview` rather than the retired round command, because the engine
+      // has retired (roundPreview.loadRound is the same gate; planFile.loadPlan owns the rejection itself). The
+      // --adapter-config guard the old comment described belonged to that engine and no longer exists.
+      const { result: rc, stderr } = await captureStreams(() => runCli(["plan", "preview", planPath]));
 
       expect(rc).toBe(1);
       // The specific code, not just the exit code: six different checks all

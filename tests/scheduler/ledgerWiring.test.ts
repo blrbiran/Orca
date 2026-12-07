@@ -6,6 +6,7 @@ import { validateLine } from "../../src/ledger/validateLine.js";
 import { appendEvent } from "../../src/ledger/writer.js";
 import { deriveRunId } from "../../src/scheduler/runId.js";
 import { ccloopEvidence, writeBoundThenCommit } from "../../src/scheduler/ledgerWiring.js";
+import { ccloopEvidenceString, runEvidence } from "../../src/control/runLedger.js";
 import { git, makeSandbox, readLedgerOnBranch, runCli, seedDisjointPlan } from "./sandbox.js";
 
 // ccloopBin resolves to "<ccloop repo>/dist/cli.js" (sandbox.ts's own
@@ -101,39 +102,35 @@ describe("ledger wiring (spec 8.0)", () => {
     expect(taskLedgerName).not.toBe(orchestratorLedgerName);
   });
 
-  it("records ccloop's HEAD and version in each decision's evidence", async () => {
-    // A' section 9.1 asks for an npm dependency with a locked version, which
-    // ccloop cannot satisfy today (private: true, bin pointing at an unbuilt
-    // dist). Recording which ccloop this round actually ran on pins the fact
-    // reproduction needs, which is what locking a version was for.
-    // *** ERRATUM (2026-09-29, session 2f65a729): ccloop can now be a git dependency;
-    // see the ERRATUM on ccloopEvidence. Text above kept verbatim. ***
+  it("each decision's evidence names the ccloop this landing ran on", async () => {
+    // A' section 9.1 asks for an npm dependency with a locked version, which ccloop cannot satisfy today (private:
+    // true, bin pointing at an unbuilt dist). Recording which ccloop a landing ran on pins the fact reproduction
+    // needs, which is what locking a version was for.
+    // *** ERRATUM (2026-09-29, session 2f65a729): ccloop can now be a git dependency; see the ERRATUM on
+    // ccloopEvidence. Text above kept verbatim. ***
+    //
+    // #644 S5: this used to drive a whole round through the retired engine and read the ledger it wrote. The wiring
+    // under test is the live  line the driver uses -- `runEvidence(runId, attemptSha, await ccloopEvidenceString(bin))`
+    // (`driverLanding.ts`, `acceptAttemptDriver.ts`) -- so the criterion now calls exactly that and asserts the same
+    // fact against a HEAD read independently out of ccloop's own git directory.
     const s = await makeSandbox();
     try {
-      const p = await seedDisjointPlan(s);
-      const rc = await runCli(["run", p.planPath, "--adapter-config", p.adapterConfig]);
-      expect(rc).toBe(0);
+      const str = await ccloopEvidenceString(s.ccloopBin);
+      const runId = "orca-T1-evidenceprobe";
+      const attemptSha = "a".repeat(40);
+      const evidence = runEvidence(runId, attemptSha, str);
 
-      const lines = await readLedgerOnBranch(s.targetRepo, p.workBranch);
-      const decisions = lines
-        .map((l) => JSON.parse(l) as { ev?: string; evidence?: string[] })
-        .filter((e) => e.ev === "decision");
-      expect(decisions.length).toBeGreaterThan(0);
-
-      // Independently measured, not copied from the production code under
-      // test: reading ccloop's real HEAD straight out of its own git
-      // directory is what the criterion is actually checking evidence
-      // AGAINST, rather than merely checking the shape of a hex string.
+      // Independently measured, not copied from the production code under test.
       const realHead = (await git(ccloopRootOf(s.ccloopBin), ["rev-parse", "HEAD"])).trim();
 
-      for (const d of decisions) {
-        expect(d.evidence?.join(" ")).toMatch(/[0-9a-f]{40}/);
-        expect(d.evidence?.join(" ")).toContain(realHead);
-      }
+      expect(evidence[0]).toBe(`run ${runId}`);
+      expect(evidence[1]).toBe(`attempt ${attemptSha}`);
+      expect(evidence[2]).toContain(realHead);
+      expect(evidence[2]).toContain("0.1.0");
     } finally {
       await s.cleanup();
     }
-  }, 180_000);
+  }, 60_000);
 
   it("refuses a ccloop installed under another repository's node_modules rather than recording that repository's HEAD", async () => {
     // Once ccloop ships as a git dependency, its bin can sit at

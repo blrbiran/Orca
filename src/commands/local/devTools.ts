@@ -125,6 +125,7 @@ export async function runPlan(args: string[]): Promise<number> {
   // stops being the graph that runs.
   // *** ERRATUM (consolidation step 3, 2026-10-01, Orca session be653b22, controller ruling C-1) -- `orca run` is
   // deleted; loadRound and renderRound are now the calls the control path's `runPreparedRound` round makes. ***
+  // *** #644 S5 (2026-12-08): `runPreparedRound` has retired; this preview IS the remaining caller. ***
   const { loadRound, renderRound } = await import("../../scheduler/roundPreview.js");
   const { preflight } = await import("../../scheduler/preflight.js");
   const loaded = await loadRound(planPath);

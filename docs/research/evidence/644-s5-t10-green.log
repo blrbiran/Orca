@@ -1,0 +1,17 @@
+
+ RUN  v5.0.3 /Users/biran/code/skills/orca/Orca
+
+/tmp/orca-tmp-UkZnKq/orca-snapshot-verify-BfXDD4/input.bundle is okay
+·/tmp/orca-tmp-UkZnKq/orca-snapshot-verify-iHNN9j/input.bundle is okay
+·/tmp/orca-tmp-UkZnKq/orca-snapshot-verify-FQkZvK/input.bundle is okay
+·/tmp/orca-tmp-UkZnKq/orca-snapshot-verify-BbMHf7/input.bundle is okay
+··/tmp/orca-tmp-UkZnKq/orca-snapshot-verify-NSxr75/input.bundle is okay
+·/tmp/orca-tmp-UkZnKq/orca-snapshot-verify-doLS9o/input.bundle is okay
+·/tmp/orca-tmp-UkZnKq/orca-snapshot-verify-3fdvVC/input.bundle is okay
+·
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  23:43:24
+   Duration  21.95s (tests 96%, import 1%, transform 1%, setup 1%)
+

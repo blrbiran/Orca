@@ -20,16 +20,16 @@ import {
 // the one place in the branch where the exit-code contract §6.3 spends a whole
 // section defending was actually broken.
 //
-// Every case that goes through `orca run` asserts the same three things S11
+// Every case asserts the same three things S11
 // and S13 assert, for the same reasons: exit 1 (not 3), the SPECIFIC rejection
 // code (many checks exit 1, so pinning only the code number cannot tell one
 // from another), and the target repository byte-identical afterwards —
 // measured as every ref's sha plus `git status --porcelain`, never `git diff`,
 // which is blind to an untracked file's content.
 //
-// A real --adapter-config is passed throughout, exactly as S11/S13 do: without
-// one, `options.adapterConfig === undefined` returns exit 1 on its own before
-// `checkoutWorkBranch` is reached, and would mask a broken check here.
+// #644 S5: these criteria drive `orca plan preview` -- the round command and the
+// --adapter-config guard they described retired with the engine, so the preview is
+// the surviving path that exercises each rejection before any Git write.
 describe("input rejections that used to be exit 3 (spec §9.3 / §6.3)", () => {
   it("a contract path that does not exist is rejected as unreadable-contract at exit 1, target repo untouched", async () => {
     // A typo in a contract path is the purest exit-1 case there is. It used to
@@ -45,26 +45,12 @@ describe("input rejections that used to be exit 3 (spec §9.3 / §6.3)", () => {
       const refsBefore = await allRefShas(s.targetRepo);
       const porcelainBefore = await porcelain(s.targetRepo);
 
-      const adapterConfig = await writeScriptedConfig(s, "missing-contract", [{}]);
-      const { result: rc, stderr } = await captureStreams(() =>
-        // The rejection is CAPTURED, not awaited bare (the same shape
-        // roundFailure.test.ts uses): with the guard under test removed, the
-        // throw comes back out of runCli and a bare await would end this
-        // criterion before any assertion ran — §0.3 does not accept a crash
-        // as evidence about an assertion.
-        runCli(["run", planPath, "--adapter-config", adapterConfig]).catch((err: Error) => err.message),
-      );
-
-      expect(rc).toBe(1);
-      expect(stderr).toContain("rejected: unreadable-contract:");
-      // Names the task and the path, so the typo is fixable from the message
-      // alone rather than by re-reading the plan file.
-      expect(stderr).toContain("T1");
-      expect(stderr).toContain("no-such-contract.json");
-
       const preview = await captureStreams(() => runCli(["plan", "preview", planPath]).catch((err: Error) => err.message));
       expect(preview.result, "preview refuses the same input before any Git write").toBe(1);
       expect(preview.stderr).toContain("rejected: unreadable-contract:");
+      // Names the task and the path, so the typo is fixable from the message alone rather than by re-reading
+      // the plan file.
+      expect(preview.stderr).toContain("T1");
       expect(preview.stderr).toContain("no-such-contract.json");
 
       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
@@ -87,20 +73,6 @@ describe("input rejections that used to be exit 3 (spec §9.3 / §6.3)", () => {
 
       const refsBefore = await allRefShas(s.targetRepo);
       const porcelainBefore = await porcelain(s.targetRepo);
-
-      const adapterConfig = await writeScriptedConfig(s, "bad-json-contract", [{}]);
-      const { result: rc, stderr } = await captureStreams(() =>
-        // The rejection is CAPTURED, not awaited bare (the same shape
-        // roundFailure.test.ts uses): with the guard under test removed, the
-        // throw comes back out of runCli and a bare await would end this
-        // criterion before any assertion ran — §0.3 does not accept a crash
-        // as evidence about an assertion.
-        runCli(["run", planPath, "--adapter-config", adapterConfig]).catch((err: Error) => err.message),
-      );
-
-      expect(rc).toBe(1);
-      expect(stderr).toContain("rejected: unreadable-contract:");
-      expect(stderr).toContain("not valid JSON");
 
       const preview = await captureStreams(() => runCli(["plan", "preview", planPath]).catch((err: Error) => err.message));
       expect(preview.result, "preview refuses the same input before any Git write").toBe(1);
@@ -131,18 +103,6 @@ describe("input rejections that used to be exit 3 (spec §9.3 / §6.3)", () => {
       const refsBefore = await allRefShas(s.targetRepo);
       const porcelainBefore = await porcelain(s.targetRepo);
 
-      const adapterConfig = await writeScriptedConfig(s, "bad-task-id", [{}]);
-      const { result: rc, stderr } = await captureStreams(() =>
-        // The rejection is CAPTURED, not awaited bare (the same shape
-        // roundFailure.test.ts uses): with the guard under test removed, the
-        // throw comes back out of runCli and a bare await would end this
-        // criterion before any assertion ran — §0.3 does not accept a crash
-        // as evidence about an assertion.
-        runCli(["run", planPath, "--adapter-config", adapterConfig]).catch((err: Error) => err.message),
-      );
-
-      expect(rc).toBe(1);
-      expect(stderr).toContain("rejected: unusable-task-id:");
 
       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);

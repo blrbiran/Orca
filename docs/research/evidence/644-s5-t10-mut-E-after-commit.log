@@ -1,0 +1,48 @@
+
+ RUN  v5.0.3 /private/tmp/orca-mut-t10
+
+/tmp/orca-tmp-Qe4wWd/orca-snapshot-verify-rH7Jml/input.bundle is okay
+·/tmp/orca-tmp-Qe4wWd/orca-snapshot-verify-fyYIAx/input.bundle is okay
+x/tmp/orca-tmp-Qe4wWd/orca-snapshot-verify-CFeegN/input.bundle is okay
+·/tmp/orca-tmp-Qe4wWd/orca-snapshot-verify-w9Ln9v/input.bundle is okay
+··/tmp/orca-tmp-Qe4wWd/orca-snapshot-verify-BTcbmr/input.bundle is okay
+x/tmp/orca-tmp-Qe4wWd/orca-snapshot-verify-vmXyi0/input.bundle is okay
+·/tmp/orca-tmp-Qe4wWd/orca-snapshot-verify-SUsf9f/input.bundle is okay
+·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/driverSettleRecovery.test.ts > #644 S5 Task 10: the legacy round's step-E recovery windows, on the production driver > E-after-commit: a second boot converges without a second launch, checkpoint or published handoff
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ crashAt tests/control/driverSettleRecovery.test.ts:38:3
+ ❯ tests/control/driverSettleRecovery.test.ts:46:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/control/driverSettleRecovery.test.ts > #644 S5 Task 10: the legacy round's step-E recovery windows, on the production driver > E-after-commit leaves one checkpoint and one acceptance, and the second boot adds none
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ crashAt tests/control/driverSettleRecovery.test.ts:38:3
+ ❯ tests/control/driverSettleRecovery.test.ts:89:35
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 6 passed (8)
+   Start at  23:45:08
+   Duration  34.88s (tests 94%, transform 4%, import 1%, setup 1%)
+

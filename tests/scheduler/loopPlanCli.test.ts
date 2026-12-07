@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ControlService } from "../../src/control/service.js";
 import { loadRound } from "../../src/scheduler/run.js";
-import { openTestStore } from "../control/fixtures/store.js";
 import { captureStreams, makeSandbox, runCli, seedRejectablePlan, type Sandbox } from "./sandbox.js";
 
 /**
@@ -12,12 +10,14 @@ import { captureStreams, makeSandbox, runCli, seedRejectablePlan, type Sandbox }
 const LOOP = { plan: "standard", goal: "write a.txt", successCondition: "a.txt exists", targetPaths: ["a.txt"], checks: ["true"] };
 const loopPlan = (s: Sandbox): Promise<string> => seedRejectablePlan(s, { tasks: [{ taskId: "T1", loop: LOOP, dependsOn: [] }] });
 
+// #644 S5: this drove `orca plan preview` and the retired round command; the round command is gone, so the
+// criterion keeps the preview arm, which is the surviving path that refuses a loop task by name.
 describe("the CLI refuses a loop task by name (spec §3.4)", () => {
-  it.each([["plan preview"], ["run"]])("orca %s exits 1 naming loop-plan-cli-unsupported:T1", async (command) => {
+  it("orca plan preview exits 1 naming loop-plan-cli-unsupported:T1", async () => {
     const s = await makeSandbox();
     try {
       const planPath = await loopPlan(s);
-      const { result, stderr } = await captureStreams(() => runCli([...command.split(" "), planPath]).catch((err: Error) => err.message));
+      const { result, stderr } = await captureStreams(() => runCli(["plan", "preview", planPath]).catch((err: Error) => err.message));
       expect(result).toBe(1);
       expect(stderr).toContain("rejected: loop-plan-cli-unsupported:T1:");
     } finally { await s.cleanup(); }
@@ -40,21 +40,5 @@ describe("the CLI refuses a loop task by name (spec §3.4)", () => {
         expect("rejections" in loaded && [...new Set(loaded.rejections.map((rejection) => rejection.code))]).toEqual(["malformed"]);
       }
     } finally { await s.cleanup(); }
-  });
-
-  it("a controlled CLI round refuses it with the same name", async () => {
-    const s = await makeSandbox(), h = await openTestStore();
-    try {
-      await expect(new ControlService(h.store).run("g", await loopPlan(s))).rejects.toThrow("control-plan-rejected:loop-plan-cli-unsupported:T1");
-    } finally { await h.dispose(); await s.cleanup(); }
-  });
-
-  it("a profiled controlled round refuses it with the same name", async () => {
-    // loadRound runs before any profile is resolved, so a well-formed but unregistered selection suffices here.
-    const selection = { workKind: "task" as const, profileId: "p", profileHash: "a".repeat(64) };
-    const s = await makeSandbox(), h = await openTestStore();
-    try {
-      await expect(new ControlService(h.store).runProfiled("g", await loopPlan(s), selection, selection)).rejects.toThrow("control-plan-rejected:loop-plan-cli-unsupported:T1");
-    } finally { await h.dispose(); await s.cleanup(); }
   });
 });

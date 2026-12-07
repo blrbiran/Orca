@@ -12,7 +12,7 @@
     ],
     "mutation": {
       "file": "src/control/requirementSplit.ts",
-      "change": "Two mutants in a git clone --local copy: (1) SPLIT_PROMPT_HEAD string mutated \u2014 both prior files' V5 header checks red (660-split-header-mutant-removed.log) and the surviving requirementSplit.test.ts header check red (660-split-header-mutant-survivor.log); (2) NO_VERIFY_ONLY_RULE dropped from the V5 assembly with the exported constant kept \u2014 the #136 prompt-containment assertion red in the original file (660-split-136-mutant-removed.log) and in the merged survivor (660-split-136-mutant-survivor.log).",
+      "change": "Two mutants in a git clone --local copy: (1) SPLIT_PROMPT_HEAD string mutated — both prior files' V5 header checks red (660-split-header-mutant-removed.log) and the surviving requirementSplit.test.ts header check red (660-split-header-mutant-survivor.log); (2) NO_VERIFY_ONLY_RULE dropped from the V5 assembly with the exported constant kept — the #136 prompt-containment assertion red in the original file (660-split-136-mutant-removed.log) and in the merged survivor (660-split-136-mutant-survivor.log).",
       "removed_test_red": true,
       "survivor_red": true
     },
@@ -28,5 +28,35 @@
         "docs/research/evidence/660-split-136-mutant-survivor.log"
       ]
     }
+  },
+  {
+    "id": "644-s5-legacy-round-engine",
+    "slice": "649",
+    "rule": "retired-behaviour",
+    "removed": [
+      "src/scheduler/run.ts#runPreparedRound",
+      "src/scheduler/run.ts#otherSideOf",
+      "src/scheduler/run.ts#RunOptions",
+      "src/control/service.ts#ControlService.run",
+      "src/control/service.ts#ControlService.runProfiled",
+      "src/control/schedulerBridge.ts#makeControlledExecution",
+      "src/scheduler/exitCode.ts",
+      "src/scheduler/pool.ts",
+      "src/scheduler/land.ts"
+    ],
+    "removed_with_implementation": true,
+    "caller_inventory": {
+      "command": "grep -rn 'runPreparedRound\\|makeControlledExecution\\|ControlService.run\\|scheduler/run\\.js' src/ ; plus per-member scan of src/control/service.ts against every other src file",
+      "log": "docs/research/evidence/644-s5-task10-caller-inventory.log",
+      "commit": "9a9666ae"
+    },
+    "rollback": {
+      "command": "ORCA_SERVICE_REAL=1 npx vitest run tests/service/realSmoke.test.ts  (A->B->A on real launchd; docs/research/evidence/644-real-launchd-drill.log)",
+      "log": "docs/research/evidence/644-real-launchd-drill.log",
+      "commit": "0a62dc4c"
+    },
+    "survivor": [],
+    "mutation": null,
+    "note": "`orca run` and `runRound` were deleted 2026-10-01 (session be653b22, ruling C-2). What remained had no production caller: the panel dispatches through executionDriver, and the only caller of ControlService.run/runProfiled was itself. The recovery matrix that proved the engine's crash windows is migrated to the driver by S5 Task 10 (tests/control/driverSettleRecovery.test.ts, commit 9a9666ae) before this entry's removal. `scheduler/run.ts` survives as a re-export of loadRound/renderRound/RoundExecution for the two live importers (commands/local/devTools.ts, control/schedulerBridge.ts); `ConflictState` moved to src/scheduler/conflictState.ts."
   }
 ]

@@ -5,7 +5,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TERMINAL_OUTCOMES } from "./ccloopRunner.js";
 import { ORCA_IDENTITY, git } from "./gitExec.js";
-import type { ConflictState } from "./land.js";
+import type { ConflictState } from "./conflictState.js";
 import type { PlanTask } from "./planFile.js";
 import { requiredChecksUnion } from "./writeSet.js";
 
@@ -513,6 +513,8 @@ export async function writeTree(copy: string): Promise<string> {
  * unchanged; with two sides it answers exactly what `planReconciliation(a, b)` answers.
  * *** ERRATUM (consolidation step 3, 2026-10-01, Orca session be653b22, controller ruling C-1) -- `orca run` is deleted; the two-sided
  * function is used by `runPreparedRound`'s reconciliation. Text above kept verbatim. ***
+ * *** #644 S5 (2026-12-08): `runPreparedRound` has retired too; the production driver's reconciliation calls this
+ * same function (src/control/driverLanding.ts). The sentence above names a caller that no longer exists. ***
  */
 export function planReconciliationOf(sides: readonly unknown[]): ReconciliationPlan {
   if (sides.length < 2) throw new Error(`orca: a reconciliation needs at least two sides, got ${sides.length}`);

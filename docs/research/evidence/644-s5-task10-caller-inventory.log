@@ -1,0 +1,18 @@
+src/scheduler/reconcile.ts:515: * function is used by `runPreparedRound`'s reconciliation. Text above kept verbatim. ***
+src/scheduler/roundExecution.ts:17:   * #644 S5: this port has no production implementer since the round engine retired — `makeControlledExecution` was
+src/scheduler/roundPreview.ts:67: * needs this before a round spends anything is now runPreparedRound, called by the control path and the test
+src/scheduler/roundPreview.ts:77: * deleted; the round this describes now runs through `runPreparedRound` from the control path (and, in tests,
+src/scheduler/roundPreview.ts:191:    // schedules on these values is runPreparedRound's. ***
+src/scheduler/preflight.ts:103: * `--adapter-config` guard are deleted; this rejection is printed by `runPreparedRound`, the round the control path
+src/scheduler/ledgerWiring.ts:242: * deleted, `runPreparedRound` prints it ***) — both sides' intent, the conflict
+src/scheduler/run.ts:3: * be653b22, ruling C-2); what was left here — `runPreparedRound`, `otherSideOf`, `RunOptions`, the pool/land/exitCode
+src/scheduler/run.ts:5: * caller of `ControlService.run`/`runProfiled` was itself. The recovery matrix that proved the engine's crash windows
+src/commands/local/devTools.ts:127:  // deleted; loadRound and renderRound are now the calls the control path's `runPreparedRound` round makes. ***
+src/scheduler/planReport.ts:112: * other caller is `runPreparedRound`, which prints this report before a round executes. Text above kept verbatim. ***
+src/control/schedulerBridge.ts:36:export async function collectControlled(service:ControlService,runId:string,selectedPort?:ExecutionPort):Promise<ExecutionReport> {
+src/control/schedulerBridge.ts:70:async function savedReport(service:ControlService,runId:string):Promise<ExecutionReport> {
+src/control/schedulerBridge.ts:75:export async function archiveReport(service:ControlService,runId:string,report:ExecutionReport) {
+src/control/schedulerBridge.ts:81:export async function disposeControlled(service:ControlService,run:TaskRun,options:DisposeOptions) {
+src/control/schedulerBridge.ts:102:export async function settleControlledHandoff(service:ControlService,runId:string,report:ExecutionReport):Promise<void> {
+src/corrections/correct.ts:177: * now blocks every future round on this repository (runPreparedRound takes the same lock, on the control path). ***
+src/corrections/correct.ts:183: * round that takes the repo lock is now `runPreparedRound` (control path), which also never takes the store lock. ***

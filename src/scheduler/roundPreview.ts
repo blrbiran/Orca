@@ -66,6 +66,8 @@ async function resolveBaseSha(repoPath: string, branch: string): Promise<string 
  * *** ERRATUM (consolidation step 3 final review, 2026-10-01, Orca session be653b22, controller ruling FW-8) -- `orca run` is deleted; what
  * needs this before a round spends anything is now runPreparedRound, called by the control path and the test
  * harness (tests/scheduler/sandbox.ts runRoundForTest). Text kept verbatim. ***
+ * *** #644 S5 (2026-12-08): both named callers are gone. `orca plan preview` is now the only reader of this type
+ * (src/commands/local/devTools.ts); the driver reads the confirmed snapshot instead. ***
  *
  * spec §9.4 is the reason this type exists at all: two implementations of
  * "read → validate → compute write sets → build the graph → layer it" WILL
@@ -76,6 +78,8 @@ async function resolveBaseSha(repoPath: string, branch: string): Promise<string 
  * *** ERRATUM (consolidation step 3, 2026-10-01, Orca session be653b22, controller ruling C-1) -- `orca run` is
  * deleted; the round this describes now runs through `runPreparedRound` from the control path (and, in tests,
  * tests/scheduler/sandbox.ts runRoundForTest). Text above kept verbatim. ***
+ * *** #644 S5 (2026-12-08): `runPreparedRound` and `runRoundForTest` have both retired; plan preview is the only
+ * surviving consumer of this interface. ***
  */
 export interface Round {
   plan: PlanFile;
@@ -189,6 +193,8 @@ export function renderRound(round: Round, preflightReport: PreflightReport, verb
     // `runRound` schedules on — not re-read here, where HEAD may already be W.
     // *** ERRATUM (consolidation step 3 final review, 2026-10-01, Orca session be653b22, controller ruling FW-8) -- `runRound` is deleted; the round that
     // schedules on these values is runPreparedRound's. ***
+    // *** #644 S5 (2026-12-08): no round schedules on these any more; the base is printed for the person approving
+    // the plan, and the driver reads its own base at claim time. ***
     base: { branch: round.baseBranch, sha: round.baseSha },
   });
 }

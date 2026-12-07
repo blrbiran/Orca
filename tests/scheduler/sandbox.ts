@@ -14,7 +14,7 @@ import type { AgentSelection } from "../../src/control/agentSelection.js";
 import { createCcloopExecutionPort } from "../../src/control/ccloopPort.js";
 import { disposeWorkdir, runTask } from "../../src/scheduler/ccloopRunner.js";
 import type { PlanFile } from "../../src/scheduler/planFile.js";
-import { loadRound, runPreparedRound } from "../../src/scheduler/run.js";
+import { loadRound } from "../../src/scheduler/run.js";
 import type { RoundExecution } from "../../src/scheduler/run.js";
 import { allocateRunId } from "../../src/scheduler/runId.js";
 import { KILL_GRACE_MS, versionOf } from "../control/fixtures/ccloopWorld.js";
@@ -277,38 +277,6 @@ export async function runChecksOnBranch(repo: string, branch: string, checks: st
 // nothing about `plan`'s zero-side-effect claim depends on it being a
 // separate OS process.
 //
-// Consolidation step 3 (2026-10-01, Orca session be653b22, controller ruling C-2): `orca run` no longer exists.
-// `["run", ...]` is routed to runRoundForTest below, so the round criteria keep their call sites exactly as they
-// were -- `runCli(["run", plan, "--adapter-config", frames, ...flags])` -- and what they assert about the round is
-// untouched. The argument parsing is `runRun`'s, moved here; `--adapter-config` now names the frames file
-// writeScriptedConfig writes. Everything else still goes to `main`.
-export async function runCli(argv: string[]): Promise<number> {
-  if (argv[0] !== "run") return main(argv);
-  const args = argv.slice(1);
-  const positional = args.filter((a) => !a.startsWith("--"));
-  const flagValue = (name: string): string | undefined => {
-    const index = args.indexOf(name);
-    return index === -1 ? undefined : args[index + 1];
-  };
-  const consumed = new Set([flagValue("--adapter-config"), flagValue("--adapter")]);
-  const planPath = positional.find((a) => !consumed.has(a));
-  if (!planPath) {
-    process.stderr.write("runCli run: no plan path\n");
-    return 1;
-  }
-  const adapter = flagValue("--adapter");
-  if (adapter !== undefined && adapter !== "scripted") {
-    process.stderr.write(`orca run: unknown adapter ${JSON.stringify(adapter)}\n`);
-    return 1;
-  }
-  return runRoundForTest(planPath, {
-    framesPath: flagValue("--adapter-config"),
-    verbose: args.includes("--verbose"),
-    keepWorkdirs: args.includes("--keep-workdirs"),
-    serial: args.includes("--serial"),
-  });
-}
-
 /** The agents table and the selection runTask's agents form takes (src/scheduler/ccloopRunner.ts). */
 export interface AgentsForTest {
   agentsTable: string;
@@ -339,56 +307,11 @@ export async function agentsFor(s: { runsDir: string; ccloopBin: string }, frame
   return { agentsTable, agentSelection: { selection, configHash } };
 }
 
-export interface RoundForTestOptions {
-  /** The frames file (writeScriptedConfig); required to execute, as `--adapter-config` was. */
-  framesPath?: string;
-  verbose?: boolean;
-  keepWorkdirs?: boolean;
-  serial?: boolean;
-  log?: (line: string) => void;
-  logError?: (line: string) => void;
-}
-
-/**
- * Consolidation step 3 (C-2): the deleted `runRound`'s body, kept as a test harness so the criteria that ran the
- * round engine end to end against a real ccloop keep doing so. It loads the plan and prints its rejections exactly as
- * `runRound` did, keeps `runRound`'s guard on a missing agent config in the same place (after the load), and hands
- * `runPreparedRound` -- the function the control path also calls -- the same no-op preflight / reconcileBudget / land
- * `runRound` had. The one change is `execute`: `runTask` runs in its `--agents` form, against agentsFor's table.
- *
- * `mode` is "legacy" (controller ruling C-5, src/scheduler/run.ts RoundExecution): "controlled" requires an approved
- * reconciliation grant, which `runRound` never had, so it would change every reconciliation criterion's round.
- *
- * The table is built once per round, on the first task that executes, so a round refused before any task runs never
- * spawns ccloop for it -- as `runRound` never did.
- */
-export async function runRoundForTest(planPath: string, options: RoundForTestOptions): Promise<number> {
-  const logError = options.logError ?? ((line: string) => process.stderr.write(`${line}\n`));
-  const loaded = await loadRound(planPath);
-  if ("rejections" in loaded) {
-    for (const r of loaded.rejections) logError(`rejected: ${r.code}: ${r.message}`);
-    return 1;
-  }
-  const framesPath = options.framesPath;
-  if (framesPath === undefined) {
-    logError("orca run: --adapter-config <path> is required (ccloop requires one for every adapter)");
-    return 1;
-  }
-  let agents: Promise<AgentsForTest> | undefined;
-  const execution: RoundExecution = {
-    mode: "legacy",
-    preflight: async () => {},
-    execute: async ({ plan, task, base }) => {
-      const runId = await allocateRunId(plan.runsDir, task.taskId, await readFile(task.contract), base);
-      agents ??= agentsFor({ runsDir: plan.runsDir, ccloopBin: plan.ccloopBin }, framesPath);
-      return runTask(plan, task, base, runId, await agents);
-    },
-    dispose: disposeWorkdir,
-    reconcileBudget: async () => undefined,
-    land: async (_plan, _runs, _incoming, perform) => perform(),
-  };
-  const { framesPath: _framesPath, ...runOptions } = options;
-  return runPreparedRound(loaded.round, runOptions, execution);
+// #644 S5: `orca run` was deleted on 2026-10-01 and the round engine it drove has now retired too. `runCli` is
+// the plain CLI entry -- a surviving caller passes the same argv a person would. The `["run", ...]` routing this
+// helper used to do went with the engine.
+export async function runCli(argv: string[]): Promise<number> {
+  return main(argv);
 }
 
 // Fix round 1, finding 2: the first scenario that needs to assert on what a
@@ -679,9 +602,11 @@ export interface RunnablePlan {
  * else on.
  *
  * *** ERRATUM (consolidation step 3, 2026-10-01, Orca session be653b22, controller ruling C-2) -- `orca run` is
- * deleted; `runCli(["run", ...])` reaches runRoundForTest, and `adapterConfig` is the frames file of ccloop's fake
- * codex (writeScriptedConfig), read afresh by every spawn and indexed by attempt, so the one-frame file still gives
- * every task exactly one attempt. Text above kept verbatim. ***
+ * deleted; `adapterConfig` is the frames file of ccloop's fake codex (writeScriptedConfig), read afresh by every
+ * spawn and indexed by attempt, so the one-frame file still gives every task exactly one attempt. Text above kept
+ * verbatim. ***
+ * *** #644 S5 (2026-12-07): the round engine itself has retired; the ERRATUM above named `runRoundForTest`, which no
+ * longer exists. Nothing in this helper ever depended on it. ***
  */
 export async function seedRunnablePlan(
   s: Sandbox,
