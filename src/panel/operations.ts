@@ -21,7 +21,7 @@ export interface OperationCliSpelling {
 }
 export interface OperationRow {
   verb: string;
-  routes: string[];
+  routes: Array<{ path: string; target: string }>;
   access: string | null;
   /** A tier string, or the exact source text of the predicate that computes it (see `socketTierPredicate`). */
   socketTier: string | null;
@@ -40,7 +40,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "abandon-run",
       "routes": [
-        "/api/control/groups/:groupId/abandon-run"
+        {
+          "path": "/api/control/groups/:groupId/abandon-run",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -82,7 +85,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "accept-attempt",
       "routes": [
-        "/api/control/groups/:groupId/accept-attempt"
+        {
+          "path": "/api/control/groups/:groupId/accept-attempt",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -134,7 +140,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "accept-no-change",
       "routes": [
-        "/api/control/groups/:groupId/accept-no-change"
+        {
+          "path": "/api/control/groups/:groupId/accept-no-change",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -175,7 +184,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "accept-test-changes",
       "routes": [
-        "/api/control/groups/:groupId/acceptance/test-changes"
+        {
+          "path": "/api/control/groups/:groupId/acceptance/test-changes",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -225,7 +237,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "add-group-dependency",
       "routes": [
-        "/api/control/groups/:groupId/dependencies/add"
+        {
+          "path": "/api/control/groups/:groupId/dependencies/add",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -266,7 +281,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "add-live-note",
       "routes": [
-        "/api/control/groups/:groupId/tasks/:taskId/live-notes"
+        {
+          "path": "/api/control/groups/:groupId/tasks/:taskId/live-notes",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -307,7 +325,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "allow-request",
       "routes": [
-        "/api/control/groups/:groupId/allowances/allow"
+        {
+          "path": "/api/control/groups/:groupId/allowances/allow",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -374,7 +395,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "answer-preexisting-failure",
       "routes": [
-        "/api/control/groups/:groupId/preexisting-failure"
+        {
+          "path": "/api/control/groups/:groupId/preexisting-failure",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -418,7 +442,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "apply-agent-update",
       "routes": [
-        "/api/control/operator/apply-agent-update"
+        {
+          "path": "/api/control/operator/apply-agent-update",
+          "target": "per-verb"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -448,7 +475,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "approve-pending-decision",
       "routes": [
-        "/api/control/groups/:groupId/decisions/approve"
+        {
+          "path": "/api/control/groups/:groupId/decisions/approve",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -489,7 +519,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "archive-group",
       "routes": [
-        "/api/control/groups/:groupId/archive"
+        {
+          "path": "/api/control/groups/:groupId/archive",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -524,7 +557,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "clear-spend-cap",
       "routes": [
-        "/api/control/operator/clear-spend-cap"
+        {
+          "path": "/api/control/operator/clear-spend-cap",
+          "target": "spend"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -560,7 +596,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "close-group",
       "routes": [
-        "/api/control/groups/:groupId/close"
+        {
+          "path": "/api/control/groups/:groupId/close",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -589,7 +628,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "close-run",
       "routes": [
-        "/api/control/groups/:groupId/close-run"
+        {
+          "path": "/api/control/groups/:groupId/close-run",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -625,7 +667,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "confirm",
       "routes": [
-        "/api/control/groups/:groupId/confirm"
+        {
+          "path": "/api/control/groups/:groupId/confirm",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -703,7 +748,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "continue-task",
       "routes": [
-        "/api/control/groups/:groupId/tasks/:taskId/continue"
+        {
+          "path": "/api/control/groups/:groupId/tasks/:taskId/continue",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -748,7 +796,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "correction-close",
       "routes": [
-        "/api/control/corrections/:correctionId/close"
+        {
+          "path": "/api/control/corrections/:correctionId/close",
+          "target": "corrections"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -799,7 +850,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "correction-debug-open",
       "routes": [
-        "/api/control/corrections/:correctionId/debug-group"
+        {
+          "path": "/api/control/corrections/:correctionId/debug-group",
+          "target": "debug-open"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -852,7 +906,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "correction-record",
       "routes": [
-        "/api/control/corrections"
+        {
+          "path": "/api/control/corrections",
+          "target": "corrections"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -908,7 +965,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "correction-withdraw",
       "routes": [
-        "/api/control/corrections/:correctionId/withdraw"
+        {
+          "path": "/api/control/corrections/:correctionId/withdraw",
+          "target": "corrections"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -937,7 +997,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "estimate",
       "routes": [
-        "/api/control/groups/:groupId/estimates"
+        {
+          "path": "/api/control/groups/:groupId/estimates",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -977,7 +1040,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "flow-answer",
       "routes": [
-        "/api/control/flows/answer"
+        {
+          "path": "/api/control/flows/answer",
+          "target": "flows"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -1056,7 +1122,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "flow-effect",
       "routes": [
-        "/api/control/flows/effect"
+        {
+          "path": "/api/control/flows/effect",
+          "target": "flows"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -1121,7 +1190,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "flow-message",
       "routes": [
-        "/api/control/flows/messages"
+        {
+          "path": "/api/control/flows/messages",
+          "target": "flows"
+        }
       ],
       "access": "any",
       "socketTier": "flow-message",
@@ -1506,7 +1578,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "flow-plan",
       "routes": [
-        "/api/control/flows/plan"
+        {
+          "path": "/api/control/flows/plan",
+          "target": "flows"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -1537,7 +1612,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "flow-plan-step",
       "routes": [
-        "/api/control/flows/plan-step"
+        {
+          "path": "/api/control/flows/plan-step",
+          "target": "flows"
+        }
       ],
       "access": "human-only",
       "socketTier": "flow-plan-step",
@@ -1609,7 +1687,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "flow-pool",
       "routes": [
-        "/api/control/flows/pool"
+        {
+          "path": "/api/control/flows/pool",
+          "target": "flows"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -1647,7 +1728,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "flow-rerun",
       "routes": [
-        "/api/control/flows/rerun"
+        {
+          "path": "/api/control/flows/rerun",
+          "target": "flows"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -1717,7 +1801,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "flow-start",
       "routes": [
-        "/api/control/flows"
+        {
+          "path": "/api/control/flows",
+          "target": "flows"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -1788,7 +1875,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "handoff-stop",
       "routes": [
-        "/api/control/groups/:groupId/handoff-stop"
+        {
+          "path": "/api/control/groups/:groupId/handoff-stop",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -1823,7 +1913,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "import-plan",
       "routes": [
-        "/api/control/groups/import-plan"
+        {
+          "path": "/api/control/groups/import-plan",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -1895,7 +1988,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "integrate-now",
       "routes": [
-        "/api/control/groups/:groupId/integration/now"
+        {
+          "path": "/api/control/groups/:groupId/integration/now",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -1924,7 +2020,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "multi-dir-landing",
       "routes": [
-        "/api/control/groups/:groupId/multi-dir-landing"
+        {
+          "path": "/api/control/groups/:groupId/multi-dir-landing",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -1964,7 +2063,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "pause-dispatch",
       "routes": [
-        "/api/control/groups/:groupId/pause-dispatch"
+        {
+          "path": "/api/control/groups/:groupId/pause-dispatch",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -1993,7 +2095,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "plan-library-archive",
       "routes": [
-        "/api/control/plan-library/archive"
+        {
+          "path": "/api/control/plan-library/archive",
+          "target": "plan-library"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -2024,7 +2129,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "plan-library-import",
       "routes": [
-        "/api/control/plan-library/import"
+        {
+          "path": "/api/control/plan-library/import",
+          "target": "plan-library"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -2067,7 +2175,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "plan-library-save",
       "routes": [
-        "/api/control/plan-library/save"
+        {
+          "path": "/api/control/plan-library/save",
+          "target": "plan-library"
+        }
       ],
       "access": "human-only",
       "socketTier": "plan-library-save",
@@ -2120,7 +2231,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "proposal-edit",
       "routes": [
-        "/api/control/groups/:groupId/proposal/edit"
+        {
+          "path": "/api/control/groups/:groupId/proposal/edit",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2248,7 +2362,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "proposal-set-agent",
       "routes": [
-        "/api/control/groups/:groupId/proposal/agent"
+        {
+          "path": "/api/control/groups/:groupId/proposal/agent",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2303,7 +2420,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "ratify-flagged-decision",
       "routes": [
-        "/api/control/groups/:groupId/decisions/ratify"
+        {
+          "path": "/api/control/groups/:groupId/decisions/ratify",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -2343,7 +2463,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "recheck-acceptance",
       "routes": [
-        "/api/control/groups/:groupId/acceptance/recheck"
+        {
+          "path": "/api/control/groups/:groupId/acceptance/recheck",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2372,7 +2495,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "recovery-retry",
       "routes": [
-        "/api/control/recovery/retry"
+        {
+          "path": "/api/control/recovery/retry",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2419,7 +2545,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "reject-pending-decision",
       "routes": [
-        "/api/control/groups/:groupId/decisions/reject"
+        {
+          "path": "/api/control/groups/:groupId/decisions/reject",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -2459,7 +2588,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "remove-group-dependency",
       "routes": [
-        "/api/control/groups/:groupId/dependencies/remove"
+        {
+          "path": "/api/control/groups/:groupId/dependencies/remove",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -2495,7 +2627,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "reopen-task",
       "routes": [
-        "/api/control/groups/:groupId/reopen-task"
+        {
+          "path": "/api/control/groups/:groupId/reopen-task",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2536,7 +2671,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-amend-criterion",
       "routes": [
-        "/api/control/groups/:groupId/requirement/criteria/amend"
+        {
+          "path": "/api/control/groups/:groupId/requirement/criteria/amend",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -2586,7 +2724,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-answer",
       "routes": [
-        "/api/control/groups/:groupId/requirement/answer"
+        {
+          "path": "/api/control/groups/:groupId/requirement/answer",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2636,7 +2777,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-clarify-more",
       "routes": [
-        "/api/control/groups/:groupId/requirement/clarify-more"
+        {
+          "path": "/api/control/groups/:groupId/requirement/clarify-more",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2665,7 +2809,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-classify",
       "routes": [
-        "/api/control/groups/:groupId/requirement/classify"
+        {
+          "path": "/api/control/groups/:groupId/requirement/classify",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2707,7 +2854,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-consensus",
       "routes": [
-        "/api/control/groups/:groupId/requirement/consensus"
+        {
+          "path": "/api/control/groups/:groupId/requirement/consensus",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2742,7 +2892,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-draft-accept",
       "routes": [
-        "/api/control/groups/:groupId/requirement/accept"
+        {
+          "path": "/api/control/groups/:groupId/requirement/accept",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2787,7 +2940,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-draft-edit",
       "routes": [
-        "/api/control/groups/:groupId/requirement/edit"
+        {
+          "path": "/api/control/groups/:groupId/requirement/edit",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2929,7 +3085,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-draft-feedback",
       "routes": [
-        "/api/control/groups/:groupId/requirement/feedback"
+        {
+          "path": "/api/control/groups/:groupId/requirement/feedback",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -2965,7 +3124,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-open",
       "routes": [
-        "/api/control/requirements"
+        {
+          "path": "/api/control/requirements",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3026,7 +3188,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-resplit",
       "routes": [
-        "/api/control/groups/:groupId/requirement/resplit"
+        {
+          "path": "/api/control/groups/:groupId/requirement/resplit",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3069,7 +3234,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-revise",
       "routes": [
-        "/api/control/groups/:groupId/requirement/revise"
+        {
+          "path": "/api/control/groups/:groupId/requirement/revise",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3111,7 +3279,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "requirement-set-agent",
       "routes": [
-        "/api/control/groups/:groupId/requirement/set-agent"
+        {
+          "path": "/api/control/groups/:groupId/requirement/set-agent",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3154,7 +3325,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "resolve-folder-change",
       "routes": [
-        "/api/control/groups/:groupId/folder-change"
+        {
+          "path": "/api/control/groups/:groupId/folder-change",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -3204,7 +3378,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "resolve-integration-conflict",
       "routes": [
-        "/api/control/groups/:groupId/integration/resolve"
+        {
+          "path": "/api/control/groups/:groupId/integration/resolve",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -3233,7 +3410,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "resume-check",
       "routes": [
-        "/api/control/repositories/:repoId/checks/resume"
+        {
+          "path": "/api/control/repositories/:repoId/checks/resume",
+          "target": "repository"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -3264,7 +3444,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "resume-dispatch",
       "routes": [
-        "/api/control/groups/:groupId/resume-dispatch"
+        {
+          "path": "/api/control/groups/:groupId/resume-dispatch",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3293,7 +3476,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "resume-from-handoff",
       "routes": [
-        "/api/control/groups/:groupId/resume-from-handoff"
+        {
+          "path": "/api/control/groups/:groupId/resume-from-handoff",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3338,7 +3524,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "retry-integration",
       "routes": [
-        "/api/control/groups/:groupId/integration/retry"
+        {
+          "path": "/api/control/groups/:groupId/integration/retry",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -3367,7 +3556,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "retry-task",
       "routes": [
-        "/api/control/groups/:groupId/retry-task"
+        {
+          "path": "/api/control/groups/:groupId/retry-task",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3427,7 +3619,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "review-accept",
       "routes": [
-        "/api/control/groups/:groupId/review/accept"
+        {
+          "path": "/api/control/groups/:groupId/review/accept",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3463,7 +3658,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "review-fix",
       "routes": [
-        "/api/control/groups/:groupId/review/fix"
+        {
+          "path": "/api/control/groups/:groupId/review/fix",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3504,7 +3702,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "review-rerun",
       "routes": [
-        "/api/control/groups/:groupId/review/rerun"
+        {
+          "path": "/api/control/groups/:groupId/review/rerun",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3542,7 +3743,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "revoke-allowance",
       "routes": [
-        "/api/control/groups/:groupId/allowances/revoke"
+        {
+          "path": "/api/control/groups/:groupId/allowances/revoke",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -3576,7 +3780,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "run-check-now",
       "routes": [
-        "/api/control/repositories/:repoId/checks/run"
+        {
+          "path": "/api/control/repositories/:repoId/checks/run",
+          "target": "repository"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -3607,7 +3814,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "schedule-enable",
       "routes": [
-        "/api/control/schedules/:scheduleId/enable"
+        {
+          "path": "/api/control/schedules/:scheduleId/enable",
+          "target": "schedule"
+        }
       ],
       "access": "human-only",
       "socketTier": "schedule-enable",
@@ -3655,7 +3865,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "schedule-from-group",
       "routes": [
-        "/api/control/groups/:groupId/schedule"
+        {
+          "path": "/api/control/groups/:groupId/schedule",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -3713,7 +3926,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "schedule-remove",
       "routes": [
-        "/api/control/schedules/:scheduleId/remove"
+        {
+          "path": "/api/control/schedules/:scheduleId/remove",
+          "target": "schedule"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -3744,7 +3960,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "schedule-resume",
       "routes": [
-        "/api/control/schedules/:scheduleId/resume"
+        {
+          "path": "/api/control/schedules/:scheduleId/resume",
+          "target": "schedule"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -3775,7 +3994,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "schedule-set",
       "routes": [
-        "/api/control/schedules/:scheduleId"
+        {
+          "path": "/api/control/schedules/:scheduleId",
+          "target": "schedule"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -3952,7 +4174,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-agent-preferences",
       "routes": [
-        "/api/control/operator/agent-preferences"
+        {
+          "path": "/api/control/operator/agent-preferences",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -3986,7 +4211,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-check-locks",
       "routes": [
-        "/api/control/operator/checks/locks"
+        {
+          "path": "/api/control/operator/checks/locks",
+          "target": "orchestration"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -4018,8 +4246,14 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-check-settings",
       "routes": [
-        "/api/control/repositories/:repoId/checks/settings",
-        "/api/control/operator/checks/settings"
+        {
+          "path": "/api/control/repositories/:repoId/checks/settings",
+          "target": "repository"
+        },
+        {
+          "path": "/api/control/operator/checks/settings",
+          "target": "orchestration"
+        }
       ],
       "access": "human-only",
       "socketTier": "set-check-settings",
@@ -4132,7 +4366,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-criteria-review",
       "routes": [
-        "/api/control/repositories/:repoId/criteria-review"
+        {
+          "path": "/api/control/repositories/:repoId/criteria-review",
+          "target": "per-verb"
+        }
       ],
       "access": "human-only",
       "socketTier": "open",
@@ -4166,7 +4403,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-flow-locks",
       "routes": [
-        "/api/control/operator/flows/locks"
+        {
+          "path": "/api/control/operator/flows/locks",
+          "target": "orchestration"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -4214,8 +4454,14 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-flow-settings",
       "routes": [
-        "/api/control/repositories/:repoId/flows/settings",
-        "/api/control/operator/flows/settings"
+        {
+          "path": "/api/control/repositories/:repoId/flows/settings",
+          "target": "repository"
+        },
+        {
+          "path": "/api/control/operator/flows/settings",
+          "target": "orchestration"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -4284,7 +4530,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-group-integration",
       "routes": [
-        "/api/control/groups/:groupId/integration"
+        {
+          "path": "/api/control/groups/:groupId/integration",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "set-group-integration",
@@ -4350,7 +4599,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-integration-scheme",
       "routes": [
-        "/api/control/repositories/:repoId/integration"
+        {
+          "path": "/api/control/repositories/:repoId/integration",
+          "target": "per-verb"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -4410,7 +4662,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-limit",
       "routes": [
-        "/api/control/groups/:groupId/set-limit"
+        {
+          "path": "/api/control/groups/:groupId/set-limit",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -4450,7 +4705,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-orchestration-settings",
       "routes": [
-        "/api/control/operator/set-orchestration-settings"
+        {
+          "path": "/api/control/operator/set-orchestration-settings",
+          "target": "orchestration"
+        }
       ],
       "access": "human-only",
       "socketTier": "set-orchestration-settings",
@@ -4520,8 +4778,14 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-scheduled-check",
       "routes": [
-        "/api/control/repositories/:repoId/checks/scheduled",
-        "/api/control/operator/checks/scheduled"
+        {
+          "path": "/api/control/repositories/:repoId/checks/scheduled",
+          "target": "repository"
+        },
+        {
+          "path": "/api/control/operator/checks/scheduled",
+          "target": "orchestration"
+        }
       ],
       "access": "human-only",
       "socketTier": "set-scheduled-check",
@@ -4579,7 +4843,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-spend-cap",
       "routes": [
-        "/api/control/operator/set-spend-cap"
+        {
+          "path": "/api/control/operator/set-spend-cap",
+          "target": "spend"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -4621,7 +4888,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-task-labels",
       "routes": [
-        "/api/control/groups/:groupId/tasks/:taskId/labels"
+        {
+          "path": "/api/control/groups/:groupId/tasks/:taskId/labels",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -4666,7 +4936,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-task-loop",
       "routes": [
-        "/api/control/groups/:groupId/tasks/:taskId/loop"
+        {
+          "path": "/api/control/groups/:groupId/tasks/:taskId/loop",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -4707,7 +4980,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-usage-calendar",
       "routes": [
-        "/api/control/operator/set-usage-calendar"
+        {
+          "path": "/api/control/operator/set-usage-calendar",
+          "target": "spend"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",
@@ -4743,7 +5019,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "set-workspace-mode",
       "routes": [
-        "/api/control/repositories/:repoId/workspace-mode"
+        {
+          "path": "/api/control/repositories/:repoId/workspace-mode",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -4773,7 +5052,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "settle-unknown-usage",
       "routes": [
-        "/api/control/groups/:groupId/settle-unknown-usage"
+        {
+          "path": "/api/control/groups/:groupId/settle-unknown-usage",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "settle-unknown-usage",
@@ -4814,7 +5096,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "start",
       "routes": [
-        "/api/control/groups/:groupId/start"
+        {
+          "path": "/api/control/groups/:groupId/start",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -4843,7 +5128,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "unarchive-group",
       "routes": [
-        "/api/control/groups/:groupId/unarchive"
+        {
+          "path": "/api/control/groups/:groupId/unarchive",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -4872,7 +5160,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "unclose-group",
       "routes": [
-        "/api/control/groups/:groupId/unclose"
+        {
+          "path": "/api/control/groups/:groupId/unclose",
+          "target": "from-params"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -4901,7 +5192,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "usage-pause-decide",
       "routes": [
-        "/api/control/groups/:groupId/tasks/:taskId/usage-pause"
+        {
+          "path": "/api/control/groups/:groupId/tasks/:taskId/usage-pause",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -4955,7 +5249,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "verify-saved-result",
       "routes": [
-        "/api/control/groups/:groupId/tasks/:taskId/verify-saved-result"
+        {
+          "path": "/api/control/groups/:groupId/tasks/:taskId/verify-saved-result",
+          "target": "per-verb"
+        }
       ],
       "access": "any",
       "socketTier": null,
@@ -4995,7 +5292,10 @@ export const OPERATIONS: OperationSurface = {
     {
       "verb": "waive-acceptance",
       "routes": [
-        "/api/control/groups/:groupId/acceptance/waive"
+        {
+          "path": "/api/control/groups/:groupId/acceptance/waive",
+          "target": "from-params"
+        }
       ],
       "access": "human-only",
       "socketTier": "token",

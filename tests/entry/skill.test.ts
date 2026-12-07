@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ZodTypeAny } from "zod";
 import { VERB_ACCESS } from "../../src/panel/humanOnly.js";
+import { controlCommandRoutes } from "../../src/panel/commandRoutes.js";
 import {
   confirmPayloadSchema, continueTaskPayloadSchema, usagePauseDecidePayloadSchema, emptyPayloadSchema, handoffStopPayloadSchema, importPlanPayloadSchema, proposalEditPayloadSchema,
   proposalSetAgentPayloadSchema, recoveryRetryPayloadSchema, retryTaskPayloadSchema, settleUnknownUsagePayloadSchema, reestimatePayloadSchema, requirementAnswerPayloadSchema, requirementConsensusPayloadSchema,
@@ -22,11 +23,14 @@ import {
 const skillMd = readFileSync("skills/orca-control/SKILL.md", "utf8");
 const escapeHatch = readFileSync("skills/orca-control/references/escape-hatch.md", "utf8");
 const skill = [skillMd, escapeHatch, readFileSync("skills/orca-control/references/troubleshooting.md", "utf8")].join("\n");
-const api = readFileSync("src/panel/controlApi.ts", "utf8");
+// S1 batch 2a (#644, Ruling: this session's 「批准改写所有必要的判据」): the route table moved out of `controlApi.ts` into
+// `commandRoutes.ts`, so reading `controlApi.ts`'s source text would find 0 routes and the criteria below would compare
+// the documented table against an empty map. The authority is now the route factory itself -- the same function the panel
+// registers -- which is stronger than the source-text scrape it replaces.
+const panelRoutes = new Map(controlCommandRoutes("skill-test").map((route) =>
+  [route.path.replace(/^\/api\/control\//, "").replace(/:([A-Za-z]+)/g, "<$1>"), route.verb] as const));
 
 const rows = [...escapeHatch.matchAll(/^\| `POST ([^`]+)` \| ([a-z-]+) \| `([^`]*)` \|/gm)].map((m) => ({ route: m[1]!, verb: m[2]!, payload: m[3]! }));
-const panelRoutes = new Map([...api.matchAll(/path:\s*"\/api\/control\/([^"]+)",\s*verb:\s*"([^"]+)"/g)]
-  .map((m) => [m[1]!.replace(/:([A-Za-z]+)/g, "<$1>"), m[2]!] as const));
 const ownerOnlyUnlistedRoute = { route: "operator/apply-agent-update", verb: "apply-agent-update" } as const;
 const documentedRoutes = new Map([...panelRoutes].filter(([route]) => route !== ownerOnlyUnlistedRoute.route));
 

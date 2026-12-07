@@ -31,7 +31,7 @@ describe("the checked-in operations table matches the frozen surface (#644 S1 Ta
   });
 
   it("carries each verb's routes exactly as the oracle recorded them (verb, path, multiplicity)", () => {
-    for (const row of OPERATIONS.rows) expect(row.routes.slice().sort(), row.verb).toEqual(routesOf(row.verb));
+    for (const row of OPERATIONS.rows) expect(row.routes.map((route) => route.path).sort(), row.verb).toEqual(routesOf(row.verb));
     expect(OPERATIONS.rows.reduce((n, row) => n + row.routes.length, 0)).toBe(oracle.counts.routePaths);
   });
 

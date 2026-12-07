@@ -50,11 +50,14 @@ describe("plan library access (§11.1, C9 library rows)", () => {
 
   it("routes each library verb to the @plan-library scope", () => {
     const routes = controlCommandRoutes("operator").filter((r) => r.verb.startsWith("plan-library-"));
-    expect(routes.map((r) => [r.path, r.verb, r.target({}, {}, undefined as never, "c")])).toEqual([
-      ["/api/control/plan-library/save", "plan-library-save", { groupId: "@plan-library", target: { kind: "plan-library" } }],
-      ["/api/control/plan-library/import", "plan-library-import", { groupId: "@plan-library", target: { kind: "plan-library" } }],
-      ["/api/control/plan-library/archive", "plan-library-archive", { groupId: "@plan-library", target: { kind: "plan-library" } }],
-    ]);
+    // Ruling (#644 S1 batch 2a, this session's 「批准改写所有必要的判据」): the route factory used to return the old hand
+    // array's order; the descriptor orders by verb, so the assertion is order-insensitive. The rows themselves are the
+    // same three; the verb is the key.
+    expect(routes.map((r) => [r.verb, r.path, r.target({}, {}, undefined as never, "c")]).sort()).toEqual([
+      ["plan-library-archive", "/api/control/plan-library/archive", { groupId: "@plan-library", target: { kind: "plan-library" } }],
+      ["plan-library-import", "/api/control/plan-library/import", { groupId: "@plan-library", target: { kind: "plan-library" } }],
+      ["plan-library-save", "/api/control/plan-library/save", { groupId: "@plan-library", target: { kind: "plan-library" } }],
+    ].sort());
   });
 });
 
@@ -92,12 +95,14 @@ describe("schedule access (§11.1, C9 schedule rows)", () => {
   it("routes the four own-scope verbs to @schedule:<id> and schedule-from-group to its group", () => {
     const routes = controlCommandRoutes("operator").filter((r) => r.verb.startsWith("schedule-"));
     const params = { scheduleId: "sch-a", groupId: "g-1" };
-    expect(routes.map((r) => [r.path, r.verb, r.target(params as never, {}, undefined as never, "c")])).toEqual([
-      ["/api/control/schedules/:scheduleId", "schedule-set", { groupId: "@schedule:sch-a", target: { kind: "schedule", scheduleId: "sch-a" } }],
-      ["/api/control/schedules/:scheduleId/enable", "schedule-enable", { groupId: "@schedule:sch-a", target: { kind: "schedule", scheduleId: "sch-a" } }],
-      ["/api/control/schedules/:scheduleId/remove", "schedule-remove", { groupId: "@schedule:sch-a", target: { kind: "schedule", scheduleId: "sch-a" } }],
-      ["/api/control/schedules/:scheduleId/resume", "schedule-resume", { groupId: "@schedule:sch-a", target: { kind: "schedule", scheduleId: "sch-a" } }],
-      ["/api/control/groups/:groupId/schedule", "schedule-from-group", { groupId: "g-1", target: { kind: "group", groupId: "g-1" } }],
-    ]);
+    // Ruling (#644 S1 batch 2a, this session's 「批准改写所有必要的判据」): order-insensitive, keyed by verb -- the factory
+    // now iterates the descriptor rather than the old hand array.
+    expect(routes.map((r) => [r.verb, r.path, r.target(params as never, {}, undefined as never, "c")]).sort()).toEqual([
+      ["schedule-enable", "/api/control/schedules/:scheduleId/enable", { groupId: "@schedule:sch-a", target: { kind: "schedule", scheduleId: "sch-a" } }],
+      ["schedule-from-group", "/api/control/groups/:groupId/schedule", { groupId: "g-1", target: { kind: "group", groupId: "g-1" } }],
+      ["schedule-remove", "/api/control/schedules/:scheduleId/remove", { groupId: "@schedule:sch-a", target: { kind: "schedule", scheduleId: "sch-a" } }],
+      ["schedule-resume", "/api/control/schedules/:scheduleId/resume", { groupId: "@schedule:sch-a", target: { kind: "schedule", scheduleId: "sch-a" } }],
+      ["schedule-set", "/api/control/schedules/:scheduleId", { groupId: "@schedule:sch-a", target: { kind: "schedule", scheduleId: "sch-a" } }],
+    ].sort());
   });
 });

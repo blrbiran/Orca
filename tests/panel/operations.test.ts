@@ -19,8 +19,7 @@ const oracle = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../docs/
   counts: { routeVerbs: number; routePaths: number; registryVerbRows: number; distinctCliVerbs: number; verbsInAccessTable: number };
   routes: Array<{ verb: string; path: string }>;
 };
-const controlApiSource = readFileSync(resolve(import.meta.dirname, "../../src/panel/controlApi.ts"), "utf8");
-const derived = deriveOperations(controlApiSource);
+const derived = deriveOperations();
 
 const routesOf = (verb: string): string[] => oracle.routes.filter((route) => route.verb === verb).map((route) => route.path).sort();
 
@@ -31,7 +30,7 @@ describe("the operation descriptors match the frozen surface (#644 S1)", () => {
   });
 
   it("carries each verb's routes exactly as the oracle recorded them (verb, path, multiplicity)", () => {
-    for (const row of derived.rows) expect(row.routes.slice().sort(), row.verb).toEqual(routesOf(row.verb));
+    for (const row of derived.rows) expect(row.routes.map((route) => route.path).sort(), row.verb).toEqual(routesOf(row.verb));
     expect(derived.rows.reduce((n, row) => n + row.routes.length, 0)).toBe(oracle.counts.routePaths);
   });
 

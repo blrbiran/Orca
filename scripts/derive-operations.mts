@@ -9,8 +9,9 @@
 // it again on the same tree produces the same bytes, which is what makes it reviewable in a diff.
 //
 // What it cannot read from the modules, it names in `gaps` so the reader sees what was not derivable:
-//   • the dispatch handler is a *statement* in controlApi.ts's switch (`await service.confirm(command)`), not a value;
-//     the generator reads each arm's source text and copies it verbatim.
+//   • the dispatch statement is synthesised from `VERB_HANDLERS` (src/panel/routeBehaviour.ts), which *is* the dispatch now.
+//     Before S1 batch 2a it was scraped out of controlApi.ts's switch; that switch no longer exists, and reading a source
+//     text for behaviour was always the weaker proof.
 //   • the payload builders live on the CLI rows; they are copied by reference (the function source), not re-written.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -18,11 +19,18 @@ import { fileURLToPath } from "node:url";
 import { REGISTRY } from "../src/commands/registry.js";
 import { HUMAN_ONLY_FIELDS, SOCKET_TIER, VERB_ACCESS } from "../src/panel/humanOnly.js";
 import { tierPredicateName } from "../src/panel/tierPredicates.js";
-import { controlCommandRoutes } from "../src/panel/controlApi.js";
+
+import { routeTargets, VERB_HANDLERS, SPEND_SCOPED, ORCHESTRATION_SCOPED, FLOWS_SCOPED, PLAN_LIBRARY_SCOPED, SCHEDULE_SCOPED, REPOSITORY_SCOPED, CORRECTIONS_SCOPED, DEBUG_OPEN_SCOPED } from "../src/panel/routeBehaviour.js";
+
 
 export interface OperationRow {
   verb: string;
-  routes: string[];
+  /**
+   * Every route this verb serves, with the name of the builder that resolves its target. The name is data; the builder is
+   * a function in `routeBehaviour.ts`. A path list alone cannot drive the route table (the builder is what a route *does*),
+   * and a second table of paths would be the duplicate this slice exists to remove.
+   */
+  routes: Array<{ path: string; target: string }>;
   access: string | null;
   /**
    * SOCKET_TIER's own row for the bare verb, or null: the tier string ("open" / "token"), or the *name* of a predicate in
@@ -42,38 +50,70 @@ export interface OperationRow {
 }
 export interface OperationSurfaceData { schema: "orca-operations-v1"; rows: OperationRow[]; gaps: string[] }
 
-/** The switch's arms: verb -> the statement after `case "verb":` up to `break;` (a grouped arm yields the same text). */
-function dispatchArms(source: string): Map<string, string> {
-  const arms = new Map<string, string>();
-  const start = source.indexOf("switch (command.verb) {");
-  const defaultAt = source.indexOf('default: throw new ControlError("route-not-found")', start);
-  if (start < 0 || defaultAt < 0) throw new Error("dispatch switch not found in controlApi.ts");
-  const body = source.slice(start, defaultAt);
-  const parts = body.split(/\n\s*case\s+/).slice(1);
-  for (const part of parts) {
-    const first = /^"([a-z0-9-]+)":/.exec(part);
-    if (first === null) continue;
-    const verbs: string[] = [first[1]!];
-    let rest = part.slice(first[0].length);
-    for (;;) {
-      const more = /^\s*case\s+"([a-z0-9-]+)":/.exec(rest);
-      if (more === null) break;
-      verbs.push(more[1]!);
-      rest = rest.slice(more[0].length);
-    }
-    const statement = rest.split("break;")[0]!.trim();
-    for (const verb of verbs) arms.set(verb, statement);
+/**
+ * The dispatch statement, rebuilt from the handler table: `service.<method>(command)` awaited or not, plus the one arm that
+ * also takes the caller. This is a *description* of the dispatch for the frozen oracle, not a second dispatch.
+ */
+function dispatchStatements(): Map<string, string> {
+  const statements = new Map<string, string>();
+  for (const [verb, handler] of Object.entries(VERB_HANDLERS)) {
+    const call = `service.${handler.method}(command${handler.extra === undefined ? "" : ", { client, principal: principalLabel(principal) }"})`;
+    statements.set(verb, `${handler.awaited ? "await " : ""}${call};`);
   }
-  return arms;
+  return statements;
 }
 
-/** Assemble the descriptor rows from the live modules. Pure: same tree in, same bytes out. */
-export function deriveOperations(controlApiSource: string): OperationSurfaceData {
-  const routesByVerb = new Map<string, string[]>();
-  for (const route of controlCommandRoutes("operations-generator")) {
-    routesByVerb.set(route.verb, [...(routesByVerb.get(route.verb) ?? []), route.path]);
+/** The builders a route may name; identity is the only thing that distinguishes two functions with the same source. */
+const SHARED_BUILDERS: Record<string, unknown> = {
+  "from-params": (params: Record<string, string>) => ({ groupId: String(params.groupId), target: { kind: "group" as const, groupId: String(params.groupId) } }),
+  "spend": SPEND_SCOPED,
+  "orchestration": ORCHESTRATION_SCOPED,
+  "flows": FLOWS_SCOPED,
+  "plan-library": PLAN_LIBRARY_SCOPED,
+  "schedule": SCHEDULE_SCOPED,
+  "repository": REPOSITORY_SCOPED,
+  "corrections": CORRECTIONS_SCOPED,
+  "debug-open": DEBUG_OPEN_SCOPED,
+};
+
+/** The builder each frozen route ran, named; the frozen file records each builder's source, the live module its identity. */
+function FROZEN_ROUTES(): Array<{ path: string; verb: string; target: string }> {
+  const frozen = JSON.parse(readFileSync(resolve(import.meta.dirname, "..", "docs/research/evidence/644-route-behaviour.json"), "utf8")) as {
+    routes: Array<{ path: string; verb: string; target: string }>;
+  };
+  return frozen.routes.map((route) => ({ path: route.path, verb: route.verb, target: nameOfFrozenBuilder(route.verb, route.target) }));
+}
+
+/** Which named builder a frozen route's source text corresponds to. `per-verb` when it is that verb's own builder. */
+function nameOfFrozenBuilder(verb: string, source: string): string {
+  const perVerb = routeTargets("naming-probe")[verb];
+  const flat = (text: string): string => text.replace(/\s+/g, "");
+  // The 53 `:groupId` routes all ran the one `fromParams` builder; its source text identifies it for every such verb.
+  if (flat(source) === "params=>scoped(idSchema.parse(params.groupId))") return "from-params";
+  if (perVerb !== undefined && flat(String(perVerb)) === flat(source)) return "per-verb";
+  for (const [name, builder] of Object.entries(SHARED_BUILDERS)) if (flat(String(builder)) === flat(source)) return name;
+  // The two operator-scoped routes print the same source for every actor id; their probe answer is what identifies them.
+  if (verb === "set-agent-preferences" || verb === "apply-agent-update") return "operator";
+  // Three routes write the repository scope inline rather than naming the constant; same behaviour, same function shape.
+  if (flat(source).includes("@repository:") && flat(source).includes("kind:\"repository\"")) return "per-verb";
+  return "per-verb";
+}
+
+function targetName(target: unknown, verb: string): string {
+  void verb;
+  for (const [name, shared] of Object.entries(SHARED_BUILDERS)) if (shared === target) return name;
+  return "per-verb";
+}
+
+export function deriveOperations(): OperationSurfaceData {
+  // Routes come from the one source that still knows them without the descriptor: the frozen route-behaviour evidence,
+  // which records every path, verb and builder before this slice moved them. Using `controlCommandRoutes()` here would be
+  // circular -- it reads the descriptor this function writes.
+  const routesByVerb = new Map<string, Array<{ path: string; target: string }>>();
+  for (const route of FROZEN_ROUTES()) {
+    routesByVerb.set(route.verb, [...(routesByVerb.get(route.verb) ?? []), { path: route.path, target: route.target }]);
   }
-  const arms = dispatchArms(controlApiSource);
+  const arms = dispatchStatements();
   const cliByVerb = new Map<string, Array<Record<string, unknown>>>();
   for (const def of REGISTRY) {
     if (def.mapsTo.kind !== "verb") continue;
@@ -127,7 +167,8 @@ export function deriveOperations(controlApiSource: string): OperationSurfaceData
 const invokedDirectly = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedDirectly) {
   const root = resolve(import.meta.dirname, "..");
-  const data = deriveOperations(readFileSync(resolve(root, "src/panel/controlApi.ts"), "utf8"));
+
+  const data = deriveOperations();
   process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
   process.stderr.write(`derive-operations: ${data.rows.length} verbs, ${data.gaps.length} gap(s)\n`);
   for (const gap of data.gaps) process.stderr.write(`  gap: ${gap}\n`);
