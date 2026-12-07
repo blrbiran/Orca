@@ -64,6 +64,25 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
+### 3.最新（2026-12-07 夜，会话 `59b195e2`）—— #644：真面板 A→B→A ＋ 脊柱 2a/2b/2d 落地 ＋ 复审 REWORK 的更正
+
+- **人的授权（本轮原话要点）**：`allow-push`（12h 有效，**已在 T2 超限时结束**）；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；每次主要改动本地合入 main；四仓 push 授权；卡住先按建议执行、最后报审；本 session 不考虑 context 大小。范围答「A：表示退役＋读模型＋旧 round」。
+- **真面板 A→B→A 完成（S5 的前置，这次不是 isolated label）**：`orca store backup --name pre-real-drill`（5.9 MiB, schema 27, changeSeq 1015）→ `release build` A → `release use A` → `panel restart`（pid 96205，health 报 A 的 `builtAt`，`run.sh` 指制品内 `dist/cli.js`）→ build B → `use B` → restart（pid 5356，health 报 B）→ `use previous` → restart（pid 8606，health 报 A，`open-groups` 仍可用）。schema 27→28 单向迁移在这轮发生且回退后仍可读。证据 `docs/research/evidence/644-real-launchd-drill.log`。**未证**：激活中途崩溃、systemd、往低 schema 回退（按名拒绝）。
+- **独立复审回报 REWORK，两条 Critical 已修**：descriptor 记「谓词源码文本」`eval` 重建会丢闭包（`settle-unknown-usage` 抛 `AGENT_SETTLE_ACKNOWLEDGE is not defined`）⇒ 改为记谓词**名字**，`src/panel/tierPredicates.ts` 持有十个共享函数；`commandRoutes.ts` 初稿又存了一张 path 表（anti-goal）⇒ 已并进 descriptor（`routes[{path, target}]`）。复审的 5–9/11–13/15 条是**文档数字与 oracle 缺口**，已逐条更正（见 spec §9.2）。
+- **已合入本地 main（未推，12 笔）**：见 `git log --oneline origin/main..HEAD`。要点：
+  - `944fc9a9` S1 Task 1b：`src/panel/operations.ts` 真的落地（97 verb）；此前 Task 1 只留了生成器，判据对 **生成器函数** 比，产物缺失也不会红。
+  - `1c306cdd` 真面板演练证据。
+  - `8f8067c7`/`c8f8632d` 行为 oracle：每 route 记 builder **源码文本 ＋ 定参行为探针**（源码文本看不见闭包：`controlCommandRoutes("A")` 与 `("B")` 对 `set-agent-preferences` 打印同一文本却返回不同 target）。
+  - `58649c0e` S1 batch 2b：权限表由 descriptor 派生（`derivedAccess.ts`）。三个变异：丢 escape-hatch 条目、谓词降级成字符串、改一个谓词答案（最后一条同时打红**未改动**的 `accessMatrix`）。
+  - `642e44c0` S1 batch 2a：route 表与 dispatch 改由 descriptor 驱动；`controlApi.ts` 1457→1124 行。**保留旧 switch 的 await 语义**（45 await / 52 不 await），`runDispatch` 是唯一决策点并有判据；「无条件 await」变异见红。两条顺序敏感判据按 Rule 15 改写为顺序无关。
+  - `1cf8163d` spec/plan 更正（见下）。
+  - `078ef10a` S1 batch 2d：`commandVerbSchema` 从 descriptor 派生（100 → 97+3），两个 authority union **不生成**（每臂具名一个 zod schema，effective union 有意换掉 4 个 payload）。oracle `644-verb-schemas.json` 记成员、每臂 target/payload **shape（键集＋可选标记）** 与 schema **名字**。三个变异全红。**踩坑**：enum 用 `string[]` 会把字面量类型变宽，web 的 typecheck 抓到——已让 materializer 同时产出 `OperationVerbName` 字面量 union。
+  - `8e91cc34` batch 2e 的 oracle：`644-web-paths.json`（64 verb / 64 路径）。
+- **文档更正（`1cf8163d`＋spec §9.2）**：`ControlAction` 是 57 成员 / **59** verb（55 字面＋`GroupCardVerb` 4）；`controlTypes.ts` 是**部分**镜像（247 vs 294，46 同名）；测试分层用命令分类后是 **1,048 import src / 58 socket / 40 三层全占**，原先的「64 双层」是并集不是交集。每个 batch 现在都点名一个**含它要搬的字段**的冻结 oracle；surface snapshot 对 2c/2d/2e 不够。
+- **门（现测）**：`npm test` 各批 exit 0（2d 那次 1,075 过；root＋web typecheck 都过）；`check-imports` 11 cycles 基线未动；`check-read-budgets` ok；`check:deletions` ok；`npm run build` RC 0；**`ORCA_SERVICE_REAL=1 npx vitest run tests/service/realSmoke.test.ts` 2/2**（首次红是没先 build，已知形态）。
+- **未做**：2c（缺 full-REGISTRY oracle）、2e 实现（oracle 已备）、2f（退役 hand 表 + 删判据 + ledger）、S4（readGroupFacts）、S5（真面板门已满足，矩阵未迁）。`accessMatrix` 的 ROWS 只覆盖 55 条，2f 删 `derivedAccess.test.ts` 前要补冻结的每 verb tier 快照。ccloop/ccmem/syncskill **零改动、pin 未动**。
+- **⚠️ push 状态**：12 笔只在本地 main（`origin/main..HEAD`），本会话的 allow-push 已随 T2 结束，**push 需人重新授权**。
+
 ### 3.最新（2026-12-07 续，会话 `f7a4c10c`）—— #644：A→B→A 首次跑通（真 launchd）＋两条 Important 修复＋重构总设计与脊柱 Task 1
 
 - **人的授权（本轮原话要点）**：`allow-push`；「尽量把这些 task 都完整做完」；「批准改写所有必要的判据」；「允许必要的付费真跑」；每次主要改动本地合入 main；四仓 push 授权；卡住先按建议执行、最后报审；本 session 不按 context 大小停。路线选择：**A（契约脊柱先行）＋B 第一刀（演练→legacy 删除）并行**，理由是两个不碰同一批文件。
