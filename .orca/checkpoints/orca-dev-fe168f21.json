@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "runId": "orca-dev-fe168f21",
+  "runtime": "claude-code",
+  "sessionRef": "fe168f21-cc1b-4081-b76c-5dfd5edace2a",
+  "writtenAt": "2026-12-07T17:36:59.363Z",
+  "head": "9562c2cd3d6eacaf8c83f731627f54ed2090d320",
+  "level": {
+    "kind": "reading",
+    "level": 343073,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Add membershipIndex setting tests (pump installs/pending/ready, off installs nothing)",
+    "Wire openGroupReadVerification socket arm to setting on; add EXPLAIN QUERY PLAN + counters criterion",
+    "Record health derived.membership only when a projection exists",
+    "Write docs/research results note for ccloop equal-durability write cost"
+  ],
+  "open": [
+    "S4 readGroupFacts: recommend retire (linear, 1 parse/group) — write into §9.3",
+    "ccloop writer switch: recommend no (equal-durability measurement)"
+  ],
+  "awaitingHuman": [],
+  "measurements": [
+    {
+      "command": "cd /Users/biran/code/skills/orca/Orca && npm test -- --run tests/panel/openGroupReadVerification.test.ts",
+      "exitCode": 0,
+      "commit": "9562c2cd3d6eacaf8c83f731627f54ed2090d320",
+      "observedAt": "2026-12-07T17:36:35.275Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe168f21-GRANO1/1.txt"
+    },
+    {
+      "command": "cd /Users/biran/code/skills/orca/Orca && node --import tsx scripts/check-read-budgets.mts",
+      "exitCode": 0,
+      "commit": "9562c2cd3d6eacaf8c83f731627f54ed2090d320",
+      "observedAt": "2026-12-07T17:36:59.304Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe168f21-GRANO1/2.txt"
+    }
+  ]
+}
