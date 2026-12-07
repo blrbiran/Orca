@@ -1,95 +1,74 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  HUMAN_ONLY_FIELDS as HAND_FIELDS,
-  HUMAN_ONLY_VERBS as HAND_VERBS,
-  SOCKET_TIER as HAND_SOCKET,
-  VERB_ACCESS as HAND_VERB_ACCESS,
+  HUMAN_ONLY_FIELDS,
+  HUMAN_ONLY_VERBS,
+  SOCKET_TIER,
+  VERB_ACCESS,
+  socketTier,
 } from "../../src/panel/humanOnly.js";
-import { HUMAN_ONLY_FIELDS, HUMAN_ONLY_VERBS, SOCKET_TIER, VERB_ACCESS } from "../../src/panel/derivedAccess.js";
+import { permissionRefusal } from "../../src/panel/permissions.js";
 
 /**
- * S1 batch 2b (#644): the permission tables the panel enforces are now views of the operation descriptor, and this file is
- * the equivalence proof against the hand tables they replace, taken *before* those tables are deleted.
+ * S1 batch 2f (#644): the panel's permission tables are the operation descriptor's views, and this file is the
+ * equivalence proof against the hand tables that were deleted in this batch, frozen first
+ * (`docs/research/evidence/644-permission-tables.json`).
  *
- * The comparison is on behaviour, not on shape: key order differs by construction (escape-hatch verbs are supplied first,
- * because they have no descriptor row), so an order-sensitive `toEqual` would fail on a difference that cannot change a
- * decision. Every predicate is called with a corpus of payloads that exercises its branches; the corpus is the point —
- * a tier predicate that silently degrades to a string is a widened permission on a spending verb, not a cosmetic bug.
+ * The proof is against *bytes captured while the hand tables existed*, not against a second hand list: after 2f there is
+ * no hand list left to compare with, so a self-comparison would pass no matter what. Every `SOCKET_TIER` entry is called
+ * with the corpus that exercises each predicate's branches; a tier predicate that silently degraded to a string would
+ * widen a spending verb, which is a permission, not a cosmetic bug.
  *
- * Once `humanOnly.ts` no longer exports these four tables this file retires with it; until then it is what proves the
- * derivation did not change an answer.
+ * It also pins the wiring that batch 2b left dangling: `src/panel/permissions.ts` used to import the hand tables, so the
+ * derived table was proved equal to a table nobody read. The last test below answers a real verb through
+ * `permissionRefusal`, so deleting the re-export from `humanOnly.ts` fails here rather than passing silently.
  */
-const PROBES: ReadonlyArray<Record<string, unknown>> = [
-  {},
-  { choice: "accept-unchanged" },
-  { choice: "run" },
-  { capOnly: true, operations: [] },
-  { capOnly: true, operations: [{ op: "add" }] },
-  { kind: "command", body: { command: "pause" } },
-  { kind: "command", body: { command: "defer", effects: { step: "proceed" } } },
-  { kind: "command", body: { command: "defer", effects: { step: "wait" } } },
-  { kind: "message" },
-  { set: { command: "npm test" } },
-  { set: { budgetTokens: 10 } },
-  { set: { trigger: "task" } },
-  { integration: { delivery: "keep" } },
-  { integration: { delivery: "push-branch" } },
-  { criteriaReviewTokens: 1 },
-  { remove: true },
-  { enabled: false },
-  { proposedGroupLimit: 1 },
-  { operations: [{ op: "remove" }] },
-];
+const oracle = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../docs/research/evidence/644-permission-tables.json"), "utf8")) as {
+  counts: { verbs: number; socketEntries: number; probes: number; humanOnlyFieldVerbs: number; humanOnlyVerbs: number };
+  probes: Array<Record<string, unknown>>;
+  verbAccess: Record<string, "any" | "human-only" | "panel">;
+  socketTier: Record<string, unknown[]>;
+  humanOnlyFields: Record<string, string[]>;
+  humanOnlyVerbs: string[];
+};
 
 const value = (entry: unknown, payload: Record<string, unknown>): unknown => (typeof entry === "function" ? (entry as (p: unknown) => unknown)(payload) : entry);
 
-describe("the derived permission tables answer exactly as the hand tables did (#644 S1 batch 2b)", () => {
-  it("VERB_ACCESS: the same 100 verbs with the same tier, order-insensitively", () => {
-    expect(Object.keys(VERB_ACCESS).sort()).toEqual(Object.keys(HAND_VERB_ACCESS).sort());
-    for (const verb of Object.keys(HAND_VERB_ACCESS) as Array<keyof typeof HAND_VERB_ACCESS>) {
-      expect(VERB_ACCESS[verb], verb).toBe(HAND_VERB_ACCESS[verb]);
+describe("the permission tables are the descriptor's views (#644 S1 batch 2f)", () => {
+  it("VERB_ACCESS: the same verbs with the same tier the frozen hand table gave", () => {
+    expect(Object.keys(VERB_ACCESS).sort()).toEqual(Object.keys(oracle.verbAccess).sort());
+    expect(Object.keys(VERB_ACCESS)).toHaveLength(oracle.counts.verbs);
+    for (const [verb, tier] of Object.entries(oracle.verbAccess)) expect((VERB_ACCESS as Record<string, string>)[verb], verb).toBe(tier);
+  });
+
+  it("SOCKET_TIER: every entry, and every predicate answers as it did on every probe", () => {
+    expect(Object.keys(SOCKET_TIER).sort()).toEqual(Object.keys(oracle.socketTier).sort());
+    expect(Object.keys(SOCKET_TIER)).toHaveLength(oracle.counts.socketEntries);
+    expect(oracle.probes).toHaveLength(oracle.counts.probes);
+    for (const [entry, answers] of Object.entries(oracle.socketTier)) {
+      const got = oracle.probes.map((payload) => value((SOCKET_TIER as Record<string, unknown>)[entry], payload));
+      expect(got, entry).toEqual(answers);
     }
   });
 
-  it("SOCKET_TIER: the same entries, and every predicate answers the same on every probe", () => {
-    expect(Object.keys(SOCKET_TIER).sort()).toEqual(Object.keys(HAND_SOCKET).sort());
-    for (const entry of Object.keys(HAND_SOCKET)) {
-      for (const payload of PROBES) {
-        expect(value(SOCKET_TIER[entry], payload), `${entry} on ${JSON.stringify(payload)}`)
-          .toBe(value((HAND_SOCKET as Record<string, unknown>)[entry], payload));
-      }
-    }
+  it("HUMAN_ONLY_FIELDS and HUMAN_ONLY_VERBS: the same verbs and fields, order-insensitively", () => {
+    expect(Object.keys(HUMAN_ONLY_FIELDS).sort()).toEqual(Object.keys(oracle.humanOnlyFields).sort());
+    for (const [verb, fields] of Object.entries(oracle.humanOnlyFields)) expect([...(HUMAN_ONLY_FIELDS as Record<string, readonly string[]>)[verb]!], verb).toEqual(fields);
+    expect([...HUMAN_ONLY_VERBS].sort()).toEqual(oracle.humanOnlyVerbs);
+    expect(HUMAN_ONLY_VERBS).toHaveLength(oracle.counts.humanOnlyVerbs);
   });
 
-  it("HUMAN_ONLY_FIELDS and HUMAN_ONLY_VERBS: the same verbs and the same fields", () => {
-    expect(Object.keys(HUMAN_ONLY_FIELDS).sort()).toEqual(Object.keys(HAND_FIELDS).sort());
-    for (const verb of Object.keys(HAND_FIELDS) as Array<keyof typeof HAND_FIELDS>) {
-      expect([...(HUMAN_ONLY_FIELDS[verb] ?? [])], verb).toEqual([...(HAND_FIELDS[verb] ?? [])]);
-    }
-    expect([...HUMAN_ONLY_VERBS].sort()).toEqual([...HAND_VERBS].sort());
-  });
-
-  it("a predicate is a named shared function, and an unknown name fails loudly instead of becoming a string tier", async () => {
-    // The descriptor records a predicate's *name*, never its source: a rebuilt copy of `settle-unknown-usage` throws
-    // because it closes over AGENT_SETTLE_ACKNOWLEDGE (measured), and a silent fallback would widen a spending verb.
-    const { OPERATIONS } = await import("../../src/panel/operations.js");
-    const predicateRows = OPERATIONS.rows.filter((row) => row.socketTierPredicate || row.socketTierFields.some((field) => field.predicate));
-    const names = predicateRows.flatMap((row) => [
-      ...(row.socketTierPredicate && row.socketTier !== null ? [row.socketTier] : []),
-      ...row.socketTierFields.filter((field) => field.predicate).map((field) => field.tier),
-    ]);
-    // Ten predicate entries (nine verb-level plus proposal-edit.proposedGroupLimit); each a bare identifier.
-    expect(names).toHaveLength(10);
-    for (const name of names) expect(name, name).toMatch(/^[a-z][A-Za-z0-9.-]*$/);
-    // The derived table resolves them to the one shared function object, so a tier cannot fork from its predicate.
-    const { resolveTierPredicate } = await import("../../src/panel/derivedAccess.js");
-    const { TIER_PREDICATES } = await import("../../src/panel/tierPredicates.js");
-    for (const name of names) expect(resolveTierPredicate("probe", "probe", name), name).toBe((TIER_PREDICATES as Record<string, unknown>)[name]);
-    // A name that is not exported is a load-time error, not a fallback.
-    expect(() => resolveTierPredicate("probe", "field", "no-such-predicate")).toThrow(/names tier predicate "no-such-predicate"/);
-    // These two predicates are exactly the ones that read a module constant / a module function and would break if their
-    // source text were re-evaluated in another module scope.
-    expect((TIER_PREDICATES as Record<string, unknown>).flowMessage ?? (TIER_PREDICATES as Record<string, unknown>)["flow-message"]).toBeDefined();
-    expect((TIER_PREDICATES as Record<string, unknown>)["settle-unknown-usage"]).toBeDefined();
+  it("the panel answers through the derived table: a human-only verb is refused to a member, and the tier note rides the refusal", () => {
+    // A member is refused a human-only verb; the answer comes from the table this file just proved, so removing the
+    // re-export from humanOnly.ts (or pointing permissions.ts back at a hand list) fails here.
+    const member = { kind: "user" as const, userId: "u1", name: "member", roles: ["member" as const] };
+    expect(permissionRefusal(member, "set-limit", {})?.code).toBe("control-verb-human-only");
+    expect(permissionRefusal(member, "requirement-open", { limit: "1000" })?.code).toBe("control-field-human-only");
+    // An `any` verb with no human-only field is open to the same member; this is the positive half (a table that
+    // refused everything would pass the two assertions above).
+    expect(permissionRefusal(member, "requirement-open", { idea: "x" })).toBeNull();
+    // The socket tier still distinguishes the two forms of settle-unknown-usage (the predicate reads the payload).
+    expect(socketTier("settle-unknown-usage", {})).toBe("token");
   });
 });
