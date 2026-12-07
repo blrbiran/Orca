@@ -3,41 +3,40 @@
   "runId": "orca-dev-fe168f21",
   "runtime": "claude-code",
   "sessionRef": "fe168f21-cc1b-4081-b76c-5dfd5edace2a",
-  "writtenAt": "2026-12-07T17:36:59.363Z",
-  "head": "9562c2cd3d6eacaf8c83f731627f54ed2090d320",
+  "writtenAt": "2026-12-07T18:05:59.622Z",
+  "head": "d2bb9f531ee92a22c063363bfc16de7df001d709",
   "level": {
     "kind": "reading",
-    "level": 343073,
+    "level": 425379,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 1
   },
   "next": [
-    "Add membershipIndex setting tests (pump installs/pending/ready, off installs nothing)",
-    "Wire openGroupReadVerification socket arm to setting on; add EXPLAIN QUERY PLAN + counters criterion",
-    "Record health derived.membership only when a projection exists",
-    "Write docs/research results note for ccloop equal-durability write cost"
+    "membership index slice done: pump, setting, route, health, criteria, 6 mutants red",
+    "decide next: #646c exact counts / #646d scoped cursor / commandScope.ts slice",
+    "run test:full before any release tag"
   ],
   "open": [
-    "S4 readGroupFacts: recommend retire (linear, 1 parse/group) — write into §9.3",
-    "ccloop writer switch: recommend no (equal-durability measurement)"
+    "#646e Web default switch needs browser + write-storm drill (not done)",
+    "ccmem #656 slice 2; syncskill batching; both independent of Orca"
   ],
   "awaitingHuman": [],
   "measurements": [
     {
-      "command": "cd /Users/biran/code/skills/orca/Orca && npm test -- --run tests/panel/openGroupReadVerification.test.ts",
-      "exitCode": 0,
-      "commit": "9562c2cd3d6eacaf8c83f731627f54ed2090d320",
-      "observedAt": "2026-12-07T17:36:35.275Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe168f21-GRANO1/1.txt"
+      "command": "cd /Users/biran/code/skills/orca/Orca && TMPDIR=/tmp npm test",
+      "exitCode": 2,
+      "commit": "d2bb9f531ee92a22c063363bfc16de7df001d709",
+      "observedAt": "2026-12-07T18:05:35.418Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe168f21-RLhX2g/1.txt"
     },
     {
       "command": "cd /Users/biran/code/skills/orca/Orca && node --import tsx scripts/check-read-budgets.mts",
       "exitCode": 0,
-      "commit": "9562c2cd3d6eacaf8c83f731627f54ed2090d320",
-      "observedAt": "2026-12-07T17:36:59.304Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe168f21-GRANO1/2.txt"
+      "commit": "d2bb9f531ee92a22c063363bfc16de7df001d709",
+      "observedAt": "2026-12-07T18:05:59.522Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe168f21-RLhX2g/2.txt"
     }
   ]
 }
