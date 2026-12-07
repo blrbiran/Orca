@@ -3,57 +3,55 @@
   "runId": "orca-dev-871abe65",
   "runtime": "claude-code",
   "sessionRef": "871abe65-dbf6-407c-92ee-98b5e2a609d8",
-  "writtenAt": "2026-12-07T02:24:35.109Z",
-  "head": "8ebda0aa4d758f41b2e24e9856ee1bce43507ee3",
+  "writtenAt": "2026-12-07T02:57:02.225Z",
+  "head": "e93e5103ad7586424be09dc5fe040cbe1655cc13",
   "level": {
     "kind": "reading",
-    "level": 339615,
+    "level": 457324,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Batch 2c: extend descriptor cli fields (repeatable/humanOnly/variadic) and re-materialise; freeze full-REGISTRY oracle (done: docs/research/evidence/644-cli-registry.json)",
-    "Batch 2c: rewrite verb rows as descriptor projections, criterion tests/commands/registryProjection.test.ts, mutant drop one flag",
-    "Batch 2f: per-verb tier snapshot, delete verbCoverage/skill route half/humanOnly hand tables, ledger entry",
-    "S4 readGroupFacts + parses/group budget arm",
-    "S5 legacy round retirement (types out of scheduler/run.ts first)",
-    "Update three handoffs + executive summary"
+    "Batch 2c: extend OPERATIONS cli with repeatable/humanOnly/variadic, re-materialise, rewrite the 126 verb rows as descriptor projections, criterion vs docs/research/evidence/644-cli-registry.json, mutant drop one flag",
+    "Batch 2f: per-verb tier frozen snapshot (accessMatrix covers only 55/100), delete verbCoverage.test.ts + skill.test.ts route half + humanOnly hand tables, credit deletion ledger",
+    "S4 second half: readGroupFacts shared by card/detail/history/overview",
+    "S5: migrate the recovery matrix (six SIGKILL interleavings, D3, late acceptance), then delete scheduler/run.ts, ControlService.run/runProfiled, makeControlledExecution and engine-only tests"
   ],
   "open": [
-    "#644 S1 batches 2c/2f, S4, S5",
-    "13+1 local commits unpushed at session start; push authorized this session (allow-push)"
+    "#644 S1 2c/2f, S4 fact set, S5 engine deletion",
+    "All four repos pushed this session (ls-remote verified before push)"
   ],
   "awaitingHuman": [],
   "measurements": [
     {
       "command": "npm test",
       "exitCode": 0,
-      "commit": "8ebda0aa4d758f41b2e24e9856ee1bce43507ee3",
-      "observedAt": "2026-12-07T02:24:10.954Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-871abe65-9YgqHc/1.txt"
+      "commit": "e93e5103ad7586424be09dc5fe040cbe1655cc13",
+      "observedAt": "2026-12-07T02:56:38.952Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-871abe65-351lk7/1.txt"
     },
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "8ebda0aa4d758f41b2e24e9856ee1bce43507ee3",
-      "observedAt": "2026-12-07T02:24:11.978Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-871abe65-9YgqHc/2.txt"
-    },
-    {
-      "command": "node --import tsx scripts/materialize-web-paths.mts --check",
-      "exitCode": 0,
-      "commit": "8ebda0aa4d758f41b2e24e9856ee1bce43507ee3",
-      "observedAt": "2026-12-07T02:24:12.055Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-871abe65-9YgqHc/3.txt"
+      "commit": "e93e5103ad7586424be09dc5fe040cbe1655cc13",
+      "observedAt": "2026-12-07T02:56:40.009Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-871abe65-351lk7/2.txt"
     },
     {
       "command": "node --import tsx scripts/check-read-budgets.mts",
       "exitCode": 0,
-      "commit": "8ebda0aa4d758f41b2e24e9856ee1bce43507ee3",
-      "observedAt": "2026-12-07T02:24:35.048Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-871abe65-9YgqHc/4.txt"
+      "commit": "e93e5103ad7586424be09dc5fe040cbe1655cc13",
+      "observedAt": "2026-12-07T02:57:02.077Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-871abe65-351lk7/3.txt"
+    },
+    {
+      "command": "node --import tsx scripts/materialize-web-paths.mts --check",
+      "exitCode": 0,
+      "commit": "e93e5103ad7586424be09dc5fe040cbe1655cc13",
+      "observedAt": "2026-12-07T02:57:02.153Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-871abe65-351lk7/4.txt"
     }
   ]
 }
