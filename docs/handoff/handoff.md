@@ -64,7 +64,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-07 夜，会话 `59b195e2`）—— #644：真面板 A→B→A ＋ 脊柱 2a/2b/2d 落地 ＋ 复审 REWORK 的更正
+### 3.最新（2026-12-07，会话 `871abe65`）—— #644 脊柱：2e 落地、2c 双 oracle 冻结、S4 读路径每群一次 parse、S5 前置类型搬出
+
+- **人的授权（本轮原话要点）**：`allow-push`（12h 有效）；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；每次主要改动完成后本地合入 main；四仓 push 授权；卡住先按建议执行、最后报审；本 session 不考虑 context 大小；完成后更新三仓 handoff 并给 10 行以内的执行摘要。
+- **已合入本地 main（按主题行找）**：
+  - `refactor(web): the browser's command path is the descriptor's route template (#644 S1 batch 2e)`：64-case `controlCommandPath` switch 删除，改为读生成模块 `src/shared/controlCommandPaths.ts`（`scripts/materialize-web-paths.mts` 从 `OPERATIONS` 生成，`--check` 防陈旧）；`:groupId`/`:taskId`/`:correctionId` 经同一 `segment()` 编码替换。判据 `tests/panel/commandPaths.test.ts` 对加固后的 oracle（见下）；两个变异在 `git clone --local` 副本里见红（换两 verb 模板 → 两条断言红；去掉 `segment()` → encoded 臂红、plain 臂绿）。
+  - **oracle 加固（先于动作，Rule 3/9）**：`docs/research/evidence/644-web-paths.json` v2——v1 的夹具不给 taskId/correctionId，64 条里 8 条记成 `undefined`，分不开两个 task 模板；v2 给三个 id 互不相同的夹具，并新增 `encoded` 臂（`g/probe x`、`t/1`、`c#1`）钉住编码。抓取脚本同步改。
+  - `test(commands): freeze the full CLI registry before S1 batch 2c (#644)`：`docs/research/evidence/644-cli-registry.json`（126 行，每行全部数据字段 + 行为函数的存在性/scope 种类），因为 surface snapshot 的 cli 段不含 `repeatable`/`humanOnly`/`variadic`。**2c 的等价证明已就绪，实现未做。**
+  - `perf(read): one group-body parse per group read, shared by both readers (#644 S4)`：`controlViews.groupBody` 与 `queries.readGroupAuthority` 各自 `JSON.parse` 同一 group body（实测 8 群 summary 16 次）；现共享 `readScope.parsedGroups`（按 groupId），各自仍验证自己的 schema，parse 失败不入缓存。实测 16→8、32 群 32；`check-read-budgets` 新增臂「每群 body 恰 parse 一次」。变异（副本里让 authority reader 自己 parse）→ 16/64 → 预算 exit 1。**S4 的第二半（`readGroupFacts` 事实集抽取）未做**，它买的是 SQL 常数不是 parse。
+  - `refactor(scheduler): the round execution port is a leaf the bridge outlives (#644 S5 precondition)`：C4 更正落地——`RoundExecution` 从 `scheduler/run.ts` 搬到叶子 `scheduler/roundExecution.ts`（type-only），`schedulerBridge.ts` 改读叶子，`run.ts` 再导出保持旧调用方。**引擎本身未删**：六个 SIGKILL 交错、D3、迟到接受的恢复矩阵还没迁到新 boot 路径（计划 Task 10），先删会删掉证据。
+- **门（现测）**：每批 `npm test` exit 0（2e 那次 376 过；S4/S5 各 100+ 文件、3 跳过＝opt-in ccloop-protocol，与改前相同）；根/ web typecheck 0；`npm run build` RC 0（web bundle 1,523.99 kB / gzip 453.58）；`check-imports` 11 cycles 未动；`check-read-budgets` ok；`materialize-web-paths --check`、`materialize-operations --check` 均 up to date；`check:deletions` ok。
+- **未做（下一轮按序）**：2c 实现（把 126 行 REGISTRY 改为 descriptor 投影；数据字段已增强进 `OPERATIONS` 的 cli 段待做）→ 2f（先补每 verb tier 冻结快照，accessMatrix 只盖 55/100）→ S4 第二半 → S5 引擎退役。ccloop/ccmem/syncskill 零产品改动、pin 未动。
+
+### 3.上一轮（2026-12-07 夜，会话 `59b195e2`）—— #644：真面板 A→B→A ＋ 脊柱 2a/2b/2d 落地 ＋ 复审 REWORK 的更正
 
 - **人的授权（本轮原话要点）**：`allow-push`（12h 有效，**已在 T2 超限时结束**）；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；每次主要改动本地合入 main；四仓 push 授权；卡住先按建议执行、最后报审；本 session 不考虑 context 大小。范围答「A：表示退役＋读模型＋旧 round」。
 - **真面板 A→B→A 完成（S5 的前置，这次不是 isolated label）**：`orca store backup --name pre-real-drill`（5.9 MiB, schema 27, changeSeq 1015）→ `release build` A → `release use A` → `panel restart`（pid 96205，health 报 A 的 `builtAt`，`run.sh` 指制品内 `dist/cli.js`）→ build B → `use B` → restart（pid 5356，health 报 B）→ `use previous` → restart（pid 8606，health 报 A，`open-groups` 仍可用）。schema 27→28 单向迁移在这轮发生且回退后仍可读。证据 `docs/research/evidence/644-real-launchd-drill.log`。**未证**：激活中途崩溃、systemd、往低 schema 回退（按名拒绝）。
