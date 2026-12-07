@@ -647,3 +647,54 @@ unchanged and is the one C2 of §9.1 names: the mirror is 240 live types that de
 
 Consequence for the slice order: **S3 is not a quick win and should not be scheduled as one.** The dead three can ride
 along with any later S3 work. This correction supersedes the C row's "≈329 lines / first honest cut" sentence.
+
+## §9.4 Two of §9.3's open slices, decided with a measurement (2026-12-08)
+
+The operator asked for a recommendation, not a menu, on the two items §9.3 leaves open (the ccloop writer switch and
+S4's second half). Both answers are "do not do this as scoped", and each has a measurement rather than a preference
+behind it. Full command and output: `docs/research/2026-12-08-ccloop-write-cost-at-equal-durability.mjs` and
+`docs/research/2026-12-05-open-membership-read-benchmark.mts`.
+
+### D. ccloop writer switch — the headline number compares two different durability levels
+
+The §5 row quoted "single append SQLite 0.14 ms vs file 22–27 ms (file includes fsync)". Measured now, at the same
+durability each arm actually has (`node docs/research/2026-12-08-ccloop-write-cost-at-equal-durability.mjs`, Node
+v24.22.3, load 173):
+
+| shape | p50 | p95 |
+|---|---:|---:|
+| file `writeFile`+`rename`, no fsync (today's `writeRunState`) | 0.20–0.27 ms | 0.66–1.49 ms |
+| file append, no fsync (today's `appendEvent`) | 0.04–0.05 ms | 0.38–1.77 ms |
+| SQLite one-event txn, DELETE+NORMAL | 0.37–0.39 ms | 1.0–1.8 ms |
+| SQLite one-event txn, WAL+FULL | 0.09–0.10 ms | 0.18–0.21 ms |
+
+`src/persistence/fileStore.ts` has **zero fsync calls** (its own comment says so), so the repository's current writers
+buy visibility, not durability. Compare like with like and the SQLite candidate is **not faster than the file write it
+would replace** unless it is given a durability level the file writer does not have — which is a durability decision,
+not a speed one, and one the operator has not made.
+
+Decision: **do not switch the default writer in this programme.** What stays on the table, in order of cost:
+1. reduce the *number* of whole-state rewrites (`writeRunState` has six call sites, all through
+   `ownedRunStateWriter.ts`) — a local, reversible change with its own criteria;
+2. if ccloop is ever asked to promise durability across power loss, that is a separate decision with a separate
+   measurement (fsync'd file append vs WAL+FULL), and it must name the cost it adds to every phase transition.
+
+The `storageFormat` reader shipped by #654/#655 stays as the seam a future decision would use. It is not activated here.
+
+### B'. S4's second half (`readGroupFacts`) — a maintainability refactor, not a performance slice
+
+Measured at the tip of this round (`node --import tsx scripts/check-read-budgets.mts`): group detail 15 tasks → 102 SQL,
+60 → 237 (linear); summary parse count is **8 groups → 8, 32 → 32** (one per group, already shared by the two readers);
+health 6 SQL at 2 and at 40 archived groups. The 36,619 ms `all-live-detail` figure is a **bench that reads every group's
+detail in one tick**; the Web reads detail for the selected group (`web/src/App.tsx`'s `fetchControlGroup` call sites all
+take one `groupId`), and no production caller fans out that way.
+
+So S4's remainder buys a smaller constant and one shared fact set — what §9.3's own "honest bound" says. Against that:
+~2,900 lines of read model, one golden per projection, and the correctness surface with the most expensive invariants
+(cursor continuity, damage diagnostics, refusal precedence). Ranked against the operator's stated order
+(performance > debt > algorithm > maintainability > size), it is the *lowest*-value remaining Orca slice, not the next
+one.
+
+Decision: **retire it as a standalone slice.** Extract a fact set only where a *named* consumer needs it later — #646c's
+exact terminal counts, or #646d's scoped cursor — and let that consumer's own criteria justify the extraction. Record it
+in the deletion ledger as a measured non-slice, with these numbers as the reason.
