@@ -857,7 +857,7 @@
     {
       "verb": "set-orchestration-settings",
       "target": "ZodObject{kind}",
-      "payload": "ZodObject{agentTopUpCap?,criteriaReview?,criteriaReviewTokens?,failoverOrder?,maxRunningGroups,quotaWait?,recordPrune?}",
+      "payload": "ZodObject{agentTopUpCap?,criteriaReview?,criteriaReviewTokens?,failoverOrder?,maxRunningGroups,membershipIndex?,quotaWait?,recordPrune?}",
       "rawTarget": "orchestrationCommandTargetSchema",
       "rawPayload": "setOrchestrationSettingsPayloadSchema",
       "effectiveTarget": "orchestrationCommandTargetSchema",
@@ -1759,7 +1759,7 @@
     {
       "verb": "set-orchestration-settings",
       "target": "ZodObject{kind}",
-      "payload": "ZodObject{agentTopUpCap?,criteriaReview?,criteriaReviewTokens?,failoverOrder?,maxRunningGroups,quotaWait?,recordPrune?}",
+      "payload": "ZodObject{agentTopUpCap?,criteriaReview?,criteriaReviewTokens?,failoverOrder?,maxRunningGroups,membershipIndex?,quotaWait?,recordPrune?}",
       "rawTarget": "orchestrationCommandTargetSchema",
       "rawPayload": "setOrchestrationSettingsPayloadSchema",
       "effectiveTarget": "orchestrationCommandTargetSchema",
