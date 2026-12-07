@@ -16,7 +16,7 @@ import { readGroupSnapshot, type GroupReadSnapshot, type StoredJsonResult } from
 import { planOrderTasks } from "../control/planOrder.js";
 import { isTerminalRunState } from "../control/budget.js";
 import { validateRetryGrantSource } from "../control/retryGrant.js";
-import { memoized, withReadScope } from "../control/readScope.js";
+import { memoized, parsedGroupBody, withReadScope } from "../control/readScope.js";
 import { denySiblingClaims, derivedPhaseTimeoutMs, frozenAllocationShape, offPlanEntryOf, readConfirmedTaskExecution } from "../control/executionSnapshot.js";
 import { frozenWorkAgent, resolveGroupSelections } from "../control/agentFreeze.js";
 import { runAgentAgrees } from "../control/agentSwitch.js";
@@ -442,7 +442,11 @@ function groupBody(store: ControlStore, groupId: string): z.infer<typeof groupBo
       if (!row) throw new ControlError("group-not-found");
       return String(row.body);
     });
-    const body = parseStored(groupBodySchema, raw, "group-body-invalid");
+    // One parse per group per read, shared with the authority reader (#644 S4): the same bytes, two schemas.
+    const decoded = parsedGroupBody(store, groupId, () => parseJson(raw, "group-body-invalid"));
+    const parsed = groupBodySchema.safeParse(decoded);
+    if (!parsed.success) return blocked(`group-body-invalid:${parsed.error.issues[0]?.message ?? "invalid"}`);
+    const body = parsed.data;
     if (body.groupId !== groupId) return blocked("group-identity");
     return body;
   });

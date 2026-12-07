@@ -36,7 +36,8 @@ try {
     try {
       read(fixture);
       const snapshot = counter.snapshot();
-      return { sql: snapshot.executions.length, parses: [...snapshot.parses.values()].reduce((a, b) => a + b, 0) };
+      return { sql: snapshot.executions.length, parses: [...snapshot.parses.values()].reduce((a, b) => a + b, 0),
+        groupParses: [...snapshot.groupParses.values()].reduce((a, b) => a + b, 0) };
     } finally { counter.restore(); await fixture.dispose(); }
   };
 
@@ -52,6 +53,13 @@ try {
   const summaryLarge = await measure(16, 16, 10, (f) => readControlSummary(f.store, "gate", null));
   note(`summary: 8 groups -> ${summarySmall.sql} SQL, 32 groups -> ${summaryLarge.sql} SQL`);
   if (summaryLarge.sql > 4 * summarySmall.sql) failures.push(`summary SQL grew ${(summaryLarge.sql / summarySmall.sql).toFixed(1)}x for 4x groups (budget 4x)`);
+
+  // 2c. One group body parse per group read, not two (#644 S4): the detail reader and the authority reader parse the
+  // same stored body; sharing the parse is what this budget keeps. The counter counts body text parses, so a
+  // reintroduced second parse shows up as ×2 exactly.
+  note(`summary group-body parses: 8 groups -> ${summarySmall.groupParses}, 32 groups -> ${summaryLarge.groupParses}`);
+  if (summarySmall.groupParses !== 8) failures.push(`summary parsed 8 group bodies ${summarySmall.groupParses} time(s); every group body is parsed once per read (#644 S4)`);
+  if (summaryLarge.groupParses !== 32) failures.push(`summary parsed 32 group bodies ${summaryLarge.groupParses} time(s); every group body is parsed once per read (#644 S4)`);
 
   // 2b. The acceptance union is one group validation per read: linear in tasks, never quadratic (#644).
   const accept15 = await measure(1, 0, 15, (f) => acceptanceCommands(f.store, f.liveGroupIds[0]!, "all"));

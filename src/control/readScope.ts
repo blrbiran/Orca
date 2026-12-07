@@ -34,6 +34,12 @@ export interface ReadScope {
   readonly groups: Map<string, unknown>;
   /** Raw stored group body text by id, so the detail and authority readers read the row once per request. */
   readonly groupBodies: Map<string, string>;
+  /**
+   * A stored body's parsed JSON, keyed by the raw text: two readers of one group (`controlViews.ts`'s validated body and
+   * `queries.ts`'s authority) parse the same bytes with their own schemas, and only the parse is shared (#644 S4;
+   * measured: 2 parses per group, 16 for an 8-group summary).
+   */
+  readonly parsedGroups: Map<string, unknown>;
   /** Plan/proposal records derived from a caller-supplied canonical-record batch, per batch identity. */
   readonly byRecords: WeakMap<ReadonlyMap<string, string>, Map<string, unknown>>;
   /** One group-wide execution validation per synchronous read (#644): the acceptance union maps it over every task. */
@@ -51,7 +57,7 @@ export function withReadScope<T>(store: ScopeOwner, read: () => T): T {
   if (readScopeOf(store) !== undefined) return read();
   const scope: ReadScope = {
     authorities: new Map(), plans: new Map(), proposals: new Map(), records: new Map(),
-    groups: new Map(), groupBodies: new Map(), byRecords: new WeakMap(), executions: new Map(),
+    groups: new Map(), groupBodies: new Map(), parsedGroups: new Map(), byRecords: new WeakMap(), executions: new Map(),
   };
   scopes.set(store, scope);
   active = scope;
@@ -73,7 +79,7 @@ export function invalidateReadScope(store: ScopeOwner): void {
 }
 
 /** Memoize one value for the current read, or compute it when no scope wraps this read. */
-export function memoized<T>(store: ScopeOwner, table: "authorities" | "plans" | "proposals" | "records" | "groups" | "groupBodies" | "executions", key: string, compute: () => T): T {
+export function memoized<T>(store: ScopeOwner, table: "authorities" | "plans" | "proposals" | "records" | "groups" | "groupBodies" | "parsedGroups" | "executions", key: string, compute: () => T): T {
   const scope = readScopeOf(store);
   if (scope === undefined) return compute();
   const map = scope[table] as unknown as Map<string, T>;
@@ -82,6 +88,16 @@ export function memoized<T>(store: ScopeOwner, table: "authorities" | "plans" | 
   const value = compute();
   map.set(key, value);
   return value;
+}
+
+/**
+ * The parsed JSON of one stored group body, shared by every reader of that group in one read (#644 S4).
+ * `controlViews.ts` reads the body through the detail schema and `queries.ts` through the authority schema; they parse
+ * the same bytes. Only `JSON.parse` is shared — each reader still validates its own schema. A parse error throws, so it
+ * is never cached.
+ */
+export function parsedGroupBody<T>(store: ScopeOwner, groupId: string, parse: () => T): T {
+  return memoized(store, "parsedGroups", groupId, parse);
 }
 
 /** Memoize one value derived from a caller-supplied canonical-record batch, per batch identity. */

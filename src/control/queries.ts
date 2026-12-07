@@ -6,7 +6,7 @@ import { ControlError } from "./errors.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { readCanonicalRecord } from "./snapshot.js";
-import { memoized, memoizedForRecords } from "./readScope.js";
+import { memoized, memoizedForRecords, parsedGroupBody } from "./readScope.js";
 import { blockedRequirementCall, refuseClarifying } from "./requirementRecords.js";
 import {
   amountProvenanceSchema,
@@ -122,7 +122,7 @@ function readGroupAuthority(store: ControlStore, groupId: string): z.infer<typeo
       if (!row) throw new ControlError("group-not-found");
       return String(row.body);
     });
-    const body = parseJson(raw);
+    const body = parsedGroupBody(store, groupId, () => parseJson(raw));
     // N1 spec §4.1 (DR6): a clarifying group has no plan, proposal or work items; every reader of them refuses by name.
     if ((body as { status?: unknown } | null)?.status === "clarifying") throw new ControlError("requirement-not-split", blockedRequirementCall(store, groupId));
     const parsed = groupAuthoritySchema.safeParse(body);
