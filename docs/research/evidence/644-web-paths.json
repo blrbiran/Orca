@@ -1,10 +1,12 @@
 {
-  "schema": "orca-web-paths-snapshot-v1",
-  "capturedFrom": "web/src/controlApi.ts controlCommandPath, before S1 batch 2e",
+  "schema": "orca-web-paths-snapshot-v2",
+  "capturedFrom": "web/src/controlApi.ts controlCommandPath, before S1 batch 2e (v2: taskId and payload.correctionId supplied; v1 left them undefined and could not tell two task templates apart; `encoded` pins segment())",
   "counts": {
     "verbs": 64
   },
   "group": "g-probe",
+  "task": "t-probe",
+  "correction": "c-probe",
   "paths": [
     {
       "verb": "abandon-run",
@@ -28,7 +30,7 @@
     },
     {
       "verb": "add-live-note",
-      "path": "/api/control/groups/g-probe/tasks/undefined/live-notes"
+      "path": "/api/control/groups/g-probe/tasks/t-probe/live-notes"
     },
     {
       "verb": "allow-request",
@@ -60,15 +62,15 @@
     },
     {
       "verb": "continue-task",
-      "path": "/api/control/groups/g-probe/tasks/undefined/continue"
+      "path": "/api/control/groups/g-probe/tasks/t-probe/continue"
     },
     {
       "verb": "correction-close",
-      "path": "/api/control/corrections/undefined/close"
+      "path": "/api/control/corrections/c-probe/close"
     },
     {
       "verb": "correction-debug-open",
-      "path": "/api/control/corrections/undefined/debug-group"
+      "path": "/api/control/corrections/c-probe/debug-group"
     },
     {
       "verb": "correction-record",
@@ -228,11 +230,11 @@
     },
     {
       "verb": "set-task-labels",
-      "path": "/api/control/groups/g-probe/tasks/undefined/labels"
+      "path": "/api/control/groups/g-probe/tasks/t-probe/labels"
     },
     {
       "verb": "set-task-loop",
-      "path": "/api/control/groups/g-probe/tasks/undefined/loop"
+      "path": "/api/control/groups/g-probe/tasks/t-probe/loop"
     },
     {
       "verb": "settle-unknown-usage",
@@ -252,15 +254,273 @@
     },
     {
       "verb": "usage-pause-decide",
-      "path": "/api/control/groups/g-probe/tasks/undefined/usage-pause"
+      "path": "/api/control/groups/g-probe/tasks/t-probe/usage-pause"
     },
     {
       "verb": "verify-saved-result",
-      "path": "/api/control/groups/g-probe/tasks/undefined/verify-saved-result"
+      "path": "/api/control/groups/g-probe/tasks/t-probe/verify-saved-result"
     },
     {
       "verb": "waive-acceptance",
       "path": "/api/control/groups/g-probe/acceptance/waive"
+    }
+  ],
+  "encoded": [
+    {
+      "verb": "abandon-run",
+      "path": "/api/control/groups/g%2Fprobe%20x/abandon-run"
+    },
+    {
+      "verb": "accept-attempt",
+      "path": "/api/control/groups/g%2Fprobe%20x/accept-attempt"
+    },
+    {
+      "verb": "accept-no-change",
+      "path": "/api/control/groups/g%2Fprobe%20x/accept-no-change"
+    },
+    {
+      "verb": "accept-test-changes",
+      "path": "/api/control/groups/g%2Fprobe%20x/acceptance/test-changes"
+    },
+    {
+      "verb": "add-group-dependency",
+      "path": "/api/control/groups/g%2Fprobe%20x/dependencies/add"
+    },
+    {
+      "verb": "add-live-note",
+      "path": "/api/control/groups/g%2Fprobe%20x/tasks/t%2F1/live-notes"
+    },
+    {
+      "verb": "allow-request",
+      "path": "/api/control/groups/g%2Fprobe%20x/allowances/allow"
+    },
+    {
+      "verb": "answer-preexisting-failure",
+      "path": "/api/control/groups/g%2Fprobe%20x/preexisting-failure"
+    },
+    {
+      "verb": "approve-pending-decision",
+      "path": "/api/control/groups/g%2Fprobe%20x/decisions/approve"
+    },
+    {
+      "verb": "archive-group",
+      "path": "/api/control/groups/g%2Fprobe%20x/archive"
+    },
+    {
+      "verb": "close-group",
+      "path": "/api/control/groups/g%2Fprobe%20x/close"
+    },
+    {
+      "verb": "close-run",
+      "path": "/api/control/groups/g%2Fprobe%20x/close-run"
+    },
+    {
+      "verb": "confirm",
+      "path": "/api/control/groups/g%2Fprobe%20x/confirm"
+    },
+    {
+      "verb": "continue-task",
+      "path": "/api/control/groups/g%2Fprobe%20x/tasks/t%2F1/continue"
+    },
+    {
+      "verb": "correction-close",
+      "path": "/api/control/corrections/c%231/close"
+    },
+    {
+      "verb": "correction-debug-open",
+      "path": "/api/control/corrections/c%231/debug-group"
+    },
+    {
+      "verb": "correction-record",
+      "path": "/api/control/corrections"
+    },
+    {
+      "verb": "estimate",
+      "path": "/api/control/groups/g%2Fprobe%20x/estimates"
+    },
+    {
+      "verb": "handoff-stop",
+      "path": "/api/control/groups/g%2Fprobe%20x/handoff-stop"
+    },
+    {
+      "verb": "import-plan",
+      "path": "/api/control/groups/import-plan"
+    },
+    {
+      "verb": "integrate-now",
+      "path": "/api/control/groups/g%2Fprobe%20x/integration/now"
+    },
+    {
+      "verb": "multi-dir-landing",
+      "path": "/api/control/groups/g%2Fprobe%20x/multi-dir-landing"
+    },
+    {
+      "verb": "pause-dispatch",
+      "path": "/api/control/groups/g%2Fprobe%20x/pause-dispatch"
+    },
+    {
+      "verb": "plan-library-save",
+      "path": "/api/control/plan-library/save"
+    },
+    {
+      "verb": "proposal-edit",
+      "path": "/api/control/groups/g%2Fprobe%20x/proposal/edit"
+    },
+    {
+      "verb": "proposal-set-agent",
+      "path": "/api/control/groups/g%2Fprobe%20x/proposal/agent"
+    },
+    {
+      "verb": "ratify-flagged-decision",
+      "path": "/api/control/groups/g%2Fprobe%20x/decisions/ratify"
+    },
+    {
+      "verb": "recheck-acceptance",
+      "path": "/api/control/groups/g%2Fprobe%20x/acceptance/recheck"
+    },
+    {
+      "verb": "recovery-retry",
+      "path": "/api/control/recovery/retry"
+    },
+    {
+      "verb": "reject-pending-decision",
+      "path": "/api/control/groups/g%2Fprobe%20x/decisions/reject"
+    },
+    {
+      "verb": "remove-group-dependency",
+      "path": "/api/control/groups/g%2Fprobe%20x/dependencies/remove"
+    },
+    {
+      "verb": "reopen-task",
+      "path": "/api/control/groups/g%2Fprobe%20x/reopen-task"
+    },
+    {
+      "verb": "requirement-answer",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/answer"
+    },
+    {
+      "verb": "requirement-clarify-more",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/clarify-more"
+    },
+    {
+      "verb": "requirement-classify",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/classify"
+    },
+    {
+      "verb": "requirement-consensus",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/consensus"
+    },
+    {
+      "verb": "requirement-draft-accept",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/accept"
+    },
+    {
+      "verb": "requirement-draft-edit",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/edit"
+    },
+    {
+      "verb": "requirement-draft-feedback",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/feedback"
+    },
+    {
+      "verb": "requirement-open",
+      "path": "/api/control/requirements"
+    },
+    {
+      "verb": "requirement-revise",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/revise"
+    },
+    {
+      "verb": "requirement-set-agent",
+      "path": "/api/control/groups/g%2Fprobe%20x/requirement/set-agent"
+    },
+    {
+      "verb": "resolve-folder-change",
+      "path": "/api/control/groups/g%2Fprobe%20x/folder-change"
+    },
+    {
+      "verb": "resolve-integration-conflict",
+      "path": "/api/control/groups/g%2Fprobe%20x/integration/resolve"
+    },
+    {
+      "verb": "resume-dispatch",
+      "path": "/api/control/groups/g%2Fprobe%20x/resume-dispatch"
+    },
+    {
+      "verb": "resume-from-handoff",
+      "path": "/api/control/groups/g%2Fprobe%20x/resume-from-handoff"
+    },
+    {
+      "verb": "retry-integration",
+      "path": "/api/control/groups/g%2Fprobe%20x/integration/retry"
+    },
+    {
+      "verb": "retry-task",
+      "path": "/api/control/groups/g%2Fprobe%20x/retry-task"
+    },
+    {
+      "verb": "review-accept",
+      "path": "/api/control/groups/g%2Fprobe%20x/review/accept"
+    },
+    {
+      "verb": "review-fix",
+      "path": "/api/control/groups/g%2Fprobe%20x/review/fix"
+    },
+    {
+      "verb": "review-rerun",
+      "path": "/api/control/groups/g%2Fprobe%20x/review/rerun"
+    },
+    {
+      "verb": "revoke-allowance",
+      "path": "/api/control/groups/g%2Fprobe%20x/allowances/revoke"
+    },
+    {
+      "verb": "schedule-from-group",
+      "path": "/api/control/groups/g%2Fprobe%20x/schedule"
+    },
+    {
+      "verb": "set-group-integration",
+      "path": "/api/control/groups/g%2Fprobe%20x/integration"
+    },
+    {
+      "verb": "set-limit",
+      "path": "/api/control/groups/g%2Fprobe%20x/set-limit"
+    },
+    {
+      "verb": "set-task-labels",
+      "path": "/api/control/groups/g%2Fprobe%20x/tasks/t%2F1/labels"
+    },
+    {
+      "verb": "set-task-loop",
+      "path": "/api/control/groups/g%2Fprobe%20x/tasks/t%2F1/loop"
+    },
+    {
+      "verb": "settle-unknown-usage",
+      "path": "/api/control/groups/g%2Fprobe%20x/settle-unknown-usage"
+    },
+    {
+      "verb": "start",
+      "path": "/api/control/groups/g%2Fprobe%20x/start"
+    },
+    {
+      "verb": "unarchive-group",
+      "path": "/api/control/groups/g%2Fprobe%20x/unarchive"
+    },
+    {
+      "verb": "unclose-group",
+      "path": "/api/control/groups/g%2Fprobe%20x/unclose"
+    },
+    {
+      "verb": "usage-pause-decide",
+      "path": "/api/control/groups/g%2Fprobe%20x/tasks/t%2F1/usage-pause"
+    },
+    {
+      "verb": "verify-saved-result",
+      "path": "/api/control/groups/g%2Fprobe%20x/tasks/t%2F1/verify-saved-result"
+    },
+    {
+      "verb": "waive-acceptance",
+      "path": "/api/control/groups/g%2Fprobe%20x/acceptance/waive"
     }
   ]
 }

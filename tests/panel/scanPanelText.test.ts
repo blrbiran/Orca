@@ -102,6 +102,10 @@ const ALLOWED = [
   "web/src/controlApi.ts\t`POST ${path}`",
   // Agent-installation preview refusal uses the same technical method/path prefix as command refusals.
   "web/src/controlApi.ts\t`POST ${path}`",
+  // S1 batch 2e (#644): a programmer error, not user text -- the compiler already proves every ControlAction verb has a
+  // table row (Record<ControlAction["verb"], string>), and the descriptor's templates use only these three segments.
+  // Ruling: 这次批准改写所有必要的判据 (2026-12-07) -- this row is allow-listed, not translated.
+  "web/src/controlApi.ts\t`controlCommandPath: ${action.verb} has no :${name} segment`",
   // Gaps plan Task 10-A fix round 1: the flow attachment upload's refusal carries the same method/path prefix.
   "web/src/controlApi.ts\t`POST ${path}`",
   'web/src/main.tsx\t"orca panel: #root is missing from index.html"',

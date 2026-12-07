@@ -13,6 +13,7 @@ import { WEB_ACTIVITY_KINDS } from "./controlTypes.js";
  * a second execution the ledger never asked for.
  */
 import { csrfHeader, failureFrom, noteAnswer } from "./api.js";
+import { CONTROL_COMMAND_PATHS } from "../../src/shared/controlCommandPaths.js";
 import i18n from "./i18n.js";
 import type {
   AgentPreferencesViewV1,
@@ -325,11 +326,11 @@ export const schedulePath = (scheduleId: string): string => `/api/control/schedu
 export const scheduleFiresPath = (scheduleId: string, limit = 50): string => `${schedulePath(scheduleId)}/fires?limit=${limit}`;
 export const scheduleCommandPath = (scheduleId: string, leaf: "set" | "enable" | "remove" | "resume"): string => `${schedulePath(scheduleId)}/${leaf}`;
 export const planLibraryReadPath = (repoId: string, archived = false): string => `/api/control/plan-library?repoId=${segment(repoId)}${archived ? "&archived=1" : ""}`;
-export const planLibrarySavePath = "/api/control/plan-library/save";
+export const planLibrarySavePath = CONTROL_COMMAND_PATHS["plan-library-save"];
 export const planLibraryImportPath = "/api/control/plan-library/import";
 export const planLibraryArchivePath = "/api/control/plan-library/archive";
 export const planLibraryEntryPath = (entryId: string): string => `/api/control/plan-library/${segment(entryId)}`;
-export const scheduleFromGroupPath = (groupId: string): string => `/api/control/groups/${segment(groupId)}/schedule`;
+export const scheduleFromGroupPath = (groupId: string): string => CONTROL_COMMAND_PATHS["schedule-from-group"].replace(":groupId", segment(groupId));
 export const planLibraryVersionPath = (entryId: string, sha256: string): string => `${planLibraryEntryPath(entryId)}/versions/${segment(sha256)}`;
 
 /** A 32-bit FNV-1a of `text`, base36, exactly six lowercase characters. */
@@ -553,138 +554,24 @@ export type ControlAction =
   | { verb: "plan-library-save"; groupId: string; expectedRevision: number; payload: { source: { kind: "group"; groupId: string } | { kind: "requirement-draft"; groupId: string; draftNo: number; draftHash: string }; name: string } }
   | { verb: "schedule-from-group"; groupId: string; expectedRevision: number; payload: { scheduleId: string; name: string; cron: string; enabled: boolean; tokenLimit?: number | null } };
 
-/** The route a verb is served on -- src/panel/controlApi.ts's mutation table. */
+/**
+ * The route a verb is served on -- the server's own route templates (`src/panel/operations.ts`), projected to
+ * `src/shared/controlCommandPaths.ts` and frozen against `docs/research/evidence/644-web-paths.json`.
+ *
+ * The `Record` type is the coverage check: a `ControlAction` verb the table lacks does not compile. The ids are
+ * substituted through `segment()`, so a group id with `/` or a space is encoded exactly as the switch encoded it.
+ */
+const COMMAND_PATHS: Record<ControlAction["verb"], string> = CONTROL_COMMAND_PATHS;
+
+const actionParam = (action: ControlAction, name: string): unknown => {
+  if (name === "groupId") return action.groupId;
+  if (name === "taskId") return (action as { taskId?: unknown }).taskId;
+  if (name === "correctionId") return (action.payload as { correctionId?: unknown }).correctionId;
+  throw new Error(`controlCommandPath: ${action.verb} has no :${name} segment`);
+};
+
 export function controlCommandPath(action: ControlAction): string {
-  const group = `/api/control/groups/${segment(action.groupId)}`;
-  switch (action.verb) {
-    case "import-plan":
-      return "/api/control/groups/import-plan";
-    case "proposal-edit":
-      return `${group}/proposal/edit`;
-    case "proposal-set-agent":
-      return `${group}/proposal/agent`;
-    case "estimate":
-      return `${group}/estimates`;
-    case "confirm":
-      return `${group}/confirm`;
-    case "set-limit":
-      return `${group}/set-limit`;
-    case "start":
-      return `${group}/start`;
-    case "pause-dispatch":
-      return `${group}/pause-dispatch`;
-    case "handoff-stop":
-      return `${group}/handoff-stop`;
-    case "resume-dispatch":
-      return `${group}/resume-dispatch`;
-    case "resume-from-handoff":
-      return `${group}/resume-from-handoff`;
-    case "continue-task":
-      return `${group}/tasks/${segment(action.taskId)}/continue`;
-    case "add-live-note":
-      return `${group}/tasks/${segment(action.taskId)}/live-notes`;
-    case "usage-pause-decide":
-      return `${group}/tasks/${segment(action.taskId)}/usage-pause`;
-    case "set-task-labels":
-      return `${group}/tasks/${segment(action.taskId)}/labels`;
-    case "set-task-loop":
-      return `${group}/tasks/${segment(action.taskId)}/loop`;
-    case "recovery-retry":
-      return "/api/control/recovery/retry";
-    case "settle-unknown-usage":
-      return `${group}/settle-unknown-usage`;
-    case "close-run":
-      return `${group}/close-run`;
-    case "verify-saved-result":return `${group}/tasks/${segment(action.taskId)}/verify-saved-result`;
-    case "retry-task":
-      return `${group}/retry-task`;
-    case "accept-attempt":
-      return `${group}/accept-attempt`;
-    case "abandon-run":
-      return `${group}/abandon-run`;
-    case "reopen-task":
-      return `${group}/reopen-task`;
-    case "accept-no-change":
-      return `${group}/accept-no-change`;
-    case "set-group-integration":
-      return `${group}/integration`;
-    case "retry-integration":
-      return `${group}/integration/retry`;
-    case "integrate-now":
-      return `${group}/integration/now`;
-    case "resolve-integration-conflict":
-      return `${group}/integration/resolve`;
-    case "recheck-acceptance":
-      return `${group}/acceptance/recheck`;
-    case "review-accept":
-      return `${group}/review/accept`;
-    case "review-rerun":
-      return `${group}/review/rerun`;
-    case "review-fix":
-      return `${group}/review/fix`;
-    case "waive-acceptance":
-      return `${group}/acceptance/waive`;
-    case "accept-test-changes":
-      return `${group}/acceptance/test-changes`;
-    case "answer-preexisting-failure":
-      return `${group}/preexisting-failure`;
-    case "resolve-folder-change":
-      return `${group}/folder-change`;
-    case "multi-dir-landing":
-      return `${group}/multi-dir-landing`;
-    case "archive-group":
-      return `${group}/archive`;
-    case "unarchive-group":
-      return `${group}/unarchive`;
-    case "close-group":
-      return `${group}/close`;
-    case "unclose-group":
-      return `${group}/unclose`;
-    case "requirement-open":
-      return "/api/control/requirements";
-    case "requirement-answer":
-      return `${group}/requirement/answer`;
-    case "requirement-consensus":
-      return `${group}/requirement/consensus`;
-    case "requirement-draft-feedback":
-      return `${group}/requirement/feedback`;
-    case "requirement-draft-accept":
-      return `${group}/requirement/accept`;
-    case "requirement-draft-edit":
-      return `${group}/requirement/edit`;
-    case "requirement-clarify-more":
-      return `${group}/requirement/clarify-more`;
-    case "requirement-classify":
-      return `${group}/requirement/classify`;
-    case "requirement-revise":
-      return `${group}/requirement/revise`;
-    case "requirement-set-agent":
-      return `${group}/requirement/set-agent`;
-    case "approve-pending-decision":
-      return `${group}/decisions/approve`;
-    case "reject-pending-decision":
-      return `${group}/decisions/reject`;
-    case "ratify-flagged-decision":
-      return `${group}/decisions/ratify`;
-    case "allow-request":
-      return `${group}/allowances/allow`;
-    case "revoke-allowance":
-      return `${group}/allowances/revoke`;
-    case "add-group-dependency":
-      return `${group}/dependencies/add`;
-    case "remove-group-dependency":
-      return `${group}/dependencies/remove`;
-    case "correction-debug-open":
-      return `/api/control/corrections/${segment(action.payload.correctionId)}/debug-group`;
-    case "correction-record":
-      return "/api/control/corrections";
-    case "correction-close":
-      return `/api/control/corrections/${segment(action.payload.correctionId)}/close`;
-    case "plan-library-save":
-      return planLibrarySavePath;
-    case "schedule-from-group":
-      return scheduleFromGroupPath(action.groupId);
-  }
+  return COMMAND_PATHS[action.verb].replace(/:([a-zA-Z]+)/g, (_match, name: string) => segment(String(actionParam(action, name))));
 }
 
 /**

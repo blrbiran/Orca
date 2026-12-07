@@ -23,16 +23,27 @@ function switchVerbs(): string[] {
 }
 
 const GROUP = "g-probe";
-/** A fixture action per verb: only `groupId` and `verb` are read by the switch, so everything else is a placeholder. */
-const actionFor = (verb: string): ControlAction => ({ verb, groupId: GROUP, expectedRevision: 0, payload: {} }) as unknown as ControlAction;
+const TASK = "t-probe";
+const CORRECTION = "c-probe";
+/** Every id the switch reads is supplied with a *distinct* value: an `undefined` fixture cannot tell two templates apart. */
+const actionFor = (verb: string, ids: { group: string; task: string; correction: string }): ControlAction =>
+  ({ verb, groupId: ids.group, taskId: ids.task, expectedRevision: 0, payload: { correctionId: ids.correction } }) as unknown as ControlAction;
 
-const rows = switchVerbs().map((verb) => ({ verb, path: controlCommandPath(actionFor(verb)) }));
+const PLAIN = { group: GROUP, task: TASK, correction: CORRECTION };
+/** A second arm with characters `encodeURIComponent` changes, so the criterion pins the encoding, not only the shape. */
+const ENCODED = { group: "g/probe x", task: "t/1", correction: "c#1" };
+
+const rows = switchVerbs().map((verb) => ({ verb, path: controlCommandPath(actionFor(verb, PLAIN)) }));
+const encoded = switchVerbs().map((verb) => ({ verb, path: controlCommandPath(actionFor(verb, ENCODED)) }));
 const snapshot = {
-  schema: "orca-web-paths-snapshot-v1",
-  capturedFrom: "web/src/controlApi.ts controlCommandPath, before S1 batch 2e",
+  schema: "orca-web-paths-snapshot-v2",
+  capturedFrom: "web/src/controlApi.ts controlCommandPath, before S1 batch 2e (v2: taskId and payload.correctionId supplied; v1 left them undefined and could not tell two task templates apart; `encoded` pins segment())",
   counts: { verbs: rows.length },
   group: GROUP,
+  task: TASK,
+  correction: CORRECTION,
   paths: rows.sort((a, b) => a.verb.localeCompare(b.verb)),
+  encoded: encoded.sort((a, b) => a.verb.localeCompare(b.verb)),
 };
 const text = JSON.stringify(snapshot, null, 2);
 process.stdout.write(`${text}\n`);
