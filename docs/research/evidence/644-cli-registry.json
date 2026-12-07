@@ -1,0 +1,5507 @@
+{
+  "schema": "orca-cli-registry-snapshot-v1",
+  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c",
+  "counts": {
+    "rows": 126
+  },
+  "rows": [
+    {
+      "access": "token",
+      "action": "apply-update",
+      "answersUnmounted": null,
+      "domain": "agent",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "accept",
+          "repeatable": true,
+          "required": true,
+          "summary": "a change id from the update preview (repeatable)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "agent apply-update",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "operator",
+      "summary": "apply the detected installation changes named by --accept"
+    },
+    {
+      "access": "open",
+      "action": "set-preferences",
+      "answersUnmounted": null,
+      "domain": "agent",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "file",
+          "summary": "the preferences JSON: the .preferences of `orca agent preferences --json`, {defaultAgent?, perAgent: {<installation>: {model?, contextWindow?}}, estimator?, reconcile?, review?}",
+          "type": "string"
+        },
+        {
+          "name": "review",
+          "summary": "the model review's agent, <installation>[:<model>] (on top of --file, else of the current preferences)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "agent set-preferences",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "operator",
+      "summary": "set the operator's agent preferences from a JSON file, or only the model review's agent (--review)"
+    },
+    {
+      "access": "token",
+      "action": "adopt",
+      "answersUnmounted": null,
+      "domain": "check",
+      "examples": [
+        "orca check adopt --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "check adopt",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "repository",
+      "summary": "set this project's full-suite (integration-check) command to the one Orca detected (check show: suggestedCommand); needs a person token"
+    },
+    {
+      "access": "token",
+      "action": "lock",
+      "answersUnmounted": null,
+      "domain": "check",
+      "examples": [
+        "orca check lock --lock modelReview.budgetTokens --as-person",
+        "orca check lock --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "lock",
+          "repeatable": true,
+          "summary": "integrationCheck.command|modelReview.budgetTokens (repeatable)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "check lock",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "orchestration",
+      "summary": "set the global lock list (needs a person token); no --lock clears every lock"
+    },
+    {
+      "access": "open",
+      "action": "reset",
+      "answersUnmounted": null,
+      "domain": "check",
+      "examples": [
+        "orca check reset model-review trigger budgetTokens"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "global",
+          "summary": "the global layer (every project without its own value) instead of this project's",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "check reset",
+      "positionals": [
+        {
+          "name": "kind",
+          "required": true,
+          "summary": "integration-check|model-review"
+        },
+        {
+          "name": "field",
+          "required": true,
+          "summary": "enabled|trigger|command (integration-check); enabled|trigger|budgetTokens|maxGroupsPerReview (model-review)",
+          "variadic": true
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "function",
+      "summary": "remove a kind's fields from this project (or --global) so the next layer applies"
+    },
+    {
+      "access": "open",
+      "action": "resume",
+      "answersUnmounted": null,
+      "domain": "check",
+      "examples": [
+        "orca check resume model-review"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "check resume",
+      "positionals": [
+        {
+          "name": "kind",
+          "required": true,
+          "summary": "integration-check|model-review"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "repository",
+      "summary": "re-arm a check kind paused after three errored runs in this project"
+    },
+    {
+      "access": "open",
+      "action": "run",
+      "answersUnmounted": null,
+      "domain": "check",
+      "examples": [
+        "orca check run model-review"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "check run",
+      "positionals": [
+        {
+          "name": "kind",
+          "required": true,
+          "summary": "integration-check|model-review"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "repository",
+      "summary": "run a check kind now in this project (ignores its trigger; still waits for a run in flight and skips an empty range)"
+    },
+    {
+      "access": "open",
+      "action": "schedule",
+      "answersUnmounted": null,
+      "domain": "check",
+      "examples": [
+        "orca check schedule weekly --kind model-review --cron '0 9 * * 1' --as-person",
+        "orca check schedule weekly --remove"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "global",
+          "summary": "the global layer (every project without its own value) instead of this project's",
+          "type": "boolean"
+        },
+        {
+          "name": "kind",
+          "summary": "integration-check|model-review",
+          "type": "string"
+        },
+        {
+          "name": "cron",
+          "summary": "5 fields, at most hourly, in the usage calendar's time zone",
+          "type": "string"
+        },
+        {
+          "name": "off",
+          "summary": "keep it, disabled (a project entry with a global id disables it here)",
+          "type": "boolean"
+        },
+        {
+          "name": "remove",
+          "summary": "remove it from the layer",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "check schedule",
+      "positionals": [
+        {
+          "name": "id",
+          "required": true,
+          "summary": "the scheduled check's id (a-z, 0-9, -)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "function",
+      "summary": "add, replace or remove a scheduled check in this project (or --global); adding or enabling one needs a person token"
+    },
+    {
+      "access": "open",
+      "action": "set",
+      "answersUnmounted": null,
+      "domain": "check",
+      "examples": [
+        "orca check set model-review --off",
+        "orca check set integration-check --on --no-command",
+        "orca check set model-review --budget-tokens 500000 --global --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "global",
+          "summary": "the global layer (every project without its own value) instead of this project's",
+          "type": "boolean"
+        },
+        {
+          "name": "on",
+          "summary": "switch the kind's event trigger on",
+          "type": "boolean"
+        },
+        {
+          "name": "off",
+          "summary": "switch the kind's event trigger off (its scheduled checks still run)",
+          "type": "boolean"
+        },
+        {
+          "name": "trigger",
+          "summary": "the whole trigger as JSON {all:[{any:[{kind:…},…]},…]}",
+          "type": "string"
+        },
+        {
+          "humanOnly": true,
+          "name": "command",
+          "summary": "integration-check: a command to run instead of the groups' own checks",
+          "type": "string"
+        },
+        {
+          "name": "no-command",
+          "summary": "integration-check: run the groups' own checks",
+          "type": "boolean"
+        },
+        {
+          "humanOnly": true,
+          "name": "budget-tokens",
+          "summary": "model-review: the review's token budget",
+          "type": "integer"
+        },
+        {
+          "name": "max-groups",
+          "summary": "model-review: at most this many groups per review",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "check set",
+      "positionals": [
+        {
+          "name": "kind",
+          "required": true,
+          "summary": "integration-check|model-review"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "function",
+      "summary": "set a check kind's fields in this project (or --global); --command and --budget-tokens need a person token"
+    },
+    {
+      "access": "open",
+      "action": "close",
+      "answersUnmounted": null,
+      "domain": "correction",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "undo-how",
+          "required": true,
+          "summary": "the executable undo",
+          "type": "string"
+        },
+        {
+          "name": "chose-instead",
+          "summary": "what was chosen instead",
+          "type": "string"
+        },
+        {
+          "name": "undo-cost",
+          "summary": "the undo's cost",
+          "type": "string"
+        },
+        {
+          "name": "undo-blast-radius",
+          "summary": "the undo's blast radius",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "correction close",
+      "positionals": [
+        {
+          "name": "correction",
+          "required": true,
+          "summary": "a correction id (c_ + 16 hex)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "corrections",
+      "summary": "close a correction by hand with its undo.how"
+    },
+    {
+      "access": "open",
+      "action": "debug",
+      "answersUnmounted": null,
+      "domain": "correction",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "reopen",
+          "summary": "open the next debug group once the newest is stopped or archived",
+          "type": "boolean"
+        },
+        {
+          "name": "check",
+          "repeatable": true,
+          "summary": "a check the debug task is held to (repeatable)",
+          "type": "string"
+        },
+        {
+          "name": "undo-how",
+          "summary": "the owner's undo.how for the closing row",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "correction debug",
+      "positionals": [
+        {
+          "name": "correction",
+          "required": true,
+          "summary": "a correction id (c_ + 16 hex)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "open the correction's debug group (spends nothing); --reopen for the next one"
+    },
+    {
+      "access": "open",
+      "action": "record",
+      "answersUnmounted": null,
+      "domain": "correction",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "decision",
+          "summary": "<run-id>/<n>",
+          "type": "string"
+        },
+        {
+          "name": "run",
+          "summary": "a finished run's id (instead of --decision)",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "summary": "wrong|not_my_taste|stale",
+          "type": "string"
+        },
+        {
+          "name": "because",
+          "required": true,
+          "summary": "why",
+          "type": "string"
+        },
+        {
+          "name": "chose-instead",
+          "summary": "what was chosen instead",
+          "type": "string"
+        },
+        {
+          "name": "again",
+          "summary": "record it although the decision has a correction already",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "correction record",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "corrections",
+      "summary": "record a correction of a decision, a run (--run) or, with neither, the project"
+    },
+    {
+      "access": "open",
+      "action": "withdraw",
+      "answersUnmounted": null,
+      "domain": "correction",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "correction withdraw",
+      "positionals": [
+        {
+          "name": "correction",
+          "required": true,
+          "summary": "a correction id (c_ + 16 hex)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "corrections",
+      "summary": "withdraw a correction"
+    },
+    {
+      "access": "open",
+      "action": "allow",
+      "answersUnmounted": null,
+      "domain": "decision",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "one",
+          "summary": "only this request; record no allowance for the group",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "decision allow",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "summary": "a pending decision id (pending-...) or a flagged decision id"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "let a decision request through: every request of its kind in this group (default), or only this one with --one"
+    },
+    {
+      "access": "open",
+      "action": "allow-paths",
+      "answersUnmounted": null,
+      "domain": "decision",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "the blocked run whose missed paths to allow",
+          "type": "string"
+        },
+        {
+          "name": "one",
+          "summary": "only this task's retry; record no allowance for the group",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "decision allow-paths",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "let a task's allowlist-blocked paths through and retry it: for every task of this group (default), or only this task with --one"
+    },
+    {
+      "access": "open",
+      "action": "approve",
+      "answersUnmounted": null,
+      "domain": "decision",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "undo-how",
+          "required": true,
+          "summary": "the executable undo",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "decision approve",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "summary": "the pending item's id"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "approve a decision a landing refused, with an executable undo.how"
+    },
+    {
+      "access": "open",
+      "action": "ratify",
+      "answersUnmounted": null,
+      "domain": "decision",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "note",
+          "summary": "why (kept beside the ratification; at most 2048 characters)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "decision ratify",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "summary": "the decision id"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "accept a landed decision Orca flagged (dismiss a review finding, with --note saying why)"
+    },
+    {
+      "access": "open",
+      "action": "reject",
+      "answersUnmounted": null,
+      "domain": "decision",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "because",
+          "summary": "a line of your own",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "decision reject",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "summary": "the pending item's id"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "reject a decision a landing refused (records a correction)"
+    },
+    {
+      "access": "open",
+      "action": "revoke-allowance",
+      "answersUnmounted": null,
+      "domain": "decision",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "decision revoke-allowance",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "summary": "the allowance id (allow-<n>)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "stop an allowance of this group for later requests (what it let through stays)"
+    },
+    {
+      "access": "open",
+      "action": "accept",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow accept fr-1234 --step cover"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "required": true,
+          "summary": "the step",
+          "type": "string"
+        },
+        {
+          "name": "plan",
+          "summary": "the plan number (default: the running one)",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow accept",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "accept a step of the running plan as unchanged: its output stands for its new inputs (what the timeout does)"
+    },
+    {
+      "access": "token",
+      "action": "answer",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow answer fr-1234 pick-title --set title='Tea, slowly' --as-person",
+        "orca flow answer fr-1234 article --text plain --as-person",
+        "orca flow answer fr-1234 --feedback 7 --consensus --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "feedback",
+          "summary": "the message number of feedback whose clarify round waits (with --file or --consensus)",
+          "type": "integer"
+        },
+        {
+          "name": "set",
+          "repeatable": true,
+          "summary": "an ask's form field as key=value (repeatable)",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "summary": "an ask's form values as a JSON object; with --feedback, {\"answers\":[{\"id\":…,\"kind\":\"recommended\"|\"text\",\"text\"?:…}]}",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "summary": "the answer to the question the step asked (flow.needs)",
+          "type": "string"
+        },
+        {
+          "name": "answer",
+          "repeatable": true,
+          "summary": "clarify: <question id> (take the recommended answer) or <id>=<text>; a question not named takes its recommendation and a glossary entry or ADR not named is accepted",
+          "type": "string"
+        },
+        {
+          "name": "glossary",
+          "repeatable": true,
+          "summary": "clarify: <entry id>=accept|reject",
+          "type": "string"
+        },
+        {
+          "name": "adr",
+          "repeatable": true,
+          "summary": "clarify: <adr id>=accept|reject",
+          "type": "string"
+        },
+        {
+          "name": "consensus",
+          "summary": "clarify: agree with the brief as it stands",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow answer",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        },
+        {
+          "name": "step",
+          "required": false,
+          "summary": "the waiting step (not with --feedback)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "answer a step that waits for the person (an ask's form, a step's question, a clarify round, or consensus) or a feedback's clarify round; needs a person token"
+    },
+    {
+      "access": "open",
+      "action": "defer",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow defer fr-1234 --step cover",
+        "orca flow defer fr-1234 --step cover --effects to-draft-box=proceed --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "required": true,
+          "summary": "the step (a work, draft, check or review step)",
+          "type": "string"
+        },
+        {
+          "name": "effects",
+          "repeatable": true,
+          "summary": "<effect step>=proceed|wait for an external effect after it (default wait; proceed needs a person token)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow defer",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "defer a step (fill it later): later steps go on without its output; external effects after it wait unless --effects <step>=proceed (proceed needs a person token); taken at the next step boundary, so read the run (orca flow journal) to see if it applied"
+    },
+    {
+      "access": "token",
+      "action": "discard-plan",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow discard-plan fr-1234 --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "plan",
+          "summary": "the plan number (default: the open one)",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow discard-plan",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "withdraw the open plan instead of running it: nothing re-runs, the feedback that made it is excluded; needs a person token"
+    },
+    {
+      "access": "open",
+      "action": "edit",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow edit fr-1234 --step pick-title --set title='Tea, slowly'"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "required": true,
+          "summary": "the step whose output this is",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "summary": "a JSON document {\"record\":{…}} or {\"files\":{\"<path>\":\"<text>\"}}",
+          "type": "string"
+        },
+        {
+          "name": "set",
+          "repeatable": true,
+          "summary": "a record field as key=value (repeatable)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow edit",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "the person's own output for a step (record fields, or workspace files); the step is not re-run"
+    },
+    {
+      "access": "token",
+      "action": "effect confirm",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow effect confirm eff-1234 --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow effect confirm",
+      "positionals": [
+        {
+          "name": "record",
+          "required": true,
+          "summary": "the effect record id (eff-…)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "confirm an effect card: its step runs now (needs a person token)"
+    },
+    {
+      "access": "token",
+      "action": "effect discard",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow effect discard eff-1234 --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow effect discard",
+      "positionals": [
+        {
+          "name": "record",
+          "required": true,
+          "summary": "the effect record id (eff-…)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "discard a staged effect record: the step never runs (needs a person token)"
+    },
+    {
+      "access": "token",
+      "action": "effect enact",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow effect enact eff-1234 --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow effect enact",
+      "positionals": [
+        {
+          "name": "record",
+          "required": true,
+          "summary": "the effect record id (eff-…)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "enact a staged effect record: its step runs now (needs a person token)"
+    },
+    {
+      "access": "open",
+      "action": "feedback",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow feedback fr-1234 --step voice --text 'warmer, please'",
+        "orca flow feedback fr-1234 --quote 'Tea slows you down' --text 'too slow here'",
+        "orca flow feedback fr-1234 --replaces 7 --hit 2 --text 'this one'"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "summary": "the step it is about (default: the whole run)",
+          "type": "string"
+        },
+        {
+          "name": "execution",
+          "summary": "<step>#<n>: one execution",
+          "type": "string"
+        },
+        {
+          "name": "quote",
+          "repeatable": true,
+          "summary": "a passage as it reads in the article (repeatable; each is one anchor)",
+          "type": "string"
+        },
+        {
+          "name": "heading",
+          "summary": "the heading the passage is under (one anchor with --paragraph)",
+          "type": "string"
+        },
+        {
+          "name": "paragraph",
+          "summary": "the paragraph number (under --heading, else in the article)",
+          "type": "integer"
+        },
+        {
+          "name": "attach",
+          "repeatable": true,
+          "summary": "a png, jpg or webp screenshot (repeatable, at most 4); uploaded first",
+          "type": "string"
+        },
+        {
+          "name": "replaces",
+          "summary": "the message number of earlier feedback this replaces (before its plan ran)",
+          "type": "integer"
+        },
+        {
+          "name": "hit",
+          "summary": "with --replaces: pick hit k of that feedback's locations",
+          "type": "integer"
+        },
+        {
+          "name": "as-is",
+          "summary": "use my words as they are: no clarify round",
+          "type": "boolean"
+        },
+        {
+          "name": "text",
+          "required": true,
+          "summary": "the feedback",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow feedback",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "feedback on the run, a step or one execution: code locates the passage, the model picks the steps that take it, a plan says what re-runs"
+    },
+    {
+      "access": "open",
+      "action": "fill",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow fill fr-1234 --step cover"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "required": true,
+          "summary": "the step (a work, draft, check or review step)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow fill",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "fill a skipped or deferred step: a plan re-runs it and what depends on it; taken at the next step boundary, so read the run (orca flow journal) to see if it applied"
+    },
+    {
+      "access": "token",
+      "action": "include",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow include fr-1234 --step cover --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "required": true,
+          "summary": "the step",
+          "type": "string"
+        },
+        {
+          "name": "plan",
+          "summary": "the plan number (default: the running one)",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow include",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "run a step the running plan asks about (it spends); needs a person token"
+    },
+    {
+      "access": "open",
+      "action": "params",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow params fr-1234 --set coverImage=covers/tea.png"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "set",
+          "repeatable": true,
+          "required": true,
+          "summary": "a param as key=value (repeatable)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow params",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "change the run's params mid-run (values folder-relative); changed steps become plan candidates"
+    },
+    {
+      "access": "token",
+      "action": "pause",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow pause fr-1234 --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow pause",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "pause the run at its next step boundary (a running step is never interrupted)"
+    },
+    {
+      "access": "open",
+      "action": "plan",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow plan fr-1234"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow plan",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "compute and propose a re-run plan from what changed (spends one single call)"
+    },
+    {
+      "access": "token",
+      "action": "pool raise",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow pool raise fr-1234 --tokens 500000 --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "tokens",
+          "required": true,
+          "summary": "how many tokens to add",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow pool raise",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "raise a run's token pool; steps parked on an exhausted pool start again (needs a person token)"
+    },
+    {
+      "access": "open",
+      "action": "repin",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow repin fr-1234 --version 2"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "version",
+          "required": true,
+          "summary": "the template version",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow repin",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "move the run to another version of its template (changed steps become plan candidates)"
+    },
+    {
+      "access": "token",
+      "action": "rerun",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow rerun fr-1234 --skip cover,pick-title --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "skip",
+          "summary": "steps not to run, comma separated (replaces the proposal's skips)",
+          "type": "string"
+        },
+        {
+          "name": "add",
+          "summary": "non-candidate steps to run too, comma separated",
+          "type": "string"
+        },
+        {
+          "name": "plan",
+          "summary": "the plan number (default: the open one)",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow rerun",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "run the open plan: its candidates minus the skips (default: the model's proposed skips) plus additions; needs a person token"
+    },
+    {
+      "access": "token",
+      "action": "resume",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow resume fr-1234 --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow resume",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "resume a paused run"
+    },
+    {
+      "access": "open",
+      "action": "retry",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow retry fr-1234 --step to-draft-box"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "required": true,
+          "summary": "the failed step",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow retry",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "run a failed step again (an effect step's retry makes a new effect record)"
+    },
+    {
+      "access": "open",
+      "action": "revise",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow revise fr-1234 --step brief --round 1 --file revise.json"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "required": true,
+          "summary": "the clarify step",
+          "type": "string"
+        },
+        {
+          "name": "round",
+          "required": true,
+          "summary": "the round number",
+          "type": "integer"
+        },
+        {
+          "name": "file",
+          "required": true,
+          "summary": "a JSON document {\"answers\":[…],\"glossaryDecisions\":[…],\"adrDecisions\":[…],\"reason\"?:…,\"exclude\"?:[…]}",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow revise",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "revise an answered round of a flow clarify step; later rounds are asked again from it"
+    },
+    {
+      "access": "open",
+      "action": "rewind",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow rewind fr-1234 --to draft#1"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "to",
+          "required": true,
+          "summary": "<step> or <step>#<n>",
+          "type": "string"
+        },
+        {
+          "name": "exclude",
+          "repeatable": true,
+          "summary": "a later message number not to re-apply",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow rewind",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "move a step's active output back (to execution n, or to not run); later messages are re-applied unless excluded"
+    },
+    {
+      "access": "token",
+      "action": "settings clear",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow settings clear effects.cost rerunReview --as-person",
+        "orca flow settings clear paramDefaults.wechat-article.coverImage --global --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "global",
+          "summary": "the global layer (every project without its own value) instead of this project's",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow settings clear",
+      "positionals": [
+        {
+          "name": "field",
+          "required": true,
+          "summary": "effects.local|effects.cost|effects.external|effects.irreversible|rerunReview|rerunAskTimeoutSeconds|roles|allowedSkillSources|budgets.tokensPerRun|paramDefaults.<template>.<param>|paramDefaults",
+          "variadic": true
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "function",
+      "summary": "remove flow settings from this project (or --global) so the next layer applies; needs a person token"
+    },
+    {
+      "access": "token",
+      "action": "settings lock",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow settings lock effects.irreversible --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow settings lock",
+      "positionals": [
+        {
+          "name": "field",
+          "required": true,
+          "summary": "effects.<class>|allowedSkillSources|budgets.tokensPerRun"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "orchestration",
+      "summary": "lock one global flow setting (needs a person token): a locked field may only be tightened in a project"
+    },
+    {
+      "access": "token",
+      "action": "settings set",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow settings set effects.external confirm --as-person",
+        "orca flow settings set budgets.tokensPerRun 1000000 --global --as-person",
+        "orca flow settings set rerunAskTimeoutSeconds 600 --global --as-person",
+        "orca flow settings set paramDefaults.wechat-article.coverImage /covers/tea.png --global --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "global",
+          "summary": "the global layer (every project without its own value) instead of this project's",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow settings set",
+      "positionals": [
+        {
+          "name": "field",
+          "required": true,
+          "summary": "effects.local|effects.cost|effects.external|effects.irreversible|rerunReview|rerunAskTimeoutSeconds|roles|allowedSkillSources|budgets.tokensPerRun|paramDefaults.<template>.<param>"
+        },
+        {
+          "name": "value",
+          "required": true,
+          "summary": "a level (apply-flag|confirm|stage-only|follow-template), auto|review, an integer, JSON, or a preset's value"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "function",
+      "summary": "set one flow setting in this project (or --global); needs a person token"
+    },
+    {
+      "access": "token",
+      "action": "settings unlock",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow settings unlock effects.irreversible --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow settings unlock",
+      "positionals": [
+        {
+          "name": "field",
+          "required": true,
+          "summary": "effects.<class>|allowedSkillSources|budgets.tokensPerRun"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "orchestration",
+      "summary": "unlock one global flow setting (needs a person token): a locked field may only be tightened in a project"
+    },
+    {
+      "access": "open",
+      "action": "skip",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow skip fr-1234 --step cover"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "step",
+          "required": true,
+          "summary": "the step (a work, draft, check or review step)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow skip",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "skip a step in this run until filled: later steps go on without its output; taken at the next step boundary, so read the run (orca flow journal) to see if it applied"
+    },
+    {
+      "access": "open",
+      "action": "start",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow start wechat-article --dir ~/posts/tea --param idea='Tea for engineers'"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "dir",
+          "required": true,
+          "summary": "the folder the flow works on (it is imported into the vault; results are copied back)",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "summary": "a registered project this run belongs to (its settings layer)",
+          "type": "string"
+        },
+        {
+          "name": "param",
+          "repeatable": true,
+          "summary": "a template parameter as key=value (repeatable)",
+          "type": "string"
+        },
+        {
+          "name": "clarify",
+          "summary": "skip: record the idea as the brief without clarifying",
+          "type": "string"
+        },
+        {
+          "humanOnly": true,
+          "name": "pool",
+          "summary": "the run's token pool (default: settings, then the template)",
+          "type": "integer"
+        },
+        {
+          "name": "unattended",
+          "summary": "nobody answers asks: defaults are taken and recorded as decisions",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow start",
+      "positionals": [
+        {
+          "name": "template",
+          "required": true,
+          "summary": "a built-in template id (wechat-article), optionally builtin/<id>@<version>"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "start a flow from a built-in template on a folder (--pool needs a person token)"
+    },
+    {
+      "access": "open",
+      "action": "stop",
+      "answersUnmounted": null,
+      "domain": "flow",
+      "examples": [
+        "orca flow stop fr-1234"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "flow stop",
+      "positionals": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "a flow run id (fr-…) or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "flows",
+      "summary": "stop the run for good at its next step boundary"
+    },
+    {
+      "access": "token",
+      "action": "accept-test-changes",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [
+        "orca group accept-test-changes g1 --note 'the expanded test is intentional' --tip <tip> --digest <digest> --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "note",
+          "required": true,
+          "summary": "why the existing test changes are accepted; recorded with the checked tip and paths",
+          "type": "string"
+        },
+        {
+          "name": "tip",
+          "required": true,
+          "summary": "the exact accepted tip shown by group show (the approval is bound to it)",
+          "type": "string"
+        },
+        {
+          "name": "digest",
+          "required": true,
+          "summary": "the checked path digest shown by group show",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group accept-test-changes",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "approve changes to existing tests for this exact acceptance tip (a person's act)"
+    },
+    {
+      "access": "open",
+      "action": "archive",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "derived-of",
+          "summary": "archive the non-terminal criteria-review groups derived from this terminal (done, archived or closed) parent; the parent itself is untouched",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "group archive",
+      "positionals": [
+        {
+          "name": "group",
+          "required": false,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived. --derived-of <parent> cleans up its criteria-review groups instead"
+    },
+    {
+      "access": "open",
+      "action": "cap",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [
+        "orca group cap g1 --tokens 300000"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "tokens",
+          "required": true,
+          "summary": "finite token ceiling below the current one",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group cap",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "lower a draft group's token ceiling; raising or removing it requires a person"
+    },
+    {
+      "access": "open",
+      "action": "close",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group close",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "close a done group (finished, hide it): records stay, it refuses every command but unclose and archive; an archived done group closed becomes closed. Not close-run"
+    },
+    {
+      "access": "open",
+      "action": "close-run",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "the run to close (orca run show <run> names it)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group close-run",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "close a proved terminal failed run's accounting (it stays failed; retry or archive next)"
+    },
+    {
+      "access": "open",
+      "action": "confirm",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "hold",
+          "summary": "confirm only; start it later with orca group start",
+          "type": "boolean"
+        },
+        {
+          "name": "budget-mode",
+          "summary": "strict|soft when the proposal has none",
+          "type": "string"
+        },
+        {
+          "name": "worker-profile",
+          "summary": "bind the worker profile",
+          "type": "string"
+        },
+        {
+          "name": "handoff-profile",
+          "summary": "bind the handoff profile",
+          "type": "string"
+        },
+        {
+          "name": "goal-review-profile",
+          "summary": "bind the goal-review profile",
+          "type": "string"
+        },
+        {
+          "name": "handoff-at-context-tokens",
+          "summary": "optional: hand off at this many context tokens (not active: no installed agent reports context usage)",
+          "type": "integer"
+        },
+        {
+          "name": "accept-shortfall",
+          "summary": "confirm although the group's token limit is below its goal-review and handoff allocations (refused limit-below-allocations otherwise)",
+          "type": "boolean"
+        },
+        {
+          "name": "without-full-suite",
+          "summary": "go on although the requirement names a full suite no task runs and this project sets no full-suite command (refused requirement-full-suite-unset otherwise)",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": true,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group confirm",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "confirm the task plan as shown now; it starts when a slot is free unless --hold"
+    },
+    {
+      "access": "open",
+      "action": "depend",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "on",
+          "required": true,
+          "summary": "the group that must land first",
+          "type": "string"
+        },
+        {
+          "name": "replace",
+          "summary": "replace an existing prerequisite atomically",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group depend",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "make the group wait until --on <group> has landed"
+    },
+    {
+      "access": "open",
+      "action": "estimate",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "estimator-profile",
+          "summary": "default: the panel's estimator",
+          "type": "string"
+        },
+        {
+          "name": "mode",
+          "summary": "strict|soft; default: the panel's",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": true,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group estimate",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "ask the estimator for budgets at the current proposal version"
+    },
+    {
+      "access": "token",
+      "action": "folder-change",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "take-folder",
+          "summary": "keep the folder's changes and continue",
+          "type": "boolean"
+        },
+        {
+          "name": "recheck",
+          "summary": "look at the folder again",
+          "type": "boolean"
+        },
+        {
+          "name": "withhold",
+          "summary": "leave these paths out of the folder and place the rest",
+          "type": "boolean"
+        },
+        {
+          "name": "dir",
+          "summary": "the multi project's folder member (required on a multi group)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group folder-change",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "answer a folder change that stopped placement: --take-folder, --recheck or --withhold"
+    },
+    {
+      "access": "open",
+      "action": "import",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [
+        "orca group import plan-a",
+        "orca group import --library pl-0123456789abcdef"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "group",
+          "summary": "the new group's id",
+          "type": "string"
+        },
+        {
+          "name": "estimator-profile",
+          "summary": "estimate with this profile",
+          "type": "string"
+        },
+        {
+          "name": "estimate-mode",
+          "summary": "strict|soft",
+          "type": "string"
+        },
+        {
+          "name": "library",
+          "summary": "a plan library entry (orca plan list) instead of a registered plan",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "summary": "with --library: the displayed version number or a sha256 prefix (numeric SHA prefixes need sha256:); default: the entry's newest",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "group import",
+      "positionals": [
+        {
+          "name": "plan",
+          "required": false,
+          "summary": "a plan id (or unique prefix) from orca project show / config; not with --library"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "import a registered plan, or a plan library version (--library), as a new draft group"
+    },
+    {
+      "access": "open",
+      "action": "integrate",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group integrate",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "integrate the group's finished work at the next round (an idle integration; skips only the retry wait)"
+    },
+    {
+      "access": "token",
+      "action": "multi-land",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "retry-rest",
+          "summary": "pre-check and land the directories not yet landed",
+          "type": "boolean"
+        },
+        {
+          "name": "mark-resolved",
+          "summary": "record that the person landed them: they are not due again",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group multi-land",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "answer a stopped multi-directory landing: --retry-rest or --mark-resolved"
+    },
+    {
+      "access": "open",
+      "action": "pause",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": true,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group pause",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "stop dispatching new runs (running ones finish)"
+    },
+    {
+      "access": "token",
+      "action": "preexisting-failure",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [
+        "orca group preexisting-failure g1 --command 'npm test' --answer relative --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "command",
+          "required": true,
+          "summary": "the check as the group's problem row names it (orca group show <group>: preexistingFailures)",
+          "type": "string"
+        },
+        {
+          "name": "answer",
+          "required": true,
+          "summary": "allow-fix (the change that repaired it is allowed), relative (judge the check against the base) or edit-requirement (you want the requirement changed); recorded and told to the group's requirement review",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group preexisting-failure",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "answer a check that already failed before the work: allow-fix, relative or edit-requirement (a person's act)"
+    },
+    {
+      "access": "open",
+      "action": "recheck",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group recheck",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "run a failed group acceptance again on the same tip (a flaky check)"
+    },
+    {
+      "access": "open",
+      "action": "resolve-integration",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group resolve-integration",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "approve an agent resolving the group's integration conflict"
+    },
+    {
+      "access": "open",
+      "action": "resume",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group resume",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "dispatch again after a pause"
+    },
+    {
+      "access": "open",
+      "action": "resume-handoff",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "continue",
+          "repeatable": true,
+          "summary": "a task to continue (repeatable)",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "summary": "a note the continued run's agent reads at its next plan/execute (at most 4096 bytes)",
+          "type": "string"
+        },
+        {
+          "name": "note-scope",
+          "summary": "next-attempt (default) or remaining-attempts",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group resume-handoff",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "resume after a completed handoff; --continue <task> continues that task from its checkpoint"
+    },
+    {
+      "access": "open",
+      "action": "retry-integration",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group retry-integration",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "a blocked or conflicted integration back to idle"
+    },
+    {
+      "access": "open",
+      "action": "review-accept",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "note",
+          "required": true,
+          "summary": "why the group is accepted as it is (at most 2048 bytes)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group review-accept",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "accept a group whose requirement review did not pass as it is, with why"
+    },
+    {
+      "access": "open",
+      "action": "review-fix",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "goal",
+          "required": true,
+          "summary": "what the fix task should do (at most 4096 bytes)",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "repeatable": true,
+          "summary": "a file the fix task may write (default: the files the review named)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group review-fix",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "open a fix task in the group for what its requirement review found (does not use up an automatic round)"
+    },
+    {
+      "access": "open",
+      "action": "review-rerun",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [
+        "orca group review-rerun g1 --note 'the red test is the known flaky one; look at it now that it is answered'"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "note",
+          "required": true,
+          "summary": "what the reviewer should look at (at most 2048 bytes)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group review-rerun",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "run a group's requirement review again, telling the reviewer what to look at"
+    },
+    {
+      "access": "token",
+      "action": "schedule",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [
+        "orca group schedule g-1a2b --cron '0 9 * * 1' --name weekly --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "cron",
+          "required": true,
+          "summary": "5-field cron (minute hour day month weekday), at most hourly",
+          "type": "string"
+        },
+        {
+          "name": "token-limit",
+          "summary": "the fired groups' token limit; default: unlimited",
+          "type": "integer"
+        },
+        {
+          "name": "name",
+          "summary": "the schedule's name; default: the template, entry or group",
+          "type": "string"
+        },
+        {
+          "name": "disabled",
+          "summary": "create it switched off",
+          "type": "boolean"
+        },
+        {
+          "name": "id",
+          "summary": "the schedule's id; default: sch-<slug of the name>",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group schedule",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "schedule this group from its archived plan: one library version pins the fires; needs a person token"
+    },
+    {
+      "access": "open",
+      "action": "set-integration",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "delivery",
+          "required": true,
+          "summary": "keep|local|push-target|push-branch|github-pr|working-tree; local needs trigger, method, target; push-target needs trigger, method, target, remote; push-branch and github-pr need trigger, target, remote (working-tree: written into the registered checkout, uncommitted, once the group is accepted; the project setter always needs a person token, the group setter for anything but keep)",
+          "type": "string"
+        },
+        {
+          "name": "trigger",
+          "summary": "task|group",
+          "type": "string"
+        },
+        {
+          "name": "method",
+          "summary": "merge|squash",
+          "type": "string"
+        },
+        {
+          "name": "target",
+          "summary": "an existing target branch; for push-branch it is the baseline checked, while Orca pushes orca/<group>",
+          "type": "string"
+        },
+        {
+          "name": "remote",
+          "summary": "the remote",
+          "type": "string"
+        },
+        {
+          "name": "history-source",
+          "repeatable": true,
+          "summary": "local only: <taskId>=refs/heads/<branch>, in merge order (repeatable); delivers each task's named source branch as a direct second parent on the target (needs --trigger group --method merge)",
+          "type": "string"
+        },
+        {
+          "name": "history-artifact",
+          "repeatable": true,
+          "summary": "with --history-source: a file the final target tree must hold (repeatable)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group set-integration",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "where this group's finished work goes"
+    },
+    {
+      "access": "token",
+      "action": "set-limit",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [
+        "orca group set-limit g1 --limit 24000000 --as-person",
+        "orca group set-limit g1 --limit '{\"tokens\":24000000}' --as-person",
+        "orca group set-limit g1 --limit '{\"tokens\":24000000,\"activeMs\":3600000,\"attempts\":6,\"sessions\":6}' --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "limit",
+          "required": true,
+          "summary": "a token count, or a budget object {tokens,activeMs,attempts,sessions} (a partial one keeps the group's current values for the rest)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group set-limit",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "set the group's budget limit"
+    },
+    {
+      "access": "open",
+      "action": "start",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group start",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "start a confirmed group (one confirmed with --hold); at the running-group cap it is queued"
+    },
+    {
+      "access": "open",
+      "action": "stop-handoff",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "deadline",
+          "summary": "UTC YYYY-MM-DDTHH:mm:ss.sssZ",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group stop-handoff",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "stop: running tasks hand off and stop"
+    },
+    {
+      "access": "open",
+      "action": "unarchive",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group unarchive",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "unarchive a group (one that would run on its own is paused: orca group resume lets it run)"
+    },
+    {
+      "access": "open",
+      "action": "unclose",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group unclose",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "unclose a closed group: it is done and listed again"
+    },
+    {
+      "access": "open",
+      "action": "undepend",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "on",
+          "required": true,
+          "summary": "the group that must land first",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group undepend",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "remove that wait"
+    },
+    {
+      "access": "token",
+      "action": "waive-acceptance",
+      "answersUnmounted": null,
+      "domain": "group",
+      "examples": [
+        "orca group waive-acceptance g1 --note 'the red test is the known flaky one; tracked in #12' --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "note",
+          "required": true,
+          "summary": "why you accept the failed tip; recorded with the waiver and in the group's activity",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "group waive-acceptance",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "accept a group whose acceptance failed on its tip anyway (a person's act)"
+    },
+    {
+      "access": "open",
+      "action": "set",
+      "answersUnmounted": null,
+      "domain": "orchestration",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "max-running-groups",
+          "required": true,
+          "summary": "1..64",
+          "type": "integer"
+        },
+        {
+          "name": "criteria-review",
+          "summary": "on|off: the reviewer's global default",
+          "type": "string"
+        },
+        {
+          "name": "quota-wait",
+          "repeatable": true,
+          "summary": "an installation whose quota failures are retried after 30 min (repeatable)",
+          "type": "string"
+        },
+        {
+          "name": "failover-order",
+          "repeatable": true,
+          "summary": "the installations a quota failure switches a task to, in order (repeatable; unset = the agents table's order)",
+          "type": "string"
+        },
+        {
+          "name": "failover-off",
+          "summary": "never switch a task's installation after a quota failure (an empty failover order)",
+          "type": "boolean"
+        },
+        {
+          "name": "agent-top-up-cap",
+          "summary": "the most agents may add to one group's tasks by `task retry --work`, summed per group, as JSON {tokens,activeMs,attempts,sessions}",
+          "type": "string"
+        },
+        {
+          "name": "agent-top-up-cap-off",
+          "summary": "agents may not add work to a retry (the default)",
+          "type": "boolean"
+        },
+        {
+          "name": "criteria-review-tokens",
+          "summary": "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)",
+          "type": "integer"
+        },
+        {
+          "name": "record-prune",
+          "summary": "on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "orchestration set",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "orchestration",
+      "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant"
+    },
+    {
+      "access": "open",
+      "action": "archive",
+      "answersUnmounted": null,
+      "domain": "plan",
+      "examples": [
+        "orca plan archive pl-0123456789abcdef"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "plan archive",
+      "positionals": [
+        {
+          "name": "entry",
+          "required": true,
+          "summary": "a plan library entry id (pl-…; orca plan list names them)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "plan-library",
+      "summary": "hide a library entry from lists (refused while a schedule uses it)"
+    },
+    {
+      "access": "token",
+      "action": "import",
+      "answersUnmounted": null,
+      "domain": "plan",
+      "examples": [
+        "orca plan import plans/weekly.json --as-person",
+        "orca plan import exported.orca-plan.json --entry pl-0123456789abcdef --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "name",
+          "summary": "the entry's name; default: the file's name",
+          "type": "string"
+        },
+        {
+          "name": "entry",
+          "summary": "append a version to this entry instead of making a new one",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "plan import",
+      "positionals": [
+        {
+          "name": "path",
+          "required": true,
+          "summary": "the plan file; read here, never sent as a path"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "plan-library",
+      "summary": "import a plan file (orca-plan-v1, or a scheduler plan file whose contracts are inlined) into this project's library; needs a person token"
+    },
+    {
+      "access": "open",
+      "action": "save",
+      "answersUnmounted": null,
+      "domain": "plan",
+      "examples": [
+        "orca plan save --group g-1a2b",
+        "orca plan save --requirement g-req --draft 2 --name 'export split'",
+        "orca plan save --group g-1a2b --entry pl-0123456789abcdef --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "group",
+          "summary": "the group whose plan is saved",
+          "type": "string"
+        },
+        {
+          "name": "requirement",
+          "summary": "the requirement group whose split draft is saved (with --draft)",
+          "type": "string"
+        },
+        {
+          "name": "draft",
+          "summary": "the draft number (orca requirement show)",
+          "type": "integer"
+        },
+        {
+          "name": "name",
+          "summary": "the entry's name; default: the group id",
+          "type": "string"
+        },
+        {
+          "humanOnly": true,
+          "name": "entry",
+          "summary": "append a version to this entry instead of making a new one",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "plan save",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "plan-library",
+      "summary": "save a group's plan, or a requirement's split draft, to the plan library (--entry appends a version: person token)"
+    },
+    {
+      "access": "open",
+      "action": "set-criteria-review",
+      "answersUnmounted": null,
+      "domain": "project",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "on",
+          "summary": "switch it on",
+          "type": "boolean"
+        },
+        {
+          "name": "off",
+          "summary": "switch it off",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "project set-criteria-review",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "repository",
+      "summary": "whether Orca's reviewer judges a flagged test change before a person sees it"
+    },
+    {
+      "access": "token",
+      "action": "set-integration",
+      "answersUnmounted": null,
+      "domain": "project",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "delivery",
+          "required": true,
+          "summary": "keep|local|push-target|push-branch|github-pr|working-tree; local needs trigger, method, target; push-target needs trigger, method, target, remote; push-branch and github-pr need trigger, target, remote (working-tree: written into the registered checkout, uncommitted, once the group is accepted; the project setter always needs a person token, the group setter for anything but keep)",
+          "type": "string"
+        },
+        {
+          "name": "trigger",
+          "summary": "task|group",
+          "type": "string"
+        },
+        {
+          "name": "method",
+          "summary": "merge|squash",
+          "type": "string"
+        },
+        {
+          "name": "target",
+          "summary": "an existing target branch; for push-branch it is the baseline checked, while Orca pushes orca/<group>",
+          "type": "string"
+        },
+        {
+          "name": "remote",
+          "summary": "the remote",
+          "type": "string"
+        },
+        {
+          "name": "history-source",
+          "repeatable": true,
+          "summary": "local only: <taskId>=refs/heads/<branch>, in merge order (repeatable); delivers each task's named source branch as a direct second parent on the target (needs --trigger group --method merge)",
+          "type": "string"
+        },
+        {
+          "name": "history-artifact",
+          "repeatable": true,
+          "summary": "with --history-source: a file the final target tree must hold (repeatable)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "project set-integration",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "repository",
+      "summary": "where the project's finished work goes by default"
+    },
+    {
+      "access": "open",
+      "action": "set-workspace-mode",
+      "answersUnmounted": null,
+      "domain": "project",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "mode",
+          "required": true,
+          "summary": "worktree|clone",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "project set-workspace-mode",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "repository",
+      "summary": "worktree or clone for the project's runs"
+    },
+    {
+      "access": "open",
+      "action": "replace",
+      "answersUnmounted": null,
+      "domain": "proposal",
+      "examples": [
+        "orca proposal show g1 --json > p.json   # edit the operations",
+        "orca proposal replace g1 --file ops.json --if-revision 12"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "file",
+          "required": true,
+          "summary": "the JSON document",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": true,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "proposal replace",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": true,
+      "scope": "group",
+      "summary": "send a whole operation list {operations, proposedGroupLimit?} from a file; refused without --if-revision"
+    },
+    {
+      "access": "open",
+      "action": "set-agent",
+      "answersUnmounted": null,
+      "domain": "proposal",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "slot",
+          "summary": "worker|estimator|reconcile",
+          "type": "string"
+        },
+        {
+          "name": "task",
+          "summary": "a task's own layer",
+          "type": "string"
+        },
+        {
+          "name": "agent",
+          "summary": "an installation id",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "summary": "a model",
+          "type": "string"
+        },
+        {
+          "name": "clear",
+          "summary": "clear the panel's layer",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "proposal set-agent",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "set one agent selection layer (--slot worker|estimator|reconcile, or --task <t>); --clear removes it"
+    },
+    {
+      "access": "open",
+      "action": "set-budget",
+      "answersUnmounted": null,
+      "domain": "proposal",
+      "examples": [
+        "orca proposal set-budget g1 --task t1 --allocation work --dimension tokens --value 800000",
+        "orca proposal set-budget g1 --task t1 --allocation work --dimension tokens --value 400000 --hard"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "task",
+          "summary": "a task's allocation",
+          "type": "string"
+        },
+        {
+          "name": "allocation",
+          "summary": "work|handoff",
+          "type": "string"
+        },
+        {
+          "name": "goal-review",
+          "summary": "the goal review's allocation",
+          "type": "boolean"
+        },
+        {
+          "name": "dimension",
+          "required": true,
+          "summary": "tokens|activeMs|attempts|sessions",
+          "type": "string"
+        },
+        {
+          "name": "value",
+          "required": true,
+          "summary": "a non-negative integer, or none (a task's work tokens only: no ceiling)",
+          "type": "string"
+        },
+        {
+          "humanOnly": true,
+          "name": "proposed-group-limit",
+          "summary": "also propose the group limit (JSON)",
+          "type": "string"
+        },
+        {
+          "name": "hard",
+          "summary": "a task's work tokens become a hard cap, not an expectation (groups created after the budget change)",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "proposal set-budget",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "set one budget value: --task <t> --allocation work|handoff, or --goal-review; --dimension; --value <n>|none"
+    },
+    {
+      "access": "open",
+      "action": "retry",
+      "answersUnmounted": null,
+      "domain": "recovery",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "run",
+          "summary": "a blocked run",
+          "type": "string"
+        },
+        {
+          "name": "group",
+          "summary": "a blocked group",
+          "type": "string"
+        },
+        {
+          "name": "acknowledge",
+          "summary": "charge-remaining-grant|charge-observed-floor: settle a single call's unknown usage (a requirement, estimate or flow call) by charging its remaining grant, then retry (--run only; an agent may send it without a person token, tester follow-up E §8; a requirement or estimate call's charge above 250,000 tokens needs one (C-1); refused to a run Orca dispatched); charge-observed-floor charges instead the floor ccloop observed, marked approximate (a requirement or estimate call with a finite remainder and a known floor; never a flow call)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "recovery retry",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "resume a run (--run) or a group (--group) blocked for a reason other than a terminal failure"
+    },
+    {
+      "access": "open",
+      "action": "accept",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "despite-conflicts",
+          "summary": "accept a draft whose split reports it does not meet the requirement as written",
+          "type": "boolean"
+        },
+        {
+          "name": "without-full-suite",
+          "summary": "go on although the requirement names a full suite no task runs and this project sets no full-suite command (refused requirement-full-suite-unset otherwise)",
+          "type": "boolean"
+        },
+        {
+          "name": "despite-idea-changes",
+          "summary": "accept changes to function signatures quoted in the idea",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": true,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement accept",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts"
+    },
+    {
+      "access": "open",
+      "action": "add-implied-path",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [
+        "orca requirement add-implied-path g1 --task cli --path README.md"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "task",
+          "required": true,
+          "summary": "the task whose success condition names the path",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "required": true,
+          "summary": "the path, as requirement show lists it",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement add-implied-path",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "add a path the current draft lists as implied to that task's target paths; the result is the next draft"
+    },
+    {
+      "access": "token",
+      "action": "amend-criterion",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [
+        "orca requirement amend-criterion g1 --ac AC1 --text 'rb-json stays in layer 4 and writes src/retry-budget/report-json.js' --note 'my clarification answer said so' --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "ac",
+          "required": true,
+          "summary": "the criterion's id (AC1, ...)",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "required": true,
+          "summary": "the corrected criterion (at most 2048 bytes)",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "required": true,
+          "summary": "why the accepted text was wrong (at most 2048 bytes)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement amend-criterion",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "correct one accepted acceptance criterion's text after a review that did not pass (a person's act; the accepted text is kept)"
+    },
+    {
+      "access": "open",
+      "action": "answer",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "answer",
+          "repeatable": true,
+          "summary": "<questionId> or <questionId>=<text>",
+          "type": "string"
+        },
+        {
+          "name": "glossary",
+          "repeatable": true,
+          "summary": "<id>=accept|reject",
+          "type": "string"
+        },
+        {
+          "name": "adr",
+          "repeatable": true,
+          "summary": "<id>=accept|reject",
+          "type": "string"
+        },
+        {
+          "name": "finish",
+          "summary": "close clarification with these answers: no next round is drafted, and the split is drafted from this round (no requirement consensus follows; the answer names the next command, under --json as `next`)",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": true,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement answer",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "answer the current round: --answer <qid> takes the recommendation, --answer <qid>=<text> answers in words; a question not named takes its recommendation and a glossary entry or ADR not named is accepted, as the Web's defaults"
+    },
+    {
+      "access": "open",
+      "action": "apply-parallel",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [
+        "orca requirement show g1   # lists the candidates, each as before ∥ after",
+        "orca requirement apply-parallel g1 --pair T3:T4a",
+        "orca requirement apply-parallel g1 --all"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "pair",
+          "repeatable": true,
+          "summary": "<before>:<after> of a candidate requirement show lists (repeatable); naming none drops nothing",
+          "type": "string"
+        },
+        {
+          "name": "all",
+          "summary": "drop every listed candidate's edge (the old one-shot behaviour)",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement apply-parallel",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "drop the dependsOn edges of the parallel-candidate pairs a person names (--pair, repeatable) or of all of them (--all); the result is the next draft"
+    },
+    {
+      "access": "open",
+      "action": "classify",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "scope",
+          "required": true,
+          "summary": "small|medium|large",
+          "type": "string"
+        },
+        {
+          "name": "clarity",
+          "required": true,
+          "summary": "the clarity class",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement classify",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "set the requirement's class (it sets the clarification caps)"
+    },
+    {
+      "access": "open",
+      "action": "consensus",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "unanswered",
+          "summary": "agree with a round still awaiting answers: its questions stay open and its glossary entries and ADRs are dropped",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement consensus",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "close clarification at the current round; a round still awaiting answers is refused unless --unanswered"
+    },
+    {
+      "access": "open",
+      "action": "continue",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement continue",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "grant exactly one more clarification round after the cap"
+    },
+    {
+      "access": "open",
+      "action": "drop-path",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [
+        "orca requirement show g1   # health-model lists src/health/report.js, which only health-report writes",
+        "orca requirement drop-path g1 --task health-model --path src/health/report.js"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "task",
+          "required": true,
+          "summary": "the task whose target path is removed",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "required": true,
+          "summary": "the target path as the draft lists it",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement drop-path",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "remove one of a task's target paths in the current draft (never its last); the result is the next draft"
+    },
+    {
+      "access": "open",
+      "action": "feedback",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "text",
+          "required": true,
+          "summary": "what to change",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement feedback",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "ask for a new draft of the split"
+    },
+    {
+      "access": "open",
+      "action": "narrow-path",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [
+        "orca requirement show g1   # lists 'run one after the other only because their target paths overlap'",
+        "orca requirement narrow-path g1 --task velocity --path 'src/**' --to src/report/velocity.js"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "task",
+          "required": true,
+          "summary": "the task whose target path is narrowed",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "required": true,
+          "summary": "the target path as the draft lists it (for example src/**)",
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "repeatable": true,
+          "required": true,
+          "summary": "a path inside it the task writes (repeatable)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement narrow-path",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "replace one of a task's target paths in the current draft with paths inside it; the result is the next draft"
+    },
+    {
+      "access": "open",
+      "action": "open",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [
+        "orca requirement open --idea \"add a dark mode\"",
+        "orca requirement open --idea \"add a dark mode\" --agent claude-main"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "idea",
+          "required": true,
+          "summary": "what to build",
+          "type": "string"
+        },
+        {
+          "name": "group",
+          "summary": "the new group's id",
+          "type": "string"
+        },
+        {
+          "name": "language",
+          "summary": "en|zh: the requirement's content language",
+          "type": "string"
+        },
+        {
+          "humanOnly": true,
+          "name": "limit",
+          "summary": "a token count, or the requirement's budget as JSON {tokens,activeMs,attempts,sessions} (a partial one takes the default for the rest: {\"tokens\":null,\"activeMs\":14400000,\"attempts\":40,\"sessions\":40})",
+          "type": "string"
+        },
+        {
+          "name": "agent",
+          "summary": "the installation that runs this requirement's agent calls (orca agent list); default: your agent preferences, else the one installed agent when exactly one is",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "requirement open",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "open a requirement from an idea; the group id is generated unless --group names one"
+    },
+    {
+      "access": "open",
+      "action": "resplit",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [
+        "orca requirement resplit g-1 --text \"the two modules do not import each other; run them in parallel\""
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "text",
+          "required": true,
+          "summary": "what was wrong with the accepted split",
+          "type": "string"
+        },
+        {
+          "name": "group",
+          "summary": "the new group's id (default: generated)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement resplit",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "split an accepted requirement again as a new group (before confirm): the clarification is copied, the new split gets the feedback, this group is archived"
+    },
+    {
+      "access": "open",
+      "action": "revise",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "round",
+          "required": true,
+          "summary": "the round number to revise",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "required": true,
+          "summary": "the answers JSON {answers, glossaryDecisions, adrDecisions, reason?, exclude?}",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": true,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement revise",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "revise an answered clarification round (a new round; at most one clarify call)"
+    },
+    {
+      "access": "open",
+      "action": "set-agent",
+      "answersUnmounted": null,
+      "domain": "requirement",
+      "examples": [
+        "orca requirement set-agent g-1 --model tokenswitch/mode-x",
+        "orca requirement set-agent g-1 --agent codex-main --model gpt-5"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "agent",
+          "summary": "the installation (orca agent list); default: as your agent preferences choose",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "summary": "the model, as the installation's catalog lists it (orca agent models <installation>)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "requirement set-agent",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "re-select the requirement's agent; a round or draft blocked on the old one is drafted again"
+    },
+    {
+      "access": "token",
+      "action": "abandon",
+      "answersUnmounted": null,
+      "domain": "run",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "the running run to abandon (orca group show <group> lists the runs)",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "required": true,
+          "summary": "why this attempt cannot succeed; recorded on the run",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "run abandon",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "end a running attempt now: Orca stops it and settles it failed, its task blocked until a person retries it (a person's act)"
+    },
+    {
+      "access": "token",
+      "action": "add flow",
+      "answersUnmounted": null,
+      "domain": "schedule",
+      "examples": [
+        "orca schedule add flow wechat-article --cron '0 9 * * 1' --param idea='a topic' --name weekly --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "cron",
+          "required": true,
+          "summary": "5-field cron (minute hour day month weekday), at most hourly",
+          "type": "string"
+        },
+        {
+          "name": "param",
+          "repeatable": true,
+          "summary": "a template param, k=v (repeatable)",
+          "type": "string"
+        },
+        {
+          "name": "clarify",
+          "summary": "skip: do not ask the template's clarifications",
+          "type": "string"
+        },
+        {
+          "name": "unattended",
+          "summary": "start without a person watching",
+          "type": "boolean"
+        },
+        {
+          "name": "pool",
+          "summary": "how much flow-run capacity one fire may take",
+          "type": "integer"
+        },
+        {
+          "name": "name",
+          "summary": "the schedule's name; default: the template, entry or group",
+          "type": "string"
+        },
+        {
+          "name": "disabled",
+          "summary": "create it switched off",
+          "type": "boolean"
+        },
+        {
+          "name": "id",
+          "summary": "the schedule's id; default: sch-<slug of the name>",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "schedule add flow",
+      "positionals": [
+        {
+          "name": "template",
+          "required": true,
+          "summary": "a builtin template (wechat-article or wechat-article@3)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "schedule",
+      "summary": "a builtin flow template on a cron (at most hourly), at the version the build ships; needs a person token"
+    },
+    {
+      "access": "token",
+      "action": "add group",
+      "answersUnmounted": null,
+      "domain": "schedule",
+      "examples": [
+        "orca schedule add group pl-0123456789abcdef --version 3f2a… --cron '0 9 * * 1' --name weekly --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "version",
+          "required": true,
+          "summary": "the version's sha256 (orca plan show lists them)",
+          "type": "string"
+        },
+        {
+          "name": "cron",
+          "required": true,
+          "summary": "5-field cron (minute hour day month weekday), at most hourly",
+          "type": "string"
+        },
+        {
+          "name": "token-limit",
+          "summary": "the fired groups' token limit; default: unlimited",
+          "type": "integer"
+        },
+        {
+          "name": "name",
+          "summary": "the schedule's name; default: the template, entry or group",
+          "type": "string"
+        },
+        {
+          "name": "disabled",
+          "summary": "create it switched off",
+          "type": "boolean"
+        },
+        {
+          "name": "id",
+          "summary": "the schedule's id; default: sch-<slug of the name>",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "schedule add group",
+      "positionals": [
+        {
+          "name": "entry",
+          "required": true,
+          "summary": "a plan library entry (pl-…; orca plan list names them)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "schedule",
+      "summary": "a plan library entry at one explicit version on a cron; --version is required (orca plan show lists an entry's versions); needs a person token"
+    },
+    {
+      "access": "open",
+      "action": "disable",
+      "answersUnmounted": null,
+      "domain": "schedule",
+      "examples": [
+        "orca schedule disable sch-weekly"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "schedule disable",
+      "positionals": [
+        {
+          "name": "schedule",
+          "required": true,
+          "summary": "a schedule id (orca schedule list)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "schedule",
+      "summary": "turn a schedule's fires off (its row and fires stay)"
+    },
+    {
+      "access": "token",
+      "action": "edit",
+      "answersUnmounted": null,
+      "domain": "schedule",
+      "examples": [
+        "orca schedule edit sch-weekly --cron '0 10 * * 1' --as-person",
+        "orca schedule edit sch-weekly --repin 3f2a… --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "cron",
+          "summary": "5-field cron (minute hour day month weekday), at most hourly",
+          "type": "string"
+        },
+        {
+          "name": "param",
+          "repeatable": true,
+          "summary": "a template param, k=v (repeatable)",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "summary": "the schedule's name; default: the template, entry or group",
+          "type": "string"
+        },
+        {
+          "name": "repin",
+          "summary": "a group schedule's new version sha256 (orca plan show lists them)",
+          "type": "string"
+        },
+        {
+          "name": "pool",
+          "summary": "how much flow-run capacity one fire may take",
+          "type": "integer"
+        },
+        {
+          "name": "token-limit",
+          "summary": "the fired groups' token limit; default: unlimited",
+          "type": "integer"
+        },
+        {
+          "name": "unlimited",
+          "summary": "the group's token limit back to unlimited",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "schedule edit",
+      "positionals": [
+        {
+          "name": "schedule",
+          "required": true,
+          "summary": "a schedule id (orca schedule list)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "schedule",
+      "summary": "change a schedule's cron or name, a flow's params and pool, or a group's pinned version and token limit; needs a person token"
+    },
+    {
+      "access": "token",
+      "action": "enable",
+      "answersUnmounted": null,
+      "domain": "schedule",
+      "examples": [
+        "orca schedule enable sch-weekly --as-person"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "schedule enable",
+      "positionals": [
+        {
+          "name": "schedule",
+          "required": true,
+          "summary": "a schedule id (orca schedule list)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "schedule",
+      "summary": "turn a schedule's fires on; needs a person token"
+    },
+    {
+      "access": "open",
+      "action": "remove",
+      "answersUnmounted": null,
+      "domain": "schedule",
+      "examples": [
+        "orca schedule remove sch-weekly"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "schedule remove",
+      "positionals": [
+        {
+          "name": "schedule",
+          "required": true,
+          "summary": "a schedule id (orca schedule list)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "schedule",
+      "summary": "mark a schedule removed: it never fires again and frees its place in the limit"
+    },
+    {
+      "access": "open",
+      "action": "resume",
+      "answersUnmounted": null,
+      "domain": "schedule",
+      "examples": [
+        "orca schedule resume sch-weekly"
+      ],
+      "exitCodes": null,
+      "flags": [],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": true,
+      "hidden": null,
+      "key": "schedule resume",
+      "positionals": [
+        {
+          "name": "schedule",
+          "required": true,
+          "summary": "a schedule id (orca schedule list)"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "schedule",
+      "summary": "resume a schedule paused after repeated failed starts"
+    },
+    {
+      "access": "token",
+      "action": "accept-attempt",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "run",
+          "required": true,
+          "summary": "the terminal run whose last attempt to accept (orca run show <run> names it)",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "required": true,
+          "summary": "why you accept it; recorded with the acceptance and in the run's decision ledger",
+          "type": "string"
+        },
+        {
+          "name": "accept-red",
+          "repeatable": true,
+          "summary": "a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task accept-attempt",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)"
+    },
+    {
+      "access": "open",
+      "action": "accept-no-change",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "note",
+          "required": true,
+          "summary": "why no change is the right result; recorded with the acceptance (at most 2048 bytes)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task accept-no-change",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "accept a task that stopped with no change on its current run as done, with why"
+    },
+    {
+      "access": "open",
+      "action": "continue",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "note",
+          "summary": "a note the continued run's agent reads at its next plan/execute (at most 4096 bytes)",
+          "type": "string"
+        },
+        {
+          "name": "note-scope",
+          "summary": "next-attempt (default) or remaining-attempts",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task continue",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "continue a task's current run from its newest complete checkpoint; --note tells its agent something"
+    },
+    {
+      "access": "open",
+      "action": "decide-usage",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [
+        "orca task decide-usage g1 t1 --decision continue --note \"finish the parser, skip the docs\"",
+        "orca task decide-usage g1 t1 --decision stop"
+      ],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "decision",
+          "required": true,
+          "summary": "continue|stop",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "summary": "a note the continued run's agent reads at its next plan/execute (at most 4096 bytes)",
+          "type": "string"
+        },
+        {
+          "name": "note-scope",
+          "summary": "next-attempt (default) or remaining-attempts",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task decide-usage",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "decide on a task waiting at its pause line: --decision continue (to the next line; --note tells its agent something) or stop"
+    },
+    {
+      "access": "open",
+      "action": "note",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "text",
+          "required": true,
+          "summary": "the note, at most 2048 UTF-8 bytes",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task note",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "add a note to a task's agent, delivered at its next step (plan, execute, verify, next attempt or continuation)"
+    },
+    {
+      "access": "open",
+      "action": "reopen",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "note",
+          "required": true,
+          "summary": "what the agent should know; delivered as the new run's operator note (at most 2048 bytes)",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task reopen",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "revoke a task's no-change completion and run it again in this group with a note for its agent"
+    },
+    {
+      "access": "open",
+      "action": "retry",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "agent",
+          "summary": "retry on this agent installation instead (quota failover spec §8; not for a task with skills); `auto` hands the choice back to orca-auto (unlocks a task a switch pinned); refused to a run Orca dispatched",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "summary": "retry with this model (orca agent models <installation> lists them; checked against the catalog where one is read, codex): on --agent's installation, else the task's own; not with --agent auto; refused to a run Orca dispatched",
+          "type": "string"
+        },
+        {
+          "name": "allow-observed-paths",
+          "summary": "allow only the exact paths the last blocked run reported missing; inspect `orca run show` first",
+          "type": "boolean"
+        },
+        {
+          "name": "after",
+          "summary": "run the task after this sibling task (it stopped writing a file that sibling changes at the same time): waits for it to finish and stops denying its files; not with --allow-observed-paths",
+          "type": "string"
+        },
+        {
+          "name": "work",
+          "summary": "add work to the task's budget for this retry and every later run, as JSON {tokens?,activeMs?,attempts?,sessions?} (an omitted dimension adds 0); a person may always, an agent up to the orchestration agent top-up cap; refused to a run Orca dispatched; only a task under the optional token policy",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task retry",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "start again a task whose current run failed (the run read now is the one retried), optionally on another installation"
+    },
+    {
+      "access": "open",
+      "action": "set-labels",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "label",
+          "repeatable": true,
+          "summary": "a label",
+          "type": "string"
+        },
+        {
+          "name": "clear",
+          "summary": "drop the operator's labels",
+          "type": "boolean"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task set-labels",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "set a task's labels (--label repeatable), or --clear back to the plan's"
+    },
+    {
+      "access": "open",
+      "action": "set-loop",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "file",
+          "required": true,
+          "summary": "the loop JSON",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task set-loop",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "set a task's loop plan from a JSON file {plan,inputs,work,workProvenance?,skills?}"
+    },
+    {
+      "access": "open",
+      "action": "settle-usage",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "acknowledge",
+          "required": true,
+          "summary": "charge-remaining-grant|charge-observed-floor|release-known-zero|release-unmetered: an agent may send charge-remaining-grant, or release-known-zero when ccloop proved the failed run spent nothing, or charge-observed-floor (charges only the floor ccloop observed, marked approximate; a finite remainder, or a live ceiling, with a known floor -- a worker-lost run that observed usage has 0 beyond it --, else refused observed-floor-unknown: then charge-remaining-grant), without a person token; release-unmetered needs a person token (orca auth login, then --as-person); a requirement or estimate call's charge above 250,000 tokens needs a person token; refused to a run Orca dispatched",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": true,
+      "hasJsonBody": false,
+      "hasNext": true,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task settle-usage",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "settle a run's unknown usage (cannot be undone)"
+    },
+    {
+      "access": "open",
+      "action": "verify-saved-result",
+      "answersUnmounted": null,
+      "domain": "task",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "work",
+          "summary": "add work for the verification run as JSON {tokens?,activeMs?,attempts?,sessions?}; a person may always, an agent within the top-up cap; refused to a run Orca dispatched",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "task verify-saved-result",
+      "positionals": [
+        {
+          "name": "group",
+          "required": true,
+          "summary": "a group id or a unique prefix"
+        },
+        {
+          "name": "task",
+          "required": true,
+          "summary": "a task id or a unique prefix"
+        }
+      ],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "group",
+      "summary": "verify the current run's saved result instead of re-running (after run eligibility says eligible)"
+    },
+    {
+      "access": "token",
+      "action": "clear-cap",
+      "answersUnmounted": null,
+      "domain": "usage",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "scope",
+          "required": true,
+          "summary": "all|repo:<repoId>",
+          "type": "string"
+        },
+        {
+          "name": "period",
+          "required": true,
+          "summary": "total|week|month",
+          "type": "string"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "usage clear-cap",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "spend",
+      "summary": "clear a spend cap"
+    },
+    {
+      "access": "token",
+      "action": "set-calendar",
+      "answersUnmounted": null,
+      "domain": "usage",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "time-zone",
+          "required": true,
+          "summary": "an IANA zone",
+          "type": "string"
+        },
+        {
+          "name": "week-start",
+          "required": true,
+          "summary": "1 Monday .. 7 Sunday",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "usage set-calendar",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "spend",
+      "summary": "the usage calendar's time zone and first weekday"
+    },
+    {
+      "access": "token",
+      "action": "set-cap",
+      "answersUnmounted": null,
+      "domain": "usage",
+      "examples": [],
+      "exitCodes": null,
+      "flags": [
+        {
+          "name": "scope",
+          "required": true,
+          "summary": "all|repo:<repoId>",
+          "type": "string"
+        },
+        {
+          "name": "period",
+          "required": true,
+          "summary": "total|week|month",
+          "type": "string"
+        },
+        {
+          "name": "tokens",
+          "required": true,
+          "summary": "the cap",
+          "type": "integer"
+        }
+      ],
+      "hasConflictDocument": false,
+      "hasFormatWith": false,
+      "hasHint": false,
+      "hasJsonBody": false,
+      "hasNext": false,
+      "hasPayload": true,
+      "hasRoute": true,
+      "hasScopeId": false,
+      "hidden": null,
+      "key": "usage set-cap",
+      "positionals": [],
+      "raw": null,
+      "requiresIfRevision": false,
+      "scope": "spend",
+      "summary": "set a spend cap"
+    }
+  ]
+}
