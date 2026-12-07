@@ -626,3 +626,24 @@ four programs and has no blocking dependency on Orca.
 (`find src -name '*.ts' | xargs wc -l`). S5 (1.4k) + S4's constant + S3's 329 + the ccloop/ccmem/SyncSkill programs, all
 summed, do not approach half of Orca alone, let alone four repos. The operator's "目标不是强制" is the ruling; this
 section names the largest remaining masses instead of a percentage.
+
+### §9.3 Correction (2026-12-07, same session) — the Web mirror's dead mass is 3 types, not 72
+
+The C row above was written from a direct-import scan (an export whose name is never directly imported). That scan is
+true as stated and misleading as a size: most of those 72 names are referenced **by other exported types in the same
+file**, so they are part of live shapes. A transitive instrument (TypeScript compiler API; roots = every name imported
+from `controlTypes` anywhere in `web/src`, `web/tests`, `tests`; closure over intra-file identifier references) reports:
+
+```
+exports 240; roots 187; live 237; dead 3
+ScheduleSetPayloadV1
+ScheduleFromGroupPayloadV1
+PlanLibraryImportPayloadV1
+```
+
+So S3's "dead type cut" is **3 type declarations, roughly ten lines** — a cleanup, not a slice. The real S3 problem is
+unchanged and is the one C2 of §9.1 names: the mirror is 240 live types that deliberately differ from
+`webProtocol.ts`'s, and the work is deriving the per-type delta, which is neither mechanical nor free.
+
+Consequence for the slice order: **S3 is not a quick win and should not be scheduled as one.** The dead three can ride
+along with any later S3 work. This correction supersedes the C row's "≈329 lines / first honest cut" sentence.
