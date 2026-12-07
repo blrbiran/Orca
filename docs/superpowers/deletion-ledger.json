@@ -58,5 +58,29 @@
     "survivor": [],
     "mutation": null,
     "note": "`orca run` and `runRound` were deleted 2026-10-01 (session be653b22, ruling C-2). What remained had no production caller: the panel dispatches through executionDriver, and the only caller of ControlService.run/runProfiled was itself. The recovery matrix that proved the engine's crash windows is migrated to the driver by S5 Task 10 (tests/control/driverSettleRecovery.test.ts, commit 9a9666ae) before this entry's removal. `scheduler/run.ts` survives as a re-export of loadRound/renderRound/RoundExecution for the two live importers (commands/local/devTools.ts, control/schedulerBridge.ts); `ConflictState` moved to src/scheduler/conflictState.ts."
+  },
+  {
+    "id": "644-s3-dead-web-types",
+    "slice": "651",
+    "rule": "retired-behaviour",
+    "removed": [
+      "web/src/controlTypes.ts#ScheduleSetPayloadV1",
+      "web/src/controlTypes.ts#ScheduleFromGroupPayloadV1",
+      "web/src/controlTypes.ts#PlanLibraryImportPayloadV1"
+    ],
+    "removed_with_implementation": true,
+    "caller_inventory": {
+      "command": "TypeScript compiler API reachability: roots = every name imported from controlTypes in web/src, web/tests, tests; closure over intra-file identifier references; report exports with no path from any root",
+      "log": "docs/research/evidence/644-s3-dead-types.log",
+      "commit": "1f88c802"
+    },
+    "rollback": {
+      "command": "npm run build (web bundle) + npx tsc --noEmit -p web/tsconfig.json",
+      "log": "docs/research/evidence/644-s3-dead-types.log",
+      "commit": "1f88c802"
+    },
+    "survivor": [],
+    "mutation": null,
+    "note": "240 exported declarations in web/src/controlTypes.ts; the transitive instrument found 237 live and these 3 with no importer. Other names that a direct-import scan calls unused are referenced by live exports in the same file."
   }
 ]

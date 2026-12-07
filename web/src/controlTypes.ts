@@ -1729,14 +1729,6 @@ export type PlanLibraryEntryV1 = {
 };
 export type PlanLibraryListViewV1 = { schema: "orca-plan-library-v1"; repoId: string; entries: PlanLibraryEntryV1[] };
 export type PlanLibraryEntryViewV1 = { schema: "orca-plan-library-entry-v1" } & PlanLibraryEntryV1 & { versions: PlanLibraryVersionV1[] };
-export type ScheduleSetPayloadV1 =
-  | { projectId: string; name: string; cron: string; enabled: boolean; start: ScheduleStartV1 }
-  | { set: { name?: string; cron?: string; start?: ScheduleStartV1 } };
-export type ScheduleFromGroupPayloadV1 = { scheduleId: string; name: string; cron: string; enabled: boolean; tokenLimit?: number | null };
-export type PlanLibraryImportPayloadV1 = {
-  projectId: string; name: string; entryId?: string; doc: unknown;
-  provenance: { fileName: string; fileSha256: string; format: "orca-plan-v1" | "scheduler-plan-file" };
-};
 
 /** Tester #349: one Codex session ccloop could not delete; `retry-failed` is never retried automatically again. */
 export interface SessionCleanupEntryV1 { threadId: string; home: string; state: "failed" | "retry-failed"; detail: string;

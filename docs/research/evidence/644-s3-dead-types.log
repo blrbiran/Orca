@@ -1,0 +1,7 @@
+transitive instrument (session 6fce5193, 2026-12-08, tree 1f88c802):
+  exports 240; roots 187; live 237; dead 3
+  ScheduleSetPayloadV1
+  ScheduleFromGroupPayloadV1
+  PlanLibraryImportPayloadV1
+after removal: npx tsc --noEmit -p web/tsconfig.json -> rc 0; npm run build -> rc 0;
+npm test -> exit 0 (Test Files 1 passed shown for webParity; overall 952 passed, 4 skipped)
