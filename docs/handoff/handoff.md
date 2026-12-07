@@ -64,7 +64,23 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-07，会话 `871abe65`）—— #644 脊柱：2e 落地、2c 双 oracle 冻结、S4 读路径每群一次 parse、S5 前置类型搬出
+### 3.最新（2026-12-07，会话 `871abe65` 续）—— #644 脊柱：2b 真正接线、2c 行改投影、2f 收尾；S4/S5 未进
+
+- **人的授权（本轮原话要点）**：`allow-push`（12h 至 2026-12-08T02:01Z）；「尽量把这些 task 都完整做完」「这个 session 暂时不要考虑 context 大小」；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；每次主要改动可本地合入 main；**如需 repin 可 push ccloop，repin 完成后可 push Orca**；全部完成后可 push 四仓；卡住先按建议执行、最后报审。
+- **路线 C：先做脊柱剩余（2b 补线 → 2c → 2f），S4 后半与 S5 引擎退役本轮没做**（理由见下「未做」）。
+- **一个必须先修的真缺陷（2b 是死的）**：`derivedAccess.ts` 在生产里**没有任何调用者** —— `src/panel/permissions.ts` 仍从手写的 `humanOnly.ts` 读 `VERB_ACCESS`/`SOCKET_TIER`/`HUMAN_ONLY_FIELDS`，2b 的「派生表 == 手写表」测试保护的是一个没人用的表。这正是本仓记过的「绿但是空的」。**已修**：删手写字面量、`humanOnly.ts` 改为派生视图（331 → 79 行），`permissions.ts` 未动却从此读派生表。判据对照**冻结快照**（100 verb／60 socket 条目／19 payload 的谓词答案），并加一条走 `permissionRefusal` 的接线判据（删掉 re-export 即红）。三条变异见红（改一条 token→open、改一个 verb 的 tier、改接线断言）。
+- **2c（CLI 行改为 descriptor 投影）已落地**：`verb()` 现在按 `domain+action` 从 `OPERATIONS` 取 CLI 数据（`cliDataOf`，缺失即 load-time throw），行里只留行为（route/payload/scope/hint/next/formatter）。**8 个 domains 文件 -392/+150 行**，其余字节不动。判据 `tests/panel/cliRegistry.test.ts` 对**冻结的全 REGISTRY 快照**逐字段比（含 31 个 repeatable／6 个 humanOnly／2 个 variadic、exitCodes、scope 种类）；快照补了 `verb` 字段后才可能行对行（其余 126 行字节不变）。两条变异见红（丢 `--accept` 的 repeatable、抹掉 `--pool` 的 humanOnly）；改 `summary` 一条也点名到 `.summary`。
+- **2f 收尾**：`escape-hatch.md` 的 99 行路由表改为 `scripts/gen-escape-hatch-table.mts` 生成（`--check` 防陈旧），正文仍手写；`drift.test.ts` 原「该文件是手写」的断言按 Rule 15 改写为「带生成标记」。**99 行与冻结快照逐字节一致**（顺序也保留）。`verbCoverage.test.ts` 原来比两个已合一的表，改成钉真正还能漂的两条边，并**删掉一条已被 load-time throw 覆盖的断言**（实测：清空 `archive-group` 的 cli → 模块加载即按名报错，测试根本跑不到）。
+- **2c 暴露的一个门盲区（已写进脚本注释）**：2c 后 deriver 的 cli 段是「从表里读回表」，`materialize-operations --check` 对手改 CLI 字段**不再能发现**（实测手改一遍仍报 up to date）。cli 段的等价证明现在是 `cliRegistry.test.ts`；`--check` 继续守 route/tier/dispatch 段。
+- **门（现测）**：`tsc` 根 0／web 0；`tests/commands/` 957 过 1 跳；`tests/panel/` 全绿；**整套 `npm test` exit 0，0 skipped，12 个 ≥30 s 文件按 Rule 18 推迟到 `test:full`**（load 31；`.git/orca-gate/last-run.json`）；import 门 11 cycles 未动、boundary 1 未动；`materialize-operations/web-paths/gen-escape-hatch --check` 均 up to date；read budgets 未变（detail 102/237、summary 163/607、parse 1/群、acceptance 51/186、health 6/6）。
+- **净收益（`git diff --stat 3ced3fe1..HEAD`，现测）**：`src` 10 文件 **+247/−697**；`tests` 5 文件 +232/−83；`docs/scripts/skills` +2,459/−131（其中 2,426 行是冻结快照数据）。删掉的是真重复，不是能力。**这轮远没到「一半」**：按 §9.1 C6 的账，可退役的表示总量约 3.4k 行，本轮吃下约 700。
+- **未做（下一轮按序，理由）**：
+  - **2c 尚有残余**：descriptor 里仍存着 cli 数据的一份，行里已不再重复；但 `REGISTRY` 的 read/local 行（36+45）与 `web/src/controlTypes.ts` 的部分镜像未动。
+  - **S4 后半（`readGroupFacts`）**：读路径已线性（detail 102→237、已每群 parse 一次），剩下的是把 card/detail/history/overview 的**事实集**抽一次；收益是常数下降与可维护性，**没有数量级 headroom**（计划 §2 自己写了）。工作量约 2,900 行的读模型重排 + 每投影一份 golden，**本轮预算不足以安全做完**。
+  - **S5 引擎退役**：`ControlService.run/runProfiled` 在 `src` 内确认无调用者，但计划 Task 10（六个 SIGKILL 交错、D3、迟到接受迁到新 boot）未做；**先删会删掉恢复证据**，按 C4 的更正不做。
+- **等人的（下轮开头看）**：无强制阻塞项。可选：S4/S5 各自需要一轮；`test:full` 可选跑一次确认推迟的 12 文件。
+
+### 3.上一轮（2026-12-07，会话 `871abe65`）—— #644 脊柱：2e 落地、2c 双 oracle 冻结、S4 读路径每群一次 parse、S5 前置类型搬出
 
 - **人的授权（本轮原话要点）**：`allow-push`（12h 有效）；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；每次主要改动完成后本地合入 main；四仓 push 授权；卡住先按建议执行、最后报审；本 session 不考虑 context 大小；完成后更新三仓 handoff 并给 10 行以内的执行摘要。
 - **已合入本地 main（按主题行找）**：
