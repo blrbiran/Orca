@@ -9,6 +9,7 @@ import type { AcceptanceIdentityComparison } from "../../control/groupAcceptance
 import type { CommandVerbV1 } from "../../control/webProtocol.js";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { CommandDef, FlagDef, PositionalDef, VerbMapping, WriteContext } from "../types.js";
+import { OPERATIONS, type OperationCliSpelling } from "../../panel/operations.js";
 import { text } from "./format.js";
 import { phaseEndBudgetLines, phaseEndOfRuns, type UsageRun } from "./usageLines.js";
 import { groupUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
@@ -18,24 +19,57 @@ import { USAGE_PAUSE_FRESH_START } from "../../control/driveRecord.js";
 export const GROUP: PositionalDef = { name: "group", summary: "a group id or a unique prefix", required: true };
 export const TASK: PositionalDef = { name: "task", summary: "a task id or a unique prefix", required: true };
 
+/**
+ * S1 batch 2c (#644): the CLI *data* of a row (summary, positionals, flags, access, examples, hidden, …) now lives in the
+ * operation descriptor (`src/panel/operations.ts`, keyed by `domain` + `action`). The row keeps only *behaviour* (route,
+ * payload, scope, hint, next, formatters). Before this batch both copies existed and a test kept them equal; now there is
+ * one copy, so a new flag is edited in one place and the table cannot drift from the CLI.
+ *
+ * The lookup is lazy and memoised: `REGISTRY` is built at module load, and `operations.ts` imports nothing from here.
+ * An unknown key is a load-time error, never a silent empty row (an empty row would parse no flags and refuse every
+ * invocation, which reads like a product bug, not a table bug).
+ */
+let spellingIndex: Map<string, OperationCliSpelling> | undefined;
+export function cliDataOf(domain: string, action: string): OperationCliSpelling {
+  spellingIndex ??= new Map(OPERATIONS.rows.flatMap((row) => row.cli.map((cli) => [`${cli.domain} ${cli.action}`, cli])));
+  const found = spellingIndex.get(`${domain} ${action}`);
+  if (found === undefined) throw new Error(`commands: no CLI spelling for "${domain} ${action}" in the operation descriptor (src/panel/operations.ts)`);
+  return found;
+}
+
 type Row = {
-  domain: string; action: string; summary: string; verb: CommandVerbV1; scope?: VerbMapping["scope"];
-  positionals?: PositionalDef[]; flags?: FlagDef[]; access?: "open" | "token"; examples?: string[];
+  domain: string; action: string; verb: CommandVerbV1; scope?: VerbMapping["scope"];
   route: VerbMapping["route"]; payload: VerbMapping["payload"]; scopeId?: VerbMapping["scopeId"]; requiresIfRevision?: boolean;
   conflictDocument?: VerbMapping["conflictDocument"]; hint?: CommandDef["hint"]; next?: CommandDef["next"];
   formatWith?: CommandDef["formatWith"];
+  /**
+   * Deprecated and ignored (S1 batch 2c, #644): these are read from the descriptor now. They stay optional in the type
+   * only so the per-file sweep that deletes them can land in reviewable steps; a row that still passes one is a leftover,
+   * never a second source.
+   */
+  summary?: string; positionals?: PositionalDef[]; flags?: FlagDef[]; access?: "open" | "token"; examples?: string[];
 };
 
-export const verb = (row: Row): CommandDef => ({
-  domain: row.domain, action: row.action, summary: row.summary, positionals: row.positionals ?? [], flags: row.flags ?? [], access: row.access ?? "open",
-  mapsTo: {
-    kind: "verb", verb: row.verb, scope: row.scope ?? "group", route: row.route, payload: row.payload,
-    ...(row.scopeId === undefined ? {} : { scopeId: row.scopeId }), ...(row.requiresIfRevision ? { requiresIfRevision: true } : {}),
-    ...(row.conflictDocument === undefined ? {} : { conflictDocument: row.conflictDocument }),
-  },
-  examples: row.examples ?? [], format: (body) => text(body), ...(row.hint === undefined ? {} : { hint: row.hint }),
-  ...(row.next === undefined ? {} : { next: row.next }), ...(row.formatWith === undefined ? {} : { formatWith: row.formatWith }),
-});
+export const verb = (row: Row): CommandDef => {
+  const data = cliDataOf(row.domain, row.action);
+  return {
+    domain: row.domain, action: row.action, summary: data.summary,
+    // The descriptor stores these as flat records; the cast is the boundary between the JSON table (no literal types) and
+    // the CLI's own types. `cliRegistry.test.ts` proves the records carry every field the old hand rows did, so a wrong
+    // member here fails a criterion, not the compiler.
+    positionals: data.positionals as PositionalDef[], flags: data.flags as FlagDef[],
+    access: (data.access ?? "open") as CommandDef["access"],
+    ...(data.hidden === true ? { hidden: true as const } : {}), ...(data.answersUnmounted === true ? { answersUnmounted: true as const } : {}),
+    ...(data.exitCodes === undefined ? {} : { exitCodes: data.exitCodes }),
+    mapsTo: {
+      kind: "verb", verb: row.verb, scope: row.scope ?? "group", route: row.route, payload: row.payload,
+      ...(row.scopeId === undefined ? {} : { scopeId: row.scopeId }), ...(row.requiresIfRevision ? { requiresIfRevision: true } : {}),
+      ...(row.conflictDocument === undefined ? {} : { conflictDocument: row.conflictDocument }),
+    },
+    examples: data.examples, format: (body) => text(body), ...(row.hint === undefined ? {} : { hint: row.hint }),
+    ...(row.next === undefined ? {} : { next: row.next }), ...(row.formatWith === undefined ? {} : { formatWith: row.formatWith }),
+  };
+};
 
 export const invalid = (message: string): EntryRejection => new EntryRejection("control-cli-argument-invalid", message);
 export const group = (c: WriteContext): string => c.ids.group!;

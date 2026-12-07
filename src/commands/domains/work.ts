@@ -300,7 +300,7 @@ const decision = (value: string, flag: string): { id: string; accept: boolean } 
 };
 
 const empty = (domain: string, action: string, summary: string, verbName: Parameters<typeof verb>[0]["verb"], path: string): CommandDef =>
-  verb({ domain, action, summary, verb: verbName, positionals: [GROUP], route: (c) => `groups/${group(c)}/${path}`, payload: () => ({}) });
+  verb({ domain, action, summary, verb: verbName, route: (c) => `groups/${group(c)}/${path}`, payload: () => ({}) });
 
 /**
  * Issue #419 (lifecycle): the cleanup entry `orca group archive --derived-of <parent>` archives the non-terminal
@@ -702,16 +702,7 @@ const withNote = (take: () => string[], row: CommandDef): CommandDef => ({ ...ro
 
 export const WORK_ROWS: CommandDef[] = [
   // --- requirement
-  verb({ domain: "requirement", action: "open", summary: "open a requirement from an idea; the group id is generated unless --group names one", verb: "requirement-open",
-    flags: [
-      { name: "idea", type: "string", required: true, summary: "what to build" }, { name: "group", type: "string", summary: "the new group's id" },
-      { name: "language", type: "string", summary: "en|zh: the requirement's content language" },
-      // Paid acceptance (session f2558b8e): a partial --limit is merged here, as group set-limit's is (#386 b), with the
-      // default an open without --limit gets; the panel's budgetAmountSchema stays strict on the wire.
-      { name: "limit", type: "string", humanOnly: true, summary: `a token count, or the requirement's budget as JSON {tokens,activeMs,attempts,sessions} (a partial one takes the default for the rest: ${JSON.stringify(REQUIREMENT_LIMIT_DEFAULT)})` },
-      // Issue #143: the Web's agent picker (RequirementsPanel.tsx) sends payload.agent; the CLI could not.
-      { name: "agent", type: "string", summary: "the installation that runs this requirement's agent calls (orca agent list); default: your agent preferences, else the one installed agent when exactly one is" },
-    ],
+  verb({ domain: "requirement", action: "open", verb: "requirement-open",
     scopeId: (c) => newGroupIdOnce(c), route: () => "requirements",
     payload: async (c) => ({
       groupId: newGroupIdOnce(c), repoId: (await c.project()).repoId, idea: str(c, "idea"),
@@ -740,16 +731,8 @@ export const WORK_ROWS: CommandDef[] = [
         return named(`no agent is selected: pass --agent ${perAgent[0]} (the one installation your agent preferences configure), or set a defaultAgent with orca agent set-preferences`);
       }
       return named(generic);
-    },
-    examples: ["orca requirement open --idea \"add a dark mode\"", "orca requirement open --idea \"add a dark mode\" --agent claude-main"] }),
-  closingFormat(answeredFormat(verb({ domain: "requirement", action: "answer", summary: "answer the current round: --answer <qid> takes the recommendation, --answer <qid>=<text> answers in words; a question not named takes its recommendation and a glossary entry or ADR not named is accepted, as the Web's defaults",
-    verb: "requirement-answer", positionals: [GROUP],
-    flags: [
-      { name: "answer", type: "string", repeatable: true, summary: "<questionId> or <questionId>=<text>" },
-      { name: "glossary", type: "string", repeatable: true, summary: "<id>=accept|reject" }, { name: "adr", type: "string", repeatable: true, summary: "<id>=accept|reject" },
-      // Tester follow-up E §7 (#251).
-      { name: "finish", type: "boolean", summary: "close clarification with these answers: no next round is drafted, and the split is drafted from this round (no requirement consensus follows; the answer names the next command, under --json as `next`)" },
-    ],
+    },}),
+  closingFormat(answeredFormat(verb({ domain: "requirement", action: "answer", verb: "requirement-answer",
     route: (c) => `groups/${group(c)}/requirement/answer`,
     payload: async (c) => {
       const round = await currentRound(c);
@@ -757,8 +740,7 @@ export const WORK_ROWS: CommandDef[] = [
       return { roundNo: round.roundNo, ...filledAnswer(c, round.row), ...(c.args.flags.finish === true ? { finish: true } : {}) };
     },
     hint: answerSetHint }))),
-  verb({ domain: "requirement", action: "consensus", summary: "close clarification at the current round; a round still awaiting answers is refused unless --unanswered", verb: "requirement-consensus", positionals: [GROUP],
-    flags: [{ name: "unanswered", type: "boolean", summary: "agree with a round still awaiting answers: its questions stay open and its glossary entries and ADRs are dropped" }],
+  verb({ domain: "requirement", action: "consensus", verb: "requirement-consensus",
     route: (c) => `groups/${group(c)}/requirement/consensus`,
     payload: async (c) => {
       const round = await currentRound(c);
@@ -767,12 +749,11 @@ export const WORK_ROWS: CommandDef[] = [
       return { roundNo: round.roundNo };
     },
     hint: consensusHint }),
-  verb({ domain: "requirement", action: "continue", summary: "grant exactly one more clarification round after the cap", verb: "requirement-clarify-more", positionals: [GROUP],
+  verb({ domain: "requirement", action: "continue", verb: "requirement-clarify-more",
     route: (c) => `groups/${group(c)}/requirement/clarify-more`, payload: async (c) => ({ roundNo: await roundNo(c) }) }),
   // Flow engine spec §10.3 (W-76): a new round revising round --round; the file holds {answers, glossaryDecisions,
   // adrDecisions, reason?, exclude?} as requirement-answer's payload (answers as {id, kind, text?}).
-  closingFormat(verb({ domain: "requirement", action: "revise", summary: "revise an answered clarification round (a new round; at most one clarify call)", verb: "requirement-revise", positionals: [GROUP],
-    flags: [{ name: "round", type: "string", required: true, summary: "the round number to revise" }, { name: "file", type: "string", required: true, summary: "the answers JSON {answers, glossaryDecisions, adrDecisions, reason?, exclude?}" }],
+  closingFormat(verb({ domain: "requirement", action: "revise", verb: "requirement-revise",
     route: (c) => `groups/${group(c)}/requirement/revise`,
     payload: (c) => {
       const body = file(c);
@@ -782,15 +763,13 @@ export const WORK_ROWS: CommandDef[] = [
       answeredGroup = group(c);
       return { ...(body as object), roundNo };
     } })),
-  verb({ domain: "requirement", action: "feedback", summary: "ask for a new draft of the split", verb: "requirement-draft-feedback", positionals: [GROUP],
-    flags: [{ name: "text", type: "string", required: true, summary: "what to change" }],
+  verb({ domain: "requirement", action: "feedback", verb: "requirement-draft-feedback",
     route: (c) => `groups/${group(c)}/requirement/feedback`, payload: async (c) => ({ draftNo: (await latestDraft(c)).draftNo, feedback: str(c, "text") }), ...acceptedSplit }),
   // Tester #379 (spec 2026-11-19 resplit-as-new-group): an accepted, unconfirmed split found wrong is split again as a new
   // group -- the clarification copied, the accepted draft sent back with the feedback, this group archived.
   // Controller ruling (Rule 11, session 3ba26002): the flag is `--text`, as `requirement feedback` above names the same
   // text; the payload key is that sibling's too (`feedback`).
-  resplitFormat(verb({ domain: "requirement", action: "resplit", summary: "split an accepted requirement again as a new group (before confirm): the clarification is copied, the new split gets the feedback, this group is archived", verb: "requirement-resplit", positionals: [GROUP],
-    flags: [{ name: "text", type: "string", required: true, summary: "what was wrong with the accepted split" }, { name: "group", type: "string", summary: "the new group's id (default: generated)" }],
+  resplitFormat(verb({ domain: "requirement", action: "resplit", verb: "requirement-resplit",
     route: (c) => `groups/${group(c)}/requirement/resplit`, payload: (c) => ({ newGroupId: newGroupIdOnce(c), feedback: str(c, "text") }),
     hint: async (error, c) => {
       const status = error.code === "proposal-confirmed" ? /^proposal-confirmed:resplit:(.+)$/.exec(error.message)?.[1] : undefined;
@@ -812,13 +791,10 @@ export const WORK_ROWS: CommandDef[] = [
       return [...edges.prerequisites.map((id) => `orca group undepend ${old} --on ${id}`), ...edges.dependents.map((id) => `orca group undepend ${id} --on ${old}`),
         `orca requirement resplit ${old} --text "<what was wrong with the split>" --group <new>`,
         ...edges.prerequisites.map((id) => `orca group depend <new> --on ${id}`), ...edges.dependents.map((id) => `orca group depend ${id} --on <new>`)];
-    },
-    examples: ["orca requirement resplit g-1 --text \"the two modules do not import each other; run them in parallel\""] })),
+    },})),
   // #351 addendum (spec D2): a draft whose split reports it does not meet the requirement as written is accepted only on
   // purpose (the Web's "Accept anyway"); the refusal is the CLI's own, the payload is the same either way.
-  verb({ domain: "requirement", action: "accept", summary: "accept the current draft: the group becomes a draft task group; a draft reporting requirement conflicts is refused unless --despite-conflicts", verb: "requirement-draft-accept", positionals: [GROUP],
-    flags: [{ name: "despite-conflicts", type: "boolean", summary: "accept a draft whose split reports it does not meet the requirement as written" }, WITHOUT_FULL_SUITE,
-      { name: "despite-idea-changes", type: "boolean", summary: "accept changes to function signatures quoted in the idea" }],
+  verb({ domain: "requirement", action: "accept", verb: "requirement-draft-accept",
     route: (c) => `groups/${group(c)}/requirement/accept`,
     hint: requirementAcceptHint, next: requirementAcceptNext,
     payload: async (c) => {
@@ -849,10 +825,8 @@ export const WORK_ROWS: CommandDef[] = [
     } }),
   // Tester follow-up K (#284, #265): apply one of the current draft's hints (requirement show lists them); Orca re-validates
   // the edited split as the next draft, awaiting review. No model call is made.
-  verb({ domain: "requirement", action: "apply-parallel", summary: "drop the dependsOn edges of the parallel-candidate pairs a person names (--pair, repeatable) or of all of them (--all); the result is the next draft", verb: "requirement-draft-edit", positionals: [GROUP],
+  verb({ domain: "requirement", action: "apply-parallel", verb: "requirement-draft-edit",
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    flags: [{ name: "pair", type: "string", repeatable: true, summary: "<before>:<after> of a candidate requirement show lists (repeatable); naming none drops nothing" },
-      { name: "all", type: "boolean", summary: "drop every listed candidate's edge (the old one-shot behaviour)" }],
     payload: async (c) => {
       const d = await latestDraft(c);
       if (d.draftHash === null) throw await noDraftRefusal(c, d);
@@ -860,69 +834,38 @@ export const WORK_ROWS: CommandDef[] = [
       if (all && pairs.length > 0) throw invalid("--all and --pair cannot be combined; name the pairs to drop, or ask for all of them");
       return { draftNo: d.draftNo, draftHash: d.draftHash,
         edit: { kind: "apply-parallel-candidates", ...(pairs.length === 0 ? {} : { pairs }), ...(all ? { all: true as const } : {}) } };
-    },
-    examples: ["orca requirement show g1   # lists the candidates, each as before ∥ after", "orca requirement apply-parallel g1 --pair T3:T4a",
-      "orca requirement apply-parallel g1 --all"], ...applyParallelRefusals }),
-  verb({ domain: "requirement", action: "add-implied-path", summary: "add a path the current draft lists as implied to that task's target paths; the result is the next draft", verb: "requirement-draft-edit", positionals: [GROUP],
-    flags: [{ name: "task", type: "string", required: true, summary: "the task whose success condition names the path" }, { name: "path", type: "string", required: true, summary: "the path, as requirement show lists it" }],
+    }, ...applyParallelRefusals }),
+  verb({ domain: "requirement", action: "add-implied-path", verb: "requirement-draft-edit",
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "add-implied-path", taskId: str(c, "task"), path: str(c, "path") } }; },
-    examples: ["orca requirement add-implied-path g1 --task cli --path README.md"], ...acceptedSplit }),
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "add-implied-path", taskId: str(c, "task"), path: str(c, "path") } }; }, ...acceptedSplit }),
   // Tester #335: a broad claim (src/**) the current draft shares between tasks no dependency orders serialises them; the
   // person narrows the claim to the paths inside it the task writes. Orca re-validates the split as the next draft.
-  verb({ domain: "requirement", action: "narrow-path", summary: "replace one of a task's target paths in the current draft with paths inside it; the result is the next draft", verb: "requirement-draft-edit", positionals: [GROUP],
-    flags: [{ name: "task", type: "string", required: true, summary: "the task whose target path is narrowed" }, { name: "path", type: "string", required: true, summary: "the target path as the draft lists it (for example src/**)" },
-      { name: "to", type: "string", repeatable: true, required: true, summary: "a path inside it the task writes (repeatable)" }],
+  verb({ domain: "requirement", action: "narrow-path", verb: "requirement-draft-edit",
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "narrow-target-path", taskId: str(c, "task"), path: str(c, "path"), to: list(c, "to") } }; },
-    examples: ["orca requirement show g1   # lists 'run one after the other only because their target paths overlap'", "orca requirement narrow-path g1 --task velocity --path 'src/**' --to src/report/velocity.js"], ...acceptedSplit }),
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "narrow-target-path", taskId: str(c, "task"), path: str(c, "path"), to: list(c, "to") } }; }, ...acceptedSplit }),
   // Tester #380: a task the split gave a sibling's file (so their write sets intersect and the pair runs one after the
   // other) loses that one target path. Orca re-validates the split as the next draft; the last path is never dropped.
-  verb({ domain: "requirement", action: "drop-path", summary: "remove one of a task's target paths in the current draft (never its last); the result is the next draft", verb: "requirement-draft-edit", positionals: [GROUP],
-    flags: [{ name: "task", type: "string", required: true, summary: "the task whose target path is removed" }, { name: "path", type: "string", required: true, summary: "the target path as the draft lists it" }],
+  verb({ domain: "requirement", action: "drop-path", verb: "requirement-draft-edit",
     route: (c) => `groups/${group(c)}/requirement/edit`,
-    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "drop-target-path", taskId: str(c, "task"), path: str(c, "path") } }; },
-    examples: ["orca requirement show g1   # health-model lists src/health/report.js, which only health-report writes", "orca requirement drop-path g1 --task health-model --path src/health/report.js"], ...acceptedSplit }),
-  verb({ domain: "requirement", action: "classify", summary: "set the requirement's class (it sets the clarification caps)", verb: "requirement-classify", positionals: [GROUP],
-    flags: [{ name: "scope", type: "string", required: true, summary: "small|medium|large" }, { name: "clarity", type: "string", required: true, summary: "the clarity class" }],
+    payload: async (c) => { const d = await latestDraft(c); if (d.draftHash === null) throw await noDraftRefusal(c, d); return { draftNo: d.draftNo, draftHash: d.draftHash, edit: { kind: "drop-target-path", taskId: str(c, "task"), path: str(c, "path") } }; }, ...acceptedSplit }),
+  verb({ domain: "requirement", action: "classify", verb: "requirement-classify",
     route: (c) => `groups/${group(c)}/requirement/classify`, payload: (c) => ({ scope: str(c, "scope"), clarity: str(c, "clarity") }) }),
   // Issue #236: a frozen selector the catalog no longer lists (or ccloop's single-call-unsupported) blocks a round; this
   // re-selects the requirement's agent and drafts that round again, keeping the rounds already answered.
-  verb({ domain: "requirement", action: "set-agent", summary: "re-select the requirement's agent; a round or draft blocked on the old one is drafted again", verb: "requirement-set-agent", positionals: [GROUP],
-    flags: [
-      { name: "agent", type: "string", summary: "the installation (orca agent list); default: as your agent preferences choose" },
-      { name: "model", type: "string", summary: "the model, as the installation's catalog lists it (orca agent models <installation>)" },
-    ],
+  verb({ domain: "requirement", action: "set-agent", verb: "requirement-set-agent",
     route: (c) => `groups/${group(c)}/requirement/set-agent`,
     payload: (c) => {
       const agent = str(c, "agent"), model = str(c, "model");
       if (agent === undefined && model === undefined) throw invalid("give --agent, --model or both");
       return { agent: { ...(agent === undefined ? {} : { agent }), ...(model === undefined ? {} : { model }) } };
-    },
-    examples: ["orca requirement set-agent g-1 --model tokenswitch/mode-x", "orca requirement set-agent g-1 --agent codex-main --model gpt-5"] }),
+    },}),
   // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2): a person corrects one accepted criterion after a review that
   // did not pass; the accepted text stays on record and the review is run again explicitly.
-  amendFormat(verb({ domain: "requirement", action: "amend-criterion", summary: "correct one accepted acceptance criterion's text after a review that did not pass (a person's act; the accepted text is kept)",
-    verb: "requirement-amend-criterion", positionals: [GROUP], access: "token",
-    flags: [
-      { name: "ac", type: "string", required: true, summary: "the criterion's id (AC1, ...)" },
-      { name: "text", type: "string", required: true, summary: "the corrected criterion (at most 2048 bytes)" },
-      { name: "note", type: "string", required: true, summary: "why the accepted text was wrong (at most 2048 bytes)" },
-    ],
-    route: (c) => `groups/${group(c)}/requirement/criteria/amend`, payload: (c) => ({ ac: str(c, "ac"), text: str(c, "text"), note: str(c, "note") }),
-    examples: ["orca requirement amend-criterion g1 --ac AC1 --text 'rb-json stays in layer 4 and writes src/retry-budget/report-json.js' --note 'my clarification answer said so' --as-person"] })),
+  amendFormat(verb({ domain: "requirement", action: "amend-criterion", verb: "requirement-amend-criterion",
+    route: (c) => `groups/${group(c)}/requirement/criteria/amend`, payload: (c) => ({ ac: str(c, "ac"), text: str(c, "text"), note: str(c, "note") }),})),
 
   // --- group
-  estimateFormat(verb({ domain: "group", action: "import", summary: "import a registered plan, or a plan library version (--library), as a new draft group", verb: "import-plan",
-    positionals: [{ name: "plan", summary: "a plan id (or unique prefix) from orca project show / config; not with --library", required: false }],
-    flags: [
-      { name: "group", type: "string", summary: "the new group's id" }, { name: "estimator-profile", type: "string", summary: "estimate with this profile" },
-      { name: "estimate-mode", type: "string", summary: "strict|soft" },
-      // Scheduled flows and groups spec §5.5, §13.1: a library entry's version instead of a registered plan.
-      { name: "library", type: "string", summary: "a plan library entry (orca plan list) instead of a registered plan" },
-      { name: "version", type: "string", summary: "with --library: the displayed version number or a sha256 prefix (numeric SHA prefixes need sha256:); default: the entry's newest" },
-    ],
-    examples: ["orca group import plan-a", "orca group import --library pl-0123456789abcdef"],
+  estimateFormat(verb({ domain: "group", action: "import", verb: "import-plan",
     scopeId: (c) => newGroupIdOnce(c), route: () => "groups/import-plan",
     payload: async (c) => {
       const library = str(c, "library");
@@ -960,8 +903,7 @@ export const WORK_ROWS: CommandDef[] = [
         ...(str(c, "estimate-mode") === undefined ? {} : { estimateMode: str(c, "estimate-mode") }),
       };
     } }), "estimateReasonCode"),
-  withWarnings(withNote(() => { const lines = estimateNote; estimateNote = []; return lines; }, estimateFormat(verb({ domain: "group", action: "estimate", summary: "ask the estimator for budgets at the current proposal version", verb: "estimate", positionals: [GROUP],
-    flags: [{ name: "estimator-profile", type: "string", summary: "default: the panel's estimator" }, { name: "mode", type: "string", summary: "strict|soft; default: the panel's" }],
+  withWarnings(withNote(() => { const lines = estimateNote; estimateNote = []; return lines; }, estimateFormat(verb({ domain: "group", action: "estimate", verb: "estimate",
     route: (c) => `groups/${group(c)}/estimates`,
     payload: async (c) => {
       const view = await config(c), defaults = view.defaults;
@@ -995,11 +937,9 @@ export const WORK_ROWS: CommandDef[] = [
   queuedFormat(empty("group", "start", "start a confirmed group (one confirmed with --hold); at the running-group cap it is queued", "start", "start")),
   pausedFormat(empty("group", "pause", "stop dispatching new runs (running ones finish)", "pause-dispatch", "pause-dispatch")),
   queuedFormat(empty("group", "resume", "dispatch again after a pause", "resume-dispatch", "resume-dispatch")),
-  verb({ domain: "group", action: "stop-handoff", summary: "stop: running tasks hand off and stop", verb: "handoff-stop", positionals: [GROUP],
-    flags: [{ name: "deadline", type: "string", summary: "UTC YYYY-MM-DDTHH:mm:ss.sssZ" }],
+  verb({ domain: "group", action: "stop-handoff", verb: "handoff-stop",
     route: (c) => `groups/${group(c)}/handoff-stop`, payload: (c) => (str(c, "deadline") === undefined ? {} : { handoffDeadlineAt: str(c, "deadline") }) }),
-  verb({ domain: "group", action: "resume-handoff", summary: "resume after a completed handoff; --continue <task> continues that task from its checkpoint", verb: "resume-from-handoff",
-    positionals: [GROUP], flags: [{ name: "continue", type: "string", repeatable: true, summary: "a task to continue (repeatable)" }, ...NOTE_FLAGS],
+  verb({ domain: "group", action: "resume-handoff", verb: "resume-from-handoff",
     route: (c) => `groups/${group(c)}/resume-from-handoff`,
     payload: async (c) => {
       const items = (await groupView(c)).workItems;
@@ -1014,9 +954,7 @@ export const WORK_ROWS: CommandDef[] = [
       }
       return { selections };
     } }),
-  withArchiveFormat(verb({ domain: "group", action: "archive", summary: "archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived. --derived-of <parent> cleans up its criteria-review groups instead", verb: "archive-group",
-    positionals: [{ ...GROUP, required: false }],
-    flags: [{ name: "derived-of", type: "string", summary: "archive the non-terminal criteria-review groups derived from this terminal (done, archived or closed) parent; the parent itself is untouched" }],
+  withArchiveFormat(verb({ domain: "group", action: "archive", verb: "archive-group",
     route: async (c) => `groups/${await archiveTarget(c)}/archive`, scopeId: (c) => archiveTarget(c),
     payload: (c) => (str(c, "derived-of") === undefined ? {} : { derived: true }) })),
   unarchiveFormat(empty("group", "unarchive", "unarchive a group (one that would run on its own is paused: orca group resume lets it run)", "unarchive-group", "unarchive")),
@@ -1024,8 +962,7 @@ export const WORK_ROWS: CommandDef[] = [
   empty("group", "close", "close a done group (finished, hide it): records stay, it refuses every command but unclose and archive; an archived done group closed becomes closed. Not close-run", "close-group", "close"),
   unarchiveFormat(empty("group", "unclose", "unclose a closed group: it is done and listed again", "unclose-group", "unclose")),
   // Terminal run closure #169: a proved terminal failure's accounting ends without accepting its work; then archive works.
-  verb({ domain: "group", action: "close-run", summary: "close a proved terminal failed run's accounting (it stays failed; retry or archive next)", verb: "close-run", positionals: [GROUP],
-    flags: [{ name: "run", type: "string", required: true, summary: "the run to close (orca run show <run> names it)" }],
+  verb({ domain: "group", action: "close-run", verb: "close-run",
     route: (c) => `groups/${group(c)}/close-run`, payload: (c) => ({ runId: str(c, "run") }),
     // Tester #469: evidence gone from disk is said as such (the refusal's detail names the ids); a closed run's way out is
     // archiving the group, an open run's is the task's retry.
@@ -1038,12 +975,7 @@ export const WORK_ROWS: CommandDef[] = [
       : undefined,
     next: closeRunNext }),
   // Stuck-runs spec 2026-11-17 S2 (#344): a person ends a running attempt now; the driver stops it and settles it failed.
-  verb({ domain: "run", action: "abandon", summary: "end a running attempt now: Orca stops it and settles it failed, its task blocked until a person retries it (a person's act)",
-    verb: "abandon-run", positionals: [GROUP], access: "token",
-    flags: [
-      { name: "run", type: "string", required: true, summary: "the running run to abandon (orca group show <group> lists the runs)" },
-      { name: "note", type: "string", required: true, summary: "why this attempt cannot succeed; recorded on the run" },
-    ],
+  verb({ domain: "run", action: "abandon", verb: "abandon-run",
     route: (c) => `groups/${group(c)}/abandon-run`,
     payload: (c) => {
       const note = str(c, "note")!;
@@ -1053,16 +985,13 @@ export const WORK_ROWS: CommandDef[] = [
     hint: (error) => error.code === "run-abandon-not-running"
       ? "only a run that is starting or running can be abandoned; a stopped one is retried (orca task retry) or closed (orca group close-run)"
       : undefined }),
-  verb({ domain: "group", action: "set-limit", summary: "set the group's budget limit", verb: "set-limit", positionals: [GROUP], access: "token",
-    flags: [{ name: "limit", type: "string", required: true, summary: "a token count, or a budget object {tokens,activeMs,attempts,sessions} (a partial one keeps the group's current values for the rest)" }],
+  verb({ domain: "group", action: "set-limit", verb: "set-limit",
     route: (c) => `groups/${group(c)}/set-limit`,
     // Tester #386 (b): the panel's budgetAmountSchema stays strict; a partial --limit is merged here with the group's
     // current limit, so the wire always carries the complete four-field object.
     payload: async (c) => ({ limit: mergedLimit(str(c, "limit")!, (await groupView(c)).ledger.groupLimit) }),
-    next: setLimitNext,
-    examples: ["orca group set-limit g1 --limit 24000000 --as-person", "orca group set-limit g1 --limit '{\"tokens\":24000000}' --as-person", "orca group set-limit g1 --limit '{\"tokens\":24000000,\"activeMs\":3600000,\"attempts\":6,\"sessions\":6}' --as-person"] }),
-  verb({ domain: "group", action: "cap", summary: "lower a draft group's token ceiling; raising or removing it requires a person", verb: "proposal-edit", positionals: [GROUP],
-    flags: [{ name: "tokens", type: "string", required: true, summary: "finite token ceiling below the current one" }],
+    next: setLimitNext,}),
+  verb({ domain: "group", action: "cap", verb: "proposal-edit",
     route: (c) => `groups/${group(c)}/proposal/edit`, payload: async (c) => {
       const raw = str(c, "tokens")!;
       if (!/^(0|[1-9][0-9]*)$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw invalid("--tokens wants a non-negative safe integer");
@@ -1077,8 +1006,8 @@ export const WORK_ROWS: CommandDef[] = [
       }
       if (current.tokens !== null && tokens >= current.tokens) throw invalid("group cap needs an editable proposal and a lower token ceiling");
       return { baseProposalVersion: view.proposal.proposalVersion, operations: [], proposedGroupLimit: { ...current, tokens }, capOnly: true };
-    }, examples: ["orca group cap g1 --tokens 300000"] }),
-  verb({ domain: "group", action: "set-integration", summary: "where this group's finished work goes", verb: "set-group-integration", positionals: [GROUP], flags: SCHEME_FLAGS,
+    },}),
+  verb({ domain: "group", action: "set-integration", verb: "set-group-integration",
     route: (c) => `groups/${group(c)}/integration`, payload: (c) => ({ integration: schemeFromFlags(c) }) }),
   empty("group", "retry-integration", "a blocked or conflicted integration back to idle", "retry-integration", "integration/retry"),
   // Delivery tail spec D6 (#333): skip the backoff and integrate at the next round; tasks done and acceptance still required.
@@ -1087,39 +1016,20 @@ export const WORK_ROWS: CommandDef[] = [
   // Tester follow-up E §5 (#241): the ways out of a failed group acceptance besides a moved tip.
   empty("group", "recheck", "run a failed group acceptance again on the same tip (a flaky check)", "recheck-acceptance", "acceptance/recheck"),
   // Tester follow-up G spec §3.5: the exits of a requirement review that did not pass (a person or an orchestrating agent).
-  verb({ domain: "group", action: "review-accept", summary: "accept a group whose requirement review did not pass as it is, with why", verb: "review-accept", positionals: [GROUP], access: "open",
-    flags: [{ name: "note", type: "string", required: true, summary: "why the group is accepted as it is (at most 2048 bytes)" }],
+  verb({ domain: "group", action: "review-accept", verb: "review-accept",
     route: (c) => `groups/${group(c)}/review/accept`, payload: (c) => ({ note: str(c, "note") }) }),
-  verb({ domain: "group", action: "review-rerun", summary: "run a group's requirement review again, telling the reviewer what to look at", verb: "review-rerun", positionals: [GROUP], access: "open",
-    flags: [{ name: "note", type: "string", required: true, summary: "what the reviewer should look at (at most 2048 bytes)" }],
+  verb({ domain: "group", action: "review-rerun", verb: "review-rerun",
     route: (c) => `groups/${group(c)}/review/rerun`, payload: (c) => ({ note: str(c, "note") }),
     // Tester #599 (criterion 4): the refusal for a missing --note carries this line (parse.ts), so a person can copy it.
     examples: ["orca group review-rerun g1 --note 'the red test is the known flaky one; look at it now that it is answered'"] }),
-  verb({ domain: "group", action: "review-fix", summary: "open a fix task in the group for what its requirement review found (does not use up an automatic round)", verb: "review-fix", positionals: [GROUP], access: "open",
-    flags: [{ name: "goal", type: "string", required: true, summary: "what the fix task should do (at most 4096 bytes)" },
-      { name: "path", type: "string", repeatable: true, summary: "a file the fix task may write (default: the files the review named)" }],
+  verb({ domain: "group", action: "review-fix", verb: "review-fix",
     route: (c) => `groups/${group(c)}/review/fix`, payload: (c) => ({ goal: str(c, "goal"), ...(list(c, "path").length === 0 ? {} : { paths: list(c, "path") }) }) }),
-  verb({ domain: "group", action: "waive-acceptance", summary: "accept a group whose acceptance failed on its tip anyway (a person's act)",
-    verb: "waive-acceptance", positionals: [GROUP], access: "token",
-    flags: [{ name: "note", type: "string", required: true, summary: "why you accept the failed tip; recorded with the waiver and in the group's activity" }],
-    route: (c) => `groups/${group(c)}/acceptance/waive`, payload: (c) => ({ note: str(c, "note") }),
-    examples: ["orca group waive-acceptance g1 --note 'the red test is the known flaky one; tracked in #12' --as-person"] }),
-  verb({ domain: "group", action: "accept-test-changes", summary: "approve changes to existing tests for this exact acceptance tip (a person's act)",
-    verb: "accept-test-changes", positionals: [GROUP], access: "token",
-    flags: [
-      { name: "note", type: "string", required: true, summary: "why the existing test changes are accepted; recorded with the checked tip and paths" },
-      { name: "tip", type: "string", required: true, summary: "the exact accepted tip shown by group show (the approval is bound to it)" },
-      { name: "digest", type: "string", required: true, summary: "the checked path digest shown by group show" },
-    ],
-    route: (c) => `groups/${group(c)}/acceptance/test-changes`, payload: (c) => ({ note: str(c, "note"), tip: str(c, "tip"), digest: str(c, "digest") }),
-    examples: ["orca group accept-test-changes g1 --note 'the expanded test is intentional' --tip <tip> --digest <digest> --as-person"] }),
+  verb({ domain: "group", action: "waive-acceptance", verb: "waive-acceptance",
+    route: (c) => `groups/${group(c)}/acceptance/waive`, payload: (c) => ({ note: str(c, "note") }),}),
+  verb({ domain: "group", action: "accept-test-changes", verb: "accept-test-changes",
+    route: (c) => `groups/${group(c)}/acceptance/test-changes`, payload: (c) => ({ note: str(c, "note"), tip: str(c, "tip"), digest: str(c, "digest") }),}),
   // Pre-existing failures spec L2 (#341): the person's answer to a check that was already red before a task changed anything.
-  preexistingFailureFormat(verb({ domain: "group", action: "preexisting-failure", summary: "answer a check that already failed before the work: allow-fix, relative or edit-requirement (a person's act)",
-    verb: "answer-preexisting-failure", positionals: [GROUP], access: "token",
-    flags: [
-      { name: "command", type: "string", required: true, summary: "the check as the group's problem row names it (orca group show <group>: preexistingFailures)" },
-      { name: "answer", type: "string", required: true, summary: "allow-fix (the change that repaired it is allowed), relative (judge the check against the base) or edit-requirement (you want the requirement changed); recorded and told to the group's requirement review" },
-    ],
+  preexistingFailureFormat(verb({ domain: "group", action: "preexisting-failure", verb: "answer-preexisting-failure",
     route: (c) => `groups/${group(c)}/preexisting-failure`,
     // Tester #402: a miss names the rows, and an ambiguous prefix says to type more; both are copyable.
     hint: (error) => {
@@ -1134,17 +1044,9 @@ export const WORK_ROWS: CommandDef[] = [
       const answer = str(c, "answer");
       if (answer !== "allow-fix" && answer !== "relative" && answer !== "edit-requirement") throw invalid("--answer wants allow-fix, relative or edit-requirement");
       return { command: str(c, "command"), answer };
-    },
-    examples: ["orca group preexisting-failure g1 --command 'npm test' --answer relative --as-person"] })),
+    },})),
   // Dir-requirements spec §9.2: the person's answer to a folder change that stopped a dir group's placement.
-  verb({ domain: "group", action: "folder-change", summary: "answer a folder change that stopped placement: --take-folder, --recheck or --withhold",
-    verb: "resolve-folder-change", positionals: [GROUP], access: "token",
-    flags: [
-      { name: "take-folder", type: "boolean", summary: "keep the folder's changes and continue" },
-      { name: "recheck", type: "boolean", summary: "look at the folder again" },
-      { name: "withhold", type: "boolean", summary: "leave these paths out of the folder and place the rest" },
-      { name: "dir", type: "string", summary: "the multi project's folder member (required on a multi group)" },
-    ],
+  verb({ domain: "group", action: "folder-change", verb: "resolve-folder-change",
     route: (c) => `groups/${group(c)}/folder-change`,
     payload: (c) => {
       const chosen = (["take-folder", "recheck", "withhold"] as const).filter((flag) => c.args.flags[flag] === true);
@@ -1153,12 +1055,7 @@ export const WORK_ROWS: CommandDef[] = [
       return { action: chosen[0], ...(dir === undefined ? {} : { dir }) };
     } }),
   // Multi-directory projects spec §9.7: the person's answer to a stopped landing (retry the rest, or record it as done).
-  verb({ domain: "group", action: "multi-land", summary: "answer a stopped multi-directory landing: --retry-rest or --mark-resolved",
-    verb: "multi-dir-landing", positionals: [GROUP], access: "token",
-    flags: [
-      { name: "retry-rest", type: "boolean", summary: "pre-check and land the directories not yet landed" },
-      { name: "mark-resolved", type: "boolean", summary: "record that the person landed them: they are not due again" },
-    ],
+  verb({ domain: "group", action: "multi-land", verb: "multi-dir-landing",
     route: (c) => `groups/${group(c)}/multi-dir-landing`,
     payload: (c) => {
       const chosen = (["retry-rest", "mark-resolved"] as const).filter((flag) => c.args.flags[flag] === true);
@@ -1166,10 +1063,8 @@ export const WORK_ROWS: CommandDef[] = [
       return { action: chosen[0] };
     } }),
   ...(["depend", "undepend"] as const).map((action) => verb({
-    domain: "group", action, summary: action === "depend" ? "make the group wait until --on <group> has landed" : "remove that wait",
-    verb: action === "depend" ? "add-group-dependency" : "remove-group-dependency", positionals: [GROUP],
-    flags: [{ name: "on", type: "string", required: true, summary: "the group that must land first" },
-      ...(action === "depend" ? [{ name: "replace", type: "string" as const, summary: "replace an existing prerequisite atomically" }] : [])],
+    domain: "group", action,
+    verb: action === "depend" ? "add-group-dependency" : "remove-group-dependency",
     route: (c) => `groups/${group(c)}/dependencies/${action === "depend" ? "add" : "remove"}`,
     hint: (error) => action === "depend" && error.code === "group-edge-dependent-started"
       ? "the dependent group already started; dependencies must be set before it starts. Inspect it with orca group show <group>; use a new draft group for a different dependency order"
@@ -1211,8 +1106,7 @@ export const WORK_ROWS: CommandDef[] = [
       const lines = [...retryNote, ...fresh]; retryNote = [];
       return lines.length === 0 ? text(body) : `${text(body)}\n${lines.join("\n")}`;
     } },
-  verb({ domain: "task", action: "continue", summary: "continue a task's current run from its newest complete checkpoint; --note tells its agent something", verb: "continue-task", positionals: [GROUP, TASK],
-    flags: NOTE_FLAGS,
+  verb({ domain: "task", action: "continue", verb: "continue-task",
     route: (c) => `groups/${group(c)}/tasks/${task(c)}/continue`,
     payload: async (c) => {
       const note = operatorNote(c);
@@ -1220,13 +1114,11 @@ export const WORK_ROWS: CommandDef[] = [
       return { predecessorRunId: runId, checkpointId: await checkpointOf(c, runId), ...(note === undefined ? {} : { operatorNote: note }) };
     }, next: continueNext }),
   // Tester follow-up G Part 5: a note for the task's agent; it reaches the agent at its next phase start, never mid-call.
-  verb({ domain: "task", action: "note", summary: "add a note to a task's agent, delivered at its next step (plan, execute, verify, next attempt or continuation)", verb: "add-live-note", positionals: [GROUP, TASK],
-    flags: [{ name: "text", type: "string", required: true, summary: "the note, at most 2048 UTF-8 bytes" }],
+  verb({ domain: "task", action: "note", verb: "add-live-note",
     route: (c) => `groups/${group(c)}/tasks/${task(c)}/live-notes`,
     payload: (c) => ({ text: String(c.args.flags.text) }) }),
   // Tester follow-up G spec §2.5: a task waiting at its pause line (used ~10x its expectation) continues to the next line or stops.
-  verb({ domain: "task", action: "decide-usage", summary: "decide on a task waiting at its pause line: --decision continue (to the next line; --note tells its agent something) or stop", verb: "usage-pause-decide", positionals: [GROUP, TASK],
-    flags: [{ name: "decision", type: "string", required: true, summary: "continue|stop" }, ...NOTE_FLAGS],
+  verb({ domain: "task", action: "decide-usage", verb: "usage-pause-decide",
     route: (c) => `groups/${group(c)}/tasks/${task(c)}/usage-pause`,
     payload: (c) => {
       const decision = str(c, "decision");
@@ -1234,18 +1126,15 @@ export const WORK_ROWS: CommandDef[] = [
       const note = operatorNote(c);
       return { decision, ...(note === undefined ? {} : { note }) };
     },
-    next: decideUsageNext,
-    examples: ["orca task decide-usage g1 t1 --decision continue --note \"finish the parser, skip the docs\"", "orca task decide-usage g1 t1 --decision stop"] }),
-  verb({ domain: "task", action: "set-loop", summary: "set a task's loop plan from a JSON file {plan,inputs,work,workProvenance?,skills?}", verb: "set-task-loop", positionals: [GROUP, TASK],
-    flags: [{ name: "file", type: "string", required: true, summary: "the loop JSON" }],
+    next: decideUsageNext,}),
+  verb({ domain: "task", action: "set-loop", verb: "set-task-loop",
     route: (c) => `groups/${group(c)}/tasks/${task(c)}/loop`,
     payload: async (c) => {
       const body = file(c);
       if (body === null || typeof body !== "object" || Array.isArray(body)) throw invalid("--file wants a JSON object");
       return { baseLoopVersion: (await workItem(c)).loopPlan?.loopVersion ?? 0, ...(body as object) };
     } }),
-  verb({ domain: "task", action: "set-labels", summary: "set a task's labels (--label repeatable), or --clear back to the plan's", verb: "set-task-labels", positionals: [GROUP, TASK],
-    flags: [{ name: "label", type: "string", repeatable: true, summary: "a label" }, { name: "clear", type: "boolean", summary: "drop the operator's labels" }],
+  verb({ domain: "task", action: "set-labels", verb: "set-task-labels",
     route: (c) => `groups/${group(c)}/tasks/${task(c)}/labels`,
     payload: async (c) => {
       if (c.args.flags.clear === true && list(c, "label").length > 0) throw invalid("--clear takes no --label");
@@ -1253,9 +1142,7 @@ export const WORK_ROWS: CommandDef[] = [
     },
     // Tester #186: the refusal named the bad value but not one it could use instead.
     hint: (error) => error.code === "labels-invalid" ? `valid labels: ${SYSTEM_LABELS.join(", ")}, or custom:<text>` : undefined }),
-  verb({ domain: "task", action: "verify-saved-result", summary: "verify the current run's saved result instead of re-running (after run eligibility says eligible)",
-    verb: "verify-saved-result", positionals: [GROUP, TASK],
-    flags: [{ name: "work", type: "string", summary: "add work for the verification run as JSON {tokens?,activeMs?,attempts?,sessions?}; a person may always, an agent within the top-up cap; refused to a run Orca dispatched" }],
+  verb({ domain: "task", action: "verify-saved-result", verb: "verify-saved-result",
     route: (c) => `groups/${group(c)}/tasks/${task(c)}/verify-saved-result`,
     payload: async (c) => {
       const work = json(c, "work");
@@ -1270,13 +1157,7 @@ export const WORK_ROWS: CommandDef[] = [
       return { sourceRunId, sourceAttempt, capsuleHash, ...(work === undefined ? {} : { work }) };
     } }),
   // Reviewed acceptance (spec 2026-11-11 §7): an owner lands a terminal, settled run's last attempt after Orca re-runs its checks.
-  verb({ domain: "task", action: "accept-attempt", summary: "land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)",
-    verb: "accept-attempt", positionals: [GROUP, TASK], access: "token",
-    flags: [
-      { name: "run", type: "string", required: true, summary: "the terminal run whose last attempt to accept (orca run show <run> names it)" },
-      { name: "note", type: "string", required: true, summary: "why you accept it; recorded with the acceptance and in the run's decision ledger" },
-      { name: "accept-red", type: "string", repeatable: true, summary: "a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass" },
-    ],
+  verb({ domain: "task", action: "accept-attempt", verb: "accept-attempt",
     route: (c) => `groups/${group(c)}/accept-attempt`,
     payload: (c) => ({ taskId: task(c), runId: str(c, "run"), note: str(c, "note"), ...(list(c, "accept-red").length === 0 ? {} : { acceptRed: list(c, "accept-red") }) }),
     hint: async (error, c) => error.code === "accept-attempt-run-not-current" ? notCurrentRunHint(c)
@@ -1286,20 +1167,16 @@ export const WORK_ROWS: CommandDef[] = [
       : error.code === "accept-red-unbound" ? "--accept-red is for a run that failed a required check; accept this attempt without it, or retry the task"
       : undefined }),
   // Tester follow-up G spec §1.4: revoke a no-change completion (or a no-change stop) and run the task again in this group.
-  verb({ domain: "task", action: "reopen", summary: "revoke a task's no-change completion and run it again in this group with a note for its agent",
-    verb: "reopen-task", positionals: [GROUP, TASK], access: "open",
-    flags: [{ name: "note", type: "string", required: true, summary: "what the agent should know; delivered as the new run's operator note (at most 2048 bytes)" }],
+  verb({ domain: "task", action: "reopen", verb: "reopen-task",
     route: (c) => `groups/${group(c)}/reopen-task`,
     payload: async (c) => ({ taskId: task(c), runId: await currentRun(c), note: str(c, "note") }) }),
   // Tester follow-up G spec §10.1: accept a task stopped as a provable no change (no change twice, the judge unfunded or failed).
-  verb({ domain: "task", action: "accept-no-change", summary: "accept a task that stopped with no change on its current run as done, with why",
-    verb: "accept-no-change", positionals: [GROUP, TASK], access: "open",
-    flags: [{ name: "note", type: "string", required: true, summary: "why no change is the right result; recorded with the acceptance (at most 2048 bytes)" }],
+  verb({ domain: "task", action: "accept-no-change", verb: "accept-no-change",
     route: (c) => `groups/${group(c)}/accept-no-change`,
     payload: async (c) => ({ taskId: task(c), runId: await currentRun(c), note: str(c, "note") }) }),
   // Tester follow-up E §8: an agent may charge the grant or settle a proved zero without a person token; release-unmetered
   // wants one (humanOnly.ts SOCKET_TIER), so the verb is open and its flag says which form is a person's.
-  verb({ domain: "task", action: "settle-usage", summary: "settle a run's unknown usage (cannot be undone)", verb: "settle-unknown-usage", positionals: [GROUP, TASK], access: "open",
+  verb({ domain: "task", action: "settle-usage", verb: "settle-unknown-usage",
     // Tester follow-up F §2 (#116, ledger C3): charge-observed-floor books a finite remainder's run at ccloop's observed floor.
     flags: [{ name: "acknowledge", type: "string", required: true, summary: "charge-remaining-grant|charge-observed-floor|release-known-zero|release-unmetered: an agent may send charge-remaining-grant, or release-known-zero when ccloop proved the failed run spent nothing, or charge-observed-floor (charges only the floor ccloop observed, marked approximate; a finite remainder, or a live ceiling, with a known floor -- a worker-lost run that observed usage has 0 beyond it --, else refused observed-floor-unknown: then charge-remaining-grant), without a person token; release-unmetered needs a person token (orca auth login, then --as-person); a requirement or estimate call's charge above 250,000 tokens needs a person token; refused to a run Orca dispatched" }],
     hint: (error) => error.code === "control-person-token-required"

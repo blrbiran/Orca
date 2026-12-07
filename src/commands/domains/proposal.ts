@@ -12,9 +12,8 @@ const DIMENSIONS = ["tokens", "activeMs", "attempts", "sessions"];
 const baseVersion = async (c: Parameters<typeof groupView>[0]) => (await groupView(c)).proposal.proposalVersion;
 
 export const REPLACE_ROW: CommandDef = verb({
-  domain: "proposal", action: "replace", summary: "send a whole operation list {operations, proposedGroupLimit?} from a file; refused without --if-revision",
-  verb: "proposal-edit", positionals: [GROUP], requiresIfRevision: true,
-  flags: [{ name: "file", type: "string", required: true, summary: "the JSON document" }],
+  domain: "proposal", action: "replace",
+  verb: "proposal-edit", requiresIfRevision: true,
   route: (c) => `groups/${group(c)}/proposal/edit`,
   payload: async (c) => {
     const body = file(c) as { operations?: unknown; proposedGroupLimit?: unknown } | null;
@@ -22,7 +21,6 @@ export const REPLACE_ROW: CommandDef = verb({
     return { baseProposalVersion: await baseVersion(c), operations: body.operations, ...(body.proposedGroupLimit === undefined ? {} : { proposedGroupLimit: body.proposedGroupLimit }) };
   },
   conflictDocument: async (c) => proposalDocument(await groupView(c) as GroupView & { ledger: { groupLimit: unknown } }),
-  examples: ["orca proposal show g1 --json > p.json   # edit the operations", "orca proposal replace g1 --file ops.json --if-revision 12"],
 });
 
 /** The editable document: one operation per allocation dimension, as it stands now. */
@@ -98,18 +96,7 @@ function setAgentNext(error: { code: string; message: string }, c: Parameters<ty
 }
 
 export const PROPOSAL_ROWS: CommandDef[] = [
-  verb({ domain: "proposal", action: "set-budget", summary: "set one budget value: --task <t> --allocation work|handoff, or --goal-review; --dimension; --value <n>|none",
-    verb: "proposal-edit", positionals: [GROUP],
-    flags: [
-      { name: "task", type: "string", summary: "a task's allocation" }, { name: "allocation", type: "string", summary: "work|handoff" },
-      { name: "goal-review", type: "boolean", summary: "the goal review's allocation" },
-      { name: "dimension", type: "string", required: true, summary: "tokens|activeMs|attempts|sessions" },
-      { name: "value", type: "string", required: true, summary: "a non-negative integer, or none (a task's work tokens only: no ceiling)" },
-      { name: "proposed-group-limit", type: "string", humanOnly: true, summary: "also propose the group limit (JSON)" },
-      // Tester follow-up G spec §10.3: in a group created after the budget change a task's work tokens are an expectation;
-      // --hard makes them a cap. The server refuses it by name in an older group (hard-cap-legacy-group).
-      { name: "hard", type: "boolean", summary: "a task's work tokens become a hard cap, not an expectation (groups created after the budget change)" },
-    ],
+  verb({ domain: "proposal", action: "set-budget", verb: "proposal-edit",
     route: (c) => `groups/${group(c)}/proposal/edit`,
     payload: async (c) => {
       const dimension = str(c, "dimension")!;
@@ -130,15 +117,8 @@ export const PROPOSAL_ROWS: CommandDef[] = [
         ...(limit === undefined ? {} : { proposedGroupLimit: limit }),
       };
     },
-    next: setBudgetNext,
-    examples: ["orca proposal set-budget g1 --task t1 --allocation work --dimension tokens --value 800000", "orca proposal set-budget g1 --task t1 --allocation work --dimension tokens --value 400000 --hard"] }),
-  verb({ domain: "proposal", action: "set-agent", summary: "set one agent selection layer (--slot worker|estimator|reconcile, or --task <t>); --clear removes it",
-    verb: "proposal-set-agent", positionals: [GROUP],
-    flags: [
-      { name: "slot", type: "string", summary: "worker|estimator|reconcile" }, { name: "task", type: "string", summary: "a task's own layer" },
-      { name: "agent", type: "string", summary: "an installation id" }, { name: "model", type: "string", summary: "a model" },
-      { name: "clear", type: "boolean", summary: "clear the panel's layer" },
-    ],
+    next: setBudgetNext,}),
+  verb({ domain: "proposal", action: "set-agent", verb: "proposal-set-agent",
     route: (c) => `groups/${group(c)}/proposal/agent`,
     payload: async (c) => {
       const slot = str(c, "slot"), taskId = str(c, "task");

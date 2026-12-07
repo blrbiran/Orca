@@ -111,13 +111,11 @@ async function recoveryTarget(c: WriteContext): Promise<{ scope: "run"; runId: s
 
 export const SETTINGS_ROWS: CommandDef[] = [
   // --- project (repository scope)
-  verb({ domain: "project", action: "set-workspace-mode", summary: "worktree or clone for the project's runs", verb: "set-workspace-mode", scope: "repository",
-    flags: [{ name: "mode", type: "string", required: true, summary: "worktree|clone" }],
+  verb({ domain: "project", action: "set-workspace-mode", verb: "set-workspace-mode", scope: "repository",
     route: async (c) => `repositories/${await repo(c)}/workspace-mode`, payload: (c) => ({ workspaceMode: str(c, "mode") }) }),
-  verb({ domain: "project", action: "set-integration", summary: "where the project's finished work goes by default", verb: "set-integration-scheme", scope: "repository", access: "token", flags: SCHEME_FLAGS,
+  verb({ domain: "project", action: "set-integration", verb: "set-integration-scheme", scope: "repository",
     route: async (c) => `repositories/${await repo(c)}/integration`, payload: (c) => ({ integration: schemeFromFlags(c) }) }),
-  verb({ domain: "project", action: "set-criteria-review", summary: "whether Orca's reviewer judges a flagged test change before a person sees it", verb: "set-criteria-review", scope: "repository",
-    flags: ON_OFF, route: async (c) => `repositories/${await repo(c)}/criteria-review`, payload: (c) => ({ enabled: onOff(c) }) }),
+  verb({ domain: "project", action: "set-criteria-review", verb: "set-criteria-review", scope: "repository", route: async (c) => `repositories/${await repo(c)}/criteria-review`, payload: (c) => ({ enabled: onOff(c) }) }),
   {
     domain: "project", action: "register-plan", summary: "register (or re-trust) a git-tracked plan file of the project so it can be imported",
     positionals: [{ name: "path", summary: "the plan file, relative to cwd or absolute", required: true }], flags: [], access: "open",
@@ -147,50 +145,31 @@ export const SETTINGS_ROWS: CommandDef[] = [
   },
 
   // --- decision (group scope)
-  verb({ domain: "decision", action: "approve", summary: "approve a decision a landing refused, with an executable undo.how", verb: "approve-pending-decision", positionals: [GROUP, ID],
-    flags: [{ name: "undo-how", type: "string", required: true, summary: "the executable undo" }],
+  verb({ domain: "decision", action: "approve", verb: "approve-pending-decision",
     route: (c) => `groups/${group(c)}/decisions/approve`, payload: (c) => ({ pendingId: c.ids.id, undoHow: str(c, "undo-how") }) }),
-  verb({ domain: "decision", action: "reject", summary: "reject a decision a landing refused (records a correction)", verb: "reject-pending-decision", positionals: [GROUP, ID],
-    flags: [{ name: "because", type: "string", summary: "a line of your own" }],
+  verb({ domain: "decision", action: "reject", verb: "reject-pending-decision",
     route: (c) => `groups/${group(c)}/decisions/reject`, payload: (c) => ({ pendingId: c.ids.id, ...(str(c, "because") === undefined ? {} : { because: str(c, "because") }) }) }),
-  verb({ domain: "decision", action: "ratify", summary: "accept a landed decision Orca flagged (dismiss a review finding, with --note saying why)", verb: "ratify-flagged-decision",
-    positionals: [GROUP, { name: "id", summary: "the decision id", required: true }],
-    flags: [{ name: "note", type: "string", summary: "why (kept beside the ratification; at most 2048 characters)" }],
+  verb({ domain: "decision", action: "ratify", verb: "ratify-flagged-decision",
     route: (c) => `groups/${group(c)}/decisions/ratify`, payload: (c) => ({ decisionId: c.ids.id, ...(str(c, "note") === undefined ? {} : { note: str(c, "note") }) }) }),
   // Tester follow-up G §6.3 (#189): let a request through -- every one of its kind in this group by default, or only it.
-  verb({ domain: "decision", action: "allow", summary: "let a decision request through: every request of its kind in this group (default), or only this one with --one", verb: "allow-request",
-    positionals: [GROUP, { name: "id", summary: "a pending decision id (pending-...) or a flagged decision id", required: true }],
-    flags: [{ name: "one", type: "boolean", summary: "only this request; record no allowance for the group" }],
+  verb({ domain: "decision", action: "allow", verb: "allow-request",
     route: (c) => `groups/${group(c)}/allowances/allow`,
     payload: (c) => ({ request: c.ids.id!.startsWith("pending-") ? { kind: "pending-decision", pendingId: c.ids.id } : { kind: "flagged-decision", decisionId: c.ids.id }, scope: c.args.flags.one === true ? "one" : "group" }) }),
-  verb({ domain: "decision", action: "allow-paths", summary: "let a task's allowlist-blocked paths through and retry it: for every task of this group (default), or only this task with --one", verb: "allow-request",
-    positionals: [GROUP],
-    flags: [{ name: "run", type: "string", required: true, summary: "the blocked run whose missed paths to allow" }, { name: "one", type: "boolean", summary: "only this task's retry; record no allowance for the group" }],
+  verb({ domain: "decision", action: "allow-paths", verb: "allow-request",
     route: (c) => `groups/${group(c)}/allowances/allow`, payload: (c) => ({ request: { kind: "path", runId: str(c, "run") }, scope: c.args.flags.one === true ? "one" : "group" }) }),
-  verb({ domain: "decision", action: "revoke-allowance", summary: "stop an allowance of this group for later requests (what it let through stays)", verb: "revoke-allowance",
-    positionals: [GROUP, { name: "id", summary: "the allowance id (allow-<n>)", required: true }],
+  verb({ domain: "decision", action: "revoke-allowance", verb: "revoke-allowance",
     route: (c) => `groups/${group(c)}/allowances/revoke`, payload: (c) => ({ allowanceId: c.ids.id }) }),
 
   // --- correction (corrections scope: revision 0; debug opens a group)
   // Flow engine spec §13.2–§13.3 (W-COR): --decision names a decision, --run alone a finished run, neither the repository.
-  verb({ domain: "correction", action: "record", summary: "record a correction of a decision, a run (--run) or, with neither, the project", verb: "correction-record", scope: "corrections",
-    flags: [
-      { name: "decision", type: "string", summary: "<run-id>/<n>" }, { name: "run", type: "string", summary: "a finished run's id (instead of --decision)" },
-      { name: "kind", type: "string", required: true, summary: "wrong|not_my_taste|stale" },
-      { name: "because", type: "string", required: true, summary: "why" }, { name: "chose-instead", type: "string", summary: "what was chosen instead" },
-      { name: "again", type: "boolean", summary: "record it although the decision has a correction already" },
-    ],
+  verb({ domain: "correction", action: "record", verb: "correction-record", scope: "corrections",
     route: () => "corrections",
     payload: async (c) => ({
       repoId: await repo(c), ...(str(c, "decision") === undefined ? {} : { decisionId: str(c, "decision") }),
       ...(str(c, "run") === undefined ? {} : { runId: str(c, "run") }), kind: str(c, "kind"), because: str(c, "because"),
       ...(str(c, "chose-instead") === undefined ? {} : { chose_instead: str(c, "chose-instead") }), ...(c.args.flags.again === true ? { again: true } : {}),
     }) }),
-  verb({ domain: "correction", action: "close", summary: "close a correction by hand with its undo.how", verb: "correction-close", scope: "corrections", positionals: [CORRECTION],
-    flags: [
-      { name: "undo-how", type: "string", required: true, summary: "the executable undo" }, { name: "chose-instead", type: "string", summary: "what was chosen instead" },
-      { name: "undo-cost", type: "string", summary: "the undo's cost" }, { name: "undo-blast-radius", type: "string", summary: "the undo's blast radius" },
-    ],
+  verb({ domain: "correction", action: "close", verb: "correction-close", scope: "corrections",
     route: (c) => `corrections/${correction(c)}/close`,
     payload: (c) => ({
       correctionId: correction(c), undoHow: str(c, "undo-how"),
@@ -199,14 +178,9 @@ export const SETTINGS_ROWS: CommandDef[] = [
         return value === undefined ? [] : [[flag.replace(/-([a-z])/g, (_m, ch: string) => ch.toUpperCase()), value]];
       })),
     }) }),
-  verb({ domain: "correction", action: "withdraw", summary: "withdraw a correction", verb: "correction-withdraw", scope: "corrections", positionals: [CORRECTION],
+  verb({ domain: "correction", action: "withdraw", verb: "correction-withdraw", scope: "corrections",
     route: (c) => `corrections/${correction(c)}/withdraw`, payload: (c) => ({ correctionId: correction(c) }) }),
-  verb({ domain: "correction", action: "debug", summary: "open the correction's debug group (spends nothing); --reopen for the next one", verb: "correction-debug-open", positionals: [CORRECTION],
-    flags: [
-      { name: "reopen", type: "boolean", summary: "open the next debug group once the newest is stopped or archived" },
-      { name: "check", type: "string", repeatable: true, summary: "a check the debug task is held to (repeatable)" },
-      { name: "undo-how", type: "string", summary: "the owner's undo.how for the closing row" },
-    ],
+  verb({ domain: "correction", action: "debug", verb: "correction-debug-open",
     scopeId: (c) => debugGroupOf(c, correction(c), c.args.flags.reopen === true),
     route: (c) => `corrections/${correction(c)}/debug-group`,
     payload: (c) => ({
@@ -215,11 +189,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
     }) }),
 
   // --- agent (operator scope)
-  verb({ domain: "agent", action: "set-preferences", summary: "set the operator's agent preferences from a JSON file, or only the model review's agent (--review)", verb: "set-agent-preferences", scope: "operator",
-    flags: [
-      { name: "file", type: "string", summary: "the preferences JSON: the .preferences of `orca agent preferences --json`, {defaultAgent?, perAgent: {<installation>: {model?, contextWindow?}}, estimator?, reconcile?, review?}" },
-      { name: "review", type: "string", summary: "the model review's agent, <installation>[:<model>] (on top of --file, else of the current preferences)" },
-    ],
+  verb({ domain: "agent", action: "set-preferences", verb: "set-agent-preferences", scope: "operator",
     route: () => "operator/agent-preferences",
     payload: async (c) => {
       const review = str(c, "review");
@@ -230,8 +200,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
       const slot = at < 0 ? { agent: review } : { agent: review.slice(0, at), model: review.slice(at + 1) };
       return { preferences: { ...(base as object), review: slot } };
     } }),
-  verb({ domain: "agent", action: "apply-update", summary: "apply the detected installation changes named by --accept", verb: "apply-agent-update", scope: "operator", access: "token",
-    flags: [{ name: "accept", type: "string", repeatable: true, required: true, summary: "a change id from the update preview (repeatable)" }],
+  verb({ domain: "agent", action: "apply-update", verb: "apply-agent-update", scope: "operator",
     route: () => "operator/apply-agent-update",
     payload: async (c) => {
       const preview = (await c.read("operator/agent-update-preview") as { preview: { previewId: string; baseTableHash: string } | null }).preview;
@@ -240,34 +209,15 @@ export const SETTINGS_ROWS: CommandDef[] = [
     } }),
 
   // --- usage (spend scope; token tier)
-  verb({ domain: "usage", action: "set-cap", summary: "set a spend cap", verb: "set-spend-cap", scope: "spend", access: "token",
-    flags: [
-      { name: "scope", type: "string", required: true, summary: "all|repo:<repoId>" }, { name: "period", type: "string", required: true, summary: "total|week|month" },
-      { name: "tokens", type: "integer", required: true, summary: "the cap" },
-    ],
+  verb({ domain: "usage", action: "set-cap", verb: "set-spend-cap", scope: "spend",
     route: () => "operator/set-spend-cap", payload: (c) => ({ scope: str(c, "scope"), period: str(c, "period"), tokens: c.args.flags.tokens }) }),
-  verb({ domain: "usage", action: "clear-cap", summary: "clear a spend cap", verb: "clear-spend-cap", scope: "spend", access: "token",
-    flags: [{ name: "scope", type: "string", required: true, summary: "all|repo:<repoId>" }, { name: "period", type: "string", required: true, summary: "total|week|month" }],
+  verb({ domain: "usage", action: "clear-cap", verb: "clear-spend-cap", scope: "spend",
     route: () => "operator/clear-spend-cap", payload: (c) => ({ scope: str(c, "scope"), period: str(c, "period") }) }),
-  verb({ domain: "usage", action: "set-calendar", summary: "the usage calendar's time zone and first weekday", verb: "set-usage-calendar", scope: "spend", access: "token",
-    flags: [{ name: "time-zone", type: "string", required: true, summary: "an IANA zone" }, { name: "week-start", type: "integer", required: true, summary: "1 Monday .. 7 Sunday" }],
+  verb({ domain: "usage", action: "set-calendar", verb: "set-usage-calendar", scope: "spend",
     route: () => "operator/set-usage-calendar", payload: (c) => ({ timeZone: str(c, "time-zone"), weekStart: c.args.flags["week-start"] }) }),
 
   // --- orchestration
-  verb({ domain: "orchestration", action: "set", summary: "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant", verb: "set-orchestration-settings", scope: "orchestration",
-    flags: [
-      { name: "max-running-groups", type: "integer", required: true, summary: "1..64" }, { name: "criteria-review", type: "string", summary: "on|off: the reviewer's global default" },
-      { name: "quota-wait", type: "string", repeatable: true, summary: "an installation whose quota failures are retried after 30 min (repeatable)" },
-      { name: "failover-order", type: "string", repeatable: true, summary: "the installations a quota failure switches a task to, in order (repeatable; unset = the agents table's order)" },
-      { name: "failover-off", type: "boolean", summary: "never switch a task's installation after a quota failure (an empty failover order)" },
-      // The operator's agent can set this global cap (session 86352010 follow-up); the sum is per group.
-      { name: "agent-top-up-cap", type: "string", summary: "the most agents may add to one group's tasks by `task retry --work`, summed per group, as JSON {tokens,activeMs,attempts,sessions}" },
-      { name: "agent-top-up-cap-off", type: "boolean", summary: "agents may not add work to a retry (the default)" },
-      // Tester #174: a spend amount, so a person token on the socket.
-      { name: "criteria-review-tokens", type: "integer", summary: "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)" },
-      // Tester #560: the panel's daily pass; what it loses is said here (spec 2026-12-02 control-db-row-reclaim §2.2).
-      { name: "record-prune", type: "string", summary: "on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop" },
-    ],
+  verb({ domain: "orchestration", action: "set", verb: "set-orchestration-settings", scope: "orchestration",
     route: () => "operator/set-orchestration-settings",
     payload: (c) => {
       const review = str(c, "criteria-review");
@@ -289,11 +239,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
     } }),
 
   // --- recovery (the group it acts on)
-  recoveryFormat(verb({ domain: "recovery", action: "retry", summary: "resume a run (--run) or a group (--group) blocked for a reason other than a terminal failure", verb: "recovery-retry",
-    flags: [{ name: "run", type: "string", summary: "a blocked run" }, { name: "group", type: "string", summary: "a blocked group" },
-      // Tester #103 (2026-10-28): the panel's "charge and retry" for a clarify, split or estimate call blocked on unknown usage.
-      // Tester follow-up F §2 (#116): or charge-observed-floor, the call's observed floor booked as approximate usage.
-      { name: "acknowledge", type: "string", summary: "charge-remaining-grant|charge-observed-floor: settle a single call's unknown usage (a requirement, estimate or flow call) by charging its remaining grant, then retry (--run only; an agent may send it without a person token, tester follow-up E §8; a requirement or estimate call's charge above 250,000 tokens needs one (C-1); refused to a run Orca dispatched); charge-observed-floor charges instead the floor ccloop observed, marked approximate (a requirement or estimate call with a finite remainder and a known floor; never a flow call)" }],
+  recoveryFormat(verb({ domain: "recovery", action: "retry", verb: "recovery-retry",
     scopeId: async (c) => { const target = await recoveryTarget(c); return target.scope === "group" ? target.groupId : groupOfRunId(c, target.runId); },
     route: () => "recovery/retry", payload: async (c) => {
       const target = await recoveryTarget(c), acknowledge = str(c, "acknowledge");

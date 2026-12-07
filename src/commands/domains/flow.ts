@@ -361,27 +361,17 @@ export const FLOW_ROWS: CommandDef[] = [
     mapsTo: { kind: "read", paths: async (c) => [isGlobal(c) ? "flows/settings" : `flows/settings?repoId=${encodeURIComponent((await c.project()).repoId)}`] },
     examples: ["orca flow settings show", "orca flow settings show --global"], format: (body) => text(body),
   },
-  verb({ domain: "flow", action: "settings set", summary: "set one flow setting in this project (or --global); needs a person token",
-    verb: "set-flow-settings", scope: layerScope, access: "token",
-    positionals: [{ name: "field", summary: FIELDS, required: true }, { name: "value", summary: "a level (apply-flag|confirm|stage-only|follow-template), auto|review, an integer, JSON, or a preset's value", required: true }],
-    flags: [GLOBAL],
-    examples: ["orca flow settings set effects.external confirm --as-person", "orca flow settings set budgets.tokensPerRun 1000000 --global --as-person",
-      "orca flow settings set rerunAskTimeoutSeconds 600 --global --as-person", "orca flow settings set paramDefaults.wechat-article.coverImage /covers/tea.png --global --as-person"],
+  verb({ domain: "flow", action: "settings set", verb: "set-flow-settings", scope: layerScope,
     route: layerRoute, payload: (c) => ({ set: setOf(c), clear: [] }) }),
-  verb({ domain: "flow", action: "settings clear", summary: "remove flow settings from this project (or --global) so the next layer applies; needs a person token",
-    verb: "set-flow-settings", scope: layerScope, access: "token",
-    positionals: [{ name: "field", summary: CLEAR_FIELDS, required: true, variadic: true }], flags: [GLOBAL],
-    examples: ["orca flow settings clear effects.cost rerunReview --as-person", "orca flow settings clear paramDefaults.wechat-article.coverImage --global --as-person"],
+  verb({ domain: "flow", action: "settings clear", verb: "set-flow-settings", scope: layerScope,
     route: layerRoute,
     payload: (c) => {
       const fields = c.args.positionals.field;
       return { set: {}, clear: [...new Set(Array.isArray(fields) ? fields : [String(fields)])] };
     } }),
   ...(["lock", "unlock"] as const).map((action) => verb({
-    domain: "flow", action: `settings ${action}`, summary: `${action} one global flow setting (needs a person token): a locked field may only be tightened in a project`,
-    verb: "set-flow-locks", scope: "orchestration", access: "token",
-    positionals: [{ name: "field", summary: "effects.<class>|allowedSkillSources|budgets.tokensPerRun", required: true }],
-    examples: [`orca flow settings ${action} effects.irreversible --as-person`],
+    domain: "flow", action: `settings ${action}`,
+    verb: "set-flow-locks", scope: "orchestration",
     route: () => "operator/flows/locks",
     // The verb takes the whole list: the one field added to (or taken from) the global layer's current locks.
     payload: async (c) => {

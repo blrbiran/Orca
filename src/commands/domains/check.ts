@@ -58,45 +58,24 @@ export const CHECK_ROWS: CommandDef[] = [
     mapsTo: { kind: "read", paths: (c) => [`checks/reviews/${encodeURIComponent(String(c.args.positionals.review))}`] },
     examples: ["orca check findings sysreview-…"], format: (body) => text(body),
   },
-  verb({ domain: "check", action: "set", summary: "set a check kind's fields in this project (or --global); --command and --budget-tokens need a person token",
-    verb: "set-check-settings", scope: layerScope, positionals: [KIND],
-    flags: [
-      GLOBAL, { name: "on", type: "boolean", summary: "switch the kind's event trigger on" }, { name: "off", type: "boolean", summary: "switch the kind's event trigger off (its scheduled checks still run)" },
-      { name: "trigger", type: "string", summary: "the whole trigger as JSON {all:[{any:[{kind:…},…]},…]}" },
-      { name: "command", type: "string", humanOnly: true, summary: "integration-check: a command to run instead of the groups' own checks" },
-      { name: "no-command", type: "boolean", summary: "integration-check: run the groups' own checks" },
-      { name: "budget-tokens", type: "integer", humanOnly: true, summary: "model-review: the review's token budget" },
-      { name: "max-groups", type: "integer", summary: "model-review: at most this many groups per review" },
-    ],
-    examples: ["orca check set model-review --off", "orca check set integration-check --on --no-command", "orca check set model-review --budget-tokens 500000 --global --as-person"],
+  verb({ domain: "check", action: "set", verb: "set-check-settings", scope: layerScope,
     route: layerRoute("settings"), payload: (c) => ({ kind: kindOf(c), set: settingsSet(c), clear: [] }) }),
   // Full suite spec 2026-11-12 §3 (#279): adopting the detected full-suite command is setting it -- the same verb, tier and
   // lock rule as `check set integration-check --command`. The suggestion is the panel's, read fresh; none is refused.
-  verb({ domain: "check", action: "adopt", summary: "set this project's full-suite (integration-check) command to the one Orca detected (check show: suggestedCommand); needs a person token",
-    verb: "set-check-settings", scope: "repository", access: "token", examples: ["orca check adopt --as-person"],
+  verb({ domain: "check", action: "adopt", verb: "set-check-settings", scope: "repository",
     route: projectRoute("settings"),
     payload: async (c) => {
       const read = await c.read(`checks?repoId=${encodeURIComponent((await c.project()).repoId)}`) as { suggestedCommand?: unknown };
       if (typeof read.suggestedCommand !== "string") throw invalid("nothing to adopt: this project has a command set, or Orca detected none (check show)");
       return { kind: "integration-check", set: { command: read.suggestedCommand }, clear: [] };
     } }),
-  verb({ domain: "check", action: "reset", summary: "remove a kind's fields from this project (or --global) so the next layer applies",
-    verb: "set-check-settings", scope: layerScope,
-    positionals: [KIND, { name: "field", summary: "enabled|trigger|command (integration-check); enabled|trigger|budgetTokens|maxGroupsPerReview (model-review)", required: true, variadic: true }],
-    flags: [GLOBAL], examples: ["orca check reset model-review trigger budgetTokens"],
+  verb({ domain: "check", action: "reset", verb: "set-check-settings", scope: layerScope,
     route: layerRoute("settings"),
     payload: (c) => {
       const fields = c.args.positionals.field;
       return { kind: kindOf(c), set: {}, clear: [...new Set(Array.isArray(fields) ? fields : [String(fields)])] };
     } }),
-  verb({ domain: "check", action: "schedule", summary: "add, replace or remove a scheduled check in this project (or --global); adding or enabling one needs a person token",
-    verb: "set-scheduled-check", scope: layerScope, positionals: [{ name: "id", summary: "the scheduled check's id (a-z, 0-9, -)", required: true }],
-    flags: [
-      GLOBAL, { name: "kind", type: "string", summary: "integration-check|model-review" }, { name: "cron", type: "string", summary: "5 fields, at most hourly, in the usage calendar's time zone" },
-      { name: "off", type: "boolean", summary: "keep it, disabled (a project entry with a global id disables it here)" },
-      { name: "remove", type: "boolean", summary: "remove it from the layer" },
-    ],
-    examples: ["orca check schedule weekly --kind model-review --cron '0 9 * * 1' --as-person", "orca check schedule weekly --remove"],
+  verb({ domain: "check", action: "schedule", verb: "set-scheduled-check", scope: layerScope,
     route: layerRoute("scheduled"),
     payload: (c) => {
       const id = String(c.args.positionals.id);
@@ -108,15 +87,10 @@ export const CHECK_ROWS: CommandDef[] = [
       if (kind === undefined || cron === undefined) throw invalid("give --kind and --cron (or --remove)");
       return { id, kind, cron, enabled: c.args.flags.off !== true };
     } }),
-  verb({ domain: "check", action: "lock", summary: "set the global lock list (needs a person token); no --lock clears every lock",
-    verb: "set-check-locks", scope: "orchestration", access: "token",
-    flags: [{ name: "lock", type: "string", repeatable: true, summary: "integrationCheck.command|modelReview.budgetTokens (repeatable)" }],
-    examples: ["orca check lock --lock modelReview.budgetTokens --as-person", "orca check lock --as-person"],
+  verb({ domain: "check", action: "lock", verb: "set-check-locks", scope: "orchestration",
     route: () => "operator/checks/locks", payload: (c) => ({ locks: [...new Set(list(c, "lock"))].sort() }) }),
-  verb({ domain: "check", action: "run", summary: "run a check kind now in this project (ignores its trigger; still waits for a run in flight and skips an empty range)",
-    verb: "run-check-now", scope: "repository", positionals: [KIND], examples: ["orca check run model-review"],
+  verb({ domain: "check", action: "run", verb: "run-check-now", scope: "repository",
     route: projectRoute("run"), payload: (c) => ({ kind: kindOf(c) }) }),
-  verb({ domain: "check", action: "resume", summary: "re-arm a check kind paused after three errored runs in this project",
-    verb: "resume-check", scope: "repository", positionals: [KIND], examples: ["orca check resume model-review"],
+  verb({ domain: "check", action: "resume", verb: "resume-check", scope: "repository",
     route: projectRoute("resume"), payload: (c) => ({ kind: kindOf(c) }) }),
 ];

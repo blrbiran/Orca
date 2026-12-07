@@ -77,30 +77,14 @@ export const PLAN_ROWS: CommandDef[] = [
     },
     examples: ["orca plan show pl-0123456789abcdef", "orca plan show pl-0123456789abcdef --version 1", "orca plan show pl-0123456789abcdef --version sha256:1234"], format: (body) => text(body),
   },
-  verb({ domain: "plan", action: "save", summary: "save a group's plan, or a requirement's split draft, to the plan library (--entry appends a version: person token)",
-    verb: "plan-library-save", scope: "plan-library",
-    flags: [
-      { name: "group", type: "string", summary: "the group whose plan is saved" },
-      { name: "requirement", type: "string", summary: "the requirement group whose split draft is saved (with --draft)" },
-      { name: "draft", type: "integer", summary: "the draft number (orca requirement show)" },
-      { name: "name", type: "string", summary: "the entry's name; default: the group id" },
-      { name: "entry", type: "string", humanOnly: true, summary: "append a version to this entry instead of making a new one" },
-    ],
-    examples: ["orca plan save --group g-1a2b", "orca plan save --requirement g-req --draft 2 --name 'export split'", "orca plan save --group g-1a2b --entry pl-0123456789abcdef --as-person"],
+  verb({ domain: "plan", action: "save", verb: "plan-library-save", scope: "plan-library",
     route: () => "plan-library/save",
     payload: async (c) => {
       const source = await saveSource(c);
       const entry = str(c, "entry");
       return { source, name: str(c, "name") ?? String(source.groupId), ...(entry === undefined ? {} : { entryId: entry }) };
     } }),
-  verb({ domain: "plan", action: "import", summary: "import a plan file (orca-plan-v1, or a scheduler plan file whose contracts are inlined) into this project's library; needs a person token",
-    verb: "plan-library-import", scope: "plan-library", access: "token",
-    positionals: [{ name: "path", summary: "the plan file; read here, never sent as a path", required: true }],
-    flags: [
-      { name: "name", type: "string", summary: "the entry's name; default: the file's name" },
-      { name: "entry", type: "string", summary: "append a version to this entry instead of making a new one" },
-    ],
-    examples: ["orca plan import plans/weekly.json --as-person", "orca plan import exported.orca-plan.json --entry pl-0123456789abcdef --as-person"],
+  verb({ domain: "plan", action: "import", verb: "plan-library-import", scope: "plan-library",
     route: () => "plan-library/import",
     payload: async (c) => {
       const project = await c.project();
@@ -122,7 +106,5 @@ export const PLAN_ROWS: CommandDef[] = [
     },
     examples: ["orca plan export pl-0123456789abcdef --out weekly.orca-plan.json"], format: (body) => text(body),
   },
-  verb({ domain: "plan", action: "archive", summary: "hide a library entry from lists (refused while a schedule uses it)",
-    verb: "plan-library-archive", scope: "plan-library", positionals: [ENTRY],
-    examples: ["orca plan archive pl-0123456789abcdef"], route: () => "plan-library/archive", payload: (c) => ({ entryId: entryOf(c) }) }),
+  verb({ domain: "plan", action: "archive", verb: "plan-library-archive", scope: "plan-library", route: () => "plan-library/archive", payload: (c) => ({ entryId: entryOf(c) }) }),
 ];
