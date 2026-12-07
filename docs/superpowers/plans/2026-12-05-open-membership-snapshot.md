@@ -34,3 +34,32 @@ The existing flag-off routes and V1/history wires are unchanged. Exact membershi
 - [ ] Add failure and restart fixtures: no flag installs nothing, partial/unsupported DDL leaves all bytes alone; fresh install plus first incomplete state separate from read readiness; one committed BINARY batch plus one interrupted batch resumes, including a lower-key insert and dirty starvation controls. Overlong/invalid identifiers do not advance cursor or certify state. Prove cross-runtime classification parity on the supported combinations or refuse reuse where it cannot be proven.
 - [ ] Use locked transactional install and bounded pump turns, not request writes. Select/classify/write fact, clear corresponding dirty work and advance anchor together. Keep current run/command authority and release startup operation semantics. Add explicit diagnostics if it remains unready or refused. Do not add wall-clock replication or a new default policy.
 - [ ] Prove before enabling any installer combination: actual previous binary open/write/reopen and offline exit, current GC coexistence, unknown schema refusal, fresh and upgrade cases on the relevant runtime, and an actual rollback distribution for a deployment. Check complete opt-in snapshot parity and measure row work, latency and writer penalty. Do not combine with exact history counts, a scoped history token or Web default in this release.
+
+## As built — 2026-12-08 (Orca session `fe168f21`), Tasks 1 and 2 landed, defaults untouched
+
+Both tasks are implemented; nothing is enabled by default. What differs from the text above, and why:
+
+- **The switch is a setting, not a boot flag.** `orchestrationSettings.membershipIndex` (absent: off), added to both
+  schema copies (`src/control/orchestration.ts`, `src/control/webProtocol.ts`), the CLI flag list, the descriptor row and
+  the frozen CLI-registry oracle. An environment variable was the first plan and cannot work: `src/service/config.ts`
+  `CAPTURED_ENV` admits only absolute paths and throws `service-path-not-absolute` for anything else, so an installed
+  service could never carry an `on`. A setting also survives `orca panel install` regenerating `service.env`, and it is
+  what `readOrchestrationSettings` already hands the pump for `recordPrune`.
+- **One turn per pass, not a timer of its own.** `membershipStep` (`src/panel/orchestrationPump.ts`) runs inside
+  `withAdmission`, after the projection pass, and calls `advanceGroupMembership` once. The setting is re-read on every
+  pass (`ControlRuntime.membershipIndexEnabled`), so turning it off stops the writer without a restart. A refusal is
+  written once per CHANGE of reason (the `flowFailure` shape, not `autoConfirmStep`'s every-pass shape) and a store
+  closed mid-pass is written and swallowed rather than rejecting the pump's promise.
+- **The read side reads the same setting once at boot** (`server.ts` `controlReads.openMembershipRead`), so the route
+  and the pump cannot disagree about being on.
+- **Health reports the projection's state** (`derived.membership`, optional; absent when no object was ever installed),
+  because "ready" and "silently on the legacy path" are otherwise indistinguishable from the outside.
+- **Not done here, and still required before any Web default**: the route is not the Web client's source (it polls
+  `/summary`), so `#646e` needs the history surfaces, the counts projection and a browser/write-storm exercise. This
+  slice only makes the accelerator real enough to be measured and switched off again.
+
+Criteria: `tests/panel/membershipIndexPump.test.ts` (9) and one arm in `tests/panel/panelHealth.test.ts`. Mutants seen
+red, each on its own criteria, in a `git clone --local` copy: pump ignores the setting (2), reader ignores dirty keys
+(1), apply drops the stored field (2), an unreadable setting counts as on (1), the refusal line is written every pass
+(1). A drain loop in the criteria was first unbounded and hung under the "apply drops the field" mutant; it is now
+bounded at 64 turns and fails by name.
