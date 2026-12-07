@@ -55,6 +55,17 @@ function installOrThrow(store: ControlStore): void {
   store.db.exec("INSERT INTO derived_group_membership_state VALUES (1,1,NULL,0)");
 }
 
+/**
+ * Drains the index to ready, BOUNDED: a mutation that stops the pump from advancing must fail this file by name, not hang
+ * it. (A first draft used `while (… !== "ready")` and a mutation that dropped the stored setting turned it into an
+ * infinite loop -- the criterion was green-but-hanging, which is worse than red.)
+ */
+function drain(store: ControlStore): void {
+  const seen: string[] = [];
+  for (let i = 0; i < 64; i++) { const kind = membershipStep(store, membershipIndexSetting(store)).kind; seen.push(kind); if (kind === "ready") return; }
+  throw new Error(`membership index never reached ready: ${seen.slice(-4).join(", ")}`);
+}
+
 function enable(store: ControlStore): void {
   applySetOrchestrationSettings({ store }, {
     schema: "orca-raw-command-v1", commandId: "enable-membership", actorId: "human", expectedRevision: 0,
@@ -187,7 +198,7 @@ describe("the rollback is stop -> membership-exit -> setting off -> restart, and
     const store = await tempStore();
     seedZeroQuestion({ store }, "g-open");
     enable(store);
-    while (membershipStep(store, membershipIndexSetting(store)).kind !== "ready") { /* drain */ }
+    drain(store);
     // The qualified offline exit refuses while a writer holds the store; this criterion plays the writer's part by
     // dropping the derived objects through the same registered DDL, then shows the pump's own answer to each setting.
     for (const object of [...groupMembershipObjects].reverse()) store.db.exec(`DROP ${object.kind} main.${object.name}`);
