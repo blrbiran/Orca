@@ -2,6 +2,7 @@ import { acceptedIdeaShapesSchema, ideaShapeFindingSchema } from "./ideaCodeShap
 import { recoveryOfSchema, savedResultSourceEligibilitySchema } from "./savedResultProtocol.js";
 import { budgetAmountSchema, operatorNoteSchema } from "./schema.js";
 import { z } from "zod";
+import { OPERATIONS, type OperationVerbName } from "../panel/operations.js";
 import { usageSettlementSchema } from "./usageSettlement.js";
 import { agentSelectionSchema, amountSchema, canonicalTimestampSchema, commandEnvelopeSchema, contextWindowSchema, idSchema, panelPartialSelectionSchema, partialSelectionSchema, runFailureCauseSchema, safeInteger } from "./schema.js";
 import { nonEmptyStoredLabelsSchema, storedLabelsSchema } from "./labels.js";
@@ -639,136 +640,20 @@ export const budgetEstimateSchema = z
   .strict()
   .superRefine((value, ctx) => requireSortedUnique(value.tasks, (task) => task.taskId, ctx, ["tasks"]));
 
-export const commandVerbSchema = z.enum([
-  "import-plan",
-  "proposal-edit",
-  "estimate",
-  "confirm",
-  "start",
-  "pause-dispatch",
-  "handoff-stop",
-  "resume-dispatch",
-  "resume-from-handoff",
-  "set-limit",
-  "continue-task",
-  // Tester follow-up G Part 5: a note for a task's agent, delivered at its next step (any principal).
-  "add-live-note",
-  // Tester follow-up G spec §2.5: continue or stop a task waiting at its pause line.
-  "usage-pause-decide",
-  "recovery-retry",
-  "retry-task",
-  "verify-saved-result",
-  "settle-unknown-usage",
-  // Spec 2026-11-06 soft-mode loop run settlement (d): Orca books an approximate floor under orca-auto; no route sends it.
-  "settle-approximate-usage",
-  // Terminal run closure #169: end a proved terminal failure's accounting so its group can be archived.
-  "close-run",
-  // Reviewed acceptance (spec 2026-11-11 §7, #227): an owner lands a terminal run's attempt after Orca re-runs its checks.
-  "accept-attempt",
-  // Stuck-runs spec 2026-11-17 S2 (#344): a person ends a running attempt now (abandonRun.ts).
-  "abandon-run",
-  // Tester follow-up G spec §1.4: revoke a task's no-change completion and run it again in the same group with a note.
-  "reopen-task",
-  // Tester follow-up G spec §10.1: a person or an orchestrating agent accepts a stopped no-change task as done.
-  "accept-no-change",
-  "shutdown",
-  "set-workspace-mode",
-  "set-agent-preferences",
-  "apply-agent-update",
-  "proposal-set-agent",
-  "set-task-labels",
-  "set-task-loop",
-  "requirement-open",
-  "requirement-answer",
-  "requirement-consensus",
-  "requirement-draft-feedback",
-  "requirement-draft-accept",
-  "requirement-draft-edit",
-  "requirement-clarify-more",
-  "requirement-classify",
-  "requirement-revise",
-  "requirement-set-agent",
-  // Tester #379: split an accepted, unconfirmed requirement again as a new group; the old group is archived.
-  "requirement-resplit",
-  // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.2): a person amends one accepted criterion's text (append-only).
-  "requirement-amend-criterion",
-  "set-spend-cap",
-  "clear-spend-cap",
-  "set-usage-calendar",
-  "set-integration-scheme",
-  "set-criteria-review",
-  "set-group-integration",
-  "retry-integration",
-  // Delivery tail spec D6 (#333): an idle integration tried at the next round, its backoff cleared.
-  "integrate-now",
-  "resolve-integration-conflict",
-  // Tester follow-up E §5 (#241): rerun a failed group acceptance on the same tip (any), or accept it anyway (a person).
-  "recheck-acceptance",
-  "waive-acceptance",
-  "accept-test-changes",
-  // Pre-existing failures spec L2 (#341): a person answers a check that was already red before a task changed anything.
-  "answer-preexisting-failure",
-  // Tester follow-up G spec §3.5: the exits of a requirement review that did not pass (any principal).
-  "review-accept",
-  "review-rerun",
-  "review-fix",
-  // Tester follow-up G §6.3 (#189): let one request, or every request of its kind in the group, through; revoke one.
-  "allow-request",
-  "revoke-allowance",
-  "archive-group",
-  "unarchive-group",
-  // Tester #355: close a done group (the terminal mark's closed kind) and undo it.
-  "close-group",
-  "unclose-group",
-  "approve-pending-decision",
-  "reject-pending-decision",
-  "ratify-flagged-decision",
-  "set-orchestration-settings",
-  "add-group-dependency",
-  "remove-group-dependency",
-  "correction-debug-open",
-  "system-debug-open",
-  "correction-record",
-  "correction-close",
-  "correction-withdraw",
-  // Checks spec 2026-10-22 §4.4: the check settings, schedules and locks (they replace the integration-check setter, removed
-  // with no alias; its stored results stay readable, checks/retired.ts), and a person's run-now and resume.
-  "set-check-settings",
-  "set-scheduled-check",
-  "set-check-locks",
-  "run-check-now",
-  "resume-check",
-  // Flow engine spec §11.2: the flow settings of a layer and the global locks.
-  "set-flow-settings",
-  "set-flow-locks",
-  // Flow engine spec §14.2: a run's start, the person's messages, plans and re-runs, answers, effects and its pool.
-  "flow-start",
-  "flow-message",
-  "flow-plan",
-  "flow-rerun",
-  "flow-answer",
-  "flow-effect",
-  "flow-pool",
-  // Gaps spec §5.5, §13: the person's answer on one step of the running re-run plan (run it, or accept it unchanged).
-  "flow-plan-step",
-  // Dir-requirements spec §9.2: the person's answer to a folder change that stopped a dir group's placement.
-  "resolve-folder-change",
-  // Multi-directory projects spec §9.7: the person's answer to a stopped landing (`retry-rest`, `mark-resolved`).
-  "multi-dir-landing",
-  // Scheduled flows and groups spec 2026-10-24 §11.1: the plan library's writes (save from Orca's data, import a file,
-  // archive), one `@plan-library` scope with constant revision 0.
-  "plan-library-save",
-  "plan-library-import",
-  "plan-library-archive",
-  // Scheduled flows and groups spec 2026-10-24 §6, §11.1: a schedule's own verbs (its `@schedule:<id>` scope, revision the
-  // row's), and the one write that also saves a new library version from a group, in the group's transaction.
-  "schedule-set",
-  "schedule-enable",
-  "schedule-remove",
-  "schedule-resume",
-  "schedule-from-group",
-]);
+// S1 batch 2d (#644): the verb enum is derived from the operation descriptor rather than hand-listed here.
+//
+// `OPERATIONS` carries the 97 route-bearing verbs; the three escape-hatch verbs have an access tier and no route, so they
+// are named once, beside the other escape-hatch bookkeeping (registry.ts's ESCAPE_HATCH_ONLY). The old hand list was 100
+// lines beside a 100-line hand union in this same file. `commandVerbSchema` must stay a value whose `options` is the full
+// list -- the raw/effective unions and the panel's dispatch both read it.
+/** The 97 descriptor verbs, in descriptor order, typed as the descriptor's literal union so the enum stays literal. */
+const ROUTE_VERBS: OperationVerbName[] = OPERATIONS.rows.map((row) => row.verb as OperationVerbName);
 
+const ESCAPE_HATCH_VERBS = ["settle-approximate-usage", "shutdown", "system-debug-open"] as const;
+export const commandVerbSchema = z.enum([
+  ...ROUTE_VERBS,
+  ...ESCAPE_HATCH_VERBS,
+] as unknown as [OperationVerbName | "settle-approximate-usage" | "shutdown" | "system-debug-open", ...(OperationVerbName | "settle-approximate-usage" | "shutdown" | "system-debug-open")[]]);
 const repositoryCommandTargetSchema = z.object({ kind: z.literal("repository"), repoId: idSchema }).strict();
 // Agent selection spec §6.2 / §12 I10: an operator-scoped setting, keyed like the actor that sets it.
 const operatorCommandTargetSchema = z.object({ kind: z.literal("operator"), operatorId: nonemptyString }).strict();

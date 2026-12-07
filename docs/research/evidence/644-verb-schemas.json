@@ -1,0 +1,1913 @@
+{
+  "schema": "orca-verb-schemas-snapshot-v1",
+  "capturedFrom": "commandVerbSchema + rawAuthorityCommandSchema + effectiveAuthorityCommandSchema, before S1 batch 2d",
+  "counts": {
+    "verbs": 100
+  },
+  "verbs": [
+    "abandon-run",
+    "accept-attempt",
+    "accept-no-change",
+    "accept-test-changes",
+    "add-group-dependency",
+    "add-live-note",
+    "allow-request",
+    "answer-preexisting-failure",
+    "apply-agent-update",
+    "approve-pending-decision",
+    "archive-group",
+    "clear-spend-cap",
+    "close-group",
+    "close-run",
+    "confirm",
+    "continue-task",
+    "correction-close",
+    "correction-debug-open",
+    "correction-record",
+    "correction-withdraw",
+    "estimate",
+    "flow-answer",
+    "flow-effect",
+    "flow-message",
+    "flow-plan",
+    "flow-plan-step",
+    "flow-pool",
+    "flow-rerun",
+    "flow-start",
+    "handoff-stop",
+    "import-plan",
+    "integrate-now",
+    "multi-dir-landing",
+    "pause-dispatch",
+    "plan-library-archive",
+    "plan-library-import",
+    "plan-library-save",
+    "proposal-edit",
+    "proposal-set-agent",
+    "ratify-flagged-decision",
+    "recheck-acceptance",
+    "recovery-retry",
+    "reject-pending-decision",
+    "remove-group-dependency",
+    "reopen-task",
+    "requirement-amend-criterion",
+    "requirement-answer",
+    "requirement-clarify-more",
+    "requirement-classify",
+    "requirement-consensus",
+    "requirement-draft-accept",
+    "requirement-draft-edit",
+    "requirement-draft-feedback",
+    "requirement-open",
+    "requirement-resplit",
+    "requirement-revise",
+    "requirement-set-agent",
+    "resolve-folder-change",
+    "resolve-integration-conflict",
+    "resume-check",
+    "resume-dispatch",
+    "resume-from-handoff",
+    "retry-integration",
+    "retry-task",
+    "review-accept",
+    "review-fix",
+    "review-rerun",
+    "revoke-allowance",
+    "run-check-now",
+    "schedule-enable",
+    "schedule-from-group",
+    "schedule-remove",
+    "schedule-resume",
+    "schedule-set",
+    "set-agent-preferences",
+    "set-check-locks",
+    "set-check-settings",
+    "set-criteria-review",
+    "set-flow-locks",
+    "set-flow-settings",
+    "set-group-integration",
+    "set-integration-scheme",
+    "set-limit",
+    "set-orchestration-settings",
+    "set-scheduled-check",
+    "set-spend-cap",
+    "set-task-labels",
+    "set-task-loop",
+    "set-usage-calendar",
+    "set-workspace-mode",
+    "settle-unknown-usage",
+    "start",
+    "unarchive-group",
+    "unclose-group",
+    "usage-pause-decide",
+    "verify-saved-result",
+    "waive-acceptance",
+    "settle-approximate-usage",
+    "shutdown",
+    "system-debug-open"
+  ],
+  "rawAuthority": [
+    {
+      "verb": "abandon-run",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note,runId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "abandonRunPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "abandonRunPayloadSchema"
+    },
+    {
+      "verb": "accept-attempt",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{acceptRed?,note,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "acceptAttemptPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "acceptAttemptPayloadSchema"
+    },
+    {
+      "verb": "accept-no-change",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "acceptNoChangePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "acceptNoChangePayloadSchema"
+    },
+    {
+      "verb": "accept-test-changes",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{digest,note,tip}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "acceptTestChangesPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "acceptTestChangesPayloadSchema"
+    },
+    {
+      "verb": "add-group-dependency",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{dependsOn,replaces?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "addGroupDependencyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "addGroupDependencyPayloadSchema"
+    },
+    {
+      "verb": "add-live-note",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{text}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "addLiveNotePayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "addLiveNotePayloadSchema"
+    },
+    {
+      "verb": "allow-request",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{request,scope}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "allowRequestPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "allowRequestPayloadSchema"
+    },
+    {
+      "verb": "answer-preexisting-failure",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{answer,command}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "answerPreexistingFailurePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "answerPreexistingFailurePayloadSchema"
+    },
+    {
+      "verb": "apply-agent-update",
+      "target": "ZodObject{kind,operatorId}",
+      "payload": "ZodObject{acceptedChangeIds,baseTableHash,previewId}",
+      "rawTarget": "operatorCommandTargetSchema",
+      "rawPayload": "applyAgentUpdatePayloadSchema",
+      "effectiveTarget": "operatorCommandTargetSchema",
+      "effectivePayload": "applyAgentUpdatePayloadSchema"
+    },
+    {
+      "verb": "approve-pending-decision",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{pendingId,undoHow}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "approvePendingDecisionPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "approvePendingDecisionPayloadSchema"
+    },
+    {
+      "verb": "archive-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{derived?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "archiveGroupPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "archiveGroupPayloadSchema"
+    },
+    {
+      "verb": "clear-spend-cap",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{period,scope}",
+      "rawTarget": "spendCommandTargetSchema",
+      "rawPayload": "clearSpendCapPayloadSchema",
+      "effectiveTarget": "spendCommandTargetSchema",
+      "effectivePayload": "clearSpendCapPayloadSchema"
+    },
+    {
+      "verb": "close-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "close-run",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{runId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "closeRunPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "closeRunPayloadSchema"
+    },
+    {
+      "verb": "confirm",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodEffects",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "confirmPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "confirmPayloadSchema"
+    },
+    {
+      "verb": "continue-task",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{checkpointId,operatorNote?,predecessorRunId}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "continueTaskPayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "continueTaskPayloadSchema"
+    },
+    {
+      "verb": "correction-close",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{choseInstead?,correctionId,undoBlastRadius?,undoCost?,undoHow}",
+      "rawTarget": "correctionsCommandTargetSchema",
+      "rawPayload": "correctionClosePayloadSchema",
+      "effectiveTarget": "correctionsCommandTargetSchema",
+      "effectivePayload": "correctionClosePayloadSchema"
+    },
+    {
+      "verb": "correction-debug-open",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{checks?,correctionId,reopen?,undoHow?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "correctionDebugOpenPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "correctionDebugOpenPayloadSchema"
+    },
+    {
+      "verb": "correction-record",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{again?,because,chose_instead?,decisionId?,kind,repoId,runId?}",
+      "rawTarget": "correctionsCommandTargetSchema",
+      "rawPayload": "correctionRecordPayloadSchema",
+      "effectiveTarget": "correctionsCommandTargetSchema",
+      "effectivePayload": "correctionRecordPayloadSchema"
+    },
+    {
+      "verb": "correction-withdraw",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{correctionId}",
+      "rawTarget": "correctionsCommandTargetSchema",
+      "rawPayload": "correctionWithdrawPayloadSchema",
+      "effectiveTarget": "correctionsCommandTargetSchema",
+      "effectivePayload": "correctionWithdrawPayloadSchema"
+    },
+    {
+      "verb": "estimate",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{estimateMode,estimatorProfileHash,estimatorProfileId,proposalVersion}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reestimatePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reestimatePayloadSchema"
+    },
+    {
+      "verb": "flow-answer",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{clarify?,consensus?,feedback?,runId,stepKey?,text?,values?}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowAnswerPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowAnswerPayloadSchema"
+    },
+    {
+      "verb": "flow-effect",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{action,recordId}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowEffectPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowEffectPayloadSchema"
+    },
+    {
+      "verb": "flow-message",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{body,kind,runId,target}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowMessagePayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowMessagePayloadSchema"
+    },
+    {
+      "verb": "flow-plan",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{runId}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowPlanPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowPlanPayloadSchema"
+    },
+    {
+      "verb": "flow-plan-step",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{choice,planNo,runId,stepKey}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowPlanStepPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowPlanStepPayloadSchema"
+    },
+    {
+      "verb": "flow-pool",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{raiseTokens,runId}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowPoolPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowPoolPayloadSchema"
+    },
+    {
+      "verb": "flow-rerun",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{add?,discard?,planNo,runId,skip?}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowRerunPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowRerunPayloadSchema"
+    },
+    {
+      "verb": "flow-start",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{clarify?,dir?,params,pool?,projectId?,template,unattended?}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowStartPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowStartPayloadSchema"
+    },
+    {
+      "verb": "handoff-stop",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{handoffDeadlineAt?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "handoffStopPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "effectiveHandoffStopPayloadSchema"
+    },
+    {
+      "verb": "import-plan",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodEffects",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "importPlanPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "effectiveImportPlanPayloadSchema"
+    },
+    {
+      "verb": "integrate-now",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "multi-dir-landing",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{action}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "multiDirLandingPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "multiDirLandingPayloadSchema"
+    },
+    {
+      "verb": "pause-dispatch",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "plan-library-archive",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{entryId}",
+      "rawTarget": "planLibraryCommandTargetSchema",
+      "rawPayload": "planLibraryArchivePayloadSchema",
+      "effectiveTarget": "planLibraryCommandTargetSchema",
+      "effectivePayload": "planLibraryArchivePayloadSchema"
+    },
+    {
+      "verb": "plan-library-import",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{doc?,entryId?,name,projectId,provenance}",
+      "rawTarget": "planLibraryCommandTargetSchema",
+      "rawPayload": "planLibraryImportPayloadSchema",
+      "effectiveTarget": "planLibraryCommandTargetSchema",
+      "effectivePayload": "planLibraryImportPayloadSchema"
+    },
+    {
+      "verb": "plan-library-save",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{entryId?,name,source}",
+      "rawTarget": "planLibraryCommandTargetSchema",
+      "rawPayload": "planLibrarySavePayloadSchema",
+      "effectiveTarget": "planLibraryCommandTargetSchema",
+      "effectivePayload": "planLibrarySavePayloadSchema"
+    },
+    {
+      "verb": "proposal-edit",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{baseProposalVersion,capOnly?,operations,proposedGroupLimit?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "proposalEditPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "effectiveProposalEditPayloadSchema"
+    },
+    {
+      "verb": "proposal-set-agent",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{baseProposalVersion,partial,scope}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "proposalSetAgentPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "proposalSetAgentPayloadSchema"
+    },
+    {
+      "verb": "ratify-flagged-decision",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{decisionId,note?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "ratifyFlaggedDecisionPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "ratifyFlaggedDecisionPayloadSchema"
+    },
+    {
+      "verb": "recheck-acceptance",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "recovery-retry",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodDiscriminatedUnion",
+      "rawTarget": "commandTargetSchema",
+      "rawPayload": "recoveryRetryPayloadSchema",
+      "effectiveTarget": "commandTargetSchema",
+      "effectivePayload": "recoveryRetryPayloadSchema"
+    },
+    {
+      "verb": "reject-pending-decision",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{because?,pendingId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "rejectPendingDecisionPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "rejectPendingDecisionPayloadSchema"
+    },
+    {
+      "verb": "remove-group-dependency",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{dependsOn}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "groupDependencyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "groupDependencyPayloadSchema"
+    },
+    {
+      "verb": "reopen-task",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reopenTaskPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reopenTaskPayloadSchema"
+    },
+    {
+      "verb": "requirement-amend-criterion",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{ac,note,text}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementAmendCriterionPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementAmendCriterionPayloadSchema"
+    },
+    {
+      "verb": "requirement-answer",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{adrDecisions,answers,finish?,glossaryDecisions,roundNo}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementAnswerPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementAnswerPayloadSchema"
+    },
+    {
+      "verb": "requirement-clarify-more",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{roundNo}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementClarifyMorePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementClarifyMorePayloadSchema"
+    },
+    {
+      "verb": "requirement-classify",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{clarity,scope}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementClassifyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementClassifyPayloadSchema"
+    },
+    {
+      "verb": "requirement-consensus",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{roundNo}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementConsensusPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementConsensusPayloadSchema"
+    },
+    {
+      "verb": "requirement-draft-accept",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{despiteIdeaChanges?,draftHash,draftNo,withoutFullSuite?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementDraftAcceptPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementDraftAcceptPayloadSchema"
+    },
+    {
+      "verb": "requirement-draft-edit",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{draftHash,draftNo,edit}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementDraftEditPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementDraftEditPayloadSchema"
+    },
+    {
+      "verb": "requirement-draft-feedback",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{draftNo,feedback}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementDraftFeedbackPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementDraftFeedbackPayloadSchema"
+    },
+    {
+      "verb": "requirement-open",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{agent?,contentLanguage?,groupId,idea,limit?,repoId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementOpenPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "effectiveRequirementOpenPayloadSchema"
+    },
+    {
+      "verb": "requirement-resplit",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{feedback,newGroupId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementResplitPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementResplitPayloadSchema"
+    },
+    {
+      "verb": "requirement-revise",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{adrDecisions,answers,exclude?,execSeq?,glossaryDecisions,reason?,roundNo,stepKey?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementRevisePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementRevisePayloadSchema"
+    },
+    {
+      "verb": "requirement-set-agent",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{agent}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementSetAgentPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementSetAgentPayloadSchema"
+    },
+    {
+      "verb": "resolve-folder-change",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{action,dir?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "resolveFolderChangePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "resolveFolderChangePayloadSchema"
+    },
+    {
+      "verb": "resolve-integration-conflict",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "resume-check",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{kind}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "checkKindPayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "checkKindPayloadSchema"
+    },
+    {
+      "verb": "resume-dispatch",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "resume-from-handoff",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodEffects",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "resumeFromHandoffPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "resumeFromHandoffPayloadSchema"
+    },
+    {
+      "verb": "retry-integration",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "retry-task",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{after?,agent?,allowObservedPaths?,allowanceId?,model?,runId?,taskId,work?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "retryTaskPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "retryTaskPayloadSchema"
+    },
+    {
+      "verb": "review-accept",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reviewNotePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reviewNotePayloadSchema"
+    },
+    {
+      "verb": "review-fix",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{goal,paths?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reviewFixPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reviewFixPayloadSchema"
+    },
+    {
+      "verb": "review-rerun",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reviewNotePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reviewNotePayloadSchema"
+    },
+    {
+      "verb": "revoke-allowance",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{allowanceId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "revokeAllowancePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "revokeAllowancePayloadSchema"
+    },
+    {
+      "verb": "run-check-now",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{kind}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "checkKindPayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "checkKindPayloadSchema"
+    },
+    {
+      "verb": "schedule-enable",
+      "target": "ZodObject{kind,scheduleId}",
+      "payload": "ZodObject{enabled}",
+      "rawTarget": "scheduleCommandTargetSchema",
+      "rawPayload": "scheduleEnablePayloadSchema",
+      "effectiveTarget": "scheduleCommandTargetSchema",
+      "effectivePayload": "scheduleEnablePayloadSchema"
+    },
+    {
+      "verb": "schedule-from-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{cron,enabled,name,scheduleId,tokenLimit?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "scheduleFromGroupPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "scheduleFromGroupPayloadSchema"
+    },
+    {
+      "verb": "schedule-remove",
+      "target": "ZodObject{kind,scheduleId}",
+      "payload": "ZodObject{}",
+      "rawTarget": "scheduleCommandTargetSchema",
+      "rawPayload": "scheduleRemovePayloadSchema",
+      "effectiveTarget": "scheduleCommandTargetSchema",
+      "effectivePayload": "scheduleRemovePayloadSchema"
+    },
+    {
+      "verb": "schedule-resume",
+      "target": "ZodObject{kind,scheduleId}",
+      "payload": "ZodObject{}",
+      "rawTarget": "scheduleCommandTargetSchema",
+      "rawPayload": "scheduleResumePayloadSchema",
+      "effectiveTarget": "scheduleCommandTargetSchema",
+      "effectivePayload": "scheduleResumePayloadSchema"
+    },
+    {
+      "verb": "schedule-set",
+      "target": "ZodObject{kind,scheduleId}",
+      "payload": "ZodUnion",
+      "rawTarget": "scheduleCommandTargetSchema",
+      "rawPayload": "scheduleSetPayloadSchema",
+      "effectiveTarget": "scheduleCommandTargetSchema",
+      "effectivePayload": "scheduleSetPayloadSchema"
+    },
+    {
+      "verb": "set-agent-preferences",
+      "target": "ZodObject{kind,operatorId}",
+      "payload": "ZodObject{preferences}",
+      "rawTarget": "operatorCommandTargetSchema",
+      "rawPayload": "setAgentPreferencesPayloadSchema",
+      "effectiveTarget": "operatorCommandTargetSchema",
+      "effectivePayload": "setAgentPreferencesPayloadSchema"
+    },
+    {
+      "verb": "set-check-locks",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodObject{locks}",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setCheckLocksPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setCheckLocksPayloadSchema"
+    },
+    {
+      "verb": "set-check-settings",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodEffects",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setCheckSettingsPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setCheckSettingsPayloadSchema"
+    },
+    {
+      "verb": "set-criteria-review",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{enabled}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "setCriteriaReviewPayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "setCriteriaReviewPayloadSchema"
+    },
+    {
+      "verb": "set-flow-locks",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodObject{locks}",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setFlowLocksPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setFlowLocksPayloadSchema"
+    },
+    {
+      "verb": "set-flow-settings",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodObject{clear,set}",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setFlowSettingsPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setFlowSettingsPayloadSchema"
+    },
+    {
+      "verb": "set-group-integration",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{integration}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "setGroupIntegrationPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "setGroupIntegrationPayloadSchema"
+    },
+    {
+      "verb": "set-integration-scheme",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{integration}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "setIntegrationSchemePayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "setIntegrationSchemePayloadSchema"
+    },
+    {
+      "verb": "set-limit",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{limit}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "setLimitPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "setLimitPayloadSchema"
+    },
+    {
+      "verb": "set-orchestration-settings",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{agentTopUpCap?,criteriaReview?,criteriaReviewTokens?,failoverOrder?,maxRunningGroups,quotaWait?,recordPrune?}",
+      "rawTarget": "orchestrationCommandTargetSchema",
+      "rawPayload": "setOrchestrationSettingsPayloadSchema",
+      "effectiveTarget": "orchestrationCommandTargetSchema",
+      "effectivePayload": "setOrchestrationSettingsPayloadSchema"
+    },
+    {
+      "verb": "set-scheduled-check",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodUnion",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setScheduledCheckPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setScheduledCheckPayloadSchema"
+    },
+    {
+      "verb": "set-spend-cap",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{period,scope,tokens}",
+      "rawTarget": "spendCommandTargetSchema",
+      "rawPayload": "setSpendCapPayloadSchema",
+      "effectiveTarget": "spendCommandTargetSchema",
+      "effectivePayload": "setSpendCapPayloadSchema"
+    },
+    {
+      "verb": "set-task-labels",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{baseLabelsVersion,labels}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "setTaskLabelsPayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "setTaskLabelsPayloadSchema"
+    },
+    {
+      "verb": "set-task-loop",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{baseLoopVersion,inputs,plan,skills?,work,workProvenance?}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "setTaskLoopPayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "setTaskLoopPayloadSchema"
+    },
+    {
+      "verb": "set-usage-calendar",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{timeZone,weekStart}",
+      "rawTarget": "spendCommandTargetSchema",
+      "rawPayload": "setUsageCalendarPayloadSchema",
+      "effectiveTarget": "spendCommandTargetSchema",
+      "effectivePayload": "setUsageCalendarPayloadSchema"
+    },
+    {
+      "verb": "set-workspace-mode",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{workspaceMode}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "setWorkspaceModePayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "setWorkspaceModePayloadSchema"
+    },
+    {
+      "verb": "settle-approximate-usage",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{generation,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "settleApproximateUsagePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "settleApproximateUsagePayloadSchema"
+    },
+    {
+      "verb": "settle-unknown-usage",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{acknowledge,generation,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "settleUnknownUsagePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "settleUnknownUsagePayloadSchema"
+    },
+    {
+      "verb": "shutdown",
+      "target": "ZodObject{epoch,kind}",
+      "payload": "ZodObject{shutdownAcceptedAt,shutdownDeadlineAt}",
+      "rawTarget": "globalCommandTargetSchema",
+      "rawPayload": "shutdownPayloadSchema",
+      "effectiveTarget": "globalCommandTargetSchema",
+      "effectivePayload": "shutdownPayloadSchema"
+    },
+    {
+      "verb": "start",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "system-debug-open",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{checks,facts,repoId,review?,setup?,source,stackOn}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "systemDebugOpenPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "systemDebugOpenPayloadSchema"
+    },
+    {
+      "verb": "unarchive-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "unclose-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "usage-pause-decide",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{decision,note?}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "usagePauseDecidePayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "usagePauseDecidePayloadSchema"
+    },
+    {
+      "verb": "verify-saved-result",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{capsuleHash,sourceAttempt,sourceRunId,work?}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "verifySavedResultPayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "verifySavedResultPayloadSchema"
+    },
+    {
+      "verb": "waive-acceptance",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "waiveAcceptancePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "waiveAcceptancePayloadSchema"
+    }
+  ],
+  "effectiveAuthority": [
+    {
+      "verb": "abandon-run",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note,runId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "abandonRunPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "abandonRunPayloadSchema"
+    },
+    {
+      "verb": "accept-attempt",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{acceptRed?,note,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "acceptAttemptPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "acceptAttemptPayloadSchema"
+    },
+    {
+      "verb": "accept-no-change",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "acceptNoChangePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "acceptNoChangePayloadSchema"
+    },
+    {
+      "verb": "accept-test-changes",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{digest,note,tip}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "acceptTestChangesPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "acceptTestChangesPayloadSchema"
+    },
+    {
+      "verb": "add-group-dependency",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{dependsOn,replaces?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "addGroupDependencyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "addGroupDependencyPayloadSchema"
+    },
+    {
+      "verb": "add-live-note",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{text}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "addLiveNotePayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "addLiveNotePayloadSchema"
+    },
+    {
+      "verb": "allow-request",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{request,scope}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "allowRequestPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "allowRequestPayloadSchema"
+    },
+    {
+      "verb": "answer-preexisting-failure",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{answer,command}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "answerPreexistingFailurePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "answerPreexistingFailurePayloadSchema"
+    },
+    {
+      "verb": "apply-agent-update",
+      "target": "ZodObject{kind,operatorId}",
+      "payload": "ZodObject{acceptedChangeIds,baseTableHash,previewId}",
+      "rawTarget": "operatorCommandTargetSchema",
+      "rawPayload": "applyAgentUpdatePayloadSchema",
+      "effectiveTarget": "operatorCommandTargetSchema",
+      "effectivePayload": "applyAgentUpdatePayloadSchema"
+    },
+    {
+      "verb": "approve-pending-decision",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{pendingId,undoHow}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "approvePendingDecisionPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "approvePendingDecisionPayloadSchema"
+    },
+    {
+      "verb": "archive-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{derived?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "archiveGroupPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "archiveGroupPayloadSchema"
+    },
+    {
+      "verb": "clear-spend-cap",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{period,scope}",
+      "rawTarget": "spendCommandTargetSchema",
+      "rawPayload": "clearSpendCapPayloadSchema",
+      "effectiveTarget": "spendCommandTargetSchema",
+      "effectivePayload": "clearSpendCapPayloadSchema"
+    },
+    {
+      "verb": "close-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "close-run",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{runId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "closeRunPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "closeRunPayloadSchema"
+    },
+    {
+      "verb": "confirm",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodEffects",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "confirmPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "confirmPayloadSchema"
+    },
+    {
+      "verb": "continue-task",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{checkpointId,operatorNote?,predecessorRunId}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "continueTaskPayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "continueTaskPayloadSchema"
+    },
+    {
+      "verb": "correction-close",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{choseInstead?,correctionId,undoBlastRadius?,undoCost?,undoHow}",
+      "rawTarget": "correctionsCommandTargetSchema",
+      "rawPayload": "correctionClosePayloadSchema",
+      "effectiveTarget": "correctionsCommandTargetSchema",
+      "effectivePayload": "correctionClosePayloadSchema"
+    },
+    {
+      "verb": "correction-debug-open",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{checks?,correctionId,reopen?,undoHow?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "correctionDebugOpenPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "correctionDebugOpenPayloadSchema"
+    },
+    {
+      "verb": "correction-record",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{again?,because,chose_instead?,decisionId?,kind,repoId,runId?}",
+      "rawTarget": "correctionsCommandTargetSchema",
+      "rawPayload": "correctionRecordPayloadSchema",
+      "effectiveTarget": "correctionsCommandTargetSchema",
+      "effectivePayload": "correctionRecordPayloadSchema"
+    },
+    {
+      "verb": "correction-withdraw",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{correctionId}",
+      "rawTarget": "correctionsCommandTargetSchema",
+      "rawPayload": "correctionWithdrawPayloadSchema",
+      "effectiveTarget": "correctionsCommandTargetSchema",
+      "effectivePayload": "correctionWithdrawPayloadSchema"
+    },
+    {
+      "verb": "estimate",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{estimateMode,estimatorProfileHash,estimatorProfileId,proposalVersion}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reestimatePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reestimatePayloadSchema"
+    },
+    {
+      "verb": "flow-answer",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{clarify?,consensus?,feedback?,runId,stepKey?,text?,values?}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowAnswerPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowAnswerPayloadSchema"
+    },
+    {
+      "verb": "flow-effect",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{action,recordId}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowEffectPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowEffectPayloadSchema"
+    },
+    {
+      "verb": "flow-message",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{body,kind,runId,target}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowMessagePayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowMessagePayloadSchema"
+    },
+    {
+      "verb": "flow-plan",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{runId}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowPlanPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowPlanPayloadSchema"
+    },
+    {
+      "verb": "flow-plan-step",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{choice,planNo,runId,stepKey}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowPlanStepPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowPlanStepPayloadSchema"
+    },
+    {
+      "verb": "flow-pool",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{raiseTokens,runId}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowPoolPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowPoolPayloadSchema"
+    },
+    {
+      "verb": "flow-rerun",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{add?,discard?,planNo,runId,skip?}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowRerunPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowRerunPayloadSchema"
+    },
+    {
+      "verb": "flow-start",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{clarify?,dir?,params,pool?,projectId?,template,unattended?}",
+      "rawTarget": "flowsCommandTargetSchema",
+      "rawPayload": "flowStartPayloadSchema",
+      "effectiveTarget": "flowsCommandTargetSchema",
+      "effectivePayload": "flowStartPayloadSchema"
+    },
+    {
+      "verb": "handoff-stop",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{handoffDeadlineAt}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "handoffStopPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "effectiveHandoffStopPayloadSchema"
+    },
+    {
+      "verb": "import-plan",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodEffects",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "importPlanPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "effectiveImportPlanPayloadSchema"
+    },
+    {
+      "verb": "integrate-now",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "multi-dir-landing",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{action}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "multiDirLandingPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "multiDirLandingPayloadSchema"
+    },
+    {
+      "verb": "pause-dispatch",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "plan-library-archive",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{entryId}",
+      "rawTarget": "planLibraryCommandTargetSchema",
+      "rawPayload": "planLibraryArchivePayloadSchema",
+      "effectiveTarget": "planLibraryCommandTargetSchema",
+      "effectivePayload": "planLibraryArchivePayloadSchema"
+    },
+    {
+      "verb": "plan-library-import",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{doc?,entryId?,name,projectId,provenance}",
+      "rawTarget": "planLibraryCommandTargetSchema",
+      "rawPayload": "planLibraryImportPayloadSchema",
+      "effectiveTarget": "planLibraryCommandTargetSchema",
+      "effectivePayload": "planLibraryImportPayloadSchema"
+    },
+    {
+      "verb": "plan-library-save",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{entryId?,name,source}",
+      "rawTarget": "planLibraryCommandTargetSchema",
+      "rawPayload": "planLibrarySavePayloadSchema",
+      "effectiveTarget": "planLibraryCommandTargetSchema",
+      "effectivePayload": "planLibrarySavePayloadSchema"
+    },
+    {
+      "verb": "proposal-edit",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{baseProposalVersion,capOnly?,operations,proposedGroupLimit}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "proposalEditPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "effectiveProposalEditPayloadSchema"
+    },
+    {
+      "verb": "proposal-set-agent",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{baseProposalVersion,partial,scope}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "proposalSetAgentPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "proposalSetAgentPayloadSchema"
+    },
+    {
+      "verb": "ratify-flagged-decision",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{decisionId,note?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "ratifyFlaggedDecisionPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "ratifyFlaggedDecisionPayloadSchema"
+    },
+    {
+      "verb": "recheck-acceptance",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "recovery-retry",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodDiscriminatedUnion",
+      "rawTarget": "commandTargetSchema",
+      "rawPayload": "recoveryRetryPayloadSchema",
+      "effectiveTarget": "commandTargetSchema",
+      "effectivePayload": "recoveryRetryPayloadSchema"
+    },
+    {
+      "verb": "reject-pending-decision",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{because?,pendingId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "rejectPendingDecisionPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "rejectPendingDecisionPayloadSchema"
+    },
+    {
+      "verb": "remove-group-dependency",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{dependsOn}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "groupDependencyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "groupDependencyPayloadSchema"
+    },
+    {
+      "verb": "reopen-task",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reopenTaskPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reopenTaskPayloadSchema"
+    },
+    {
+      "verb": "requirement-amend-criterion",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{ac,note,text}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementAmendCriterionPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementAmendCriterionPayloadSchema"
+    },
+    {
+      "verb": "requirement-answer",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{adrDecisions,answers,finish?,glossaryDecisions,roundNo}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementAnswerPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementAnswerPayloadSchema"
+    },
+    {
+      "verb": "requirement-clarify-more",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{roundNo}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementClarifyMorePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementClarifyMorePayloadSchema"
+    },
+    {
+      "verb": "requirement-classify",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{clarity,scope}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementClassifyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementClassifyPayloadSchema"
+    },
+    {
+      "verb": "requirement-consensus",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{roundNo}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementConsensusPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementConsensusPayloadSchema"
+    },
+    {
+      "verb": "requirement-draft-accept",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{despiteIdeaChanges?,draftHash,draftNo,withoutFullSuite?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementDraftAcceptPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementDraftAcceptPayloadSchema"
+    },
+    {
+      "verb": "requirement-draft-edit",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{draftHash,draftNo,edit}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementDraftEditPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementDraftEditPayloadSchema"
+    },
+    {
+      "verb": "requirement-draft-feedback",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{draftNo,feedback}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementDraftFeedbackPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementDraftFeedbackPayloadSchema"
+    },
+    {
+      "verb": "requirement-open",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{agent,contentLanguage,groupId,idea,limit,repoId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementOpenPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "effectiveRequirementOpenPayloadSchema"
+    },
+    {
+      "verb": "requirement-resplit",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{feedback,newGroupId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementResplitPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementResplitPayloadSchema"
+    },
+    {
+      "verb": "requirement-revise",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{adrDecisions,answers,exclude?,execSeq?,glossaryDecisions,reason?,roundNo,stepKey?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementRevisePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementRevisePayloadSchema"
+    },
+    {
+      "verb": "requirement-set-agent",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{agent}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "requirementSetAgentPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "requirementSetAgentPayloadSchema"
+    },
+    {
+      "verb": "resolve-folder-change",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{action,dir?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "resolveFolderChangePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "resolveFolderChangePayloadSchema"
+    },
+    {
+      "verb": "resolve-integration-conflict",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "resume-check",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{kind}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "checkKindPayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "checkKindPayloadSchema"
+    },
+    {
+      "verb": "resume-dispatch",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "resume-from-handoff",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodEffects",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "resumeFromHandoffPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "resumeFromHandoffPayloadSchema"
+    },
+    {
+      "verb": "retry-integration",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "retry-task",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{after?,agent?,allowObservedPaths?,allowanceId?,model?,runId?,taskId,work?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "retryTaskPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "retryTaskPayloadSchema"
+    },
+    {
+      "verb": "review-accept",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reviewNotePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reviewNotePayloadSchema"
+    },
+    {
+      "verb": "review-fix",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{goal,paths?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reviewFixPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reviewFixPayloadSchema"
+    },
+    {
+      "verb": "review-rerun",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "reviewNotePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "reviewNotePayloadSchema"
+    },
+    {
+      "verb": "revoke-allowance",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{allowanceId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "revokeAllowancePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "revokeAllowancePayloadSchema"
+    },
+    {
+      "verb": "run-check-now",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{kind}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "checkKindPayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "checkKindPayloadSchema"
+    },
+    {
+      "verb": "schedule-enable",
+      "target": "ZodObject{kind,scheduleId}",
+      "payload": "ZodObject{enabled}",
+      "rawTarget": "scheduleCommandTargetSchema",
+      "rawPayload": "scheduleEnablePayloadSchema",
+      "effectiveTarget": "scheduleCommandTargetSchema",
+      "effectivePayload": "scheduleEnablePayloadSchema"
+    },
+    {
+      "verb": "schedule-from-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{cron,enabled,name,scheduleId,tokenLimit?}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "scheduleFromGroupPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "scheduleFromGroupPayloadSchema"
+    },
+    {
+      "verb": "schedule-remove",
+      "target": "ZodObject{kind,scheduleId}",
+      "payload": "ZodObject{}",
+      "rawTarget": "scheduleCommandTargetSchema",
+      "rawPayload": "scheduleRemovePayloadSchema",
+      "effectiveTarget": "scheduleCommandTargetSchema",
+      "effectivePayload": "scheduleRemovePayloadSchema"
+    },
+    {
+      "verb": "schedule-resume",
+      "target": "ZodObject{kind,scheduleId}",
+      "payload": "ZodObject{}",
+      "rawTarget": "scheduleCommandTargetSchema",
+      "rawPayload": "scheduleResumePayloadSchema",
+      "effectiveTarget": "scheduleCommandTargetSchema",
+      "effectivePayload": "scheduleResumePayloadSchema"
+    },
+    {
+      "verb": "schedule-set",
+      "target": "ZodObject{kind,scheduleId}",
+      "payload": "ZodUnion",
+      "rawTarget": "scheduleCommandTargetSchema",
+      "rawPayload": "scheduleSetPayloadSchema",
+      "effectiveTarget": "scheduleCommandTargetSchema",
+      "effectivePayload": "scheduleSetPayloadSchema"
+    },
+    {
+      "verb": "set-agent-preferences",
+      "target": "ZodObject{kind,operatorId}",
+      "payload": "ZodObject{preferences}",
+      "rawTarget": "operatorCommandTargetSchema",
+      "rawPayload": "setAgentPreferencesPayloadSchema",
+      "effectiveTarget": "operatorCommandTargetSchema",
+      "effectivePayload": "setAgentPreferencesPayloadSchema"
+    },
+    {
+      "verb": "set-check-locks",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodObject{locks}",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setCheckLocksPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setCheckLocksPayloadSchema"
+    },
+    {
+      "verb": "set-check-settings",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodEffects",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setCheckSettingsPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setCheckSettingsPayloadSchema"
+    },
+    {
+      "verb": "set-criteria-review",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{enabled}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "setCriteriaReviewPayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "setCriteriaReviewPayloadSchema"
+    },
+    {
+      "verb": "set-flow-locks",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodObject{locks}",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setFlowLocksPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setFlowLocksPayloadSchema"
+    },
+    {
+      "verb": "set-flow-settings",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodObject{clear,set}",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setFlowSettingsPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setFlowSettingsPayloadSchema"
+    },
+    {
+      "verb": "set-group-integration",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{integration}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "setGroupIntegrationPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "setGroupIntegrationPayloadSchema"
+    },
+    {
+      "verb": "set-integration-scheme",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{integration}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "setIntegrationSchemePayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "setIntegrationSchemePayloadSchema"
+    },
+    {
+      "verb": "set-limit",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{limit}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "setLimitPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "setLimitPayloadSchema"
+    },
+    {
+      "verb": "set-orchestration-settings",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{agentTopUpCap?,criteriaReview?,criteriaReviewTokens?,failoverOrder?,maxRunningGroups,quotaWait?,recordPrune?}",
+      "rawTarget": "orchestrationCommandTargetSchema",
+      "rawPayload": "setOrchestrationSettingsPayloadSchema",
+      "effectiveTarget": "orchestrationCommandTargetSchema",
+      "effectivePayload": "setOrchestrationSettingsPayloadSchema"
+    },
+    {
+      "verb": "set-scheduled-check",
+      "target": "ZodDiscriminatedUnion",
+      "payload": "ZodUnion",
+      "rawTarget": "checkSettingsTargetSchema",
+      "rawPayload": "setScheduledCheckPayloadSchema",
+      "effectiveTarget": "checkSettingsTargetSchema",
+      "effectivePayload": "setScheduledCheckPayloadSchema"
+    },
+    {
+      "verb": "set-spend-cap",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{period,scope,tokens}",
+      "rawTarget": "spendCommandTargetSchema",
+      "rawPayload": "setSpendCapPayloadSchema",
+      "effectiveTarget": "spendCommandTargetSchema",
+      "effectivePayload": "setSpendCapPayloadSchema"
+    },
+    {
+      "verb": "set-task-labels",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{baseLabelsVersion,labels}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "setTaskLabelsPayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "setTaskLabelsPayloadSchema"
+    },
+    {
+      "verb": "set-task-loop",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{baseLoopVersion,inputs,plan,skills?,work,workProvenance?}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "setTaskLoopPayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "setTaskLoopPayloadSchema"
+    },
+    {
+      "verb": "set-usage-calendar",
+      "target": "ZodObject{kind}",
+      "payload": "ZodObject{timeZone,weekStart}",
+      "rawTarget": "spendCommandTargetSchema",
+      "rawPayload": "setUsageCalendarPayloadSchema",
+      "effectiveTarget": "spendCommandTargetSchema",
+      "effectivePayload": "setUsageCalendarPayloadSchema"
+    },
+    {
+      "verb": "set-workspace-mode",
+      "target": "ZodObject{kind,repoId}",
+      "payload": "ZodObject{workspaceMode}",
+      "rawTarget": "repositoryCommandTargetSchema",
+      "rawPayload": "setWorkspaceModePayloadSchema",
+      "effectiveTarget": "repositoryCommandTargetSchema",
+      "effectivePayload": "setWorkspaceModePayloadSchema"
+    },
+    {
+      "verb": "settle-approximate-usage",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{generation,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "settleApproximateUsagePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "settleApproximateUsagePayloadSchema"
+    },
+    {
+      "verb": "settle-unknown-usage",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{acknowledge,generation,runId,taskId}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "settleUnknownUsagePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "settleUnknownUsagePayloadSchema"
+    },
+    {
+      "verb": "shutdown",
+      "target": "ZodObject{epoch,kind}",
+      "payload": "ZodObject{shutdownAcceptedAt,shutdownDeadlineAt}",
+      "rawTarget": "globalCommandTargetSchema",
+      "rawPayload": "shutdownPayloadSchema",
+      "effectiveTarget": "globalCommandTargetSchema",
+      "effectivePayload": "shutdownPayloadSchema"
+    },
+    {
+      "verb": "start",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "system-debug-open",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{checks,facts,repoId,review?,setup?,source,stackOn}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "systemDebugOpenPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "systemDebugOpenPayloadSchema"
+    },
+    {
+      "verb": "unarchive-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "unclose-group",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "emptyPayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "emptyPayloadSchema"
+    },
+    {
+      "verb": "usage-pause-decide",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{decision,note?}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "usagePauseDecidePayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "usagePauseDecidePayloadSchema"
+    },
+    {
+      "verb": "verify-saved-result",
+      "target": "ZodObject{groupId,kind,taskId}",
+      "payload": "ZodObject{capsuleHash,sourceAttempt,sourceRunId,work?}",
+      "rawTarget": "taskCommandTargetSchema",
+      "rawPayload": "verifySavedResultPayloadSchema",
+      "effectiveTarget": "taskCommandTargetSchema",
+      "effectivePayload": "verifySavedResultPayloadSchema"
+    },
+    {
+      "verb": "waive-acceptance",
+      "target": "ZodObject{groupId,kind}",
+      "payload": "ZodObject{note}",
+      "rawTarget": "groupCommandTargetSchema",
+      "rawPayload": "waiveAcceptancePayloadSchema",
+      "effectiveTarget": "groupCommandTargetSchema",
+      "effectivePayload": "waiveAcceptancePayloadSchema"
+    }
+  ]
+}

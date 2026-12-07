@@ -22,8 +22,11 @@ const existing = readFileSync(modulePath, "utf8");
 const headerAt = existing.indexOf(marker);
 if (headerAt < 0) throw new Error(`${modulePath} does not contain the "${marker.trim()}" marker`);
 
-const data = deriveOperations(readFileSync(resolve(root, "src/panel/controlApi.ts"), "utf8"));
-const next = `${existing.slice(0, headerAt)}${marker}${JSON.stringify(data, null, 2)};\n`;
+const data = deriveOperations();
+// The verb union is emitted beside the table: the wire enum is derived from it, and a `string` type there would widen
+// every consumer (measured: web's own typecheck caught the loss of the literal union).
+const verbUnion = data.rows.map((row) => JSON.stringify(row.verb)).join(" | ");
+const next = `${existing.slice(0, headerAt)}${marker}${JSON.stringify(data, null, 2)};\n\n/** The descriptor's verb names, as a literal union (the wire enum is derived from it). */\nexport type OperationVerbName = ${verbUnion};\n`;
 
 if (check) {
   if (next === existing) { process.stderr.write("operations table: up to date\n"); process.exit(0); }
