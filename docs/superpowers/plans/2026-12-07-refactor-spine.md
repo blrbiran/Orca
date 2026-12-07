@@ -73,12 +73,21 @@ handlers' bytes never move (§9.5 of the master design).
 
 | Batch | Retires | Derives | Criterion |
 |---|---|---|---|
-| **2a route + dispatch** | the 226-line route array; the 84-arm switch | `registerControlMutationRoutes` loops `OPERATIONS[].routes`; dispatch is `OPERATIONS_BY_ROUTE[path]` | generated route set == oracle routes; each route's handler is the same `service.*` the old arm called (identity test over a frozen arm→handler map) |
-| **2b permission tier** | `VERB_ACCESS` (100), `SOCKET_TIER` (60), `HUMAN_ONLY_FIELDS` (7) | derived tables from each descriptor's `access` / `socketTier` / `humanOnlyFields` | `tests/panel/accessMatrix.test.ts` passes **unchanged** (it is the oracle); mutant: change one tier in the descriptor |
-| **2c CLI rows** | 126 hand `REGISTRY` verb rows | rows built from `OPERATIONS[].cli`; payload builders move verbatim | `snapshot-operation-surface.mts` on the new tree reproduces the oracle's `cli` section; mutant: drop one flag |
-| **2d verb enum + authority unions** | `commandVerbSchema` (100), raw union (100 literals), effective union (100 literals) | `z.enum` from `OPERATIONS`, unions built by mapping the descriptor's `target`/`payload` | the three structures keep exactly today's members (oracle diff); mutant: drop one verb from the enum |
-| **2e web client switch** | the 64-case `controlCommandPath` switch | one table `verb → path template` derived from the oracle's routes | every case maps to the same path; mutant: swap two verbs' templates |
-| **2f coverage tests** | `verbCoverage.test.ts`; the route-reading half of `skill.test.ts`; the `drift.test.ts` assertion that `escape-hatch.md` is hand-written | `escape-hatch.md` generated from `OPERATIONS` | the ledger records each as `retired-behaviour`; `npm test` green |
+| **2a route + dispatch** (**done**, `642e44c0`) | the 226-line route array; the 84-arm switch | descriptor carries `routes[{path,target}]` + handler rows; `routeBehaviour.ts` owns the bodies | `tests/panel/routeBehaviour.test.ts` + `dispatchBehaviour.test.ts` vs `644-route-behaviour.json` (builder source **and** probe answer; handler identity; await policy) |
+| **2b permission tier** (**done**, `58649c0e`) | `VERB_ACCESS`, `SOCKET_TIER`, `HUMAN_ONLY_FIELDS` | `derivedAccess.ts` reads the descriptor; predicates are named in `tierPredicates.ts` | `derivedAccess.test.ts` (behaviour over a 19-payload corpus) **and** `accessMatrix.test.ts` unchanged; 3 mutants red |
+| **2c CLI rows** | 126 hand `REGISTRY` verb rows | rows built from `OPERATIONS[].cli`; payload/route builders move verbatim | **a full-`REGISTRY` snapshot** (every `CommandDef` field: positionals, flags incl. `repeatable`/`humanOnly`, `payload`, `route`, `scope`, `summary`, `examples`) — the surface snapshot's `cli` section is **not** enough; mutant: drop one flag |
+| **2d verb enum + authority unions** | `commandVerbSchema` (100), raw union (100 literals), effective union (100 literals) | `z.enum` from `OPERATIONS`; unions from the descriptor's `target`/`payload` **names** | **a frozen 100-member list per structure**; set equality, nothing weaker; mutant: drop one verb |
+| **2e web client switch** | the 64-case `controlCommandPath` switch | one table `verb → path template`; behaviour stays a leaf map | **a frozen `verb → path` map** (the 64 cases); mutant: swap two verbs' templates |
+| **2f coverage tests** | `verbCoverage.test.ts`; the route-reading half of `skill.test.ts`; the `drift.test.ts` hand-written assertion; the hand tables in `humanOnly.ts` | `escape-hatch.md` **route rows** generated from a frozen route+example snapshot (its prose stays hand-owned); `humanOnly.ts` re-exports `derivedAccess.ts` | the ledger records each as `retired-behaviour`; `npm test` green |
+
+**The oracle gap the review found (finding 3/12/13), now pinned above:** none of 2c/2d/2e can be proved by
+`644-operation-surface.json`; it lacks `target`, `payload`, dispatch, and the full CLI row. Each batch freezes its own data
+snapshot *before* it moves, and the criterion diffs against that. `644-route-behaviour.json` is the 2a/2e work of this kind
+already on disk.
+
+**Pattern every batch copies (from 2a, §9.2 of the spec):** the descriptor holds **data** (names — a builder's name, a
+predicate's name, a handler's method); a leaf module holds **behaviour**; a projection module holds **no list of its own**.
+A batch that finds itself writing a second list has reproduced the anti-goal.
 
 Batch 2d is the one the review's C1 says was missed. It is deliberately last among the code batches because it is a schema
 change (wire validation), not a list move: the criterion must prove the accepted set is unchanged, not merely that it parses.
@@ -86,7 +95,7 @@ change (wire validation), not a list move: the criterion must prove the accepted
 The Web client's *type* file is not in this table: `web/src/controlTypes.ts` is not a mirror (C2), so it is S3's own problem,
 scoped as "derive the real per-type delta first".
 
-**Task 2 — generate the route registration and the dispatch.**
+**Task 2 — generate the route registration and the dispatch (DONE as batch 2a, `642e44c0`; the oracle is `644-route-behaviour.json`, not a hand arm map).**
 `registerControlMutationRoutes` iterates `OPERATIONS` and registers `route.path` for every route of every verb; the
 dispatch switch is replaced by `OPERATIONS_BY_VERB[verb].handler(service)`. The 84-arm switch and `controlCommandRoutes`
 are deleted; `controlCommandRoutes(actorId)` becomes a derived export that maps `OPERATIONS` (the access-matrix

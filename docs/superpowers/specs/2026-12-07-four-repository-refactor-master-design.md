@@ -318,7 +318,7 @@ Claimed commands, all re-run at `0a62dc4c` unless a row names its own commit.
 ```
 # Structure and surface
 find src -name '*.ts' | wc -l                                  594 files, 110,747 lines
-find tests -name '*.test.ts' | wc -l                            1,165 files, 170,293 lines (root); web 298 / 39,296
+find tests -name '*.test.ts' | wc -l                            1,165 files at the capture commit (1,170 now); see C5 for current counts
 node scripts/check-imports.mjs                                  11 cycles / 253 files / largest 197 / 1,183 edges; boundary 1
 REGISTRY rows (tsx import)                                      207 = 126 verb + 36 read + 45 local
 controlCommandRoutes                                           97 distinct verbs, 99 paths
@@ -379,7 +379,7 @@ were themselves wrong and the plan would have inherited the error. Every number 
 here on the commit that carries this section; the inventory is reproducible with
 `node --import tsx scripts/snapshot-mirror-inventory.mts` (json: `docs/research/evidence/644-mirror-inventory.json`).
 
-### C1. It is thirteen copies of one operation, not five — and one of the six the review added is a seventh category
+### C1. It is twelve full copies of one operation plus one partial, not five
 
 Measured (runtime import of the live modules, plus anchored source counts):
 
@@ -394,23 +394,23 @@ Measured (runtime import of the live modules, plus anchored source counts):
 | `commandVerbSchema` | 100 | `src/control/webProtocol.ts` |
 | raw authority union | 100 `z.literal` members | `src/control/webProtocol.ts` |
 | effective authority union | 100 `z.literal` members | `src/control/webProtocol.ts` |
-| Web `ControlAction` union | 57 members / 55 verbs | `web/src/controlApi.ts` |
+| Web `ControlAction` union | 57 members / 59 verbs (55 literal + `GroupCardVerb`'s 4) | `web/src/controlApi.ts` |
 | Web path switch | 64 cases (33 route verbs have none) | `web/src/controlApi.ts` |
 | `escape-hatch.md` route table | 99 rows / 361 lines, asserted **hand-written** by `tests/commands/drift.test.ts` | `skills/orca-control/references/escape-hatch.md` |
-| `web/src/controlTypes.ts` | 247 exports; `webProtocol.ts` has 298; 46 names shared | `web/src/controlTypes.ts` |
+| `web/src/controlTypes.ts` | 247 exports; `webProtocol.ts` has 294; 46 names shared (a **partial** mirror — see C2) | `web/src/controlTypes.ts` |
 
 The review's C1 (the `z.enum`, the two unions, `commandScope.ts`, `escape-hatch.md`) is confirmed and understated: the
 two authority unions are two more copies each keyed by all 100 verbs, and `web/src/controlApi.ts` writes the route list a
-second time even though the server's list is the authority. `src/commands/commandScope.ts` is a fourteenth, but it maps a
+second time even though the server's list is the authority. `src/commands/commandScope.ts` is a twelfth that is *not* folded in (it maps a
 *route* to a ledger scope rather than a verb to a handler, so it is not folded into the descriptor by this slice; it is
 named here so the count is not silently short.
 
-`scripts/derive-operations.mts` (S1 Task 1) reads four of these and emits 153 KB of JSON. That is why Task 1's output
+`scripts/derive-operations.mts` (S1 Task 1) reads five of these (`controlCommandRoutes`, `REGISTRY`, `VERB_ACCESS`, `SOCKET_TIER`, `HUMAN_ONLY_FIELDS`) and emitted 153 KB of JSON before the route shape grew (157 KB at `944fc9a9`). That is why Task 1's output
 must be a checked-in module, not a generator invocation per build.
 
 ### C2. The web type file is not a mirror, and the review's mechanism for it does not exist
 
-`web/src/controlTypes.ts` exports 247 names against `webProtocol.ts`'s 298, and only 46 share a name, so it is not a copy.
+`web/src/controlTypes.ts` exports 247 names against `webProtocol.ts`'s 294, and only 46 share a name, so it is not a copy.
 The review explained the divergence as deliberate widening/narrowing through a `webParallel` helper: **grep over
 `src/`, `web/src/` and `tests/` finds zero occurrences of `webParallel`**. The divergence is real; the stated reason for it
 is not. S3 therefore starts by deriving the actual per-type delta (which fields the browser needs and the server does not
@@ -439,9 +439,9 @@ move first (into a leaf module), the bridge's engine-only half is retired, and `
 | 99 route paths | **100** | 97 verbs, 3 of them dual-route |
 | `controlViews.ts` 2,879 lines | **2,878** | |
 | `flow/kernel.ts` imports `control` 52 times | **8 imports; 9 occurrences of the word** | 52 is a repository-wide reverse edge count from 2026-12-05, a different measurement |
-| 851 / 165 / 59 / 162 test files | **1,048 import `src` / 87 spawn a CLI / 58 use the socket / 64 do both** (1,166 files, 171,662 lines) | The "162 prove one behaviour twice" figure is now over half too high; test reduction from that row is smaller than planned |
+| 851 / 165 / 59 / 162 test files | **1,048 import `src` / 58 use the socket / 40 do `src`+spawn+socket** (1,170 `tests/**/*.test.ts`, 170,859 lines by `wc -l`) | Classifier: `src` = `from "../…/src/"`; spawn = `dist/cli.js|src/cli.ts|runCli|orca-cli`; socket = `control.sock|overSocket|socketPanel|requestOverSocket`. The sets are not one intersection: `src∩spawn`=104, `src∩socket`=54, `spawn∩socket`=41, all three=40. **The "64 dual-layer" figure was a union, not an intersection; the ≤-40 triple layer is the real opportunity** |
 
-Consequence for §6: the dual-layer test opportunity is 64 files, not 162. It is still the largest single test-side
+Consequence for §6: the file that proves one contract at all three entry layers is **40**, and `src∩spawn` is 104; both are far below 162. It is still the largest single test-side
 opportunity, and it is still decided per file with a mutation, never in bulk.
 
 ### C6. What "half" and "100×" can and cannot be
@@ -471,3 +471,50 @@ store moves to WAL, scrub must gain a "hold the lock or refuse" guard before it 
 handoff-row case) and the group-level snapshot parse is wrapped so a schema drift answers `recovery-blocked`
 (`readConfirmedTaskExecution`'s per-task catch). Both criteria are in `tests/control/acceptanceUnion.test.ts` and were seen
 red in a clone. Nothing is owed on them this round.
+## §9.2 As-built: batch 2a, and the pattern every later batch follows (2026-12-07)
+
+Batch 2a landed (`642e44c0`). This section records what the slice actually looks like, because the shape it found is the
+shape the remaining batches must copy; the plan's §1.3 table describes the intent, this describes the result.
+
+### The pattern: descriptor names behaviour, a leaf module owns it
+
+A descriptor row cannot hold a function and stay reviewable data (a function does not survive JSON, and its source text is
+not the authored source — measured twice this round). So the split is:
+
+- **`src/panel/operations.ts`** — data only: per verb, `routes[{path, target: "<builder name>"}]`, `access`, `socketTier`
+  (a tier string or a *predicate name*), `socketTierFields`, `humanOnlyFields`, `dispatch` (the statement text the old
+  switch ran), `cli[]`. No functions.
+- **`src/panel/routeBehaviour.ts`** — behaviour only: the 13 builder bodies, `routeTargets(actorId)` for the per-verb
+  builders, `VERB_HANDLERS` (97 rows of `{method, awaited, extra?}`), and `runDispatch`, the one place the await policy
+  lives.
+- **`src/panel/commandRoutes.ts`** — the projection: it holds **no path list**; it maps each descriptor route's builder
+  name to a function and is what `controlCommandRoutes` returns.
+
+The review's finding 2 (the descriptor lacks what 2a needs) is answered by the *name*, not by copying fields: a route's
+`target` is a name the leaf module resolves. The first draft of 2a kept a second table of paths in `commandRoutes.ts` and
+the review correctly called that the anti-goal; the descriptor now carries the path list and the leaf carries only
+behaviour.
+
+### Evidence the batches must cite (this file names the oracle for each, per finding 4/12/13)
+
+| Batch | Oracle | What it can actually prove |
+|---|---|---|
+| 2a (done) | `docs/research/evidence/644-route-behaviour.json` — per route: builder source **and** the answer for fixed args; per verb: the dispatch statement | routes, targets (including closures, via the probe) and handler identity. `644-operation-surface.json` could not: it has no `target`/`dispatch` keys |
+| 2b (done) | the hand tables themselves, compared by behaviour over a 19-payload corpus, until 2f deletes them | every tier answer; `accessMatrix.test.ts` is a second, unchanged oracle for 55 of the 100 entries |
+| 2c | **a full-`REGISTRY` snapshot** (every `CommandDef` field: positionals, flags incl. `repeatable`/`humanOnly`, `payload` builder, `route`, `scope`, `summary`, `examples`) | that the generated rows are byte-equal; the surface snapshot's `cli` section is *not* enough (it holds only `domain/action/verb/access/raw/hidden`) |
+| 2d | a frozen 100-member list of `commandVerbSchema` and of each authority union | set equality; nothing else is an oracle today |
+| 2e | a frozen `verb -> path` map (the 64 cases `controlCommandPath` carries) | that the switch is data; it cannot see a builder, and does not need to |
+| 2f | the deletion ledger (`retired-behaviour` entries) + `npm test` | that the hand lists left with their behaviour and that the generated surface still reproduces the frozen files |
+
+### Numbers corrected in this section (the review's findings 5–9, 15)
+
+The C1 table now says 59 verbs for `ControlAction` (55 literal + `GroupCardVerb`'s 4; the review's 64 counted the switch's
+cases, not the union's members). `controlTypes.ts` is marked a **partial** mirror. The test-layer row is replaced with the
+classifier and the real intersections (1,048 `src`, 58 socket, 40 at all three layers — the "64" was a union). The exit
+line for each is `wc -l`-consistent: 1,170 files / 170,859 lines at this commit.
+
+### What 2a measured
+
+`controlApi.ts` 1,457 → 1,124 lines. Three mutants seen red in a clone (a shared builder answering the wrong scope, a swapped
+handler, and `runDispatch` awaiting every arm). Two criteria were rewritten order-insensitively because the factory now
+iterates the descriptor instead of the hand array (Ruling: 「批准改写所有必要的判据」).
