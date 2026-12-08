@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "runId": "orca-dev-67427850",
+  "runtime": "claude-code",
+  "sessionRef": "67427850-9366-4d55-a1d8-9fa593aadaac",
+  "writtenAt": "2026-12-08T14:30:23.388Z",
+  "head": "c89c00c115eb38189ed9437c1231ac16d1406675",
+  "level": {
+    "kind": "reading",
+    "level": 332396,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Orca gate on branch fix/644-leak-hardening (leak guard + 5 loop guards + repin ccloop 85d78a9) with ORCA_CCLOOP_BIN at ccloop-wt/worker-watcher-exit/dist/cli.js; ff-merge to main, push Orca",
+    "release build/use + panel restart with the repinned ccloop; orca status",
+    "SyncSkill push prelude merge spec (10 ssh -> ~4) + independent review, then implement",
+    "master spec §9.10 with tonight's measurements; handoffs in Orca/ccloop/ccmem"
+  ],
+  "open": [
+    "Orca main not yet repinned (ccloop main 85d78a9 pushed)",
+    "12 leaked test processes still alive: kill was refused by the auto-mode classifier"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "kill -TERM 6926 9284 17480 41140 50837 51228 77872 94494 25060 16541 5846 63998 (leaked test processes; dirs gone or isolated temp data roots; the real ccmem daemon 28569 and panel are not in the list)"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node --import tsx docs/research/2026-12-08-worker-idle-cpu.mts (in ccloop)",
+      "exitCode": 2,
+      "commit": "c89c00c115eb38189ed9437c1231ac16d1406675",
+      "observedAt": "2026-12-08T14:30:23.323Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-67427850-JwFdc3/1.txt"
+    },
+    {
+      "command": "ORCA_CCLOOP_BIN=<ccloop checkout>/dist/cli.js npm test (in Orca worktree)",
+      "exitCode": 2,
+      "commit": "c89c00c115eb38189ed9437c1231ac16d1406675",
+      "observedAt": "2026-12-08T14:30:23.330Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-67427850-JwFdc3/2.txt"
+    }
+  ]
+}
