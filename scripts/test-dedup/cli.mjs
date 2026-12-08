@@ -126,14 +126,14 @@ async function waitForLoad() {
  * One vitest invocation in the clone under the gate lock. Returns { timedOut, report, log, json }.
  * The whole process group is killed at the wall cap: a mutant can loop forever inside a worker.
  */
-async function runVitest(ctx, files, { probe = false, bail = false, timeoutMs, label }) {
+async function runVitest(ctx, files, { probe = false, timeoutMs, label }) {
   await waitForLoad();
   await acquireGateLock({ lockPath, root: ctx.clone, prefix: PREFIX, fail });
   const n = ++runCount;
   const log = join(ctx.runs, `${String(n).padStart(4, "0")}-${label}.log`);
   const json = log.replace(/\.log$/, ".json");
   const args = ["run", ...files, "--root", ctx.clone, "--config", ".test-dedup/vitest.config.mjs",
-    "--reporter", "./.test-dedup/reporter.mjs", "--reporter", "dot", ...(bail ? ["--bail", "1"] : [])];
+    "--reporter", "./.test-dedup/reporter.mjs", "--reporter", "dot"];
   const env = { ...nestedLockEnv(lockPath, ctx.env), ORCA_TEST_DEDUP_REPORT: json, ORCA_TEST_DEDUP_ROOT: ctx.clone,
     ORCA_TEST_DEDUP_PROBE: probe ? "1" : "0", ORCA_TEST_DEDUP_COVERAGE_OUT: ctx.coverageOut, ORCA_TEST_DEDUP_CALLCOUNT: ctx.callCount ?? "0", ORCA_TEST_DEDUP_CASES: ctx.perCase ? "1" : "0" };
   let timedOut = false;
@@ -380,10 +380,14 @@ async function evidence() {
       if (outcome === "killed") {
         let remaining = (m.survivors ?? R).filter((f) => R.includes(f)).sort((a, b) => cov[a].wallMs - cov[b].wallMs || (a < b ? -1 : 1));
         while (remaining.length > 0) {
-          const sv = await runVitest(ctx, remaining, { bail: true, timeoutMs: Math.max(cap, 3 * remaining.reduce((t, f) => t + cov[f].wallMs, 0)), label: `${record.id}-survivors` });
+          // No --bail: in P1 a bailed run reported every survivor "pending" with nothing run (686 ms), which read as
+          // "no survivor kills it" and made three false witnesses that replay caught. A run in which some survivor did
+          // not finish proves nothing either way: the candidate becomes inconclusive.
+          const sv = await runVitest(ctx, remaining, { timeoutMs: Math.max(cap, 3 * remaining.reduce((t, f) => t + cov[f].wallMs, 0)), label: `${record.id}-survivors` });
           record.logs.push(sv.log);
           const red = sv.timedOut ? null : remaining.find((f) => moduleOf(sv, f)?.state === "failed");
           record.tried.push(...remaining.filter((f) => moduleOf(sv, f)));
+          if (!red && (sv.timedOut || remaining.some((f) => !["passed", "skipped"].includes(moduleOf(sv, f)?.state)))) { record.outcome = "survivors-unfinished"; break; }
           if (!red) break;
           const mod = moduleOf(sv, red);
           const assertionFailure = mod.cases.some((c) => c.state === "failed" && c.errors.some((e) => e.name === "AssertionError"));
@@ -397,8 +401,8 @@ async function evidence() {
         }
       }
       restore();
-      if (outcome === "killed" && !record.killedBy) break; // unique: the witness ends the search
-      if (outcome === "timeout" || outcome === "flaky") break; // already inconclusive
+      if (record.outcome === "killed" && !record.killedBy) break; // unique: the witness ends the search
+      if (["timeout", "flaky", "survivors-unfinished"].includes(record.outcome)) break; // already inconclusive
     }
     const considered = entry.mutants.filter((x) => x.outcome !== "discarded");
     const v = verdictOf({ caseIds: entry.cases, mutants: considered, kMin });

@@ -154,6 +154,7 @@ export function survivorKillQualifies({ assertionFailure, timedOut, collectError
 export function verdictOf({ caseIds, mutants, kMin = K_MIN }) {
   if (mutants.some((m) => m.outcome === "timeout")) return { verdict: "inconclusive", reason: "a candidate run hit the wall cap" };
   if (mutants.some((m) => m.outcome === "flaky")) return { verdict: "inconclusive", reason: "a candidate red did not repeat" };
+  if (mutants.some((m) => m.outcome === "survivors-unfinished")) return { verdict: "inconclusive", reason: "a survivor run did not finish every file" };
   const killed = mutants.filter((m) => m.outcome === "killed");
   const witness = mutants.findIndex((m) => m.outcome === "killed" && !m.killedBy);
   if (witness !== -1) return { verdict: "unique", reason: "a mutant only this file kills", witness };

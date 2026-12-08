@@ -75,6 +75,11 @@ describe("verdicts (spec §4.1)", () => {
     expect(v.verdict).toBe("inconclusive");
   });
 
+  it("a survivor run that did not finish every file proves nothing: inconclusive, never unique (P1 replay)", () => {
+    const v = verdictOf({ caseIds: ["c1"], mutants: [killed(["c1"]), { outcome: "survivors-unfinished", cases: ["c1"], killedBy: null }] });
+    expect(v.verdict).toBe("inconclusive");
+  });
+
   it("one mutant only the candidate kills makes it unique, with that mutant as the witness", () => {
     const v = verdictOf({ caseIds: ["c1"], mutants: [{ outcome: "survived", cases: [], killedBy: null }, killed(["c1"]), killed(["c1"], null)] });
     expect(v).toMatchObject({ verdict: "unique", witness: 2 });
