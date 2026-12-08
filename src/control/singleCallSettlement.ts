@@ -51,7 +51,6 @@ function estimateMoved(store: ControlStore, groupId: string, estimateId: string)
  * `evaluate` answered before the transaction for a failed call (rawOutput null), as the driver computes it (R2, review
  * S2); a purpose without `evaluate` gets null. A refusal throws, and the command's transaction rolls everything back.
  */
-export type SettleSingleCallUsage = typeof settleSingleCallUsageInTransaction;
 export function settleSingleCallUsageInTransaction(
   store: ControlStore, input: { groupId: string; runId: string; commandId: string; at: number; evaluation?: unknown; acknowledge?: "charge-remaining-grant" | "charge-observed-floor" },
 ): void {

@@ -11,13 +11,7 @@ import { ControlError } from "./errors.js";
 import { privateDirectory, syncDirectory } from "./paths.js";
 import { snapshotSchema } from "./snapshot.js";
 import { snapshotV2Schema, snapshotVersionOf } from "./snapshotV2.js";
-
-export interface InputCheckpointV1 {
-  predecessorRunId: string;
-  checkpointId: string;
-  checkpointHash: string;
-  bundlePath: string;
-}
+import type { InputCheckpointV1 } from "./resumeTypes.js";
 
 export interface ResumeBundleV1 {
   protocol: 1;

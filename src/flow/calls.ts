@@ -27,12 +27,12 @@ import type { SingleCallHandler, SingleCallRunRow } from "../control/singleCallP
 import { readCanonicalRecord, writeCanonicalRecord } from "../control/snapshot.js";
 import type { AdmissionGate } from "../control/admissionGate.js";
 import type { ControlStore } from "../control/store.js";
-import type { FlowCallPort, FlowCallRequest } from "./kernel.js";
+import type { FlowCallPort, FlowCallRequest } from "./callPort.js";
 import { readParentConfirmation } from "./parent.js";
 import { drawAllocation, POOL_EXHAUSTED, returnUnspent } from "./pool.js";
 import { FEEDBACK_KEY, finishExecution, getIntake, getPlan, listExecutions, moveIntake, PLAN_KEY, putPlan, type ExecutionKey } from "./store.js";
 import type { IntakeBody } from "./feedback/intakeSchema.js";
-import type { CallRef } from "./spend.js";
+import type { CallRef } from "./callPort.js";
 
 /** What a flow call's run row carries besides the shared single-call fields: the execution it answers. */
 export interface FlowCallIdentity { flowRunId: string; stepKey: string; seq: number }

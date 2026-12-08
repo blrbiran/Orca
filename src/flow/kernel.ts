@@ -38,6 +38,7 @@ import { deriveParam, expandKeepingSkillDirs, expandVars } from "./template/vars
 import { projectionOf } from "./journal/projection.js";
 import { evaluateWhen, type ParamValue } from "./template/when.js";
 import { returnUnspent } from "./pool.js";
+import type { FlowCallPort } from "./callPort.js";
 import type { FlowChildPort } from "./kinds/work.js";
 import { activeOutputs, advanceHead, advanceHeadWithRetry, compose, readHead, type ExecutionOutput } from "./vault/compose.js";
 import { changesBetween, copyBack } from "./vault/copyBack.js";
@@ -66,8 +67,6 @@ export class FlowRefusal extends Error {
   }
 }
 
-export interface FlowCallRequest { key: ExecutionKey; groupId: string; purpose: string; prompt: string; responseSchema: Record<string, unknown>; maxOutputTokens: number }
-export interface FlowCallPort { request(req: FlowCallRequest): void }
 export interface AgentCandidate { agent: string; model: string | null; tier: "low" | "mid" | "high" }
 export interface RoleChoice { agent: string; model?: string }
 

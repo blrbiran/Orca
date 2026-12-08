@@ -15,6 +15,7 @@ import { settleableSingleCallBlock } from "../control/singleCall.js";
 import type { ControlStore } from "../control/store.js";
 import { childRuns } from "./childPort.js";
 import type { ExecutionRow, PlanRow, IntakeRow } from "./store.js";
+import type { CallRef } from "./callPort.js";
 
 export const USD_REASON = "the tool reports no money amount" as const;
 /**
@@ -25,8 +26,6 @@ export const USD_REASON = "the tool reports no money amount" as const;
 export interface SpendCharge { groupId: string; revision: number; tokens: number; usageLowerBound: number | null }
 export interface SpendRun { runId: string; purpose: string; tokens: number | null; charge?: SpendCharge }
 export interface Spend { tokens: number | null; unknownReason: string | null; usd: null; usdReason: typeof USD_REASON; runs: SpendRun[] }
-/** What a call request leaves behind (calls.ts, at claim): the driver run that answers it. */
-export interface CallRef { runId: string; purpose: string }
 
 type RunUsage = { state?: unknown; cumulative?: { work?: { tokens?: unknown } }; unknown?: { work?: unknown };
   groupId?: unknown; remaining?: { work?: { tokens?: unknown } }; singleCallUsageLowerBound?: { tokens?: unknown } };

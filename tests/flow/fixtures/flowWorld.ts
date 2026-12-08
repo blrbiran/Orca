@@ -6,7 +6,8 @@
  */
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { advanceFlowRuns, completeFlowCall, startFlowRun, type AgentCandidate, type FlowCallRequest, type FlowDeps, type StartFlowInput } from "../../../src/flow/kernel.js";
+import { advanceFlowRuns, completeFlowCall, startFlowRun, type AgentCandidate, type FlowDeps, type StartFlowInput } from "../../../src/flow/kernel.js";
+import type { FlowCallRequest } from "../../../src/flow/callPort.js";
 import { listExecutions, type ExecutionRow } from "../../../src/flow/store.js";
 import type { FlowChildPort, KindRegistry } from "../../../src/flow/kinds/registry.js";
 import type { ControlStore } from "../../../src/control/store.js";

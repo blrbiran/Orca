@@ -47,7 +47,8 @@ import { endedOnVerificationRejection, latestPriorRejection, priorFailuresAtPrep
 import { requestBaseCheck } from "./baseCheckRecord.js";
 import { recordPreexistingFailures } from "./preexistingFailure.js";
 import type { BaseCheckRun } from "./baseCheck.js";
-import { exportResumeBundle, readExistingResumeBundle, type InputCheckpointV1 } from "./resumeBundle.js";
+import { exportResumeBundle, readExistingResumeBundle } from "./resumeBundle.js";
+import type { InputCheckpointV1 } from "./resumeTypes.js";
 import { recordActivity } from "./activity.js";
 import {artifactSchema,operatorNoteSchema,type OperatorNote,type RunProgress} from "./schema.js";
 import { recordUsage } from "./usage.js";

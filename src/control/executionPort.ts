@@ -5,7 +5,7 @@ import type { ToolRulesReport } from "./toolRules.js";
 import type { Candidate, Claim, StopProof, UsageEvent, ArtifactRef, HandoffRequest, HandoffAck } from "./types.js";
 import type { TaskResultCollectionV1 } from './taskResultProtocol.js';
 import type { OperatorNote, PriorFailure, RunProgress, TranscriptEntry, MemoryBundle } from "./schema.js";
-import type { InputCheckpointV1 } from "./resumeBundle.js";
+import type { InputCheckpointV1 } from "./resumeTypes.js";
 import { ControlError } from "./errors.js";
 import type { LastFailure, RunFailureCause } from "./driveRecord.js";
 import type { PathPolicyMissV1 } from "./pathPolicyMisses.js";

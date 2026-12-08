@@ -27,7 +27,6 @@ import { hasRequirementBlock, latestDraft, latestRound, newDraft, queueRequireme
 import { interruptRequirementCall } from "./requirementCalls.js";
 import { interruptQuotaProbe } from "./quotaProbeCall.js";
 import { interruptGroupSingleCall, isGroupCallPurpose } from "./groupSingleCall.js";
-import type { SettleSingleCallUsage } from "./singleCallSettlement.js";
 import { dispatchEnvelopeSchema, RECOVERY_WAITING_ON, type CapabilityViewV1, type CommandErrorBodyV1, type CommandSuccessV1, type RawAuthorityCommandV1 } from "./webProtocol.js";
 import { idSchema, safeInteger, canonicalTimestampSchema } from "./schema.js";
 import type { Amount, HandoffRequest } from "./types.js";
@@ -37,6 +36,13 @@ import type { ControlStore } from "./store.js";
 import type { AgentSelection } from "./agentSelection.js";
 
 export type StopMode = "pause" | "shutdown" | "handoff";
+/**
+ * The single-call settlement recovery-retry runs inside its transaction: singleCallSettlement.ts
+ * settleSingleCallUsageInTransaction's signature, spelled out so this module does not import that one (#644).
+ */
+export type SettleSingleCallUsage = (
+  store: ControlStore, input: { groupId: string; runId: string; commandId: string; at: number; evaluation?: unknown; acknowledge?: "charge-remaining-grant" | "charge-observed-floor" },
+) => void;
 export type StopState = "paused" | "handoff-pending" | "handoff-partial" | "handoff-unresolved" | "handoff-complete";
 export type GroupStopState = "none" | StopState;
 export type HandoffDisposition = "settled-recoverable" | "settled-restartable" | "settled-unrecoverable" | "outcome-unknown";

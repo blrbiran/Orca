@@ -6,7 +6,7 @@ import { ControlError } from "./errors.js";
 import type { StartEnvelope } from "./executionPort.js";
 import { dispatchEnvelopeSchema, type DispatchEnvelopeV1 } from "./webProtocol.js";
 import { agentSelectionSchema, grantSchema, idSchema, safeInteger, startEnvelopeSchema, type MemoryBundle, type OperatorNote, type PriorFailure } from "./schema.js";
-import type { InputCheckpointV1 } from "./resumeBundle.js";
+import type { InputCheckpointV1 } from "./resumeTypes.js";
 
 /**
  * Assembly plan Task 4. The ledger freezes a `DispatchEnvelopeV1`; the execution port speaks
