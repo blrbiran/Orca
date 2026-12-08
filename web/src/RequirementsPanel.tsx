@@ -27,7 +27,8 @@ import { localDateTime } from "./ui/localTime.js";
 import type { ControlAction } from "./controlApi.js";
 import { nextCommandId } from "./controlApi.js";
 import type { ControlRefusal, KeptForDelivery } from "./controlState.js";
-import type { AgentsViewV1, ControlConfigV1, ControlSummaryV1, IdeaShapeFinding, ModelListState, OperatorPreferencesV1, RequirementConflictV1, RequirementDraftEditPayloadV1, RequirementViewV1 } from "./controlTypes.js";
+import type { AgentsViewV1, ControlConfigV1, ControlSummaryV1, IdeaShapeFinding, ModelListState, OperatorPreferencesV1, RequirementConflictV1, RequirementDraftEditPayloadV1, RequirementViewV1, TerminalCountV1 } from "./controlTypes.js";
+import { terminalCountIn } from "./groupCategory.js";
 import { requirementSelection } from "./requirementAgent.js";
 import { inScope } from "./projectScope.js";
 import type { GroupScope } from "./projectScope.js";
@@ -1102,7 +1103,11 @@ export function RequirementsPanel(props: { focus?: Extract<OverviewTarget, { kin
   /** Spec §6: the repositories a new requirement may target in All projects. */
   targets?: readonly string[];
   /** Spec §11 R2: the App-owned draft store; without it (a panel rendered on its own) the panel keeps its own. */
-  drafts?: DetailDrafts; onDraft?: EditableDrafts["onDraft"] }): JSX.Element {
+  drafts?: DetailDrafts; onDraft?: EditableDrafts["onDraft"];
+  /** #646e spec §3 item 2: the server's terminal counts; when given, the Closed and Archived parts count from these only. */
+  terminalCounts?: readonly TerminalCountV1[];
+  /** #646e spec §3 item 3: told whether the chosen part shows terminal requirements, so they load only then. */
+  onTerminalWanted?: (wanted: boolean) => void }): JSX.Element {
   const { t } = useTranslation();
   const scope = props.scope;
   const [ownDrafts, setOwnDrafts] = useState<DetailDrafts>(EMPTY_DRAFTS);
@@ -1120,6 +1125,14 @@ export function RequirementsPanel(props: { focus?: Extract<OverviewTarget, { kin
   const shown = listed.filter((group) => partOf(group) === part || (group.groupId === props.selected && partOf(group) !== "closed" && partOf(group) !== "archived"));
   const view = props.selected === null ? undefined : props.views[props.selected];
   const refusal = props.refusal ?? null;
+  const counts = props.terminalCounts;
+  const partCount = (option: RequirementPart): number => counts !== undefined && (option === "closed" || option === "archived")
+    ? terminalCountIn(counts, scope, { kind: option, requirement: true }) : listed.filter((group) => partOf(group) === option).length;
+  // #646e spec §7.6: the empty state counts the open requirements in scope plus every terminal one the server counted.
+  const none = counts === undefined ? listed.length === 0
+    : listed.filter((group) => group.archived !== true).length + terminalCountIn(counts, scope, { requirement: true }) === 0;
+  const onTerminalWanted = props.onTerminalWanted;
+  useEffect(() => { onTerminalWanted?.(part === "closed" || part === "archived"); }, [part, onTerminalWanted]);
   return (
     <section aria-label={t("requirements.title")} className="requirements">
       <h2>{t("requirements.title")}</h2>
@@ -1140,11 +1153,11 @@ export function RequirementsPanel(props: { focus?: Extract<OverviewTarget, { kin
           <div role="group" aria-label={t("requirements.filter.region")} className={groupFilter}>
             {REQUIREMENT_PARTS.map((option) => (
               <button key={option} type="button" aria-pressed={part === option} onClick={() => setPart(option)}>
-                {t(`requirements.filter.${option}`, { n: listed.filter((group) => partOf(group) === option).length })}
+                {t(`requirements.filter.${option}`, { n: partCount(option) })}
               </button>
             ))}
           </div>
-          {scope?.kind === "unresolved" ? <p role="note">{t("project.listUnavailable")}</p> : listed.length === 0 ? <p>{t("requirements.none")}</p> : shown.length === 0 && <p>{t("requirements.filter.empty")}</p>}
+          {scope?.kind === "unresolved" ? <p role="note">{t("project.listUnavailable")}</p> : none ? <p>{t("requirements.none")}</p> : shown.length === 0 && <p>{t("requirements.filter.empty")}</p>}
           {shown.map((group) => (
             <GroupActionsMenu key={group.groupId} group={group} onOpen={() => props.onSelect(group.groupId)} onAction={props.onGroupAction}
               refusal={group.groupId === props.selected ? null : props.groupRefusals?.[group.groupId]}>{(onContextMenu) => (

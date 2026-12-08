@@ -11,8 +11,8 @@ import type { DragEvent, JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { ControlAction } from "./controlApi.js";
 import { CardGoal } from "./CardGoal.js";
-import type { FlowListV1, GroupSummaryV1 } from "./controlTypes.js";
-import { BOARD_COLUMNS, boardColumn, boardDrop, groupLed, needsAttention, type BoardColumn } from "./groupCategory.js";
+import type { FlowListV1, GroupSummaryV1, TerminalCountV1 } from "./controlTypes.js";
+import { BOARD_COLUMNS, boardColumn, boardDrop, groupLed, needsAttention, terminalCountIn, type BoardColumn } from "./groupCategory.js";
 import { GroupGraph } from "./GroupGraph.js";
 import { currentLanguage, enumText, groupStateText } from "./i18n.js";
 import { useClock } from "./clock.js";
@@ -50,6 +50,11 @@ export interface BoardViewProps {
   toolbar?: JSX.Element;
   /** Tests pin the clock; the page reads it every 30 s (the cards' "updated N min ago"). */
   now?: number;
+  /**
+   * #646e spec §3 item 2, §7.6: the server's terminal counts. When given, the Archived column counts them (both kinds) plus
+   * its flow cards, and the empty state counts them too; its cards are only the terminal groups loaded under Show archived.
+   */
+  terminalCounts?: readonly TerminalCountV1[];
 }
 
 const cardGoal = "my-1";
@@ -294,6 +299,9 @@ export function BoardView(props: BoardViewProps): JSX.Element {
   const flows = (props.flows ?? []).filter((run) => run.projectId === null || inScope(scope, run.projectId));
   const label = (repoId: string): string => (scope.kind === "all" ? ` · ${props.repoLabel?.(repoId) ?? repoId}` : "");
   const columns = BOARD_COLUMNS.filter((column) => column !== "archived" || showArchived);
+  const counts = props.terminalCounts;
+  const terminalCount = counts === undefined ? null : terminalCountIn(counts, scope, {});
+  const empty = (terminalCount === null ? groups.length : groups.filter((group) => group.archived !== true).length + terminalCount) === 0;
 
   const drop = (to: BoardColumn) => (event: DragEvent<HTMLElement>): void => {
     event.preventDefault();
@@ -322,7 +330,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       </div>
       {refusal !== null && <p role="alert" data-testid="board-refusal">{refusal}</p>}
       {/* Tester #87: one line for an empty Board says what to do next; its columns stay quiet. */}
-      {groups.length === 0 && flows.length === 0 && <p data-testid="board-empty">{t("board.empty")} <a href={hashFor("requirements")}>{t("control.startFromRequirement")}</a></p>}
+      {empty && flows.length === 0 && <p data-testid="board-empty">{t("board.empty")} <a href={hashFor("requirements")}>{t("control.startFromRequirement")}</a></p>}
       {view === "graph" ? <GroupGraph groups={groups} onCommand={props.onCommand}
         onOpen={(groupId) => { const group = groups.find((each) => each.groupId === groupId); if (group !== undefined) props.onOpen(group); }} /> : (
         <div className="flex items-start gap-3 overflow-x-auto">
@@ -336,7 +344,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               // before-the-drop half of the same answer.
               <section key={column} className={columnBox} aria-label={t(`board.column.${column}` as const)} data-column={column} data-drop={dropState}
                 onDragOver={(event) => event.preventDefault()} onDrop={drop(column)}>
-                <h3>{t(`board.column.${column}` as const)} <span className="nav-count">{cards.length + flowCards.length}</span></h3>
+                <h3>{t(`board.column.${column}` as const)} <span className="nav-count">{(column === "archived" && terminalCount !== null ? terminalCount : cards.length) + flowCards.length}</span></h3>
                 {decided !== null && "verb" in decided && <p className="mb-1.5 text-xs text-accent" data-testid={`board-drop-hint-${column}`}>{t(`board.dropHint.${decided.verb}` as const)}</p>}
                 <ul className="m-0 flex list-none flex-col gap-2 p-0">
                   {cards.map((group) => <BoardCard key={group.groupId} group={group} epoch={props.epoch} advisoryScope={JSON.stringify(props.scope)} repoText={label(group.repoId)} now={now} onOpen={() => props.onOpen(group)} onPrepare={props.onPrepare === undefined ? undefined : () => props.onPrepare!(group)} onDragging={setDragging}

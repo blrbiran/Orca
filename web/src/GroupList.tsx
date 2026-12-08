@@ -16,9 +16,9 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { CardGoal } from "./CardGoal.js";
 import { useClock } from "./clock.js";
-import type { GroupSummaryV1 } from "./controlTypes.js";
+import type { GroupSummaryV1, TerminalCountV1 } from "./controlTypes.js";
 import {
-  GROUP_FILTERS, groupCategory, groupFilterStorage, groupLed, matchesGroupFilter, needsAttention, readGroupFilter, writeGroupFilter, type GroupFilter,
+  GROUP_FILTERS, groupCategory, groupFilterStorage, groupLed, matchesGroupFilter, needsAttention, readGroupFilter, terminalCountIn, writeGroupFilter, type GroupFilter,
 } from "./groupCategory.js";
 import { groupStateText } from "./i18n.js";
 import { inScope, type GroupScope } from "./projectScope.js";
@@ -44,6 +44,13 @@ export interface GroupListProps {
   onOpenDispatch?: (groupId: string) => void;
   /** Tests pin the clock; the page reads it every 30 s. */
   now?: number;
+  /**
+   * #646e spec §3 item 2: the server's terminal counts. When given, the Closed and Archived chips (and the empty state)
+   * count terminal groups from these only; the terminal groups in `groups` are only what a surface loaded.
+   */
+  terminalCounts?: readonly TerminalCountV1[];
+  /** #646e spec §3 item 3: told whether the chosen chip shows terminal groups (Closed or Archived), so they load only then. */
+  onTerminalWanted?: (wanted: boolean) => void;
 }
 
 export type BulkVerb = "archive-group" | "close-group";
@@ -147,6 +154,13 @@ export function GroupList(props: GroupListProps): JSX.Element {
   const scope = props.scope;
   const listed = scope === undefined ? props.groups : props.groups.filter((group) => inScope(scope, group.repoId));
   const shown = listed.filter((group) => matchesGroupFilter(group, filter));
+  const counts = props.terminalCounts;
+  const chipCount = (option: GroupFilter): number => counts !== undefined && (option === "closed" || option === "archived")
+    ? terminalCountIn(counts, scope, { kind: option }) : listed.filter((group) => matchesGroupFilter(group, option)).length;
+  // With the server's counts, "no groups at all" is the open ones in scope plus every terminal one it counted.
+  const none = counts === undefined ? listed.length === 0 : listed.filter((group) => group.archived !== true).length + terminalCountIn(counts, scope, {}) === 0;
+  const onTerminalWanted = props.onTerminalWanted;
+  useEffect(() => { onTerminalWanted?.(filter === "closed" || filter === "archived"); }, [filter, onTerminalWanted]);
   // In All projects a row names its repository, after today's text (project filtering spec §5).
   const label = (repoId: string): string => (scope?.kind === "all" ? ` · ${props.repoLabel?.(repoId) ?? repoId}` : "");
   // Tester #357: a selection belongs to the chip it was made under; another chip starts a new one.
@@ -205,7 +219,7 @@ export function GroupList(props: GroupListProps): JSX.Element {
             <button key={option} type="button" aria-pressed={filter === option} onClick={() => choose(option)}>
               {option === "all" ? t("control.groupFilter.all") : t(`control.groupCategory.${option}` as const)}
               {/* Tester #357: each chip says how many groups of this project scope it holds. */}
-              {" "}<span className="tabular-nums">({listed.filter((group) => matchesGroupFilter(group, option)).length})</span>
+              {" "}<span className="tabular-nums">({chipCount(option)})</span>
             </button>
           ))}
         </div>
@@ -241,7 +255,7 @@ export function GroupList(props: GroupListProps): JSX.Element {
         {scope?.kind === "unresolved" ? (
           // Plan decision P1: with no project list a row could belong to any project, so none is shown.
           <p role="note">{t("project.listUnavailable")}</p>
-        ) : listed.length === 0 ? <p>{t("control.noGroups")} <a href={hashFor("requirements")}>{t("control.startFromRequirement")}</a></p> : shown.length === 0 && <p>{t("control.groupFilter.empty")}</p>}
+        ) : none ? <p>{t("control.noGroups")} <a href={hashFor("requirements")}>{t("control.startFromRequirement")}</a></p> : shown.length === 0 && <p>{t("control.groupFilter.empty")}</p>}
         {shown.map((group) => group.state === "clarifying" ? (
           // N1 spec §11.2: a clarifying group has no group view (DR25); it is operated in Requirements until accept.
           <GroupActionsMenu key={group.groupId} group={group} onOpen={() => props.onSelectRequirement?.(group.groupId)} onAction={props.onAction} refusal={props.refusals?.[group.groupId]}>{(onContextMenu) => (

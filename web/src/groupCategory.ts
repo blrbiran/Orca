@@ -2,7 +2,18 @@
  * Issue-fixes spec §6.4: a group's place in the list, from the server's summary only (counts are the server's §6.1
  * categories; nothing here re-derives a task's state). First match wins.
  */
-import type { GroupSummaryV1 } from "./controlTypes.js";
+import type { GroupSummaryV1, TerminalCountV1 } from "./controlTypes.js";
+import { inScope, type GroupScope } from "./projectScope.js";
+
+/**
+ * #646e spec §3 item 2: how many terminal groups a surface holds, from the server's counts only (the terminal map is never
+ * counted), summed over the buckets in scope. The scope filter is the client's, by repoId; a bucket with no repoId belongs
+ * to no project, so only All projects (or no scope) counts it. `kind` undefined: both kinds (the board's one column).
+ */
+export function terminalCountIn(counts: readonly TerminalCountV1[], scope: GroupScope | undefined, pick: { kind?: "archived" | "closed"; requirement?: true }): number {
+  return counts.reduce((sum, row) => sum + ((pick.kind === undefined || row.kind === pick.kind) && (pick.requirement === undefined || row.requirement)
+    && (scope === undefined || scope.kind === "all" || (row.repoId !== null && inScope(scope, row.repoId))) ? row.n : 0), 0);
+}
 
 // Tester #355 (human ruling 2026-11-19): `closed` is its own category beside `archived` -- the same terminal mark's other kind.
 export const GROUP_CATEGORIES = ["not-started", "running", "attention", "done", "closed", "archived"] as const;
