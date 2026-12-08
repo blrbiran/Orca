@@ -731,3 +731,94 @@ archived-group cell, which is the only one where the index matters:
 backfill that makes it readable is 158 bounded turns / 342 ms for 20,003 rows — paid once, by the pump, not per request.
 This is still **not** a claim about any Web default: the route the Web polls is `/summary`, and switching it is `#646e`
 with its own gates. What the number now buys is that the opt-in is real and measurable in production, not a test fixture.
+
+## §9.5 Step 0 of the 2026-12-08 third round: what the Web's steady poll costs, and the slice it moves to the front
+
+Appended by the 2026-12-08 third-round Orca session (operator: "0 → A → B → C → D, E interleaved; if step 0 shows #646e's
+gain is small, move B ahead of A and say why"). Nothing above is edited.
+
+### Measurement
+
+`node --import tsx docs/research/2026-12-08-web-poll-cost-vs-history.mts` (Node v24.22.3, darwin, load ≈6.5, 7 rounds after
+2 warm-ups; a real panel app from `tests/panel/fixtures/controlPanel.ts`, one live imported group plus N archived copies of
+its body; membership setting off, i.e. today's default). Every figure is the HTTP answer the browser gets.
+
+| route (what the Web calls it for) | N=0 | N=2,000 | N=20,000 | bytes @20k |
+|---|---:|---:|---:|---:|
+| `/summary` cold (page load, reset, epoch change) | 3.43 ms | 347 ms | **3,345 ms** | 1,460,788 |
+| `/summary?sinceChangeSeq` (every 2 s) | 0.63 | 0.53 | 0.61 | 130 |
+| `/overview` cold | 2.85 | 60.7 | **576** | 1,040 |
+| `/overview?sinceChangeSeq` (every 2 s) | 0.70 | 0.38 | 0.56 | 108 |
+| **`/recovery` (every 2 s, no cursor)** | 0.78 | 38.5 | **384** | 97 |
+| `/open-groups` cold, live scan | 2.69 | 23.4 | 205 | 798 |
+| `/api/chains` (every 5 s) | 0.44 | 0.52 | 0.43 | 12 |
+
+### What it means
+
+1. The incremental poll already made the *summary* and *overview* ticks flat. #646e's remaining gain is the **cold** read
+   (3.3 s and 1.46 MB at 20k → the open set), paid on every page load, reconnect and reset. That is real, so the
+   conditional jump does **not** fire: A stays first.
+2. The steady-state cost that grows with history is **`/recovery`**, which the Web polls every 2 s with no cursor:
+   384 ms at 20k archived groups, i.e. ~19% of one core per open tab, doing no useful work on archived rows. Measured
+   cause (`src/panel/controlViews.ts`): three full `SELECT … FROM groups` scans that `JSON.parse` every body only to skip
+   archived ones (`reviewFixStopRows`, `integrationBlockedRows`, `failedRoundRows`); two `json_extract` scans of all of
+   `work_items` (`heldTaskRows`, `ceilingStopRows`); and three `runs WHERE active=1` reads with no index on `active`
+   (`terminalRunRows`, `blockedRunRows`/`blockedCallRows`, `unresolvedRunRows`).
+3. `/overview` cold walks every group and decodes it to learn it is archived; `/summary` cold pays that walk too because
+   it decorates with the overview pass (`controlApi.ts` `readDecoratedSummary`).
+
+### A0 — open-scoped recovery and overview (new slice, ahead of #646c)
+
+**Rule.** One function answers "which groups carry no terminal mark", and every reader that today scans `groups` only to
+skip terminal ones asks it instead:
+
+- If the membership projection is installed, verified (`inspectGroupMembership`) and `complete=1`, the answer is
+  `facts WHERE membership IN ('open','diagnostic','not-a-card') JOIN groups` **∪ the dirty keys evaluated live** with the
+  existing `openMembershipMarkSql`/`openMembershipKind`. This is exact without a clean projection: the update trigger
+  deletes a key's fact row in the same statement that enqueues it dirty, so after the backfill completes every current
+  group has either a current fact row or a dirty row, never neither; a stale extra fact (the `INSERT OR REPLACE` case the
+  cursor-safety design names) is filtered by the primary-key join on `groups`. Cost: O(open + flow + dirty), not O(history).
+  It replaces today's all-or-nothing "any dirty key ⇒ live scan", which falls back on every write burst.
+- Otherwise (not installed, partial, refused): today's live SQL scan, unchanged.
+- Flow groups (`not-a-card`) are included for recovery because the recovery readers never excluded them; the card readers
+  (overview, open summary) keep excluding them exactly as now.
+
+**Recovery** keeps every row type, order and text; only the candidate set narrows:
+- the three group scans become one read of the candidate set (`json_each` join on `groups`, the original `ORDER BY` kept
+  per row type) with the original per-body predicates still applied, so a terminal or unparseable body is skipped by the
+  same code as today;
+- `heldTaskRows`/`ceilingStopRows` join `work_items` to the candidate set on its `(group_id,id)` primary key;
+- `runs WHERE active=1` gains a partial index (`CREATE INDEX IF NOT EXISTS runs_active ON runs(id) WHERE active=1`,
+  schema 28 → 29, additive exactly like 27 → 28: an older binary ignores it).
+
+**Overview cold** reads the card candidate set (open + diagnostic + dirty-live, flow excluded) instead of all groups.
+
+**Gate.** The index is read only where the runtime already resolved `openMembershipRead` from the setting at boot (one
+decision per boot, shared by `/open-groups`, `/recovery`, `/overview`, `/summary`'s decoration and work-health), so
+`setting off → restart` remains the rollback without `exit`.
+
+**Criteria (each seen red by its own mutant in a clone):**
+- parity: for a seeded store mixing open, archived, closed, flow parent/child, an invalid body, an invalid mark, a held
+  task, a ceiling stop, a blocked integration, a failed round and an active blocked run, `/recovery` and `/overview` are
+  byte-equal between the live path and the indexed path, **including while keys are dirty** (mutant: drop the dirty
+  overlay → a dirty open group vanishes → red);
+- the indexed recovery reads no archived body: count `groups` body reads through a wrapped `prepare` (mutant: restore the
+  full scan → red);
+- a budget arm in `scripts/check-read-budgets.mts`: recovery SQL/parse counts at 2 and 40 archived groups are equal;
+- `runs_active` is used (`EXPLAIN QUERY PLAN` names it) and schema 29 opens on a 28 store and a 28 binary opens a 29 store.
+
+**Expected:** `/recovery` at 20k from 384 ms to the N=0 figure (~1 ms) with the index on; overview cold 576 ms → ~3 ms.
+Without the index (setting off), recovery still drops the JS parse of archived bodies only where SQL can pre-filter;
+the claim is made for the indexed path only.
+
+### A0' — membership index default on (a separate, later commit)
+
+After A0 lands, the absent setting reads as **on**; an explicit `off` stays off. Reversible by
+`orca orchestration set --membership-index off` + restart (and `exit` to drop the objects). It is a default switch, so it
+is its own commit with its own criterion (absent → pump installs; explicit off → nothing installed), per the rollout rule
+that a default never moves in the same step as the feature.
+
+### Order after this section
+
+A0 → A0' → #646c → #646d → #646e (unchanged ladder) → B (SyncSkill batching) → C (ccmem intake slice 2) → D (ccloop
+rewrite count). E (layering) rides along where a slice touches the file.
