@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { isGroupArchived } from "./archivedMark.js";
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { readGroupIntegration } from "./integrationScheme.js";
 import { refTip } from "./integrationGit.js";
@@ -69,9 +71,13 @@ export interface HistoryAcceptanceDeps {
 export async function refreshHistoryAcceptance(deps: HistoryAcceptanceDeps): Promise<string[]> {
   const moved: string[] = [];
   // #644 (2026-12-08 third round): only a local-delivery integration is checked below; SQLite tests that first (a superset).
+  // Human ruling 2026-12-08 (session 35a11b41, #644 §9.7 addendum 5): an archived group's acceptance is no longer re-proved
+  // -- archived is terminal, nothing acts on it -- so the membership projection (when read) narrows the rows as well.
+  const unmarked = unmarkedFilter(deps.store, "groups");
   for (const row of deps.store.db.prepare(`SELECT id,body FROM groups WHERE json_valid(body)
-      AND json_extract(body,'$.integration.scheme.delivery')='local' ORDER BY id`).all()) {
+      AND json_extract(body,'$.integration.scheme.delivery')='local'${unmarked.sql} ORDER BY id`).all(...unmarked.params)) {
     const groupId = String(row.id);
+    if (isGroupArchived(deps.store, groupId)) continue;
     let group: Record<string, unknown>;
     try { group = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; }
     let integration: ReturnType<typeof readGroupIntegration>;

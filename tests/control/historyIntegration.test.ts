@@ -162,6 +162,24 @@ describe("literal source-branch history delivery (#328)", { timeout: 60_000 }, (
     } finally { await w.h.dispose(); }
   });
 
+  // Human ruling 2026-12-08 (#644 §9.7 addendum 5): archived is terminal; its acceptance is not re-proved each round.
+  it("leaves an archived done group's history proof alone when the target moves", async () => {
+    const w = await world(); try {
+      const { refreshHistoryAcceptance } = await import("../../src/control/historyAcceptance.js");
+      const proof = () => refreshHistoryAcceptance({ store: w.h.store, repoPathOf: () => w.repo,
+        now: () => 1_000_000, write: action => w.h.store.transaction(action) });
+      expect(await integratePendingGroups(w.deps)).toBe(true);
+      expect(await proof()).toEqual(["g"]);
+      expect(w.h.store.transaction(() => markGroupsDone(w.h.store))).toEqual(["g"]);
+      w.h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.archived',json('{\"at\":1,\"actor\":\"fixture\"}')) WHERE id='g'").run();
+      w.commitOn("refs/heads/main", w.record().historyPublished!.targetTip, { "operator.txt": "later\n" });
+      expect(await proof()).toEqual([]);
+      const group = JSON.parse(String(w.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      expect(group.status).toBe("done");
+      expect(group).toHaveProperty("historyAcceptance");
+    } finally { await w.h.dispose(); }
+  });
+
   it("revalidates an appended target commit only after an explicit retry, without replaying merges", async () => {
     const w = await world(); try {
       const { refreshHistoryAcceptance } = await import("../../src/control/historyAcceptance.js");
