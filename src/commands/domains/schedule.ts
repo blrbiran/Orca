@@ -4,7 +4,7 @@
  * 0 while it does not exist; an edit's start is read now and sent whole, as the verb replaces it whole. `--version` of an
  * `add group` is required here: a group start always pins one explicit version.
  */
-import { scheduleIdFor } from "../../control/schedules/model.js";
+import { scheduleIdFor } from "../../control/schedules/scheduleId.js";
 import type { CommandDef, PositionalDef, WriteContext } from "../types.js";
 import { text } from "./format.js";
 import { group, GROUP, invalid, list, str, verb } from "./verbs.js";

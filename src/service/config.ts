@@ -1,7 +1,7 @@
 import { accessSync, closeSync, constants, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { PanelRejection } from "../panel/rejection.js";
-import { panelArgsWithDefaultProjects, parsePanelArgs } from "../panel/server.js";
+import { panelArgsWithDefaultProjects, parsePanelArgs } from "../panel/panelArgs.js";
 import { ServiceRejection } from "./rejection.js";
 
 /** Spec §3 plus plan D3: the only variables taken from the installing shell. Every one of them is a path. */
