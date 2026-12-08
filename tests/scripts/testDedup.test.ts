@@ -76,7 +76,8 @@ describe("verdicts (spec §4.1)", () => {
   });
 
   it("a survivor run that did not finish every file proves nothing: inconclusive, never unique (P1 replay)", () => {
-    const v = verdictOf({ caseIds: ["c1"], mutants: [killed(["c1"]), { outcome: "survivors-unfinished", cases: ["c1"], killedBy: null }] });
+    // Three kills elsewhere would make it redundant; the unfinished survivor run must still stop that.
+    const v = verdictOf({ caseIds: ["c1"], mutants: [killed(["c1"]), killed(["c1"]), killed(["c1"]), { outcome: "survivors-unfinished", cases: ["c1"], killedBy: null }] });
     expect(v.verdict).toBe("inconclusive");
   });
 
