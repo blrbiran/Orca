@@ -96,7 +96,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **#646e 服务端半边已做，停在分支 `646e-terminal-counts`（`3ec097e0`，已推，未合 main）**：
   - 判据：8 个变异加 GC 分类变异，各自见红。
   - 实测（spec §8；20k 归档，p50）：今天 Web 每 2 s 的 `/summary` 增量轮询是 0.6 ms，而 `/open-groups` 每次都是全量重置，50 个开放组时 19 ms、500 个时 47 ms；`terminalCounts` 9.2 ms（预算 3 ms）。照原 spec 直接切 Web，稳态轮询会慢 30–70×。
-  - 按 spec §7.5 的界线，Web 切换停下，等人在 (A)/(B) 之间选（见下）。
+  - 按 spec §7.5 的界线，Web 切换停下；人已裁走 (A)，见下。
 - **全量门（`npm run test:full`，主树 `e57a2a9a`）**：1160 文件，1 红 1 疑似负载。
   - 红的是 `recordPruneRegistry`：`434a7c6d` 起就红（`store.ts` 读 `execution_snapshots` 却没登记），已补登记。
   - `web/tests/memoryApp.test.tsx` 重跑通过（这是重跑，不算门）。
