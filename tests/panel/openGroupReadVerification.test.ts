@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, expect, it } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { applySetOrchestrationSettings } from "../../src/control/orchestrationCommands.js";
 import { openControlStore } from "../../src/control/store.js";
 import { createPanelServer, parsePanelArgs } from "../../src/panel/server.js";
 import { sessionFor } from "./fixtures/auth.js";
@@ -93,7 +94,7 @@ it("qualifies full replacement over authenticated HTTP and the actual socket on 
   });
 });
 
-it("keeps the legacy route when a production boot supplies no mode, even over a ready index", async () => {
+it("keeps the legacy route when the setting is off, even over a ready index (#644 A0': absent is on)", async () => {
   const w = await workspace();
   const store = await openControlStore({ stateDir: w.state });
   try {
@@ -101,6 +102,10 @@ it("keeps the legacy route when a production boot supplies no mode, even over a 
     store.db.exec(`UPDATE groups SET body=json_set(body,'$.archived',json('{"at":1,"actor":"tester"}')) WHERE id='terminal'`);
     expect(advanceGroupMembership(store).kind).toBe("pending");
     expect(advanceGroupMembership(store).kind).toBe("ready");
+    applySetOrchestrationSettings({ store }, {
+      schema: "orca-raw-command-v1", commandId: "membership-off", actorId: "human", expectedRevision: 0,
+      verb: "set-orchestration-settings", target: { kind: "orchestration" }, payload: { maxRunningGroups: 3, membershipIndex: false },
+    } as never);
   } finally { store.close(); }
 
   // No third argument: the shape both `orca panel` and the service panel use.

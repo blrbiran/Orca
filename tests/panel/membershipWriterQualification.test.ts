@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { applySetOrchestrationSettings } from "../../src/control/orchestrationCommands.js";
 import { openControlStore, readOnlySnapshot, type ControlStore } from "../../src/control/store.js";
 import { QUIET_GIT, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { controlRepoKey } from "../../src/panel/controlOptions.js";
@@ -15,6 +16,14 @@ import { overSocket, trackSocketPanel, untrackSocketPanel, useSocketPanels, work
 const harness = createHarness();
 afterAll(() => harness.dispose());
 useSocketPanels();
+
+/** #644 A0' (master spec §9.9): absent is now on, so "a boot that has not opted in" is a stored `off`. */
+function optOut(store: ControlStore): void {
+  applySetOrchestrationSettings({ store }, {
+    schema: "orca-raw-command-v1", commandId: "membership-off", actorId: "human", expectedRevision: 0,
+    verb: "set-orchestration-settings", target: { kind: "orchestration" }, payload: { maxRunningGroups: 3, membershipIndex: false },
+  } as never);
+}
 
 const group = "g-qualify";
 const route = "/api/control/open-groups";
@@ -71,6 +80,7 @@ it("invalidates and repairs membership after a registered import and real termin
   const projects = join(w.root, "projects.json");
   await writeFile(projects, JSON.stringify({ version: 1, projects: [{ id: "qual", name: "Qualification", path: repo }] }), { mode: 0o600 });
   const args = ["--projects-file", projects];
+  await withStore(w, optOut);
 
   const planId = await withPanel(w, args, async socket => {
     expect(await call(socket, "GET", route)).toMatchObject({ status: 200, body: { groups: [] } });
@@ -151,7 +161,7 @@ it("invalidates and repairs membership after a registered import and real termin
   }
 });
 
-it("uses the index only after explicit qualification and keeps default boot off untrusted clean facts", async () => {
+it("uses the index only after explicit qualification and keeps an opted-out boot off untrusted clean facts", async () => {
   const w = await workspace();
   const projection = (s: ControlStore) => ({
     progress: s.db.prepare("SELECT * FROM derived_group_membership_state").all(),
@@ -162,6 +172,7 @@ it("uses the index only after explicit qualification and keeps default boot off 
     const insert = store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,0,1,?)");
     insert.run(group, JSON.stringify({ status: "done" }));
     insert.run("g-damaged", "{invalid");
+    optOut(store);
     expect(advanceGroupMembership(store).kind).toBe("pending");
     expectReady(store, "open");
     const reads: Array<"indexed" | "live"> = [];
@@ -199,7 +210,7 @@ it("uses the index only after explicit qualification and keeps default boot off 
     const reply = await call(socket, "GET", route);
     expect(reply.status).toBe(200);
     const ids = [...reply.body.groups, ...reply.body.unreadable].map((row: { groupId: string }) => row.groupId);
-    expect(ids, "default boot must read the canonical row even if a clean fact says archived").toContain(group);
+    expect(ids, "an opted-out boot must read the canonical row even if a clean fact says archived").toContain(group);
     expect(reply.body.unreadable).toContainEqual(expect.objectContaining({ groupId: "g-damaged" }));
   });
   expect(await withStore(w, projection)).toEqual(before);
