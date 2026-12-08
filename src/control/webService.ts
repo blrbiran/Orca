@@ -2303,7 +2303,10 @@ export class WebControlService {
   async allowancePass(): Promise<{ retried: string[]; settled: number }> {
     const out = { retried: [] as string[], settled: 0 };
     const now = this.store.now();
-    for (const row of this.store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all()) {
+    // #644: only a body that has an `allowances` key can have an active one (JSON.parse keeps the last duplicate, SQLite
+    // finds the first; "the key exists" is true either way, so this is a superset). It used to parse every group each pass.
+    // INDEXED BY: the planner prefers a rowid scan to avoid the sort; the partial index (migrations.ts) holds only these rows.
+    for (const row of this.store.db.prepare("SELECT id, body FROM groups INDEXED BY groups_with_allowances WHERE CASE WHEN json_valid(body) THEN json_type(body,'$.allowances') IS NOT NULL ELSE 0 END ORDER BY rowid").all()) {
       const groupId = String(row.id);
       let active: GroupAllowance[];
       try { active = activeAllowances(JSON.parse(String(row.body)), now); } catch { continue; }

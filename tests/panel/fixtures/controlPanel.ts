@@ -21,6 +21,7 @@ import { settleHandoffRequest, type StopDeps } from "../../../src/control/stopIn
 import { WebControlService } from "../../../src/control/webService.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../../src/control/profiles.js";
 import { openControlStore, type ControlStore } from "../../../src/control/store.js";
+import { bindMembershipRead } from "../../../src/control/groupMembershipProjection.js";
 import { groupViewSchema, type GroupViewV1 } from "../../../src/control/webProtocol.js";
 import type { ExecutionPort } from "../../../src/control/executionPort.js";
 import { buildApi } from "../../../src/panel/api.js";
@@ -138,6 +139,8 @@ export function createHarness(): Harness {
       // through the panel freezes an estimator slot. A reboot on the same state keeps the id and the preferences.
       // Plan T14 (P8): `seedPreferences: false` leaves both unset -- the panel's own first-boot state.
       if (options.seedPreferences !== false) seedPanelOperator(store, { defaultAgent: FIXTURE_AGENT_ID, perAgent: {} });
+      // #644: the same per-boot membership read server.ts binds, so the pump's scans and the routes agree.
+      bindMembershipRead(store, options.openMembershipRead);
       const capabilities = options.capabilities ?? healthy;
       // Human authorization 2026-09-24, G1 seam A Task 6 (capability vocabulary sync): the mock now
       // answers the v2 vocabulary, spread from the same declared capabilities the profile snapshot

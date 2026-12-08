@@ -122,12 +122,10 @@ export function writeOrchestrationSettings(store: ControlStore, settings: Orches
 }
 
 type GroupFacts = { id: string; status: string; debug: boolean; review: boolean; flowChild: boolean };
-function groupFacts(store: ControlStore): GroupFacts[] {
-  return store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all().flatMap((row) => {
-    let body: unknown;
-    try { body = JSON.parse(String(row.body)); } catch { return []; } // its own reads name a bad body
-    return [factsOf(String(row.id), body)];
-  });
+function oneGroupFacts(store: ControlStore, groupId: string): GroupFacts | undefined {
+  const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
+  if (row === undefined) return undefined;
+  try { return factsOf(groupId, JSON.parse(String(row.body))); } catch { return undefined; } // its own reads name a bad body
 }
 function factsOf(id: string, parsed: unknown): GroupFacts {
   const body = (parsed ?? {}) as { status?: unknown; debug?: unknown };
@@ -232,8 +230,25 @@ export interface AutoStartDeps {
 }
 
 /** The pass's candidates in its order: model reviews last, debug groups first, then by confirm time (spec §3.2). */
+/**
+ * #644 (2026-12-08 third round): the pass reads only groups whose orchestration row has not started. It used to parse
+ * EVERY group body and read its orchestration row one by one on each pump pass (~33 ms per pass at 2,000 archived
+ * groups, linear), then drop every started one. A row whose `startedRevision` is an integer is dropped by the filter
+ * below exactly as before; the SQL skips it without reading it. One difference, on corrupt data only: a started row
+ * that fails the schema no longer throws for the whole pass -- every read of that group still names it.
+ */
+function unstartedGroupFacts(store: ControlStore): GroupFacts[] {
+  // CROSS JOIN keeps the orchestration rows outermost, so the unstarted partial index (migrations.ts) serves the scan.
+  return store.db.prepare(`SELECT g.id AS id, g.body AS body FROM group_orchestration o CROSS JOIN groups g ON g.id=o.group_id
+      WHERE NOT (json_valid(o.body) AND json_type(o.body,'$.startedRevision')='integer') ORDER BY g.rowid`).all().flatMap((row) => {
+    let body: unknown;
+    try { body = JSON.parse(String(row.body)); } catch { return []; } // its own reads name a bad body
+    return [factsOf(String(row.id), body)];
+  });
+}
+
 function passCandidates(store: ControlStore): Array<{ group: GroupFacts; row: GroupOrchestration }> {
-  return groupFacts(store)
+  return unstartedGroupFacts(store)
     .map((group) => ({ group, row: readGroupOrchestration(store, group.id) }))
     .filter((entry): entry is { group: GroupFacts; row: GroupOrchestration } => entry.row !== null && entry.row.mode === "run" && entry.row.startedRevision === null)
     .sort((a, b) => Number(a.group.review) - Number(b.group.review) || Number(b.group.debug) - Number(a.group.debug) || a.row.confirmedAt - b.row.confirmedAt || a.group.id.localeCompare(b.group.id));
@@ -258,7 +273,8 @@ export function admissionOf(body: unknown): { rank: number; flowChild: boolean }
  */
 export function queueStartForSlot(store: ControlStore, input: { groupId: string; revision: number; actorId: string; commandId: string; now: number; prerequisites: PrerequisiteReader }): number | null {
   const { groupId } = input;
-  const facts = groupFacts(store).find((group) => group.id === groupId);
+  // One row, not every group's body parsed to find this one (#644, 2026-12-08 third round).
+  const facts = oneGroupFacts(store, groupId);
   if (facts?.flowChild === true) return null;
   const others = runningGroupIds(store).filter((id) => id !== groupId).length;
   if (others < readOrchestrationSettings(store).maxRunningGroups) return null;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { taskContractSchema, type SchedulerControlPlanSource } from "../scheduler/planFile.js";
 import type { PartialSelection } from "./agentSelection.js";
 import { flowRoleSql } from "../flow/groups.js";
@@ -356,11 +357,23 @@ export function stuckDebugRun(store: ControlStore, groupId: string): { runId: st
  * and that refused row would count as level 1 done, so the next pass opened a ladder group the person had paused out of.
  * The candidate returns once the person resumes.
  */
+/**
+ * The orchestrated, non-flow-child groups every candidate pass below walks, in rowid order. #644 (2026-12-08 third
+ * round): each pass skips an archived group in code, so when the membership projection is read the rows are first
+ * narrowed to groups that may carry no terminal mark (unmarkedFilter: a superset) -- six passes per pump no longer read
+ * every archived group's orchestration row. Without the projection the scan is as before.
+ */
+function orchestratedRows(store: ControlStore, withBody: boolean): Array<Record<string, unknown>> {
+  const unmarked = unmarkedFilter(store, "g");
+  return store.db.prepare(`SELECT g.id AS id, ${withBody ? "g.body AS body, " : ""}o.body AS orchestration FROM groups g JOIN group_orchestration o ON o.group_id=g.id
+    WHERE ${flowRoleSql("g")} IS NOT 'child'${unmarked.sql} ORDER BY g.rowid`).all(...unmarked.params);
+}
+
 export function ladderCandidates(store: ControlStore): Array<{ groupId: string; taskId: string; run: NonNullable<ReturnType<typeof terminallyFailedRun>>; repoId: string; exempt: boolean }> {
   const out: Array<{ groupId: string; taskId: string; run: NonNullable<ReturnType<typeof terminallyFailedRun>>; repoId: string; exempt: boolean }> = [];
   // Flow engine spec §6.2, §9.6: a flow run's hidden child is the kernel's to settle (a failed effect is never retried
   // on its own); orca-auto confirmed it, but no ladder level acts on it.
-  for (const row of store.db.prepare(`SELECT g.id AS id, g.body AS body, o.body AS orchestration FROM groups g JOIN group_orchestration o ON o.group_id=g.id WHERE ${flowRoleSql("g")} IS NOT 'child' ORDER BY g.rowid`).all()) {
+  for (const row of orchestratedRows(store, true)) {
     const groupId = String(row.id);
     let body: Record<string, unknown>;
     try {
@@ -401,7 +414,7 @@ export function ladderCandidates(store: ControlStore): Array<{ groupId: string; 
  */
 export function parallelClaimCandidates(store: ControlStore): Array<{ groupId: string; taskId: string; run: NonNullable<ReturnType<typeof terminallyFailedRun>> }> {
   const out: Array<{ groupId: string; taskId: string; run: NonNullable<ReturnType<typeof terminallyFailedRun>> }> = [];
-  for (const row of store.db.prepare(`SELECT g.id AS id, o.body AS orchestration FROM groups g JOIN group_orchestration o ON o.group_id=g.id WHERE ${flowRoleSql("g")} IS NOT 'child' ORDER BY g.rowid`).all()) {
+  for (const row of orchestratedRows(store, false)) {
     const groupId = String(row.id);
     try { if ((JSON.parse(String(row.orchestration)) as { mode?: unknown }).mode !== "run") continue; } catch { continue; }
     if (isGroupArchived(store, groupId) || groupStopped(store, groupId)) continue;
@@ -426,7 +439,7 @@ export function workerLostCommandId(taskId: string, runId: string): string { ret
  */
 export function workerLostCandidates(store: ControlStore): Array<{ groupId: string; taskId: string; run: NonNullable<ReturnType<typeof terminallyFailedRun>>; consecutive: number }> {
   const out: Array<{ groupId: string; taskId: string; run: NonNullable<ReturnType<typeof terminallyFailedRun>>; consecutive: number }> = [];
-  for (const row of store.db.prepare(`SELECT g.id AS id, o.body AS orchestration FROM groups g JOIN group_orchestration o ON o.group_id=g.id WHERE ${flowRoleSql("g")} IS NOT 'child' ORDER BY g.rowid`).all()) {
+  for (const row of orchestratedRows(store, false)) {
     const groupId = String(row.id);
     try { if ((JSON.parse(String(row.orchestration)) as { mode?: unknown }).mode !== "run") continue; } catch { continue; }
     if (isGroupArchived(store, groupId) || groupStopped(store, groupId)) continue;
@@ -478,7 +491,7 @@ export function quotaWaitCandidates(store: ControlStore, waiting: ReadonlySet<st
   if (waiting.size === 0) return [];
   const out: Array<{ groupId: string; taskId: string; runId: string }> = [];
   // Flow engine spec §6.2, §9.6: nor a flow run's hidden child (the kernel settles it; the person retries the step).
-  for (const row of store.db.prepare(`SELECT g.id AS id, o.body AS orchestration FROM groups g JOIN group_orchestration o ON o.group_id=g.id WHERE ${flowRoleSql("g")} IS NOT 'child' ORDER BY g.rowid`).all()) {
+  for (const row of orchestratedRows(store, false)) {
     const groupId = String(row.id);
     try { if ((JSON.parse(String(row.orchestration)) as { mode?: unknown }).mode !== "run") continue; } catch { continue; }
     if (isGroupArchived(store, groupId) || groupStopped(store, groupId)) continue;
@@ -510,7 +523,7 @@ export function failoverCommandId(taskId: string, runId: string): string { retur
  */
 export function failoverCandidates(store: ControlStore): Array<{ groupId: string; taskId: string; runId: string; installation: string }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; installation: string }> = [];
-  for (const row of store.db.prepare(`SELECT g.id AS id, o.body AS orchestration FROM groups g JOIN group_orchestration o ON o.group_id=g.id WHERE ${flowRoleSql("g")} IS NOT 'child' ORDER BY g.rowid`).all()) {
+  for (const row of orchestratedRows(store, false)) {
     const groupId = String(row.id);
     try { if ((JSON.parse(String(row.orchestration)) as { mode?: unknown }).mode !== "run") continue; } catch { continue; }
     if (isGroupArchived(store, groupId) || groupStopped(store, groupId)) continue;
@@ -536,7 +549,7 @@ export function failoverCandidates(store: ControlStore): Array<{ groupId: string
  */
 export function quotaProbeCandidates(store: ControlStore, input: { waiting: ReadonlySet<string>; resting: ReadonlySet<string>; unmoved: ReadonlySet<string> }): Array<{ groupId: string; taskId: string; runId: string; installation: string; failedAt: number }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; installation: string; failedAt: number }> = [];
-  for (const row of store.db.prepare(`SELECT g.id AS id, o.body AS orchestration FROM groups g JOIN group_orchestration o ON o.group_id=g.id WHERE ${flowRoleSql("g")} IS NOT 'child' ORDER BY g.rowid`).all()) {
+  for (const row of orchestratedRows(store, false)) {
     const groupId = String(row.id);
     if (!isFailoverGroup(store, groupId)) continue;
     for (const { id: taskId, work } of tasksOf(store, groupId)) {

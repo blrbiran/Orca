@@ -26,6 +26,25 @@ export function openMembershipKind(mark: unknown, readBody: () => unknown): Term
 }
 
 export type MembershipRead = "verified-membership-snapshot";
+
+/**
+ * #644 (2026-12-08 third round): the read mode the boot resolved from the setting (server.ts), kept per store so the
+ * pump's candidate scans use the same gate as the routes without threading it through every service method.
+ */
+const boundReads = new WeakMap<ControlStore, MembershipRead>();
+export function bindMembershipRead(store: ControlStore, mode: MembershipRead | undefined): void {
+  if (mode === undefined) boundReads.delete(store); else boundReads.set(store, mode);
+}
+
+/**
+ * A SQL fragment restricting `alias.id` to groups that may carry no terminal mark (flow groups included), with its one
+ * parameter -- or nothing, when the projection is not read for this store or not ready (the caller's own scan stands).
+ * Only for scans whose every row is then skipped by an archive check in code: the fragment is a superset of what passes.
+ */
+export function unmarkedFilter(store: ControlStore, alias: string): { sql: string; params: string[] } {
+  const ids = boundReads.has(store) ? indexedMembershipIds(store, "unmarked") : null;
+  return ids === null ? { sql: "", params: [] } : { sql: ` AND ${alias}.id IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(ids)] };
+}
 /** `cards`: open and diagnostic plan groups (flow groups excluded) -- the card readers' set. `unmarked`: every group that may
  *  carry no terminal mark, flow groups included -- a superset the caller still filters by body, for readers (recovery)
  *  that never excluded flow groups. */

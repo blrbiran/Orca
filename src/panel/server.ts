@@ -27,6 +27,7 @@ import { projectsFilePath, readProjectsFile, type ProjectsFileRead } from "./pro
 import { NO_VIEWER_IDENTITY, PANEL_BIND_FAILED, PanelRejection } from "./rejection.js";
 import { ReviewsWriter } from "./reviewsStore.js";
 import { loadStaticFiles } from "./staticFiles.js";
+import { bindMembershipRead } from "../control/groupMembershipProjection.js";
 
 export interface PanelOptions {
   by: string;
@@ -372,12 +373,15 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
   // service's loadedCode does; with --dist the explicit directory still wins for the assets it names.
   const backendRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const buildInfo = control === null ? null : (await import("../service/distStamp.js")).readBuildInfo(backendRoot);
+  // #644 (2026-12-08 third round): one membership read decision per boot, shared by the routes and the pump's scans.
+  const membershipRead = control === null ? undefined : mode.openMembershipRead ?? (control.membershipIndexEnabled() ? "verified-membership-snapshot" as const : undefined);
+  if (control !== null) bindMembershipRead(control.store, membershipRead);
   const controlReads = control === null ? undefined : {
     store: control.store, epoch, config: control.config, service: control.service, port: control.port,
     // #644 / #646: the opt-in membership index, read from the store's own orchestration setting at boot. `mode` remains
     // the in-process qualification seam (the CLI never sets it); when either names it on, the open route may use the
     // verified, clean index and otherwise falls back to the legacy live scan (controlViews.readOpenGroupSummary).
-    openMembershipRead: mode.openMembershipRead ?? (control.membershipIndexEnabled() ? "verified-membership-snapshot" : undefined),
+    openMembershipRead: membershipRead,
     health: () => {
       const usage = process.memoryUsage();
       return { pid: process.pid, uptimeMs: Math.round(process.uptime() * 1000), rssBytes: usage.rss, heapUsedBytes: usage.heapUsed, eventLoopLagMs: loopLag!.sample() };

@@ -1,3 +1,4 @@
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import type { ControlStore } from "./store.js";
 
 /**
@@ -29,7 +30,9 @@ export function autoConfirmCandidates(store: ControlStore): Row[] {
 
 /** autoResolveIntegrationConflicts: an integration in conflict (an unparseable body was skipped silently there). */
 export function integrationConflictCandidates(store: ControlStore): Array<Row & { revision: number }> {
+  // #644: the pass skips an archived group in code, so the projection (when read) narrows the scan first.
+  const unmarked = unmarkedFilter(store, "groups");
   return store.db.prepare(`SELECT id, revision, body FROM groups WHERE CASE WHEN json_valid(body) THEN
-      json_extract(body,'$.integration.state') = 'conflict' ELSE 0 END ORDER BY rowid`).all()
+      json_extract(body,'$.integration.state') = 'conflict' ELSE 0 END${unmarked.sql} ORDER BY rowid`).all(...unmarked.params)
     .map((row) => ({ id: String(row.id), revision: Number(row.revision), body: String(row.body) }));
 }
