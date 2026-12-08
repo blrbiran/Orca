@@ -3,6 +3,7 @@
 // writes a report whose `redundant` verdicts carry ledger entries; a separate commit deletes (§1).
 //
 //   npm run test:dedup -- coverage --scope <dir|file>... --out <dir> [--commit <sha>] [--link-node-modules] [--env NAME]...
+//                                  [--call-count 1] [--probe-only (a blindness census; not rankable)]
 //   npm run test:dedup -- rank     --out <dir>
 //   npm run test:dedup -- evidence --out <dir> [--candidates <file>...] [--id <id>] [--budget-minutes N]
 //   npm run test:dedup -- replay   --report <report.json>
@@ -43,7 +44,7 @@ for (let i = 0; i < rest.length; i++) {
   const arg = rest[i];
   if (!arg.startsWith("--")) fail(`unexpected argument ${arg}`);
   const name = arg.slice(2);
-  if (["link-node-modules"].includes(name)) { opts[name] = true; continue; }
+  if (["link-node-modules", "probe-only"].includes(name)) { opts[name] = true; continue; }
   const value = rest[++i];
   if (value === undefined) fail(`${arg} needs a value`);
   if (Array.isArray(opts[name])) {
@@ -219,8 +220,9 @@ async function coverage() {
   const probed = await runVitest(ctx, files, { probe: true, timeoutMs: cap, label: "coverage" });
   const probedMs = Date.now() - t0;
   const t1 = Date.now();
-  const plain = await runVitest(ctx, files, { probe: false, timeoutMs: cap, label: "baseline" });
-  const plainMs = Date.now() - t1;
+  // --probe-only: a census of blindness (spec §10), not a baseline; rank refuses its output.
+  const plain = opts["probe-only"] ? probed : await runVitest(ctx, files, { probe: false, timeoutMs: cap, label: "baseline" });
+  const plainMs = opts["probe-only"] ? 0 : Date.now() - t1;
   if (probed.timedOut || plain.timedOut || !probed.report || !plain.report) fail(`a baseline run did not finish (${probed.log}, ${plain.log})`);
   const records = new Map();
   for (const f of readdirSync(ctx.coverageOut)) if (f.endsWith(".json")) { const r = readJson(join(ctx.coverageOut, f)); records.set(r.file, r); }
@@ -248,6 +250,7 @@ async function coverage() {
   meta.uptime.end = uptimeText();
   meta.runs = { coverage: { log: probed.log, wallMs: probedMs }, baseline: { log: plain.log, wallMs: plainMs } };
   meta.underLoad = state.underLoad;
+  meta.probeOnly = opts["probe-only"] === true;
   meta.nonOrcaTools = NON_ORCA_TOOLS_LIST;
   meta.commands = [`npm run test:dedup -- ${process.argv.slice(2).join(" ")}`];
   writeJson(join(dir, "meta.json"), meta);
@@ -280,6 +283,7 @@ function universeOf(dir) {
 function rank() {
   if (!opts.out) fail("rank needs --out");
   const dir = resolve(opts.out);
+  if (readJson(join(dir, "meta.json")).probeOnly) fail("this coverage was a --probe-only census: no baseline, nothing to rank");
   const { cov, universe, capable, eligible, set } = universeOf(dir);
   const result = {
     atoms: universe.atoms.length, files: Object.keys(cov).length, capable: capable.size, eligible: eligible.size,

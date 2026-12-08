@@ -1,10 +1,15 @@
 // Test dedup tool, pure core (spec docs/superpowers/specs/2026-12-09-test-dedup-tool-design.md §9.1). Each criterion
 // names the review finding it holds and why a wrong answer would delete a test that still carries weight.
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
+
+// The core is plain JavaScript (it runs from node without a build); typed loosely here, as guardTests.test.ts does.
+type Fn = (...args: any[]) => any;
+const {
   applyMutant, assertionSites, assertionTargets, buildUniverse, candidateOutcome, flattenRanges, removalSet, rule9Shape,
   sitesAt, survivorKillQualifies, verdictOf,
-} from "../../scripts/test-dedup/core.mjs";
+} = (await import(/* @vite-ignore */ pathToFileURL(resolve("scripts/test-dedup/core.mjs")).href)) as Record<string, Fn>;
 
 const fn = (...ranges: Array<[number, number, number]>) => ({ ranges: ranges.map(([startOffset, endOffset, count]) => ({ startOffset, endOffset, count })) });
 
