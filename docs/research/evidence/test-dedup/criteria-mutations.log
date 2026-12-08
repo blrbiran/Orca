@@ -25,3 +25,6 @@ RED (i) mutants written to the source repository instead of the clone | scripts/
     FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > same lines, different observable: unique, with an assertion-guided witness (coverage subset is not redundancy)
     FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > a case that kills nothing keeps its file (review C1)
     FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > a mutant that makes the candidate loop forever is inconclusive at the wall cap (review C4)
+GREEN (j) an unfinished survivor run not made inconclusive | scripts/test-dedup/core.mjs | vitest run tests/scripts/testDedup.test.ts exit 0 | clone at 3f8d072d | restored diff bytes 0 | 3:54  up 11 days, 22:15, 2 users, load averages: 15.24 16.47 21.43
+RED (j) an unfinished survivor run not made inconclusive | scripts/test-dedup/core.mjs | vitest run tests/scripts/testDedup.test.ts exit 1 | clone at 81efbcdd | restored diff bytes 0 | 3:54  up 11 days, 22:16, 2 users, load averages: 17.66 16.91 21.50
+    FAIL  tests/scripts/testDedup.test.ts > verdicts (spec §4.1) > a survivor run that did not finish every file proves nothing: inconclusive, never unique (P1 replay)

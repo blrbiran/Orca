@@ -13,7 +13,7 @@
 // Everything runs in a `git clone --local --no-hardlinks` under --out (Rule 15: the invoking worktree is never
 // written); every vitest call holds the machine-wide gate lock and waits for the load first (§5.1).
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -337,6 +337,18 @@ async function evidence() {
   const dir = realpathSync(resolve(opts.out));
   const meta = readJson(join(dir, "meta.json"));
   const ctx = contextFor(dir, meta);
+  // One evidence run per clone: two runs mutating the same clone corrupt each other (P1, spec §10.3 item 12).
+  const own = join(dir, "evidence.pid");
+  try { writeFileSync(own, String(process.pid), { flag: "wx", mode: 0o600 }); }
+  catch {
+    const pid = Number(readFileSync(own, "utf8"));
+    let alive = false;
+    try { process.kill(pid, 0); alive = true; } catch { /* stale */ }
+    if (alive) fail(`another evidence run (pid ${pid}) is using ${dir}`);
+    writeFileSync(own, String(process.pid), { mode: 0o600 });
+  }
+  process.on("exit", () => { try { if (readFileSync(own, "utf8") === String(process.pid)) rmSync(own); } catch { /* gone */ } });
+  if (treeBytes(ctx.clone) !== 0) fail(`the clone ${ctx.clone} has uncommitted changes; restore it first (Rule 15)`);
   const { cov, universe, set } = universeOf(dir);
   const id = opts.id ?? `${meta.commit.slice(0, 8)}-${meta.scope.join("+").replace(/[^\w]+/g, "-")}`;
   ctx.runs = join(dir, "runs", id); // one evidence run's logs never overwrite another's

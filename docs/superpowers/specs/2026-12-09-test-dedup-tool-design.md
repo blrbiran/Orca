@@ -3,7 +3,7 @@
 Issue #644, seventh round · 2026-12-09 · Orca session "2026-12-09 round seven" (design subagent) · base: `main` at
 `f2799e2b`. Branch `design/644-test-dedup`. Revised in place after an independent review (same day; §12 records every
 finding's disposition; the human's rulings on the open questions, relayed by the main session as "都按你的建议做", are
-in §11).
+in §11). **§10.3 lists what the implementation changed in §3–§5 after measuring; where they differ, §10.3 wins.**
 
 This spec answers the master design `2026-12-07-four-repository-refactor-master-design.md` §9.10 item 7: "cutting
 'duplicate tests' needs per-file coverage or mutation evidence that a removed criterion's mutants stay red elsewhere
@@ -262,7 +262,92 @@ cited logs; subject `test(dedup): retire N duplicate test files in <scope> (#644
 
 ## 10. P0/P1 results
 
-(Filled in by the implementation, with command, commit and `uptime` for each number.)
+Session "2026-12-09 round seven", branch `design/644-test-dedup`. Tool commits named per number. Machine: 10 CPUs,
+other agents' gates running throughout; every coverage/evidence run below held the machine-wide gate lock. Raw output
+under the session scratchpad (`p1b/`, `calib660b/`, `mut/`); what a deletion cites is copied into
+`docs/research/evidence/test-dedup/`.
+
+### 10.1 P0
+
+**Criteria.** `npx vitest run tests/scripts/testDedup.test.ts tests/scripts/testDedupFixture.test.ts` → 25 passed.
+Named mutations (a)–(j), each alone in a `git clone --local` copy, restored to 0 diff bytes:
+`docs/research/evidence/test-dedup/criteria-mutations.log` has 10 `RED` lines. (j) — an unfinished survivor run not
+made inconclusive (added after P1, §10.3 item 6) — was first **GREEN** at `3f8d072d` (one kill was already below
+`k_min`); the criterion was strengthened to three kills (`81efbcdd`) and then went red.
+
+**Probe overhead, `tests/scheduler` at `fb704a38`** (`npm run test:dedup -- coverage --scope tests/scheduler`; wall
+measured after the lock is taken, `fb704a38`'s fix):
+
+| run | probe | plain | load (1/5/15 min) at start |
+|---|---:|---:|---|
+| a | 36.8 s | 32.3 s | 27 / 48 / 66 |
+| b | 28.4 s | 27.6 s | 21 / 28 / 43 |
+| c | 29.2 s | 26.4 s | 8 / 11 / 22 |
+| `--call-count 1` | 27.7 s | 26.1 s | 42 / 19 / 24 |
+
+Probe ≈ +3–14% (n = 3). `callCount: true` vs `false`: same 16,260 atoms and the same coverage-redundant set; no wall
+difference beyond noise ⇒ default stays `false`. `rank` over 38 files: 0.2–0.7 s. Coverage output 24 MB, of which
+18 MB transformed sources.
+
+**Blindness census of the slow files** (the 120 files the vitest results cache recorded at ≥ 30 s on 2026-12-09
+02:17; `coverage --probe-only --commit fb704a38 --scope <the 120>`; tool `0fec29e4`; 766 s; load 16 → 17):
+**53 partially blind, 67 not** (61 of those green in the clone; 6 red there — panel tests without `web/dist`, and three
+`tests/control` files). Blinding spawns, first per file: `spawn sh` 37, `execFileSync sh` 3, `spawn node` 3,
+`execFileSync mkfifo` 3, `spawn tsx` 2, others 1 each. The first census (tool `fb704a38`) had 116 of 120 blind: 106 of
+them by `ioreg` (`src/service/serviceLock.ts`'s machine-id query), which cannot run Orca code — it is now on the
+non-Orca list (§10.3 item 7). **So the performance case is not closed:** 61 slow, green, not-blind files (44 in
+`tests/control`, 10 `tests/panel`, 7 `tests/flow`) can be candidates in a wider pass.
+
+**#660 calibration** (`coverage --commit a9c55240^ --scope <the three files>`, `rank`, `evidence --candidates
+tests/control/splitPromptRule136.test.ts`; tool `8083cc5a` + the then-uncommitted per-case/promisify fixes; at
+`ada3cfde`): the coverage step itself proposed `splitPromptRule136.test.ts` (no forcing needed); verdict **unique** —
+the witness is the assertion-guided `NO_VERIFY_ONLY_RULE` declaration → `""`, red only in the 136 file; the shared
+header literal was killed by `tests/control/requirementSplit.test.ts` as well. Same verdict as the recorded #660 logs
+(`···x·`), through a different mutant. Spec §9.5's command exits 0 on that report.
+
+### 10.2 P1 — `tests/scheduler` (38 files, 163 cases) at `fb704a38`
+
+Coverage: all 38 green; 6 partially blind (`ccloopRunner`, `harvest`, `S5`, `S6`, `S9`, `S16`: they start
+`node`/ccloop); `reconcile.test.ts` excluded as a known load flake; 16,260 atoms; **14 coverage-redundant, all 14 in
+the removal set** (the scheduler's scenario files share most of their code).
+
+Evidence was run three times; each earlier run exposed a tool fault (§10.3 items 4–6) before any deletion:
+- v1 (`fb704a38`): 8 no-kill, 3 unique, 2 redundant, 1 inconclusive — but 12 of 12 mandatory sites of `S13`/`S11` were
+  the literal `"rejected"` in unrelated modules, and the rarest atoms were import lines.
+- v2 (`fdb28187`): 5 no-kill, 5 unique, 2 redundant, 2 inconclusive; `validate` ok; **`replay` exit 1**: three
+  `unique` witnesses (`S11`, `S12`, `writeSet`) were killed by survivors after all — the survivor runs had used
+  `--bail` and reported every file "pending" after 686 ms.
+- v3/v4: discarded — they overlapped on one clone (§10.3 item 12).
+- v5 (no `--bail`, alone): RESULT_V5
+
+### 10.3 As-built changes to §3–§5 (each forced by a measurement above)
+
+1. **Per-case coverage is opt-in** (`--per-case`). Two inspector takes per case made one 3-file run take 930 s against
+   15 s plain (`tests/control/requirementSplit.test.ts`); file verdicts need file-level coverage only (case evidence
+   comes from the reporter). The hook-order criterion runs with `--per-case`.
+2. **Spawn wrappers keep the real function's properties** (`util.promisify.custom`): without it 22 of 38 scheduler
+   files went red under the probe (`(await execFileAsync(...)).stdout` was undefined).
+3. **vite's export getters are not units**: a test that reads export `B` covered `B`'s generated getter and looked
+   unique against one that reads `A` (fixture `prompt`); the `Object.defineProperty(__vite_ssr_exports__, …)` lines
+   are subtracted from every script's segments.
+4. **Sites**: coverage-guided mutants must start inside an atom the candidate covered; per atom, sites are taken round
+   robin (rarest atom first) so `M` spreads over the file's code; import/re-export lines are skipped. Assertion-guided
+   sites take at most `⌈M/2⌉`: names the test imports first, then literals in the modules it imports (≥ 8 chars), then
+   literals elsewhere only if ≥ 16 chars.
+5. **Run logs per evidence id** (`runs/<id>/`), and every report records `toolCommit` and `toolDirty`.
+6. **Survivor runs do not use `--bail`**, and a survivor run in which some file did not finish makes the candidate
+   inconclusive (`survivors-unfinished`), never unique. Found by `replay` (§10.2 v2).
+7. **`ioreg` is a non-Orca tool** (census, §10.1). Blinding spawns are recorded by distinct command.
+8. **The load-wait budget is one per command, not per vitest call**: at load 60–180 all day, 300 s per call multiplied
+   every run. `waitForLoad` spends the budget once and then counts runs as `under_load`.
+9. **`ORCA_CCLOOP_BIN`** falls back to `../ccloop` beside the *main* checkout of a linked worktree (the first P1
+   coverage run in a worktree failed 8 files without it).
+10. **Run wall is timed after the lock and the load wait**: the first calibration reported a 1,036 s "probe run" that
+    was mostly queueing behind another agent's gate.
+11. `--probe-only` (census) writes coverage that `rank` refuses.
+12. **One evidence run per clone** (`evidence.pid`), and evidence refuses a clone with uncommitted changes: a v3 and a
+    v4 run overlapped on the same clone in this session and left a mutant in `src/scheduler/graph.ts`; both were
+    discarded and v5 ran alone.
 
 ## 11. Rulings on the open questions (main session, human: "都按你的建议做", 2026-12-09)
 
