@@ -16,7 +16,7 @@ import { ControlError, durableCommandErrorStatus, type KnownControlErrorCode } f
 import { readPendingDecision } from "./pendingDecisions.js";
 import { readRun } from "./runRecord.js";
 import type { ControlStore } from "./store.js";
-import type { WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
+import type { PanelCorrections, WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
 import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 /**
@@ -29,27 +29,6 @@ import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 export type CorrectionRecordCommand = Extract<RawAuthorityCommandV1, { verb: "correction-record" }>;
 export type CorrectionCloseCommand = Extract<RawAuthorityCommandV1, { verb: "correction-close" }>;
 export type CorrectionWithdrawCommand = Extract<RawAuthorityCommandV1, { verb: "correction-withdraw" }>;
-
-/**
- * What only the panel knows, handed to the control service by the panel (server.ts → controlAssembly.ts): the project key
- * `/api/corrections` records under, its clock, and its review marks. The panel routes call the same functions
- * (src/panel/api.ts panelCorrections), so a correction recorded or withdrawn either way leaves the same rows.
- */
-export interface PanelCorrections {
-  /** The panel's project key of a configured repository (`--repo` key or registry slug); null when it holds none. */
-  projectKeyOf(repoId: string): string | null;
-  now(): Date;
-  /**
-   * POST /api/corrections/withdraw's precondition, one function for the route and the verb (decisions review withdraw
-   * spec §5.2): the correction's decision must be one the panel's discovery lists, and then the ids that same scan sees
-   * closed (an `overturned` row in a discovered ledger names them). The closed set is only sound for a listed decision.
-   */
-  withdrawPrecondition(correctionId: string): Promise<{ kind: "not-listed"; projectKey: string; decisionId: string } | { kind: "ok"; closed: ReadonlySet<string> }>;
-  /** POST /api/corrections's `reviewed` mark, written after the correction (decisions review withdraw §5.4 rests on it). */
-  markReviewed(row: { projectKey: string; decisionId: string; by: string }): Promise<void>;
-  /** POST /api/corrections/withdraw's §5.4 step: the review goes with the correction unless another open one of `by`'s remains. */
-  withdrawReview(row: { projectKey: string; decisionId: string; by: string }, closed: ReadonlySet<string>): Promise<"written" | "duplicate" | "skipped">;
-}
 
 type CorrectionResult = Extract<CommandSuccessV1["result"], { kind: "correction-recorded" | "correction-closed" | "correction-withdrawn" }>;
 type Command = CorrectionRecordCommand | CorrectionCloseCommand | CorrectionWithdrawCommand;

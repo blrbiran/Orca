@@ -1,6 +1,6 @@
 import { sweepWorkingTreeStaging } from "../control/workingTreeDelivery.js";
 import { createArtifactsSizer } from "../control/artifactsSizeCache.js";
-import type { PanelCorrections } from "../control/correctionCommands.js";
+import type { PanelCorrections } from "../control/webServiceTypes.js";
 import { createPanelFlow, type PanelFlow } from "./flowAssembly.js";
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";

@@ -3,12 +3,33 @@ import type { ExecutionPort } from "./executionPort.js";
 import type { DirProjectOf } from "./dirGroup.js";
 import type { MultiDirProjectOf } from "./multiGroup.js";
 import type { AsyncImportDeps } from "./planImport.js";
-import type { PanelCorrections } from "./correctionCommands.js";
 import type { SyncskillOptions } from "../skills/syncskill.js";
 import type { CommandLookupV1 } from "./webProtocol.js";
 import type { AdmissionGate } from "./admissionGate.js";
 
 export type WebCommandResult = CommandLookupV1["body"];
+
+/**
+ * What only the panel knows, handed to the control service by the panel (server.ts → controlAssembly.ts): the project key
+ * `/api/corrections` records under, its clock, and its review marks. The panel routes call the same functions
+ * (src/panel/api.ts panelCorrections), so a correction recorded or withdrawn either way leaves the same rows.
+ */
+export interface PanelCorrections {
+  /** The panel's project key of a configured repository (`--repo` key or registry slug); null when it holds none. */
+  projectKeyOf(repoId: string): string | null;
+  now(): Date;
+  /**
+   * POST /api/corrections/withdraw's precondition, one function for the route and the verb (decisions review withdraw
+   * spec §5.2): the correction's decision must be one the panel's discovery lists, and then the ids that same scan sees
+   * closed (an `overturned` row in a discovered ledger names them). The closed set is only sound for a listed decision.
+   */
+  withdrawPrecondition(correctionId: string): Promise<{ kind: "not-listed"; projectKey: string; decisionId: string } | { kind: "ok"; closed: ReadonlySet<string> }>;
+  /** POST /api/corrections's `reviewed` mark, written after the correction (decisions review withdraw §5.4 rests on it). */
+  markReviewed(row: { projectKey: string; decisionId: string; by: string }): Promise<void>;
+  /** POST /api/corrections/withdraw's §5.4 step: the review goes with the correction unless another open one of `by`'s remains. */
+  withdrawReview(row: { projectKey: string; decisionId: string; by: string }, closed: ReadonlySet<string>): Promise<"written" | "duplicate" | "skipped">;
+}
+
 export interface WebServiceDeps extends AsyncImportDeps {
   admissionGate?: AdmissionGate; now?: () => Date; knownRepository?: (repoId: string) => boolean;
   /** Integration spec §3.3: a known repository's path, for the git checks that run before a setter's transaction. */
