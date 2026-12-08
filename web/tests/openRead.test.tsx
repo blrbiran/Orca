@@ -149,11 +149,11 @@ describe("counts equal the /summary-based counts for the same state (#646e crite
     expect(column()).toBe(fromSummary);
   });
 
-  // mutant "empty state counts the open map only": `none` is listed.length === 0 -> "No task groups yet" -> red
+  // mutant "empty state counts the open map only": `none` is listed.length === 0 -> "No control groups yet" -> red
   it("an all-archived store is not empty on any surface", () => {
     const archived = fixture.filter((group) => group.archived === true);
     render(<GroupList groups={[]} selected={null} scope={project} onSelect={vi.fn()} terminalCounts={terminalCountsOf(archived)} />);
-    expect(screen.queryByText(/No task groups yet/)).toBeNull();
+    expect(screen.queryByText(/No control groups yet/)).toBeNull();
     cleanup();
     render(<RequirementsPanel config={twoConfig} summary={{ schema: "orca-control-summary-v1", epoch: "epoch-a", changeSeq: 1, resetRequired: false, dispatchBlocked: false, groups: [] }}
       views={{}} selected={null} agents={null} language="en" onSelect={vi.fn()} onCommand={vi.fn()} scope={project} terminalCounts={terminalCountsOf(archived)} />);
