@@ -4,6 +4,7 @@
  * command App reads the requirement view, never GET /api/control/groups/:id; an open that succeeded selects the new
  * requirement; an open that was refused made no group, so nothing is read for it and its refusal stays on screen.
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UNCERTAIN_COMMANDS_KEY } from "../src/controlApi.js";
@@ -36,6 +37,7 @@ beforeEach(() => {
     if (url === "/api/chains") return json({ repos: [] });
     if (url === "/api/control/config") return json(config);
     if (url.startsWith("/api/control/summary")) return json(summary);
+    if (isOpenRead(url)) return json(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return json(recovery);
     if (url === "/api/control/agents") return json({ schema: "orca-agents-view-v1", installations: [] });
     if (url === "/api/control/operator/agent-preferences") return json({ schema: "orca-agent-preferences-v1", operatorId: "op", revision: 0, preferences: { perAgent: {} } });
@@ -170,6 +172,7 @@ it.each(["clarifying", "draft"] as const)("recovers a lost %s requirement archiv
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     if (url.startsWith("/api/control/summary")) { requests.push(`GET ${url}`); return json(summaryWith(shownView)); }
+    if (isOpenRead(url)) { requests.push(`GET ${url}`); return json(openReadAnswer(url, summaryWith(shownView))); }
     if (url === "/api/control/groups/r") { requests.push(`GET ${url}`); return json({ ...taskView([]), epoch: shownView.epoch, changeSeq: shownView.changeSeq, plan: { ...taskView([]).plan, repoId: "repo" }, summary: shownView.summary }); }
     if (url === "/api/control/groups/r/commands/lost-archive") {
       requests.push(`GET ${url}`);
@@ -196,6 +199,7 @@ it.each(["clarifying", "draft"] as const)("unarchives an archived %s requirement
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     if (url.startsWith("/api/control/summary")) { requests.push(`GET ${url}`); return json(summaryWith(shownView)); }
+    if (isOpenRead(url)) { requests.push(`GET ${url}`); return json(openReadAnswer(url, summaryWith(shownView))); }
     if (init?.method === "POST" && url === "/api/control/groups/r/unarchive") {
       requests.push(`POST ${url}`); shownView = { ...shownView, summary: { ...shownView.summary, archived: false, commandRevision: 4 } };
       return json({ schema: "orca-command-success-v1", commandRevision: 4 });

@@ -4,6 +4,7 @@
  * stale view is refused as labels-version-conflict instead of overwriting someone else's, the refusal is shown by its
  * code, and the chips stay what the server holds -- no chip appears that the server did not accept.
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
@@ -53,6 +54,7 @@ beforeEach(() => {
     if (url === "/api/chains") return jsonResponse({ repos: [] });
     if (url === "/api/control/config") return jsonResponse(config);
     if (url.startsWith("/api/control/summary")) return jsonResponse(summary);
+    if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return jsonResponse(recovery);
     if (url === "/api/control/groups/g") return jsonResponse(groupView);
     if (url === LABELS && init?.method === "POST") {

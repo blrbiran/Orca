@@ -6,6 +6,7 @@
  * confirm without a reload. `App` owns the reads, so these criteria drive `App` against a fake panel; the
  * last describe covers the rest of App's agent wiring (the preferences command and what it hands the view).
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
@@ -98,6 +99,7 @@ beforeEach(() => {
     if (url === "/api/chains") return json({ repos: [] });
     if (url === "/api/control/config") return json(servedConfig);
     if (url.startsWith("/api/control/summary")) return json(summary);
+    if (isOpenRead(url)) return json(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return json(recovery);
     if (url === "/api/control/repositories/orca/workspace") return json({ schema: "orca-repository-workspace-v1", repoId: "orca", workspaceMode: "worktree", revision: 0 });
     if (url === "/api/control/groups/g") return json(group);

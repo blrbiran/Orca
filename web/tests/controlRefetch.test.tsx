@@ -11,6 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
 import type { Amount, ControlConfigV1, ControlSummaryV1, GroupViewV1, RecoveryViewV1 } from "../src/controlTypes.js";
 
+// #646e spec §3 item 5: this criterion holds the `/summary` tick, kept as the rollback for one release (OPEN_READ off).
+vi.mock("../src/controlState.js", async (original) => ({ ...await original<typeof import("../src/controlState.js")>(), OPEN_READ: false }));
+
 // Fixtures copied verbatim from what was web/tests/taskLabelsDraft.test.tsx.
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
 const capability = { usageObservation: "phase-end", budgetEnforcement: "soft", contextObservation: "unavailable", handoffControl: "durable", handoffExecution: "mechanical-in-run-v1", contextWindowTokens: null, requestBoundProof: null } as const;

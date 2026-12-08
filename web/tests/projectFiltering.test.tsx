@@ -507,11 +507,14 @@ describe("two-project lists", () => {
       window.location.hash = "#tasks";
       render(<App />);
       await listsReady();
-      const complete = (): number => panel.requests.filter((request) => request === "GET /api/control/summary").length;
-      const partial = (): number => panel.requests.filter((request) => request.startsWith("GET /api/control/summary?sinceChangeSeq=")).length;
+      // #646e: the tick reads the open groups; a cursor read is the "partial" one, a read without a cursor the complete one.
+      const complete = (): number => panel.requests.filter((request) => request === "GET /api/control/open-groups").length;
+      const partial = (): number => panel.requests.filter((request) => request.startsWith("GET /api/control/open-groups?sinceChangeSeq=")).length;
       const before = complete();
       expect(before).toBeGreaterThan(0);
-      panel.summary = { ...panel.summary, changeSeq: panel.summary.changeSeq + 1, groups: [groupSummary("b1", BETA, { state: "done" })] };
+      // #646e: the fake answers every open read whole (a reset), so it keeps the unmoved groups and moves b1.
+      panel.summary = { ...panel.summary, changeSeq: panel.summary.changeSeq + 1,
+        groups: panel.summary.groups.map((group) => group.groupId === "b1" ? groupSummary("b1", BETA, { state: "done" }) : group) };
       const partialBefore = partial();
       await act(async () => { await vi.advanceTimersByTimeAsync(3 * 2_000); });
       expect(partial()).toBeGreaterThanOrEqual(partialBefore + 3);

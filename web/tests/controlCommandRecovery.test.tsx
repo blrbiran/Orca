@@ -13,6 +13,7 @@
  *
  * Each `it` names the production line whose removal reddens it.
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountContext } from "../src/AuthGate.js";
@@ -102,6 +103,7 @@ beforeEach(() => {
     if (url === "/api/chains") return jsonResponse({ repos: [] });
     if (url === "/api/control/config") return jsonResponse(config);
     if (url.startsWith("/api/control/summary")) return jsonResponse(summary);
+    if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return jsonResponse(emptyRecovery);
     if (url === `/api/control/groups/${GROUP}`) return jsonResponse(groupView);
     if (url === LOOKUP_PATH) {
@@ -154,6 +156,7 @@ describe("App's recovery of an uncertain command", () => {
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith("/api/control/summary")) return jsonResponse({ ...summary, groups: [] });
+      if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, { ...summary, groups: [] }));
       if (url === LOOKUP_PATH) {
         lookups.push(url);
         if (lookups.length === 2) return heldCheck.released;
@@ -189,12 +192,15 @@ describe("App's recovery of an uncertain command", () => {
     vi.stubGlobal("fetch", async () => jsonResponse({ error: { code: "group-not-found", message: "No group", commandRevision: null, evidenceIds: [], retryable: false } }, 404));
     expect((await recoverUncertainCommand(scope, COMMAND)).kind).toBe("unresolved");
   });
-  it("resolves a retained result when its group is gone, without reading the missing group", async () => {
+  // #646e spec §3 item 4 changed this one: under the open-only tick an unlisted group may be a terminal one, so the lookup
+  // reads it by id once instead of skipping it (this fixture still serves its view); nothing else is read.
+  it("resolves a retained result for a group missing from the list, reading it by id once", async () => {
     const fallback = globalThis.fetch;
     const reads: string[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith("/api/control/summary")) return jsonResponse({ ...summary, groups: [] });
+      if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, { ...summary, groups: [] }));
       if (url === LOOKUP_PATH) {
         lookups.push(url);
         return jsonResponse({ schema: "orca-command-lookup-v1", originalStatus: 202, body: {
@@ -209,7 +215,7 @@ describe("App's recovery of an uncertain command", () => {
     render(<App />);
     await waitFor(() => expect(storedIds()).toEqual([]));
     expect(lookups).toEqual([LOOKUP_PATH]);
-    expect(reads).toEqual([]);
+    await waitFor(() => expect(reads).toEqual([`/api/control/groups/${GROUP}`]));
   });
 
   it.each([202, 409])("settles a retained %i receipt for an unlisted group without a full-list refresh", async (originalStatus) => {
@@ -219,17 +225,19 @@ describe("App's recovery of an uncertain command", () => {
       const url = String(input);
       requests.push(`${init?.method ?? "GET"} ${url}`);
       if (url.startsWith("/api/control/summary")) return jsonResponse({ ...summary, groups: [] });
+      if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, { ...summary, groups: [] }));
       return fallback(input, init);
     });
     await renderWaitingOnReloadedCommand();
-    const duringLookup = requests.filter((request) => request === "GET /api/control/summary").length;
+    // #646e: the list the tick reads is the open groups now.
+    const duringLookup = requests.filter((request) => request === "GET /api/control/open-groups").length;
     expect(duringLookup).toBeGreaterThan(0);
     const accepted = { schema: "orca-command-success-v1", commandId: COMMAND, commandRevision: 7, projectionSeq: 5 };
     const refused = { error: { code: "revision-conflict", message: "Conflict", commandRevision: 7, evidenceIds: [], retryable: false } };
     lookupGate.release(jsonResponse({ schema: "orca-command-lookup-v1", originalStatus, body: originalStatus === 202 ? accepted : refused }));
     await waitFor(() => expect(storedIds()).toEqual([]));
     expect(lookups).toEqual([LOOKUP_PATH]);
-    expect(requests.filter((request) => request === "GET /api/control/summary")).toHaveLength(duringLookup);
+    expect(requests.filter((request) => request === "GET /api/control/open-groups")).toHaveLength(duringLookup);
     expect(requests.filter((request) => request.startsWith("POST "))).toEqual([]);
   });
 
@@ -239,7 +247,8 @@ describe("App's recovery of an uncertain command", () => {
     const lists: string[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.startsWith("/api/control/summary")) {
+      // #646e: the list the tick reads is the open groups now.
+      if (url.startsWith("/api/control/open-groups")) {
         lists.push(url);
         return list.released;
       }
@@ -248,14 +257,14 @@ describe("App's recovery of an uncertain command", () => {
     window.location.hash = "#tasks";
     render(<App />);
     try {
-      await waitFor(() => expect(lists).toEqual(["/api/control/summary"]));
+      await waitFor(() => expect(lists).toEqual(["/api/control/open-groups"]));
       await waitFor(() => expect(lookups).toEqual([LOOKUP_PATH]));
       lookupGate.release(jsonResponse({ schema: "orca-command-lookup-v1", originalStatus: 202, body: {
         schema: "orca-command-success-v1", commandId: COMMAND, commandRevision: 7, projectionSeq: 5,
       } }));
       await waitFor(() => expect(storedIds()).toEqual([]));
       expect(lists).toHaveLength(1);
-    } finally { list.release(jsonResponse({ ...summary, groups: [] })); }
+    } finally { list.release(jsonResponse(openReadAnswer("/api/control/open-groups", { ...summary, groups: [] }))); }
   });
 
   it("does not refresh a listed group's detail after a retained refusal", async () => {
@@ -304,6 +313,7 @@ describe("App's recovery of an uncertain command", () => {
       const url = String(input);
       if (init?.method === "POST") posts.push(url);
       if (url.startsWith("/api/control/summary")) return jsonResponse({ ...summary, groups: [] });
+      if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, { ...summary, groups: [] }));
       if (url === LOOKUP_PATH) {
         lookups.push(url);
         return jsonResponse({ error: { code: "group-not-found", message: "No control group was found.", commandRevision: null, evidenceIds: [], retryable: false } }, 404);
@@ -344,6 +354,7 @@ describe("App's recovery of an uncertain command", () => {
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith("/api/control/summary")) return jsonResponse({ ...summary, groups: [] });
+      if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, { ...summary, groups: [] }));
       if (url === LOOKUP_PATH) {
         lookups.push(url);
         if (lookups.length === 1) return jsonResponse({ error: { code: "group-not-found", message: "No group", commandRevision: null, evidenceIds: [], retryable: false } }, 404);

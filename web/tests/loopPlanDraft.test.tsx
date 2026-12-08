@@ -3,6 +3,7 @@
  * Loop plans spec §4.2: a loop draft is the person's own data. The page keeps it through a refusal -- which it shows by
  * code, like any refusal -- and clears it only once the set-task-loop command succeeded.
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
@@ -58,6 +59,7 @@ beforeEach(() => {
     if (url === "/api/chains") return jsonResponse({ repos: [] });
     if (url === "/api/control/config") return jsonResponse(config);
     if (url.startsWith("/api/control/summary")) return jsonResponse(summary);
+    if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return jsonResponse(recovery);
     if (url === "/api/control/groups/g") return jsonResponse(groupView);
     if (url === LOOP_ROUTE && init?.method === "POST") {

@@ -31,7 +31,7 @@ it("pauses the summary, todo, overview and recovery polls while hidden, and read
 
   render(<App />);
   await screen.findByRole("region", { name: "Overview" });
-  await waitFor(() => expect(count("/api/control/summary")).toBeGreaterThan(0));
+  await waitFor(() => expect(count("/api/control/open-groups")).toBeGreaterThan(0));
   await waitFor(() => expect(count("/api/control/overview")).toBeGreaterThan(0));
   await waitFor(() => expect(count("/api/control/recovery")).toBeGreaterThan(0));
   await waitFor(() => expect(count("/api/todo")).toBeGreaterThan(0));
@@ -39,16 +39,16 @@ it("pauses the summary, todo, overview and recovery polls while hidden, and read
 
   visibility = "hidden"; document.dispatchEvent(new Event("visibilitychange"));
   const hidden = {
-    summary: count("/api/control/summary"), overview: count("/api/control/overview"),
+    summary: count("/api/control/open-groups"), overview: count("/api/control/overview"),
     recovery: count("/api/control/recovery"), todo: count("/api/todo"),
   };
   await pass(10_000);
   // mutation: drop the pageHidden guard from the tick -> red here (the counts grow)
-  expect({ summary: count("/api/control/summary"), overview: count("/api/control/overview"),
+  expect({ summary: count("/api/control/open-groups"), overview: count("/api/control/overview"),
     recovery: count("/api/control/recovery"), todo: count("/api/todo") }).toEqual(hidden);
 
   visibility = "visible"; document.dispatchEvent(new Event("visibilitychange"));
-  await waitFor(() => expect(count("/api/control/summary")).toBe(hidden.summary + 1));
+  await waitFor(() => expect(count("/api/control/open-groups")).toBe(hidden.summary + 1));
   await waitFor(() => expect(count("/api/control/overview")).toBe(hidden.overview + 1));
   await waitFor(() => expect(count("/api/todo")).toBe(hidden.todo + 1));
   // The summary tick and the Overview pane each read recovery (the panel's summary pull always did).

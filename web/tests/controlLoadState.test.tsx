@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
 import type { ControlSummaryV1, RecoveryViewV1 } from "../src/controlTypes.js";
 import { config, view } from "./fixtures/board.js";
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const refused = (): Response => json({ error: { code: "panel-down", message: "down", commandRevision: null, evidenceIds: [], retryable: false } }, 503);
@@ -25,6 +26,8 @@ beforeEach(() => {
     const url = String(input);
     if (url === "/api/control/config") return answerConfig();
     if (url.startsWith("/api/control/summary")) return answerSummary();
+    // #646e: the tick reads the open groups; the same answer (or refusal), as the open read gives it.
+    if (isOpenRead(url)) { const answer = await answerSummary(); return answer.ok ? json(openReadAnswer(url, await answer.json() as ControlSummaryV1)) : answer; }
     if (url === "/api/control/recovery") return json(recovery);
     if (url === "/api/projects") return json({ projects: [{ projectKey: "orca", controlRepoId: "orca" }] });
     return refused();

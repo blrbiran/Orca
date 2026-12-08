@@ -4,6 +4,7 @@
  * what the person typed, with no undo, is the failure P1's amendment named. The card then says the plan changed after
  * the draft began. The card's own submit still clears its draft (web/tests/loopPlanDraft.test.tsx pins that).
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
@@ -79,6 +80,7 @@ beforeEach(() => {
     if (url === "/api/chains") return jsonResponse({ repos: [] });
     if (url === "/api/control/config") return jsonResponse(config);
     if (url.startsWith("/api/control/summary")) return jsonResponse(summary);
+    if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return jsonResponse(recovery);
     // The group read after each command answers the view as before: nothing but the success body carries the new revision.
     // After the set-task-loop succeeded, the group read shows the task's next loopVersion.

@@ -6,6 +6,7 @@
  * this browser's, kept across a reload, and a page that cannot store it, or a panel with one project, behaves as
  * before.
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
@@ -60,6 +61,7 @@ beforeEach(() => {
     if (url === "/api/projects") return jsonResponse(projectsAnswer.body, projectsAnswer.status);
     if (url === "/api/control/config") return jsonResponse(config);
     if (url.startsWith("/api/control/summary")) return jsonResponse(summary);
+    if (isOpenRead(url)) return jsonResponse(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return jsonResponse(recovery);
     const workspace = /^\/api\/control\/repositories\/([^/]+)\/workspace$/.exec(url);
     if (workspace) {

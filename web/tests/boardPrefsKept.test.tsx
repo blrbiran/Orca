@@ -3,6 +3,7 @@
  * Tester #91: the Board unmounts when hidden (its cards would duplicate Task control's buttons), so a person who opened a
  * card and came back found the columns again and the archived box cleared. The two choices now outlive the unmount.
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
@@ -20,6 +21,7 @@ beforeEach(() => {
     const url = String(input);
     if (url === "/api/control/config") return json(config);
     if (url.startsWith("/api/control/summary")) return json(summary);
+    if (isOpenRead(url)) return json(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return json(recovery);
     if (url === "/api/projects") return json({ projects: [{ projectKey: "orca", controlRepoId: "orca" }] });
     if (url === `/api/control/groups/${groupView.summary.groupId}`) return json(groupView);

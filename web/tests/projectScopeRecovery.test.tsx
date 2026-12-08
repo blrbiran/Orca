@@ -115,7 +115,8 @@ describe("App: a recovery Retry carries its own group's revision", () => {
     // No summary, so no known repository: the explicit group id alone, never the open group's or another's label.
     expect(row.textContent).toContain("zz · cleanup-pending");
     expect((within(row).getByRole("button", { name: "Retry recovery" }) as HTMLButtonElement).disabled).toBe(true);
-    const summaryReads = (): number => panel.requests.filter((request) => request.startsWith("GET /api/control/summary")).length;
+    // #646e: the list the tick (and Re-read) reads is the open groups now.
+    const summaryReads = (): number => panel.requests.filter((request) => request.startsWith("GET /api/control/open-groups")).length;
     const before = summaryReads();
     fireEvent.click(within(row).getByRole("button", { name: "Re-read" }));
     // The read starts in the click itself: no poll tick can be the one counted here.

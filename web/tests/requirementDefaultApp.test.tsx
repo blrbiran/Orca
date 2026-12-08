@@ -3,6 +3,7 @@
  * Issue #220: App hands the operator's agent preferences to the Requirements section, so "Your default" on the New
  * requirement form names the agent and model the server will resolve (web/src/requirementAgent.ts).
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../src/App.js";
@@ -19,6 +20,7 @@ beforeEach(() => {
     if (url === "/api/projects") return json({ projects: [{ projectKey: "repo", controlRepoId: "repo" }] });
     if (url === "/api/control/config") return json(config);
     if (url.startsWith("/api/control/summary")) return json(summary);
+    if (isOpenRead(url)) return json(openReadAnswer(url, summary));
     if (url === "/api/control/recovery") return json(recovery);
     if (url === "/api/control/agents") return json({ schema: "orca-agents-view-v1", installations: [
       { id: "my-claude", kind: "claude", defaults: { model: "local", contextWindow: "agent-default" }, contextOptions: ["agent-default"], version: "1" },

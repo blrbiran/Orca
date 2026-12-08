@@ -15,6 +15,7 @@
  * POSTs are recorded in `posts` and answered by `onPost`, which a test replaces to hold or refuse one.
  * Nothing here touches the network, ~/.orca or any real data (Rule 17).
  */
+import { isOpenRead, openReadAnswer } from "./openRead.js";
 import { rowKey } from "../../src/DecisionList.js";
 import type { Decision } from "../../src/DecisionDetail.js";
 import type { ControlConfigV1, ControlSummaryV1, GroupSummaryV1, GroupViewV1, RecoveryViewV1, RequirementViewV1 } from "../../src/controlTypes.js";
@@ -113,6 +114,7 @@ export function installFakePanel(init: Partial<FakePanel> = {}): FakePanel {
     }
     if (url === "/api/control/config") return json(panel.config);
     if (url.startsWith("/api/control/summary")) return json(panel.summary);
+    if (isOpenRead(url)) return json(openReadAnswer(url, panel.summary));
     if (url === "/api/control/recovery") return json(panel.recovery);
     if (url === "/api/control/agents") return json({ schema: "orca-agents-view-v1", installations: [] });
     if (url === "/api/control/operator/agent-preferences") return json({ schema: "orca-agent-preferences-v1", operatorId: "op", revision: 0, preferences: { perAgent: {} } });

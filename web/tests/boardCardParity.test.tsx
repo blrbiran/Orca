@@ -5,6 +5,7 @@
  * line and stay its accessible name, as on Tasks), and carries the same GroupActionsMenu: Open, Archive, Copy ID, plus
  * Pause or Resume where a drag would allow it (boardDrop). Each item sends the one command the drag sends.
  */
+import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
@@ -93,6 +94,7 @@ describe("App wires the Board card's menu (#94)", () => {
       const url = String(input);
       if (url === "/api/control/config") return json(config);
       if (url.startsWith("/api/control/summary")) return json({ schema: "orca-control-summary-v1", epoch: "epoch-a", changeSeq: 4, resetRequired: false, dispatchBlocked: false, groups: [done] });
+      if (isOpenRead(url)) return json(openReadAnswer(url, { schema: "orca-control-summary-v1", epoch: "epoch-a", changeSeq: 4, resetRequired: false, dispatchBlocked: false, groups: [done] }));
       if (url === "/api/control/recovery") return json({ schema: "orca-control-recovery-v1", epoch: "epoch-a", dispatchBlocked: false, blockers: [] });
       if (url === "/api/projects") return json({ projects: [{ projectKey: "orca", controlRepoId: "orca" }] });
       return json({ error: { code: "not-here", message: url, commandRevision: null, evidenceIds: [], retryable: false } }, 404);
