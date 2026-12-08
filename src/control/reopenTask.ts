@@ -1,6 +1,6 @@
 import { recordActivity } from "./activity.js";
 import type { AdmissionGate } from "./admissionGate.js";
-import { add } from "./budget.js";
+import { add, readGroupBody, reserveCommitment, setAllocationStates } from "./budget.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { commandPrincipalFor } from "./commandClient.js";
 import { dimensions } from "./commands.js";
@@ -10,7 +10,7 @@ import { hasOptionalTaskPolicy } from "./fundedAllowance.js";
 import { readGroupIntegration } from "./integrationScheme.js";
 import { readBudgetProposal, readGroup, readWork, saveGroup, saveWork } from "./queries.js";
 import { retryFundingOf } from "./retryFunding.js";
-import { commandSuccess, groupCommandTarget, readGroupBody, readStopIntent, reserveCommitment, setAllocationStates } from "./stopIntent.js";
+import { commandSuccess, groupCommandTarget, readStopIntent } from "./stopIntent.js";
 import { refuseFlowChild } from "../flow/groups.js";
 import { remainingBudget } from "./tokenPolicy.js";
 import { appendTopUp, topUpSum, withTopUp } from "./workTopUp.js";

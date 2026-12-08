@@ -11,7 +11,7 @@ import { commandAttributionFor } from "../commandClient.js";
 import { ControlError } from "../errors.js";
 import { readArchivedPlan } from "../queries.js";
 import { isMultiGroup } from "../multiGroup.js";
-import { readGroupBody } from "../stopIntent.js";
+import { readGroupBody } from "../budget.js";
 import { readGroupIntegration } from "../integrationScheme.js";
 import type { ControlStore } from "../store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "../webProtocol.js";

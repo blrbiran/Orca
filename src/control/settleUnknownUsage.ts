@@ -1,6 +1,6 @@
 import { amountSchema } from "./schema.js";
 import { boundingCeilingOf, ceilingOutstanding, syncCeilingReserve } from "./liveCeiling.js";
-import { add, budgetBalance, readRun, saveRun, subtract, syncWebBudget } from "./budget.js";
+import { add, budgetBalance, readRun, reserveCommitment, saveRun, setAllocationStates, subtract, syncWebBudget } from "./budget.js";
 import { dimensions } from "./commands.js";
 import { hasTokenPolicy } from "./fundedAllowance.js";
 import { finiteCommitment } from "./tokenPolicy.js";
@@ -11,7 +11,7 @@ import { AGENT_SETTLE_NOTE, settlingPrincipalFor } from "./commandClient.js";
 import { ControlError } from "./errors.js";
 import { readGroup, readBudgetProposal, readWork, saveGroup, saveWork, type GroupRecord } from "./queries.js";
 import { abandonOf, abandonSettlementOf, RUN_ABANDONED } from "./abandonRun.js";
-import { ADOPTABLE_STATES, commandSuccess, groupCommandTarget, latestRequestForRun, readStopIntent, reserveCommitment, setAllocationStates, settleAbandonedRunInTransaction, settleManuallyFailedRequestInTransaction, settleRecoveredRequestInTransaction } from "./stopIntent.js";
+import { ADOPTABLE_STATES, commandSuccess, groupCommandTarget, latestRequestForRun, readStopIntent, settleAbandonedRunInTransaction, settleManuallyFailedRequestInTransaction, settleRecoveredRequestInTransaction } from "./stopIntent.js";
 import { knownZeroProved, releasedSettlementCheckpoint, settlementProof, settlementSame, unmeteredChargeSchema, usageSettlementSchema, workerLostRun, type SettlementRun, type UsageSettlement } from "./usageSettlement.js";
 import { bookSettledUsage } from "./usageLedger.js";
 import type { AdmissionGate } from "./admissionGate.js";

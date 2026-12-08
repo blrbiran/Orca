@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { openFixTask } from "../../src/control/requirementReview.js";
 import { readBudgetProposal, readWork } from "../../src/control/queries.js";
-import { reserveCommitment } from "../../src/control/stopIntent.js";
+import { reserveCommitment } from "../../src/control/budget.js";
 import type { ReviewRound } from "../../src/control/requirementReviewRecord.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
 

@@ -12,7 +12,7 @@ import type { ExecutionProfileRouter } from "./profiles.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import { applyCommand, dimensions, fits, zero } from "./commands.js";
 import { readBudgetProposal, readGroup, readWork, saveGroup, saveWork } from "./queries.js";
-import { add, readRun, subtract, type RunRecord } from "./budget.js";
+import { add, readGroupBody, readRun, setAllocationStates, subtract, type RunRecord } from "./budget.js";
 import { ControlError } from "./errors.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { applyWebCommand } from "./commandLedger.js";
@@ -23,10 +23,8 @@ import {
   commandSuccess,
   groupCommandTarget,
   groupStopState,
-  readGroupBody,
   readStopIntent,
   saveGroupBody,
-  setAllocationStates,
   startSchedulerWake,
   type RunBody,
   type StopDeps,

@@ -8,12 +8,12 @@ import {
   deriveStopState,
   frozenRunIds,
   freezeRun,
-  readGroupBody,
   readStopIntent,
   saveGroupBody,
   saveStopIntent,
   type StopIntentV1,
 } from "../control/stopIntent.js";
+import { readGroupBody } from "../control/budget.js";
 import { isRequirementCallRun, isWebWorkRun } from "../control/webDispatch.js";
 import type { ExecutionProfileRouter } from "../control/profiles.js";
 import type { AdmissionGate } from "../control/admissionGate.js";

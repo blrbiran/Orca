@@ -1,10 +1,10 @@
 import { recordActivity } from "./activity.js";
-import { add, hasObservedUsage } from "./budget.js";
+import { add, hasObservedUsage, releaseCommitment, setAllocationStates } from "./budget.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { isBoundStoppedRun, isTerminallyFailedRun, recoveryRetryCommand, resumableBlockedRun, terminalClosureSchema, type DriveRecord } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
 import { readWork, saveWork } from "./queries.js";
-import { ADOPTABLE_STATES, commandSuccess, groupCommandTarget, latestRequestForRun, readRunBody, releaseCommitment, saveRunBody, setAllocationStates, type RunBody } from "./stopIntent.js";
+import { ADOPTABLE_STATES, commandSuccess, groupCommandTarget, latestRequestForRun, readRunBody, saveRunBody, type RunBody } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
 import { finiteCommitment } from "./tokenPolicy.js";
 import { hasValidUsageSettlement, runEvidenceMissing, settlementArtifact, settlementProof, settlementSame, type SettlementRun } from "./usageSettlement.js";

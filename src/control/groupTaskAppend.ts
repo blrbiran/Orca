@@ -1,4 +1,4 @@
-import { add } from "./budget.js";
+import { add, reserveCommitment } from "./budget.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { ControlError } from "./errors.js";
@@ -7,7 +7,6 @@ import { hasTokenPolicy, saveTokenPolicy } from "./fundedAllowance.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { readArchivedPlan, readBudgetProposal } from "./queries.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "./snapshot.js";
-import { reserveCommitment } from "./stopIntent.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import type { z } from "zod";
 type TaskContract = z.infer<typeof taskContractSchema>;

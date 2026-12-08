@@ -1,11 +1,10 @@
 import { dependencyReady } from "./dependencyReady.js";
 import {hasSavedOrdinaryRetryAuthorization} from "./savedResultNoDispatch.js";
 import { groupRepoIdOf } from "./usageLedger.js";
-import { releaseCommitment } from "./stopIntent.js";
 import { queueStartForSlot, readGroupOrchestration, recordStarted } from "./orchestration.js";
 import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, pendingResumedAttemptOf, persistFundedAllowance, type FundedAllowance } from "./fundedAllowance.js";
 import { finiteCommitment, tokenProofCovers } from "./tokenPolicy.js";
-import { add, syncWebBudget } from "./budget.js";
+import { add, releaseCommitment, syncWebBudget } from "./budget.js";
 import { validateRetryGrantSource } from "./retryGrant.js";
 import { createHash, randomUUID } from "node:crypto";
 import { applyWebCommand, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";

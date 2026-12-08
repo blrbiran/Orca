@@ -1,4 +1,4 @@
-import { finiteCommitment, type BudgetAmount } from "./tokenPolicy.js";
+import { finiteCommitment } from "./tokenPolicy.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { interruptFlowCall, isFlowCallRun } from "../flow/calls.js";
 import { refuseFlowChild } from "../flow/groups.js";
@@ -12,13 +12,12 @@ import { rearmParkedEstimates } from "./estimateParking.js";
 import { ceilingStopWait } from "./usagePause.js";
 import { applyWebCommand, updateRevision, type WebCommandContext } from "./commandLedger.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
-import { dimensions } from "./commands.js";
-import { add, budgetBalance, hasObservedUsage, readRun, subtract } from "./budget.js";
+import { add, blocked, hasObservedUsage, readGroupBody, readRun, releaseCommitment, same, setAllocationStates, type GroupBody } from "./budget.js";
 import { ControlError } from "./errors.js";
 import { clearSpendCapBlock } from "./spendCaps.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { noteRunWrite, recordActivity } from "./activity.js";
-import { readBudgetProposal, readWork, saveWork, type BudgetProposalRecord } from "./queries.js";
+import { readBudgetProposal, readWork, saveWork } from "./queries.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import { continuationWakeBody, rearmFailedContinuation } from "./continuation.js";
 import { nextClaimableTask } from "./webDispatch.js";
@@ -120,23 +119,6 @@ const handoffRequestBodySchema = z
   .strict();
 
 export type HandoffRequestBody = z.infer<typeof handoffRequestBodySchema>;
-export type GroupBody = {
-  groupId: string;
-  status: string;
-  stopped: boolean;
-  used: Amount;
-  reserved: Amount;
-  limit: BudgetAmount;
-  ledger: {
-    groupLimit: BudgetAmount;
-    used: Amount;
-    committedRemaining: Amount;
-    explicitUnallocatedReserve: BudgetAmount;
-    budgetDeficit: Amount;
-    usageUnknown: boolean;
-  };
-  [key: string]: unknown;
-};
 export interface RunBody {
   runId: string;
   groupId: string;
@@ -162,12 +144,6 @@ export interface RunBody {
   [key: string]: unknown;
 }
 
-const same = (left: unknown, right: unknown): boolean => canonicalBytes(left).compare(canonicalBytes(right)) === 0;
-
-function blocked(detail: string): never {
-  throw new ControlError("recovery-blocked", detail);
-}
-
 function parseStored<T>(schema: z.ZodType<T>, value: string, detail: string): T {
   const parsed = schema.safeParse(JSON.parse(value));
   if (!parsed.success) return blocked(`${detail}:${parsed.error.issues[0]?.message ?? "invalid"}`);
@@ -187,15 +163,6 @@ export function commandSuccess(context: WebCommandContext, result: CommandSucces
     target: context.rawCommand.target, commandRevision: context.nextCommandRevision, projectionSeq: context.nextProjectionSeq,
     effectivePayloadHash: context.effectivePayloadHash, authorityCommandHash: context.authorityCommandHash, result,
   } };
-}
-
-export function readGroupBody(store: ControlStore, groupId: string): GroupBody {
-  const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-  if (!row) throw new ControlError("group-not-found");
-  const group = JSON.parse(String(row.body)) as GroupBody;
-  if (group.groupId !== groupId || !same(group.used, group.ledger.used) || !same(group.reserved, group.ledger.committedRemaining)
-    || !same(group.limit, group.ledger.groupLimit)) return blocked("group-ledger-mirror");
-  return group;
 }
 
 export function saveGroupBody(store: ControlStore, group: GroupBody): void {
@@ -1141,63 +1108,6 @@ export function interruptEstimate(store: ControlStore, groupId: string, estimate
   estimate.state = "interrupted";
   store.db.prepare("UPDATE estimates SET state=?,body=? WHERE group_id=? AND id=?")
     .run(estimate.state, canonicalBytes(estimate).toString("utf8"), groupId, estimateId);
-  recordProjectionChange(store, [groupId]);
-}
-
-export function setAllocationStates(
-  store: ControlStore,
-  groupId: string,
-  ownerId: string,
-  state: BudgetProposalRecord["allocations"][number]["state"],
-  amounts?: { work: Amount; handoff: Amount },
-): void {
-  if (["held", "continuing", "terminal"].includes(state)) {
-    const row = store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id=?").get(groupId, ownerId);
-    const work = row && JSON.parse(String(row.body)) as (ReturnType<typeof readWork> & { retryGrantSourceRunId?: string }) | undefined;
-    if (work?.retryGrantSourceRunId !== undefined) { delete work.retryGrantSourceRunId; saveWork(store, groupId, work); }
-  }
-  const proposal = readBudgetProposal(store, groupId);
-  let changed = false;
-  for (const allocation of proposal.allocations) {
-    if (allocation.ownerKind !== "task" || allocation.ownerId !== ownerId) continue;
-    const amount = amounts?.[allocation.bucket as "work" | "handoff"];
-    if (amount && dimensions.some(d => allocation.amount[d] !== amount[d])) { allocation.amount = { ...amount }; changed = true; }
-    if (allocation.state !== state) { allocation.state = state; changed = true; }
-  }
-  if (!changed) return;
-  store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(proposal).toString("utf8"), groupId);
-  recordProjectionChange(store, [groupId]);
-}
-
-/** Give the group reserve back for a commitment that has ended, keeping every ledger mirror in sync. */
-export function releaseCommitment(store: ControlStore, groupId: string, released: Amount): void {
-  moveCommitment(store, groupId, (reserved) => subtract(reserved, released));
-}
-
-/**
- * Issue fixes spec §4.2(2): commit part of the group reserve again -- retry-task re-reserves the task's grant after
- * releasing its failed run's remainder -- keeping every ledger mirror in sync. The caller has checked the reserve covers it.
- */
-export function reserveCommitment(store: ControlStore, groupId: string, reserved: Amount): void {
-  moveCommitment(store, groupId, (current) => add(current, reserved));
-}
-
-/** The one ledger write both directions share: the group's committed amount, then every mirror recomputed from it. */
-function moveCommitment(store: ControlStore, groupId: string, next: (reserved: Amount) => Amount): void {
-  const group = readGroupBody(store, groupId);
-  const proposal = readBudgetProposal(store, groupId);
-  group.reserved = next(group.reserved);
-  const balance = budgetBalance(group.limit, group.used, group.reserved);
-  group.ledger = {
-    ...group.ledger, used: group.used, committedRemaining: group.reserved,
-    explicitUnallocatedReserve: balance.reserve, budgetDeficit: balance.deficit,
-  };
-  const reserve = proposal.allocations.find(allocation => allocation.ownerKind === "reserve");
-  if (!reserve) return blocked("reserve-allocation-missing");
-  reserve.amount = balance.reserve;
-  proposal.explicitUnallocatedReserve = balance.reserve;
-  writeGroupBody(store, groupId, JSON.stringify(group));
-  store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(proposal).toString("utf8"), groupId);
   recordProjectionChange(store, [groupId]);
 }
 
