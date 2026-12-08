@@ -1,3 +1,4 @@
+import { flowRoleSql } from "../flow/groups.js";
 import { terminalKindOf, type TerminalKind } from "./archivedMark.js";
 import { ControlError } from "./errors.js";
 import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembershipSchema.js";
@@ -24,15 +25,61 @@ export function openMembershipKind(mark: unknown, readBody: () => unknown): Term
   }
 }
 
-/** Call only in a read snapshot and after the owner qualifies the installed projection's producer. */
-export function indexedOpenMembershipIds(store: ControlStore): string[] | null {
+export type MembershipRead = "verified-membership-snapshot";
+/** `cards`: open and diagnostic plan groups (flow groups excluded) -- the card readers' set. `unmarked`: every group that may
+ *  carry no terminal mark, flow groups included -- a superset the caller still filters by body, for readers (recovery)
+ *  that never excluded flow groups. */
+export type MembershipScope = "cards" | "unmarked";
+
+/**
+ * #644 §9.5 A0: the ids a reader needs, without reading retained history. Call only in a read snapshot.
+ *
+ * With the projection installed, verified and complete, the answer is the fact rows of the wanted kinds joined to the
+ * current `groups` rows, plus every dirty key classified live. That is exact without a clean projection: the update
+ * trigger deletes a key's fact in the statement that marks it dirty, so once the backfill has completed every current
+ * group has a current fact or a dirty row, never neither; a stale extra fact (a replaced rowid) is dropped by the
+ * primary-key join. Cost is O(wanted + dirty), not O(history). Otherwise the same classification runs over every row
+ * in SQL (`openMembershipMarkSql`), with no JSON.parse of a terminal body in JS.
+ */
+export function membershipIds(store: ControlStore, scope: MembershipScope, mode?: MembershipRead): string[] {
+  const indexed = mode === "verified-membership-snapshot" ? indexedMembershipIds(store, scope) : null;
+  if (indexed !== null) return indexed;
+  return classified(store, store.db.prepare(`SELECT g.id AS id, ${flowRoleSql("g")} IS NOT NULL AS flow, ${openMembershipMarkSql} AS mark
+    FROM main.groups g ORDER BY g.id COLLATE BINARY`).all(), scope);
+}
+
+function wanted(scope: MembershipScope, flow: boolean, kind: () => ReturnType<typeof openMembershipKind>): boolean {
+  if (flow) return scope === "unmarked";
+  const membership = kind();
+  return membership === "open" || membership === "diagnostic";
+}
+
+function classified(store: ControlStore, rows: ReadonlyArray<Record<string, unknown>>, scope: MembershipScope): string[] {
+  const readBody = store.db.prepare("SELECT body FROM main.groups WHERE id=?");
+  return rows.filter(row => wanted(scope, row.flow === 1, () => openMembershipKind(row.mark, () => JSON.parse(String(readBody.get(String(row.id))?.body)))))
+    .map(row => String(row.id));
+}
+
+function indexedMembershipIds(store: ControlStore, scope: MembershipScope): string[] | null {
   try { if (inspectGroupMembership(store.db).length === 0) return null; }
   catch (error) {
     if (error instanceof GroupMembershipExitRefusal) return null;
     throw error;
   }
-  if (store.db.prepare(`SELECT 1 FROM main.derived_group_membership_state WHERE singleton=1 AND complete=1
-    AND NOT EXISTS (SELECT 1 FROM main.derived_group_membership_dirty)`).get() === undefined) return null;
-  return store.db.prepare(`SELECT g.id FROM main.derived_group_membership AS m JOIN main.groups AS g ON g.id=m.id
-    WHERE m.membership IN ('open','diagnostic') ORDER BY m.id COLLATE BINARY`).all().map(row => String(row.id));
+  if (store.db.prepare("SELECT 1 FROM main.derived_group_membership_state WHERE singleton=1 AND complete=1").get() === undefined) return null;
+  const kinds = scope === "cards" ? "'open','diagnostic'" : "'open','diagnostic','not-a-card'";
+  // A dirty key's live verdict replaces its fact: a same-id INSERT OR REPLACE (recursive triggers off) leaves both.
+  const facts = store.db.prepare(`SELECT g.id AS id FROM main.derived_group_membership AS m JOIN main.groups AS g ON g.id=m.id
+    WHERE m.membership IN (${kinds}) AND NOT EXISTS (SELECT 1 FROM main.derived_group_membership_dirty AS d WHERE d.id=m.id)
+    ORDER BY m.id COLLATE BINARY`).all().map(row => String(row.id));
+  // CROSS JOIN keeps the dirty table as the outer loop: O(dirty), never a scan of groups.
+  const dirty = classified(store, store.db.prepare(`SELECT g.id AS id, ${flowRoleSql("g")} IS NOT NULL AS flow, ${openMembershipMarkSql} AS mark
+    FROM main.derived_group_membership_dirty AS d CROSS JOIN main.groups AS g ON g.id=d.id`).all(), scope);
+  if (dirty.length === 0) return facts;
+  return [...new Set([...facts, ...dirty])].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+}
+
+/** The card set through the projection only; null when it is not installed, verified and complete. */
+export function indexedOpenMembershipIds(store: ControlStore): string[] | null {
+  return indexedMembershipIds(store, "cards");
 }

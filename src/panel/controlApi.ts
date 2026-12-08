@@ -325,7 +325,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     // request-scoped cache makes both readers decode each group's stored bodies once.
     const cache: GroupSourceCache = new Map();
     const summary = readControlSummary(deps.store, deps.epoch, since, false, cache);
-    return { ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache, confirmDefaults()), summary.groups)) };
+    return { ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache, confirmDefaults(), undefined, deps.openMembershipRead), summary.groups)) };
   };
 
   app.get("/api/control/summary", asyncRoute((req, res) => {
@@ -379,7 +379,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       sendControlError(res, 400, "query-invalid", "sinceChangeSeq must be a canonical decimal safe integer");
       return;
     }
-    res.json(readControlOverview(deps.store, deps.epoch, since, undefined, confirmDefaults()));
+    res.json(readControlOverview(deps.store, deps.epoch, since, undefined, confirmDefaults(), undefined, deps.openMembershipRead));
   }));
 
   // Accounts spec §5.3: every principal reads usage (the permission table's reading is open to every row).
@@ -408,7 +408,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   app.get("/api/control/groups", (_req, res) => {
     const cache: GroupSourceCache = new Map();
     const summary = readControlSummary(deps.store, deps.epoch, null, true, cache);
-    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults()), summary.groups)) });
+    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults(), undefined, deps.openMembershipRead), summary.groups)) });
   });
 
   // N1 spec §11.2: a requirement's details; its group view is refused while it is clarifying (DR25).
@@ -667,7 +667,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     const view = readOnlySnapshot(deps.store, () => {
       const summary = readDecoratedSummary(null);
       let recovery;
-      try { recovery = readControlRecovery(deps.store, deps.epoch); }
+      try { recovery = readControlRecovery(deps.store, deps.epoch, { membership: deps.openMembershipRead }); }
       catch { /* As with the legacy route's JSON non-200, only the recovery blocker count falls back to zero. */ }
       return workHealthSchema.parse({ schema: "orca-control-work-health-v1", ...workHealthFacts(summary, recovery ?? {}) });
     });
@@ -676,7 +676,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
 
   app.get("/api/control/recovery", (req, res) => {
     // Tester #372: `?all=1` lists the finished handoff rows too.
-    res.json(readControlRecovery(deps.store, deps.epoch, { all: req.query.all === "1" }));
+    res.json(readControlRecovery(deps.store, deps.epoch, { all: req.query.all === "1", membership: deps.openMembershipRead }));
   });
 
   app.get("/api/control/repositories/:repoId/workspace", (req, res) => {

@@ -8,16 +8,18 @@ import { claudeCodexResolveAgent } from "../../tests/panel/fixtures/controlPanel
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 
 const sizes = (process.env.BENCH_SIZES ?? "0,2000,20000").split(",").map(Number);
+// BENCH_INDEX=on: the boot reads through the verified membership projection (the setting on), after a full backfill.
+const indexed = process.env.BENCH_INDEX === "on";
 const rounds = Number(process.env.BENCH_ROUNDS ?? 9);
 const emit = (entry: object) => console.log(JSON.stringify(entry));
 const q = (values: number[], f: number) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * f) - 1]!;
 
-emit({ node: process.version, platform: process.platform, rounds });
+emit({ node: process.version, platform: process.platform, rounds, indexed });
 for (const archived of sizes) {
   const h = createHarness();
   try {
     const paths = await h.workspace();
-    const panel = await h.boot("bench-epoch", paths, { resolveAgent: claudeCodexResolveAgent });
+    const panel = await h.boot("bench-epoch", paths, { resolveAgent: claudeCodexResolveAgent, ...(indexed ? { openMembershipRead: "verified-membership-snapshot" as const } : {}) });
     const imported = await command(panel, "/api/control/groups/import-plan", { commandId: "import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" } });
     assert.ok(imported.status === 200 || imported.status === 201, JSON.stringify(imported.body));
     // Archived history: the live group's own body, archived, under N ids (same plan hash; owner checks may make some
@@ -28,10 +30,12 @@ for (const archived of sizes) {
       for (let i = 0; i < archived; i++) {
         const id = `old-${String(i).padStart(6, "0")}`;
         insert.run(id, JSON.stringify({ ...body, groupId: id, archived: { at: 1, actor: "fixture" } }));
+        // Retained history is not only group rows: each archived group keeps a work item and a finished run.
+        panel.store.db.prepare("INSERT INTO work_items(group_id,id,target_version,body) VALUES (?,?,1,?)").run(id, "a", JSON.stringify({ status: "done", kind: "task", taskId: "a" }));
+        panel.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,1,0,?)").run(`run-${id}`, id, "a", JSON.stringify({ phase: "work", state: "succeeded" }));
       }
     });
-    let turns = 0;
-    while (advanceGroupMembership(panel.store).kind !== "ready") assert.ok(++turns < 2_000);
+    if (indexed) { let turns = 0; while (advanceGroupMembership(panel.store).kind !== "ready") assert.ok(++turns < 2_000); }
     const timed = async (path: string) => {
       const started = performance.now();
       const res = await panel.session.fetch(path);

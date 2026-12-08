@@ -323,6 +323,19 @@ export const schema27To28 = `CREATE INDEX IF NOT EXISTS outbox_undelivered ON ou
 CREATE INDEX IF NOT EXISTS scheduler_wakes_undelivered ON scheduler_wakes(delivered) WHERE delivered=0;
 `;
 
+/**
+ * #644 §9.5 A0: read-path indexes created idempotently at every writable open, with no schema-version step. A version
+ * bump would make the previous binary refuse the store (store.ts admits only known versions), so a purely additive
+ * index rides outside the version marker instead: an older binary opens the store and ignores an index it does not know.
+ * `runs(active) WHERE active=1` is the shape 27 → 28 uses (`outbox(delivered) WHERE delivered=0`); a `runs(id)` partial
+ * index is not chosen by the planner for `WHERE active=1 ORDER BY rowid` without ANALYZE (measured, independent review).
+ * `runs_checkpoint_conflict` serves recovery's inactive arm (controlViews.ts blockedRunRows); a query must repeat its
+ * WHERE terms exactly for the planner to use it.
+ */
+export const readPathIndexes = `CREATE INDEX IF NOT EXISTS runs_active ON runs(active) WHERE active=1;
+CREATE INDEX IF NOT EXISTS runs_checkpoint_conflict ON runs(active) WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict';
+`;
+
 /** 23 → 24: idempotent per column (see usageDetailColumns). */
 
 function migrate23To24(store: DatabaseSync): void {

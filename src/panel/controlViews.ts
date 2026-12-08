@@ -85,7 +85,7 @@ import { workingTreeWaitingFor } from "../control/workingTreeDelivery.js";
 import { historyAcceptanceRecordSchema, historySatisfied } from "../control/historyAcceptance.js";
 import { readSchedule } from "../control/schedules/store.js";
 import { archivedMarkOf, terminalKindOf } from "../control/archivedMark.js";
-import { indexedOpenMembershipIds, openMembershipKind, openMembershipMarkSql } from "../control/groupMembershipProjection.js";
+import { indexedOpenMembershipIds, membershipIds, openMembershipKind, openMembershipMarkSql, type MembershipRead } from "../control/groupMembershipProjection.js";
 import { workItemCategory, type WorkItemCategory } from "../control/workItemCategory.js";
 import { workBranchRef } from "../control/workspace.js";
 import { orchestrationSummary } from "../control/orchestration.js";
@@ -1220,9 +1220,11 @@ function storedRequirementBlock(store: ControlStore, groupId: string): boolean |
   } catch { return null; }
 }
 
-function withoutFlowGroups(store: ControlStore, groupIds: readonly string[]): string[] {
+/** #644 §9.5: the flow role of the named groups only -- a delta must not scan every group to learn which are flow. */
+export function withoutFlowGroups(store: ControlStore, groupIds: readonly string[]): string[] {
   if (groupIds.length === 0) return [];
-  const flow = new Set(store.db.prepare(`SELECT g.id AS id FROM groups g WHERE ${flowRoleSql("g")} IS NOT NULL`).all().map(row => String(row.id)));
+  const flow = new Set(store.db.prepare(`SELECT g.id AS id FROM json_each(?) ids JOIN groups g ON g.id=ids.value WHERE ${flowRoleSql("g")} IS NOT NULL`)
+    .all(JSON.stringify(groupIds)).map(row => String(row.id)));
   return groupIds.filter(groupId => !flow.has(groupId));
 }
 
@@ -2400,9 +2402,31 @@ function undeliveredHandoffRows(store: ControlStore): Array<{ outboxId: string; 
  * Tester #372 (human ruling: a read-side filter only, #170 stays open): by default the handoff outbox lists only rows whose
  * request is not finished, and `finishedHidden` counts the finished ones left out; `all` lists every row. No row is written.
  */
-export function readControlRecovery(store: ControlStore, epoch: string, options: { all?: boolean } = {}): RecoveryViewV1 {
+/** #644 §9.5 A0: the groups that may carry no terminal mark, read once per recovery request (flow groups included; every
+ *  helper still applies its own body test, so the set only has to be a superset of what each would have kept). */
+interface UnmarkedGroups { ids: string; rows(order: "rowid" | "id"): Array<{ id: string; body: string }> }
+function unmarkedGroups(store: ControlStore, mode?: MembershipRead): UnmarkedGroups {
+  const ids = JSON.stringify(membershipIds(store, "unmarked", mode));
+  let rows: Array<{ rowid: number; id: string; body: string }> | undefined;
+  return {
+    ids,
+    rows(order) {
+      rows ??= store.db.prepare("SELECT g.rowid AS rowid, g.id AS id, g.body AS body FROM json_each(?) ids JOIN groups g ON g.id=ids.value")
+        .all(ids).map(row => ({ rowid: Number(row.rowid), id: String(row.id), body: String(row.body) }));
+      return [...rows].sort(order === "rowid" ? (a, b) => a.rowid - b.rowid : (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    },
+  };
+}
+
+export function readControlRecovery(store: ControlStore, epoch: string, options: { all?: boolean; membership?: MembershipRead } = {}): RecoveryViewV1 {
+  // One snapshot for the candidate set and every body read from it (cursor-safety design §15).
+  return withReadScope(store, () => readControlRecoveryScoped(store, epoch, options));
+}
+
+function readControlRecoveryScoped(store: ControlStore, epoch: string, options: { all?: boolean; membership?: MembershipRead }): RecoveryViewV1 {
+  const unmarked = unmarkedGroups(store, options.membership);
   const terminalRuns = terminalRunRows(store);
-  const reviewFixStops = reviewFixStopRows(store);
+  const reviewFixStops = reviewFixStopRows(store, unmarked);
   const deferredWakes = deferredWakeRows(store);
   const blockedRuns = blockedRunRows(store);
   const blockedCalls = blockedCallRows(store);
@@ -2410,11 +2434,11 @@ export function readControlRecovery(store: ControlStore, epoch: string, options:
   const outboxRows = undeliveredHandoffRows(store);
   const handoffOutbox = options.all === true ? outboxRows : outboxRows.filter((row) => row.delivery !== "finished");
   const finishedHidden = outboxRows.length - handoffOutbox.length;
-  const heldTasks = heldTaskRows(store);
-  const ceilingStops = ceilingStopRows(store);
+  const heldTasks = heldTaskRows(store, unmarked);
+  const ceilingStops = ceilingStopRows(store, unmarked);
   const unresolvedRuns = unresolvedRunRows(store);
-  const integrationBlocked = integrationBlockedRows(store);
-  const failedRounds = failedRoundRows(store);
+  const integrationBlocked = integrationBlockedRows(store, unmarked);
+  const failedRounds = failedRoundRows(store, unmarked);
   const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }), ...(failedRounds.length === 0 ? {} : { failedRounds }) };
   const parsed = recoveryViewSchema.safeParse(view);
   if (!parsed.success) return blocked(`recovery-view:${parsed.error.issues[0]?.message ?? "invalid"}`);
@@ -2458,7 +2482,12 @@ function deferredWakeRows(store: ControlStore): Array<{ groupId: string; kind: s
  */
 function blockedRunRows(store: ControlStore): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> = [];
-  for (const row of store.db.prepare("SELECT id,body,active FROM runs WHERE active=1 OR (CASE WHEN json_valid(body) THEN json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict' ELSE 0 END) ORDER BY rowid").all()) {
+  // Two indexed arms merged in rowid order (#644 §9.5): one OR across both made SQLite scan every run ever written.
+  const rows = [
+    ...store.db.prepare("SELECT rowid AS seq,id,body,active FROM runs WHERE active=1").all(),
+    ...store.db.prepare("SELECT rowid AS seq,id,body,active FROM runs WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict'").all(),
+  ].sort((a, b) => Number(a.seq) - Number(b.seq));
+  for (const row of rows) {
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; taskId?: unknown; phase?: unknown; state?: unknown; checkpointId?: unknown; liveCeilingStop?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } };
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;
     if (!(Number(row.active) === 1 && resumableBlockedRun(run)) && !repairableCeilingBlock(run, Number(row.active))) continue;
@@ -2496,9 +2525,9 @@ function blockedCallRows(store: ControlStore): Array<{ groupId: string; runId: s
  * retryRequirementInTransaction); the same condition as the status line (reads.ts): no consensus, the latest round
  * failed, and no draft but a rejected one.
  */
-function failedRoundRows(store: ControlStore): Array<{ groupId: string; roundNo: number; reason: string | null; next: string }> {
+function failedRoundRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{ groupId: string; roundNo: number; reason: string | null; next: string }> {
   const out: Array<{ groupId: string; roundNo: number; reason: string | null; next: string }> = [];
-  for (const row of store.db.prepare("SELECT id,body FROM groups ORDER BY rowid").all()) {
+  for (const row of unmarked.rows("rowid")) {
     const groupId = String(row.id);
     let body: Record<string, unknown>;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; }
@@ -2536,9 +2565,9 @@ function capBlockedRows(store: ControlStore): Array<{ groupId: string; scope: st
  * Only a blocking record is a row: `conflict`/`resolving` are already integration-review steps with their own copy, and an
  * idle or delivered record owes nothing.
  */
-function integrationBlockedRows(store: ControlStore): Array<{ groupId: string; delivery: string; reason: string; next: string }> {
+function integrationBlockedRows(_store: ControlStore, unmarked: UnmarkedGroups): Array<{ groupId: string; delivery: string; reason: string; next: string }> {
   const out: Array<{ groupId: string; delivery: string; reason: string; next: string }> = [];
-  for (const row of store.db.prepare("SELECT id, body FROM groups ORDER BY id").all()) {
+  for (const row of unmarked.rows("id")) {
     let group: Record<string, unknown>;
     try { group = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; }
     if (archivedMarkOf(group) !== null) continue;
@@ -2568,11 +2597,11 @@ export function heldTaskOf(groupId: string, taskId: string, run: { state?: unkno
  * Tester #513: an auto-continued stop whose own grant the overshoot emptied is `ready` (not waiting), and is listed too --
  * its wait is the task's own budget, whose only exits are the top-up retry and accept-attempt.
  */
-function ceilingStopRows(store: ControlStore): Array<{ groupId: string; taskId: string; runId: string; cause: "group" | "pause-line"; next: string[] }> {
+function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{ groupId: string; taskId: string; runId: string; cause: "group" | "pause-line"; next: string[] }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; cause: "group" | "pause-line"; next: string[] }> = [];
-  const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE json_valid(body) AND ("
+  const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE group_id IN (SELECT value FROM json_each(?)) AND json_valid(body) AND ("
     + "(json_extract(body,'$.status')='blocked' AND (json_extract(body,'$.groupCapStop') IS NOT NULL OR json_extract(body,'$.usagePause') IS NOT NULL))"
-    + " OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL)) ORDER BY group_id,id").all();
+    + " OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL)) ORDER BY group_id,id").all(unmarked.ids);
   for (const row of rows) {
     const groupId = String(row.group_id);
     const group = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
@@ -2584,9 +2613,9 @@ function ceilingStopRows(store: ControlStore): Array<{ groupId: string; taskId: 
   return out;
 }
 
-function heldTaskRows(store: ControlStore): Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }> {
+function heldTaskRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }> = [];
-  const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE json_valid(body) AND json_extract(body,'$.status')='held' ORDER BY group_id,id").all();
+  const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE group_id IN (SELECT value FROM json_each(?)) AND json_valid(body) AND json_extract(body,'$.status')='held' ORDER BY group_id,id").all(unmarked.ids);
   for (const row of rows) {
     const groupId = String(row.group_id);
     const work = parseJson(row.body, `work-invalid:${String(row.id)}`) as { kind?: unknown; taskId?: unknown; currentRunId?: unknown };
@@ -2640,9 +2669,9 @@ function unresolvedRunRows(store: ControlStore): Array<{ groupId: string; taskId
 type ReviewFixStopRow = { groupId: string; taskId: string; runId: string; reason: string; next: string[] };
 
 /** An exhausted review fix remains visible after close-run, when the generic terminal-run row disappears. */
-function reviewFixStopRows(store: ControlStore): ReviewFixStopRow[] {
+function reviewFixStopRows(store: ControlStore, unmarked: UnmarkedGroups): ReviewFixStopRow[] {
   const out: ReviewFixStopRow[] = [];
-  for (const row of store.db.prepare("SELECT id,body FROM groups ORDER BY rowid").all()) {
+  for (const row of unmarked.rows("rowid")) {
     const groupId = String(row.id);
     try {
       const body = JSON.parse(String(row.body));

@@ -78,6 +78,8 @@ export interface BootOptions {
   listModels?: ExecutionPort["listModels"];
   /** Agent version auto-refresh spec 2026-10-20 §3.3: what the port answers for a version refresh; absent, it has none. */
   refreshAgentVersions?: ExecutionPort["refreshAgentVersions"];
+  /** #644 §9.5: the boot's membership read mode, as server.ts resolves it from the setting; absent is the legacy read. */
+  openMembershipRead?: "verified-membership-snapshot";
 }
 
 export interface Harness {
@@ -187,7 +189,7 @@ export function createHarness(): Harness {
         opts: { by: "operator", bind: "127.0.0.1", port: 0, confirmedExternal: false, correctionsDir: join(root, "corrections"), repos: [] },
         reviews, statics: { get: () => undefined, indexHtml: undefined, names: [] }, auth,
         // Plan T14 (W6-10/W6-19): the read routes ask the same port object the service confirms through.
-        control: { store, epoch, config: trustedConfig, service, port },
+        control: { store, epoch, config: trustedConfig, service, port, ...(options.openMembershipRead === undefined ? {} : { openMembershipRead: options.openMembershipRead }) },
       } as never);
 
       const server: Server = createServer(app);

@@ -72,8 +72,9 @@ describe("opt-in open group reads", () => {
       const updated = compare(null);
       expect(updated.summary.changeSeq).toBe(cursor);
       expect(updated.groupIds).toEqual([GROUP, "terminal-other"]);
+      // #644 §9.5 A0: the dirty key is classified live beside the index; the index is still the read (ruling 2026-12-08).
       expect(compare(cursor, mode)).toEqual(updated);
-      expect(usedIndex()).toBe(false);
+      expect(usedIndex()).toBe(true);
       store.db.exec("INSERT INTO derived_group_membership VALUES ('terminal-other','open'); DELETE FROM derived_group_membership_dirty WHERE id='terminal-other'");
       expect(compare(cursor, mode)).toEqual(updated);
       expect(usedIndex()).toBe(true);

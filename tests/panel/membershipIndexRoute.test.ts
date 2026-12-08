@@ -66,7 +66,7 @@ function preparedSQL(): { calls: string[]; restore: () => void } {
   const original = DatabaseSync.prototype.prepare;
   const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (this: DatabaseSync, sql: string, ...rest: never[]) {
     calls.push(String(sql));
-    return original.call(this, sql, ...rest);
+    return (original as (this: DatabaseSync, sql: string, ...rest: never[]) => unknown).call(this, sql, ...rest);
   } as never);
   return { calls, restore: () => spy.mockRestore() };
 }
@@ -134,7 +134,7 @@ describe("the pump's own pass advances the index, so the wiring is exercised end
         seedZeroQuestion({ store }, "g-open");
         // Whatever else the pass calls may refuse on this fixture; the equality below is only about sqlite_master.
         const service = { systemDebugPass: async () => undefined, checksPass: async () => undefined, schedulesPass: async () => ({ crashes: [] }),
-          autoConfirmUnlimitedPass: async () => ({ refused: [] }), autoStart: async () => undefined, autoResolveIntegrationConflicts: async () => undefined } as unknown as WebControlService;
+          autoConfirmUnlimitedPass: async () => ({ refused: [] }), autoStart: async () => undefined, autoResolveIntegrationConflicts: async () => undefined } as unknown as InstanceType<typeof WebControlService>;
         const { pump } = createOrchestrationPump({
           store, service, admissionGate: createAdmissionGate(), wakeHandlers: {}, getDriver: () => null, getFlow: () => null,
           flowProjects: () => [], startCorrectionExport: () => {}, startArtifactsSizing: () => {},

@@ -12,7 +12,8 @@ import { hasRequirementBlock } from "../control/requirementRecords.js";
 import { awaitingPersonConfirm } from "../control/autoConfirm.js";
 import type { ImportDefaults } from "../control/planImport.js";
 import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type OverviewDestinationV1 } from "../control/webProtocol.js";
-import { BUSY_WORK, decodeRecoveryBlockerRow, readOverviewGroupSource, type GroupSourceCache } from "./controlViews.js";
+import { BUSY_WORK, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
+import { membershipIds, type MembershipRead } from "../control/groupMembershipProjection.js";
 
 type Source = NonNullable<ReturnType<typeof readOverviewGroupSource>>;
 const UNKNOWN_RUN = new Set(["unknown", "attempt-unknown", "attempt-proof-invalid"]);
@@ -241,13 +242,12 @@ function overviewGroupIds(store: ControlStore, changes: ReturnType<typeof readPr
   if (changes === null || changes.resetRequired) return null;
   const ids = changes.groups.map((group) => group.groupId);
   if (ids.length === 0) return [];
-  const flow = new Set(store.db.prepare(`SELECT g.id AS id FROM groups g WHERE ${flowRoleSql("g")} IS NOT NULL`).all().map((row) => String(row.id)));
-  return ids.filter((groupId) => !flow.has(groupId));
+  return withoutFlowGroups(store, ids);
 }
 
 /** Synchronous, request-local stored facts only. Navigation never asserts command eligibility. `sinceChangeSeq`: only
  * the groups that moved since it, or -- when none did -- the tiny empty shape the summary also answers. */
-export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number }): OverviewV1 {
+export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number }, membership?: MembershipRead): OverviewV1 {
   const changes = sinceChangeSeq === null || selected !== undefined ? null : readProjectionChanges(store, sinceChangeSeq);
   const changed = selected?.groupIds ?? overviewGroupIds(store, changes);
   const changeSeq = selected?.changeSeq ?? changes?.changeSeq ?? readProjectionState(store).changeSeq;
@@ -259,9 +259,8 @@ export function readControlOverview(store: ControlStore, epoch: string, sinceCha
     steps.set(key, { key, kind, groupId, repoId, taskId, runId, reason, ownerRequired: ownerRequired || (steps.get(key)?.ownerRequired ?? false), destination });
   };
   // Flow engine spec §6.2: a flow run's groups are shown by its run page (Task 16), not here.
-  const rows = changed === null
-    ? store.db.prepare(`SELECT g.id AS id FROM groups g WHERE ${flowRoleSql("g")} IS NULL ORDER BY g.id`).all()
-    : changed.map((id) => ({ id }));
+  // #644 §9.5 A0: a complete read walks the card set (open + diagnostic), never the archived history.
+  const rows = (changed ?? membershipIds(store, "cards", membership)).map((id) => ({ id }));
   for (const row of rows) {
     const groupId = String(row.id);
     let repoId: string | null = null;

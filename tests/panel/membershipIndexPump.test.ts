@@ -155,17 +155,20 @@ function pool(store: ControlStore, lines: string[]): void {
 }
 
 describe("the read route falls back to the legacy scan whenever the index cannot be trusted", () => {
-  it("a raw UPDATE that the triggers could not see leaves the reader on the legacy path until the pump repairs it", async () => {
+  // #644 §9.5 A0 (ruling 2026-12-08 third round, 「这次批准改写所有必要的判据」): a dirty key no longer sends the whole read
+  // to the legacy scan. The trigger deleted its fact when it marked it dirty, so the reader answers from the index and
+  // classifies only the dirty key live -- the same answer, without walking every group on each write burst.
+  it("a raw UPDATE the triggers recorded as dirty is classified live while the rest comes from the index", async () => {
     const store = await tempStore();
     seedZeroQuestion({ store }, "g-open");
     seedZeroQuestion({ store }, "g-late");
     installOrThrow(store);
     for (let i = 0; i < 20 && advanceGroupMembership(store).kind !== "ready";) { /* drain */ }
     store.db.exec(`UPDATE groups SET body=json_set(body,'$.archived',json('{"at":1,"actor":"t"}')) WHERE id='g-late'`);
-    // The index's own trigger recorded the key as dirty, so the first read must NOT answer from the stale index.
+    // The index's own trigger recorded the key as dirty: its stale 'open' fact must not count, its live verdict does.
     const seen = indexedSelectSeen(store);
     const before = readOnlySnapshot(store, () => readOpenGroupSummary(store, "epoch", null, new Map(), "verified-membership-snapshot"));
-    expect(seen()).toBe(false);
+    expect(seen()).toBe(true);
     expect(before.groupIds).toEqual(["g-open"]);
     expect(readMembershipHealth(store)).toMatchObject({ state: "pending", dirty: 1 });
     for (let i = 0; i < 20 && advanceGroupMembership(store).kind !== "ready";) { /* repair */ }
