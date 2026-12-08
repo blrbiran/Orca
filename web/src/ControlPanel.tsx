@@ -29,7 +29,7 @@ import { ALL_PROJECTS } from "./projectScope.js";
 import type { GroupScope } from "./projectScope.js";
 import type {
   AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, ControlConfigV1, ControlSummaryV1, GroupViewV1, ModelListState,
-  PlanLibraryEntryV1, RecoveryViewV1, RepositoryIntegrationV1, RepositoryWorkspaceV1,
+  PlanLibraryEntryV1, RecoveryViewV1, RepositoryIntegrationV1, RepositoryWorkspaceV1, GroupSummaryV1, TerminalCountV1,
 } from "./controlTypes.js";
 import { initialControlState } from "./controlState.js";
 import type { ControlClientState, ControlRefusal, UncertainCommand } from "./controlState.js";
@@ -126,6 +126,9 @@ export interface ControlPanelProps {
    * through onCommand.
    */
   controlState?: ControlClientState;
+  /** #646e spec §3 items 2-3: the server's terminal counts for the list's chips, and whether the chosen chip shows terminal groups. */
+  terminalCounts?: readonly TerminalCountV1[];
+  onTerminalWanted?: (wanted: boolean) => void;
   onRecoveryRetry?: (target: RecoveryTarget) => void;
   onRecoveryReread?: () => void;
   /** Issue-fixes spec §6.4: the clock "updated N minutes ago" is read against; the list reads it itself when absent. */
@@ -344,8 +347,11 @@ export function ControlPanel(props: ControlPanelProps): JSX.Element {
   const scope = props.scope;
   // The open group's detail gets its own uncertain commands; the panel line lists every one, in every project (P4, spec §7).
   const waiting = uncertain.filter((command) => command.groupId === (selected ?? command.groupId));
+  // #646e spec §3 item 4: open ∪ terminal (the summary holds both), else the summary of a canonical view; App's by-id
+  // loader reads a miss (an effect, never this render).
+  const groupOf = (groupId: string): GroupSummaryV1 | undefined => summary.groups.find((group) => group.groupId === groupId) ?? groups[groupId]?.summary;
   const ownerLabel = (groupId: string): string => {
-    const repoId = summary.groups.find((group) => group.groupId === groupId)?.repoId;
+    const repoId = groupOf(groupId)?.repoId;
     return repoId === undefined || props.repoLabel === undefined ? "" : ` · ${props.repoLabel(repoId)}`;
   };
   return (
@@ -402,6 +408,7 @@ export function ControlPanel(props: ControlPanelProps): JSX.Element {
         <p role="alert" data-tone="warn" key={row.groupId}>{t("control.unreadableGroup", { groupId: row.groupId, reason: row.reason })}</p>
       ))}
       <GroupList groups={summary.groups} selected={selected} scope={scope} repoLabel={props.repoLabel} onSelect={props.onSelect}
+        {...(props.terminalCounts === undefined ? {} : { terminalCounts: props.terminalCounts })} onTerminalWanted={props.onTerminalWanted}
         onSelectRequirement={props.onSelectRequirement} onAction={props.onGroupAction} onBulkAction={props.onGroupBulk} refusals={props.groupRefusals} now={props.now} onOpenDispatch={props.onOpenDispatch} />
       {/* Issue #56: the keys an open group's view takes (r, the arrows on its region tabs and menus), above that view and
           outside it, so the group's own actions stay exactly its actions. */}
@@ -435,8 +442,8 @@ export function ControlPanel(props: ControlPanelProps): JSX.Element {
           integrationFor={props.integrationFor}
           onProjectDelivery={props.onProjectDelivery}
           decisions={props.decisionsFor?.(view.summary.groupId) ?? null}
-          revisionOf={(groupId) => summary.groups.find((group) => group.groupId === groupId)?.commandRevision ?? null}
-          groupOf={(groupId) => summary.groups.find((group) => group.groupId === groupId)}
+          revisionOf={(groupId) => groupOf(groupId)?.commandRevision ?? null}
+          groupOf={groupOf}
           onCorrectDecision={props.onCorrectDecision}
           route={props.route?.groupId === view.summary.groupId ? props.route : null}
           onRouteChange={props.onRouteChange && ((region, taskId) => props.onRouteChange?.(view.summary.groupId, region, taskId))}

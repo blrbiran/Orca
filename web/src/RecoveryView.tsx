@@ -11,7 +11,7 @@
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { ControlAction } from "./controlApi.js";
-import { initialControlState } from "./controlState.js";
+import { groupSummaryOf, initialControlState } from "./controlState.js";
 import type { ControlClientState } from "./controlState.js";
 import { EvidenceLink } from "./EvidenceLink.js";
 import type { GroupViewV1, RecoveryViewV1 } from "./controlTypes.js";
@@ -72,7 +72,8 @@ export function RecoveryView(props: RecoveryViewProps): JSX.Element {
   };
   // Unknown or unlisted repositories keep the explicit group id alone as the label (spec §11 R1).
   const repo = (groupId: string): string => {
-    const repoId = state.groups[groupId]?.repoId;
+    // #646e spec §3 item 4: open ∪ terminal (else a by-id read's view); App's by-id loader reads a miss.
+    const repoId = groupSummaryOf(state, groupId)?.repoId;
     return repoId === undefined || props.repoLabel === undefined ? "" : ` · ${props.repoLabel(repoId)}`;
   };
 

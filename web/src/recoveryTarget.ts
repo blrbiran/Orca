@@ -5,7 +5,7 @@
  * re-read or the blocker itself says the evidence on screen is no longer the server's.
  */
 import type { ControlAction } from "./controlApi.js";
-import type { ControlClientState } from "./controlState.js";
+import { groupSummaryOf, type ControlClientState } from "./controlState.js";
 
 export interface RecoveryTarget {
   source: "recovery" | "group-view";
@@ -24,7 +24,8 @@ export function recoveryRetryAction(state: ControlClientState, target: RecoveryT
     ? state.recovery?.epoch === target.epoch && state.recovery.blockers.some((b) => b.groupId === target.groupId && b.runId === target.runId && b.code === target.code)
     : (state.canonical[target.groupId]?.recoveryBlockers ?? []).some((b) => b.runId === target.runId && b.code === target.code);
   if (!listed) return null;
-  const summary = state.groups[target.groupId];
+  // #646e spec §3 item 4: the blocker's group may be terminal, so open ∪ terminal (else its by-id read's view).
+  const summary = groupSummaryOf(state, target.groupId);
   if (summary === undefined) return null;
   const payload = target.runId === null ? { scope: "group" as const, groupId: target.groupId } : { scope: "run" as const, runId: target.runId };
   return { verb: "recovery-retry", groupId: target.groupId, expectedRevision: summary.commandRevision, payload };
