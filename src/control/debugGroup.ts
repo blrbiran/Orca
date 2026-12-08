@@ -27,7 +27,7 @@ import { normalizeControlPlan, writeImportedPlan } from "./planImport.js";
 import { readVersions } from "./queries.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
-import type { WebCommandResult, WebServiceDeps } from "./webService.js";
+import type { WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
 import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 /**

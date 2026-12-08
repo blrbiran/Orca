@@ -11,7 +11,7 @@ import { readVersions } from "../control/queries.js";
 import type { ControlStore } from "../control/store.js";
 import { groupRepoIdOf } from "../control/usageLedger.js";
 import { compareText } from "../control/webProtocol.js";
-import type { WebCommandResult } from "../control/webService.js";
+import type { WebCommandResult } from "../control/webServiceTypes.js";
 import { ensurePanelOperatorId } from "./controlApi.js";
 
 export interface ProjectGroup { groupId: string; status: string; archived: boolean }

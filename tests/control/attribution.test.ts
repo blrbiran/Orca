@@ -11,7 +11,8 @@ import { applyCorrectionClose, applyCorrectionRecord, type PanelCorrections } fr
 import { fixRunIdOf } from "../../src/control/correctionState.js";
 import { correctionRowFrom, recordNewCorrection } from "../../src/corrections/record.js";
 import { flagDecision, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
-import { WebControlService, type WebServiceDeps } from "../../src/control/webService.js";
+import { WebControlService } from "../../src/control/webService.js";
+import type { WebServiceDeps } from "../../src/control/webServiceTypes.js";
 import { readCorrections } from "../../src/corrections/store.js";
 import { controlRepoKey } from "../../src/panel/controlOptions.js";
 import { attributionOf, principalLabel, type Principal } from "../../src/panel/permissions.js";

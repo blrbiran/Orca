@@ -4,7 +4,6 @@ import { applyFlowCommand, type FlowCommand } from "../flow/flowCommands.js";
 import { applyPlanLibraryCommand, type PlanLibraryCommand } from "./planLibrary/commands.js";
 import { applyScheduleCommand, type ScheduleCommand } from "./schedules/commands.js";
 import { schedulesPass, type SchedulePassDeps } from "./schedules/pass.js";
-import type { FlowDeps } from "../flow/kernel.js";
 import { peerCode, peerErrorCode, peerFailure } from "./ccloopPort.js";
 import {portFor,readStartEnvelope,retainSavedInterruption,readDriverRun,describeError,groupStopped} from "./executionDriver.js";
 import { readSavedResultEligibility,applyVerifySavedResult,type VerifySavedResultCommand } from "./savedResultRecovery.js";
@@ -26,10 +25,9 @@ import { deriveContract, offPlanEntryOf, prepareExecutionSnapshot, readConfirmed
 import { ownWritesDenied } from "./parallelClaims.js";
 import { answeredPartials, currentPartials, readGroupAgentOverrides, RECONCILE_SLOT_KEY, resolveGroupSelections, taskSlotKey, type GroupSelectionResolution } from "./agentFreeze.js";
 import type { ExecutionPort } from "./executionPort.js";
-import { isDirGroup, type DirProjectOf } from "./dirGroup.js";
-import type { MultiDirProjectOf } from "./multiGroup.js";
+import { isDirGroup } from "./dirGroup.js";
 import { isMultiGroup } from "./multiGroup.js";
-import { estimatorSlotFor, importControlPlanAsync, rejectedEstimatorRequest, type AsyncImportDeps, type ImportCommand, type ImportDefaults, type ImportOrigin } from "./planImport.js";
+import { estimatorSlotFor, importControlPlanAsync, rejectedEstimatorRequest, type ImportCommand, type ImportDefaults, type ImportOrigin } from "./planImport.js";
 import { readAgentPreferences } from "./agentPreferences.js";
 import { applyAgentSwitch, AUTO_AGENT, resolveAgentSwitch, unlockedAgent } from "./agentSwitch.js";
 import { frozenWorkAgent } from "./agentFreeze.js";
@@ -109,7 +107,7 @@ import { applySetFlowLocks, applySetFlowSettings, type FlowSettingsCommand } fro
 import { readCheckState, type CheckState } from "./checks/state.js";
 import { evaluateTrigger } from "./checks/trigger.js";
 import { gitChild } from "./integrationGit.js";
-import { applyCorrectionClose, applyCorrectionRecord, applyCorrectionWithdraw, type CorrectionCloseCommand, type CorrectionRecordCommand, type CorrectionWithdrawCommand, type PanelCorrections } from "./correctionCommands.js";
+import { applyCorrectionClose, applyCorrectionRecord, applyCorrectionWithdraw, type CorrectionCloseCommand, type CorrectionRecordCommand, type CorrectionWithdrawCommand } from "./correctionCommands.js";
 import { recordActivity } from "./activity.js";
 import { DISPATCHED_PERSON_DIRNAME, commandClientFor, commandContextFor, commandPrincipalFor, withCommandContext } from "./commandClient.js";
 import { applyApprovePendingDecision, applyRatifyFlaggedDecision, applyRejectPendingDecision, prepareApproval, prepareRejection, type ApprovePendingDecisionCommand, type ApprovePrepared, type RatifyFlaggedDecisionCommand, type RejectPendingDecisionCommand, type RejectPrepared } from "./decisionCommands.js";
@@ -137,8 +135,8 @@ import { profileMembers, SyncskillError, type SyncskillOptions } from "../skills
 import type { Amount } from "./types.js";
 import type { ControlStore } from "./store.js";
 import type { PathPolicyMissV1 } from "./pathPolicyMisses.js";
-import type { CommandLookupV1, CommandSuccessV1, EffectiveProposalEditPayload, RawAuthorityCommandV1, ProfileBindingV1 } from "./webProtocol.js";
-import type { AdmissionGate } from "./admissionGate.js";
+import type { CommandSuccessV1, EffectiveProposalEditPayload, RawAuthorityCommandV1, ProfileBindingV1 } from "./webProtocol.js";
+import type { WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
 import { budgetBalance, isTerminalRunState } from "./budget.js";
 import { reopenProposalBodies, type Body } from "./proposalReopen.js";
 import { isTerminallyFailedRun, recoveryRetryCommand, type DriveRecord } from "./driveRecord.js";
@@ -160,55 +158,6 @@ export type SetLimitCommand = Extract<RawAuthorityCommandV1, { verb: "set-limit"
 export type ProposalSetAgentCommand = Extract<RawAuthorityCommandV1, { verb: "proposal-set-agent" }>;
 export type SetTaskLabelsCommand = Extract<RawAuthorityCommandV1, { verb: "set-task-labels" }>;
 export type SetTaskLoopCommand = Extract<RawAuthorityCommandV1, { verb: "set-task-loop" }>;
-export type WebCommandResult = CommandLookupV1["body"];
-export interface WebServiceDeps extends AsyncImportDeps {
-  admissionGate?: AdmissionGate; now?: () => Date; knownRepository?: (repoId: string) => boolean;
-  /** Integration spec §3.3: a known repository's path, for the git checks that run before a setter's transaction. */
-  resolveRepository?: (repoId: string) => string;
-  /** Agent selection spec §6.4 (W6-19): the same port the panel's profiles use; confirm resolves selections through it. */
-  port: Pick<ExecutionPort, "resolveAgent" | "listAgents" | "readFeatures" | "observeAgentInstallations" | "previewAgentInstallations" | "applyAgentInstallations">;
-  /** Syncskill integration spec §10.5: confirm looks up each declared profile through it. Absent means not configured. */
-  syncskill?: SyncskillOptions;
-  /**
-   * Control run decisions plan Task 10: where reject-pending-decision records its correction (the panel's
-   * correctionsDir, Rule 17), and as whom: the panel's resolved identity `/api/corrections` stamps (cross-plan
-   * resolution 1). Either absent, reject is refused corrections-store-unconfigured.
-   */
-  correctionsDir?: string;
-  correctionsBy?: string;
-  /**
-   * Task setup and check retry spec §4.7 (final-review fix wave, I1): collects a run's task results again (the driver's
-   * collector). The ladder pass calls it for a run it holds; absent (no driver), nothing is collected again.
-   */
-  scheduleTaskResults?: (runId: string) => void;
-  /** Flow engine spec §14.2: the flow kernel's production ports (a panel with an execution driver); null: none. */
-  flowDeps?: () => FlowDeps | null;
-  /** Review finding I4: the registered `dir` projects a flow may start on (their settings key and folder); absent: none. */
-  flowProjects?: () => ReadonlyArray<{ repoId: string; path: string }>;
-  /**
-   * Dir-requirements spec §5.1-§5.2: the registered `dir` project a repo id names (the panel builds it from the same
-   * projects-file entries as flowProjects); absent, every project is a repository. Read by requirement-open (the frozen
-   * dir workspace), import-plan and the debug opens (refused), and the route's dispatched-run payload check.
-   */
-  dirProjectOf?: DirProjectOf;
-  /**
-   * Multi-directory projects spec §4.3, §5.2: a multi-dir repo id has no single path (the settings setters refuse it) and
-   * its members are what requirement-open freezes. Absent, no id is a multi id.
-   */
-  multiDirRepoId?: (repoId: string) => boolean;
-  multiDirProjectOf?: MultiDirProjectOf;
-  /** Debug task plan Task 11: what correction-record/-withdraw need from the panel (correctionCommands.ts). Absent, both refuse corrections-store-unconfigured. */
-  panelCorrections?: PanelCorrections;
-  /**
-   * Debug task plan Task 6: every configured repository with its trusted path, for correction-debug-open's lookup of the
-   * repository whose projectKey a correction names. Absent, no repository matches (correction-repository-unknown).
-   */
-  listRepositories?: () => Array<{ repoId: string; path: string }>;
-  /** Debug task plan Task 6 (fix round 1): the repoId the panel gives a project key (controlRepoKey); absent, only remote-derived keys match. */
-  repoIdOfProjectKey?: (projectKey: string) => string;
-  /** Test seams into approve's and reject's git/store steps (decisionCommands.ts), passed through unchanged. */
-  decisionSeams?: { beforeCas?: () => Promise<void>; beforeRecord?: () => Promise<void>; beforeOpen?: () => Promise<void> };
-}
 interface EstimateRun { runId: string; groupId: string; workItemId: string; phase: string; state: string; claimOrdinal: null; providerAttemptOrdinal: number; remaining: { work: Amount; handoff: Amount }; cumulative: { work: Amount; handoff: Amount }; unknown: { work: boolean; handoff: boolean }; [key: string]: unknown }
 
 import { completeEstimateInStore, completeEstimateInTransaction, readWebGroup, same, saveWebAuthority, setReserve, type EstimateFailure, type Group } from "./estimateSettlement.js";

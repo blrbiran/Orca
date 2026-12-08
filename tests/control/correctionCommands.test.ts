@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fixRunIdOf } from "../../src/control/correctionState.js";
 import { applyCorrectionRecord, applyCorrectionWithdraw, type ArchiveDebugGroups, type PanelCorrections } from "../../src/control/correctionCommands.js";
-import type { WebServiceDeps } from "../../src/control/webService.js";
+import type { WebServiceDeps } from "../../src/control/webServiceTypes.js";
 import { closeExistingCorrection } from "../../src/corrections/correct.js";
 import { writeFile } from "node:fs/promises";
 import { openTestStore } from "./fixtures/store.js";

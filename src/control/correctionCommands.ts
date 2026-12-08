@@ -16,7 +16,7 @@ import { ControlError, durableCommandErrorStatus, type KnownControlErrorCode } f
 import { readPendingDecision } from "./pendingDecisions.js";
 import { readRun } from "./budget.js";
 import type { ControlStore } from "./store.js";
-import type { WebCommandResult, WebServiceDeps } from "./webService.js";
+import type { WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
 import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 /**
