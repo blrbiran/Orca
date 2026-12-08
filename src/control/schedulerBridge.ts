@@ -1,16 +1,14 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import type { Round } from "../scheduler/roundPreview.js";
 // S5 precondition (#644): the port's type moved out of `scheduler/run.ts` (a leaf), so the bridge no longer depends on
 // the legacy engine it must outlive.
 import type { TaskRun, DisposeOptions } from "../scheduler/ccloopRunner.js";
 import { TERMINAL_OUTCOMES } from "../scheduler/ccloopRunner.js";
 import { git } from "../scheduler/gitExec.js";
-import type { ControlService, ExecutionProfileSelection } from "./service.js";
-import type { Candidate, Claim, ArtifactRef, Identity } from "./types.js";
-import type { ExecutionPort, ExecutionReport, StartEnvelope } from "./executionPort.js";
-import { allWork, readGroup, readWork, saveWork, workAgents } from "./queries.js";
+import type { ControlService } from "./service.js";
+import type { Candidate, ArtifactRef, Identity } from "./types.js";
+import type { ExecutionPort, ExecutionReport } from "./executionPort.js";
 import { hasObservedUsage, readRun } from "./budget.js";
 import { hashPayload } from "./commands.js";
 import { readEnvelope } from "./dispatch.js";
@@ -19,15 +17,9 @@ import { archiveRun, writeArtifact, readArtifact } from "./archive.js";
 import { commitCandidate, repairAcceptedWork } from "./checkpoints.js";
 import { cleanupCommittedRun } from "./cleanup.js";
 import { publishPending } from "./projection.js";
-import { privateDirectory } from "./paths.js";
 import { ControlError } from "./errors.js";
 import { noteTranscriptListing } from "../agentTranscript/listing.js";
-import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 
-function claimOnly(c:Claim):Claim {
- const {groupId,workItemId,taskId,runId,generation,graphVersion,targetVersion,commandId,configHash,agent,grant,ownerToken}=c;
- return {groupId,workItemId,taskId,runId,generation,graphVersion,targetVersion,commandId,configHash,agent,grant,ownerToken};
-}
 function identity(c:Identity) {
  const {groupId,workItemId,taskId,runId,generation,graphVersion,targetVersion}=c;
  return {groupId,workItemId,taskId,runId,generation,graphVersion,targetVersion};

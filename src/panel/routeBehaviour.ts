@@ -119,7 +119,6 @@ export function routeTargets(actorId: string): Record<string, RouteTarget> {
 /** What a routed command carries to its handler besides the command itself. */
 export interface HandlerContext { client: string; principal: string }
 
-export type VerbHandler = (service: WebControlService, command: never, context: HandlerContext) => unknown;
 
 /**
  * One row per verb: the `service` method the old switch called, whether the switch awaited it, and (for the one arm that

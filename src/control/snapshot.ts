@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef } from "./types.js";
-import { archiveFile, captureTree, readArtifact, writeArtifact, type ArchiveDependencies, type TreeEntry } from "./archive.js";
+import { archiveFile, captureTree, readArtifact, writeArtifact, type ArchiveDependencies } from "./archive.js";
 import { privateDirectory } from "./paths.js";
 import { memoized } from "./readScope.js";
 import { ControlError } from "./errors.js";

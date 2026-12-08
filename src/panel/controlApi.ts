@@ -34,10 +34,9 @@ import { resolveSelection, slotLayers, type PartialSelection } from "../control/
 import { idSchema } from "../control/schema.js";
 import { controlCommandRoutes as buildControlCommandRoutes } from "./commandRoutes.js";
 import { runDispatch } from "./routeBehaviour.js";
-import { debugGroupIdFor, debugGroupIds } from "../control/debugGroup.js";
 import { orchestrationRevision, slotUse } from "../control/orchestration.js";
 import { installationRests } from "../control/quotaRest.js";
-import { correctionDebugOpenPayloadSchema, orchestrationViewSchema, savedResultEligibilityViewSchema, agentModelsViewSchema, agentVersionRefreshSchema, agentPreferencesViewSchema, agentsViewSchema, recoveryRetryPayloadSchema, usageViewSchema, commandEnvelopeSchema, controlConfigSchema, rawAuthorityCommandSchema, repositoryIntegrationSchema, repositoryWorkspaceSchema, taskHandoffContentSchema, type CommandTargetV1, type CommandVerbV1, type RawAuthorityCommandV1 } from "../control/webProtocol.js";
+import { orchestrationViewSchema, savedResultEligibilityViewSchema, agentModelsViewSchema, agentVersionRefreshSchema, agentPreferencesViewSchema, agentsViewSchema, usageViewSchema, commandEnvelopeSchema, controlConfigSchema, rawAuthorityCommandSchema, repositoryIntegrationSchema, repositoryWorkspaceSchema, taskHandoffContentSchema, type CommandTargetV1, type CommandVerbV1, type RawAuthorityCommandV1 } from "../control/webProtocol.js";
 import { parseUsageScope, readUsageView, type UsageGroupBy, type UsageQuery } from "../control/usageQuery.js";
 import { groupRepoIdOf } from "../control/usageLedger.js";
 import { readWorkspaceSetting } from "../control/workspaceSettings.js";
@@ -1053,10 +1052,6 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
 
 /** Resolve the command target and the ledger scope a route names; `recovery-retry` carries no group in its path. */
 type RouteTarget = (params: Request["params"], payload: unknown, store: ControlStore, commandId: string) => { groupId: string; target: CommandTargetV1 };
-const payloadFields = (payload: unknown): Record<string, unknown> =>
-  typeof payload === "object" && payload !== null && !Array.isArray(payload) ? payload as Record<string, unknown> : {};
-const scoped = (groupId: string) => ({ groupId, target: { kind: "group" as const, groupId } });
-const fromParams: RouteTarget = (params) => scoped(idSchema.parse(params.groupId));
 /** Debug task plan Task 11: the `@corrections` scope; a path naming a correction must name the payload's. */
 /**
  * Debug task plan Task 6: the group a correction's open is booked on, read from the store (debugGroupIdFor). A command id

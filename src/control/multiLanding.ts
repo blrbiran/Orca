@@ -25,7 +25,7 @@ import { computeNew, localDelivery, pushTargetDelivery, worktreeOf, type Deliver
 import { schemeHash, type GroupIntegration } from "./integrationScheme.js";
 import { dirTargetRepoId, multiDirOf, type FrozenMultiDir, type FrozenMultiDirTarget } from "./multiGroup.js";
 import {
-  initialLanding, isCarried, readMultiLanding, type CarriedScheme, type LandingScheme, type MultiLanding, type MultiPlanEntry,
+  isCarried, readMultiLanding, type CarriedScheme, type LandingScheme, type MultiLanding, type MultiPlanEntry,
   type PublishableScheme,
 } from "./multiLandingRecord.js";
 import { groupComplete } from "./integrationPass.js";

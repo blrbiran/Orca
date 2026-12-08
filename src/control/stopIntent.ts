@@ -1046,11 +1046,6 @@ export function interruptEstimate(store: ControlStore, groupId: string, estimate
   recordProjectionChange(store, [groupId]);
 }
 
-export function readFrozenSnapshotHash(store: ControlStore, groupId: string): string {
-  const proposal = readBudgetProposal(store, groupId);
-  if (proposal.state !== "confirmed" || proposal.executionSnapshotHash === null) throw new ControlError("group-state-invalid");
-  return proposal.executionSnapshotHash;
-}
 
 /**
  * Handoff delivery spec §11 C1 (with §13.2 I-1): a frozen run the driver settled through its own E step already

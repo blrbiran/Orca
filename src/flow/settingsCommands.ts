@@ -17,7 +17,7 @@ import type { ControlStore } from "../control/store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "../control/webProtocol.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../control/workspaceSettings.js";
 import { BUILTIN_LEVELS, BUILTIN_TOKENS_PER_RUN, settingNotLooser } from "./settings.js";
-import { FLOW_EFFECT_CLASSES, type FlowsLayer, type FlowSettingField, type GlobalFlowsLayer } from "./settingsSchema.js";
+import { FLOW_EFFECT_CLASSES, type FlowsLayer, type GlobalFlowsLayer } from "./settingsSchema.js";
 import { FlowRefusal } from "./kernel.js";
 import { checkParamValue } from "./params.js";
 import { BUILTIN_ROOT, loadBuiltin, TEMPLATE_FILE } from "./template/load.js";

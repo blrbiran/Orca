@@ -2,7 +2,6 @@
 import type { OverviewDestinationV1 } from "./controlTypes.js";
 import type { Section } from "./sections.js";
 export type GroupRegion = Extract<OverviewDestinationV1, { kind: "group" }>["region"] | "progress" | "live" | "runs" | "technical";
-export type RequirementRegion = Extract<OverviewDestinationV1, { kind: "requirement" }>["region"];
 export type OverviewTarget = Exclude<OverviewDestinationV1, { kind: "recovery" | "group" }>
   | (Omit<Extract<OverviewDestinationV1, { kind: "group" }>, "region"> & { region: GroupRegion })
   | { kind: "decision"; projectKey: string; id: string }

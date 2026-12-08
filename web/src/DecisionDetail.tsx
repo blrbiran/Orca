@@ -59,7 +59,6 @@ export interface Decision {
 /** In English (criteria read them); the render uses the reader's language (panel i18n spec §3.3). */
 export const AGREE_HELP = en.decisions.agreeHelp;
 export const CORRECT_NOTE = en.decisions.correctNote;
-export const KIND_HELP: Record<CorrectionKind, string> = en.decisions.kindHelp;
 
 /** An untouched correction form. */
 const EMPTY_CORRECTION: CorrectionForm = { kind: WEB_CORRECTION_KINDS[0], because: "", chose_instead: "" };

@@ -35,7 +35,6 @@ const startEnvelopeSourceSchema = z
   })
   .strip();
 
-export type StartEnvelopeSource = z.infer<typeof startEnvelopeSourceSchema>;
 
 export interface StartEnvelopeWork {
   sourceDir: string;

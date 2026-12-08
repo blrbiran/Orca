@@ -43,8 +43,6 @@ export interface ControlRefusal {
   commandRevision: number | null;
 }
 
-/** Where a refusal is shown (spec 2026-10-08 §2.2(d)). */
-export type RefusalPlace = "group" | "import" | "panel";
 
 export interface ControlClientState {
   epoch: string | null;

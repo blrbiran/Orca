@@ -16,7 +16,7 @@ import { entryOfCurrentRelease } from "./release.js";
 import { renderPlist, renderRunSh, renderServiceEnv, renderUnit } from "./render.js";
 import { statusLines } from "./status.js";
 import { realRuntimeProbe, systemd, systemdEnv } from "./systemd.js";
-import { runTool, type RunTool } from "./tools.js";
+import type { RunTool } from "./tools.js";
 
 export { SERVICE_SUBCOMMANDS } from "./subcommands.js";
 const MANAGERS: Record<string, ServiceManager> = { launchd, systemd, detached };

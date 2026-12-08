@@ -27,7 +27,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonicalBytes, sha256Canonical } from "../control/canonicalJson.js";
 import { writeCanonicalRecord } from "../control/snapshot.js";
-import type { ControlStore } from "../control/store.js";
 import { ControlError } from "../control/errors.js";
 import { operatorNoteSchema } from "../control/schema.js";
 import { flowHandoffDeadline } from "../control/stopIntent.js";

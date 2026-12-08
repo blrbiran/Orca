@@ -1,5 +1,4 @@
 import type { ControlStore } from "../control/store.js";
-import { flowRoleSql } from "../flow/groups.js";
 import { ControlError } from "../control/errors.js";
 import { readProjectionChanges, readProjectionState } from "../control/projectionJournal.js";
 import { readGroupIntegration } from "../control/integrationScheme.js";

@@ -14,7 +14,6 @@ import { safeInteger } from "./schema.js";
  * format only (L-6), so a word dropped from the vocabulary later leaves every group that used it readable.
  */
 export const SYSTEM_LABELS = ["feature", "bug", "refactor", "test", "doc", "design", "investigate", "perf", "security", "chore"] as const;
-export type SystemLabel = (typeof SYSTEM_LABELS)[number];
 export const CUSTOM_LABEL_PREFIX = "custom:";
 export const MAX_TASK_LABELS = 16;
 export const MAX_CUSTOM_LABEL_CODE_POINTS = 32;

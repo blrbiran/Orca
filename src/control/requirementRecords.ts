@@ -7,7 +7,7 @@ import { dimensions, zero } from "./commands.js";
 import { ControlError } from "./errors.js";
 import { insertGroupInTransaction, writeGroupBody } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
-import { amountSchema, canonicalTimestampSchema, idSchema, panelPartialSelectionSchema, safeInteger } from "./schema.js";
+import { canonicalTimestampSchema, idSchema, panelPartialSelectionSchema, safeInteger } from "./schema.js";
 import type { ControlStore } from "./store.js";
 import type { Amount } from "./types.js";
 import { frozenSlotSchema, profileBindingSchema } from "./webProtocol.js";

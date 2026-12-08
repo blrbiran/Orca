@@ -4,12 +4,11 @@
  * is decided by the panel (humanOnly.ts SOCKET_TIER): a custom command, a budget, adding or enabling a schedule and
  * locks need a person token; the rest is open to the socket agent; a run Orca dispatched is refused all of them.
  */
-import type { CommandDef, PositionalDef, RevisionScope, WriteContext } from "../types.js";
+import type { CommandDef, RevisionScope, WriteContext } from "../types.js";
 import { text } from "./format.js";
 import { invalid, json, list, str, verb } from "./verbs.js";
 
 const KINDS = ["integration-check", "model-review"] as const;
-const KIND: PositionalDef = { name: "kind", summary: "integration-check|model-review", required: true };
 const GLOBAL = { name: "global", type: "boolean" as const, summary: "the global layer (every project without its own value) instead of this project's" };
 const kindOf = (c: WriteContext): (typeof KINDS)[number] => {
   const kind = c.args.positionals.kind;

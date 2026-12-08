@@ -10,7 +10,6 @@ import { readArtifact } from "./archive.js";
 import { packetSchema } from "./handoff.js";
 import type { Candidate } from "./types.js";
 import type { StartEnvelope } from "./executionPort.js";
-import { z } from "zod";
 import { canonicalBytes } from "./canonicalJson.js";
 import { add, groupUsageUnknown, isTerminalRunState, type RunRecord } from "./budget.js";
 import { zero } from "./commands.js";

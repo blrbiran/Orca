@@ -70,7 +70,6 @@ const orderedUniqueNonemptyStringsSchema = z
   .array(nonemptyString)
   .min(1)
   .superRefine((values, ctx) => requireUnique(values, String, ctx, []));
-const orderedUniqueStringsSchema = z.array(nonemptyString).superRefine((values, ctx) => requireUnique(values, String, ctx, []));
 // Agent selection spec §6.2 layer 1: an operator's own defaults document (agentSelection.ts's OperatorPreferences).
 // Spec §3 I2: model is opaque to Orca; only ccloop's descriptor judges it (§4.1). Orca bounds length only.
 const preferenceModelSchema = z.string().min(1).max(200);
@@ -345,7 +344,6 @@ export const adapterTerminalObservationSchema = z
     observedAt: canonicalTimestampSchema,
   })
   .strict();
-export type AdapterTerminalObservationV1 = z.infer<typeof adapterTerminalObservationSchema>;
 
 export const adapterStopProofSchema = z
   .object({
@@ -361,7 +359,6 @@ export const adapterStopProofSchema = z
     stoppedAt: canonicalTimestampSchema,
   })
   .strict();
-export type AdapterStopProofV1 = z.infer<typeof adapterStopProofSchema>;
 
 // workerSessionOrdinal must equal 1 and sequence must be the next accepted value; those
 // cross-record checks live in the observation handler so they surface as `context-observation-invalid`.
@@ -1015,7 +1012,6 @@ export type FolderChangeAction = z.infer<typeof folderChangeActionSchema>;
 export const resolveFolderChangePayloadSchema = z.object({ action: folderChangeActionSchema, dir: idSchema.optional() }).strict();
 // Multi-directory projects spec §9.7: retry the directories not yet landed, or record that the person landed the rest.
 export const multiDirLandingActionSchema = z.enum(["retry-rest", "mark-resolved"]);
-export type MultiDirLandingAction = z.infer<typeof multiDirLandingActionSchema>;
 export const multiDirLandingPayloadSchema = z.object({ action: multiDirLandingActionSchema }).strict();
 // Controller ruling W6-8: the envelope's expectedRevision (checked against agent_preferences.revision) is the only one.
 export const setAgentPreferencesPayloadSchema = z.object({ preferences: operatorPreferencesSchema }).strict();
@@ -3094,7 +3090,6 @@ export { canonicalTimestampSchema, commandEnvelopeSchema };
 
 export type WebWorkKindV1 = z.infer<typeof webWorkKindSchema>;
 export type ExecutionProfileSnapshotV1 = z.infer<typeof executionProfileSnapshotSchema>;
-export type RequestBoundProofArtifactV1 = z.infer<typeof requestBoundProofArtifactSchema>;
 export type ProfileBindingV1 = z.infer<typeof profileBindingSchema>;
 export type DispatchEnvelopeV1 = z.infer<typeof dispatchEnvelopeSchema>;
 export type EstimateExecutionContractV1 = z.infer<typeof estimateExecutionContractSchema>;
@@ -3104,18 +3099,14 @@ export type BudgetEstimateRequestV1 = z.infer<typeof budgetEstimateRequestSchema
 export type BudgetEstimateV1 = z.infer<typeof budgetEstimateSchema>;
 export type CommandVerbV1 = z.infer<typeof commandVerbSchema>;
 export type CommandTargetV1 = z.infer<typeof commandTargetSchema>;
-export type AuthorityCommandV1 = z.infer<typeof authorityCommandSchema>;
 export type RawAuthorityCommandV1 = z.infer<typeof rawAuthorityCommandSchema>;
 export type EffectiveAuthorityCommandV1 = z.infer<typeof effectiveAuthorityCommandSchema>;
 export type CommandEnvelopeV1 = z.infer<typeof commandEnvelopeSchema>;
-export type EmptyPayload = z.infer<typeof emptyPayloadSchema>;
 export type ImportPlanPayload = z.infer<typeof importPlanPayloadSchema>;
 export type HandoffStopPayload = z.infer<typeof handoffStopPayloadSchema>;
 export type ResumeFromHandoffPayload = z.infer<typeof resumeFromHandoffPayloadSchema>;
 export type ContinueTaskPayload = z.infer<typeof continueTaskPayloadSchema>;
-export type AddLiveNotePayload = z.infer<typeof addLiveNotePayloadSchema>;
 export type RecoveryRetryPayload = z.infer<typeof recoveryRetryPayloadSchema>;
-export type SettleUnknownUsagePayload = z.infer<typeof settleUnknownUsagePayloadSchema>;
 export type RetryTaskPayload = z.infer<typeof retryTaskPayloadSchema>;
 export type ProposalEditPayload = z.infer<typeof proposalEditPayloadSchema>;
 export type EffectiveProposalEditPayload = z.infer<typeof effectiveProposalEditPayloadSchema>;
@@ -3201,9 +3192,6 @@ export const orchestrationViewSchema = z.object({
   schema: z.literal("orca-orchestration-v1"), revision: safeInteger, maxRunningGroups: positiveSafeInteger, runningGroups: safeInteger,
 }).strict();
 export type OrchestrationViewV1 = z.infer<typeof orchestrationViewSchema>;
-export type SetIntegrationSchemePayload = z.infer<typeof setIntegrationSchemePayloadSchema>;
-export type SetGroupIntegrationPayload = z.infer<typeof setGroupIntegrationPayloadSchema>;
-export type SetWorkspaceModePayload = z.infer<typeof setWorkspaceModePayloadSchema>;
 export type SetAgentPreferencesPayload = z.infer<typeof setAgentPreferencesPayloadSchema>;
 export type ProposalSetAgentPayload = z.infer<typeof proposalSetAgentPayloadSchema>;
 export type SetTaskLabelsPayload = z.infer<typeof setTaskLabelsPayloadSchema>;
@@ -3213,7 +3201,6 @@ export type RequirementAnswerPayload = z.infer<typeof requirementAnswerPayloadSc
 export type RequirementConsensusPayload = z.infer<typeof requirementConsensusPayloadSchema>;
 export type RequirementDraftFeedbackPayload = z.infer<typeof requirementDraftFeedbackPayloadSchema>;
 export type RequirementDraftAcceptPayload = z.infer<typeof requirementDraftAcceptPayloadSchema>;
-export type RequirementDraftEditPayload = z.infer<typeof requirementDraftEditPayloadSchema>;
 
 // Agent selection spec §6.8 (plan T14): the three reads the panel's agent UI is built on. The component schemas
 // (contextWindowSchema, partialSelectionSchema, operatorPreferencesSchema, groupAgentOverridesSchema,
