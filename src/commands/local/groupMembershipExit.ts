@@ -2,6 +2,7 @@ import { DISPATCHED_RUN_ENV } from "../../control/commandClient.js";
 import { ControlError } from "../../control/errors.js";
 import { GroupMembershipExitRefusal, inspectGroupMembership, removeGroupMembership } from "../../control/groupMembershipSchema.js";
 import { openControlStore, readOnlySnapshot } from "../../control/store.js";
+import { inspectTerminalCounts, removeTerminalCounts, TerminalCountsRefusal } from "../../control/terminalCountsSchema.js";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
@@ -15,7 +16,12 @@ export async function runGroupMembershipExit(args: ParsedArgs, io: CommandIo): P
   try {
     const store = await openControlStore({ stateDir, maintenance: dryRun ? "inspect" : "write" });
     let objects: string[];
-    try { objects = dryRun ? readOnlySnapshot(store, () => inspectGroupMembership(store.db)) : removeGroupMembership(store); }
+    // #646e: the terminal-count rows go with it (spec 2026-12-08-terminal-counts-and-web-open-read-design.md §7.2: the
+    // deployed release's GC does not know that table and would hold every terminal group's artifacts while it exists).
+    try {
+      objects = dryRun ? readOnlySnapshot(store, () => [...inspectTerminalCounts(store.db), ...inspectGroupMembership(store.db)])
+        : [...removeTerminalCounts(store), ...removeGroupMembership(store)];
+    }
     finally { store.close(); }
     if (args.global.json) {
       io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-membership-exit-v1", dryRun, objects } })}\n`);
@@ -30,7 +36,7 @@ export async function runGroupMembershipExit(args: ParsedArgs, io: CommandIo): P
     if (error instanceof ControlError && error.code === "control-writer-active") {
       throw new EntryRejection(error.code, "the service lock is held; stop the panel or resolve its existing lock before rollback");
     }
-    if (error instanceof ControlError || error instanceof GroupMembershipExitRefusal) throw new EntryRejection(error.code, error.message);
+    if (error instanceof ControlError || error instanceof GroupMembershipExitRefusal || error instanceof TerminalCountsRefusal) throw new EntryRejection(error.code, error.message);
     throw error;
   }
 }

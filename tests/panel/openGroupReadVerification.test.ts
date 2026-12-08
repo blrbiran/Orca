@@ -53,7 +53,7 @@ it("serves open groups on a real Unix socket with the existing header and token 
   ]);
   expect([open.status, legacy.status]).toEqual([200, 200]);
   const expected = JSON.parse(legacy.text);
-  expect(JSON.parse(open.text)).toEqual({ ...expected, schema: "orca-control-open-groups-v1", removedGroupIds: [] });
+  expect(JSON.parse(open.text)).toEqual({ ...expected, schema: "orca-control-open-groups-v1", removedGroupIds: [], terminalCounts: [] });
 });
 
 it("qualifies full replacement over authenticated HTTP and the actual socket on one store", async () => {

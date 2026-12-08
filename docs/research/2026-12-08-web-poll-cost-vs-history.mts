@@ -6,15 +6,19 @@ import assert from "node:assert/strict";
 import { command, createHarness, GROUP } from "../../tests/panel/fixtures/controlPanel.js";
 import { claudeCodexResolveAgent } from "../../tests/panel/fixtures/controlPanel.js";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { readOnlySnapshot } from "../../src/control/store.js";
+import { terminalCounts } from "../../src/control/terminalCounts.js";
 
 const sizes = (process.env.BENCH_SIZES ?? "0,2000,20000").split(",").map(Number);
 // BENCH_INDEX=on: the boot reads through the verified membership projection (the setting on), after a full backfill.
 const indexed = process.env.BENCH_INDEX === "on";
 const rounds = Number(process.env.BENCH_ROUNDS ?? 9);
+// #646e: BENCH_OPEN=n adds n more open (unarchived) groups, so the open read's per-tick cost is seen at a realistic count.
+const open = Number(process.env.BENCH_OPEN ?? 0);
 const emit = (entry: object) => console.log(JSON.stringify(entry));
 const q = (values: number[], f: number) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * f) - 1]!;
 
-emit({ node: process.version, platform: process.platform, rounds, indexed });
+emit({ node: process.version, platform: process.platform, rounds, indexed, open });
 for (const archived of sizes) {
   const h = createHarness();
   try {
@@ -34,8 +38,14 @@ for (const archived of sizes) {
         panel.store.db.prepare("INSERT INTO work_items(group_id,id,target_version,body) VALUES (?,?,1,?)").run(id, "a", JSON.stringify({ status: "done", kind: "task", taskId: "a" }));
         panel.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,1,0,?)").run(`run-${id}`, id, "a", JSON.stringify({ phase: "work", state: "succeeded" }));
       }
+      for (let i = 0; i < open; i++) insert.run(`live-${String(i).padStart(6, "0")}`, JSON.stringify({ ...body, groupId: `live-${i}` }));
     });
-    if (indexed) { let turns = 0; while (advanceGroupMembership(panel.store).kind !== "ready") assert.ok(++turns < 2_000); }
+    if (indexed) {
+      let turns = 0;
+      while (advanceGroupMembership(panel.store).kind !== "ready") assert.ok(++turns < 2_000);
+      // #646e: the terminal-count lane (rows for facts that predate the set) finishes on later turns.
+      for (let i = 0; i < 2_000 && panel.store.db.prepare("SELECT complete FROM derived_group_terminal_state").get()?.complete !== 1; i++) advanceGroupMembership(panel.store);
+    }
     const timed = async (path: string) => {
       const started = performance.now();
       const res = await panel.session.fetch(path);
@@ -54,6 +64,7 @@ for (const archived of sizes) {
       "overview-delta": `/api/control/overview?sinceChangeSeq=${oseq}`,
       "recovery": "/api/control/recovery",
       "open-groups-cold": "/api/control/open-groups",
+      "open-groups-delta": `/api/control/open-groups?sinceChangeSeq=${seq}`,
       "chains": "/api/chains",
     };
     for (const [arm, path] of Object.entries(arms)) {
@@ -63,5 +74,14 @@ for (const archived of sizes) {
       const ms = samples.map(s => s.ms);
       emit({ archived, arm, p50ms: +q(ms, 0.5).toFixed(2), p95ms: +q(ms, 0.95).toFixed(2), bytes: samples[0]!.bytes });
     }
+    // #646e: the terminal chips' counts alone, in-process (no HTTP), through the same mode the route uses.
+    const mode = indexed ? "verified-membership-snapshot" as const : undefined;
+    const counts: number[] = [];
+    for (let i = 0; i < rounds + 2; i++) {
+      const started = performance.now();
+      readOnlySnapshot(panel.store, () => terminalCounts(panel.store, mode));
+      if (i >= 2) counts.push(performance.now() - started);
+    }
+    emit({ archived, arm: "terminal-counts", p50ms: +q(counts, 0.5).toFixed(2), p95ms: +q(counts, 0.95).toFixed(2) });
   } finally { await h.dispose(); }
 }

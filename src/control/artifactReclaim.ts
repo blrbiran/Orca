@@ -8,6 +8,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { runDirectories } from "./diskUsage.js";
 import { basicSkip, GcRefusal, type GroupRow, type RunRow } from "./gc.js";
 import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembershipSchema.js";
+import { terminalCountNames } from "./terminalCountsSchema.js";
 import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
 import { idSchema } from "./schema.js";
 import type { ControlStore } from "./store.js";
@@ -457,6 +458,8 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
   let derived: readonly string[] = [];
   try { derived = inspectGroupMembership(db); }
   catch (error) { if (!(error instanceof GroupMembershipExitRefusal)) throw error; }
+  // #646e: the terminal-count rows are derived too (their own inspection; a refused set stays an unknown holder).
+  derived = [...derived, ...terminalCountNames(db)];
   const unclassified: string[] = [];
   let holderRows = 0;
   for (const table of tableNames(db)) {

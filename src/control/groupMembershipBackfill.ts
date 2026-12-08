@@ -2,6 +2,7 @@ import { flowRoleSql } from "../flow/groups.js";
 import { openMembershipKind, openMembershipMarkSql } from "./groupMembershipProjection.js";
 import { groupMembershipObjects, GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembershipSchema.js";
 import { idSchema } from "./schema.js";
+import { advanceTerminalLanes, terminalWriter } from "./terminalCounts.js";
 import type { ControlStore } from "./store.js";
 
 const keysPerTurn = 128;
@@ -33,6 +34,9 @@ export function advanceGroupMembership(store: ControlStore): GroupMembershipAdva
         return { kind: "pending", visited: 0 };
       }
 
+      // #646e: the terminal-count rows ride on this turn (installed here once v1 is; a refused set writes nothing and
+      // never refuses v1 -- counts then come from the live path).
+      const terminal = terminalWriter(db);
       const state = db.prepare(`SELECT complete, substr(CAST(after_id AS BLOB),1,201) AS after_key
         FROM main.derived_group_membership_state WHERE singleton=1`).get();
       if (state === undefined) return { kind: "refused", reason: "membership-state-missing" };
@@ -62,10 +66,12 @@ export function advanceGroupMembership(store: ControlStore): GroupMembershipAdva
         for (const key of keys) {
           if (key === null) continue;
           const row = read.get(key);
-          if (row === undefined) forget.run(key);
+          const body = () => JSON.parse(String(readBody.get(key)?.body));
+          if (row === undefined) { forget.run(key); terminal?.(key, null, body); }
           else {
-            const kind = row.flow === 1 ? "not-a-card" : openMembershipKind(row.mark, () => JSON.parse(String(readBody.get(key)?.body)));
+            const kind = row.flow === 1 ? "not-a-card" : openMembershipKind(row.mark, body);
             write.run(key, kind);
+            terminal?.(key, kind, body);
           }
           clearDirty.run(key);
         }
@@ -74,6 +80,7 @@ export function advanceGroupMembership(store: ControlStore): GroupMembershipAdva
       const scanned = complete || frontier.length < frontierLimit;
       if (!complete) db.prepare("UPDATE derived_group_membership_state SET after_id=?, complete=? WHERE singleton=1")
         .run(frontier.at(-1) ?? after, Number(scanned));
+      if (terminal !== null) advanceTerminalLanes(db, terminal);
       const clean = scanned && db.prepare("SELECT 1 FROM main.derived_group_membership_dirty LIMIT 1").get() === undefined;
       return { kind: clean ? "ready" : "pending", visited: keys.size };
     });

@@ -62,6 +62,7 @@ import { costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
 import { confirmKnownRed, knownRedAtBase, type KnownRedAtBase } from "../control/knownRedAtBase.js";
 import { preexistingFailureWaiting } from "../control/preexistingFailure.js";
 import { modelFailureHistory } from "../control/modelHealth.js";
+import { terminalCounts } from "../control/terminalCounts.js";
 
 export interface ControlReadApiDeps {
   store: ControlStore;
@@ -359,7 +360,9 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const cache: GroupSourceCache = new Map();
       const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead);
       const overview = readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults(), { groupIds, changeSeq: summary.changeSeq });
-      return { ...summary, schema: "orca-control-open-groups-v1", groups: awaitingConfirm(withNeedsYouFromOverview(overview, summary.groups)), removedGroupIds };
+      // #646e: the terminal chips' exact counts, in the same snapshot (spec 2026-12-08-terminal-counts-and-web-open-read-design.md).
+      return { ...summary, schema: "orca-control-open-groups-v1", groups: awaitingConfirm(withNeedsYouFromOverview(overview, summary.groups)), removedGroupIds,
+        terminalCounts: terminalCounts(deps.store, deps.openMembershipRead) };
     });
     res.json(view);
   }));
