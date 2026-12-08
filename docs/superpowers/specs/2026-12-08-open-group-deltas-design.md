@@ -299,3 +299,75 @@ The release follows: one `npm run test:full` and one `orca panel install`, toget
     - Adopted, with the projection kept as the rebuild source, as the human ruled.
     - Measured: a pure in-memory rebuild costs 203–379 ms at 20k (§4). The projection rebuild is ~10 ms class. The
       projection is therefore kept, and only the totals, triggers and trust check of the first draft are dropped.
+
+## 10. As implemented (same session): measurements and corrections
+
+### 10.1 Corrections to the text above
+
+The text above is kept as written; these corrections override it where they differ.
+
+1. **Response fields are always present.** §3 and criterion 3a said that a request without `generation` keeps
+   byte-identical v1 bytes. The Web's cold read has no cursor, and it still needs the counts. So:
+   - `generation`, `since` and (on a reset or a moved delta) `terminalCounts` are always added;
+   - a v1 cursor without `generation` keeps its old semantics: the indexed mode resets, the live mode answers a covered
+     delta;
+   - criterion 3a is "equal except for the additive fields".
+2. **Unaware-build rows.** The fact-kind join (§4) excludes a stale row, but the group behind it still has to be counted.
+   The rebuild also classifies live, from its body, every terminal fact with no row of its own kind.
+   - Remaining gap, accepted: an unaware build that changes an archived group's repo or requirement bit without changing
+     its kind leaves a row with a stale key.
+   - Only a build that has the v1 writer but not the terminal writer can do that, and none is released: 944fc9a9 has no
+     writer, and the next release has both.
+3. **The covering index is dropped.** `derived_group_terminal_counts` has no reader left, because the rebuild reads per
+   id. It is removed from the set, which has never been released.
+4. **Flow role is immutable.** It is set in the transaction that creates the group (`childPort.importChild`, the
+   kernel, the parent) and never changes. So the delta's flow filter only keeps flow ids out of `removedGroupIds`, which
+   keeps a tick tiny while flow children are busy. A criterion holds that.
+5. **One continuation rule.** A cursor that names a generation is a continuation unless it is stale. A stale cursor has
+   no `since` left, and so resets.
+6. **Criterion 2's "before `BEGIN`" mutant.** The observer refuses to run outside a transaction
+   (`control-projection-transaction-missing`), and that refusal is the criterion. The order inside the snapshot is fixed
+   by the route reading `readProjectionState` first.
+
+### 10.2 Mutants seen red
+
+Each was run in a `git clone --local` copy; after every mutant, `git diff` was 0 bytes.
+- Task 1, 7 of 7:
+  - the generation is never incremented;
+  - `EXISTS groups` is dropped;
+  - the advance keeps the old bucket;
+  - the rebuild drops dirty keys;
+  - the fact-kind join is dropped;
+  - the unmatched-fact live pass is dropped;
+  - the observer runs outside a transaction.
+- Task 2, 5 of 5:
+  - removed ids are not sent;
+  - the flow filter is dropped;
+  - the reset is forced again;
+  - the generation is ignored;
+  - counts are sent on resets only.
+
+  `generation-ignored` and `flow-filter-dropped` were first seen **green**. Their criteria were added: criterion 2 in
+  live mode, and the flow-only tick.
+
+### 10.3 Measured (criterion 8)
+
+Command: `BENCH_INDEX=on BENCH_SIZES=20000 BENCH_OPEN=<n> node --import tsx docs/research/2026-12-08-web-poll-cost-vs-history.mts`,
+at the commit that adds these arms (`bench: open-delta arms`). Node v24.22.3, macOS arm64, p50 over 200 ticks.
+
+| arm | open = 50 | open = 500 |
+|---|---|---|
+| `/summary?sinceChangeSeq` (today's tick) | 0.74 ms | 0.87 ms |
+| open delta, unchanged (no counts) | 0.69 ms | 0.60 ms |
+| open delta, one open group changed (counts sent) | 1.02 ms | 1.24 ms |
+| open delta, one archive or unarchive (counts sent) | 1.23 ms | 1.06 ms |
+| after one foreign commit (reset + count rebuild) | 59.7 ms | 72.8 ms |
+| `terminalCounts` whole read, per id (the rebuild's count part) | 42.9 ms | 45.0 ms |
+| for reference, `/open-groups` with a v1 cursor (reset) | 7.6 ms | 38.2 ms |
+
+Every bound of criterion 8 holds:
+- the unchanged and one-change ticks are within 2× the `/summary` delta;
+- the archive tick is ≤ 5 ms.
+
+The rebuild (~43 ms, slower than the parked 9 ms `GROUP BY` because it returns 20k rows to JS) is paid once per process
+and once per foreign commit.
