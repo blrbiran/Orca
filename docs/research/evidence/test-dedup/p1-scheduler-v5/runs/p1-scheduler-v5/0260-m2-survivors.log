@@ -1,0 +1,45 @@
+$ vitest run tests/scheduler/scenarios/S19.test.ts tests/scheduler/scenarios/inputRejections.test.ts --root /private/tmp/claude-501/s/717317115717/scratchpad/p1b/cov-a/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/717317115717/scratchpad/p1b/cov-a/clone
+
+···xx·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/scheduler/scenarios/S19.test.ts > S19 (spec §4.2 runtime preflight) > S19: a base that is not a real commit is rejected
+AssertionError: expected [ 'work-branch-already-exists' ] to include 'base-not-a-commit'
+ ❯ tests/scheduler/scenarios/S19.test.ts:25:54
+     23|         const report = await preflight(plan, defaultBranch);
+     24|
+     25|         expect(report.rejections.map((r) => r.code)).toContain("base-n…
+       |                                                      ^
+     26|       } finally {
+     27|         await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/scheduler/scenarios/inputRejections.test.ts > input rejections that used to be exit 3 (spec §9.3 / §6.3) > orca plan preview exits 1 when a runtime check fails, and 0 when none does
+AssertionError: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/scheduler/scenarios/inputRejections.test.ts:130:28
+    128|
+    129|       const clean = await captureStreams(() => runCli(["plan", "previe…
+    130|       expect(clean.result).toBe(0);
+       |                            ^
+    131|       expect(clean.stdout).toContain("[pass] dirty-worktree");
+    132|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 4 passed (6)
+   Start at  04:55:45
+   Duration  3.84s (tests 69%, setup 12%, import 11%, transform 9%)
+

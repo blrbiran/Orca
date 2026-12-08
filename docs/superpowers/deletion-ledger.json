@@ -83,5 +83,98 @@
     "survivor": [],
     "mutation": null,
     "note": "240 exported declarations in web/src/controlTypes.ts; the transitive instrument found 237 live and these 3 with no importer. Other names that a direct-import scan calls unused are referenced by live exports in the same file."
+  },
+  {
+    "id": "644-dedup-p1-scheduler-v5-preflight",
+    "slice": "644",
+    "rule": "still-supported",
+    "removed": [
+      "tests/scheduler/preflight.test.ts"
+    ],
+    "survivor": [
+      "tests/scheduler/scenarios/S19.test.ts",
+      "tests/scheduler/scenarios/inputRejections.test.ts"
+    ],
+    "mutation": {
+      "file": "src/scheduler/preflight.ts",
+      "change": "5 sampled mutants (scripts/test-dedup, report docs/research/evidence/test-dedup/p1-scheduler-v5/report.json); each red in the removed file (confirmed twice) and red by assertion in a survivor whose control run on the unmutated tree is green.",
+      "removed_test_red": true,
+      "survivor_red": true,
+      "mutants": [
+        {
+          "id": "m1",
+          "file": "src/scheduler/preflight.ts",
+          "change": "string-empty at line 49: \"\\\"git\\\"\" -> \"\\\"\\\"\"",
+          "killed_by": [
+            "tests/scheduler/scenarios/inputRejections.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0256-m1-survivors.log"
+        },
+        {
+          "id": "m2",
+          "file": "src/scheduler/preflight.ts",
+          "change": "boolean-flip at line 52: \"false\" -> \"true\"",
+          "killed_by": [
+            "tests/scheduler/scenarios/S19.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0260-m2-survivors.log"
+        },
+        {
+          "id": "m3",
+          "file": "src/scheduler/preflight.ts",
+          "change": "number-plus-one at line 52: \"1\" -> \"(1 + 1)\"",
+          "killed_by": [
+            "tests/scheduler/scenarios/inputRejections.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0264-m3-survivors.log"
+        },
+        {
+          "id": "m4",
+          "file": "src/scheduler/preflight.ts",
+          "change": "string-empty at line 83: \"\\\"git\\\"\" -> \"\\\"\\\"\"",
+          "killed_by": [
+            "tests/scheduler/scenarios/inputRejections.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0268-m4-survivors.log"
+        },
+        {
+          "id": "m5",
+          "file": "src/scheduler/preflight.ts",
+          "change": "boundary at line 217: \">\" -> \">=\"",
+          "killed_by": [
+            "tests/scheduler/scenarios/inputRejections.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0272-m5-survivors.log"
+        }
+      ]
+    },
+    "evidence": {
+      "command": "npm run test:dedup -- coverage --scope tests/scheduler --out /private/tmp/claude-501/s/717317115717/scratchpad/p1b/cov-a && npm run test:dedup -- evidence --out /private/tmp/claude-501/s/717317115717/scratchpad/p1b/cov-a --id p1-scheduler-v5",
+      "commit": "fb704a38ad25",
+      "log": "docs/research/evidence/test-dedup/p1-scheduler-v5/report.json",
+      "logs": [
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0254-m1-candidate.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0255-m1-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0256-m1-survivors.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0257-m1-control.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0258-m2-candidate.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0259-m2-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0260-m2-survivors.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0261-m2-control.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0262-m3-candidate.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0263-m3-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0264-m3-survivors.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0265-m3-control.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0266-m4-candidate.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0267-m4-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0268-m4-survivors.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0269-m4-control.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0270-m5-candidate.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0271-m5-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0272-m5-survivors.log",
+        "docs/research/evidence/test-dedup/p1-scheduler-v5/runs/p1-scheduler-v5/0273-m5-control.log"
+      ],
+      "k_min": 3
+    }
   }
 ]

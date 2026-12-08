@@ -1,0 +1,38 @@
+$ vitest run tests/scheduler/preflight.test.ts --root /private/tmp/claude-501/s/717317115717/scratchpad/p1b/cov-a/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/717317115717/scratchpad/p1b/cov-a/clone
+
+x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/scheduler/preflight.test.ts > preflight > reports zero rejections for a plan whose target repo is clean, whose workBranch is new, and whose base is a real commit
+AssertionError: expected [ { …(2) } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "code": "work-branch-already-exists",
++     "message": "cannot determine whether the branch \"orca/preflight-scenario-branch\" exists in /tmp/orca-tmp-O3HHaq/orca-sched-zdeyE6/repo (is it a git repository?): Command failed: git rev-parse --verify --quiet refs/heads/orca/preflight-scenario-branch",
++   },
++ ]
+
+ ❯ tests/scheduler/preflight.test.ts:12:33
+     10|       const plan = await seedPlan(s);
+     11|       const report = await preflight(plan, defaultBranch);
+     12|       expect(report.rejections).toEqual([]);
+       |                                 ^
+     13|     } finally {
+     14|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  04:55:52
+   Duration  2.90s (tests 67%, import 13%, setup 10%, transform 10%)
+

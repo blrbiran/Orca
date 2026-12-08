@@ -1,0 +1,33 @@
+$ vitest run tests/scheduler/scenarios/S19.test.ts tests/scheduler/scenarios/S18.test.ts tests/scheduler/scenarios/inputRejections.test.ts --root /private/tmp/claude-501/s/717317115717/scratchpad/p1b/cov-a/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/717317115717/scratchpad/p1b/cov-a/clone
+
+·····x·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/scheduler/scenarios/inputRejections.test.ts > input rejections that used to be exit 3 (spec §9.3 / §6.3) > orca plan preview exits 1 when a runtime check fails, and 0 when none does
+AssertionError: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/scheduler/scenarios/inputRejections.test.ts:130:28
+    128|
+    129|       const clean = await captureStreams(() => runCli(["plan", "previe…
+    130|       expect(clean.result).toBe(0);
+       |                            ^
+    131|       expect(clean.stdout).toContain("[pass] dirty-worktree");
+    132|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 6 passed (7)
+   Start at  04:56:13
+   Duration  4.31s (tests 65%, setup 14%, import 11%, transform 10%)
+
