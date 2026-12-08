@@ -24,7 +24,10 @@ import type { ControlStore } from "./store.js";
  */
 export function markGroupsDone(store: ControlStore): string[] {
   const moved: string[] = [];
-  for (const row of store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all()) {
+  // #644 (2026-12-08 third round): only a body with a plan and one of the three statuses below can be marked; SQLite
+  // tests that first (a superset: an unparseable body is skipped below as before), instead of every body parsed per round.
+  for (const row of store.db.prepare(`SELECT id, body FROM groups WHERE json_valid(body) AND json_type(body,'$.planHash') IS NOT NULL
+      AND json_extract(body,'$.status') IN ('review','running','ready') ORDER BY rowid`).all()) {
     const groupId = String(row.id);
     let body: Record<string, unknown>;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; } // its own reads name it

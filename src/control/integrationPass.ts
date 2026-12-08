@@ -1,3 +1,4 @@
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { readdirSync } from "node:fs";
 import { acceptanceSatisfied } from "./groupAcceptanceRecord.js";
 import { isDirFlowGroup } from "../flow/groups.js";
@@ -100,7 +101,9 @@ export async function integratePendingGroups(deps: IntegrationDeps): Promise<boo
   // Fix round 1 (M1): a remote (repository path + remote name) that timed out in this round is not tried again by a
   // later group of the same round, so a hung remote costs one timeout per round, not one per group.
   const unreachable = new Set<string>();
-  for (const row of deps.store.db.prepare("SELECT id, body FROM groups ORDER BY id").all()) {
+  // #644 (2026-12-08 third round): this pass skips an archived group in code, so the membership projection (when read) narrows the rows first -- a superset.
+  const unmarked = unmarkedFilter(deps.store, "groups");
+  for (const row of deps.store.db.prepare(`SELECT id, body FROM groups WHERE 1${unmarked.sql} ORDER BY id`).all(...unmarked.params)) {
     // A stopped driver or a draining panel ends the pass before the next group (a draining panel refuses every write).
     if (deps.stopped() || deps.admissionGate?.draining === true) break;
     const groupId = String(row.id);

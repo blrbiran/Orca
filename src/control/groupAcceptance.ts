@@ -1,3 +1,4 @@
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { checkPassed, intermittentOf, runCheckObserved, runCheckRecorded, type CheckFailure, type CheckJudge, type IntermittentCheck, type ObservedCheck, type PostMergeOutcome } from "./checkCommand.js";
@@ -224,7 +225,9 @@ function unionOf(store: ControlStore, groupId: string, which: "done" | "all" | r
 export async function acceptGroups(deps: GroupAcceptanceDeps, checks: Map<string, GroupAcceptanceCheck>): Promise<boolean> {
   const { store } = deps;
   let moved = false;
-  for (const row of store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all()) {
+  // #644 (2026-12-08 third round): this pass skips an archived group in code, so the membership projection (when read) narrows the rows first -- a superset.
+  const unmarked = unmarkedFilter(store, "groups");
+  for (const row of store.db.prepare(`SELECT id, body FROM groups WHERE 1${unmarked.sql} ORDER BY rowid`).all(...unmarked.params)) {
     if (deps.stopped()) break;
     const groupId = String(row.id);
     let body: Record<string, unknown>;

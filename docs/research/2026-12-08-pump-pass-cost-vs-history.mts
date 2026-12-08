@@ -5,6 +5,10 @@
 import assert from "node:assert/strict";
 import { publishPending } from "../../src/control/projection.js";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { acceptGroups } from "../../src/control/groupAcceptance.js";
+import { markGroupsDone } from "../../src/control/groupDone.js";
+import { refreshHistoryAcceptance } from "../../src/control/historyAcceptance.js";
+import { reviewRequirements } from "../../src/control/requirementReview.js";
 import { archiveAdmission } from "../../src/control/executionDriver.js";
 import { command, createHarness, GROUP, claudeCodexResolveAgent } from "../../tests/panel/fixtures/controlPanel.js";
 
@@ -40,6 +44,11 @@ for (const archived of sizes) {
       autoStart: () => s.autoStart(),
       autoResolveIntegrationConflicts: () => s.autoResolveIntegrationConflicts(),
       publishPending: () => publishPending(panel.store, archiveAdmission({ admissionGate: panel.stopDeps.admissionGate })),
+      // The driver's timed round (executionDriver.ts), the passes that read every group.
+      "driver:acceptGroups": () => acceptGroups({ store: panel.store, stopped: () => false } as never, new Map()),
+      "driver:reviewRequirements": () => reviewRequirements({ store: panel.store, stopped: () => false } as never),
+      "driver:markGroupsDone": () => markGroupsDone(panel.store),
+      "driver:refreshHistoryAcceptance": () => refreshHistoryAcceptance({ store: panel.store } as never),
     };
     let total = 0;
     for (const [name, run] of Object.entries(steps)) {

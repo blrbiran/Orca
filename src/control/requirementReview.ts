@@ -1,3 +1,4 @@
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -447,7 +448,9 @@ export interface ReviewPassDeps { store: ControlStore; resolveRepository(repoId:
 export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean> {
   const { store } = deps;
   let moved = false;
-  for (const row of store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all()) {
+  // #644 (2026-12-08 third round): this pass skips an archived group in code, so the membership projection (when read) narrows the rows first -- a superset.
+  const unmarked = unmarkedFilter(store, "groups");
+  for (const row of store.db.prepare(`SELECT id, body FROM groups WHERE 1${unmarked.sql} ORDER BY rowid`).all(...unmarked.params)) {
     const groupId = String(row.id);
     let body: Record<string, unknown>;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; }

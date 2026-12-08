@@ -1708,14 +1708,14 @@ export class WebControlService {
   async checksPass(): Promise<{ started: string[]; initialised: string[]; skipped: string[]; opened: string[] }> {
     const out = { started: [] as string[], initialised: [] as string[], skipped: [] as string[], opened: [] as string[] };
     if (this.deps.resolveRepository === undefined) return out;
-    const repoIds = [...new Set(this.store.db.prepare("SELECT body FROM groups").all().flatMap((row) => {
-      try {
-        const repoId = (JSON.parse(String(row.body)) as { plan?: { repoId?: unknown } }).plan?.repoId;
-        // Multi-directory projects spec §5.4: a multi id has no single path, so it is skipped by name -- never resolved to
-        // a member here, and never a `multi-dir-no-single-path` log line per round.
-        return typeof repoId === "string" && !(this.deps.multiDirRepoId?.(repoId) ?? false) ? [repoId] : [];
-      } catch { return []; }
-    }))];
+    // #644 (2026-12-08 third round): the distinct plan repository ids, in first-seen (rowid) order, from SQLite -- not every
+    // group body parsed on every pump pass to learn a handful of ids.
+    const repoIds = this.store.db.prepare(`SELECT json_extract(body,'$.plan.repoId') AS repo_id FROM groups
+        WHERE json_valid(body) AND json_type(body,'$.plan.repoId')='text' GROUP BY repo_id ORDER BY MIN(rowid)`).all()
+      .map((row) => String(row.repo_id))
+      // Multi-directory projects spec §5.4: a multi id has no single path, so it is skipped by name -- never resolved to
+      // a member here, and never a `multi-dir-no-single-path` log line per round.
+      .filter((repoId) => !(this.deps.multiDirRepoId?.(repoId) ?? false));
     const now = (this.deps.now?.() ?? new Date()).getTime();
     for (const repoId of repoIds) {
       try {

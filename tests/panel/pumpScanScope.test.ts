@@ -1,6 +1,10 @@
 import { StatementSync } from "node:sqlite";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { acceptGroups } from "../../src/control/groupAcceptance.js";
+import { markGroupsDone } from "../../src/control/groupDone.js";
+import { refreshHistoryAcceptance } from "../../src/control/historyAcceptance.js";
+import { reviewRequirements } from "../../src/control/requirementReview.js";
 import { claudeCodexResolveAgent, command, createHarness, GROUP, type Panel } from "./fixtures/controlPanel.js";
 
 /**
@@ -61,5 +65,29 @@ describe("the pump's candidate scans do not walk retained history (#644)", () =>
     const plans = await plansOf(panel, () => panel.service.autoStart());
     expect(plans.some((detail) => detail.includes("group_orchestration_unstarted"))).toBe(true);
     expect(historyScans(plans)).toEqual([]);
+  });
+
+  // The driver's round (executionDriver.ts) runs these on a timer; each read every group body.
+  it("the driver round's acceptance and requirement-review passes read only unmarked groups when the projection is read", async () => {
+    const panel = await panelWithHistory(40, true);
+    const deps = { store: panel.store, stopped: () => false } as never;
+    const plans = await plansOf(panel, async () => { await acceptGroups(deps, new Map()); await reviewRequirements(deps); });
+    expect(plans.length).toBeGreaterThan(0);
+    expect(historyScans(plans)).toEqual([]);
+  });
+
+  it("the done and history-acceptance passes hand JavaScript only the rows they can act on", async () => {
+    const panel = await panelWithHistory(40, false);
+    const returned: number[] = [];
+    const all = StatementSync.prototype.all;
+    vi.spyOn(StatementSync.prototype, "all").mockImplementation(function (this: StatementSync, ...args: unknown[]) {
+      const rows = all.apply(this, args as never);
+      if (/FROM groups/.test(this.sourceSQL) && /ORDER BY (rowid|id)\s*$/.test(this.sourceSQL.trim())) returned.push(rows.length);
+      return rows;
+    } as never);
+    try { markGroupsDone(panel.store); await refreshHistoryAcceptance({ store: panel.store } as never); }
+    finally { vi.restoreAllMocks(); }
+    // 41 groups: the live draft and 40 archived done ones -- none has a plan in review/running/ready or a local delivery.
+    expect(returned).toEqual([0, 0]);
   });
 });

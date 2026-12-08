@@ -68,7 +68,9 @@ export interface HistoryAcceptanceDeps {
 /** Fresh Git proof after integration, before the done pass; a moved target revokes yesterday's completion. */
 export async function refreshHistoryAcceptance(deps: HistoryAcceptanceDeps): Promise<string[]> {
   const moved: string[] = [];
-  for (const row of deps.store.db.prepare("SELECT id,body FROM groups ORDER BY id").all()) {
+  // #644 (2026-12-08 third round): only a local-delivery integration is checked below; SQLite tests that first (a superset).
+  for (const row of deps.store.db.prepare(`SELECT id,body FROM groups WHERE json_valid(body)
+      AND json_extract(body,'$.integration.scheme.delivery')='local' ORDER BY id`).all()) {
     const groupId = String(row.id);
     let group: Record<string, unknown>;
     try { group = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; }
