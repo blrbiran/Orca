@@ -74,7 +74,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **A0'（membership 索引默认开）未做，等人**：cursor-safety 设计 §21/§25/§32 要求先在旧发行版与 Linux 上验证。现在索引关时 A0 只拿到 ~2×；开了才是 ~315×。
 - **SyncSkill B 已合 syncskill main（`perf(push): one rsync and one promote per push, not two per skill`）**：spec `syncskill/docs/superpowers/specs/2026-12-08-batched-skill-transfer-design.md`（已 review，§6 as-built）。本机假远端实测 30 skill：3,588→1,274 ms，rsync 30→1、ssh 43→14，逐 skill 增量 ~85→~6 ms。符号链接根目录走逐个路径；promote 应答丢失时不 rm 批次根（避免与仍在跑的 receiver 竞态）。5 变异各红，`npm test` 1211/1211。真 SSH 墙钟未测（请测试者）。`tests/end2end/cases/install/install-local-source-derived.test.ts` 在干净 main 上也红（既有，与本轮无关）。
 - **C（ccmem intake slice 2）、D（ccloop 减少整份重写）未开工**：C 的设计带一串激活门（崩溃注入、去重、Stop 转录窗口），一轮做不完且不能半上线；D 按 §9.4 实测单次写 0.2–0.27 ms，收益不足以排在前面。下一轮若做 B 的后续，是把 ~1.1 s 固定前导（14 次 ssh）合并成一次 receiver 会话。
-- **面板未重装**：A0 的收益要在 `orca panel install`/发版后才进真面板；`npm run test:full` 未跑（发版前必须）。会话预算（Rule 6 每会话 450k）本轮按人的指示未截断，结束时约 430k+。
+- **同会话第二批（人：「不需要我决断的尽量多做」）**：①**pump 每趟扫全历史已收窄**（`perf(control): one pump pass no longer reads every group ever made`，spec §9.7）：4k 归档组（每组留着 orchestration 行）一趟 pump **708 ms → 投影开 35 ms（≈20×）**；投影关时只有 autoStart 75→4 ms，整趟 621 ms——**A0' 默认开是这部分收益的开关**。剩余仍随历史增长：autoConfirm 的草稿扫描（它对归档草稿记 `archived` 拒绝，收窄会改记录）、quotaProbe 的 `runs` 扫描（谓词需先收窄）。判据 `tests/panel/pumpScanScope.test.ts`（按查询计划），5 变异各红；`server.ts` 的 `bindMembershipRead` 行本身只经 fixture 间接覆盖。②**#646e 的两条免裁定服务端前置已合**（索引模式也给 `removedGroupIds`、flow 组不再被当作 removed；history 行带 `needsYou:false`），2 变异各红。③**SyncSkill：receiver 每条命令只校验一次**（`perf(push): check the receiver once per command, not twice per push`）：每次 push 的 ssh 14→10（批处理前 N=30 时为 43）。门：Orca 两次 `npm test` exit 0（234 文件 1800 过 1 跳；315 文件 2135 过 1 跳），syncskill 1211/1211。
+- **面板未重装**：A0 与 pump 收窄的收益要在 `orca panel install`/发版后才进真面板；`npm run test:full` 未跑（发版前必须）。会话预算（Rule 6 每会话 450k）本轮按人的指示未截断，结束时约 430k+。
 
 ### 3.上一轮（2026-12-08 第二轮，会话 `fe168f21`）—— #644：membership 索引有了生产写入方／读取方／诊断；§9.4 用实测裁掉两条「别只挑简单的做」
 
@@ -1314,7 +1315,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
 
-00. **#644（2026-12-08 第三轮，会话 `35a11b41`）待人**：①**#646e Web 默认切换**：终态 chip 计数怎么办——(a) 做精确计数投影，或 (b) 终态 chip 不显示计数/加载后才显示（UX 取舍，spec §9.6 Correction）；②**A0' membership 索引默认开**：需先在旧发行版与 Linux 上验证（cursor-safety §32），或人裁定只在本机先开；③SyncSkill 批量推送的真 SSH 墙钟请测试者在真主机复测；④发版前 `npm run test:full`。
+00. **#644（2026-12-08 第三轮，会话 `35a11b41`）待人**：①**#646e Web 默认切换**：终态 chip 计数怎么办——(a) 做精确计数投影，或 (b) 终态 chip 不显示计数/加载后才显示（UX 取舍，spec §9.6 Correction）；②**A0' membership 索引默认开**：需先在旧发行版与 Linux 上验证（cursor-safety §32），或人裁定只在本机先开——它现在同时是 recovery（~315×）与 pump（~20×）收益的开关；③SyncSkill 批量推送的真 SSH 墙钟请测试者在真主机复测；④发版前 `npm run test:full`。
 
 0. **#644（会话 `2d3079f6` 续 `cb24af09`）待人**：
    - **真实服务演练仍是旧 round 的删除门**：制品闭包、激活记录、restore 所有权与 schema 相容拒绝都已实现并有判据，但**未在真实 launchd/systemd 上跑过 A→B→A**；旧 round 退役还须一个实际部署过、可回退的制品。先隔离实跑，再谈删除。

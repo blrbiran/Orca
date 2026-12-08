@@ -919,3 +919,30 @@ rewritten from its v1 meaning). Mutants seen red: issuing v1, binding v2 to the 
 
 Before #646e can be built: the human picks (a) or (b) above; the server computes `removedGroupIds` in both modes when the
 cursor is within the retained journal; and every id lookup in the client reads open ∪ terminal or reads the group by id.
+
+## §9.7 The pump pass, measured and narrowed (2026-12-08 third round, second batch)
+
+After A0 the largest history-proportional cost left was not a route but the orchestration pump, which runs on its own.
+`node --import tsx docs/research/2026-12-08-pump-pass-cost-vs-history.mts` (archived groups each keep a work item, a
+finished run and their orchestration row -- nothing deletes that row), 4,000 archived groups, p50 of 5, before = the
+pushed main of the first batch:
+
+| step | before | after, projection off | after, projection on |
+|---|---:|---:|---:|
+| systemDebugPass | 605 ms | 590 ms | 15.8 ms |
+| autoStart | 75 ms | 4.0 ms | 3.9 ms |
+| autoResolveIntegrationConflicts | 12.6 ms | 12.6 ms | 0.3 ms |
+| autoConfirmUnlimitedPass | 14.8 ms | 14.8 ms | 14.9 ms |
+| **one pass** | **708 ms** | 621 ms | **35 ms** |
+
+Shipped (`perf(control): one pump pass no longer reads every group ever made`): autoStart reads unstarted orchestration rows
+through a partial index; systemDebug's six candidate scans and the integration-conflict scan are narrowed to unmarked groups
+when the projection is read (`unmarkedFilter`, read mode bound per store at boot); the allowance pass reads through a partial
+index. Criterion `tests/panel/pumpScanScope.test.ts` by query plan. Still history-proportional and left: autoConfirm's draft
+scan (it books an `archived` refusal per archived draft, so it cannot be narrowed without changing that record), and
+quotaProbe's `runs` scan (`json_extract … OR … outcome='succeeded'` -- most finished runs match, so a partial index would
+hold most of history; it needs a narrower predicate first). Without the projection the pass stays ~0.6 s at 4k: the
+default-on decision (A0') is where most of this lands.
+
+Also shipped (`feat(panel): the open read names what left the open set in both modes …`): the two #646e server
+prerequisites that need no ruling (removedGroupIds in indexed mode, flow groups never named; history rows needsYou:false).
