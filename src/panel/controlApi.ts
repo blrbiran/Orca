@@ -381,7 +381,8 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const generation = observeForeignCommits(deps.store);
       const stale = cursor !== null && cursor.generation !== null && cursor.generation !== generation;
       const since = cursor === null || stale ? null : cursor.since;
-      const continuation = cursor !== null && cursor.generation === generation;
+      // A cursor that names a generation and was not stale is a continuation (a stale one has no `since` left).
+      const continuation = cursor !== null && cursor.generation !== null;
       const cache: GroupSourceCache = new Map();
       const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead, continuation);
       const overview = readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults(), { groupIds, changeSeq: summary.changeSeq });

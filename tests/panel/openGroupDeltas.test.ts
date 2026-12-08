@@ -111,17 +111,31 @@ describe("a client applying deltas holds what a reset says (criterion 1)", () =>
     expect(moved).toMatchObject({ resetRequired: false, groups: [], removedGroupIds: ["g-a"], since: client.cursor === null ? null : { changeSeq: client.cursor.seq, generation: client.cursor.gen } });
     expect(moved.terminalCounts?.reduce((n, c) => n + c.n, 0)).toBe(1);
   });
+
+  it("a tick in which only flow groups moved is the tiny shape: busy flow children do not resend counts", async () => {
+    const panel = await boot(true);
+    seedZeroQuestion(panel, "g-a");
+    seedZeroQuestion(panel, "f-child");
+    edit(panel, "f-child", b => { b.flow = { role: "child" }; });
+    const client = new Client();
+    client.apply(await read(panel, client.url()));
+    expect([...client.open.keys()]).toEqual(["g-a"]);
+    edit(panel, "f-child", b => { b.note = "busy"; });
+    const quiet = await read(panel, client.url());
+    expect(quiet).toMatchObject({ resetRequired: false, groups: [], removedGroupIds: [] });
+    expect(quiet.terminalCounts).toBeUndefined();
+  });
 });
 
 describe("a write the journal never saw resets every older cursor (criterion 2)", () => {
-  for (const sql of [
+  for (const indexed of [true, false]) for (const sql of [
     "UPDATE groups SET body=json_set(body,'$.archived',json('{\"at\":1,\"actor\":\"raw\"}')) WHERE id='g-a'",
     "DELETE FROM groups WHERE id='g-a'",
     "INSERT OR REPLACE INTO groups(rowid,id,revision,graph_version,body) SELECT rowid,'g-z',revision,graph_version,body FROM groups WHERE id='g-a'",
     "INSERT INTO meta(key,value) VALUES ('open-deltas-unrelated','1')",
   ]) {
-    it(sql.split(" ")[0] + (sql.includes("meta") ? " (unrelated)" : sql.includes("REPLACE") ? " (rowid)" : ""), async () => {
-      const panel = await boot(true);
+    it(`${sql.split(" ")[0]}${sql.includes("meta") ? " (unrelated)" : sql.includes("REPLACE") ? " (rowid)" : ""}, ${indexed ? "indexed" : "live"} mode`, async () => {
+      const panel = await boot(indexed);
       seedZeroQuestion(panel, "g-a");
       seedZeroQuestion(panel, "g-b");
       for (let i = 0; i < 10; i++) advanceGroupMembership(panel.store);
