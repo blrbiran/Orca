@@ -957,3 +957,14 @@ refreshHistoryAcceptance 25 → 12 ms by SQL prefilters (still a scan, now in SQ
 acceptDeliveries (no archive skip in code, so no superset filter is provable without reading their deeper rules),
 integratePendingGroups' `resolving` scan, quotaRest's `installationStreaks` (needs a per-installation materialisation),
 autoConfirm's draft scan.
+
+### §9.7 addendum 2 (same day, fourth batch) — the remaining history walks of the driver and pump
+
+Correction to addendum 1's "left history-proportional" list: landingWatch and acceptDeliveries do skip an archived group
+in code, unless a check is in flight for it. Same bench, 4,000 archived groups, p50, projection read: watchLandings
+112 → 0.85 ms, acceptDeliveries 156 → 0.45 ms, autoConfirmUnlimitedPass 15 → 1.7 ms. `unmarkedFilter(store, alias, also)`
+reads the unmarked ids plus the in-flight ids. A terminal mark is always the `archived` field, which `autoConfirmBlocker`
+refuses (condition 3), so its candidate scan narrows the same way. integratePendingGroups' `resolving` read uses a new
+partial index `groups_integration_resolving` (created at open with the other read-path indexes). Still history-
+proportional: quotaRest's `installationStreaks` (needs a per-installation materialisation; a design of its own), and
+every SQL-side prefilter scan while the projection is not read (the A0' default).
