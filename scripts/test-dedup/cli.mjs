@@ -138,6 +138,7 @@ async function runVitest(ctx, files, { probe = false, bail = false, timeoutMs, l
     ORCA_TEST_DEDUP_PROBE: probe ? "1" : "0", ORCA_TEST_DEDUP_COVERAGE_OUT: ctx.coverageOut, ORCA_TEST_DEDUP_CALLCOUNT: ctx.callCount ?? "0", ORCA_TEST_DEDUP_CASES: ctx.perCase ? "1" : "0" };
   let timedOut = false;
   const chunks = [];
+  const started = Date.now(); // after the lock and the load wait: wallMs is the run, not the queue
   try {
     await new Promise((done) => {
       const child = spawn(join(ctx.clone, "node_modules", ".bin", "vitest"), args, { cwd: ctx.clone, env, detached: true });
@@ -149,9 +150,10 @@ async function runVitest(ctx, files, { probe = false, bail = false, timeoutMs, l
   } finally {
     releaseGateLock(lockPath);
   }
+  const wallMs = Date.now() - started;
   writeFileSync(log, `$ vitest ${args.join(" ")}\n${Buffer.concat(chunks).toString("utf8")}${timedOut ? `\n[test-dedup] killed at the wall cap ${timeoutMs} ms\n` : ""}`, { mode: 0o600 });
   const report = !timedOut && existsSync(json) ? readJson(json) : null;
-  return { timedOut, report, log: relative(ctx.dir, log), json: relative(ctx.dir, json) };
+  return { timedOut, report, wallMs, log: relative(ctx.dir, log), json: relative(ctx.dir, json) };
 }
 
 const moduleOf = (run, file) => run.report?.modules.find((m) => m.file === file);
@@ -218,13 +220,11 @@ async function coverage() {
   const files = listTests(clone, opts.scope);
   if (files.length === 0) fail("the scope has no test files");
   const cap = num("run-timeout-ms", 60 * 60 * 1000);
-  const t0 = Date.now();
   const probed = await runVitest(ctx, files, { probe: true, timeoutMs: cap, label: "coverage" });
-  const probedMs = Date.now() - t0;
-  const t1 = Date.now();
+  const probedMs = probed.wallMs;
   // --probe-only: a census of blindness (spec §10), not a baseline; rank refuses its output.
   const plain = opts["probe-only"] ? probed : await runVitest(ctx, files, { probe: false, timeoutMs: cap, label: "baseline" });
-  const plainMs = opts["probe-only"] ? 0 : Date.now() - t1;
+  const plainMs = opts["probe-only"] ? 0 : plain.wallMs;
   if (probed.timedOut || plain.timedOut || !probed.report || !plain.report) fail(`a baseline run did not finish (${probed.log}, ${plain.log})`);
   const records = new Map();
   for (const f of readdirSync(ctx.coverageOut)) if (f.endsWith(".json")) { const r = readJson(join(ctx.coverageOut, f)); records.set(r.file, r); }
