@@ -968,3 +968,11 @@ refuses (condition 3), so its candidate scan narrows the same way. integratePend
 partial index `groups_integration_resolving` (created at open with the other read-path indexes). Still history-
 proportional: quotaRest's `installationStreaks` (needs a per-installation materialisation; a design of its own), and
 every SQL-side prefilter scan while the projection is not read (the A0' default).
+
+### §9.7 addendum 3 (same day, fifth batch) — installationStreaks
+
+`installationStreaks` grouped runs with a spread per row (quadratic). Appending in place: 20,000 finished runs
+98–164 → 28–30 ms (`docs/research/2026-12-08-quota-streak-cost.mts`; load 11–14). An SQL-side selection (window over
+(end time, rowid), handing back only the last success and the quota runs after it) matched the old algorithm on 200
+random histories but measured 60 ms, so it was not kept. A history-free answer needs a per-installation materialisation
+(last success key and the open quota streak, maintained where a run's outcome is written) — a design of its own.
