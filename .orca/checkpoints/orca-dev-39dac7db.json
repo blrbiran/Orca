@@ -3,34 +3,39 @@
   "runId": "orca-dev-39dac7db",
   "runtime": "claude-code",
   "sessionRef": "39dac7db-84c0-4c5f-9632-1873e8f0c91d",
-  "writtenAt": "2026-12-08T16:46:56.927Z",
-  "head": "f6780285c8019b369811b61afaf932b7ccc2a340",
+  "writtenAt": "2026-12-08T17:08:39.672Z",
+  "head": "2fd94d2ecdf2c889d20daa8ac6122cc5a8504019",
   "level": {
     "kind": "reading",
-    "level": 332594,
+    "level": 450341,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "ccmem worktree ccmem-wt/644-warm-hook (branch feat/644-warm-hook): finish warm hook service -- run tests/integration/hook-service.test.mjs + full npm test, fix, mutations in a clone, real-store bench, commit, merge --ff-only",
-    "Orca cycle-retirement slices 1-5 running in Orca-wt/644-cycles (subagent); review its diff + gate, then ff-merge",
-    "Write Orca master spec section 9.11 (step-0 measurements: ccmem hook p50 807 ms dominant; CLI start 180-440 ms; commandScope.ts not folded, reason)",
-    "Handoffs for Orca/ccloop/ccmem at end; push allowed this session"
+    "ccmem: default-on commit is staged uncommitted in ccmem-wt/644-warm-hook (config.mjs + config.default.json); full suite running to /private/tmp/claude-501/s/259586902983/scratchpad/ccmem-gate-on.log; if green commit, ff-merge, watch live daemon start the worker (hook.sock appears) and metrics hook_path=service",
+    "Orca: cycle slices on codex/644-cycles (6 commits) awaiting the implementer's gate report; then review, ff-merge, npm test on main, build, release, panel restart",
+    "Orca docs: master spec 9.11 appended (uncommitted) in Orca-wt/644-round6-docs; handoff draft at scratchpad/orca-handoff-draft.md",
+    "At end: handoffs Orca/ccloop/ccmem, push four repos (allow-push this session)"
   ],
   "open": [
-    "ccmem spec docs/superpowers/specs/2026-12-09-warm-hook-service-design.md reviewed (11 findings, disposition section 9)",
-    "hook_service default-on is a separate later commit after real-store equivalence gate"
+    "ccmem slice 1 (service off) is on ccmem main and live; daemon restarted onto it (pid 39379)",
+    "pre-existing leaked vitest worker pid 21340 (23h, 56% CPU) not from this session"
   ],
-  "awaitingHuman": [],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "kill pre-existing leaked vitest worker pid 21340 (parent 21055), ~23h old, not from this session"
+    }
+  ],
   "measurements": [
     {
       "command": "node /private/tmp/claude-501/s/259586902983/scratchpad/hookstat.mjs ~/.claude/ccmem/metrics.jsonl",
       "exitCode": 0,
-      "commit": "f6780285c8019b369811b61afaf932b7ccc2a340",
-      "observedAt": "2026-12-08T16:46:56.873Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-39dac7db-4H5mUk/1.txt"
+      "commit": "2fd94d2ecdf2c889d20daa8ac6122cc5a8504019",
+      "observedAt": "2026-12-08T17:08:39.511Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-39dac7db-ORS70D/1.txt"
     }
   ]
 }
