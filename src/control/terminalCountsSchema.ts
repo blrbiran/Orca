@@ -8,14 +8,13 @@ import type { ControlStore } from "./store.js";
  */
 const rows = "derived_group_terminal";
 const state = `${rows}_state`;
-function object<T extends "TABLE" | "INDEX">(kind: T, name: string, definition: string) {
+function object<T extends "TABLE">(kind: T, name: string, definition: string) {
   return { kind, name, sql: `CREATE ${kind} ${name}${definition}` } as const;
 }
 
 export const terminalCountObjects = [
   object("TABLE", rows, "(id TEXT PRIMARY KEY, repo_id TEXT, kind TEXT NOT NULL CHECK(kind IN ('archived','closed')), requirement INTEGER NOT NULL CHECK(requirement IN (0,1))) STRICT, WITHOUT ROWID"),
   object("TABLE", state, "(singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=1), after_id TEXT, complete INTEGER NOT NULL CHECK(complete IN (0,1)), sweep_after TEXT) STRICT"),
-  object("INDEX", `${rows}_counts`, ` ON ${rows}(repo_id,kind,requirement)`),
 ] as const;
 
 export class TerminalCountsRefusal extends Error {

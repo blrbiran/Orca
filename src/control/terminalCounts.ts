@@ -5,6 +5,7 @@ import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembe
 import { openMembershipKind, openMembershipMarkSql, type MembershipRead } from "./groupMembershipProjection.js";
 import { hasRequirementBlock } from "./requirementRecords.js";
 import { inspectTerminalCounts, terminalCountObjects, TerminalCountsRefusal } from "./terminalCountsSchema.js";
+import { readProjectionChanges, readProjectionState } from "./projectionJournal.js";
 import type { ControlStore } from "./store.js";
 
 /**
@@ -80,65 +81,136 @@ export function advanceTerminalLanes(db: DatabaseSync, row: (key: string, kind: 
     .run(swept.length < keysPerTurn ? null : String(swept.at(-1)!.id));
 }
 
-/** Adds one live-classified group (flow groups are not cards and count nowhere). */
-function tallyLive(tally: Map<string, TerminalCount>, row: Record<string, unknown>, readBody: () => unknown): void {
-  if (row.flow === 1) return;
+type TerminalKey = Omit<TerminalCount, "n">;
+
+/** One group's key, or null when it counts nowhere: open, diagnostic, a flow group, gone, or a body that does not parse. */
+function liveKey(row: Record<string, unknown> | undefined, readBody: () => unknown): TerminalKey | null {
+  if (row === undefined || row.live === 0 || row.flow === 1) return null;
   const kind = openMembershipKind(row.mark, readBody);
-  if (kind !== "archived" && kind !== "closed") return;
+  if (kind !== "archived" && kind !== "closed") return null;
   let body: Record<string, unknown>;
-  try { body = readBody() as Record<string, unknown>; } catch { return; }
-  add(tally, { ...terminalCountKey(body), kind, n: 1 });
+  try { body = readBody() as Record<string, unknown>; } catch { return null; }
+  return { ...terminalCountKey(body), kind };
 }
 
-function add(tally: Map<string, TerminalCount>, count: TerminalCount): void {
-  const id = JSON.stringify([count.repoId, count.kind, count.requirement]);
+const bucketOf = (key: TerminalKey) => JSON.stringify([key.repoId, key.kind, key.requirement]);
+
+function add(tally: Map<string, TerminalCount>, key: TerminalKey, n: number): void {
+  const id = bucketOf(key);
   const prior = tally.get(id);
-  if (prior === undefined) tally.set(id, { ...count }); else prior.n += count.n;
+  if (prior === undefined) { if (n > 0) tally.set(id, { ...key, n }); return; }
+  prior.n += n;
+  if (prior.n === 0) tally.delete(id);
+}
+
+function tallyOf(keys: ReadonlyMap<string, TerminalKey>): Map<string, TerminalCount> {
+  const tally = new Map<string, TerminalCount>();
+  for (const key of keys.values()) add(tally, key, 1);
+  return tally;
 }
 
 function sorted(tally: Map<string, TerminalCount>): TerminalCount[] {
   const order = (c: TerminalCount) => [c.repoId ?? "", c.repoId === null ? 0 : 1, c.kind, Number(c.requirement)] as const;
-  return [...tally.values()].sort((a, b) => {
+  return [...tally.values()].map(c => ({ ...c })).sort((a, b) => {
     const x = order(a), y = order(b);
     return x[1] - y[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0) || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0) || x[3] - y[3];
   });
 }
 
-/** Every group classified live: the oracle, and the answer whenever the projection cannot be read. O(groups). */
-export function liveTerminalCounts(store: ControlStore): TerminalCount[] {
-  const tally = new Map<string, TerminalCount>();
+const liveRowSql = `${flowRoleSql("g")} IS NOT NULL AS flow, ${openMembershipMarkSql} AS mark`;
+
+/** Every group classified live, per id: the oracle, and the answer whenever the projection cannot be read. O(groups). */
+function liveKeys(store: ControlStore): Map<string, TerminalKey> {
+  const keys = new Map<string, TerminalKey>();
   const readBody = store.db.prepare("SELECT body FROM main.groups WHERE id=?");
-  for (const row of store.db.prepare(`SELECT g.id AS id, ${flowRoleSql("g")} IS NOT NULL AS flow, ${openMembershipMarkSql} AS mark FROM main.groups g`).iterate()) {
+  for (const row of store.db.prepare(`SELECT g.id AS id, ${liveRowSql} FROM main.groups g`).iterate()) {
     const id = String(row.id);
-    tallyLive(tally, row, () => JSON.parse(String(readBody.get(id)?.body)));
+    const key = liveKey(row, () => JSON.parse(String(readBody.get(id)?.body)));
+    if (key !== null) keys.set(id, key);
   }
-  return sorted(tally);
+  return keys;
 }
 
 /**
- * #646e: the terminal chips' exact counts. Call in a read snapshot. With the membership projection complete and the
- * terminal set installed, verified and backfilled, the rows are counted through their covering index -- each joined to
- * a fact of the same kind: the v1 triggers delete a deleted or renamed group's fact, so this also drops an orphan before
- * the sweep reaches it, and a build that clears dirty keys without knowing this table cannot surface a stale row -- and
- * every dirty key is classified live from its body. Otherwise the live path.
+ * #646e, per id. With the membership projection complete and the terminal set installed, verified and backfilled, the
+ * rows are read through the covering index -- each joined to a fact of the same kind (a build that clears dirty keys
+ * without knowing this table cannot surface a stale row) and to a live group (review #1 of the open-deltas spec: an
+ * INSERT OR REPLACE onto another rowid fires no delete trigger, so the replaced group's fact and row survive, not dirty)
+ * -- and every dirty key is classified live from its body. Otherwise the live path.
  */
-export function terminalCounts(store: ControlStore, mode?: MembershipRead): TerminalCount[] {
-  if (mode !== "verified-membership-snapshot" || !indexedReady(store)) return liveTerminalCounts(store);
-  const tally = new Map<string, TerminalCount>();
-  for (const row of store.db.prepare(`SELECT t.repo_id AS repoId, t.kind AS kind, t.requirement AS requirement, count(*) AS n
+function terminalKeys(store: ControlStore, mode?: MembershipRead): Map<string, TerminalKey> {
+  if (mode !== "verified-membership-snapshot" || !indexedReady(store)) return liveKeys(store);
+  const keys = new Map<string, TerminalKey>();
+  for (const row of store.db.prepare(`SELECT t.id AS id, t.repo_id AS repoId, t.kind AS kind, t.requirement AS requirement
       FROM main.derived_group_terminal AS t
       JOIN main.derived_group_membership AS m ON m.id=t.id AND m.membership=t.kind
-      WHERE NOT EXISTS (SELECT 1 FROM main.derived_group_membership_dirty AS d WHERE d.id=t.id)
-      GROUP BY t.repo_id, t.kind, t.requirement`).all()) {
-    add(tally, { repoId: row.repoId === null ? null : String(row.repoId), kind: row.kind as TerminalKind, requirement: row.requirement === 1, n: Number(row.n) });
+      WHERE EXISTS (SELECT 1 FROM main.groups AS g WHERE g.id=t.id)
+        AND NOT EXISTS (SELECT 1 FROM main.derived_group_membership_dirty AS d WHERE d.id=t.id)`).iterate()) {
+    keys.set(String(row.id), { repoId: row.repoId === null ? null : String(row.repoId), kind: row.kind as TerminalKind, requirement: row.requirement === 1 });
   }
   const readBody = store.db.prepare("SELECT body FROM main.groups WHERE id=?");
-  for (const row of store.db.prepare(`SELECT g.id AS id, ${flowRoleSql("g")} IS NOT NULL AS flow, ${openMembershipMarkSql} AS mark
-      FROM main.derived_group_membership_dirty AS d CROSS JOIN main.groups AS g ON g.id=d.id`).all()) {
+  // Live: every dirty key, and every terminal fact without a row of its kind (a row an unaware build left behind is
+  // excluded above, but its group still counts -- by its body).
+  for (const row of store.db.prepare(`SELECT g.id AS id, ${liveRowSql}
+      FROM main.derived_group_membership_dirty AS d CROSS JOIN main.groups AS g ON g.id=d.id
+      UNION ALL
+      SELECT g.id AS id, ${liveRowSql}
+      FROM main.derived_group_membership AS m CROSS JOIN main.groups AS g ON g.id=m.id
+      WHERE m.membership IN ('archived','closed')
+        AND NOT EXISTS (SELECT 1 FROM main.derived_group_terminal AS t WHERE t.id=m.id AND t.kind=m.membership)
+        AND NOT EXISTS (SELECT 1 FROM main.derived_group_membership_dirty AS d WHERE d.id=m.id)`).all()) {
     const id = String(row.id);
-    tallyLive(tally, row, () => JSON.parse(String(readBody.get(id)?.body)));
+    const key = liveKey(row, () => JSON.parse(String(readBody.get(id)?.body)));
+    if (key !== null) keys.set(id, key);
   }
-  return sorted(tally);
+  return keys;
+}
+
+/** Every group classified live: the oracle. O(groups). */
+export function liveTerminalCounts(store: ControlStore): TerminalCount[] {
+  return sorted(tallyOf(liveKeys(store)));
+}
+
+/** #646e: the terminal chips' exact counts, read whole (projection when ready, live otherwise). Call in a read snapshot. */
+export function terminalCounts(store: ControlStore, mode?: MembershipRead): TerminalCount[] {
+  return sorted(tallyOf(terminalKeys(store, mode)));
+}
+
+/**
+ * Open-deltas spec §4: the counts a reader answers, kept per process and advanced by the journal, O(changed) a read.
+ * Counts are a pure function of the bodies at (generation, changeSeq) -- every in-process body write is journaled, every
+ * other one moves the generation (openCursor.ts) -- so a state rebuilt at one sequence and advanced over the journal's
+ * changed ids equals a rebuild at the next. Rebuilt when there is none, when the generation moved, or when the journal no
+ * longer covers it. Call in a read snapshot, with the generation that snapshot observed.
+ */
+interface CountState { generation: number; changeSeq: number; keys: Map<string, TerminalKey>; tally: Map<string, TerminalCount> }
+const counted = new WeakMap<ControlStore, CountState>();
+
+export function currentTerminalCounts(store: ControlStore, mode: MembershipRead | undefined, generation: number): TerminalCount[] {
+  const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
+  const state = counted.get(store);
+  const covered = state !== undefined && state.generation === generation && state.changeSeq <= changeSeq
+    && !(oldestRetainedSeq > 0 && state.changeSeq < oldestRetainedSeq - 1);
+  if (!covered) {
+    const keys = terminalKeys(store, mode);
+    counted.set(store, { generation, changeSeq, keys, tally: tallyOf(keys) });
+    return sorted(counted.get(store)!.tally);
+  }
+  if (state.changeSeq < changeSeq) {
+    const changed = readProjectionChanges(store, state.changeSeq).groups.map(group => group.groupId);
+    const readBody = store.db.prepare("SELECT body FROM main.groups WHERE id=?");
+    for (const row of store.db.prepare(`SELECT ids.value AS id, g.id IS NOT NULL AS live, ${liveRowSql}
+        FROM json_each(?) AS ids LEFT JOIN main.groups AS g ON g.id=ids.value`).all(JSON.stringify(changed))) {
+      const id = String(row.id);
+      const next = liveKey(row, () => JSON.parse(String(readBody.get(id)?.body)));
+      const prior = state.keys.get(id);
+      if (prior !== undefined) add(state.tally, prior, -1);
+      if (next === null) state.keys.delete(id);
+      else { state.keys.set(id, next); add(state.tally, next, 1); }
+    }
+    state.changeSeq = changeSeq;
+  }
+  return sorted(state.tally);
 }
 
 function indexedReady(store: ControlStore): boolean {

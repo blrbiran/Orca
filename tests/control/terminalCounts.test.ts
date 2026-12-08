@@ -140,13 +140,14 @@ describe("terminal counts through the index equal the live classification (#646e
     expect(inspectTerminalCounts(store.db)).toEqual(terminalCountObjects.map((o) => o.name));
     const gc = await dryRunArtifactsAt(stateDir, {});
     expect(gc.scan.unclassified).toEqual([]);
-    store.db.exec("DROP INDEX derived_group_terminal_counts; CREATE INDEX derived_group_terminal_counts ON derived_group_terminal(kind)");
+    // Any foreign object on the set (here an index the set never declares) is a drift: refused alone.
+    store.db.exec("CREATE INDEX derived_group_terminal_by_kind ON derived_group_terminal(kind)");
     expect(inspectGroupMembership(store.db)).toEqual(groupMembershipObjects.map((o) => o.name));
     expect(advanceGroupMembership(store).kind).toBe("ready");
     expect(indexed(store)).toEqual([{ repoId: "repo-1", kind: "closed", requirement: true, n: 1 }]);
   });
 
-  it("plans the indexed count through the covering index and primary keys, never a scan of groups", async () => {
+  it("plans the indexed read by primary keys, never a scan of groups", async () => {
     const { store } = await tempStore();
     const insert = store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,0,1,?)");
     for (let i = 0; i < 50; i++) insert.run(`g-${i}`, body(`g-${i}`, i % 2, ARCHIVED, false, false));
@@ -159,7 +160,7 @@ describe("terminal counts through the index equal the live classification (#646e
     } as never);
     indexed(store);
     vi.restoreAllMocks();
-    expect(plans.some((detail) => detail.includes("derived_group_terminal_counts"))).toBe(true);
+    expect(plans.some((detail) => /derived_group_terminal|\bt\b/.test(detail))).toBe(true);
     expect(plans.filter((detail) => /^SCAN (groups|g)\b/.test(detail))).toEqual([]);
   });
 });
