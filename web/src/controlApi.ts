@@ -181,9 +181,12 @@ export function fetchOpenGroups(cursor?: { changeSeq: number; generation: number
   const query = cursor === undefined ? "" : `?sinceChangeSeq=${cursor.changeSeq}&generation=${cursor.generation}`;
   return controlGet<OpenGroupsV1>(`/api/control/open-groups${query}`);
 }
-/** #646e spec §3 item 3: GET /api/control/group-history -- one page of every terminal group (v2 keyset cursor). */
-export function fetchGroupHistory(cursor?: string): Promise<GroupHistoryV1> {
-  const query = `?kind=terminal&surface=tasks&limit=100${cursor === undefined ? "" : `&cursor=${cursor}`}`;
+/**
+ * #646e spec §3 item 3: GET /api/control/group-history -- one page of the terminal groups a surface shows (v2 keyset
+ * cursor): every one for Tasks and the board, only requirement groups for Requirements.
+ */
+export function fetchGroupHistory(surface: "tasks" | "requirements", cursor?: string): Promise<GroupHistoryV1> {
+  const query = `?kind=terminal&surface=${surface}&limit=100${cursor === undefined ? "" : `&cursor=${cursor}`}`;
   return controlGet<GroupHistoryV1>(`/api/control/group-history${query}`);
 }
 /** GET /api/control/groups/:groupId -- the canonical view of one group. */

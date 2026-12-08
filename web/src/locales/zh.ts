@@ -2327,6 +2327,7 @@ export const zh: Translation<typeof en> = {
     neverAnswered: "一直没有回应",
     mayNotHaveCommitted: "面板可能没有提交这条命令",
     noOutcome: "面板的回答里没有命令结果。",
+    terminalWalkRestarted: "无法读取已归档和已关闭的组，正在重试。",
   },
   refusal: {
     planRejected: "计划没有导入。请在计划文件里改掉下面每一个问题，然后重新导入。",

@@ -579,15 +579,20 @@ export function App(): JSX.Element {
         if (!sameEpoch(value.epoch)) return undefined;
         dispatchControl({ type: "group", value });
         summary = value.summary; valueEpoch = value.epoch;
-      } catch {
+      } catch (groupErr) {
         try {
           const value = await fetchRequirement(groupId);
           if (!sameEpoch(value.epoch)) return undefined;
           setRequirementViews((all) => ({ ...all, [groupId]: value }));
           summary = value.summary; valueEpoch = value.epoch;
-        } catch {
-          if (byIdMissed.current.epoch !== epoch) byIdMissed.current = { epoch, ids: new Set() };
-          byIdMissed.current.ids.add(groupId);
+        } catch (requirementErr) {
+          // Review 1: only a group both reads say does not exist is remembered as missing; a blip, a 5xx or a 423 is not,
+          // so the next path that needs the group reads it again.
+          const notFound = (err: unknown): boolean => { const refusal = controlFailureFrom(err); return refusal.status === 404 && refusal.code === "group-not-found"; };
+          if (notFound(groupErr) && notFound(requirementErr)) {
+            if (byIdMissed.current.epoch !== epoch) byIdMissed.current = { epoch, ids: new Set() };
+            byIdMissed.current.ids.add(groupId);
+          }
           return undefined;
         }
       }
@@ -1057,33 +1062,50 @@ export function App(): JSX.Element {
 
   /**
    * #646e spec §3 item 3: terminal groups load only while a surface shows them -- the Archived or Closed chip, the
-   * requirements' closed or archived part, the board's Show archived -- by walking the history pages, and walk again
-   * when something left the open set or the epoch changed (terminalRev). Their counts never come from this walk.
+   * requirements' closed or archived part (requirement groups only), the board's Show archived -- by walking the history
+   * pages. Their counts never come from this walk.
+   * Review 2: a walk runs when a surface opens (or its kind changes) and on an epoch change, never again while one is
+   * running for the same epoch; it is not cancelled by the surface closing. An id that leaves the open map meanwhile is read
+   * by id into the terminal map (`departed`), O(changed), instead of walking from page 1.
+   * Review 4: a walk that failed or gave up is tried again on the next tick (each tick brings a new recovery view).
    */
   const [listWantsTerminal, setListWantsTerminal] = useState(false);
   const [requirementsWantTerminal, setRequirementsWantTerminal] = useState(false);
   const terminalWanted = OPEN_READ && controlConfig !== null
     && ((section === "tasks" && listWantsTerminal) || (section === "requirements" && requirementsWantTerminal) || (section === "board" && boardPrefs.showArchived));
-  const terminalWalk = useRef(0);
+  const terminalSurface = section === "requirements" ? "requirements" as const : "tasks" as const;
+  /** Which surface opening the current walk serves; a new opening (or another kind of surface) asks for a new walk. */
+  const terminalOpening = useRef({ wanted: false, surface: terminalSurface as string, n: 0 });
+  if (terminalWanted && (!terminalOpening.current.wanted || terminalOpening.current.surface !== terminalSurface)) {
+    terminalOpening.current = { wanted: true, surface: terminalSurface, n: terminalOpening.current.n + 1 };
+  } else if (!terminalWanted && terminalOpening.current.wanted) terminalOpening.current = { ...terminalOpening.current, wanted: false };
+  const terminalWalk = useRef<{ epoch: string | null; opening: number; running: boolean; complete: boolean }>({ epoch: null, opening: 0, running: false, complete: false });
   useEffect(() => {
-    const epoch = control.epoch;
+    const epoch = control.epoch, opening = terminalOpening.current.n, surface = terminalSurface;
     if (!terminalWanted || epoch === null) return;
-    const walk = ++terminalWalk.current;
+    const prior = terminalWalk.current;
+    if (prior.epoch === epoch && (prior.running || (prior.complete && prior.opening === opening))) return;
+    const walk = { epoch, opening, running: true, complete: false };
+    terminalWalk.current = walk;
+    const fail = (refusal: ControlRefusal): void => {
+      walk.running = false;
+      if (terminalWalk.current === walk) dispatchControl({ type: "refusal", place: "panel", groupId: null, value: refusal });
+    };
     void (async () => {
       const groups: GroupSummaryV1[] = [];
       const unreadable: NonNullable<ControlSummaryV1["unreadable"]> = [];
       let cursor: string | undefined, restarts = 0;
       for (;;) {
         let page: Awaited<ReturnType<typeof fetchGroupHistory>>;
-        try { page = await fetchGroupHistory(cursor); } catch (err) {
-          if (walk === terminalWalk.current) dispatchControl({ type: "refusal", place: "panel", groupId: null, value: controlFailureFrom(err) });
-          return;
-        }
-        // A walk of another epoch stops; the tick's epoch change starts the next one.
-        if (walk !== terminalWalk.current || page.epoch !== epoch) return;
-        // The anchor went away under the walk (v2 cursor): start over, a few times at most.
+        try { page = await fetchGroupHistory(surface, cursor); } catch (err) { fail(controlFailureFrom(err)); return; }
+        // A walk of another epoch stops; the next tick starts the new epoch's.
+        if (page.epoch !== epoch || controlNow.current.epoch !== epoch) { walk.running = false; return; }
+        // The anchor went away under the walk (v2 cursor): start over, a few times at most, then say so.
         if (page.resetRequired) {
-          if (++restarts > 3) return;
+          if (++restarts > 3) {
+            fail({ status: null, code: "group-history-restarted", message: t("panelErrors.terminalWalkRestarted"), commandRevision: null });
+            return;
+          }
           cursor = undefined; groups.length = 0; unreadable.length = 0;
           continue;
         }
@@ -1093,9 +1115,12 @@ export function App(): JSX.Element {
         cursor = page.nextCursor;
       }
       dispatchControl({ type: "terminal-groups", epoch, groups, unreadable, complete: true });
+      walk.running = false; walk.complete = true;
     })();
-    return () => { terminalWalk.current++; };
-  }, [terminalWanted, control.epoch, control.terminalRev]);
+  }, [terminalWanted, terminalSurface, control.epoch, control.recovery]);
+  useEffect(() => {
+    if (terminalWanted && control.departed !== undefined) for (const groupId of control.departed) void loadGroupById(groupId);
+  }, [control.departed]);
 
   /**
    * #646e spec §3 item 4, §7.6: the render-time lookups (an uncertain command's owner, a recovery blocker's group, the open
@@ -1117,9 +1142,10 @@ export function App(): JSX.Element {
     return [...wanted].filter((groupId) => groupSummaryOf(control, groupId) === undefined && !missed.has(groupId)
       && !(groupId in control.unreadable) && !(groupId in (control.terminalUnreadable ?? {}))).sort().join("\0");
   })();
+  // Review 1: asked again each tick (a new recovery view) while still missing; only a group-not-found is remembered.
   useEffect(() => {
     if (missingIds !== "") for (const groupId of missingIds.split("\0")) void loadGroupById(groupId);
-  }, [missingIds]);
+  }, [missingIds, control.recovery]);
 
   // Project switcher spec D2, project registry spec §7: the stored (or current) choice while it is still listed, else
   // the first project. Re-read after an add or rename and whenever the window regains focus (another tab may have

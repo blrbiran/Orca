@@ -62,12 +62,33 @@ describe("the open-summary reducer (open-deltas spec §5, criterion 5)", () => {
   });
 
   // mutant "removed ids kept": the delta does not delete removedGroupIds -> a stays listed -> red
-  it("drops removedGroupIds from the open map, keeps counts when a delta carries none, and walks the terminal set again", () => {
+  it("drops removedGroupIds from the open map, keeps counts when a delta carries none, and names the id as departed", () => {
     const start = reset();
     const next = reduce(start, open({ resetRequired: false, since: { changeSeq: 5, generation: 1 }, changeSeq: 6, removedGroupIds: ["a"] }));
     expect(Object.keys(next.groups)).toEqual(["b"]);
     expect(next.terminalCounts).toEqual(counts(2));
-    expect(next.terminalRev).toBe((start.terminalRev ?? 0) + 1);
+    expect(next.departed).toEqual(["a"]);
+  });
+
+  // review 2 -- mutant "every removed id departs": a rewritten terminal group (removed, never open here) would ask for
+  // terminal reads on every busy tick -> departed moves -> red
+  it("does not take a removed id this client never held open as departed", () => {
+    const start = reset();
+    const next = reduce(start, open({ resetRequired: false, since: { changeSeq: 5, generation: 1 }, changeSeq: 6, removedGroupIds: ["t-rewritten"] }));
+    expect(next.departed).toBe(start.departed);
+    expect(next.groups).toEqual(start.groups);
+  });
+
+  // review 3 -- mutant "no empty-delta fast path": the steady tick rebuilds every map -> new identities -> red
+  it("an empty delta keeps every map's identity and the merged list's", () => {
+    const start = reduceControlState(reset(), { type: "terminal-groups", epoch: "epoch-a", groups: [groupSummary("t", ALPHA, { ...done, archived: true })], complete: false });
+    const next = reduce(start, open({ resetRequired: false, since: { changeSeq: 5, generation: 1 }, changeSeq: 6, terminalCounts: counts(4) }));
+    expect([next.changeSeq, next.terminalCounts]).toEqual([6, counts(4)]);
+    expect(next.groups).toBe(start.groups);
+    expect(next.unreadable).toBe(start.unreadable);
+    expect(next.terminal).toBe(start.terminal);
+    expect(next.canonical).toBe(start.canonical);
+    expect(summaryView(next).groups).toBe(summaryView(start).groups);
   });
 
   // mutant "reset purges caches": the reset sets canonical to {} -> the open group's detail is gone -> red
@@ -226,6 +247,71 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
     fireEvent.contextMenu(card);
     fireEvent.click(await screen.findByRole("menuitem", { name: "Unarchive" }));
     await waitFor(() => expect(panel.posts.map((post) => post.url)).toEqual(["/api/control/groups/x1/unarchive"]));
+    // Review 6 -- mutant "groupSummaryOf skips the terminal map": the owner is then read by id first -> two reads -> red.
+    const beforePost = panel.requests.slice(0, panel.requests.indexOf("POST /api/control/groups/x1/unarchive"));
+    expect(beforePost.filter((request) => request === "GET /api/control/groups/x1")).toEqual(["GET /api/control/groups/x1"]);
     await act(async () => { await Promise.resolve(); });
+  });
+
+  // review 1 -- mutant "any failure is a miss": the 503 is remembered for the epoch -> never read again -> red
+  it("a by-id read that failed with a 503 is read again on a later tick and resolves", async () => {
+    panel.recovery = { ...panel.recovery, blockers: [{ scope: "group", groupId: "x1", runId: null, code: "cleanup-pending", evidenceIds: [] }] };
+    const base = globalThis.fetch;
+    let refused = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if ((url === "/api/control/groups/x1" || url === "/api/control/groups/x1/requirement") && refused < 2) {
+        refused++; panel.requests.push(`GET ${url}`);
+        return new Response(JSON.stringify({ error: { code: "panel-busy", message: "busy", commandRevision: null, evidenceIds: [], retryable: true } }), { status: 503, headers: { "content-type": "application/json" } });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    window.location.hash = "#tasks";
+    render(<App />);
+    const recovery = await screen.findByRole("region", { name: "Recovery" });
+    await waitFor(() => expect(within(recovery).getByText(/x1 · Alpha/)).toBeTruthy(), { timeout: 5_000 });
+    expect(refused).toBe(2);
+  }, 10_000);
+
+  // review 2 -- mutant "no by-id read for a departed id": the group that just turned archived is not loaded -> red
+  it("a group that leaves the open set while Archived is shown joins it by id, without walking from page 1 again", async () => {
+    window.location.hash = "#tasks";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+    const nav = screen.getByRole("navigation", { name: "Control groups" });
+    await within(nav).findByRole("button", { name: /^x1 · / });
+    const o1 = groupSummary("o1", ALPHA, { ...done, archived: true });
+    panel.summary = { ...panel.summary, changeSeq: 2, groups: [o1, groupSummary("x1", ALPHA, { ...done, archived: true })] };
+    panel.groupViews = { ...panel.groupViews, o1: planGroupView(o1) };
+    expect(await within(nav).findByRole("button", { name: /^o1 · / }, { timeout: 5_000 })).toBeTruthy();
+    expect(history()).toHaveLength(1);
+  }, 10_000);
+
+  // review 4 -- mutant "a failed walk is not retried": the walk stops at the 503 -> x1 never listed -> red
+  it("a history walk that failed is tried again on a later tick, and the failure is said", async () => {
+    const base = globalThis.fetch;
+    let refused = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith("/api/control/group-history") && refused === 0) {
+        refused++;
+        return new Response(JSON.stringify({ error: { code: "panel-busy", message: "busy", commandRevision: null, evidenceIds: [], retryable: true } }), { status: 503, headers: { "content-type": "application/json" } });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    window.location.hash = "#tasks";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+    expect(await screen.findByText(/panel-busy/)).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Control groups" });
+    expect(await within(nav).findByRole("button", { name: /^x1 · / }, { timeout: 5_000 })).toBeTruthy();
+  }, 10_000);
+
+  // review 5 -- mutant "always surface=tasks": the requirements' part walks every terminal group -> red
+  it("the requirements' Archived part walks requirement groups only", async () => {
+    window.location.hash = "#requirements";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Archived \(\d+\)$/ }));
+    await waitFor(() => expect(history().length).toBeGreaterThan(0));
+    expect(history().every((request) => request.includes("surface=requirements"))).toBe(true);
   });
 });

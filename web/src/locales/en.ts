@@ -2529,6 +2529,7 @@ export const en = {
     neverAnswered: "never answered",
     mayNotHaveCommitted: "the panel may not have committed this command",
     noOutcome: "The panel answered without a command outcome.",
+    terminalWalkRestarted: "The archived and closed groups could not be read; trying again.",
   },
   // Spec 2026-10-08 §2.2(b): a refused plan's items, one line each (web/src/refusalExplain.ts).
   refusal: {

@@ -78,8 +78,12 @@ export interface ControlClientState {
   terminalUnreadable?: Record<string, NonNullable<ControlSummaryV1["unreadable"]>[number]>;
   /** #646e spec §3 item 2: the server's terminal counts as of the cursor; replaced whenever an answer carries them. */
   terminalCounts?: TerminalCountV1[];
-  /** Moves whenever the terminal set may have changed (removed ids, an epoch change): a shown terminal surface re-walks. */
-  terminalRev?: number;
+  /**
+   * The ids the last applied answer took out of this client's open map (removed, or missing from a reset). A shown terminal
+   * surface reads each by id into the terminal map -- O(changed) -- instead of walking the history again (review 2).
+   * A new array only when something left; ids the client never held open (a terminal group rewritten) are not in it.
+   */
+  departed?: readonly string[];
 }
 
 export type ControlClientEvent =
@@ -139,16 +143,28 @@ export function initialControlState(): ControlClientState {
 export function summaryView(state: ControlClientState): ControlSummaryV1 {
   // #646e spec §3 item 4: the lists see open ∪ terminal, open first. A terminal unreadable alert is listed only once a
   // terminal surface has loaded it (§7.1: it no longer shows on the open list while no terminal surface is open).
-  const unreadable = { ...state.terminalUnreadable, ...state.unreadable };
   return {
     schema: "orca-control-summary-v1",
     epoch: state.epoch ?? "",
     changeSeq: state.changeSeq,
     resetRequired: state.resetRequired,
     dispatchBlocked: state.dispatchBlocked,
+    ...listsOf(state),
+  };
+}
+
+/** Review 3: the merged lists, built once per pair of map identities (an empty tick keeps the maps, so it rebuilds nothing). */
+const listCache = new WeakMap<object, { terminal: object | undefined; unreadable: object; terminalUnreadable: object | undefined; lists: Pick<ControlSummaryV1, "groups" | "unreadable"> }>();
+function listsOf(state: ControlClientState): Pick<ControlSummaryV1, "groups" | "unreadable"> {
+  const hit = listCache.get(state.groups);
+  if (hit !== undefined && hit.terminal === state.terminal && hit.unreadable === state.unreadable && hit.terminalUnreadable === state.terminalUnreadable) return hit.lists;
+  const unreadable = { ...state.terminalUnreadable, ...state.unreadable };
+  const lists = {
     groups: Object.values({ ...without(state.terminal ?? {}, state.groups), ...state.groups }),
     ...(Object.keys(unreadable).length === 0 ? {} : { unreadable: Object.values(unreadable) }),
   };
+  listCache.set(state.groups, { terminal: state.terminal, unreadable: state.unreadable, terminalUnreadable: state.terminalUnreadable, lists });
+  return lists;
 }
 
 /**
@@ -163,7 +179,7 @@ function purged(state: ControlClientState, epoch: string): ControlClientState {
   return {
     ...state, epoch, groups: {}, unreadable: {}, canonical: {}, recovery: null, refetchRequired: true,
     // The open read's own fields exist only once it answered; the `/summary` state keeps its shape.
-    ...(state.generation === undefined ? {} : { generation: null, terminal: {}, terminalUnreadable: {}, terminalCounts: undefined, terminalRev: (state.terminalRev ?? 0) + 1 }),
+    ...(state.generation === undefined ? {} : { generation: null, terminal: {}, terminalUnreadable: {}, terminalCounts: undefined }),
   };
 }
 
@@ -177,6 +193,17 @@ function summaries(values: readonly GroupSummaryV1[]): Record<string, GroupSumma
 
 function without<T>(entries: Record<string, T>, drop: Record<string, unknown>): Record<string, T> {
   return Object.fromEntries(Object.entries(entries).filter(([groupId]) => !(groupId in drop)));
+}
+
+/** Review 3: `entries` without the listed ids -- the same object when none of them is there. */
+function withoutIds<T>(entries: Record<string, T>, ids: Iterable<string>): Record<string, T> {
+  let next: Record<string, T> | null = null;
+  for (const id of ids) {
+    if (!(id in (next ?? entries))) continue;
+    next ??= { ...entries };
+    delete next[id];
+  }
+  return next ?? entries;
 }
 
 function withoutStale(canonical: Record<string, GroupViewV1>, listed: readonly GroupSummaryV1[]): Record<string, GroupViewV1> {
@@ -241,6 +268,12 @@ function reduceOpenSummary(state: ControlClientState, event: Extract<ControlClie
     if (generation === null || value.since === null || value.since.generation !== generation || value.since.changeSeq !== state.changeSeq) return state;
   } else if (!epochChanged && generation !== null
     && (value.generation < generation || (value.generation === generation && value.changeSeq < state.changeSeq))) return state;
+  const cursor = { changeSeq: value.changeSeq, generation: value.generation, resetRequired: false, dispatchBlocked: value.dispatchBlocked,
+    terminalCounts: value.terminalCounts ?? state.terminalCounts };
+  // Review 3: an empty delta (the steady tick) moves the cursor only; every map keeps its identity.
+  if (!value.resetRequired && value.groups.length === 0 && (value.unreadable ?? []).length === 0 && value.removedGroupIds.length === 0) {
+    return { ...state, ...cursor, refetchRequired: state.refetchRequired };
+  }
   const base = epochChanged ? purged(state, value.epoch) : { ...state, epoch: value.epoch };
   const listed = summaries(value.groups);
   const unreadable = Object.fromEntries((value.unreadable ?? []).map((row) => [row.groupId, row]));
@@ -258,9 +291,12 @@ function reduceOpenSummary(state: ControlClientState, event: Extract<ControlClie
     groups = without(without({ ...base.groups, ...listed }, unreadable), removed);
     unread = without(without({ ...base.unreadable, ...unreadable }, listed), removed);
   }
-  // Open wins over terminal: an id seen open leaves the terminal map.
-  const terminal = without(without(base.terminal ?? {}, listed), unreadable);
-  const departed = [...left].some((groupId) => !(groupId in groups) && !(groupId in unread));
+  // Open wins over terminal: an id seen open leaves the terminal map (only the listed ids are looked at).
+  const seenOpen = [...Object.keys(listed), ...Object.keys(unreadable)];
+  const terminal = withoutIds(base.terminal ?? {}, seenOpen);
+  // Review 2: only an id this client held open has departed; a terminal group rewritten (in removedGroupIds, never open
+  // here) moves nothing.
+  const departed = [...left].filter((groupId) => (groupId in base.groups || groupId in base.unreadable) && !(groupId in groups) && !(groupId in unread));
   return {
     ...base,
     changeSeq: value.changeSeq,
@@ -274,22 +310,25 @@ function reduceOpenSummary(state: ControlClientState, event: Extract<ControlClie
     unreadable: unread,
     canonical: withoutLeft(base.canonical, left, { ...groups, ...unread }, terminal, event.keep ?? []),
     terminal,
-    terminalUnreadable: without(without(base.terminalUnreadable ?? {}, listed), unreadable),
+    terminalUnreadable: withoutIds(base.terminalUnreadable ?? {}, seenOpen),
     terminalCounts: value.terminalCounts ?? base.terminalCounts,
-    // Something left the open set, so a shown terminal surface walks again (§3 item 3).
-    terminalRev: (base.terminalRev ?? 0) + (departed ? 1 : 0),
+    departed: departed.length === 0 ? base.departed : departed,
   };
 }
 
-/** #646e spec §3 item 3: a walk's pages merge as they come, and the complete walk replaces the map. Open wins. */
+/**
+ * #646e spec §3 item 3: a walk's pages merge as they come; the complete walk replaces the map, keeping what a by-id read
+ * added meanwhile (its view is in the canonical cache). Open wins.
+ */
 function reduceTerminalGroups(state: ControlClientState, event: Extract<ControlClientEvent, { type: "terminal-groups" }>): ControlClientState {
   if (state.epoch !== event.epoch) return state;
   const open = { ...state.groups, ...state.unreadable };
   const groups = without(summaries(event.groups.filter((group) => group.archived === true)), open);
   const unreadable = without(Object.fromEntries((event.unreadable ?? []).map((row) => [row.groupId, row])), open);
+  const readById = Object.fromEntries(Object.entries(state.terminal ?? {}).filter(([groupId]) => groupId in state.canonical));
   return {
     ...state,
-    terminal: event.complete ? groups : { ...state.terminal, ...groups },
+    terminal: event.complete ? { ...readById, ...groups } : { ...state.terminal, ...groups },
     terminalUnreadable: event.complete ? unreadable : { ...state.terminalUnreadable, ...unreadable },
   };
 }
