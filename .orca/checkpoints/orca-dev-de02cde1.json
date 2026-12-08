@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "runId": "orca-dev-de02cde1",
+  "runtime": "claude-code",
+  "sessionRef": "de02cde1-06c1-4585-924a-3bf0873ed421",
+  "writtenAt": "2026-12-08T12:32:47.522Z",
+  "head": "823ee4e6bdb1e83d31d5499349d867921d9e6c1f",
+  "level": {
+    "kind": "reading",
+    "level": 345631,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Review and merge the Web open-read subagent branch web-open-read (Task 3), then browser check on an isolated panel",
+    "Finish criterion 7 real-panel generation check (needs --dist for web assets) and record drill + bench results",
+    "Release: npm run test:full, orca panel install, push Orca (allow-push active this session)",
+    "Update Orca/ccloop/ccmem handoffs"
+  ],
+  "open": [
+    "Branch 646e-open-deltas: Tasks 1-2 merged ff into main (ec889293); drill commit 7e68cab3 on branch only",
+    "Web subagent running in its own worktree"
+  ],
+  "awaitingHuman": [],
+  "measurements": [
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "commit": "823ee4e6bdb1e83d31d5499349d867921d9e6c1f",
+      "observedAt": "2026-12-08T12:31:30.456Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-de02cde1-2LjYut/1.txt"
+    },
+    {
+      "command": "BENCH_INDEX=on BENCH_SIZES=20000 BENCH_OPEN=50 node --import tsx docs/research/2026-12-08-web-poll-cost-vs-history.mts",
+      "exitCode": 0,
+      "commit": "823ee4e6bdb1e83d31d5499349d867921d9e6c1f",
+      "observedAt": "2026-12-08T12:32:47.459Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-de02cde1-2LjYut/2.txt"
+    }
+  ]
+}
