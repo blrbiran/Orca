@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "runId": "orca-dev-39dac7db",
+  "runtime": "claude-code",
+  "sessionRef": "39dac7db-84c0-4c5f-9632-1873e8f0c91d",
+  "writtenAt": "2026-12-08T16:46:56.927Z",
+  "head": "f6780285c8019b369811b61afaf932b7ccc2a340",
+  "level": {
+    "kind": "reading",
+    "level": 332594,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "ccmem worktree ccmem-wt/644-warm-hook (branch feat/644-warm-hook): finish warm hook service -- run tests/integration/hook-service.test.mjs + full npm test, fix, mutations in a clone, real-store bench, commit, merge --ff-only",
+    "Orca cycle-retirement slices 1-5 running in Orca-wt/644-cycles (subagent); review its diff + gate, then ff-merge",
+    "Write Orca master spec section 9.11 (step-0 measurements: ccmem hook p50 807 ms dominant; CLI start 180-440 ms; commandScope.ts not folded, reason)",
+    "Handoffs for Orca/ccloop/ccmem at end; push allowed this session"
+  ],
+  "open": [
+    "ccmem spec docs/superpowers/specs/2026-12-09-warm-hook-service-design.md reviewed (11 findings, disposition section 9)",
+    "hook_service default-on is a separate later commit after real-store equivalence gate"
+  ],
+  "awaitingHuman": [],
+  "measurements": [
+    {
+      "command": "node /private/tmp/claude-501/s/259586902983/scratchpad/hookstat.mjs ~/.claude/ccmem/metrics.jsonl",
+      "exitCode": 0,
+      "commit": "f6780285c8019b369811b61afaf932b7ccc2a340",
+      "observedAt": "2026-12-08T16:46:56.873Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-39dac7db-4H5mUk/1.txt"
+    }
+  ]
+}
