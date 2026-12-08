@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ControlStore } from "./store.js";
 
-export type { AcceptanceFailureIdentity, FailureIdentityParse, FailureIdentityParseStatus } from "ccloop/test-outcomes";
+export type { AcceptanceFailureIdentity, FailureIdentityParseStatus } from "ccloop/test-outcomes";
 export { failureIdentitiesOf } from "ccloop/test-outcomes";
 import type { AcceptanceFailureIdentity, FailureIdentityParseStatus } from "ccloop/test-outcomes";
 

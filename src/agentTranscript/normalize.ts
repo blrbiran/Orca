@@ -12,7 +12,6 @@ import { ompMapper } from "./runtimes/omp.js";
 import { decodeAll } from "./unescape.js";
 
 export type Runtime = "claude" | "codex" | "omp";
-export const RUNTIMES: readonly Runtime[] = ["claude", "codex", "omp"];
 const MAPPERS: Record<Runtime, Mapper> = { claude: claudeMapper, codex: codexMapper, omp: ompMapper };
 
 /** Spec §10.4.2: a line over this is never parsed. */

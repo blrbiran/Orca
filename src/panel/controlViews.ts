@@ -116,7 +116,6 @@ import {
   compareText,
   groupSummarySchema,
   groupViewSchema,
-  profileBindingSchema,
   recoveryViewSchema,
   requirementViewSchema,
   runActivitySchema,

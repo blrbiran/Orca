@@ -1,0 +1,42 @@
+# #644 round seven (session "2026-12-09 round seven") -- gates on the deletion commit 2b4c5669 (worktree Orca-wt/644-dead-code)
+## npm run typecheck -> exit 0
+
+> orca@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+## (cd web && npx tsc --noEmit -p tsconfig.json) -> exit 0
+## node scripts/check-imports.mjs -> exit 0
+import cycles: 17 (baseline 17), 123 files (baseline 123), largest 20 (baseline 20), 259 cyclic edges (baseline 259)
+boundary violations: 1 (baseline 1)
+ok: no cyclic edge or boundary violation added
+## npm run build -> build=0 (tail)
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.86s
+web-build-stamp: sha256:90ab3c5e6a9abe96224c2723f1beed81122caa98133cbe5bc26f30669abf7842
+build=0
+## ORCA_CCLOOP_BIN=<ccloop main 9f9a032>/dist/cli.js npm test (selection summary + result; the deletion-ledger failure is this entry's own missing log, written by this file)
+test-affected: npm test: the changed part (per patch set and per merge into main); npm run test:full runs everything, at release or when the human asks
+test-affected: no vitest results cache for the web suite (web/node_modules/.vite/vitest/*/results.json): files slow on record cannot be deferred; the selection is unchanged
+test-affected: 75 changed paths against main (committed since the merge base, staged, unstaged, untracked)
+test-affected: changed paths that select no test: docs/research/evidence/644-r7-dead-code-caller-inventory.log, src/control/historyExpectation.ts, src/control/multiLanding.ts, src/control/savedResultNoDispatch.ts
+test-affected: 628 test files selected (589 root, 39 web)
+test-affected: 143 test files deferred to npm run test:full (listed above as "deferred")
+test-affected: 321 selected files have no recorded duration in the results cache: run, cost unknown
+test-affected: note tmpdir-socket-too-long: TMPDIR /var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/ makes the deepest control.sock 116 bytes (limit 103); tests/setup/socketSafeTmp.ts falls back to /tmp, so the run proceeds
+test-affected: typecheck: npm run typecheck ; node_modules/.bin/tsc --noEmit -p web/tsconfig.json
+test-affected: load at start: 1:49  up 11 days, 20:11, 2 users, load averages: 79.55 120.32 112.39
+ FAIL  tests/chain/gateCheck.test.ts > checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catch samples > K16 stderr written after the hook's shell exited still counts while the drain lasts (final review Important-1)
+ FAIL  tests/chain/gateCheck.test.ts > checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catch samples > K18 settling a successful check kills the hook's same-group children before test cleanup (spec §13 item 3)
+ FAIL  tests/scripts/deletionLedger.test.ts > the committed ledger > passes its own gate
+ FAIL  tests/service/servicePanel.test.ts > orca panel run --service (spec §5) > plan D2: plain orca panel run takes no lock and writes no panel.json
+ Test Files  3 failed | 586 passed (589)
+      Tests  4 failed | 4755 passed | 8 skipped (4767)
+ Test Files  39 passed (39)
+      Tests  535 passed (535)
+test-affected: 8 skipped tests
+test-affected: JSON report: /Users/biran/code/skills/orca/Orca/.git/worktrees/644-dead-code/orca-gate/last-run.json (vitest results beside it: last-run.root.json, last-run.web.json)
+test-affected: load at end: 2:11  up 11 days, 20:33, 2 users, load averages: 126.97 116.01 105.17
+test-affected: failures by bucket: 2 timeout, 2 assertion, 0 other (load average 126.97)
+test-affected: 1 failing file(s) timed out with no assertion failure at load 126.97 > 20: load-suspect, not a product failure on its own; re-run them on an idle machine (npm test -- --rerun-failed) before filing
+test-affected: that was npm test (exit 1); 143 files were deferred to npm run test:full
+test=1

@@ -22,6 +22,9 @@ describe("orca status loads no control-plane module (CLI v2 plan Task 1)", () =>
     const { result, stdout } = await captureStdout(() => main(["status", "--control-state-dir", "/nonexistent/orca-state"]));
     expect(result).toBe(1);
     expect(stdout).toContain("fail panel:");
+    // #644 round seven: a check that loads a mocked module throws, and status prints that as a `fail check: ... threw`
+    // line rather than failing; without this line the mocks above could never turn this test red.
+    expect(stdout).not.toContain("threw");
     // The control: the mocks are live -- importing a mocked module directly throws.
     await expect(import("../../src/control/webService.js")).rejects.toThrow();
   });

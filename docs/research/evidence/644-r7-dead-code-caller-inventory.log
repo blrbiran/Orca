@@ -1,0 +1,253 @@
+# #644 round seven (session "2026-12-09 round seven") -- dead-code caller inventory
+# observed at base commit f2799e2b (main); deletions committed as 2b4c5669
+# knip config (scratchpad, not committed):
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["src/cli.ts!", "src/control/validateFindings.ts!", "scripts/**/*.{ts,mts,mjs}", "tests/**/*.ts", "vitest.config.ts"],
+      "project": ["src/**/*.ts!", "scripts/**/*.{ts,mts,mjs}", "tests/**/*.ts"]
+    },
+    "web": {
+      "entry": ["src/main.tsx!", "build-stamp.mjs", "tests/**/*.{ts,tsx}", "vite.config.ts"],
+      "project": ["src/**/*.{ts,tsx}!", "tests/**/*.{ts,tsx}"]
+    }
+  },
+  "ignoreDependencies": [".*"],
+  "ignoreBinaries": [".*"]
+}
+
+## 1. npx -y knip@5 --config knip.json --reporter json  (tests + scripts are entries)
+## then: for each reported export, count <name> in its own file and 'git grep -lw <name> -- src web/src web/tests tests scripts bin skills flows' in every other file
+## fully dead = named once in its own file (the declaration) and in no other file:
+total 1078 fully-dead(local=1, no other file mentions) 57
+src/ledger/schema.ts:97 types BoundEvent
+src/ledger/schema.ts:151 types ReferenceEvent
+src/control/schema.ts:26 exports finiteGrantSchema
+src/control/schema.ts:135 types TranscriptListing
+src/agentTranscript/normalize.ts:15 exports RUNTIMES
+src/chain/recordSchema.ts:55 types SessionEntry
+src/chain/launch/claudeCode.ts:121 exports groupMembers
+src/control/webProtocol.ts:348 types AdapterTerminalObservationV1
+src/control/webProtocol.ts:364 types AdapterStopProofV1
+src/control/webProtocol.ts:1018 types MultiDirLandingAction
+src/control/webProtocol.ts:3097 types RequestBoundProofArtifactV1
+src/control/webProtocol.ts:3107 types AuthorityCommandV1
+src/control/webProtocol.ts:3111 types EmptyPayload
+src/control/webProtocol.ts:3116 types AddLiveNotePayload
+src/control/webProtocol.ts:3118 types SettleUnknownUsagePayload
+src/control/webProtocol.ts:3204 types SetIntegrationSchemePayload
+src/control/webProtocol.ts:3205 types SetGroupIntegrationPayload
+src/control/webProtocol.ts:3206 types SetWorkspaceModePayload
+src/control/webProtocol.ts:3216 types RequirementDraftEditPayload
+src/control/requirementSchemas.ts:207 types RequirementExport
+src/service/serviceLock.ts:145 exports readServiceLockOwner
+src/flow/store.ts:237 exports listFlowRunIds
+src/flow/kinds/registry.ts:23 exports FLOW_CALL_PURPOSES
+src/flow/feedback/attachments.ts:25 exports ATTACHMENTS_PER_MESSAGE
+src/control/stopIntent.ts:1049 exports readFrozenSnapshotHash
+src/flow/template/schema.ts:14 types StepKind
+src/control/webDispatch.ts:568 exports readEstimateClaimEnvelope
+src/control/driveRecord.ts:16 exports DRIVER_RUN_STATES
+src/control/integrationGit.ts:10 types ChildFailure
+src/scheduler/ledgerWiring.ts:129 exports boundaryDecision
+src/scheduler/ledgerWiring.ts:196 exports intentOfContract
+src/scheduler/ledgerWiring.ts:258 exports writeEscalationFile
+src/control/landingWatchRecord.ts:60 exports landingRegressionProblems
+src/control/historyAcceptance.ts:26 types HistoryAcceptanceRecord
+src/control/labels.ts:17 types SystemLabel
+src/control/quotaProbeCall.ts:180 exports isQuotaProbeRun
+src/control/runUsageView.ts:10 types UsageObservation
+src/control/taskResultProtocol.ts:35 types TaskResultOutputV1
+web/src/controlApi.ts:310 exports fetchAgentInstallationPreview
+web/src/controlApi.ts:347 exports planLibrarySavePath
+web/src/controlApi.ts:351 exports scheduleFromGroupPath
+web/src/controlApi.ts:375 exports fetchSchedule
+src/memory/wire.ts:47 types MemoryRecordWire
+src/control/abandonRun.ts:27 exports ABANDON_UNRESOLVED
+web/src/DecisionDetail.tsx:62 exports KIND_HELP
+src/panel/panelHealth.ts:58 types PanelHealthV1
+src/control/acceptanceFailureIdentity.ts:4 types FailureIdentityParse
+src/control/startEnvelope.ts:38 types StartEnvelopeSource
+src/control/savedResultProtocol.ts:21 types RecoveryFunding
+src/control/savedResultProtocol.ts:42 types SavedResultFence
+src/control/savedResultProtocol.ts:64 types ExecutionFormatFailureCapsule
+src/control/savedResultProtocol.ts:87 types ExhaustedCompletionCapsule
+src/control/savedResultProtocol.ts:96 types OmpWithoutFinalCompletionCapsule
+src/panel/routeBehaviour.ts:122 types VerbHandler
+src/control/historyExpectation.ts:29 types HistoryBinding
+web/src/controlState.ts:47 types RefusalPlace
+web/src/overviewNavigation.ts:5 types RequirementRegion
+
+## 2. npx -y knip@5 --config knip.json --production --include files  (only src/cli.ts, src/control/validateFindings.ts, web/src/main.tsx)
+src/commands/generate.ts     
+src/control/contextControl.ts
+src/scheduler/run.ts         
+## src/commands/generate.ts: kept (scripts/gen-cli-docs.ts = npm run gen:cli-docs). src/control/contextControl.ts: kept (spec'd context hand-off, no producer yet; human ruling #195 kept it as 'not active').
+## src/scheduler/run.ts: re-export shim; importers at f2799e2b:
+tests/scheduler/loopPlanCli.test.ts:2:import { loadRound } from "../../src/scheduler/run.js";
+tests/scheduler/sandbox.ts:17:import { loadRound } from "../../src/scheduler/run.js";
+
+## 3. tsc --noEmit -p tsconfig.json --noUnusedLocals after step 1, lines under src/ and web/src/ (fixed with the TS language service unusedIdentifier_delete / unusedIdentifier_deleteImports fixes):
+src/commands/domains/check.ts(12,7): error TS6133: 'KIND' is declared but its value is never read.
+src/commands/domains/flow.ts(23,7): error TS6133: 'CLEAR_FIELDS' is declared but its value is never read.
+src/commands/domains/schedule.ts(10,17): error TS6133: 'GROUP' is declared but its value is never read.
+src/commands/domains/schedule.ts(14,7): error TS6133: 'CRON_REQUIRED' is declared but its value is never read.
+src/commands/domains/schedule.ts(15,7): error TS6133: 'NAME' is declared but its value is never read.
+src/commands/domains/schedule.ts(16,7): error TS6133: 'DISABLED' is declared but its value is never read.
+src/commands/domains/schedule.ts(17,7): error TS6133: 'ID' is declared but its value is never read.
+src/commands/domains/schedule.ts(18,7): error TS6133: 'PARAM' is declared but its value is never read.
+src/commands/domains/schedule.ts(19,7): error TS6133: 'TOKEN_LIMIT' is declared but its value is never read.
+src/commands/domains/schedule.ts(20,7): error TS6133: 'POOL' is declared but its value is never read.
+src/commands/domains/settings.ts(8,40): error TS6133: 'GROUP' is declared but its value is never read.
+src/commands/domains/settings.ts(10,7): error TS6133: 'ID' is declared but its value is never read.
+src/commands/domains/settings.ts(11,7): error TS6133: 'CORRECTION' is declared but its value is never read.
+src/commands/domains/settings.ts(17,7): error TS6133: 'ON_OFF' is declared but its value is never read.
+src/commands/domains/work.ts(13,10): error TS6133: 'SCHEME_FLAGS' is declared but its value is never read.
+src/commands/domains/work.ts(70,7): error TS6133: 'NOTE_FLAGS' is declared but its value is never read.
+src/control/archive.ts(3,21): error TS6133: 'createReadStream' is declared but its value is never read.
+src/control/archive.ts(4,37): error TS6133: 'readFile' is declared but its value is never read.
+src/control/budget.ts(2,10): error TS6133: 'budgetAmountSchema' is declared but its value is never read.
+src/control/ccloopPort.ts(10,40): error TS6196: 'HandoffRequest' is declared but never used.
+src/control/commands.ts(8,30): error TS6133: 'amountSchema' is declared but its value is never read.
+src/control/continuation.ts(10,53): error TS6196: 'ExecutionSnapshotV1' is declared but never used.
+src/control/continuation.ts(11,1): error TS6133: 'ExecutionProfileRouter' is declared but its value is never read.
+src/control/continuation.ts(12,1): error TS6133: 'AdmissionGate' is declared but its value is never read.
+src/control/driverHandoff.ts(5,1): error TS6133: 'join' is declared but its value is never read.
+src/control/driverHandoff.ts(25,48): error TS6133: 'archiveAdmission' is declared but its value is never read.
+src/control/driverHandoff.ts(28,15): error TS6196: 'ExecutionPort' is declared but never used.
+src/control/driverHandoff.ts(29,1): error TS6133: 'PartialSelection' is declared but its value is never read.
+src/control/driverHandoff.ts(405,9): error TS6133: 'drive' is declared but its value is never read.
+src/control/executionDriver.ts(53,9): error TS6133: 'artifactSchema' is declared but its value is never read.
+src/control/fundedAllowance.ts(13,1): error TS6133: 'z' is declared but its value is never read.
+src/control/groupTaskAppend.ts(17,32): error TS6133: 'finiteCommitment' is declared but its value is never read.
+src/control/landingWatch.ts(6,10): error TS6133: 'acceptanceCommands' is declared but its value is never read.
+src/control/landingWatch.ts(12,1): error TS6133: 'ControlStore' is declared but its value is never read.
+src/control/multiLanding.ts(28,3): error TS6133: 'initialLanding' is declared but its value is never read.
+src/control/planImport.ts(6,29): error TS6133: 'KnownControlErrorCode' is declared but its value is never read.
+src/control/profiles.ts(1,29): error TS6133: 'KnownControlErrorCode' is declared but its value is never read.
+src/control/requirementCommands.ts(43,1): error TS6133: 'Amount' is declared but its value is never read.
+src/control/requirementRecords.ts(10,10): error TS6133: 'amountSchema' is declared but its value is never read.
+src/control/resumeBundle.ts(3,23): error TS6133: 'readFile' is declared but its value is never read.
+src/control/savedResultNoDispatch.ts(11,1): error TS6133: 'ControlError' is declared but its value is never read.
+src/control/savedResultRecovery.ts(1,1): error TS6133: 'createHash' is declared but its value is never read.
+src/control/savedResultRecovery.ts(2,9): error TS6133: 'canonicalBytes' is declared but its value is never read.
+src/control/savedResultRecovery.ts(33,26): error TS6196: 'Amount' is declared but never used.
+src/control/savedResultRecoveryPackage.ts(2,9): error TS6133: 'constants' is declared but its value is never read.
+src/control/savedResultRecoveryPackage.ts(2,105): error TS6133: 'renameSync' is declared but its value is never read.
+src/control/schedulerBridge.ts(2,17): error TS6133: 'readFile' is declared but its value is never read.
+src/control/schedulerBridge.ts(4,1): error TS6133: 'Round' is declared but its value is never read.
+src/control/schedulerBridge.ts(10,31): error TS6196: 'ExecutionProfileSelection' is declared but never used.
+src/control/schedulerBridge.ts(12,47): error TS6196: 'StartEnvelope' is declared but never used.
+src/control/schedulerBridge.ts(13,1): error TS6192: All imports in import declaration are unused.
+src/control/schedulerBridge.ts(22,1): error TS6133: 'privateDirectory' is declared but its value is never read.
+src/control/schedulerBridge.ts(25,1): error TS6133: 'readConfirmedTaskExecution' is declared but its value is never read.
+src/control/schedulerBridge.ts(27,10): error TS6133: 'claimOnly' is declared but its value is never read.
+src/control/service.ts(10,40): error TS6133: 'workAgents' is declared but its value is never read.
+src/control/singleCallPurposes.ts(13,1): error TS6133: 'ControlError' is declared but its value is never read.
+src/control/snapshot.ts(11,96): error TS6133: 'TreeEntry' is declared but its value is never read.
+src/control/webProtocol.ts(73,7): error TS6133: 'orderedUniqueStringsSchema' is declared but its value is never read.
+src/flow/messages.ts(30,1): error TS6133: 'ControlStore' is declared but its value is never read.
+src/flow/settingsCommands.ts(20,53): error TS6133: 'FlowSettingField' is declared but its value is never read.
+src/panel/controlApi.ts(37,1): error TS6192: All imports in import declaration are unused.
+src/panel/controlApi.ts(40,10): error TS6133: 'correctionDebugOpenPayloadSchema' is declared but its value is never read.
+src/panel/controlApi.ts(40,199): error TS6133: 'recoveryRetryPayloadSchema' is declared but its value is never read.
+src/panel/controlApi.ts(1056,7): error TS6133: 'payloadFields' is declared but its value is never read.
+src/panel/controlApi.ts(1059,7): error TS6133: 'fromParams' is declared but its value is never read.
+src/panel/controlOverview.ts(2,1): error TS6133: 'flowRoleSql' is declared but its value is never read.
+src/panel/controlViews.ts(119,3): error TS6133: 'profileBindingSchema' is declared but its value is never read.
+src/scheduler/ledgerWiring.ts(2,10): error TS6133: 'mkdir' is declared but its value is never read.
+src/scheduler/ledgerWiring.ts(2,27): error TS6133: 'writeFile' is declared but its value is never read.
+src/service/command.ts(19,10): error TS6133: 'runTool' is declared but its value is never read.
+src/service/release.ts(3,112): error TS6133: 'rmSync' is declared but its value is never read.
+web/src/controlApi.ts(66,3): error TS6196: 'ScheduleDetailV1' is declared but never used.
+
+## after all deletions: same tsc command, lines under src/ and web/src/: 0
+
+## 4. exports referenced only by tests/scripts (knip --production minus own-file uses): KEPT, listed for the record
+84
+src/control/ccloopPort.ts:86 exports ccloopCollectionSchema <- tests/control/usageLedger.test.ts
+src/control/ccloopPort.ts:87 exports ccloopResolutionSchema <- tests/control/declaredContextWindow.test.ts tests/control/estimatorSoftExecution.test.ts tests/control/singleCallOutputCap.test.ts tests/control/usageLedger.test.ts
+src/gate/settings.ts:11 exports LEVEL_HOOK_COMMAND <- tests/gate/hookCommand.test.ts
+src/gate/settings.ts:17 exports GATE_USER_PROMPT_SUBMIT <- tests/gate/pushGrant.test.ts
+src/control/commandClient.ts:49 exports withCommandClient <- tests/control/commandClient.test.ts tests/control/commandClientLedger.test.ts tests/control/schema8.test.ts
+src/control/webProtocol.ts:3112 types ImportPlanPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3113 types HandoffStopPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3114 types ResumeFromHandoffPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3115 types ContinueTaskPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3117 types RecoveryRetryPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3119 types RetryTaskPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3120 types ProposalEditPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3122 types ReestimatePayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3123 types ConfirmPayload <- tests/control/fixtures/web.ts tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3124 types SetLimitPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3207 types SetAgentPreferencesPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3208 types ProposalSetAgentPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3209 types SetTaskLabelsPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3210 types SetTaskLoopPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3211 types RequirementOpenPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3212 types RequirementAnswerPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3213 types RequirementConsensusPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3214 types RequirementDraftFeedbackPayload <- tests/panel/webParity.test.ts
+src/control/webProtocol.ts:3215 types RequirementDraftAcceptPayload <- tests/panel/webParity.test.ts
+src/control/errors.ts:664 exports v1WebErrorCodes <- tests/control/errorClassification.test.ts
+src/control/stopIntent.ts:224 exports freezeHandoffDuration <- tests/control/stopIntent.test.ts
+src/control/stopIntent.ts:798 exports beginHandoffAttempt <- tests/control/stopIntent.test.ts
+src/control/stopIntent.ts:891 exports settleHandoffRequest <- tests/control/activityRuns.test.ts tests/control/archiveGroup.test.ts tests/control/handoffGuards.test.ts tests/control/handoffStop.test.ts …
+src/control/executionSnapshot.ts:352 exports buildExecutionSnapshot <- tests/control/executionSnapshot.test.ts
+src/control/queries.ts:413 exports listGroupArtifacts <- tests/control/endToEnd.test.ts
+src/control/queries.ts:417 exports listTaskArtifacts <- tests/control/endToEnd.test.ts
+src/control/executionDriver.ts:1803 exports stepCEstimate <- tests/control/driverEstimate.test.ts
+src/control/acceptanceFailureIdentity.ts:5 exports failureIdentitiesOf <- tests/control/acceptanceFailureIdentity.test.ts tests/control/acceptanceTestChangesE2E.test.ts tests/control/groupAcceptanceFullSuite.test.ts
+src/control/webDispatch.ts:513 exports settleProviderAttempt <- tests/control/activityRuns.test.ts tests/control/handoffFailedRetry.test.ts tests/control/shutdownHealing.test.ts tests/control/stopIntent.test.ts …
+src/control/webDispatch.ts:654 exports recordProofAck <- tests/control/stopIntent.test.ts tests/control/webDispatch.test.ts tests/control/webFaults.test.ts
+src/control/webDispatch.ts:671 exports recoverAttempt <- tests/control/webDispatch.test.ts tests/control/webFaults.test.ts
+src/control/webDispatch.ts:737 exports isEstimateRun <- tests/control/driverEstimate.test.ts
+src/control/artifactReclaim.ts:605 exports dryRunArtifactReclaim <- tests/control/artifactReclaim.test.ts tests/control/membershipGc.test.ts tests/control/recordPrune.test.ts
+src/control/commands.ts:45 exports createGroup <- tests/control/activity.test.ts tests/control/archivedWakePerformance.test.ts tests/control/budget.test.ts tests/control/budgetCommands.test.ts …
+src/control/commands.ts:56 exports putWork <- tests/control/budget.test.ts tests/control/ccloopProtocol.integration.test.ts tests/control/commands.test.ts tests/control/finalReview.test.ts …
+src/control/commands.ts:77 exports setGroupStopped <- tests/control/budget.test.ts tests/control/commandLedger.test.ts tests/control/commands.test.ts tests/control/dispatch.test.ts …
+src/control/baseCheckRecord.ts:65 exports listBaseChecks <- tests/control/baseCheck.test.ts tests/control/finalRejection.test.ts
+src/control/integrationGit.ts:130 exports __setRunChildForTests <- tests/control/integrationCrash.test.ts tests/control/integrationGh.test.ts tests/control/integrationGit.test.ts tests/control/integrationKeep.test.ts …
+src/control/requirementClarify.ts:77 exports CLARIFY_INSTRUCTION_MULTI_V1 <- tests/control/clarifyPreexistingFailure.test.ts tests/control/deliveryOrderClarify.test.ts tests/control/requirementClosingRound.test.ts
+src/control/requirementClarify.ts:102 exports CLARIFY_INSTRUCTION_MULTI_V2 <- tests/control/deliveryOrderClarify.test.ts
+src/control/dirWorkspace.ts:72 exports folderDrift <- tests/control/dirWorkspace.test.ts
+src/flow/vault/dirLock.ts:36 exports dirLockHeld <- tests/control/dirPlacementWithFlow.test.ts tests/flow/driftLock.test.ts
+src/flow/store.ts:60 exports getExecutionState <- tests/flow/flowStore.test.ts
+src/scheduler/harvest.ts:65 exports sameLayerWriteSets <- tests/scheduler/scenarios/S5.test.ts tests/scheduler/scenarios/S6.test.ts
+src/scheduler/reconcile.ts:506 exports writeTree <- tests/control/fixtures/dirPlacementWorld.ts tests/control/fixtures/dirRequirement.ts tests/control/fixtures/multiRequirement.ts tests/control/multiDirOverview.test.ts …
+src/control/estimator.ts:62 exports complex1mDefaults <- tests/control/agentSelectionE2E.test.ts tests/control/estimator.test.ts tests/control/fixtures/ccloopWorld.ts tests/control/fixtures/web.ts …
+src/control/estimator.ts:153 exports estimateCapabilityDegraded <- tests/control/estimatePrompt.test.ts tests/control/estimator.test.ts
+src/control/landingWatch.ts:36 exports landingWatchesSettled <- tests/control/fixtures/driverHarness.ts tests/control/workBranchMissingPasses.test.ts
+src/scheduler/graph.ts:245 exports implicitEdgeDecisions <- tests/scheduler/graph.test.ts
+src/control/terminalCounts.ts:170 exports liveTerminalCounts <- tests/control/openDeltas.test.ts tests/control/terminalCounts.test.ts
+src/control/integrationCheck.ts:23 exports INTEGRATION_CHECK_MIN_INTERVAL_MS <- tests/control/integrationCheck.test.ts
+src/control/integrationCheck.ts:29 exports readIntegrationCheckSetting <- tests/control/checkStateMigration.test.ts
+src/control/taskResultStore.ts:62 exports readOwnedTaskResultEvidence <- tests/control/taskResultCollector.test.ts tests/control/taskResultPaired.test.ts
+src/control/requirementSplit.ts:472 exports existenceTestOnly <- tests/control/splitCheckWriteScope.test.ts
+src/flow/vault/compose.ts:56 exports composeBase <- tests/flow/composition.test.ts tests/flow/drift.test.ts
+src/memory/wire.ts:21 exports MEMORY_RECORD_FIELDS <- tests/memory/memoryWebParity.test.ts
+src/panel/chains.ts:23 exports CHAIN_VIEW_FIELDS <- tests/panel/chainsApi.test.ts
+src/panel/taskResultOutputs.ts:97 exports readResultOutput <- tests/panel/taskResultOutputs.test.ts
+src/panel/controlOverview.ts:79 exports withNeedsYou <- tests/control/unarchiveNoStart.test.ts tests/panel/controlOverviewApi.test.ts tests/panel/groupProblemVisible.test.ts
+src/panel/controlViews.ts:627 exports requirementSummaryOf <- tests/control/deliveryOrderClarify.test.ts tests/control/deliveryOrderDropped.test.ts tests/control/driverRequirementClarify.test.ts tests/control/launchNeverClaimed.test.ts …
+src/panel/orchestrationPump.ts:163 exports resetMembershipFailureLog <- tests/panel/membershipIndexPump.test.ts
+src/panel/tierPredicates.ts:55 exports tierPredicateName <- scripts/derive-operations.mts
+src/panel/humanOnly.ts:68 exports AGENT_AMOUNT_FIELDS <- tests/control/asPerson.test.ts tests/panel/humanOnly.test.ts
+src/control/schedules/model.ts:20 exports FIRED_GROUP_ID <- tests/control/scheduleCrash.test.ts tests/control/scheduleModel.test.ts
+web/src/runFacts.ts:14 exports isTerminalFailure <- web/tests/runFacts.test.ts
+web/src/chainBanner.ts:11 exports BANNER_TEXT <- web/tests/chainPanel.test.tsx
+web/src/DecisionDetail.tsx:60 exports AGREE_HELP <- web/tests/decisionsView.test.tsx
+web/src/DecisionDetail.tsx:61 exports CORRECT_NOTE <- web/tests/decisionsView.test.tsx
+web/src/DecisionsView.tsx:32 exports HIDDEN_BY_FILTER <- web/tests/decisionsImportance.test.tsx web/tests/decisionsView.test.tsx web/tests/projectFiltering.test.tsx
+web/src/DecisionsView.tsx:33 exports HIDDEN_MINOR <- web/tests/decisionsImportance.test.tsx
+web/src/DecisionsView.tsx:34 exports NOT_IN_LIST <- web/tests/decisionsView.test.tsx
+web/src/DecisionList.tsx:49 exports NO_QUESTION <- web/tests/decisionsView.test.tsx
+web/src/MetricsView.tsx:25 exports UNKNOWN_RATE <- web/tests/metricsView.test.tsx
+web/src/sections.ts:93 exports sectionFromHash <- web/tests/routes.test.ts web/tests/shell.test.tsx
+web/src/types.ts:186 exports WEB_REPORT_FIELDS <- tests/panel/webParity.test.ts
+web/src/types.ts:259 exports WEB_CHAIN_VIEW_FIELDS <- tests/panel/chainsApi.test.ts
+web/src/DependencyGraph.tsx:143 exports sampleEdge <- web/tests/dependencyGraph.test.tsx
+web/src/memoryTypes.ts:18 exports WEB_MEMORY_RECORD_FIELDS <- tests/memory/memoryWebParity.test.ts
+web/src/controlTypes.ts:1378 types SetAgentPreferencesPayloadV1 <- tests/panel/webParity.test.ts
+

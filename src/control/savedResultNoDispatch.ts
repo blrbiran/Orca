@@ -8,7 +8,6 @@ import {readCanonicalRecord} from './snapshot.js';
 import {readBudgetProposal,readWork} from './queries.js';
 import {readFundedAllowance} from './fundedAllowance.js';
 import type {ControlStore} from './store.js';
-import {ControlError} from './errors.js';
 
 /** A positive owner submission record plus an actual absent inspection, never a missing entry inference. */
 export function validSavedNoDispatch(store:ControlStore,run:any,requireUnconsumed=true):boolean {

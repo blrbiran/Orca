@@ -3,13 +3,12 @@ import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { runEveryCheck, type EveryCheckOutcome } from "./checkCommand.js";
 import { groupRepoId, isDirGroup } from "./dirGroup.js";
-import { acceptanceCommands, acceptanceCommandViews, clearGroupFailure, logGroupFailureOnce, recordWorkBranchMissing, runOnScratchTip, workBranchKnownMissing, type GroupAcceptanceDeps } from "./groupAcceptance.js";
+import { acceptanceCommandViews, clearGroupFailure, logGroupFailureOnce, recordWorkBranchMissing, runOnScratchTip, workBranchKnownMissing, type GroupAcceptanceDeps } from "./groupAcceptance.js";
 import { landedRuns, landingWatchOf, nextLandingWatch, watchHasNothingLeft } from "./landingWatchRecord.js";
 import { isMultiGroup } from "./multiGroup.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { isLandingWatchPathOf, landingWatchPathOf, workBranchTip } from "./workspace.js";
 import { isDirFlowGroup } from "../flow/groups.js";
-import type { ControlStore } from "./store.js";
 
 /**
  * Tester follow-up G §6.2 (#269): a regression a landing introduces mid-group is seen. A pass by code (Rule 5), every driver

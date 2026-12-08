@@ -50,7 +50,7 @@ import type { BaseCheckRun } from "./baseCheck.js";
 import { exportResumeBundle, readExistingResumeBundle } from "./resumeBundle.js";
 import type { InputCheckpointV1 } from "./resumeTypes.js";
 import { recordActivity } from "./activity.js";
-import {artifactSchema,operatorNoteSchema,type OperatorNote,type RunProgress} from "./schema.js";
+import {operatorNoteSchema,type OperatorNote,type RunProgress} from "./schema.js";
 import { recordUsage } from "./usage.js";
 import { exportPendingRequirements } from "./requirementExport.js";
 import { runTask } from "../scheduler/ccloopRunner.js";

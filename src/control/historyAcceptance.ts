@@ -23,7 +23,6 @@ export const historyAcceptanceEvidenceSchema = z.object({
 }).strict();
 export const historyAcceptanceRecordSchema = z.object({ hash, chainHash: hash, groupTip: sha, targetTip: sha,
   at: z.number().int().nonnegative().safe() }).strict();
-export type HistoryAcceptanceRecord = z.infer<typeof historyAcceptanceRecordSchema>;
 
 /** A DB-only completion gate; the driver refreshes its Git observation before each done pass. */
 // Tester #327 review: `body` is the group's body when the caller already read it (the panel summary), so it is not read again.

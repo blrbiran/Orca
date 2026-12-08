@@ -176,10 +176,6 @@ export function bookRejectedZeroInTransaction(store: ControlStore, runId: string
   saveGroup(store, group);
 }
 
-/** The probe run's identity, for the stop path and the view. */
-export function isQuotaProbeRun(run: { phase?: unknown; purpose?: unknown }): boolean {
-  return run.phase === "single-call" && run.purpose === "quota-probe";
-}
 
 /**
  * §2: what the runs on a probe work item say -- `pending` while one is active; `done` with the latest verdict that is an

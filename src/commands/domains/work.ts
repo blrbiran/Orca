@@ -10,7 +10,7 @@ import type { CommandDef, WriteContext } from "../types.js";
 import {
   adoptFullSuiteLine, ceilingStopNext, checkpointOf, type ClarifyRoundView, config, contextHandoffLines, DELIVERY_FOR_LATER, DELIVERY_NOT_CHOSEN, type EstimateHistory, FULL_SUITE_NOT_SET, currentRun, file, fillRoundAnswer, fundingLines, historyLines, withFunding, group, GROUP, type GroupView, groupView, invalid, json, list, newGroupId, profileBinding, str, task, TASK, softCeilingLines, unestimatedLines, verb, workItem,
 } from "./verbs.js";
-import { SCHEME_FLAGS, schemeFromFlags } from "./settings.js";
+import { schemeFromFlags } from "./settings.js";
 import { AGENT_QUOTA_REASON, REQUIREMENT_LIMIT_DEFAULT } from "../../control/requirementSchemas.js";
 import { SYSTEM_LABELS } from "../../control/labels.js";
 import { field, text } from "./format.js";
@@ -67,10 +67,6 @@ export function acceptAttemptWayOut(view: unknown, groupId: string, taskId: stri
  * `work.operatorNote` (live transcript spec §10.5.2; ccloop's operatorNoteGate). Never injected into a running turn.
  */
 const NOTE_SCOPES = ["next-attempt", "remaining-attempts"] as const;
-const NOTE_FLAGS = [
-  { name: "note", type: "string" as const, summary: "a note the continued run's agent reads at its next plan/execute (at most 4096 bytes)" },
-  { name: "note-scope", type: "string" as const, summary: "next-attempt (default) or remaining-attempts" },
-];
 function operatorNote(c: WriteContext): { text: string; scope: typeof NOTE_SCOPES[number] } | undefined {
   const note = str(c, "note");
   const scope = str(c, "note-scope");

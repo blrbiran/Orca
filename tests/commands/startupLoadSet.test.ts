@@ -1,0 +1,69 @@
+// #644 round seven: what a short-lived CLI process loads before it answers. Why it matters: an agent runs `orca --help`,
+// `orca status` and `orca version` again and again, and each start paid for modules the command never uses -- the flow
+// engine and yaml (via `orca schedule`'s id helper in the registry), and the whole panel server with its control plane
+// (via the service config's argument check, which `orca status` reaches). Measured at this commit with dist and a load
+// counter: --help 344 -> 190 files, status 735 -> 215; wall p50 at load ~140: --help 224 -> 166 ms, status 1099 -> 636 ms.
+// Second cut (split-reason meanings and PanelAnswer to leaves): --help 190 -> 161 files, 142 -> 119 ms at load ~43.
+// The test counts what node actually loads (a load hook), not a static import graph, so a dynamic import counts only
+// when it runs.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const HOOK = "data:text/javascript," + encodeURIComponent(
+  'import { registerHooks } from "node:module"; import { writeFileSync } from "node:fs"; const seen = [];' +
+  ' registerHooks({ load(url, context, next) { if (url.startsWith("file:")) seen.push(url); return next(url, context); } });' +
+  ' process.on("exit", () => writeFileSync(process.env.ORCA_TEST_LOAD_LIST, seen.join("\\n")));',
+);
+
+/** The roots of the heavy closures: the panel server, the control store, the flow kernel, the schedule model (flow templates, yaml). */
+const HEAVY = ["src/panel/server.ts", "src/control/store.ts", "src/flow/kernel.ts", "src/control/schedules/model.ts"];
+/** The split validator (for explainSplitReason) and the panel session client (for PanelAnswer). */
+const HELP_HEAVY = ["src/control/requirementSplit.ts", "src/commands/panelCommand.ts"];
+
+/** The repository-relative src/ files one node process loads, and its exit code. */
+function loaded(nodeArgs: string[]): { files: string[]; packages: string[]; status: number | null; stderr: string } {
+  const dir = mkdtempSync(join(tmpdir(), "orca-load-"));
+  const list = join(dir, "loaded.txt");
+  const root = resolve(".");
+  const run = spawnSync(process.execPath, ["--import", "tsx", "--import", HOOK, ...nodeArgs], {
+    cwd: root, encoding: "utf8", env: { ...process.env, ORCA_TEST_LOAD_LIST: list },
+  });
+  const urls = readFileSync(list, "utf8").split("\n").filter((line) => line !== "");
+  rmSync(dir, { recursive: true, force: true });
+  const prefix = `file://${root}/`;
+  return {
+    files: urls.filter((url) => url.startsWith(`${prefix}src/`)).map((url) => url.slice(prefix.length)),
+    packages: urls.filter((url) => url.includes("/node_modules/")), status: run.status, stderr: run.stderr,
+  };
+}
+
+describe("a CLI start loads only what its command needs (#644 round seven)", () => {
+  it("orca --help loads no panel server, control store, flow kernel, schedule model or yaml, and stays under its measured size", () => {
+    const { files, packages, status, stderr } = loaded(["src/cli.ts", "--help"]);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(files).toContain("src/commands/registry.ts");
+    expect(files).toContain("src/control/schedules/scheduleId.ts");
+    for (const heavy of HEAVY) expect(files).not.toContain(heavy);
+    expect(packages.filter((url) => url.includes("/node_modules/yaml/"))).toEqual([]);
+    // The registry's read rows format with these; each pulls in far more than the formatter it needs (second cut).
+    for (const heavy of HELP_HEAVY) expect(files).not.toContain(heavy);
+    // 151 measured (180 after the first cut, 262 before it). A ratchet with headroom: a new static import of a heavy
+    // module lands above it.
+    expect(files.length).toBeLessThanOrEqual(160);
+  }, 60_000);
+
+  it("the service command module that orca status loads does not load the panel server", () => {
+    const { files, status, stderr } = loaded(["--input-type=module", "-e", "await import('./src/service/command.ts')"]);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(files).toContain("src/service/config.ts");
+    expect(files).toContain("src/panel/panelArgs.ts");
+    for (const heavy of HEAVY) expect(files).not.toContain(heavy);
+    // 31 measured (491 before the first cut).
+    expect(files.length).toBeLessThanOrEqual(35);
+  }, 60_000);
+});

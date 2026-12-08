@@ -7,7 +7,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import type { ControlFeatures, AgentsView, AgentModelsView, ExecutionPort, ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
-import type { ArtifactRef, HandoffAck, HandoffRequest } from "./types.js";
+import type { ArtifactRef, HandoffAck } from "./types.js";
 import type { AgentResolution, PartialSelection } from "./agentSelection.js";
 import { ControlError, type NonDurableControlErrorCode } from "./errors.js";
 import { agentSelectionSchema, artifactSchema, candidateSchema, contextWindowSchema, idSchema, runProgressSchema, safeInteger, transcriptEntrySchema } from "./schema.js";

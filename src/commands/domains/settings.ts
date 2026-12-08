@@ -4,17 +4,14 @@
  */
 import { EntryRejection } from "../../entry/envelope.js";
 import { resolveId } from "../resolve.js";
-import type { CommandDef, PositionalDef, WriteContext } from "../types.js";
-import { ceilingStopNext, file, group, GROUP, invalid, list, str, verb } from "./verbs.js";
+import type { CommandDef, WriteContext } from "../types.js";
+import { ceilingStopNext, file, group, invalid, list, str, verb } from "./verbs.js";
 
-const ID: PositionalDef = { name: "id", summary: "the pending item's id", required: true };
-const CORRECTION: PositionalDef = { name: "correction", summary: "a correction id (c_ + 16 hex)", required: true };
 const repo = async (c: WriteContext): Promise<string> => (await c.project()).repoId;
 const onOff = (c: WriteContext): boolean => {
   if ((c.args.flags.on === true) === (c.args.flags.off === true)) throw invalid("give exactly one of --on and --off");
   return c.args.flags.on === true;
 };
-const ON_OFF = [{ name: "on", type: "boolean" as const, summary: "switch it on" }, { name: "off", type: "boolean" as const, summary: "switch it off" }];
 const correction = (c: WriteContext): string => c.ids.correction!;
 
 /** Integration spec §3: one scheme, from flags (the same flags as `orca group set-integration`). */

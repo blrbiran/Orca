@@ -2,12 +2,6 @@ import { isTerminalRunState } from "./budget.js";
 import type { ControlStore } from "./store.js";
 import { costFinished, costOutliers, costUnderWay, type CostRun, type TaskCost } from "../shared/taskCost.js";
 
-/**
- * Tester #285: `used` and the group's total advance only as work events are booked. A Codex response may now provide
- * a provisional observation between bookings, without changing either total. The view names when usage was last booked
- * and, once known, its split by kind (the newest usage event's cumulative `byModel`, summed over models).
- */
-export type UsageObservation = "realtime" | "phase-end" | "unavailable";
 export interface UsageBreakdown { input: number; output: number; cacheRead: number; cacheWrite: number }
 
 /** The newest time a usage delta of this run was booked (usage_ledger.applied_at); null before any. */

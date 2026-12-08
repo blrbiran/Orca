@@ -10,11 +10,9 @@ import { errorOf, printResponse } from "./output.js";
 import { personTokenHeaders } from "./person.js";
 import { ProjectNotMounted, resolveId, resolveProject, type ProjectRef } from "./resolve.js";
 import type { CommandDef, CommandIo, ParsedArgs, ReadMapping, WriteContext } from "./types.js";
+import { PanelAnswer } from "./panelAnswer.js";
 
-/** A read the panel answered with an error; printed as the panel's answer (exit 2). */
-export class PanelAnswer extends Error {
-  constructor(readonly response: CliResponseV1) { super(`the panel answered ${response.status}`); }
-}
+export { PanelAnswer };
 
 export interface PanelSession {
   socketPath: string;

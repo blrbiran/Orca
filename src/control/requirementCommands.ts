@@ -40,7 +40,6 @@ import { commandSuccess, readRunBody, readStopIntent, saveRunBody } from "./stop
 import { interruptRequirementCall } from "./requirementCalls.js";
 import type { ControlStore } from "./store.js";
 import type { AdmissionGate } from "./admissionGate.js";
-import type { Amount } from "./types.js";
 import type { CommandLookupV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 export type RequirementOpenCommand = Extract<RawAuthorityCommandV1, { verb: "requirement-open" }>;

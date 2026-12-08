@@ -20,7 +20,6 @@ const isGlobal = (c: WriteContext): boolean => c.args.flags.global === true;
 const layerScope = (c: WriteContext): RevisionScope => (isGlobal(c) ? "orchestration" : "repository");
 const layerRoute = async (c: WriteContext): Promise<string> => (isGlobal(c) ? "operator/flows/settings" : `repositories/${(await c.project()).repoId}/flows/settings`);
 const FIELDS = "effects.local|effects.cost|effects.external|effects.irreversible|rerunReview|rerunAskTimeoutSeconds|roles|allowedSkillSources|budgets.tokensPerRun|paramDefaults.<template>.<param>";
-const CLEAR_FIELDS = `${FIELDS}|paramDefaults`;
 /** A command-line value as a param value: true/false and integers as such, anything else as text (the kernel checks its type). */
 const scalar = (raw: string): string | number | boolean =>
   raw === "true" ? true : raw === "false" ? false : /^-?\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : raw;

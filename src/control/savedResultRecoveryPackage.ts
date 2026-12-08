@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {constants,closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {basename,dirname,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {canonicalBytes} from './canonicalJson.js';

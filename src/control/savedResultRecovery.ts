@@ -1,5 +1,4 @@
-import {createHash} from 'node:crypto';
-import {canonicalBytes,sha256Canonical} from './canonicalJson.js';
+import {sha256Canonical} from './canonicalJson.js';
 import {peerCode} from './ccloopPort.js';
 import {ControlError} from './errors.js';
 import {applyWebCommand,preflightWebCommand} from './commandLedger.js';
@@ -30,7 +29,7 @@ import type {ControlStore} from './store.js';
 import type {ExecutionPort,StartEnvelope} from './executionPort.js';
 import type {StopDeps} from './stopIntent.js';
 import type {RawAuthorityCommandV1,CommandLookupV1} from './webProtocol.js';
-import type {ArtifactRef,Amount} from './types.js';
+import type {ArtifactRef} from './types.js';
 
 export type VerifySavedResultCommand=Extract<RawAuthorityCommandV1,{verb:'verify-saved-result'}>;
 const unavailable=(reason:string):SavedResultSourceEligibility=>({status:'unavailable',reason});

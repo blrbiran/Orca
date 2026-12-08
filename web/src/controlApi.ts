@@ -63,7 +63,6 @@ import type {
   RequirementViewV1,
   ResumeFromHandoffPayloadV1,
   RunActivityV1,
-  ScheduleDetailV1,
   ScheduleFiresViewV1,
   SchedulesViewV1,
   SetGroupIntegrationPayloadV1,
@@ -307,7 +306,6 @@ async function controlProbe<T>(path: string, signal?: AbortSignal): Promise<T> {
 /** Agent version auto-refresh spec 2026-10-20 §3.3: record the versions the installed CLIs answer now (owner only). */
 export const refreshAgentVersions = (): Promise<AgentVersionRefreshV1> => controlProbe<AgentVersionRefreshV1>("/api/control/agents/refresh-versions");
 export const detectAgentInstallations = (): Promise<AgentInstallationPreviewV1> => controlProbe<AgentInstallationPreviewV1>("/api/control/operator/agent-update-preview");
-export const fetchAgentInstallationPreview = (): Promise<AgentInstallationStateV1> => controlGet<AgentInstallationStateV1>("/api/control/operator/agent-update-preview");
 /** The confirm's own resolution of a group's agent slots, for the proposal version the server holds now. */
 export const fetchAgentPreview = (groupId: string): Promise<AgentSelectionPreviewV1> =>
   controlGet<AgentSelectionPreviewV1>(`/api/control/groups/${segment(groupId)}/agent-preview`);
@@ -344,11 +342,9 @@ export const schedulePath = (scheduleId: string): string => `/api/control/schedu
 export const scheduleFiresPath = (scheduleId: string, limit = 50): string => `${schedulePath(scheduleId)}/fires?limit=${limit}`;
 export const scheduleCommandPath = (scheduleId: string, leaf: "set" | "enable" | "remove" | "resume"): string => `${schedulePath(scheduleId)}/${leaf}`;
 export const planLibraryReadPath = (repoId: string, archived = false): string => `/api/control/plan-library?repoId=${segment(repoId)}${archived ? "&archived=1" : ""}`;
-export const planLibrarySavePath = CONTROL_COMMAND_PATHS["plan-library-save"];
 export const planLibraryImportPath = "/api/control/plan-library/import";
 export const planLibraryArchivePath = "/api/control/plan-library/archive";
 export const planLibraryEntryPath = (entryId: string): string => `/api/control/plan-library/${segment(entryId)}`;
-export const scheduleFromGroupPath = (groupId: string): string => CONTROL_COMMAND_PATHS["schedule-from-group"].replace(":groupId", segment(groupId));
 export const planLibraryVersionPath = (entryId: string, sha256: string): string => `${planLibraryEntryPath(entryId)}/versions/${segment(sha256)}`;
 
 /** A 32-bit FNV-1a of `text`, base36, exactly six lowercase characters. */
@@ -372,7 +368,6 @@ export function scheduleIdFor(name: string, distinct?: string): string {
 }
 
 export const fetchSchedules = (repoId: string): Promise<SchedulesViewV1> => controlGet<SchedulesViewV1>(schedulesReadPath(repoId));
-export const fetchSchedule = (scheduleId: string): Promise<ScheduleDetailV1> => controlGet<ScheduleDetailV1>(schedulePath(scheduleId));
 export const fetchScheduleFires = (scheduleId: string, limit = 50): Promise<ScheduleFiresViewV1> =>
   controlGet<ScheduleFiresViewV1>(scheduleFiresPath(scheduleId, limit));
 export const fetchPlanLibrary = (repoId: string): Promise<PlanLibraryListViewV1> => controlGet<PlanLibraryListViewV1>(planLibraryReadPath(repoId));

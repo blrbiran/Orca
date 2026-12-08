@@ -49,7 +49,7 @@ import type { CliLoginRequests } from "./cliLogin.js";
 import { ensurePanelOperatorId, registerControlReadRoutes, type ControlReadApiDeps } from "./controlApi.js";
 import { archiveUnstartedDebugGroups } from "../control/debugGroup.js";
 import { principalLabel, type Principal } from "./permissions.js";
-import type { PanelCorrections } from "../control/correctionCommands.js";
+import type { PanelCorrections } from "../control/webServiceTypes.js";
 
 /**
  * Panel UI redesign spec §4 (ruling U1): one ledger read per repository per request; a

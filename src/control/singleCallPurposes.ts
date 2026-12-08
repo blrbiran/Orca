@@ -10,7 +10,6 @@ import type { SingleCallPurpose } from "./singleCall.js";
 import type { ControlStore } from "./store.js";
 import type { WorkspaceRoots } from "./workspace.js";
 import { completeEstimateInStore, completeEstimateInTransaction } from "./estimateSettlement.js";
-import { ControlError } from "./errors.js";
 import { CLARIFY_HANDLER, SPLIT_HANDLER } from "./requirementCalls.js";
 import { QUOTA_PROBE_HANDLER } from "./quotaProbeCall.js";
 import { NO_CHANGE_JUDGE_HANDLER } from "./noChangeJudge.js";

@@ -234,9 +234,6 @@ export function listMessages(store: ControlStore, flowRunId: string): MessageRow
   return store.db.prepare("SELECT * FROM flow_messages WHERE flow_run_id=? ORDER BY seq").all(flowRunId).map(messageOf);
 }
 
-export function listFlowRunIds(store: ControlStore, state: string): string[] {
-  return store.db.prepare("SELECT id FROM flow_runs WHERE state=? ORDER BY id").all(state).map((row) => String(row.id));
-}
 
 export function setFlowRunState(store: ControlStore, id: string, from: string, to: string): void {
   if (store.db.prepare("UPDATE flow_runs SET state=?, revision=revision+1 WHERE id=? AND state=?").run(to, id, from).changes !== 1) throw new FlowStoreError("flow-execution-stale", `run ${id}:${from}`);

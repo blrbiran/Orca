@@ -1168,3 +1168,65 @@ exit 1). Code moved byte for byte. `npm test` on the branch: 494 files, 4,574 pa
 deferred to `test:full`, exit 0; build exit 0. Known residual: four new type-only edges through `webServiceTypes.ts`
 (it imports `PanelCorrections` from `correctionCommands.ts`); moving that type into the leaf is the next small cut.
 Intermediate commits 2–5 fail the gate alone (the baseline moves in the last commit).
+
+## §9.12 Round seven (2026-12-09, session "2026-12-09 round seven")
+
+### B5/B6 — the `PanelCorrections` leaf and the CLI start (branch `refactor/644-cli-start`)
+
+Measured at `8630f83f`/`edcb32b1` against main `f2799e2b`. Tools: a `module.registerHooks` load counter
+(`node --import <hook> dist/cli.js <cmd>`) and 15 interleaved before/after runs per command (`/usr/local/bin/node`
+v24.13.0, dist built by `tsc -p tsconfig.build.json` in a `git clone --local` of main and in the branch).
+
+1. **B5, `PanelCorrections` moves to the leaf `webServiceTypes.ts`** (type only, no runtime change).
+   `node scripts/check-imports.mjs --write`: 17 cycles (17), files in cycles 123 → 121, largest 20 (20), cyclic edges
+   259 → 254, boundary violations 1 (1). Baseline lowered in the same commit; only removals in its diff.
+2. **Where a CLI start went.** `orca --help` loaded 344 files (dist 266, yaml 72, zod 10): the registry's `schedule`
+   rows imported the pure `scheduleIdFor` from `control/schedules/model.ts`, which pulls the flow kernel, flow templates,
+   the plan library and yaml. `orca status` / `orca doctor` loaded 735: `service/config.ts` imported `parsePanelArgs`
+   from `panel/server.ts`, so `service/command.ts` (status's service check) loaded the panel server and the control
+   plane (491 src files through that one module). cli.ts and the registry were already lazy per command; the weight was
+   two static imports below them, so the fix is two leaves, not more dynamic imports.
+3. **As built:** `control/schedules/scheduleId.ts` (model.ts re-exports it) and `panel/panelArgs.ts` (`PanelOptions`,
+   `ControlOptions`, `parsePanelArgs`, `panelArgsWithDefaultProjects`, moved verbatim; server.ts re-exports them).
+   Output of `--help`, `help`, `status`, `version` byte-identical before/after.
+
+| command | files loaded before → after | wall p50 before → after | load (uptime 1-min) |
+|---|---:|---:|---:|
+| `orca --help` | 344 → 190 | 224 → 166 ms (−26%) | 138 → 135 |
+| `orca status` | 735 → 215 | 1,099 → 636 ms (−42%) | 135 → 140 |
+| `orca version` | 346 → 192 | 411 → 276 ms (−33%) | 140 → 147 |
+| `orca doctor` | — → 215 | 1,112 → 625 ms (−44%) | 147 → 158 |
+
+   The machine was at load ≈ 135–158 (other agents' gates), not the ≈ 8 of §9.11's 180 / 440 ms; the interleaving
+   makes the before/after ratio fair, the absolute numbers are not comparable with §9.11.
+4. **Criterion:** `tests/commands/startupLoadSet.test.ts` spawns `src/cli.ts --help` and an import of
+   `src/service/command.ts` under tsx with a load hook and fails if `panel/server.ts`, `control/store.ts`,
+   `flow/kernel.ts`, `control/schedules/model.ts` (or yaml, for `--help`) is loaded; caps 200 / 50 src files (180 / 31
+   measured, 262 / 491 before). Mutations in a `git clone --local` copy, each seen red: `schedule.ts` importing
+   `scheduleIdFor` from `model.js` again → "expected [ 'src/cli.ts', …(262) ] to not include 'src/flow/kernel.ts'";
+   `service/config.ts` importing from `panel/server.js` again → "expected [ 'src/service/command.ts', …(491) ] to not
+   include 'src/panel/server.ts'"; clone restored (`git diff` / `git diff --cached` 0 / 0 bytes).
+5. **Finding:** `tests/service/cliLazyStatus.test.ts` ("orca status loads no control-plane module") was green while
+   `orca status` loaded `control/store.js`, `control/webService.js` and `panel/controlApi.js` (all three in the dist load
+   list before, none after). Its `vi.mock` throws on load, and status turns a throwing service check into a `fail check:`
+   line (captured: `fail check: serviceCheck threw: [vitest] There was an error when mocking a module…`, likewise
+   `webBuildCheck` and `serviceCodeCheck`), so the guarded load could never make it red. It now also asserts no
+   `threw` in the output; seen red with `service/config.ts` importing from `panel/server.js` again ("expected 'warn
+   service-config: the service conf…' not to contain 'threw'"). The new criterion measures loads directly as well.
+6. **Second cut (branch `refactor/644-cli-start-2`, `75ef311f`, against main `12a5dbca`).** The registry's read rows
+   (`commands/domains/reads.ts`) imported `explainSplitReason` from `control/requirementSplit.ts` and `PanelAnswer` from
+   `commands/panelCommand.ts`. Both moved verbatim to leaves, `control/splitReasonMeaning.ts` and
+   `commands/panelAnswer.ts`, and the old modules re-export them. Static closure of `commands/run.js` (dist): 179 → 150.
+   Loaded files (dist, load hook): `--help` 190 → 161, `status` 215 → 195, `version` 192 → 163. Wall p50 over 21
+   interleaved runs at load ≈ 41–48: `--help` 142 → 119 ms (−16%), `version` 234 → 201 ms (−14%), `status` 279 → 273 ms
+   (−2%). `--help` output is byte-identical. `status` differs only in the worktree path it names.
+   **`driveRecord.ts` was not changed.** A probe in a throwaway clone moved the five names `reads.ts`/`verbs.ts` use into
+   a leaf, and `--help` went from 161 to 162 files: `driveRecord.ts` is reached anyway through
+   `reads.ts → offPlanWrites → executionSnapshot → fundedAllowance`, so the leaf only adds a file. Only these numbers
+   are recorded.
+   `startupLoadSet` now also refuses `requirementSplit.ts` and `panelCommand.ts` under `--help`. The caps are tightened
+   to 160 (151 measured under tsx) and 35 (31). Mutations in a `git clone --local` copy, each seen red: `reads.ts`
+   importing from `requirementSplit.js` again → "expected [ 'src/cli.ts', …(164) ] to not include
+   'src/control/requirementSplit.ts'"; importing `PanelAnswer` from `panelCommand.js` again → "…(167) ] to not include
+   'src/commands/panelCommand.ts'"; the first mutation with the module assertion deleted → "expected 165 to be less than
+   or equal to 160". Clone restored, 0 / 0 bytes.

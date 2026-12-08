@@ -1,5 +1,5 @@
 import { allocateFundedAllowance, hasOptionalTaskPolicy, pendingResumedAttemptOf, persistFundedAllowance } from "./fundedAllowance.js";
-import { budgetAmountSchema, finiteCommitment, tokenProofCovers, type BudgetAmount } from "./tokenPolicy.js";
+import { finiteCommitment, tokenProofCovers, type BudgetAmount } from "./tokenPolicy.js";
 import { controlGraph } from "./graph.js";
 import { randomUUID } from "node:crypto";
 import { hasValidUsageSettlement } from "./usageSettlement.js";

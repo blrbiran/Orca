@@ -26,7 +26,6 @@ export const historySourceObservationSchema = z.object({ taskId: idSchema, sourc
   contractHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 export type HistorySourceObservation = z.infer<typeof historySourceObservationSchema>;
 export const historyBindingSchema = historySourceObservationSchema.extend({ runId: idSchema, landedCommit: commit, noChange: z.literal(true).optional() }).strict();
-export type HistoryBinding = z.infer<typeof historyBindingSchema>;
 
 /**
  * One built named-source parent chain. It lives in this leaf module because integrationScheme.ts embeds it and

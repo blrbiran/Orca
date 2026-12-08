@@ -7,7 +7,6 @@ import { QUIET_GIT, unsetInheritedGitEnv } from "./workspace.js";
  * person's own ssh command, sshEnv), never a prompt, and a deadline (ORCA_INTEGRATION_TIMEOUT_MS, 60 s unless set).
  */
 export interface ChildResult { code: number; stdout: string; stderr: string }
-export type ChildFailure = { kind: "transient" | "permanent"; code: string; message: string };
 export interface ChildOptions {
   cwd: string;
   /** Written to the child's stdin, which is then closed (it is closed at once without one). */

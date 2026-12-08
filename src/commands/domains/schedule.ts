@@ -4,20 +4,12 @@
  * 0 while it does not exist; an edit's start is read now and sent whole, as the verb replaces it whole. `--version` of an
  * `add group` is required here: a group start always pins one explicit version.
  */
-import { scheduleIdFor } from "../../control/schedules/model.js";
+import { scheduleIdFor } from "../../control/schedules/scheduleId.js";
 import type { CommandDef, PositionalDef, WriteContext } from "../types.js";
 import { text } from "./format.js";
-import { group, GROUP, invalid, list, str, verb } from "./verbs.js";
+import { group, invalid, list, str, verb } from "./verbs.js";
 
 const SCHEDULE: PositionalDef = { name: "schedule", summary: "a schedule id (orca schedule list)", required: true };
-const CRON = { name: "cron", type: "string" as const, summary: "5-field cron (minute hour day month weekday), at most hourly" };
-const CRON_REQUIRED = { ...CRON, required: true };
-const NAME = { name: "name", type: "string" as const, summary: "the schedule's name; default: the template, entry or group" };
-const DISABLED = { name: "disabled", type: "boolean" as const, summary: "create it switched off" };
-const ID = { name: "id", type: "string" as const, summary: "the schedule's id; default: sch-<slug of the name>" };
-const PARAM = { name: "param", type: "string" as const, repeatable: true, summary: "a template param, k=v (repeatable)" };
-const TOKEN_LIMIT = { name: "token-limit", type: "integer" as const, summary: "the fired groups' token limit; default: unlimited" };
-const POOL = { name: "pool", type: "integer" as const, summary: "how much flow-run capacity one fire may take" };
 const enc = encodeURIComponent;
 const scheduleOf = (c: WriteContext): string => String(c.args.positionals.schedule);
 const int = (c: WriteContext, flag: string): number | undefined => (typeof c.args.flags[flag] === "number" ? c.args.flags[flag] as number : undefined);

@@ -117,12 +117,6 @@ function errnoOf(error: NodeJS.ErrnoException): "ENOENT" | "EPERM" | "EACCES" | 
   return error.code === "ENOENT" || error.code === "EPERM" || error.code === "EACCES" ? error.code : "OTHER";
 }
 
-/** Live members of process group `pgid`; throws when the process table cannot be read (callers that must not throw read `readGroupMembers`). */
-export async function groupMembers(pgid: number, execute: ProcessReadingExecutor = psTable): Promise<number[]> {
-  const reading = readGroupMembers(pgid, execute);
-  if (reading.kind === "unavailable") throw new Error(`ps-unavailable:${reading.errno}: ${reading.detail}`);
-  return reading.kind === "known" ? reading.value : [];
-}
 
 function signalGroup(pgid: number, signal: NodeJS.Signals): void {
   try {

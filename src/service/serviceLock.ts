@@ -141,9 +141,3 @@ export function assertServiceLock(stateDirInput: string, nonce: string): void {
   if (owner.nonce !== nonce) throw new ControlError("control-owner-changed");
 }
 
-/** The live owner's record, or null when the directory has no lock. Used by tests and diagnostics. */
-export function readServiceLockOwner(stateDirInput: string): LockOwner | null {
-  const stateDir = privateDirectory(stateDirInput, false);
-  const ownerFile = join(stateDir, "service-lock", "owner.json");
-  return existsSync(ownerFile) ? readOwner(ownerFile) : null;
-}

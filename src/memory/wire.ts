@@ -44,7 +44,6 @@ export const memoryStatusResponseSchema = z.object({
 export const memoryPageResponseSchema = z.object({ projectKey: z.string(), query: z.string(), page: memoryPageSchema }).strict();
 export const memoryItemResponseSchema = z.object({ record: memoryRecordSchema }).strict();
 
-export type MemoryRecordWire = z.infer<typeof memoryRecordSchema>;
 export type MemoryStatusResponse = z.infer<typeof memoryStatusResponseSchema>;
 export type MemoryPageResponse = z.infer<typeof memoryPageResponseSchema>;
 export type MemoryItemResponse = z.infer<typeof memoryItemResponseSchema>;

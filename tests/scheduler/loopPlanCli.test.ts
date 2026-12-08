@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadRound } from "../../src/scheduler/run.js";
+import { loadRound } from "../../src/scheduler/roundPreview.js";
 import { captureStreams, makeSandbox, runCli, seedRejectablePlan, type Sandbox } from "./sandbox.js";
 
 /**

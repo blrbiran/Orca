@@ -33,11 +33,7 @@ export interface ScheduleBody {
   state: ScheduleState;
 }
 
-/** B3: `sch-` + the name's slug (lower-cased, runs of non-alphanumerics as `-`), for a client that names a new one. */
-export function scheduleIdFor(name: string): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 59).replace(/-+$/, "");
-  return `sch-${slug === "" ? "schedule" : slug}`;
-}
+export { scheduleIdFor } from "./scheduleId.js";
 
 /** B3: the group a fire imports, deterministic from the schedule and its slot. */
 export const firedGroupId = (scheduleId: string, slot: number): string =>

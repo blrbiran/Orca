@@ -6,7 +6,7 @@ import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShap
 import { stripVTControlCharacters } from "node:util";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { GroupSummaryField } from "../../control/webProtocol.js";
-import { PanelAnswer } from "../panelCommand.js";
+import { PanelAnswer } from "../panelAnswer.js";
 import { ProjectNotMounted, resolveId } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, field, text } from "./format.js";
@@ -18,7 +18,7 @@ import { REPEATED_FAILURE_STOP } from "../../shared/repeatedFailureStop.js";
 import { offPlanWriteText, type OffPlanWrite } from "../../control/offPlanWrites.js";
 import { goalPathLine, impliedPathAddedLine, impliedPathLine, requirementUnitLine, type GoalPathOutsideTargets, type ImpliedPathAddition, type ImpliedPathOutsideTargets, type RequirementUnitProblem } from "../../control/splitImpliedPaths.js";
 import { deliveryProblemLine, type DeliveryProblem } from "../../control/requirementDelivery.js";
-import { explainSplitReason } from "../../control/requirementSplit.js";
+import { explainSplitReason } from "../../control/splitReasonMeaning.js";
 import { AGENT_QUOTA_REASON } from "../../control/requirementSchemas.js";
 import { phaseEndBudgetLines, runUsageLines, taskCostLine, type UsageRun } from "./usageLines.js";
 import { sumCheckRetries, viewTaskCost, type TaskCost } from "../../shared/taskCost.js";

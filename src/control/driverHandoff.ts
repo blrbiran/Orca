@@ -2,7 +2,6 @@ import {savedDispatchSchema,savedRecoverySchema,savedNoDispatchSchema} from "./s
 import {persistRecoveryArtifact} from "./savedResultRecoveryPackage.js";
 import {sha256Canonical} from "./canonicalJson.js";
 import {createHash} from "node:crypto";
-import { join } from "node:path";
 import { hasObservedUsage, readRun, saveRun } from "./budget.js";
 import { persistCanonicalCheckpoint, verifyCandidateArtifacts } from "./checkpoints.js";
 import { hashPayload } from "./commands.js";
@@ -22,11 +21,10 @@ import { isMultiGroup, multiPrimaryRepoId } from "./multiGroup.js";
 import { findLanding } from "./driverLanding.js";
 import { landedAnywhere } from "./driveRecord.js";
 import {
-  DriverCrash, INSPECT_UNKNOWN_LIMIT, advance, archiveAdmission, archiveDriveRun, runRepository, blockRun, collectInto, describeError, dropResultCopyAfterSettle, laterError, driverRunIds, groupRepoId, newDrive, persistStatus, portFor, readDriverRun,
+  DriverCrash, INSPECT_UNKNOWN_LIMIT, advance, archiveDriveRun, runRepository, blockRun, collectInto, describeError, dropResultCopyAfterSettle, laterError, driverRunIds, groupRepoId, newDrive, persistStatus, portFor, readDriverRun,
   readStartEnvelope,savedRecoveryInspectionInput, saveDriverRun, savedReport, settleLostWorker, stepC, write, type DriverContext, type DriverRun, type ExecutionDriverDeps,
 } from "./executionDriver.js";
-import type { ExecutionPort, ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
-import type { PartialSelection } from "./agentSelection.js";
+import type { ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { ControlStore } from "./store.js";
 import type { Candidate } from "./types.js";
 
@@ -402,7 +400,6 @@ async function settleAbandonedUnderStop(deps: ExecutionDriverDeps, run: DriverRu
   if (abandonOf(run) === null || run.mode !== undefined || run.recoveryOf !== undefined || run.taskId === null || run.drive === undefined) return null;
   const booked = readRun(store, run.runId);
   if (booked.unknown.work || booked.unknown.handoff || store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, booked.highWater)) return null;
-  const drive = run.drive;
   await archiveDriveRun(deps, run.runId, report.candidate?.stopProof ?? null, report);
   const cleanupError = await removeNeverStartedWorkspace(deps, run);
   return write(deps, () => {
