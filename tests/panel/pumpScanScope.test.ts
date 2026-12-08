@@ -94,6 +94,13 @@ describe("the pump's candidate scans do not walk retained history (#644)", () =>
     expect(returned).toEqual([0, 0]);
   });
 
+  it("markGroupsDone reads its candidates through their partial index, projection or not", async () => {
+    const panel = await panelWithHistory(40, false);
+    const plans = await plansOf(panel, async () => { markGroupsDone(panel.store); });
+    expect(plans.some((detail) => detail.includes("groups_done_candidates"))).toBe(true);
+    expect(historyScans(plans)).toEqual([]);
+  });
+
   it("landing watch and delivered acceptance read unmarked groups plus an archived one whose check is in flight", async () => {
     const panel = await panelWithHistory(40, true);
     const deps = { store: panel.store, stopped: () => false, write: (fn: () => void) => panel.store.transaction(fn) } as never;

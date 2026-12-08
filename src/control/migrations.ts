@@ -343,7 +343,11 @@ export const streakSql = {
 /** The rows of the index: a success or quota run with a string installation. */
 export const streakRowsSql = `(${streakSql.ok} OR ${streakSql.quota}) AND ${streakSql.installation} IS NOT NULL`;
 
-export const readPathIndexes = `CREATE INDEX IF NOT EXISTS runs_streak ON runs(${streakSql.installation}, ${streakSql.ended}) WHERE ${streakRowsSql};
+/** #644: the groups markGroupsDone (groupDone.ts) can act on -- with a plan, in review, running or ready; shared verbatim. */
+export const doneCandidateSql = "CASE WHEN json_valid(body) THEN json_type(body,'$.planHash') IS NOT NULL AND json_extract(body,'$.status') IN ('review','running','ready') ELSE 0 END";
+
+export const readPathIndexes = `CREATE INDEX IF NOT EXISTS groups_done_candidates ON groups(id) WHERE ${doneCandidateSql};
+CREATE INDEX IF NOT EXISTS runs_streak ON runs(${streakSql.installation}, ${streakSql.ended}) WHERE ${streakRowsSql};
 CREATE INDEX IF NOT EXISTS runs_active ON runs(active) WHERE active=1;
 CREATE INDEX IF NOT EXISTS runs_checkpoint_conflict ON runs(active) WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict';
 CREATE INDEX IF NOT EXISTS group_orchestration_unstarted ON group_orchestration(group_id) WHERE NOT (json_valid(body) AND json_type(body,'$.startedRevision')='integer');
