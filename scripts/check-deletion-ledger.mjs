@@ -12,6 +12,9 @@
 //   rule: "still-supported"     the behaviour stays; a duplicate test goes. Requires `removed`, `survivor` (non-empty),
 //                               and `mutation` {file, change, removed_test_red: true, survivor_red: true} with `evidence`
 //                               {command, log, commit}. The survivor files must exist and the mutation file must exist.
+//                               An entry written by scripts/test-dedup also has `mutation.mutants` [{id, file, change,
+//                               killed_by, log}], `evidence.logs` and `evidence.k_min`: then >= k_min logs that exist, a
+//                               killer per mutant, and survivor = the union of killed_by (spec 2026-12-09 §5.4).
 //
 // A path under src/ or tests/ that still exists may only be removed with the "path#Symbol" form, and the symbol must be
 // gone from that file by declaration: checking absence of the bare name would pass on a mention in a comment.
@@ -65,6 +68,26 @@ function checkRemoved(entry, spec) {
   if (DECLARATION(symbol).test(text)) fail(entry, `symbol still declared: ${symbol} in ${path}`);
 }
 
+// An entry written by scripts/test-dedup (spec 2026-12-09 §5.4) lists its sampled mutants. Then: at least k_min logs
+// (default 3), each present; every mutant names a killer; and the survivors are exactly the union of the killers.
+const DEFAULT_K_MIN = 3;
+function checkMutants(entry, mutants, evidence) {
+  const kMin = Number.isInteger(evidence?.k_min) && evidence.k_min > 0 ? evidence.k_min : DEFAULT_K_MIN;
+  const logs = Array.isArray(evidence?.logs) ? evidence.logs : [];
+  if (logs.length < kMin) fail(entry, `evidence.logs has ${logs.length} entries, fewer than k_min ${kMin}`);
+  for (const log of logs) if (!isText(log) || !existsSync(resolve(repoRoot, log))) fail(entry, `evidence.logs entry does not exist: ${log}`);
+  const killers = new Set();
+  for (const mutant of mutants) {
+    const by = Array.isArray(mutant?.killed_by) ? mutant.killed_by.filter(isText) : [];
+    if (by.length === 0) fail(entry, `mutant ${mutant?.id ?? "(no id)"} names no killer`);
+    for (const killer of by) killers.add(killer);
+  }
+  const survivors = new Set(Array.isArray(entry.survivor) ? entry.survivor : []);
+  if (survivors.size !== killers.size || [...killers].some((k) => !survivors.has(k))) {
+    fail(entry, `survivor must equal the union of killed_by (${[...killers].sort().join(", ")})`);
+  }
+}
+
 function checkEntry(entry, index) {
   if (typeof entry !== "object" || entry === null) { problems.push(`entry ${index}: not an object`); return; }
   if (!isText(entry.id)) fail(entry, "missing id");
@@ -86,7 +109,8 @@ function checkEntry(entry, index) {
       if (mutation.removed_test_red !== true) fail(entry, "mutation.removed_test_red must be true");
       if (mutation.survivor_red !== true) fail(entry, "mutation.survivor_red must be true");
     }
-    evidenceOf(entry, "evidence", ["command", "commit", "log"]);
+    const evidence = evidenceOf(entry, "evidence", ["command", "commit", "log"]);
+    if (Array.isArray(mutation?.mutants)) checkMutants(entry, mutation.mutants, evidence);
   } else {
     fail(entry, `unknown rule: ${JSON.stringify(entry.rule)}`);
   }

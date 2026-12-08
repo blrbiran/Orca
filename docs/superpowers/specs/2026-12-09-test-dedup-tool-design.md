@@ -1,373 +1,300 @@
 # Test dedup tool: coverage finds candidates, mutation decides, a ledgered commit deletes
 
-Issue #644, seventh round · 2026-12-09 · Orca session "2026-12-09 round seven" (design-only subagent) · base: `main` at
-`f2799e2b` (`docs(spec,handoff): round six -- ...`). Branch `design/644-test-dedup`. Spec only: no implementation here.
+Issue #644, seventh round · 2026-12-09 · Orca session "2026-12-09 round seven" (design subagent) · base: `main` at
+`f2799e2b`. Branch `design/644-test-dedup`. Revised in place after an independent review (same day; §12 records every
+finding's disposition; the human's rulings on the open questions, relayed by the main session as "都按你的建议做", are
+in §11).
 
 This spec answers the master design `2026-12-07-four-repository-refactor-master-design.md` §9.10 item 7: "cutting
 'duplicate tests' needs per-file coverage or mutation evidence that a removed criterion's mutants stay red elsewhere
-(Rule 9); not scheduled until a tool computes it". It is the tool. It reuses the deletion ledger that already exists
-(`docs/superpowers/deletion-ledger.json`, `scripts/check-deletion-ledger.mjs`, rule `still-supported`, first used by
-#660 in `2026-12-06-evidence-led-retirement-design.md` Batch 2), and the selection, lock and duration machinery of
-`scripts/test-affected.mjs` (Rule 18).
+(Rule 9); not scheduled until a tool computes it". It reuses the deletion ledger (`docs/superpowers/deletion-ledger.json`,
+`scripts/check-deletion-ledger.mjs`, rule `still-supported`, first used by #660) and the lock and duration machinery of
+`scripts/test-affected.mjs` (Rule 18), moved into a shared module (§5.1).
 
-The human's order of priorities applies throughout: performance > less technical debt > better algorithm > easier to
-maintain > less code. The aim is the least human intervention that is still safe.
+Priorities: performance > less technical debt > better algorithm > easier to maintain > less code; least human
+intervention that is still safe.
 
 ## 1. Goals and non-goals
 
 Goals.
-1. Find tests whose every **observed** contribution is also made by other tests, rank them by what deleting them saves
-   (wall time first), and attach per-candidate **mutation evidence** strong enough for a `still-supported` ledger entry.
-2. Make that evidence reproducible: fixed commit, fixed commands, a replay command that re-derives every verdict.
-3. Run without a human in the loop up to the point of a deletion commit, and keep the cost to one coverage run plus a
-   budgeted number of targeted test runs.
+1. Find test **files** whose every observed contribution is also made by other tests, rank them by recorded wall time,
+   and attach per-candidate mutation evidence strong enough for a `still-supported` ledger entry.
+2. Reproducible evidence: fixed commit, fixed commands, `replay` that re-derives every verdict and exits 1 if one does
+   not reproduce.
+3. No human in the loop up to the deletion commit.
 
 Non-goals.
-- **The tool never deletes.** It writes a report. Deletion is a separate commit that cites the report and adds ledger
-  entries; `npm run check:deletions` checks that commit.
-- No coverage percentage target, no coverage report for its own sake, no CI coverage gate.
-- No proof of redundancy. Sampled mutants give evidence of the kind Rule 9 and the ledger require; the report says so.
-- No rewriting or merging of tests (#660-style consolidation stays a hand-made change; the tool can supply the
-  evidence for one).
-- Not the web suite in the first phases (§8, P3), not ccloop/ccmem/SyncSkill (Rule 16).
+- **The tool never deletes.** It writes a report; a separate commit deletes and adds ledger entries.
+- No coverage percentage, no coverage gate. No proof of redundancy: sampled mutants are evidence, and say so.
+- Deletion is **per file only** (ruling Q2). Case data is collected because a file's verdict needs every case's evidence
+  (§4.1), not to delete cases.
+- No `test:full` piggyback (ruling Q3, review I9). No `dist` rebuild per mutant (Q5, deferred). No web suite (deferred:
+  separate universe, revisit after P1). Not ccloop/ccmem/SyncSkill (Rule 16).
 
-## 2. What was measured before writing this
+## 2. Measured before the design (feasibility only)
 
-All in a `git clone --local` copy at `f2799e2b` under the session scratchpad, `node_modules` copied with `cp -cR`,
-`@vitest/coverage-v8@5.0.3` installed `--no-save` in the clone only. Vitest 5.0.3, Node v24.22.3, macOS arm64, 10 CPUs.
-**The machine was saturated** (load average 118 → 177 over the runs; other agents' gates). Every figure below is n = 1
-under that load and is a feasibility signal, not a cost number. §7 requires the real cost to be measured first.
+In a `git clone --local` copy at `f2799e2b` in the session scratchpad; `node_modules` by `cp -cR`; vitest 5.0.3,
+Node v24.22.3, macOS arm64, 10 CPUs. **Load average 118 → 177 throughout; n = 1.** Feasibility signals, not costs.
 
-| what | command (in the clone) | wall | load at start → end |
+| what | command (in the clone) | wall | load start → end |
 |---|---|---:|---|
-| baseline, `tests/scheduler` (38 files, 163 cases) | `ORCA_CCLOOP_BIN=<ccloop>/dist/cli.js vitest run tests/scheduler --reporter=dot` | 53.5 s | 118 → 151 |
-| same + per-case V8 probe (§3.1) | `vitest run --config vitest.probe.config.ts tests/scheduler` | 58.9 s | 151 → 150 |
-| same + `@vitest/coverage-v8` (aggregate only) | `vitest run tests/scheduler --coverage.enabled --coverage.provider=v8 --coverage.include='src/**' --coverage.reporter=json` | 54.2 s | 150 → 153 |
-| one small file, cold, 3 runs | `vitest run tests/gate/shell.test.ts` | 18.8 / 8.4 / 7.6 s | 150 → 178 |
+| baseline `tests/scheduler` (38 files, 163 cases) | `ORCA_CCLOOP_BIN=<ccloop>/dist/cli.js node_modules/.bin/vitest run tests/scheduler --reporter=dot` | 53.5 s | 118 → 151 |
+| + per-case inspector probe | `node_modules/.bin/vitest run --config vitest.probe.config.ts tests/scheduler --reporter=dot` | 58.9 s | 151 → 150 |
+| + `@vitest/coverage-v8` aggregate | `node_modules/.bin/vitest run tests/scheduler --reporter=dot --coverage.enabled --coverage.provider=v8 --coverage.include='src/**' --coverage.reporter=json --coverage.reportsDirectory=../cov-sched` | 54.2 s | 150 → 153 |
+| one small file, cold, ×3 | `node_modules/.bin/vitest run tests/gate/shell.test.ts --reporter=dot` | 18.8 / 8.4 / 7.6 s | 150 → 178 |
 
-Findings that shaped the design:
-1. **Per-test coverage without a new runtime dependency works.** A setup file that drives `node:inspector`
-   (`Profiler.startPreciseCoverage {detailed, callCount}`, then `takePreciseCoverage` in `afterEach`) gets a per-case
-   block-coverage delta. Script URLs are the real `file://…/src/<path>.ts`; offsets are into vite's *transformed* code.
-   `tests/gate` (6 files, 241 cases) and `tests/scheduler` (38 files, 163 cases) both passed with it. Raw per-case
-   output for `tests/scheduler`: 2.1 MB; total time inside `takePreciseCoverage`: 809 ms.
-2. **`@vitest/coverage-v8` is not usable as the collector**: it only aggregates over a run, so per-file coverage would
-   cost one vitest start per test file (≈1,164 starts). It is not installed in the repo either.
-3. **Subprocess tests are coverage-blind.** 152 of 1,164 root test files import `child_process`/spawn. Their criteria
-   run in a child (e.g. `bin/orca` → `dist/cli.js`), which in-process coverage does not see: in `tests/scheduler`,
-   9 of 163 cases recorded zero `src/` scripts and 2 files (`premise.test.ts`, `sandbox.test.ts`) were zero in every
-   case; `tests/gate/hook.test.ts`'s through-the-process case was zero.
-4. **A clone outside the sibling layout breaks real-ccloop tests.** The first scheduler run in the clone without
-   `ORCA_CCLOOP_BIN` failed 8 files / 17 cases ("ccloop bin not found at <scratchpad>/ccloop/dist/cli.js"). The tool
-   must pass the env the original checkout resolves (§5.1), and must refuse to proceed on a red baseline.
-5. **Size of the universe.** Istanbul's view of `src/**` (from the coverage-v8 JSON): 59,042 statements, 48,292 branch
-   arms, 11,022 functions over 607 files. Root suite: 1,164 test files, ≈8,300 `it`/`test` call sites (grep, not a
-   vitest count); web suite: 299 files. 0 root test files use `.concurrent`.
-6. **Where the time is** (vitest results cache, `node_modules/.vite/vitest/<hash>/results.json`, 494 files with a
-   recorded duration, per-file wall under parallel load, so a ranking signal only): `tests/control` 355 files / 8,674 s,
-   `tests/flow` 63 / 1,450 s, `tests/panel` 63 / 599 s; 107 files ≥ 30 s account for 7,093 of 10,793 recorded seconds.
-   A deletion's performance value is concentrated in a few slow files; the ranking (§3.4) uses this.
+Facts used below, each with its measurement:
+1. Per-case coverage needs no coverage package: `node:inspector` `Profiler.takePreciseCoverage` deltas in a setup file.
+   URLs are `file://<clone>/src/<path>.ts`, offsets are into vite's transformed code. (Probe run above; per-case raw
+   output for `tests/scheduler`: 2.1 MB, 809 ms total inside `takePreciseCoverage`.)
+2. `@vitest/coverage-v8` aggregates per run, so per-file data would need one vitest start per file. Not installed.
+3. Subprocess criteria are invisible in-process: `grep -rlE 'child_process|spawnSync|execFileSync|execa' tests
+   --include='*.test.ts' | wc -l` → 152 of 1,164 root test files at `f2799e2b`; in the probe run 9 of 163 scheduler cases
+   recorded zero `src/` scripts.
+4. A clone outside the sibling layout fails real-ccloop tests (8 files / 17 cases red without `ORCA_CCLOOP_BIN`).
+5. Universe (coverage-v8 JSON above, `src/**`): 59,042 statements, 48,292 branch arms, 11,022 functions, 607 files.
+   Root: 1,164 test files (`find tests -name '*.test.ts' | wc -l`); web: 299 (`find web/tests -name '*.test.ts*'`).
+6. Time concentration: vitest results cache at the time (`node_modules/.vite/vitest/<hash>/results.json`, 494 files with
+   a recorded per-file wall, under parallel load): `tests/control` 355 files / 8,674 s; 107 files ≥ 30 s held 7,093 of
+   10,793 s. A static census of the ≥ 30 s files (relative-import closure over `tests/` + `src/` reaching
+   `child_process`/`worker_threads`; `scratchpad/p0/static-spawn.mjs` at `f2799e2b`) found **110 of 110** reach a spawn
+   module, i.e. static analysis cannot say which are blind; §10 records the dynamic census.
 
-## 3. Algorithm, part 1: coverage → candidates
+## 3. Coverage → candidates
 
-### 3.1 Collection
+### 3.1 Probe
 
-A setup file, `scripts/test-dedup/probe.ts`, added **only** to a derived vitest config that the tool writes into the
-clone (`vitest.dedup.config.ts` = the root config + this setup file appended last). The repo's own config is not
-changed. The probe:
+`scripts/test-dedup/probe.ts` is copied into the clone (`.test-dedup/probe.ts`, so it binds the clone's own vitest)
+and put **first** in `setupFiles` of a derived config the tool writes there (`.test-dedup/vitest.config.mjs` = the
+clone's root config with the probe prepended). The repo's config is not changed.
 
-- `beforeAll`: connect, `Profiler.enable`, `startPreciseCoverage({ callCount: true, detailed: true })`, take once and
-  keep it as the file's **load** delta (module top-level code + `beforeAll`).
-- `beforeEach` (registered first, so it runs before the file's own hooks): take and discard.
-- `afterEach` (vitest's default `sequence.hooks: "stack"` runs it last — to be verified by a criterion, §9): take →
-  the **case** delta, keyed by `expect.getState().currentTestName`. Includes the case's own `beforeEach`/`afterEach`.
-- `afterAll`: write one file per test file. Keep only scripts under `<clone>/src/`; drop ranges with count 0 after
-  flattening (§3.2).
-- Sets `NODE_V8_COVERAGE=<out>/child/<file-id>/` in `process.env` in `beforeAll`, so node children that inherit the
-  environment drop their own raw coverage on exit. Children that are given a fresh `env` do not; they stay blind. Child
-  coverage is attributed to the **file**, never to a case, and only for scripts whose URL is under `<clone>/dist/` and
-  maps back to `src/` through `dist`'s source maps (if `tsconfig.build.json` emits none, child coverage is dropped and
-  the file is marked blind — decided at implementation, reported either way).
+- **Module top level** (before any test module is collected; review C2/I3): `Profiler.enable`,
+  `startPreciseCoverage({ detailed: true, callCount })`, `Debugger.enable` (script sources, §3.2), then one take that is
+  discarded. Module top-level code of `src/` and the collection phase therefore land in the file's **load** bucket.
+- `beforeEach(ctx)`: take → append to **load**; set the current case to `ctx.task.id` (review I4: the task id, not the
+  name, is the key; the name is kept for display).
+- `afterEach(ctx)`: take → the **case** delta (includes the file's own `beforeEach`/`afterEach`, vitest's default
+  `sequence.hooks: "stack"`; pinned by a criterion, §9).
+- `afterAll`: take → **load**; write one JSON per test file.
+- **Spawn wrapper** (review C3): `child_process.{spawn, spawnSync, fork, exec, execSync, execFile, execFileSync}` and
+  `worker_threads.Worker` are wrapped at module top level (`syncBuiltinESMExports()` so ESM named imports see the
+  wrappers). Each call is recorded against the current case, or against load outside a case. A call is **blinding**
+  unless its executable is a known non-Orca tool (`git`, `ps`, `uptime`, `lsof`, `kill`, `sysctl`, `tar`, `du`, `rsync`,
+  `sleep`, `true`, `false`, `cat`, `ls`, `which`, `id`); `fork`, `Worker`, node, `bin/orca`, any script path, any other
+  executable, and any shell command with a metacharacter (`;|&$\``) are blinding. A file with any blinding call, in any
+  case or in load, is **partially-blind** and is never a candidate. (Exempting plain non-Orca tools refines C3: they do
+  not run `src/`, and the setup files' leaked-process check runs `ps` in every file and would otherwise blind them all.
+  The exemption list is code, printed in every report.)
+- Child coverage via `NODE_V8_COVERAGE` is **off** (review I13).
 
-Granularity: **case-level coverage, file-level deletion in phases P1–P2** (the ledger can name a removed file today;
-removing one `it` from a file needs a ledger extension, §10 Q2). Case data is still collected so the report can say
-which cases of a kept file are redundant.
+### 3.2 Units (review C5)
 
-Fallback for a file with `describe.concurrent`/`it.concurrent` (none today): file-level only, said in the report.
+Two passes per script (a script is a `src/` URL plus the sha-256 of its transformed source, review I6):
+1. Flatten each test's V8 ranges per script to covered segments (inner ranges override outer; count > 0 kept).
+2. Cut every script at the union of **all** tests' segment boundaries; the resulting **atoms** are the units. Two tests
+   that saw different block splits of the same function are then compared on the same atoms.
 
-### 3.2 Units
+Transformed sources (with their inline source maps) are written once per hash during the coverage run
+(`sources/<sha>.js`), so remapping (`@jridgewell/trace-mapping`, now a devDependency, ruling Q1) never depends on a
+cache that might change. `callCount: false` (binary coverage) is evaluated in P0 against `true`: same atoms and lower
+wall ⇒ default `false`; the measurement is in §10.
 
-A **unit** is one maximal sub-range of a script that V8's nested block ranges give a single non-zero count, after the
-standard flattening (inner ranges override outer ones). Identity: `(src path, start, end)` in transformed offsets. The
-transform is a pure function of file content and config at a fixed commit (the same reason `fsModuleCache` works), so
-identities are comparable across all test files of one run. No source-map remapping is needed to compare sets;
-remapping to original `line:col` is done **lazily**, only for units that a candidate's report mentions or a mutant
-targets (§4.2), from the inline source map vite attaches to the transformed module (`Debugger.getScriptSource`), with
-`@jridgewell/trace-mapping` (§10 Q1: becomes an explicit devDependency; today it is only transitive).
+### 3.3 Redundancy and the removal set (file level, review I5)
 
-Units are interned to dense `uint32` ids per run. Each test `t` (file or case) stores `cov(t)` as a sorted `Uint32Array`.
+`cov(f)` = load ∪ all cases of file `f`, a sorted `Uint32Array` of atom ids; `S = Σ|cov(f)|`.
+1. Eligible = baseline green 2/2, not partially-blind, at least one case ran, not in `docs/handoff/known-load-flakes.md`,
+   not on the denylist (crash/auth/transport/corruption, by path or case name). **Survivor-capable** = green, not
+   partially-blind, at least one case ran (flakes excluded).
+2. `c[u]` = number of survivor-capable files covering `u`; postings `u → files`. O(S).
+3. Coverage-redundant: eligible, `cov(f) ≠ ∅`, and no `u ∈ cov(f)` with `c[u] = 1`.
+4. Removal set: walk coverage-redundant files by score descending (path ascending on ties); accept `f` iff every
+   `u ∈ cov(f)` still has `c[u] ≥ 2`, then decrement those `c[u]`. O(S + N log N). `R` = survivor-capable files minus
+   the accepted set; every evidence check uses this `R`, so a batch deletion is checked as a batch.
+5. Score = the file's wall in the coverage run × `mean_u (1 − 1/c[u])`. (Dominators, lines-of-code and a slowest-unique
+   list were dropped: Rule 2, review.)
 
-### 3.3 Redundancy
+### 3.4 Forcing candidates
+`--candidates <file>...` evaluates the named files in `evidence` even when coverage does not propose them (calibration,
+§8); they are marked `forced` and use the same `R`.
 
-Let `N` = tests, `U` = units (order 10⁵: the istanbul counts above, V8 blocks are the same magnitude), `S = Σ|cov(t)|`.
+## 4. The evidence gate (mutation)
 
-1. **Counts.** `c[u]` = number of tests covering `u`. O(S) time, O(U) memory.
-2. **Coverage-redundant.** `t` is coverage-redundant iff no `u ∈ cov(t)` has `c[u] = 1`. O(|cov(t)|) each, O(S) total.
-   A test that covers nothing (`cov(t) = ∅`, all blind tests, all skipped tests) is **not** coverage-redundant: it is
-   classified `blind` or `skipped` and is never a candidate (§6).
-3. **Simultaneous removal set.** Being redundant one at a time is not being redundant together. Walk the redundant
-   tests in rank order (§3.4); accept `t` only if every `u ∈ cov(t)` still has `c[u] ≥ 2`, then decrement `c[u]` for
-   all of them. O(S) after the sort, deterministic (ties broken by path). This is a greedy reverse set cover; the result
-   is a set whose union removal leaves every unit still covered. It is not optimal (set cover is NP-hard) and does not
-   need to be: mutation (§4) re-checks every accepted candidate against the *survivors of this same set*.
-4. **Dominators, for the report only.** For an accepted `t`, take its rarest unit `u* = argmin c[u]`; for each `s` in
-   the posting list of `u*` (an inverted index built once, O(S)), test `cov(t) ⊆ cov(s)` by a linear merge,
-   O(|cov(t)| + |cov(s)|). Report up to three single-test dominators. Cost is bounded by
-   `Σ_t |postings(u*_t)| · (|cov(t)| + avg|cov|)`; rare units keep posting lists short. When no single dominator exists
-   the report says "covered only jointly" — such candidates rank lower (§3.4).
+Coverage subset is not assertion redundancy; and Rule 9's two lessons (a criterion that never ran; an assertion before
+the call reading the test's own value) are invisible to coverage. Mutation decides.
 
-Why sorted arrays, not bitsets: a dense bitset is `U/8 ≈ 13 KB` per test, i.e. ≈110 MB for ≈8,300 cases, and a full
-pairwise comparison would be `N²·U/64` word operations (≈10¹¹ for cases). Case coverage is sparse (a case touches a few
-thousand units at most), so sorted arrays are smaller and every step above is linear in `S` except the dominator step,
-which is bounded by the posting-list sizes. If implementation measures dense coverage after all (`S/N > U/32`), switch
-the per-test representation to bitsets; the algorithm is unchanged.
+### 4.1 Verdicts (file level, every case accounted, review C1/C4/I1)
 
-### 3.4 Ranking
+For candidate `f` with cases `C(f)` (those that ran in the baseline), over up to `M = 12` mutants:
+- a mutant **is killed by `f`** iff some case of `f` fails on two consecutive runs (the second confirms); a red that
+  does not repeat makes `f` **inconclusive** (flaky);
+- a **candidate run that hits the wall cap** makes `f` **inconclusive** (C4);
+- a mutant killed by `f` **is killed elsewhere** iff some `s ∈ R` fails with an **assertion failure** (not a timeout,
+  not a crash or collection error), and `s` then passes on the **unmutated** tree immediately after (control run), and
+  `s` is not in `known-load-flakes.md` (C4);
+- **unique**: a mutant killed by `f` and not elsewhere (the witness). Stop at the first.
+- **redundant**: every generated mutant up to `M` tried (no early stop, I1), at least `k_min = 3` killed by `f`, every
+  one killed elsewhere, and **every case of `f` killed at least one of them** (C1). The ledger's survivors are the union
+  of the killers.
+- **no-kill**: `f` killed nothing; reported with a static Rule 9 shape check (an `expect` whose subject is a binding
+  the case assigned from a literal, before the case's first call of an imported `src` function).
+- **inconclusive**: anything else, including a case with zero kills.
 
-`score(t) = duration(t) × r(t) × d(t)`:
-- `duration(t)`: from vitest's results cache (the same reader as `recordedDurations` in `test-affected.mjs`; reuse it,
-  do not copy it); for a case, the case's own reported duration from the coverage run's JSON reporter.
-- `r(t) = mean over u ∈ cov(t) of (1 − 1/c[u])`: how thinly the rest of the suite would cover what `t` covers. Close
-  to 1 means heavily duplicated.
-- `d(t) = 1` with a single dominator, `0.5` when covered only jointly.
+### 4.2 Sites and operators
 
-Lines of test code removed are reported but not ranked on (performance first). The report also lists the 20 slowest
-non-candidates and why each is kept (unique unit count), because "slow and unique" is where speed work must go instead.
+Sites, in this order, up to `M`:
+1. **Assertion-guided (mandatory first; review C2).** From `f`'s text: string literals (≥ 4 chars) inside `expect(...)`
+   statements, and identifiers imported from `src/` used inside them. In every `src` file `f` covers (load included,
+   so top-level constants count): string literals equal to, containing or contained in such a literal (≥ 8 chars);
+   the declaration of each such imported constant; and every array element, object property or `+` term that is a
+   reference to that constant in its declaring file.
+2. **Coverage-guided.** `f`'s atoms by `c[u]` ascending, mapped to the innermost mutable node at the atom start.
 
-## 4. Algorithm, part 2: the evidence gate (mutation)
+Operators: statement deletion; condition negation; `<`↔`<=`, `>`↔`>=`; `&&`↔`||`, `??`→`||`; string → `""`,
+`true`↔`false`, `n`→`n + 1`; `return e`→`return undefined`; **delete an array element / object property / `+` term**
+(new, review C2: the #660 mutant shape). A mutant that fails to collect is discarded and logged.
 
-Coverage subset is not assertion redundancy. A test can execute the same lines as another and still be the only one
-that checks the return value, the file written, the error text, or the absence of a side effect. And Rule 9's two
-measured lessons apply to the tool itself: a criterion that never ran, or an assertion placed before the call that
-only reads back the value the test itself wrote, is green no matter what the code does. Coverage cannot tell any of
-these apart. Mutation can, within the reach of its operators.
+### 4.3 Which tests run per mutant
 
-### 4.1 Definition
+1. `f` alone (whole file; the tool's reporter gives per-case states and error kinds).
+2. If killed and confirmed: survivors `R ∩ postings(atom of the site)` (file level), fastest first, one vitest
+   invocation with `--bail=1`; the first qualifying failure gets a control run on the restored tree. If the site's atom
+   cannot be mapped, the postings of every atom of that `src` script are used (a superset).
+There is no import-graph fallback (review I2: blind files are not survivors; the fallback could only add runs that
+cannot kill). Wall cap per run: `max(60 s, 3 × the file's coverage-run wall)`; `--run-timeout-ms` overrides.
 
-For a test `t`, `K(t)` = the sampled mutants `t` fails on ("kills"). Candidate `t` with survivor set `R` (all tests in
-scope minus the accepted removal set of §3.3, so batch deletion is checked as a batch) is:
+## 5. Isolation and reproducibility
 
-- **`redundant`** iff `|K(t)| ≥ k_min` (default 3) and every `m ∈ K(t)` is killed by some `s ∈ R`;
-- **`unique`** iff some `m ∈ K(t)` is killed by no `s ∈ R` (the first such mutant is the **witness**; stop there);
-- **`no-kill`** iff `t` killed none of the mutants tried. Never a deletion candidate. Reported with a static check
-  for the Rule 9 shape (an `expect` on a binding the test itself assigned, located before the first call into `src/`
-  in the same case) so a human sees whether it is vacuous (fix or delete the *assertion*, separately) or whether its
-  value lies outside the operators (timing, process exit, I/O format);
-- **`inconclusive`** otherwise (fewer than `k_min` kills within budget, or flaky, §6).
-
-Only `redundant` verdicts can enter a ledger entry. A verdict is evidence over the sampled operators and sites, not a
-proof; the report and the ledger entry say "sampled".
-
-### 4.2 Mutant sites and operators
-
-Sites: the original-source positions (lazy remap, §3.2) of units in `cov(t)`, ordered by `c[u]` ascending — the rare
-units are where `t` can be unique — and spread across `t`'s `src` files round-robin. Statements are parsed with the
-TypeScript compiler API (`typescript` is already a devDependency); a site is the innermost statement/expression node
-containing the unit start.
-
-Operators (small, chosen for the failure shapes this repo's criteria guard, each a single AST edit):
-1. **statement deletion** (an expression statement, including a write call — Rule 9's "delete a whole write" lesson);
-2. **condition negation** (`if (c)` / `while (c)` / ternary test → `!(c)`);
-3. **boundary** (`<` ↔ `<=`, `>` ↔ `>=`);
-4. **logical swap** (`&&` ↔ `||`, `??` → `||`);
-5. **literal** (string → `""` — the #660 header mutant shape; `true` ↔ `false`; number `n` → `n + 1`);
-6. **return replacement** (`return e` → `return undefined`, kept only if the clone still transforms).
-
-Equivalent mutants (no observable change) are expected; they simply are not in `K(t)` and do not count against `t`.
-A mutant that does not transform, or that times out for the candidate run, is discarded and logged (a timeout under
-load is noise, not a kill).
-
-### 4.3 Which tests run per mutant (never the 1,164)
-
-For mutant `m` at unit `u`:
-1. Run `t` alone first (`vitest run <file>` and, for a case, `-t <exact escaped name>`). Not red → `m ∉ K(t)`, next.
-2. Red → re-run `t` once. Red again → `m ∈ K(t)`; green → `t` is flaky on `m`; the candidate becomes `inconclusive`.
-3. Survivors to try: `R ∩ { s : u ∈ cov(s) }`, read from the posting list of `u` — exact, and far narrower than the
-   import graph. Ordered by duration ascending; run in one vitest invocation with `--bail=1`. The first red (confirmed
-   by one re-run of that file alone) kills `m`.
-4. **Blind survivors** (subprocess tests with no coverage) cannot appear in step 3. They are added only as a fallback
-   when step 3 finds no killer: `test-affected.mjs --dry-run`'s direct-importer and mirror selection for `u`'s source
-   file, restricted to `R`. Note they run `dist/` (§5.1), so they see the mutant only if `dist` is rebuilt; the tool does
-   **not** rebuild per mutant (cost), so blind survivors can only fail to kill. This is conservative: it can turn a
-   true `redundant` into `unique`, never the reverse.
-
-Early termination makes the common case cheap: a `unique` candidate stops at its first witness; a `redundant` one
-needs `|K(t)|` survivor runs with bail.
-
-### 4.4 Budget
-
-Per candidate: at most `M = 12` mutants tried, `k_min = 3`; per run a wall cap of `max(60 s, 3 × recorded duration)`.
-Global: `--budget-minutes` (required, no default), checked between candidates; candidates not reached are listed as
-`not-reached`, never dropped. Expected runs per candidate ≈ `M` candidate runs (+ re-runs of reds) + `|K(t)|` bailing
-survivor runs. Whether a warm vitest (programmatic `createVitest` + `runTestSpecifications`, invalidating the mutated
-module) beats a cold `vitest run` per mutant is decided by measurement in P0 (§7): cold first (simpler); switch only if
-the measured start-up exceeds half of a typical candidate run.
-
-## 5. Isolation, reproducibility, report
-
-### 5.1 Where it runs
-
-- Everything (coverage and mutation) runs in a `git clone --local --no-hardlinks` of a **clean** tree at a named commit,
-  under `ORCA_TEST_DEDUP_DIR` (default: a new `0700` directory under `os.tmpdir()`; Rule 17: never the user's home, new
-  directories `0700`, files `0600`). The main worktree is never written; §9 checks it by `git diff` byte counts.
-- `node_modules` is cloned with `cp -cR` (APFS clone, 6 s measured) — the clone shares no writable file with the
-  checkout. `dist/` is built once in the clone (`npm run build`'s `tsc` half) before the baseline.
-- Env: the tool resolves `ORCA_CCLOOP_BIN` the way the original checkout's tests do (sibling `../ccloop/dist/cli.js`
-  from the *original* path) and passes it explicitly, plus every other opt-in variable listed in §6 that is set in the
-  invoking shell. The resolved env is written into the report.
-- **Baseline**: the scoped test set runs green twice in the clone before anything else. Red or flaky files are excluded
-  from candidates *and* survivors, and listed. A red baseline over more than 5% of scoped files aborts (exit 1).
-- After each mutant: `git -C <clone> checkout -- <file>`, then `git diff` and `git diff --cached` must be 0 bytes, or
-  the tool aborts (Rule 15 restore proof).
-- Machine lock: the same lock `test-affected.mjs` holds (`ORCA_GATE_LOCK`, default `/tmp/orca-gate-<uid>.lock`),
-  acquired **per candidate** and released between candidates, so an agent's `npm test` waits at most one candidate.
-  `uptime` at start and end, as every gate does.
+### 5.1 Where and how it runs
+- In a `git clone --local --no-hardlinks` of a clean commit under `ORCA_TEST_DEDUP_DIR` (default a new `0700` dir
+  under `os.tmpdir()`; Rule 17). `node_modules`: `cp -cR` from the invoking checkout, or a symlink with
+  `--link-node-modules` (fixtures). The invoking worktree is never written (§9).
+- Env: only `ORCA_CCLOOP_BIN` by default, resolved like the checkout's tests do (`../ccloop/dist/cli.js` from the
+  invoking checkout) and passed explicitly; `--env NAME` adds others (review I12). Recorded in the report.
+- Baseline: the scope runs twice; red or flaky files leave both candidates and survivors and are listed.
+- After every mutant: `git checkout -- <file>`; `git diff` and `git diff --cached` must be 0 bytes, else abort.
+- **Lock (review I8):** every vitest invocation holds the machine-wide gate lock (`scripts/gateShared.mjs`, extracted
+  from `test-affected.mjs`, review I7) and passes a nested `ORCA_GATE_LOCK` to the child. Before taking it, the tool
+  waits while `load1 / cpus > --max-load-per-cpu` (default 4), polling every 15 s, at most `--load-wait-seconds`
+  (default 300) per invocation, then runs and counts the run as `under_load` in the report.
 
 ### 5.2 Commands
-
 ```
-npm run test:dedup -- coverage --scope tests/scheduler --commit <sha> --out <dir>        # §3.1, writes coverage.bin
-npm run test:dedup -- rank     --coverage <dir>/coverage.bin --candidates tests/scheduler # §3.3-3.4, pure, < 1 s goal
-npm run test:dedup -- evidence --report <dir>/rank.json --budget-minutes 120              # §4
-npm run test:dedup -- replay   --report <dir>/report.json                                 # re-run every verdict's mutants
-npm run test:dedup -- validate --report <dir>/report.json                                 # schema + internal consistency
+npm run test:dedup -- coverage --scope <dir|file>... --commit <sha> --out <dir>
+npm run test:dedup -- rank     --out <dir>
+npm run test:dedup -- evidence --out <dir> [--candidates <file>...]
+npm run test:dedup -- replay   --report <report.json>
+npm run test:dedup -- validate --report <report.json>
 ```
-`npm run test:dedup` = `node scripts/test-dedup/cli.mjs`. `coverage` refuses a dirty tree or a commit that is not an
-ancestor of `HEAD`. `rank` is pure code over the coverage file (Rule 5: no model in the loop). A coverage file is keyed
-by `git rev-parse <commit>^{tree}` and the scope; `rank`/`evidence` refuse a coverage file whose tree differs from the
-clone's.
-
-**Piggyback for the full suite** (P2): `test:full` accepts `ORCA_TEST_DEDUP_COVERAGE=<dir>`, which appends the probe to
-the same run. The release gate already runs every file; coverage then costs the probe's overhead instead of a second
-full run (Rule 18: no extra full runs).
+`rank` is pure (Rule 5). `replay` re-applies each verdict's recorded mutants in a fresh clone at the report's commit and
+exits 1 if any candidate, survivor or control outcome differs. `validate` exits 1 on: a `redundant` verdict with fewer
+than `k_min` kills, a case without a kill, a killer outside `R`, a missing log, or a `tree` that is not the commit's.
 
 ### 5.3 Report
+`report.json` (schema 1): commit, tree, scope, env, node/vitest versions, uptime start/end, commands, `under_load`
+count, universe counts (files, atoms, partially-blind with the blinding commands, skipped, red), candidates (score, wall,
+verdict, mutants with `{file, start, end, replacement, operator, site, candidate, killed_by, control, logs}`, witness,
+Rule 9 shape), and ready-to-paste ledger entries. `summary.md` beside it. Logs a deletion cites are copied to
+`docs/research/evidence/test-dedup/<id>/`.
 
-`report.json` (one per run; schema version 1):
-```
-{ "schema": 1, "commit": "<sha>", "tree": "<sha>", "tool_commit": "<sha>", "scope": "tests/scheduler",
-  "env": { "ORCA_CCLOOP_BIN": "...", ... }, "node": "v24.22.3", "vitest": "5.0.3",
-  "uptime": { "start": "...", "end": "..." }, "commands": ["..."],
-  "universe": { "units": 0, "tests": 0, "cases": 0, "blind": [...], "skipped": [...], "excluded_red": [...] },
-  "candidates": [ { "test": "tests/x/a.test.ts", "case": null, "score": 0, "duration_ms": 0, "r": 0,
-                    "dominators": ["tests/x/b.test.ts"], "verdict": "redundant|unique|no-kill|inconclusive|not-reached",
-                    "mutants": [ { "id": "m1", "file": "src/x.ts", "line": 1, "col": 1, "operator": "statement-deletion",
-                                   "diff": "<unified diff>", "candidate_red": true, "killed_by": "tests/x/b.test.ts",
-                                   "log": "logs/m1-candidate.log", "survivor_log": "logs/m1-b.log" } ],
-                    "witness": null, "rule9_shape": null } ],
-  "ledger_entries": [ <ready-to-paste still-supported entries for every redundant verdict> ] }
-```
-`summary.md`: candidates by verdict, saved recorded wall time if all `redundant` files go, the slow-and-unique list,
-blind/skipped/excluded counts, and the exact commands. Raw coverage and logs stay under `ORCA_TEST_DEDUP_DIR`. Only what
-a deletion commit cites is copied into the repo: `docs/research/evidence/test-dedup/<id>/{report.json,summary.md,logs/…}`
-for the cited mutants — the ledger checker requires the logs to exist.
+### 5.4 Ledger (ruling on review I10)
+`still-supported` entries written by the tool carry `mutation.mutants[]` (`{id, file, change, killed_by[], log}`),
+`evidence.logs[]` and `evidence.k_min`. `check-deletion-ledger.mjs` additionally requires, **when `mutation.mutants` is
+present**: `evidence.logs` has ≥ `k_min` entries (default 3) that all exist, every mutant names a killer, and the
+`survivor` set equals the union of `killed_by`. Older entries are checked as before.
 
-## 6. Risks and how each is handled
+## 6. Risks
 
 | risk | handling |
 |---|---|
-| **Flaky tests** (`docs/handoff/known-load-flakes.md`, load-scaled timeouts) | baseline green 2/2; every red confirmed by one re-run; a test that flips on the same mutant → candidate `inconclusive`, survivor not counted. Files listed in `known-load-flakes.md` are never candidates. Timeouts are discarded, not kills. |
-| **Slow tests** (107 files ≥ 30 s) | they are the best candidates by score but the costliest to mutate: per-run cap §4.4; survivors ordered fastest first; a slow candidate's verdict is cached per (commit, test) so a re-run of the tool does not redo it. |
-| **Opt-in tests** (`describe.skipIf(!realBinary)`; env `ORCA_CCLOOP_BIN`, `ORCA_PERFORMANCE_ROOT`, `ORCA_SYNCSKILL_REAL_BIN`, `ORCA_CCMEM_REAL_BIN`, `ORCA_SERVICE_REAL`, …) | a skipped test has no coverage and no kills: classified `skipped`, never a candidate, never a survivor. The report lists which env would have enabled it. `ORCA_CCLOOP_BIN` is always resolved and passed (§5.1). |
-| **Subprocess-blind tests** (152 files spawn) | `blind`, never candidates; fallback survivors only, conservative (§4.3). Child coverage via `NODE_V8_COVERAGE` where it maps (§3.1). |
-| **Crash / auth / transport / corruption criteria** | never candidates, whatever the coverage says (retirement spec Batch 2: "Never collapse crash/auth/transport/corruption coverage to save files"). Denylist by path and describe-name pattern, kept in the tool's config and printed in every report. |
-| **Text readers** (`TEXT_READERS` in `test-affected.mjs`: `skills/`, `.decisions/`, `flows/`; golden files) | the asset is not `src/`, so coverage cannot see it; such files are `blind` unless they also cover `src`. Same table, imported, not copied. |
-| **Web suite** (`web/vite.config.ts`, React, `web/src`) | separate universe and separate run; out of scope until P3. Root and web coverage are never merged into one universe. |
-| **Shared fixtures/helpers** | coverage is of `src/` only; a helper that only tests use is not a unit. Deleting the last user of a helper is a follow-up dead-code item, reported, not done. |
-| **Mutating shared state** | each mutant run uses the repo's own setup files (`scopeTmpdir`, `relocateUserData`, …), unchanged. The clone is the only tree mutated. |
-| **Load** | the tool records `uptime`; P0 cost numbers are taken at load ≤ 2 × CPUs or labelled "under load" (the measurements in §2 are). |
+| flaky tests | baseline 2/2; candidate reds confirmed; survivor kills need an assertion failure + green control + not listed in `known-load-flakes.md` |
+| slow tests | wall cap per run; survivors fastest first; a candidate timeout is inconclusive |
+| opt-in tests (`describe.skipIf(!realBinary)` etc.) | a file with no case run is `skipped`: never a candidate or survivor |
+| subprocess / worker criteria | partially-blind, never candidates, never survivors |
+| crash/auth/transport/corruption criteria | denylist; never candidates (retirement spec Batch 2) |
+| text-read assets (`TEXT_READERS`) | not `src/`, invisible to coverage; a candidate that reads them is still judged by its mutants only |
+| load | §5.1 threshold; `under_load` counted; numbers labelled |
 
-## 7. Cost: measure first, then extrapolate
+## 7. Cost
 
-Nothing in this spec fixes a cost. P0 must measure, at low load, each recorded with command, commit and `uptime`
-(Rule 14):
-1. coverage run of `tests/scheduler` with and without the probe, 3 runs each, median and spread;
-2. the probe's output size and `rank` wall time on that coverage;
-3. cold single-file run start-up vs. a warm `runTestSpecifications` re-run after a one-line change to a `src/` file;
-4. `evidence` on `tests/scheduler` with `--budget-minutes 30`: runs per candidate, wall per candidate by verdict.
-
-Extrapolation formula the P0 report fills in (not before): `coverage(full) ≈ test:full wall × (1 + probe overhead)`,
-`evidence ≈ Σ_candidates (M_tried × t_candidate + |K| × t_survivors_bail)`. The §2 numbers (probe +10%, coverage-v8
-+1%, n = 1 at load ≈ 150) only say the probe is not prohibitive.
+No fixed cost: §10 holds the P0 numbers (command, commit, `uptime`). Formula: coverage ≈ scope run × (1 + probe
+overhead); evidence ≈ Σ candidates (M × candidate run × (1 + confirmations) + kills × (bailing survivor run + control)).
 
 ## 8. Rollout
 
-- **P0 — tool and its own criteria.** `scripts/test-dedup/` + fixture repo + criteria (§9 items 1–4). Calibration on
-  the one recorded answer the repo has: #660 (`deletion-ledger.json` entry `660-split-v5-rules-merge`, evidence at
-  `948ca338`). Run `evidence` at `948ca338^` scoped to the two `splitPrompt*` files plus `requirementSplit.test.ts`; the
-  tool's verdict for `splitPromptRule136.test.ts` must agree with the recorded logs. The ledger records the #136 mutant
-  red in the original file and in the *merged* survivor; #660 relocated that assertion, which suggests no pre-merge file
-  killed it (→ expected `unique`, witness = that mutant). That is an inference, not a recorded fact: P0 reads the five
-  logs first and fixes the expected verdict before running the tool. Disagreement blocks P1.
-- **P1 — pilot, `tests/scheduler`** (38 files incl. `scenarios/`, 163 cases, 53 s measured under load). Scope-limited
-  coverage: candidates **and survivors** are inside the scope. Restricting survivors can only lose `redundant`
-  verdicts, never create false ones, so no full run is needed. Output: report + at most one deletion commit.
-- **P2 — `tests/control` and `tests/flow`** (most of the recorded time), with survivors = the whole root suite, from a
-  `test:full` piggyback coverage file (§5.2), only when a release run happens. Evidence in budgeted batches by score.
-  Case-level deletions start here if §10 Q2 is ruled.
-- **P3 — web suite**, its own universe; the probe works the same under `web/vite.config.ts`.
+- **P0** — the tool, its criteria (§9), the ledger extension, the shared gate module, and calibration on #660 at
+  `a9c55240^`: scope `tests/control/splitPromptRule136.test.ts`, `tests/control/splitPromptRules130135.test.ts`,
+  `tests/control/requirementSplit.test.ts`. The recorded log `docs/research/evidence/660-split-136-mutant-removed.log`
+  shows the #136 mutant (the `NO_VERIFY_ONLY_RULE` element dropped from the V5 assembly) red in the 136 file and not in
+  the 130135 file (`···x·`), so the expected verdict for `splitPromptRule136.test.ts` is **unique**. Reaching it needs
+  C2's element deletion and I3's load coverage (the constant and the array are top-level).
+- **P1** — `tests/scheduler` (including `scenarios/`), candidates and survivors inside the scope (restricting survivors
+  can only lose `redundant` verdicts). A deletion commit only if every `redundant` condition holds.
+- Later — `tests/control`, `tests/flow` with survivors widened to the whole root suite; web suite; case-level deletion
+  (needs a ruling).
 
-**Deletion commit** (one per batch, never mixed with other changes):
-- deletes the `redundant` files (or cases, after Q2), adds one `still-supported` ledger entry per removal, pasted from
-  `report.json`'s `ledger_entries` (`removed`, `survivor` = the killers, `mutation` {`file`, `change`, `removed_test_red`,
-  `survivor_red`}, `evidence` {`command`, `log`, `commit`}), copies the cited logs into
-  `docs/research/evidence/test-dedup/<id>/`;
-- subject `test(dedup): retire N duplicate criteria in <scope> (#644, report <id>)`; body: report path, tool commit,
-  coverage commit, the five commands, attribution (Rule 13);
-- before it lands: `npm run check:deletions`, `npm test` (affected), `npm run test:dedup -- replay` at the parent commit.
-  Merged `--ff-only` like any other branch.
+**Deletion commit** (one per batch, nothing else in it): delete the files, add the report's ledger entries, copy the
+cited logs; subject `test(dedup): retire N duplicate test files in <scope> (#644, report <id>)`; gates:
+`npm run check:deletions`, `npm test`, `npm run test:dedup -- replay`. **Rollback**: `git revert`.
 
-**Rollback**: `git revert <deletion commit>` restores the tests and removes the ledger entries together; nothing else
-depends on a deleted test. A later finding that a deleted criterion was needed is recorded as a correction section in
-this spec (Rule 13: published spec text is not rewritten) and as a new ledger-adjacent note, and the test comes back by
-revert.
+## 9. Success criteria (commands; Rule 4)
 
-## 9. Success criteria (each a command with exit 0 / non-0; Rule 4)
+1. `npx vitest run tests/scripts/testDedup.test.ts` — pure parts: range flattening and atom cutting; the removal set;
+   verdicts; site generation; operators.
+2. `npx vitest run tests/scripts/testDedupFixture.test.ts` — end to end on a fixture repository built at run time from
+   `tests/scripts/fixtures/test-dedup/*.fixture.ts` (review I11): `base`/`dup` → exactly one `redundant` with the other
+   as survivor; `sameLines` (same lines, different observable) → `unique`; `vacuous` → `no-kill` with the Rule 9 shape;
+   `spawns` → partially-blind; `skipped` → skipped; `multi` (one case kills nothing) → `inconclusive`; `slow` (a mutant
+   loops forever) → `inconclusive`; `prompt` (#660 shape: top-level constant in a top-level array) → `unique` through an
+   assertion-guided element deletion. Also: the fixture source repository's `git status --porcelain --ignored` and
+   `git diff` are byte-identical before and after, and the probe's hook order (§3.1) is pinned.
+3. Named mutations of the tool, each seen red once in a `git clone --local` copy, log
+   `docs/research/evidence/test-dedup/criteria-mutations.log`:
+   (a) survivor step skipped; (b) empty coverage counted as redundant; (c) no decrement in the removal set;
+   (d) a candidate red counted without the confirming run; (e) a zero-kill case ignored (C1); (f) the spawn wrapper
+   not installed (C3); (g) a candidate timeout counted as a non-kill (C4); (h) assertion-guided sites dropped (C2);
+   (i) the clone directory pointed at the source repository (§9.2 tree check).
+4. `npx vitest run tests/scripts/deletionLedger.test.ts`: mutants present and logs < `k_min` → 1; survivor ≠ union of
+   killers → 1; old entries unchanged → 0.
+5. Calibration: `node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const c=r.candidates.find(c=>c.file.endsWith("splitPromptRule136.test.ts"));process.exit(c&&c.verdict==="unique"?0:1)' <out>/report.json`
+   (with `--candidates` forcing the file if coverage does not propose it; §10 says which).
+6. P1: `npm run test:dedup -- validate --report <report>` → 0; and, if a deletion was made, `npm run check:deletions` → 0
+   and `npm run test:dedup -- replay --report <report>` → 0.
 
-1. `npx vitest run tests/scripts/testDedup.test.ts` — on a fixture repo under `tests/scripts/fixtures/test-dedup/`:
-   - `dup.test.ts` asserting exactly what `base.test.ts` asserts → `redundant`, survivor `base.test.ts`;
-   - `sameLines.test.ts` covering a subset of `base.test.ts`'s units but asserting a different observable (the error
-     text instead of the return value) → `unique` with a witness (coverage subset ≠ assertion redundancy);
-   - `vacuous.test.ts` whose only `expect` precedes the call and reads its own binding → `no-kill` with `rule9_shape` set;
-   - `spawns.test.ts` exercising the module only through a child process with a fresh env → `blind`, not a candidate;
-   - a pair redundant one at a time but not together → only one accepted in the removal set (§3.3 step 3).
-   Named mutations of the tool that must turn this red, each seen red once before the criterion counts (Rule 9):
-   (a) skip the survivor run and treat "candidate red" as enough → `sameLines` turns `redundant`; (b) treat `cov = ∅` as
-   redundant → `spawns`/`vacuous` become candidates; (c) drop the decrement in step 3 → both of the pair accepted;
-   (d) count a kill without the re-run → a fixture flake (a test red on its first run only, by a counter file) counts.
-2. `npx vitest run tests/scripts/testDedupProbe.test.ts` — the probe's case deltas include the case's own `beforeEach`
-   and `afterEach` and nothing from the neighbouring case (pins the hook-order assumption of §3.1).
-3. `npm run test:dedup -- validate --report <fixture report>` exits 0, and exits 1 on each of: a `redundant` verdict
-   with `|K| < k_min`; a `killed_by` not in `R`; a cited log missing; `tree` ≠ the commit's tree.
-4. Main tree untouched by a full `coverage`+`evidence` run on the fixture:
-   `git diff --quiet && git diff --cached --quiet && test -z "$(git status --porcelain)"` in the invoking worktree.
-5. P0 calibration: `npm run test:dedup -- evidence …` at `948ca338^` (§8) and then
-   `node -e 'const r=require(process.argv[1]); const c=r.candidates.find(c=>c.test.endsWith("splitPromptRule136.test.ts")); process.exit(c && c.verdict==="unique" ? 0 : 1)' <report.json>`
-   (expected verdict to be re-confirmed from the #660 logs before the criterion is frozen).
-6. P1 done: `npm run test:dedup -- replay --report docs/research/evidence/test-dedup/<id>/report.json` exits 0 at the
-   report's commit, and `npm run check:deletions` exits 0 on the deletion commit.
+## 10. P0/P1 results
 
-## 10. Open questions for the human
+(Filled in by the implementation, with command, commit and `uptime` for each number.)
 
-1. **New devDependency `@jridgewell/trace-mapping`** (zero-dependency, already present transitively via
-   `@tailwindcss/vite`). Alternative: `@vitest/coverage-v8`, which brings remapping but not per-test data. Proposed:
-   trace-mapping, pinned.
-2. **Case-level deletions** need the ledger to name a removed case. Proposal: allow `removed` entries of the form
-   `tests/x.test.ts::<full test name>` for `still-supported`, checked by the test name no longer occurring in the file.
-   Until ruled, deletions are whole files only.
-3. **`test:full` piggyback** (§5.2) changes the release gate's run by one env-gated setup file. Acceptable, or must
-   P2 coverage be a separate full run on an idle machine, requested by the human each time?
-4. **`k_min = 3`, `M = 12`**: enough for a `still-supported` entry? #660 used two hand-picked mutants. Proposed default
-   stays; the human may raise it for the slow files where deletion saves most.
-5. **Blind survivors and `dist`**: rebuilding `dist` per mutant would let subprocess tests count as killers (more
-   `redundant` verdicts in `tests/control`) at the cost of one `tsc` build per mutant. Off by default; measure in P2?
+## 11. Rulings on the open questions (main session, human: "都按你的建议做", 2026-12-09)
+
+1. `@jridgewell/trace-mapping` as a devDependency — yes.
+2. Case-level deletion — deferred; file level only.
+3. `test:full` piggyback — dropped (review I9).
+4. `k_min = 3`, `M = 12` — kept, with C2's mandatory assertion-guided sites; may be tuned after P0 calibration.
+5. `dist` rebuild per mutant — deferred.
+
+## 12. Independent review disposition
+
+| # | finding (short) | disposition |
+|---|---|---|
+| C1 | file deletion must still account every case | adopted: §4.1 every case must kill; zero-kill case ⇒ inconclusive; fixture `multi` |
+| C2 | probe first, top-level start; assertion-guided sites; element/property/term deletion | adopted: §3.1, §4.2; fixture `prompt` |
+| C3 | wrap spawn/fork/exec*/Worker; spawned ⇒ partially-blind, never a candidate | adopted with one refinement: plain non-Orca tools (`git`, `ps`, …) are not blinding, because they cannot run `src/` and the setup files' `ps` check would blind every file; the list is printed in the report |
+| C4 | candidate timeout ⇒ inconclusive; survivor kill = assertion failure + green control + not a known flake | adopted: §4.1 |
+| C5 | unit identity: two passes, atoms cut at all boundaries; evaluate `callCount:false` | adopted: §3.2; measurement in §10 |
+| I1 | redundant must not stop early | adopted |
+| I2 | §4.3 step 4 fallback unsound/useless; dry-run needs `--base HEAD` | adopted by deleting the fallback (no dry-run call remains) |
+| I3 | top-level code and collection missed | adopted: probe starts at module top level; load bucket |
+| I4 | key cases by task id | adopted |
+| I5 | `c`, `R`, postings per file | adopted: §3.3 |
+| I6 | persist transformed sources / maps by hash at run time | adopted: §3.2 |
+| I7 | extract shared gate code from `test-affected.mjs` first; handle its tests | adopted: `scripts/gateShared.mjs`; the `test-affected` criteria rerun unchanged |
+| I8 | lock every vitest call; nested lock to children; load threshold | adopted: §5.1 |
+| I9 | `test:full` piggyback cannot work | adopted: dropped |
+| I10 | ledger needs the mutant list | adopted per ruling: §5.4 |
+| I11 | fixtures as `.fixture.ts`, copied at run time | adopted |
+| I12 | env allowlist default only `ORCA_CCLOOP_BIN` | adopted |
+| I13 | child coverage off in P0 | adopted |
+| criteria | add (e)–(h); tree check needs a mutation and `--ignored`; replay non-reproducible ⇒ 1; JSON.parse; baseline `a9c55240^` | adopted: §9, §8; (i) added for the tree check |
+| facts | three Minor corrections; measurement commands | adopted: §2 carries the command of every number |
+| Rule 2 | drop dominators, score detail, slowest-20, bitset clause, web phase | adopted |
+| P0 first | how many ≥ 30 s files are not (partially) blind | adopted: §2 static census (inconclusive) + §10 dynamic census |

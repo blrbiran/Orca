@@ -20,6 +20,7 @@
     "gen:cli-docs": "tsx scripts/gen-cli-docs.ts",
     "test:full": "node scripts/test-affected.mjs --full",
     "test:watch": "vitest",
+    "test:dedup": "node scripts/test-dedup/cli.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.build.json && node scripts/write-build-info.mjs && npm run build --workspace web",
  "gate": "node scripts/check-imports.mjs && npm run check:deletions && npm test && node --import tsx scripts/check-read-budgets.mts",
@@ -47,6 +48,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@jridgewell/trace-mapping": "0.3.31",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.1",
     "tsx": "^4.19.2",
