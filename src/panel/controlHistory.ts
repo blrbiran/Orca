@@ -113,7 +113,9 @@ export function readGroupHistory(store: ControlStore, epoch: string, query: Hist
       const group = readGroupSummary(store, groupId);
       if (query.repoId !== null && group.repoId !== query.repoId) continue;
       if (query.surface === "requirements" && group.requirement === undefined) continue;
-      view.groups.push(group);
+      // As V1 decorates a terminal card (controlOverview: a terminal group needs no one), so a consumer that falls back
+      // to its own needs-attention rule never flags an archived card (#644 §9.6 review M3).
+      view.groups.push({ ...group, needsYou: false });
     } catch (error) {
       if (!(error instanceof ControlError) || error.code !== "recovery-blocked") throw error;
       view.unreadable.push({ groupId, reason: error.detail ?? error.code, requirement });

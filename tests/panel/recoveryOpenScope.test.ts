@@ -8,6 +8,7 @@ import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import { openControlStore, readOnlySnapshot, type ControlStore } from "../../src/control/store.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { readControlRecovery, readOpenGroupSummary } from "../../src/panel/controlViews.js";
+import { readProjectionState, recordProjectionChange } from "../../src/control/projectionJournal.js";
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { createHarness } from "./fixtures/controlPanel.js";
 
@@ -119,5 +120,22 @@ describe("recovery and the cold overview read only unmarked groups (#644 §9.5 A
     expect(store.db.prepare("SELECT 1 FROM derived_group_membership_dirty WHERE id='g-replaced'").get()).toBeDefined();
     const read = readOnlySnapshot(store, () => readOpenGroupSummary(store, "e", null, new Map(), MODE));
     expect(read.groupIds).toEqual(["g-open"]);
+  });
+
+  // #644 §9.6 (#646e prerequisite): the indexed open read always resets, and used to say nothing about what left the
+  // open set -- so a client holding archived groups could never learn that one just turned terminal.
+  it("names what left the open set since the cursor in both modes, and never a flow group", async () => {
+    const store = await tempStore();
+    for (const id of ["g-a", "g-b"]) seedZeroQuestion({ store }, id);
+    seedZeroQuestion({ store }, "g-flow");
+    store.db.prepare("UPDATE groups SET body=json_set(body,'$.flow',json('{\"role\":\"child\",\"flowRunId\":\"f1\"}')) WHERE id='g-flow'").run();
+    ready(store);
+    const since = readProjectionState(store).changeSeq;
+    archive(store, "g-b");
+    recordProjectionChange(store, ["g-b", "g-flow"]);
+    for (const mode of [undefined, MODE] as const) {
+      const read = readOnlySnapshot(store, () => readOpenGroupSummary(store, "e", since, new Map(), mode));
+      expect({ mode: mode ?? "live", removed: read.removedGroupIds, ids: read.groupIds }).toEqual({ mode: mode ?? "live", removed: ["g-b"], ids: mode === undefined ? [] : ["g-a"] });
+    }
   });
 });

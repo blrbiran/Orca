@@ -1266,12 +1266,16 @@ export function readOpenGroupSummary(store: ControlStore, epoch: string, since: 
 
 function readOpenGroupSummaryScoped(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode?: "verified-membership-snapshot") {
   const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
-  // Numeric v1 cursors cannot prove continuity after unjournaled repair. The opt-in reader is replacement-only.
-  const cursor = mode === "verified-membership-snapshot" ? null : since;
-  const reset = cursor === null || cursor > changeSeq || (oldestRetainedSeq > 0 && cursor < oldestRetainedSeq - 1);
-  const changed = reset ? null : readProjectionChanges(store, cursor).groups.map(group => group.groupId);
-  const indexed = mode === "verified-membership-snapshot" ? indexedOpenMembershipIds(store) : null;
-  const groupIds = indexed ?? liveOpenGroupIds(store, changed);
+  const covered = since !== null && since <= changeSeq && !(oldestRetainedSeq > 0 && since < oldestRetainedSeq - 1);
+  // The journal's changed ids since the cursor, flow groups left out (they are never cards, so never "removed").
+  const changed = covered ? withoutFlowGroups(store, readProjectionChanges(store, since).groups.map(group => group.groupId)) : null;
+  // Numeric v1 cursors cannot prove continuity after unjournaled repair. The opt-in reader is replacement-only: it always
+  // answers the whole open set (reset), but still names what the journal says left it since the cursor (#644 §9.6), so a
+  // client holding terminal groups can tell something turned terminal.
+  const indexedMode = mode === "verified-membership-snapshot";
+  const reset = indexedMode || !covered;
+  const indexed = indexedMode ? indexedOpenMembershipIds(store) : null;
+  const groupIds = indexed ?? liveOpenGroupIds(store, reset ? null : changed);
   const members = new Set(groupIds);
   return {
     summary: summarizeGroups(store, epoch, groupIds, changeSeq, reset, cache),

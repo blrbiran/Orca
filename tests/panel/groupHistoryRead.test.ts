@@ -103,6 +103,7 @@ it("walks every terminal group exactly once while writes move the change sequenc
   }
   expect(page.nextCursor).toBeNull();
   expect(seen).toEqual(ids);
+  expect(page.groups.every((group) => (group as { needsYou?: boolean }).needsYou === false)).toBe(true);
 });
 
 it("keeps v1 cursor bytes on their v1 meaning: a change anywhere resets them", async () => {
