@@ -64,7 +64,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-08 第二轮，会话 `fe168f21`）—— #644：membership 索引有了生产写入方／读取方／诊断；§9.4 用实测裁掉两条「别只挑简单的做」
+### 3.最新（2026-12-08 第三轮，会话 `35a11b41`）—— #644：Step 0 实测、A0 recovery/overview 只读开放组（~315×/~145×）、#646d 游标 v2、SyncSkill 批量推送（~14×/skill）；#646e 未切（等人裁）
+
+- **人的授权**：开头 `allow-push`；「尽量做完」「忽略 context 大小」「批准改写所有必要的判据」「允许必要的付费真跑」（未用）；有 spec 须先派独立 subagent review；卡住先按建议做、最后报审。顺序人批：0 → A → B → C → D，E 穿插。
+- **Step 0（spec §9.5，`docs/research/2026-12-08-web-poll-cost-vs-history.mts`）**：20k 归档组下，Web 的增量轮询（summary/overview `sinceChangeSeq`）本来就平（~0.6 ms）；**真正随历史线性增长的稳态热点是 `/api/control/recovery`（每 2 s、无游标）384 ms**；冷读 summary 3.35 s/1.46 MB、overview 576 ms。条件跳转不触发，A 仍先做，但插入 A0。
+- **A0 已合 main（`perf(panel): recovery and the cold overview read only unmarked groups`）**：`membershipIds()` = 投影事实 ∪ dirty 键现场判定（dirty 判定覆盖陈旧事实；同 id `INSERT OR REPLACE` 会两者并存，review 抓到）；recovery 五处历史扫描改读候选集；`blockedRunRows` 的 OR 拆两臂；`runs_active`/`runs_checkpoint_conflict` 部分索引**在每次可写 open 时幂等创建、不升 schema 版本**（升版本会让旧二进制拒开，review 抓到）。实测 20k（索引开）：**recovery 384→1.22 ms，overview 冷 576→3.97 ms**；索引关时两者 ~206/211 ms。判据 `tests/panel/recoveryOpenScope.test.ts`，7 变异各红；两条旧判据按新规则改写。门 exit 0（250 文件 2048 过 3 跳 opt-in，88 推迟）。顺手修了 HEAD 上 `membershipIndexRoute.test.ts` 的 2 个 typecheck 错（上一轮报「typecheck 0」与事实不符）。
+- **#646d 已合 main（`perf(panel): the history cursor survives writes elsewhere -- keyset v2`）**：v2 = v1 去掉 changeSeq 绑定，写风暴下翻页能走完；v1 字节保持 v1 语义。3 变异各红。
+- **#646e（Web 默认切 open-only）未做，等人裁**：review 发现 Web **显示终态计数**（列表 chip、需求页 Closed/Archived (n)、Board 归档列）。要么 (a) 做精确计数投影（facts 表需加 repo/requirement 派生列），要么 (b) 人裁定终态 chip 不显示计数/加载后才显示。另需：服务端两种模式都算 `removedGroupIds`；客户端按 id 的查找（unarchive 卡片动作、依赖行、finding owner、丢失命令恢复）读 open ∪ terminal。详见 spec §9.6 Correction。我写到一半的 Web 改动已丢弃（未提交）。
+- **A0'（membership 索引默认开）未做，等人**：cursor-safety 设计 §21/§25/§32 要求先在旧发行版与 Linux 上验证。现在索引关时 A0 只拿到 ~2×；开了才是 ~315×。
+- **SyncSkill B 已合 syncskill main（`perf(push): one rsync and one promote per push, not two per skill`）**：spec `syncskill/docs/superpowers/specs/2026-12-08-batched-skill-transfer-design.md`（已 review，§6 as-built）。本机假远端实测 30 skill：3,588→1,274 ms，rsync 30→1、ssh 43→14，逐 skill 增量 ~85→~6 ms。符号链接根目录走逐个路径；promote 应答丢失时不 rm 批次根（避免与仍在跑的 receiver 竞态）。5 变异各红，`npm test` 1211/1211。真 SSH 墙钟未测（请测试者）。`tests/end2end/cases/install/install-local-source-derived.test.ts` 在干净 main 上也红（既有，与本轮无关）。
+- **C（ccmem intake slice 2）、D（ccloop 减少整份重写）未开工**：C 的设计带一串激活门（崩溃注入、去重、Stop 转录窗口），一轮做不完且不能半上线；D 按 §9.4 实测单次写 0.2–0.27 ms，收益不足以排在前面。下一轮若做 B 的后续，是把 ~1.1 s 固定前导（14 次 ssh）合并成一次 receiver 会话。
+- **面板未重装**：A0 的收益要在 `orca panel install`/发版后才进真面板；`npm run test:full` 未跑（发版前必须）。会话预算（Rule 6 每会话 450k）本轮按人的指示未截断，结束时约 430k+。
+
+### 3.上一轮（2026-12-08 第二轮，会话 `fe168f21`）—— #644：membership 索引有了生产写入方／读取方／诊断；§9.4 用实测裁掉两条「别只挑简单的做」
 
 - **人的授权（原话要点）**：开头 `allow-push`（至 2026-12-08T05:15Z）；「尽量把这些 task 都完整做完」「暂时不要考虑 context 大小」；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；主要改动本地合 main；可 push 四仓。**「都按你的建议做」**。
 - **先说结论**：§9.3 里两条「等人」的开放项已用测量裁掉（§9.4，见下），并把 membership 加速器从「测试专属」接成了真产品路径——**但默认仍关**，Web 默认切换没有做。
@@ -1301,6 +1313,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 ## 八、什么在等人（awaitingHuman）
 
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
+
+00. **#644（2026-12-08 第三轮，会话 `35a11b41`）待人**：①**#646e Web 默认切换**：终态 chip 计数怎么办——(a) 做精确计数投影，或 (b) 终态 chip 不显示计数/加载后才显示（UX 取舍，spec §9.6 Correction）；②**A0' membership 索引默认开**：需先在旧发行版与 Linux 上验证（cursor-safety §32），或人裁定只在本机先开；③SyncSkill 批量推送的真 SSH 墙钟请测试者在真主机复测；④发版前 `npm run test:full`。
 
 0. **#644（会话 `2d3079f6` 续 `cb24af09`）待人**：
    - **真实服务演练仍是旧 round 的删除门**：制品闭包、激活记录、restore 所有权与 schema 相容拒绝都已实现并有判据，但**未在真实 launchd/systemd 上跑过 A→B→A**；旧 round 退役还须一个实际部署过、可回退的制品。先隔离实跑，再谈删除。
