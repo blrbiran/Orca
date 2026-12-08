@@ -897,3 +897,25 @@ terminal exactly once; v1 cursor bytes still reset; empty-page continuation; ind
 (jsdom): reducer keeps detail caches across an indexed reset, drops `removedGroupIds`, unions terminal; the terminal
 loader runs only while a surface wants it. Real browser (Playwright, isolated state): the list and board show open groups
 from the open route, the archived chip loads the archived group, the 2 s poll never requests `/summary`.
+
+### §9.6 Correction (same session, after the independent review) — #646e is not switched; #646d ships alone
+
+The reviewer read `web/src` against §9.6 and found its premise false: **terminal counts are shown** — every group-list chip
+carries a count (`GroupList.tsx`, tester #357), the requirements page always renders "Closed (n)" / "Archived (n)" and "none"
+when its list is empty, and the board's archived column shows a count. An open-only default therefore either (a) needs an
+exact counts projection — the membership facts hold only `(id, membership)`, so per-repository and requirement counts need
+new derived columns and their own parity criterion — or (b) needs a person to rule that terminal chips may show no count (or
+a count only once loaded). (b) is a product/UX decision, so it is not taken here. The reviewer also found that in indexed
+mode `/open-groups` always resets, so `removedGroupIds` is always empty and a client could never learn that something turned
+terminal; that several id lookups (card actions such as unarchive, dependency rows, finding owners, lost-command recovery)
+read the summary map and would silently skip terminal groups; and that history rows lack `needsYou:false`.
+
+Decision this round: **the Web switch (#646e) is not made**; the uncommitted Web edits were discarded. What ships is #646d:
+the history cursor v2 — exactly v1 without the change-sequence binding (`[2, epoch, kind, surface, repoId, rowid, digest]`,
+the rowid+digest anchor kept so a corrupt key never enters a URL; only the anchor row being replaced resets). Criteria in
+`tests/panel/groupHistoryRead.test.ts`: a 30-group walk with a journal write between every two pages returns each group
+exactly once; v1 bytes keep their v1 reset; a real archive elsewhere no longer resets a continuing walk (that criterion was
+rewritten from its v1 meaning). Mutants seen red: issuing v1, binding v2 to the change sequence, v1 ignoring it.
+
+Before #646e can be built: the human picks (a) or (b) above; the server computes `removedGroupIds` in both modes when the
+cursor is within the retained journal; and every id lookup in the client reads open ∪ terminal or reads the group by id.

@@ -1,4 +1,5 @@
 import { afterAll, expect, it } from "vitest";
+import { recordProjectionChange } from "../../src/control/projectionJournal.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { command, createHarness, get, GROUP, revision, type Panel } from "./fixtures/controlPanel.js";
@@ -69,7 +70,9 @@ it.each([
   } finally { counter.restore(); }
 });
 
-it("invalidates a page after a real archive and rejects cross-scope continuation", async () => {
+// #644 §9.6 (#646d), ruling 2026-12-08 third round (「这次批准改写所有必要的判据」): a v2 cursor is a keyset bound to the
+// epoch only. A real archive elsewhere no longer resets the walk -- under steady work a v1 walk never finished.
+it("continues a page after a real archive elsewhere and rejects cross-scope continuation", async () => {
   const { panel } = await panelFixture();
   for (const id of ["hist-a", "hist-b"]) { seedZeroQuestion(panel, id); mark(panel, id, "archived"); }
   const query = "kind=archived&surface=tasks&limit=1";
@@ -79,7 +82,41 @@ it("invalidates a page after a real archive and rejects cross-scope continuation
   expect((await get(panel, `${route}?${after("kind=closed&surface=tasks", first.nextCursor!)}`)).status).toBe(400);
   const archived = await command(panel, `/api/control/groups/${GROUP}/archive`, { commandId: "history-archive", expectedRevision: await revision(panel), payload: {} });
   expect(archived).toMatchObject({ status: 200, body: { result: { kind: "archived" } } });
-  expect(await history(panel, after(query, first.nextCursor!))).toMatchObject({ resetRequired: true, groups: [], unreadable: [], nextCursor: null });
+  // grp-1 sorts before the anchor (hist-a), so the continuing walk does not see it; hist-b is still next.
+  expect(await history(panel, after(query, first.nextCursor!))).toMatchObject({ resetRequired: false, groups: [{ groupId: "hist-b" }], nextCursor: null });
+});
+
+it("walks every terminal group exactly once while writes move the change sequence between pages", async () => {
+  const { panel } = await panelFixture();
+  const ids = Array.from({ length: 30 }, (_, n) => `storm-${String(n).padStart(2, "0")}`);
+  for (const id of ids) { seedZeroQuestion(panel, id); mark(panel, id, "archived"); }
+  const query = "kind=archived&surface=tasks&limit=4";
+  const seen: string[] = [];
+  let page = await history(panel, query);
+  for (let n = 0; n < 40; n++) {
+    expect(page.resetRequired).toBe(false);
+    seen.push(...page.groups.map((group) => group.groupId));
+    if (page.nextCursor === null) break;
+    // A write between every two pages: the journal moves, as it does under a running group.
+    recordProjectionChange(panel.store, [GROUP]);
+    page = await history(panel, after(query, page.nextCursor));
+  }
+  expect(page.nextCursor).toBeNull();
+  expect(seen).toEqual(ids);
+});
+
+it("keeps v1 cursor bytes on their v1 meaning: a change anywhere resets them", async () => {
+  const { panel } = await panelFixture();
+  for (const id of ["v1-a", "v1-b"]) { seedZeroQuestion(panel, id); mark(panel, id, "archived"); }
+  const query = "kind=archived&surface=tasks&limit=1";
+  const first = await history(panel, query) as History & { changeSeq?: number };
+  const v2 = JSON.parse(Buffer.from(first.nextCursor!, "base64url").toString("utf8")) as unknown[];
+  expect(v2[0]).toBe(2);
+  const { changeSeq } = await (await get(panel, route + "?" + query)).json() as { changeSeq: number };
+  const v1 = Buffer.from(JSON.stringify([1, v2[1], changeSeq, ...v2.slice(2)])).toString("base64url");
+  expect(await history(panel, after(query, v1))).toMatchObject({ resetRequired: false, groups: [{ groupId: "v1-b" }] });
+  recordProjectionChange(panel.store, [GROUP]);
+  expect(await history(panel, after(query, v1))).toMatchObject({ resetRequired: true, groups: [], nextCursor: null });
 });
 
 it("uses the existing request attribution rule on a real Unix socket", async () => {

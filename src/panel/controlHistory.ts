@@ -13,12 +13,19 @@ import { readGroupSummary } from "./controlViews.js";
 const scanBudget = 128;
 const kindSchema = z.enum(["archived", "closed", "terminal"]);
 const surfaceSchema = z.enum(["tasks", "requirements"]);
-const cursorSchema = z.tuple([
-  z.literal(1), z.string().min(1).max(200), safeInteger, kindSchema, surfaceSchema, idSchema.nullable(),
-  // Rowid locates the key; the digest detects absence or reuse without serializing a corrupt key into a URL.
-  z.string().regex(/^(?:0|-?[1-9][0-9]{0,18})$/).refine(value => BigInt.asIntN(64, BigInt(value)) === BigInt(value)),
-  z.string().regex(/^[0-9a-f]{64}$/),
-]);
+// Rowid locates the key; the digest detects absence or reuse without serializing a corrupt key into a URL.
+const rowIdSchema = z.string().regex(/^(?:0|-?[1-9][0-9]{0,18})$/).refine(value => BigInt.asIntN(64, BigInt(value)) === BigInt(value));
+const digestSchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** v1 (legacy bytes, legacy meaning): bound to the change sequence, so any write anywhere resets the walk. */
+const cursorV1Schema = z.tuple([z.literal(1), z.string().min(1).max(200), safeInteger, kindSchema, surfaceSchema, idSchema.nullable(), rowIdSchema, digestSchema]);
+/**
+ * #644 §9.6 (#646d): v2 is a keyset bound to the epoch only. A walk continues strictly after the last key it examined,
+ * whatever else is written meanwhile, so it completes under a write storm; each group is returned at most once, and a
+ * group that turns terminal (or stops being terminal) mid-walk is seen or not according to where the walk is. Only the
+ * anchor row itself going away (or being replaced) resets, as in v1.
+ */
+const cursorV2Schema = z.tuple([z.literal(2), z.string().min(1).max(200), kindSchema, surfaceSchema, idSchema.nullable(), rowIdSchema, digestSchema]);
+const cursorSchema = z.union([cursorV1Schema, cursorV2Schema]);
 const querySchema = z.object({
   kind: kindSchema, surface: surfaceSchema, repoId: idSchema.optional(),
   limit: z.string().regex(/^(?:[1-9][0-9]?|100)$/).optional(),
@@ -55,7 +62,8 @@ export function parseHistoryQuery(raw: Record<string, unknown>): HistoryQuery {
     try {
       anchor = cursorSchema.parse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
     } catch { return badQuery(); }
-    if (encode(anchor) !== cursor || anchor[3] !== kind || anchor[4] !== surface || anchor[5] !== repoId) return badQuery();
+    const scope = anchor[0] === 1 ? anchor.slice(3, 6) : anchor.slice(2, 5);
+    if (encode(anchor) !== cursor || scope[0] !== kind || scope[1] !== surface || scope[2] !== repoId) return badQuery();
   }
   return { kind, surface, repoId, limit: Number(limit), cursor: anchor };
 }
@@ -67,14 +75,15 @@ export function readGroupHistory(store: ControlStore, epoch: string, query: Hist
     schema: "orca-control-group-history-v1", epoch, changeSeq, resetRequired: false,
     groups: [], unreadable: [], nextCursor: null,
   };
-  if (query.cursor !== null && (query.cursor[1] !== epoch || query.cursor[2] !== changeSeq)) {
+  if (query.cursor !== null && (query.cursor[1] !== epoch || (query.cursor[0] === 1 && query.cursor[2] !== changeSeq))) {
     return { ...view, resetRequired: true };
   }
 
   let anchor: Uint8Array | undefined;
   if (query.cursor !== null) {
-    const row = store.db.prepare("SELECT CAST(id AS BLOB) AS key FROM groups WHERE rowid=CAST(? AS INTEGER)").get(query.cursor[6]);
-    if (!(row?.key instanceof Uint8Array) || keyDigest(row.key) !== query.cursor[7]) return { ...view, resetRequired: true };
+    const [rowId, digest] = query.cursor[0] === 1 ? [query.cursor[6], query.cursor[7]] : [query.cursor[5], query.cursor[6]];
+    const row = store.db.prepare("SELECT CAST(id AS BLOB) AS key FROM groups WHERE rowid=CAST(? AS INTEGER)").get(rowId);
+    if (!(row?.key instanceof Uint8Array) || keyDigest(row.key) !== digest) return { ...view, resetRequired: true };
     anchor = row.key;
   }
   const statement = store.db.prepare(`SELECT g.body, CAST(g.id AS BLOB) AS key, CAST(g.rowid AS TEXT) AS row_id, ${flowRoleSql("g")} IS NOT NULL AS is_flow
@@ -113,7 +122,7 @@ export function readGroupHistory(store: ControlStore, epoch: string, query: Hist
   if (examined < rows.length) {
     const { row_id, key } = rows[examined - 1]!;
     if (typeof row_id !== "string" || !(key instanceof Uint8Array)) throw new ControlError("recovery-blocked", "group-history-cursor-unrepresentable");
-    view.nextCursor = encode([1, epoch, changeSeq, query.kind, query.surface, query.repoId, row_id, keyDigest(key)]);
+    view.nextCursor = encode([2, epoch, query.kind, query.surface, query.repoId, row_id, keyDigest(key)]);
   }
   return view;
 }
