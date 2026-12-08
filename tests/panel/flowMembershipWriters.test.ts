@@ -7,6 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadScaledMs } from "../helpers/loadScale.js";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { ORCHESTRATION_ACTOR } from "../../src/control/orchestration.js";
+import { applySetOrchestrationSettings } from "../../src/control/orchestrationCommands.js";
 import { openControlStore, readOnlySnapshot, type ControlStore } from "../../src/control/store.js";
 import { CHILD_CONFIRM_COMMAND_ID } from "../../src/flow/childPort.js";
 import { flowVaultRepoId } from "../../src/flow/groups.js";
@@ -197,6 +198,12 @@ describe("Flow membership writer qualification (#644/#646)", () => {
         await runtime.flow!.refreshAgents();
         seedPanelOperator(runtime.store, { defaultAgent: "codex", perAgent: {}, estimator: { agent: "claude", contextWindow: 1_000_000 } });
         seedBudgetCase(runtime.store);
+        // #644 A0' (master spec §9.9): absent is now on, and the pump's own membership turn then drains the dirty queue
+        // this criterion observes. It qualifies the writers, written when absent meant off, so it stores an explicit off.
+        applySetOrchestrationSettings({ store: runtime.store }, {
+          schema: "orca-raw-command-v1", commandId: "membership-off", actorId: "human", expectedRevision: 0,
+          verb: "set-orchestration-settings", target: { kind: "orchestration" }, payload: { maxRunningGroups: 3, membershipIndex: false },
+        } as never);
         expect(advanceGroupMembership(runtime.store)).toEqual({ kind: "pending", visited: 0 });
         expect(advanceGroupMembership(runtime.store)).toEqual({ kind: "ready", visited: 1 });
         expect(dirty(runtime.store)).toEqual([]);
