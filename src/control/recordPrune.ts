@@ -36,6 +36,7 @@ export const PRUNABLE_END_STATES: ReadonlySet<string> = new Set(["settled-restar
 export type ReadSiteClass = "prompt-live" | "envelope-live" | "loop-only" | "other-kind" | "raw-sql" | "holder-scan" | "prune";
 export interface ReadSite { readCanonicalRecord: number; readStartEnvelope: number; table: number; classes: ReadSiteClass[]; why: string }
 export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
+  "src/commands/local/store.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["raw-sql"], why: "`store verify` hashes every row; a pruned marker is recognised by name and skipped as non-canonical (store.ts, line 136)" },
   "src/control/agentSwitch.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot records of a proposal" },
   "src/control/artifactReclaim.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["holder-scan"], why: "every column is an artifact holder; pruned bodies carry the prompt's artifact keys in `names`" },
   "src/control/checks/settings.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["raw-sql"], why: "scans a review group's rows for the model-review record kind only" },

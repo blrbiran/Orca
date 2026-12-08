@@ -64,7 +64,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-08 第三轮，会话 `35a11b41`）—— #644：recovery/overview/pump/驱动轮不再随历史增长；A0' 默认开已合已推；#646e spec 已写待实现
+### 3.最新（2026-12-08 第三轮，会话 `35a11b41`）—— #644：recovery/overview/pump/驱动轮不再随历史增长；A0' 默认开已合已推；#646e 服务端停在分支，Web 切换待人裁 (A)/(B)
 
 - **人的授权**：开头 `allow-push`（12 h，到 2026-12-08T13:53Z）；「不需要我决断的尽量多做」「批准改写所有必要的判据」「允许必要的付费真跑」（未用）；spec 须先派独立 subagent review；需人判断的先跳过、最后报审。人裁全文在 master spec §9.7 addendum 5（A0' 自动验证后默认开；#646e 选精确计数；归档组不重证；两者落地后一次发版；SyncSkill 真 SSH 由测试者手测）。
 - **已在 main 并已推的结论**（各批的数字、变异与门记录在 master spec §9.5–§9.9 和提交信息里）：
@@ -93,8 +93,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
     - 每轮清孤儿行，读时防御性 join fact 的 kind；
     - 成本对照稳态 `/summary` 增量，界线是 ≤2× 或 ≤5 ms，超了就先做 open 增量；
     - Web 用独立 `open-summary` 事件，`withoutStale` 不剪当前选中的组，客户端对比相邻两次 open 集合。
+- **#646e 服务端半边已做，停在分支 `646e-terminal-counts`（`3ec097e0`，已推，未合 main）**：
+  - 判据：8 个变异加 GC 分类变异，各自见红。
+  - 实测（spec §8；20k 归档，p50）：今天 Web 每 2 s 的 `/summary` 增量轮询是 0.6 ms，而 `/open-groups` 每次都是全量重置，50 个开放组时 19 ms、500 个时 47 ms；`terminalCounts` 9.2 ms（预算 3 ms）。照原 spec 直接切 Web，稳态轮询会慢 30–70×。
+  - 按 spec §7.5 的界线，Web 切换停下，等人在 (A)/(B) 之间选（见下）。
+- **全量门（`npm run test:full`，主树 `e57a2a9a`）**：1160 文件，1 红 1 疑似负载。
+  - 红的是 `recordPruneRegistry`：`434a7c6d` 起就红（`store.ts` 读 `execution_snapshots` 却没登记），已补登记。
+  - `web/tests/memoryApp.test.tsx` 重跑通过（这是重跑，不算门）。
+  - 另：A0' 那笔受影响选择漏了三条以「不设置就是关」为前提的判据（`membershipWriterQualification` ×2、`openGroupReadVerification` ×1），从 `f9aa8361` 到 `e57a2a9a` 之间 main 上是红的；已改成显式存 off，意图保留。
+- **待人裁（#646e 怎么切）**：
+  - (A) 先做 open 增量（按 cursor-safety 设计绑定 generation 的 open 游标；`terminalCounts` 只在重置或终态集合变化时才下发），再切 Web。这是建议项：终态最好，工作量最大。
+  - (B) 混合：保留 `/summary` 增量轮询，只把冷加载换成 open＋counts。工作量小，但客户端要自己维护第二套计数逻辑。
 - **下一会话的顺序**：
-  1. 按 review 定稿后实现 #646e。分三笔：服务端对象/lane/读/字段；Web 切换；演练加计数步。
+  1. 按人选的 (A) 或 (B) 推进 #646e，复用停着的分支。
   2. 发版门：一次 `npm run test:full`，一次 `orca panel install` 重装面板。
   - ccmem slice 2 另起会话。SyncSkill 真 SSH 由测试者手测。
 - **面板未重装**：本轮所有收益要在发版并重装后才进真面板。
@@ -1337,7 +1348,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
 
-00. **#644（2026-12-08 第三轮，会话 `35a11b41`）**：已无待人裁定项（五项人裁见 master spec §9.7 addendum 5）。剩下的是执行：①#646e 按 spec `2026-12-08-terminal-counts-and-web-open-read-design.md` 实现；②发版前 `npm run test:full` 与面板重装；③SyncSkill 真 SSH 墙钟由测试者手测。A0' 已默认开（`f9aa8361`）。
+00. **#644（2026-12-08 第三轮，会话 `35a11b41`）**：待人裁一项：#646e 走 (A) 先做 open 增量还是 (B) 混合（实测与理由在 spec `2026-12-08-terminal-counts-and-web-open-read-design.md` §8；服务端半边停在分支 `646e-terminal-counts`）。其余是执行：②发版前 `npm run test:full` 与面板重装；③SyncSkill 真 SSH 墙钟由测试者手测。A0' 已默认开（`f9aa8361`）。
 
 0. **#644（会话 `2d3079f6` 续 `cb24af09`）待人**：
    - **真实服务演练仍是旧 round 的删除门**：制品闭包、激活记录、restore 所有权与 schema 相容拒绝都已实现并有判据，但**未在真实 launchd/systemd 上跑过 A→B→A**；旧 round 退役还须一个实际部署过、可回退的制品。先隔离实跑，再谈删除。

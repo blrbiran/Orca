@@ -238,3 +238,45 @@ These items override §§1–6 where they differ. The text above is kept as writ
    Criterion 6 seeds one unreadable terminal group.
 9. **Ruling wording.** This is the ruling's "trigger-maintained like the membership projection" in the same sense as
    v1: the v1 triggers mark keys dirty and the bounded turn writes the rows.
+
+## 8. As measured on the server half (same session) — the switch is held before the Web change
+
+The server half is built and parked on branch `646e-terminal-counts` (commit `3ec097e0`, not on `main`). It contains
+§3 and §7.1–7.4. Eight mutants were each seen red in `tests/control/terminalCounts.test.ts`:
+- dirty exclusion dropped;
+- fact-kind join dropped;
+- row kept on reopen;
+- no orphan sweep;
+- lane completes early;
+- dirty contribution dropped;
+- terminal refusal refusing v1;
+- repo ignoring clarifying.
+
+A GC-classification mutant was also seen red.
+
+Bench (`BENCH_INDEX=on BENCH_SIZES=20000 BENCH_OPEN=<n> node --import tsx docs/research/2026-12-08-web-poll-cost-vs-history.mts`,
+the version on that branch; Node v24.22.3, macOS arm64; p50):
+
+| arm | open = 50 | open = 500 |
+|---|---|---|
+| `/summary?sinceChangeSeq` (today's 2 s tick) | 0.61 ms | 0.67 ms |
+| `/open-groups` (indexed; always a reset) | 19.0 ms | 47.3 ms |
+| `terminalCounts` alone, in-process | 10.9 ms → 9.2 ms after dropping the redundant `groups` join | 10.9 ms |
+| `/summary` cold (first load, epoch change) | 3,211 ms | 3,285 ms |
+
+Against §7.5's bound (open tick ≤ 2× the delta tick or ≤ 5 ms), the open-only tick misses by 30–70×. The
+`terminalCounts` read also misses its 3 ms budget. It is O(terminal) at ~0.45 µs per row, and two primary-key probes per
+row is what a GROUP BY over 20k rows costs.
+
+So the end state is right, but the step order is not. Today's steady poll is already flat; what grows with history is
+the **cold** load (3.2 s) and the client map. §7.5 says that when the bound is missed, "open deltas are a prerequisite
+of the switch". Two ways forward were weighed for the human:
+- **(A) Open deltas first.** A generation-bound open cursor, as the cursor-safety design requires, makes the tick
+  O(changed). `terminalCounts` is sent only on a reset or when the terminal membership changed, so its ~9 ms is paid
+  rarely and needs no maintained totals. Then the Web switch as §3/§7. This is the best end state, and the most work.
+- **(B) Hybrid.** Keep the `/summary` delta tick. Replace only the cold/reset load by `/open-groups` plus
+  `terminalCounts`, and load terminal groups on demand. This is less work, but the client must keep the terminal counts
+  correct across deltas that carry terminal groups. That is a second count grammar on the client, which §7.1 set out to
+  avoid.
+
+The parked branch serves either: the counts and their criteria are reused unchanged.
