@@ -858,3 +858,42 @@ also carry a work item and a finished run each; `BENCH_INDEX=on|off`), 20,000 ar
 | delta polls (summary/overview) | ~0.6 ms | ~0.5 ms | ~0.5 ms |
 
 The `/summary` cold figure is the V1 contract (archived groups included) and is what #646e removes from the Web's path.
+
+## §9.6 #646c/d/e as this round builds them (2026-12-08 third round)
+
+The ladder in `2026-12-05-four-repository-master-design.md` §8 is kept; this section records the concrete decisions.
+
+**What the Web needs terminal groups for (measured by reading `web/src`).** Three places only: the group list's `archived`
+and `closed` filter chips (`GroupList.tsx`, no counts are shown on chips), the board's "Show archived" column
+(`BoardView.tsx`), and the requirements page's `closed`/`archived` parts (`RequirementsPanel.tsx`). Everything else filters
+terminal groups out (`overviewModel.ts`, the `all` chip). A group's detail is read by id (`fetchControlGroup`) and does not
+need it in the list.
+
+**#646c disposition.** No Web surface consumes terminal *counts*, so an exact counts projection would be a field with no
+reader (the §2 anti-goal). Damage diagnostics for terminal groups are already carried by the history page's
+`unreadable[]` with the same reason strings as V1. #646c is therefore satisfied by #646d's pages; if a count is ever shown,
+it is computed from the loaded pages or added then with its own parity criterion.
+
+**#646d — history cursor v2.** v1 binds the cursor to `(epoch, changeSeq)`, so any write anywhere resets the walk; under
+steady work a walk of 20k terminal groups never finishes. v2 is a keyset `[2, epoch, kind, surface, repoId, lastIdHex]`:
+continue strictly after the last *examined* id (BINARY order), bound to the epoch only. Each group is returned at most
+once per walk; a group archived or unarchived mid-walk is seen or not according to where the walk is — the usual keyset
+contract, stated in the route. An empty page with `nextCursor` is an explicit continuation (scan budget, unchanged).
+With the membership projection verified and complete, candidates come from facts `IN ('archived','closed')` ∪ dirty keys
+(live verdict), O(page) instead of a 128-row scan budget over all groups. v1 cursor bytes keep v1 semantics (accepted,
+reset as before); new pages issue v2.
+
+**#646e — Web default switch.** The 2 s tick reads `/api/control/open-groups?sinceChangeSeq=` instead of `/summary`. The
+client keeps open groups and terminal groups in separate maps; the list views read their union (`summaryView`). An
+`open-groups` answer with `resetRequired` replaces the *open* map without purging group detail caches (the indexed route
+always resets; treating that as a purge would re-mount the panel every tick — the trap `reduceSummary` documents).
+`removedGroupIds` leave the open map. Terminal groups are loaded only while a surface asks for them (a React context the
+three surfaces register with while their terminal view is active), by walking v2 history pages; the walk re-runs when an
+open answer reports `removedGroupIds` (something just became terminal) or the epoch changes. `/summary` and `/groups` keep
+V1 for CLI/socket clients (the oracle, unchanged).
+
+**Criteria.** Server: a write storm interleaved with a v2 walk completes and returns every terminal group that stayed
+terminal exactly once; v1 cursor bytes still reset; empty-page continuation; indexed and live candidates agree. Web
+(jsdom): reducer keeps detail caches across an indexed reset, drops `removedGroupIds`, unions terminal; the terminal
+loader runs only while a surface wants it. Real browser (Playwright, isolated state): the list and board show open groups
+from the open route, the archived chip loads the archived group, the 2 s poll never requests `/summary`.
