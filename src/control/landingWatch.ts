@@ -1,3 +1,4 @@
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { runEveryCheck, type EveryCheckOutcome } from "./checkCommand.js";
@@ -38,7 +39,10 @@ export async function landingWatchesSettled(): Promise<void> { await Promise.all
 export async function watchLandings(deps: GroupAcceptanceDeps, checks: Map<string, LandingWatchCheck>): Promise<boolean> {
   const { store } = deps;
   let moved = false;
-  for (const row of store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all()) {
+  // #644 (2026-12-08 third round): an archived group is skipped below unless a check is in flight for it, so the
+  // membership projection (when read) narrows the rows to the unmarked ones plus those -- a superset.
+  const unmarked = unmarkedFilter(store, "groups", [...checks.keys()]);
+  for (const row of store.db.prepare(`SELECT id, body FROM groups WHERE 1${unmarked.sql} ORDER BY rowid`).all(...unmarked.params)) {
     if (deps.stopped()) break;
     const groupId = String(row.id);
     let body: Record<string, unknown>;

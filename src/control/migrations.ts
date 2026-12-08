@@ -337,6 +337,7 @@ export const readPathIndexes = `CREATE INDEX IF NOT EXISTS runs_active ON runs(a
 CREATE INDEX IF NOT EXISTS runs_checkpoint_conflict ON runs(active) WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict';
 CREATE INDEX IF NOT EXISTS group_orchestration_unstarted ON group_orchestration(group_id) WHERE NOT (json_valid(body) AND json_type(body,'$.startedRevision')='integer');
 CREATE INDEX IF NOT EXISTS groups_with_allowances ON groups(id) WHERE CASE WHEN json_valid(body) THEN json_type(body,'$.allowances') IS NOT NULL ELSE 0 END;
+CREATE INDEX IF NOT EXISTS groups_integration_resolving ON groups(id) WHERE CASE WHEN json_valid(body) THEN json_extract(body,'$.integration.state')='resolving' ELSE 0 END;
 `;
 
 /** 23 → 24: idempotent per column (see usageDetailColumns). */

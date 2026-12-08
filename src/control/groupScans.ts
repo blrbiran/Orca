@@ -23,9 +23,12 @@ export function replenishGroupCandidates(store: ControlStore, dispatchable: Read
 
 /** autoConfirmUnlimitedPass, condition 1 (autoConfirm.ts): a draft with a plan; unparseable bodies too (named per pass). */
 export function autoConfirmCandidates(store: ControlStore): Row[] {
+  // #644: a terminal mark is always the `archived` field, which autoConfirmBlocker refuses (condition 3), so the
+  // projection (when read) narrows the scan first -- a superset.
+  const unmarked = unmarkedFilter(store, "groups");
   return rows(store, `SELECT id, body FROM groups WHERE CASE WHEN json_valid(body) THEN
       json_extract(body,'$.status') = 'draft' AND json_type(body,'$.planHash') IS NOT NULL
-    ELSE 1 END ORDER BY rowid`);
+    ELSE 1 END${unmarked.sql} ORDER BY rowid`, ...unmarked.params);
 }
 
 /** autoResolveIntegrationConflicts: an integration in conflict (an unparseable body was skipped silently there). */

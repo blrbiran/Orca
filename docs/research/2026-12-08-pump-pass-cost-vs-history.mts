@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { publishPending } from "../../src/control/projection.js";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { acceptGroups } from "../../src/control/groupAcceptance.js";
+import { acceptDeliveries } from "../../src/control/deliveredAcceptance.js";
+import { watchLandings } from "../../src/control/landingWatch.js";
 import { markGroupsDone } from "../../src/control/groupDone.js";
 import { refreshHistoryAcceptance } from "../../src/control/historyAcceptance.js";
 import { reviewRequirements } from "../../src/control/requirementReview.js";
@@ -49,6 +51,8 @@ for (const archived of sizes) {
       "driver:reviewRequirements": () => reviewRequirements({ store: panel.store, stopped: () => false } as never),
       "driver:markGroupsDone": () => markGroupsDone(panel.store),
       "driver:refreshHistoryAcceptance": () => refreshHistoryAcceptance({ store: panel.store } as never),
+      "driver:watchLandings": () => watchLandings({ store: panel.store, stopped: () => false } as never, new Map()),
+      "driver:acceptDeliveries": () => acceptDeliveries({ store: panel.store, stopped: () => false } as never, new Map()),
     };
     let total = 0;
     for (const [name, run] of Object.entries(steps)) {

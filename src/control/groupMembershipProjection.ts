@@ -41,9 +41,12 @@ export function bindMembershipRead(store: ControlStore, mode: MembershipRead | u
  * parameter -- or nothing, when the projection is not read for this store or not ready (the caller's own scan stands).
  * Only for scans whose every row is then skipped by an archive check in code: the fragment is a superset of what passes.
  */
-export function unmarkedFilter(store: ControlStore, alias: string): { sql: string; params: string[] } {
+export function unmarkedFilter(store: ControlStore, alias: string, also: readonly string[] = []): { sql: string; params: string[] } {
   const ids = boundReads.has(store) ? indexedMembershipIds(store, "unmarked") : null;
-  return ids === null ? { sql: "", params: [] } : { sql: ` AND ${alias}.id IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(ids)] };
+  if (ids === null) return { sql: "", params: [] };
+  // `also`: ids the caller must see whatever their mark (a pass that settles an in-flight check on an archived group).
+  return also.length === 0 ? { sql: ` AND ${alias}.id IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(ids)] }
+    : { sql: ` AND (${alias}.id IN (SELECT value FROM json_each(?)) OR ${alias}.id IN (SELECT value FROM json_each(?)))`, params: [JSON.stringify(ids), JSON.stringify(also)] };
 }
 /** `cards`: open and diagnostic plan groups (flow groups excluded) -- the card readers' set. `unmarked`: every group that may
  *  carry no terminal mark, flow groups included -- a superset the caller still filters by body, for readers (recovery)

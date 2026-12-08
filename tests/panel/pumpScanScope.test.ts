@@ -2,6 +2,9 @@ import { StatementSync } from "node:sqlite";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { acceptGroups } from "../../src/control/groupAcceptance.js";
+import { acceptDeliveries } from "../../src/control/deliveredAcceptance.js";
+import { integratePendingGroups } from "../../src/control/integrationPass.js";
+import { watchLandings } from "../../src/control/landingWatch.js";
 import { markGroupsDone } from "../../src/control/groupDone.js";
 import { refreshHistoryAcceptance } from "../../src/control/historyAcceptance.js";
 import { reviewRequirements } from "../../src/control/requirementReview.js";
@@ -53,9 +56,9 @@ async function plansOf(panel: Panel, pass: () => Promise<unknown>): Promise<stri
 const historyScans = (plans: string[]) => plans.filter((detail) => /^SCAN (groups|group_orchestration|g|o)$/.test(detail));
 
 describe("the pump's candidate scans do not walk retained history (#644)", () => {
-  it("systemDebugPass and the integration-conflict pass read only unmarked groups when the projection is read", async () => {
+  it("systemDebugPass, the integration-conflict pass and the automatic confirm read only unmarked groups when the projection is read", async () => {
     const panel = await panelWithHistory(40, true);
-    const plans = await plansOf(panel, async () => { await panel.service.systemDebugPass(); await panel.service.autoResolveIntegrationConflicts(); });
+    const plans = await plansOf(panel, async () => { await panel.service.systemDebugPass(); await panel.service.autoResolveIntegrationConflicts(); await panel.service.autoConfirmUnlimitedPass(); });
     expect(plans.length).toBeGreaterThan(0);
     expect(historyScans(plans)).toEqual([]);
   });
@@ -89,5 +92,38 @@ describe("the pump's candidate scans do not walk retained history (#644)", () =>
     finally { vi.restoreAllMocks(); }
     // 41 groups: the live draft and 40 archived done ones -- none has a plan in review/running/ready or a local delivery.
     expect(returned).toEqual([0, 0]);
+  });
+
+  it("landing watch and delivered acceptance read unmarked groups plus an archived one whose check is in flight", async () => {
+    const panel = await panelWithHistory(40, true);
+    const deps = { store: panel.store, stopped: () => false, write: (fn: () => void) => panel.store.transaction(fn) } as never;
+    const read: string[] = [];
+    const all = StatementSync.prototype.all;
+    vi.spyOn(StatementSync.prototype, "all").mockImplementation(function (this: StatementSync, ...args: unknown[]) {
+      const rows = all.apply(this, args as never);
+      if (/^SELECT id, body FROM groups WHERE/.test(this.sourceSQL)) read.push(...rows.map((row) => String(row.id)));
+      return rows;
+    } as never);
+    // An unsettled check on an archived group: each pass must still see that group (to settle or abort the check).
+    const pending = () => ({ settled: null, tip: "t", controller: new AbortController() });
+    const landing = new Map([["old-0007", pending()]]), delivered = new Map([["delivered:old-0011", pending()]]);
+    try { await watchLandings(deps, landing as never); await acceptDeliveries(deps, delivered as never); }
+    finally { vi.restoreAllMocks(); }
+    expect(read.filter((id) => id.startsWith("old-")).sort()).toEqual(["old-0007", "old-0011"]);
+    expect(read.filter((id) => id === GROUP)).toEqual([GROUP, GROUP]);
+    // The archived group's unsettled delivered check is aborted and dropped, as before the narrowing.
+    expect(delivered.size).toBe(0);
+  });
+
+  it("the integration pass finds resolving groups through their partial index, projection or not", async () => {
+    const panel = await panelWithHistory(40, false);
+    panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.integration',json('{\"state\":\"resolving\"}')) WHERE id='old-0003'").run();
+    // What the index holds, read outside the recorder so only the pass's own plans are inspected below.
+    const seen = panel.store.db.prepare("SELECT id FROM groups INDEXED BY groups_integration_resolving WHERE CASE WHEN json_valid(body) THEN json_extract(body,'$.integration.state')='resolving' ELSE 0 END").all().map((row) => String(row.id));
+    const deps = { store: panel.store, stopped: () => true } as never; // stopped: the pass returns after its resolving read
+    const plans = await plansOf(panel, () => integratePendingGroups(deps));
+    expect(seen).toEqual(["old-0003"]);
+    expect(plans.some((detail) => detail.includes("groups_integration_resolving"))).toBe(true);
+    expect(historyScans(plans)).toEqual([]);
   });
 });

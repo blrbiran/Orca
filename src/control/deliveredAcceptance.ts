@@ -1,3 +1,4 @@
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { groupRepoId } from "./dirGroup.js";
@@ -33,7 +34,11 @@ const keyOf = (groupId: string): string => `delivered:${groupId}`;
 export async function acceptDeliveries(deps: GroupAcceptanceDeps, checks: Map<string, GroupAcceptanceCheck>): Promise<boolean> {
   const { store } = deps;
   let moved = false;
-  for (const row of store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all()) {
+  // #644 (2026-12-08 third round): an archived group has no target below; only an in-flight check for it needs the read
+  // (to abort it), so the membership projection (when read) narrows the rows to the unmarked ones plus those -- a superset.
+  const inFlight = [...checks.keys()].filter((key) => key.startsWith("delivered:")).map((key) => key.slice("delivered:".length));
+  const unmarked = unmarkedFilter(store, "groups", inFlight);
+  for (const row of store.db.prepare(`SELECT id, body FROM groups WHERE 1${unmarked.sql} ORDER BY rowid`).all(...unmarked.params)) {
     if (deps.stopped()) break;
     const groupId = String(row.id);
     let body: Record<string, unknown>;

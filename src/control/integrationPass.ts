@@ -88,7 +88,9 @@ const fetchedRefOf = (groupId: string, what: "target" | "work"): string => `refs
 export async function integratePendingGroups(deps: IntegrationDeps): Promise<boolean> {
   let moved = false;
   // spec §5: every group whose conflict an agent is resolving is advanced first (spec §7).
-  for (const row of deps.store.db.prepare("SELECT id FROM groups WHERE json_extract(body,'$.integration.state')='resolving' ORDER BY id").all()) {
+  // #644 (2026-12-08 third round): served by the partial index (migrations.ts readPathIndexes), not a scan of every body.
+  for (const row of deps.store.db.prepare(`SELECT id FROM groups INDEXED BY groups_integration_resolving
+      WHERE CASE WHEN json_valid(body) THEN json_extract(body,'$.integration.state')='resolving' ELSE 0 END ORDER BY id`).all()) {
     if (deps.stopped() || deps.admissionGate?.draining === true) return moved;
     try { if (await advanceIntegrationResolution(deps, String(row.id))) moved = true; }
     catch (error) {
