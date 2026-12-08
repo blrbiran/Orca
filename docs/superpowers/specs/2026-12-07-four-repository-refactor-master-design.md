@@ -1015,3 +1015,24 @@ body). Measured before landing: per-update overhead on a realistic body; if it i
 undated runs with and without activity, probe verdicts, runs that are both, non-string installations, malformed bodies
 (skipped). (2) Query plan: no `SCAN runs` in the read. (3) A mutant per step (tie-break, U merge, L comparison, skip-scan
 bound) turns (1) or (2) red.
+
+### §9.8 Independent review disposition (same day)
+
+Review (independent subagent, experiments on SQLite 3.54.1, a copy of the real panel store) approved with changes; all
+taken:
+1. The texts are fixed with type checks — `INST = CASE WHEN json_valid(body) AND json_type(body,'$.agent.agent')='text'
+   THEN json_extract(body,'$.agent.agent') END`; `ENDED = CASE WHEN json_valid(body) AND json_type(body,'$.endedAt') IN
+   ('integer','real') THEN json_extract(body,'$.endedAt') END`; `OK`/`QUOTA` wrapped in `coalesce(…,0)`.
+2. One deliberate deviation: the old read threw on a malformed body (its prefilter had no `json_valid`); the new one
+   skips it. Bodies are `JSON.stringify` output, so it is a test case, not a production path.
+3. U (undated) is bounded by the blocked runs, not "few": a quota-blocked task run has no `endedAt` until a retry or
+   close settles it (executionDriver.ts `blockRun`; `blocked` is not in `RUN_ENDED_STATES`). The real store had 2 of 66.
+4. + 8. **One index**, `runs_streak ON runs(INST, ENDED) WHERE (OK OR QUOTA) AND INST IS NOT NULL`: per installation,
+   walk dated rows `ENDED DESC, rowid DESC` until the first success (the rows walked are the streak), read U with
+   `ENDED IS NULL` on the same index, merge by (`at`, rowid). Cost O(installations × log n + streak + |U|). The streak
+   itself stays read in full (bounded by quota failures since the last success; a rest doubles to 8 h, so a few a day).
+5. Criterion 2 reads "no `SCAN runs` without an index".
+6. No `INDEXED BY`: a read-only open (`maintenance:"inspect"`) creates no index, and there the planner falls back to a
+   scan rather than an error. The plan criterion pins that the writable path uses `runs_streak`.
+7. Write cost measured by the reviewer: +18 µs per `runs` update with the one index (11.5 → 30 µs), against 28–30 ms of
+   read saved per pass at 20,000 runs; accepted.

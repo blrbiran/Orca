@@ -6,6 +6,7 @@
  * (ccloop's typed `quota` cause and its `detail`, the CLI's error row): no table of its own, so nothing to keep in step.
  * A run on the installation that succeeded after the quota failures ends the rest.
  */
+import { streakRowsSql, streakSql } from "./migrations.js";
 import type { ControlStore } from "./store.js";
 
 export const REST_DEFAULT_MS = 15 * 60_000;
@@ -71,8 +72,6 @@ export function failoverTargets(order: readonly string[], listed: readonly strin
   return order.filter((id) => id !== current && listed.includes(id) && !rests.has(id));
 }
 
-interface RunRow { runId: string; installation: string; at: number; quota: boolean; succeeded: boolean; detail: string | null }
-
 /** Every installation resting at `now`, from the task runs in store order. */
 export function installationRests(store: ControlStore, now: number): Map<string, InstallationRest> {
   const rests = new Map<string, InstallationRest>();
@@ -87,30 +86,33 @@ export function installationRests(store: ControlStore, now: number): Map<string,
  * counts as a quota failure, as a task run does.
  */
 export function installationStreaks(store: ControlStore): Map<string, { rest: InstallationRest | null; lastSuccessAt: number | null }> {
-  const rows: RunRow[] = [];
-  for (const row of store.db.prepare("SELECT id, body FROM runs WHERE json_extract(body,'$.drive.failureCause.cause')='quota' OR json_extract(body,'$.drive.outcome')='succeeded' OR json_extract(body,'$.probeVerdict.verdict')='back' ORDER BY rowid").all()) {
-    let body: { agent?: { agent?: unknown }; endedAt?: unknown; probeVerdict?: { verdict?: unknown }; drive?: { outcome?: unknown; failureCause?: { cause?: unknown; detail?: unknown } } };
-    try { body = JSON.parse(String(row.body)); } catch { continue; }
-    const installation = body.agent?.agent;
-    if (typeof installation !== "string") continue;
-    const quota = body.drive?.failureCause?.cause === "quota", succeeded = body.drive?.outcome === "succeeded" || body.probeVerdict?.verdict === "back";
-    if (!quota && !succeeded) continue;
-    const ended = typeof body.endedAt === "number" ? body.endedAt : Number(store.db.prepare("SELECT MAX(at) AS at FROM activity WHERE run_id=?").get(String(row.id))?.at ?? 0);
-    const detail = typeof body.drive?.failureCause?.detail === "string" ? body.drive.failureCause.detail : null;
-    rows.push({ runId: String(row.id), installation, at: ended, quota, succeeded, detail });
-  }
+  // #644 §9.8: read through the runs_streak index, never the run history -- per installation the dated runs newest first
+  // until its last success (the rows walked are the streak) and the undated ones (a blocked run has no `endedAt`; its time
+  // is its latest activity, as before), merged in (time, store order), the old order. A body that is not JSON is skipped
+  // (the old read threw on one).
+  const { installation: INST, ended: ENDED, ok: OK } = streakSql;
+  const installations = store.db.prepare(`WITH RECURSIVE i(x) AS (
+      SELECT (SELECT min(${INST}) FROM runs WHERE ${streakRowsSql})
+      UNION ALL SELECT (SELECT min(${INST}) FROM runs WHERE ${streakRowsSql} AND ${INST} > x) FROM i WHERE x IS NOT NULL)
+    SELECT x FROM i WHERE x IS NOT NULL`).all().map((row) => String(row.x));
+  const detail = "CASE WHEN json_type(body,'$.drive.failureCause.detail')='text' THEN json_extract(body,'$.drive.failureCause.detail') END";
+  const dated = store.db.prepare(`SELECT rowid AS rid, id, ${ENDED} AS at, ${OK} AS ok, ${detail} AS detail FROM runs
+    WHERE ${streakRowsSql} AND ${INST} = ? AND ${ENDED} IS NOT NULL ORDER BY ${ENDED} DESC, rowid DESC`);
+  const undated = store.db.prepare(`SELECT rowid AS rid, id, coalesce((SELECT max(at) FROM activity WHERE run_id=runs.id), 0) AS at,
+      ${OK} AS ok, ${detail} AS detail FROM runs WHERE ${streakRowsSql} AND ${INST} = ? AND ${ENDED} IS NULL`);
+  type Run = { rid: number; runId: string; at: number; ok: boolean; detail: string | null };
+  const runOf = (row: Record<string, unknown>): Run => ({ rid: Number(row.rid), runId: String(row.id), at: Number(row.at), ok: Number(row.ok) === 1, detail: row.detail === null ? null : String(row.detail) });
+  const after = (left: Run, right: Run) => left.at !== right.at ? left.at > right.at : left.rid > right.rid;
   const streaks = new Map<string, { rest: InstallationRest | null; lastSuccessAt: number | null }>();
-  const byInstallation = new Map<string, RunRow[]>();
-  // #644 (2026-12-08): appended in place; a spread per row made this quadratic in the run history (98 -> 30 ms at
-  // 20,000 runs, docs/research/2026-12-08-quota-streak-cost.mts). Moving the selection into SQL measured slower (60 ms).
-  for (const row of rows) { const list = byInstallation.get(row.installation); if (list === undefined) byInstallation.set(row.installation, [row]); else list.push(row); }
-  for (const [installation, list] of byInstallation) {
-    list.sort((left, right) => left.at - right.at);
+  for (const installation of installations) {
+    const runs = undated.all(installation).map(runOf);
+    for (const row of dated.iterate(installation)) { const run = runOf(row); runs.push(run); if (run.ok) break; }
+    let lastSuccess: Run | null = null;
+    for (const run of runs) if (run.ok && (lastSuccess === null || after(run, lastSuccess))) lastSuccess = run;
     // The quota failures since the installation's last success, oldest first.
-    const lastSuccess = list.map((row) => row.succeeded).lastIndexOf(true);
-    const streak = list.slice(lastSuccess + 1).filter((row) => row.quota);
+    const streak = runs.filter((run) => !run.ok && (lastSuccess === null || after(run, lastSuccess))).sort((left, right) => after(left, right) ? 1 : -1);
+    const lastSuccessAt = lastSuccess === null ? null : lastSuccess.at;
     const last = streak.at(-1);
-    const lastSuccessAt = lastSuccess < 0 ? null : list[lastSuccess]!.at;
     if (last === undefined) { streaks.set(installation, { rest: null, lastSuccessAt }); continue; }
     const named = parseResetAt(last.detail, last.at);
     const vendor = named === null ? null : Math.min(named, last.at + REST_VENDOR_CAP_MS);

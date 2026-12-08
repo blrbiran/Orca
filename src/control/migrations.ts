@@ -333,7 +333,18 @@ CREATE INDEX IF NOT EXISTS scheduler_wakes_undelivered ON scheduler_wakes(delive
  * pass; both used to read every group ever made). `runs_checkpoint_conflict` serves recovery's inactive arm (controlViews.ts blockedRunRows); a query must repeat its
  * WHERE terms exactly for the planner to use it.
  */
-export const readPathIndexes = `CREATE INDEX IF NOT EXISTS runs_active ON runs(active) WHERE active=1;
+/** #644 §9.8: the run fields installationStreaks (quotaRest.ts) orders by, shared verbatim by the index and its reads. */
+export const streakSql = {
+  installation: "CASE WHEN json_valid(body) AND json_type(body,'$.agent.agent')='text' THEN json_extract(body,'$.agent.agent') END",
+  ended: "CASE WHEN json_valid(body) AND json_type(body,'$.endedAt') IN ('integer','real') THEN json_extract(body,'$.endedAt') END",
+  ok: "coalesce(CASE WHEN json_valid(body) THEN json_extract(body,'$.drive.outcome') IS 'succeeded' OR json_extract(body,'$.probeVerdict.verdict') IS 'back' END, 0)",
+  quota: "coalesce(CASE WHEN json_valid(body) THEN json_extract(body,'$.drive.failureCause.cause') IS 'quota' END, 0)",
+} as const;
+/** The rows of the index: a success or quota run with a string installation. */
+export const streakRowsSql = `(${streakSql.ok} OR ${streakSql.quota}) AND ${streakSql.installation} IS NOT NULL`;
+
+export const readPathIndexes = `CREATE INDEX IF NOT EXISTS runs_streak ON runs(${streakSql.installation}, ${streakSql.ended}) WHERE ${streakRowsSql};
+CREATE INDEX IF NOT EXISTS runs_active ON runs(active) WHERE active=1;
 CREATE INDEX IF NOT EXISTS runs_checkpoint_conflict ON runs(active) WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict';
 CREATE INDEX IF NOT EXISTS group_orchestration_unstarted ON group_orchestration(group_id) WHERE NOT (json_valid(body) AND json_type(body,'$.startedRevision')='integer');
 CREATE INDEX IF NOT EXISTS groups_with_allowances ON groups(id) WHERE CASE WHEN json_valid(body) THEN json_type(body,'$.allowances') IS NOT NULL ELSE 0 END;

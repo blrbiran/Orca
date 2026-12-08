@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
 import { installationRests, parseResetAt, REST_CAP_MS, REST_DEFAULT_MS, REST_VENDOR_CAP_MS } from "../../src/control/quotaRest.js";
 import { failoverCommandId } from "../../src/control/systemDebug.js";
@@ -185,9 +189,24 @@ describe("a resting installation is not switched to (D3, D4)", { timeout: 120_00
   });
 });
 
+// #644 §9.8: installationStreaks now reads through an index, so these criteria hand it a real store holding exactly the
+// given runs (they used to hand it a stub that returned the rows whatever SQL was asked).
+let runsDb: ControlStore, runsRoot: string;
+beforeAll(async () => {
+  runsRoot = realpathSync(mkdtempSync(join(tmpdir(), "orca-quota-rests-")));
+  runsDb = await openControlStore({ stateDir: join(runsRoot, "state") });
+});
+afterAll(() => { runsDb.close(); rmSync(runsRoot, { recursive: true, force: true }); });
+function runStore(rows: Array<{ id: string; body: string }>): never {
+  runsDb.db.exec("PRAGMA foreign_keys=OFF; DELETE FROM runs; DELETE FROM activity;");
+  for (const row of rows) runsDb.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,'g','t',1,0,?)").run(row.id, row.body);
+  runsDb.db.exec("PRAGMA foreign_keys=ON");
+  return runsDb as never;
+}
+
 describe("rests from the stored runs (D3)", () => {
   type Row = { id: string; body: string };
-  const store = (rows: Row[]) => ({ db: { prepare: () => ({ all: () => rows, get: () => undefined }) } }) as never;
+  const store = runStore;
   const run = (id: string, agent: string, endedAt: number, drive: object): Row => ({ id, body: JSON.stringify({ agent: { agent }, endedAt, drive }) });
   const quota = (detail: string | null = null) => ({ outcome: "failed", failureCause: { cause: "quota", detail } });
   it("doubles per consecutive quota failure up to 8 hours, takes a named reset time, and ends on a success", () => {
@@ -474,7 +493,7 @@ describe("a failover refused recovery-blocked is booked and not tried again (ses
 
 describe("claude's reset time, and a cap on every named one (session 3cfc2e73)", () => {
   type Row = { id: string; body: string };
-  const store = (rows: Row[]) => ({ db: { prepare: () => ({ all: () => rows, get: () => undefined }) } }) as never;
+  const store = runStore;
   const run = (id: string, agent: string, endedAt: number, detail: string): Row => ({ id, body: JSON.stringify({ agent: { agent }, endedAt, drive: { outcome: "failed", failureCause: { cause: "quota", detail } } }) });
   it("reads claude's `usage limit reached|<unix seconds>`, the shape magpie parses and ccloop's fixture carries", () => {
     // No real claude sample on this machine (an exhausted account is needed); magpie routing.go resetsWords and ccloop's
