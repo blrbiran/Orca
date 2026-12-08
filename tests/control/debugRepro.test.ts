@@ -418,7 +418,7 @@ describe("stepC runs the check only for a debug group's run (plan Task 8)", () =
   // Fix round 1 (R1): the check is not awaited by the round.
   it("other runs advance while a debug check is pending", async () => {
     const release = join(await tempDir(), "release");
-    const t = await debugHarness((id) => ({ reproCommand: id === "a" ? `while [ ! -f ${release} ]; do sleep 0.05; done; test -f a` : `test -f ${id}` }), { tasks: ["a", "b"] });
+    const t = await debugHarness((id) => ({ reproCommand: id === "a" ? `while [ ! -f ${release} ] && [ -d ${dirname(release)} ]; do sleep 0.05; done; test -f a` : `test -f ${id}` }), { tasks: ["a", "b"] });
     const driver = t.driver();
     try {
       const a = await t.claim();

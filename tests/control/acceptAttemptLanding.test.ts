@@ -64,7 +64,7 @@ const accounting = (t: T, runId: string): string => {
 const gatedCheck = () => {
   const dir = mkdtempSync(join(tmpdir(), "orca-accept-"));
   const heads = join(dir, "heads"), started = join(dir, "started"), go = join(dir, "go");
-  return { heads, started, go, command: `echo x >> '${started}'; while [ ! -f '${go}' ]; do sleep 0.05; done; git rev-parse HEAD >> '${heads}'; test -f a` };
+  return { heads, started, go, command: `echo x >> '${started}'; while [ ! -f '${go}' ] && [ -d '${dir}' ]; do sleep 0.05; done; git rev-parse HEAD >> '${heads}'; test -f a` };
 };
 const lines = (path: string): string[] => readFileSync(path, "utf8").trim().split("\n");
 

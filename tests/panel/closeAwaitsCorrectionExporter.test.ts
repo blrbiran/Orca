@@ -31,7 +31,8 @@ describe("a control runtime's close() and the corrections export", () => {
       const dir = join(root, "corrections"); await mkdir(dir, { mode: 0o700 });
       const started = join(root, "ccmem-started"), bin = join(root, "ccmem");
       // The fake answers only when the test releases it, not after a wall-clock guess.
-      await writeFile(bin, `#!/bin/sh\n/bin/cat > /dev/null\n: > '${started}'\nwhile [ ! -f '${release}' ]; do /bin/sleep 0.02; done\necho '{"memoryId":1}'\n`, { mode: 0o755 });
+      // Orca #644: it also stops once the root is gone -- an earlier copy outlived its removed root for five days, polling.
+      await writeFile(bin, `#!/bin/sh\n/bin/cat > /dev/null\n: > '${started}'\nwhile [ ! -f '${release}' ] && [ -d '${root}' ]; do /bin/sleep 0.02; done\necho '{"memoryId":1}'\n`, { mode: 0o755 });
       const env: NodeJS.ProcessEnv = { ORCA_CONTROL_DIR: join(root, "control") };
       const { rejection, ...control } = resolveControlOptions([], env, [{ projectKey: "proj", path: repo }]);
       expect(rejection).toBe(null);

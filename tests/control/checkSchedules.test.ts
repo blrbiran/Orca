@@ -142,7 +142,7 @@ describe("scheduled checks", () => {
     const w = await checksWorld(); try {
       utc(w);
       const gate = join(w.h.root, "go");
-      w.setProjectChecks({ integrationCheck: { enabled: false, command: `while [ ! -f '${gate}' ]; do sleep 0.05; done` }, scheduled: [daily("nightly", 9)] });
+      w.setProjectChecks({ integrationCheck: { enabled: false, command: `while [ ! -f '${gate}' ] && [ -d '${w.h.root}' ]; do sleep 0.05; done` }, scheduled: [daily("nightly", 9)] });
       await w.pass();
       await w.commitLand("g1", { "a.txt": "1\n" });
       advanceTo(w, "2026-10-21T08:00:00Z");
@@ -217,7 +217,7 @@ describe("run now", () => {
   it("waits for the run in flight and then starts", async () => {
     const w = await checksWorld(); try {
       const gate = join(w.h.root, "go");
-      w.setProjectChecks({ integrationCheck: { enabled: false, command: `while [ ! -f '${gate}' ]; do sleep 0.05; done` } });
+      w.setProjectChecks({ integrationCheck: { enabled: false, command: `while [ ! -f '${gate}' ] && [ -d '${w.h.root}' ]; do sleep 0.05; done` } });
       runNow(w);
       await w.pass();
       await w.commitLand("g1", { "a.txt": "1\n" });
