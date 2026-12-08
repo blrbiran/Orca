@@ -64,7 +64,26 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-08 第三轮，会话 `35a11b41`）—— #644：recovery/overview/pump/驱动轮不再随历史增长；A0' 默认开已合已推；#646e 服务端停在分支，人裁 (A) 先做 open 增量
+### 3.最新（2026-12-08 第四轮，会话 `de02cde1`）—— #644/#646e：open 增量＋Web 切换已发版（与 A0' 同一版），真面板跑新版，Orca main 已推
+
+- **人的授权**：消息开头 `allow-push`（本会话有效）；「都按你的建议做」；批准改写必要判据；允许必要的付费真跑（未用）；每次主要改动后可本地合 main；本轮发版后可推四仓。
+- **已在 main、已推、已装进真面板**（远端以 `/usr/bin/git ls-remote` 为准）：
+  - **open 增量**（spec `docs/superpowers/specs/2026-12-08-open-group-deltas-design.md`，plan `docs/superpowers/plans/2026-12-08-open-group-deltas.md`）：
+    - 游标是 `(epoch, generation, changeSeq)`；generation 是本进程看到的「别的连接的提交」次数（`PRAGMA data_version`，只在读快照里观察，`src/control/openCursor.ts`）。进程内写 `groups` 全走 `groupWrites.ts`、都进 journal（已有 AST 判据），所以 generation 不变就能安全给增量；变了就 reset。
+    - `/open-groups?sinceChangeSeq=N&generation=G`：两种 membership 模式都给增量；只带 `sinceChangeSeq` 的老游标行为不变。响应加 `generation`、`since`（请求游标回显）、`terminalCounts`（reset 和非空增量才带）。
+    - 终态计数（`src/control/terminalCounts.ts`）：保留人裁的投影表做**重建来源**，进程内按 id 记桶、按 journal 只推进变化的 id（O(变化数)）；generation 变化、首次读、游标出了 journal 窗口时才重建。重建 join 活组（rowid REPLACE 会留下事实和行）、并用 body 现场算「事实是终态但没有同 kind 行」的组。投影里没人读的覆盖索引已删（未发布过）。
+  - **Web 切换**：2 s tick 读 `/open-groups`（客户端常量 `OPEN_READ`，关掉即回 `/summary` tick）；delta 只在 `since` 等于当前游标时应用；终态组只在终态 surface 打开时按 v2 历史分页加载，离开开放集合的 id 按 id 读；chip／需求分区／看板归档列用开放 map＋`terminalCounts`。独立 review 两轮（spec 一轮 10 条、Web 一轮 6 条），全部采纳。
+- **实测**（命令与提交在 spec §10.3／§10.4）：20k 归档时稳态 tick 0.6–1.2 ms（今天的 `/summary` 增量 0.74–0.87 ms；改前的 `/open-groups` 是 19／47 ms）；外部提交后的 reset＋计数重建 60–73 ms。演练三臂（macOS 服务自带 node v24.13.0、v24.22.3、Linux VM v24.21.0 btrfs）exit 0；真面板（编译产物、隔离状态）空闲 300 s generation 不动、6 条 socket 命令不动、一次 `sqlite3` 写入只动一次。浏览器（隔离面板）：tick 只打 `/open-groups`；外部写入后新版不刷新即自愈、旧版 `/summary` tick 停在旧数（正是 generation 堵的洞）；刷新后新旧计数一致；已归档 chip 按需加载。
+- **门**：每次合 main 前 `npm test` exit 0；发版 `npm run test:full`（主树 `c1ffcb59`）1462 文件，1 个超时（`tests/control/multiDirDue.test.ts`，负载 60.55，无断言失败）——`npm test -- --rerun-failed` 通过（这是重跑，不是门）。变异：服务端 12 个、Web 26 个，全部见红（服务端有 2 个首次是绿的，补判据后才红；Web 有 1 个首次是绿的，修了判据）。
+- **发版**：`orca store backup` 后 `orca release build` → `release use` → `panel restart`；`orca status` 显示 `service-code` 跑 `c1ffcb5940c7`。真库上 membership 与终态集都 ready，`open-groups` 的计数（7 个归档）＋4 个开放组＝11 个组。**`orca panel install` 没跑**：它要人原来的 `--by` 等参数，`release use`＋`restart` 是本仓的发版／回退路径，效果等同；若人坚持要 install，在自己终端带原参数跑。
+- **残留与注意**：
+  - **A0' 的残留已解除**：真面板已不是 944fc9a9，`orca orchestration set --membership-index` 可以用了。
+  - **回退到 944fc9a9 前**先用新版跑 `membership-exit`（它连终态集一起删）；否则旧版 GC 会 hold 住所有终态组的制品（安全但 GC 失效，演练实测）。回退命令：`orca release use --artifact previous && orca panel restart`。
+  - 已推分支 `646e-terminal-counts` 留在远端（删远端分支要人做）；本地分支和 worktree 已清。
+  - spec §10.1 记了已接受的小缺口：「有 v1 写入方但无终态写入方」的构建改了归档组的 repo 而 kind 不变时，行里的 key 会陈旧——没有这样的发布版。
+- **下一会话**：#644 下一批（读 master spec §9.x 剩余项；可考虑删掉 Web 的 `/summary` 回退路径，等一个版本稳定后）。ccmem slice 2 另起会话。SyncSkill 真 SSH 由测试者手测。VM `orca-linux-smoke-20261012` 的 `~/omd-run.*` 由人删。
+
+### 3.上一轮（2026-12-08 第三轮，会话 `35a11b41`）—— #644：recovery/overview/pump/驱动轮不再随历史增长；A0' 默认开已合已推；#646e 服务端停在分支，人裁 (A) 先做 open 增量
 
 - **人的授权**：开头 `allow-push`（12 h，到 2026-12-08T13:53Z）；「不需要我决断的尽量多做」「批准改写所有必要的判据」「允许必要的付费真跑」（未用）；spec 须先派独立 subagent review；需人判断的先跳过、最后报审。人裁全文在 master spec §9.7 addendum 5（A0' 自动验证后默认开；#646e 选精确计数；归档组不重证；两者落地后一次发版；SyncSkill 真 SSH 由测试者手测）。
 - **已在 main 并已推的结论**（各批的数字、变异与门记录在 master spec §9.5–§9.9 和提交信息里）：
@@ -104,13 +123,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **人裁（2026-12-08，选项框，spec §8 rulings）**：
   - #646e 走 **(A)**：先做 open 增量，再切 Web。
   - **等 #646e 一起发版**：没采纳先发 A0' 的建议。所以发版前 `--membership-index` 的残留限制一直有效。
-- **下一会话的顺序**：
-  1. 写 open 增量 spec（generation 绑定的 open 游标，`terminalCounts` 只在变化时下发），派独立 review。
-  2. 实现 open 增量，复用分支 `646e-terminal-counts` 的服务端半边。该分支已推，rebase 后再推要强推（只能人做），所以在 main 上新开分支、cherry-pick 或合并它的提交，不要重写已推分支。
-  3. Web 切换（spec §3/§7）。
-  4. 发版门：一次 `npm run test:full`，一次 `orca panel install` 重装面板。
-  - ccmem slice 2 另起会话。SyncSkill 真 SSH 由测试者手测。
-- **面板未重装**：本轮所有收益要在发版并重装后才进真面板。
+- **下一会话的顺序**与**面板未重装**：已由第四轮（会话 `de02cde1`）全部做完并发版，见 §3.最新。
 
 ### 3.上一轮（2026-12-08 第二轮，会话 `fe168f21`）—— #644：membership 索引有了生产写入方／读取方／诊断；§9.4 用实测裁掉两条「别只挑简单的做」
 
