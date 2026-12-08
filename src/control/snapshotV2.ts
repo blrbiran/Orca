@@ -5,7 +5,7 @@ import { z } from "zod";
 import { git, gitBytes } from "../scheduler/gitExec.js";
 import { archiveFile, captureTree, readArtifact, within, writeArtifact, type ArchiveDependencies } from "./archive.js";
 import { NO_GC, pinAttempt } from "./attemptPin.js";
-import { readRun } from "./budget.js";
+import { readRun } from "./runRecord.js";
 import { verifySnapshot } from "./snapshot.js";
 import { TASK_RESULT_SOURCE_EXCLUSIONS } from "./taskResultProtocol.js";
 import { ControlError } from "./errors.js";

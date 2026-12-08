@@ -12,7 +12,7 @@ import type { ArtifactRef, StopProof } from "./types.js";
 import { ControlError } from "./errors.js";
 import { privateDirectory, assertRegular, syncDirectory } from "./paths.js";
 import { idSchema } from "./schema.js";
-import { readRun } from "./budget.js";
+import { readRun } from "./runRecord.js";
 import { captureSnapshot } from "./snapshot.js";
 export interface ArchiveDependencies {
  assertHeld?:()=>void;

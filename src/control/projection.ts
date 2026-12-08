@@ -3,7 +3,7 @@ import { open, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { ControlStore } from "./store.js";
 import { privateDirectory, syncDirectory } from "./paths.js";
-import { readRun } from "./budget.js";
+import { readRun } from "./runRecord.js";
 import { readCommittedCheckpoint } from "./checkpoints.js";
 import { buildGroupHandoff,buildTaskHandoff } from "./handoff.js";
 async function writeProjection(path:string,bytes:Buffer):Promise<void> {

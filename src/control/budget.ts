@@ -4,7 +4,7 @@ import { controlGraph } from "./graph.js";
 import { randomUUID } from "node:crypto";
 import { hasValidUsageSettlement } from "./usageSettlement.js";
 import type { ControlStore } from "./store.js";
-import type { Amount, BudgetMode, Claim, ClaimInput, ExecutionProfileBinding, Grant, RunView, StopProof, WorkInput } from "./types.js";
+import type { Amount, BudgetMode, Claim, ClaimInput, StopProof, WorkInput } from "./types.js";
 import { ControlError } from "./errors.js";
 import { amountSchema, safeInteger, workSchema } from "./schema.js";
 import { capabilityViewSchema, type CapabilityViewV1 } from "./webProtocol.js";
@@ -15,21 +15,9 @@ import { recordProjectionChange } from "./projectionJournal.js";
 import { noteRunWrite } from "./activity.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { clarifyingLedger } from "./requirementRecords.js";
-export interface RunRecord extends Claim, RunView {
-  remaining:Grant; cumulative:{work:Amount;handoff:Amount}; highWater:number;
-  unknown:{work:boolean;handoff:boolean};breaches:number[];
-  handoffWorkItemId:string|null;
-  predecessorRunId?:string;
-  executionProfile?:ExecutionProfileBinding;
-  handoffProfile?:ExecutionProfileBinding;
-  /** Issue-fixes spec §5.2: ms; set when A1 reserves the first provider attempt / when the run first ends. Absent before schema 9. */
-  startedAt?:number;
-  endedAt?:number;
-}
-export function readRun(store:ControlStore,id:string):RunRecord {
-  const row=store.db.prepare("SELECT body FROM runs WHERE id=?").get(id);
-  if(!row) throw new ControlError("run-not-found");return JSON.parse(String(row.body));
-}
+// readRun and RunRecord live in the leaf runRecord.ts (#644); re-exported so callers keep importing them from here.
+import { readRun, type RunRecord } from "./runRecord.js";
+export { readRun, type RunRecord };
 export function saveRun(store:ControlStore,run:RunRecord):void {
   // Issue-fixes spec §5.2: a state change writes its activity row (and endedAt) in this same transaction.
   noteRunWrite(store,run);

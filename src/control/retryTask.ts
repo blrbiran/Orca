@@ -35,9 +35,10 @@ import { refuseFlowChild } from "../flow/groups.js";
 import { readBudgetProposal, readWork, saveWork } from "./queries.js";
 import { overGrantBlockRuns, unblockedStatus } from "./overGrantBlock.js";
 import {
-  ADOPTABLE_STATES, commandSuccess, groupCommandTarget, latestRequestForRun, readRunBody, readStopIntent,
+  ADOPTABLE_STATES, commandSuccess, groupCommandTarget, readRunBody, readStopIntent,
   saveRunBody,
 } from "./stopIntent.js";
+import { latestRequestForRun } from "./handoffRequest.js";
 
 /**
  * Issue fixes spec §4.2(2) (human ruling H2): a task whose current run ccloop ended failed is started again. In one

@@ -6,7 +6,7 @@ import { readArchivedPlan, readBudgetProposal } from "./queries.js";
 import { idSchema } from "./schema.js";
 import { readCanonicalRecord } from "./snapshot.js";
 import { readObservedPathChain } from "./observedPathAmendment.js";
-import { latestRequestForRun } from "./stopIntent.js";
+import { latestRequestForRun } from "./handoffRequest.js";
 import type { ControlStore } from "./store.js";
 import { hasValidUsageSettlement, settlementSame } from "./usageSettlement.js";
 import { dispatchEnvelopeSchema } from "./webProtocol.js";

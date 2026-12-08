@@ -6,7 +6,7 @@ import { correctionTargetOf, type CorrectionTarget } from "../corrections/target
 import { decisionEventSchema, type DecisionEvent } from "../ledger/schema.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import type { AgentSelection } from "./agentSelection.js";
-import { readRun } from "./budget.js";
+import { readRun } from "./runRecord.js";
 import { driveRecordSchema } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
 import { gitChild } from "./integrationGit.js";

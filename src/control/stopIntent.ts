@@ -4,7 +4,7 @@ import { interruptFlowCall, isFlowCallRun } from "../flow/calls.js";
 import { refuseFlowChild } from "../flow/groups.js";
 import { queueStartForSlot, recordStarted } from "./orchestration.js";
 import { hasOptionalTaskPolicy, hasTokenPolicy } from "./fundedAllowance.js";
-import { hasValidUsageSettlement, type UsageSettlement } from "./usageSettlement.js";
+import type { UsageSettlement } from "./usageSettlement.js";
 import { createHash } from "node:crypto";
 import { readCommittedCheckpointSync } from "./checkpoints.js";
 import { z } from "zod";
@@ -13,6 +13,8 @@ import { ceilingStopWait } from "./usagePause.js";
 import { applyWebCommand, updateRevision, type WebCommandContext } from "./commandLedger.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { add, blocked, hasObservedUsage, readGroupBody, readRun, releaseCommitment, same, setAllocationStates, type GroupBody } from "./budget.js";
+import { latestRequestForRun, parseStored, readHandoffRequest, readRunBody, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
+export { latestRequestForRun, readHandoffRequest, readRunBody, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 import { ControlError } from "./errors.js";
 import { clearSpendCapBlock } from "./spendCaps.js";
 import { recordProjectionChange } from "./projectionJournal.js";
@@ -33,7 +35,6 @@ import type { Amount, HandoffRequest } from "./types.js";
 import type { ExecutionProfileRouter } from "./profiles.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
-import type { AgentSelection } from "./agentSelection.js";
 
 export type StopMode = "pause" | "shutdown" | "handoff";
 /**
@@ -87,7 +88,6 @@ export const HANDOFF_DEADLINE_MS = 30 * 60_000;
 const OPEN_STATES = ["request-pending", "latched", "collecting"];
 /** An outcome-unknown request still owns its run, so a later stop joins it rather than opening a second one. */
 export const ADOPTABLE_STATES = [...OPEN_STATES, "outcome-unknown"];
-const SETTLED_STATES = ["settled-recoverable", "settled-restartable", "settled-unrecoverable", "settled-failed"];
 /** abandonRun.ts RUN_ABANDONED (not imported: abandonRun.ts imports this module): an abandoned run's and its request's code. */
 const RUN_ABANDONED_CODE = "run-abandoned";
 
@@ -112,50 +112,6 @@ const stopIntentBodySchema = z
   })
   .strict();
 
-const handoffRequestBodySchema = z
-  .object({
-    requestId: idSchema,
-    runId: idSchema,
-    state: z.enum(["request-pending", "latched", "collecting", ...SETTLED_STATES, "outcome-unknown"]),
-    deadlineAt: canonicalTimestampSchema,
-    phaseAttemptOrdinal: safeInteger.positive(),
-    failureCode: z.string().min(1).nullable(),
-    evidenceIds: z.array(idSchema),
-  })
-  .strict();
-
-export type HandoffRequestBody = z.infer<typeof handoffRequestBodySchema>;
-export interface RunBody {
-  runId: string;
-  groupId: string;
-  workItemId: string;
-  taskId: string | null;
-  estimateId: string | null;
-  generation: number;
-  graphVersion: number;
-  phase: "estimate" | "work" | "handoff" | "single-call";
-  state: string;
-  claimOrdinal: number | null;
-  providerAttemptOrdinal: number;
-  ownerToken: string;
-  grant: { work: Amount; handoff: Amount };
-  remaining: { work: Amount; handoff: Amount };
-  cumulative: { work: Amount; handoff: Amount };
-  unknown: { work: boolean; handoff: boolean };
-  failureCode: string | null;
-  executionProfile: { profileId: string; profileHash: string };
-  handoffProfile: { profileId: string; profileHash: string } | null;
-  /** Absent on an estimate run, which has no agent selection (plan T10 gives it the estimator's). */
-  agent?: AgentSelection;
-  [key: string]: unknown;
-}
-
-function parseStored<T>(schema: z.ZodType<T>, value: string, detail: string): T {
-  const parsed = schema.safeParse(JSON.parse(value));
-  if (!parsed.success) return blocked(`${detail}:${parsed.error.issues[0]?.message ?? "invalid"}`);
-  return parsed.data;
-}
-
 export function groupCommandTarget(command: RawAuthorityCommandV1): string {
   // Agent selection spec §12 I10 (plan-review P7): positively exclude the settings-scoped targets
   // (repository, operator) instead of assuming everything else carries a groupId.
@@ -175,12 +131,6 @@ export function saveGroupBody(store: ControlStore, group: GroupBody): void {
   writeGroupBody(store, group.groupId, JSON.stringify(group));
 }
 
-export function readRunBody(store: ControlStore, runId: string): RunBody {
-  const row = store.db.prepare("SELECT active,body FROM runs WHERE id=?").get(runId);
-  if (!row) throw new ControlError("run-not-found");
-  return JSON.parse(String(row.body)) as RunBody;
-}
-
 export function saveRunBody(store: ControlStore, run: RunBody, active: boolean | null = null): void {
   // Issue-fixes spec §5.2: a state change writes its activity row (and endedAt) in this same transaction.
   noteRunWrite(store, run);
@@ -197,27 +147,6 @@ export function saveHandoffRequest(store: ControlStore, groupId: string, request
   const changed = store.db.prepare("UPDATE handoff_requests SET state=?,body=? WHERE group_id=? AND id=? AND body<>?")
     .run(request.state, canonicalBytes(request).toString("utf8"), groupId, request.requestId, canonicalBytes(request).toString("utf8")).changes;
   if (changed > 0) recordProjectionChange(store, [groupId]);
-}
-
-export function readHandoffRequest(store: ControlStore, groupId: string, requestId: string): { request: HandoffRequestBody; bodyJson: string } {
-  const row = store.db.prepare("SELECT state,body FROM handoff_requests WHERE group_id=? AND id=?").get(groupId, requestId);
-  if (!row) throw new ControlError("handoff-request-conflict");
-  const bodyJson = String(row.body);
-  const request = parseStored(handoffRequestBodySchema, bodyJson, "handoff-request-invalid");
-  if (request.requestId !== requestId || request.state !== String(row.state) || canonicalBytes(request).toString("utf8") !== bodyJson) {
-    return blocked("handoff-request-identity");
-  }
-  if (request.state === "settled-failed") {
-    const run = readRunBody(store, request.runId), marker = run.usageSettlement as UsageSettlement | undefined;
-    if (marker?.reservationDisposition !== "released" || marker.handoffResolution?.requestId !== requestId || !hasValidUsageSettlement(store, run as never)) return blocked("handoff-manual-settlement-invalid");
-  }
-  return { request, bodyJson };
-}
-
-/** The newest request a run owns is the only one a stop may act on. */
-export function latestRequestForRun(store: ControlStore, groupId: string, runId: string): HandoffRequestBody | null {
-  const row = store.db.prepare("SELECT id FROM handoff_requests WHERE group_id=? AND run_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, runId);
-  return row ? readHandoffRequest(store, groupId, String(row.id)).request : null;
 }
 
 export function readStopIntent(store: ControlStore, groupId: string): StopIntentV1 | null {

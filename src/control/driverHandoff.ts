@@ -9,9 +9,10 @@ import { hashPayload } from "./commands.js";
 import { ControlError } from "./errors.js";
 import { peerFailureLogLine } from "./ccloopPort.js";
 import {
-  ADOPTABLE_STATES, handoffRequestFromOutbox, latestRequestForRun, readHandoffRequest, readStopIntent, saveHandoffRequest,
+  ADOPTABLE_STATES, handoffRequestFromOutbox, readHandoffRequest, readStopIntent, saveHandoffRequest,
   settleAbandonedRunInTransaction, settleCompletedRunRequestInTransaction, settleHandoffRequestInTransaction, settleNeverStartedRunInTransaction, type HandoffRequestBody,
 } from "./stopIntent.js";
+import { latestRequestForRun } from "./handoffRequest.js";
 import { abandonOf, abandonSettlementOf, lowerAbandonedCeiling, RUN_ABANDONED } from "./abandonRun.js";
 import { readWorkspaceSetting } from "./workspaceSettings.js";
 import { isSingleCallRun, isWebWorkRun } from "./webDispatch.js";

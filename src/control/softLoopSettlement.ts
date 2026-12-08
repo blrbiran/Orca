@@ -6,7 +6,7 @@
  * record of why it was not (§3.3). Code only (Rule 5).
  */
 import { approximateUsageApplies } from "./approximateUsage.js";
-import { readRun } from "./budget.js";
+import { readRun } from "./runRecord.js";
 import { withCommandContext } from "./commandClient.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { ControlError } from "./errors.js";
@@ -14,7 +14,8 @@ import { hasTokenPolicy } from "./fundedAllowance.js";
 import { readBudgetProposal, readGroup } from "./queries.js";
 import { bookObservedFloor, finishUsageSettlement, settlementAdmission } from "./settleUnknownUsage.js";
 import { approximateCommandId, softLoopSince } from "./softLoopSince.js";
-import { commandSuccess, groupCommandTarget, latestRequestForRun } from "./stopIntent.js";
+import { commandSuccess, groupCommandTarget } from "./stopIntent.js";
+import { latestRequestForRun } from "./handoffRequest.js";
 import { releasedSettlementCheckpoint, settlementProof, usageSettlementSchema, type SettlementRun } from "./usageSettlement.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";

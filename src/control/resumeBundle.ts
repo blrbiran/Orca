@@ -4,7 +4,7 @@ import { lstat, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef } from "./types.js";
-import { readRun } from "./budget.js";
+import { readRun } from "./runRecord.js";
 import { readArtifact } from "./archive.js";
 import { readCommittedCheckpoint } from "./checkpoints.js";
 import { ControlError } from "./errors.js";

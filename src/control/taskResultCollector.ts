@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { AdmissionGate } from './admissionGate.js';
 import { writeArtifact } from './archive.js';
-import { readRun } from './budget.js';
+import { readRun } from './runRecord.js';
 import { sha256Canonical } from './canonicalJson.js';
 import { ControlError } from './errors.js';
 import type { ExecutionPort, StartEnvelope } from './executionPort.js';

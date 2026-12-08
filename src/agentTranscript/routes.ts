@@ -14,7 +14,7 @@
 import type { Express, Request, Response } from "express";
 import type { ExecutionPort } from "../control/executionPort.js";
 import type { ControlStore } from "../control/store.js";
-import { readRun } from "../control/budget.js";
+import { readRun } from "../control/runRecord.js";
 import { sendControlError, sendMappedControlError } from "../panel/controlErrors.js";
 import type { Principal } from "../panel/permissions.js";
 import { panelIndexCache, type IndexCache } from "./lineIndex.js";
