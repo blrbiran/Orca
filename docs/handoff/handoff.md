@@ -106,9 +106,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
   - **等 #646e 一起发版**：没采纳先发 A0' 的建议。所以发版前 `--membership-index` 的残留限制一直有效。
 - **下一会话的顺序**：
   1. 写 open 增量 spec（generation 绑定的 open 游标，`terminalCounts` 只在变化时下发），派独立 review。
-  2. 实现 open 增量；分支 `646e-terminal-counts` rebase 进来。
+  2. 实现 open 增量，复用分支 `646e-terminal-counts` 的服务端半边。该分支已推，rebase 后再推要强推（只能人做），所以在 main 上新开分支、cherry-pick 或合并它的提交，不要重写已推分支。
   3. Web 切换（spec §3/§7）。
-  2. 发版门：一次 `npm run test:full`，一次 `orca panel install` 重装面板。
+  4. 发版门：一次 `npm run test:full`，一次 `orca panel install` 重装面板。
   - ccmem slice 2 另起会话。SyncSkill 真 SSH 由测试者手测。
 - **面板未重装**：本轮所有收益要在发版并重装后才进真面板。
 
