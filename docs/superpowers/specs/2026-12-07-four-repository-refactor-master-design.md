@@ -1045,3 +1045,17 @@ and refreshHistoryAcceptance (12.4 ms). markGroupsDone now reads a partial index
 archived skip — every round it re-proves every local-delivery group's history, done and archived ones included (git ref
 reads per group), so that a moved target revokes an acceptance. Bounding it means deciding whether an archived (or
 long-done) group's acceptance is still re-proved; that is a product decision, listed for the human.
+
+### §9.7 addendum 5 and the 2026-12-08 human rulings
+
+Rulings (human, session `35a11b41`, 2026-12-08, by option form; each the agent's recommended option unless noted):
+1. **A0' default on, after automated verification.** Write the older-binary-opens-newer-store and Linux index/backfill
+   checks as repeatable criteria (temporary stores; a container or CI for Linux); when they pass, flip the default; the
+   live path stays as the fallback. No manual observation period.
+2. **#646e: (a) exact terminal counts by projection** (trigger-maintained like the membership projection), then switch
+   the Web to the open-only read by default.
+3. **Archived groups' history acceptance is not re-proved** — done in this batch: refreshHistoryAcceptance skips an
+   archived group; 12.4 → 0.3 ms at 4,000 archived; the full pump+driver pass 6.8 ms against 6.2 ms with no history.
+4. **Release once A0' and #646e have landed**: one `npm run test:full`, one panel reinstall.
+5. **SyncSkill real-SSH timing: a tester measures by hand** (not the agent's recommended option, which was a disposable
+   host for the agent).
