@@ -64,7 +64,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-08 第五轮，会话 `67427850`）—— #644：运行时的稳态成本——泄漏 worker 修复、轮询降 11×、测试泄漏守卫、SyncSkill 往返 9→5；已发版
+### 3.最新（2026-12-09 第六轮，会话 `39dac7db`）—— #644：先量「人在等什么」——最大的等待在 ccmem hook；warm hook 服务、常驻向量索引、稳定区 O(n)；Orca 大环 197→20
+
+- **人的授权**：消息开头 `allow-push`；「都按你的建议做」「批准改写所有必要的判据」「允许必要的付费真跑」（未用）；主要改动后本地合 main；repin 可推 ccloop、repin 后可推 Orca、全部完成后可推四仓；spec 先派独立 review 再写 plan 实现；卡住先按建议做、最后报审。另：人让 agent 重装全局 syncskill（已做：它是 `npm link` 到 syncskill 主检出的软链，在主检出 `npm run build` 即重装，dist 从 12-08 11:00 更新到 `467afd0`）。
+- **第 0 步（测量，master spec §9.11）**：按「频率 × p50」排人感受到的等待，数据取人自己的 `~/.claude/ccmem/metrics.jsonl`（7 天）：ccmem prompt-submit hook 每周 3,471 次、p50 807 ms／p99 3.2 s，约 47 分钟／周——远大于 Orca 任何读路径（已是 1 ms 级）。Orca CLI 冷启动 180–440 ms（`--help` 也加载 341 个文件），记为候选。
+- **ccmem（已在 main、默认开、已上线并核对）**：spec `ccmem/docs/superpowers/specs/2026-12-09-warm-hook-service-design.md`（独立 review 11 条全采纳，§9 处置、§10 实测）。①daemon 的 worker 线程经 `0600` Unix socket 跑 hook，hook 变薄客户端；服务不在／拒绝（磁盘代码变了、cwd 不可读、root 不符）／100 ms 内不 ready ⇒ 原样 inline；`ready`/`go` 两段握手保证一条 prompt 绝不处理两次；请求带客户端整套 env、stderr 交回客户端。②常驻向量索引与全表扫描**逐位相同**（只缓存向量；资格每次读库；刷新是 TEMP 表里 `(id, updated_at)` 的 SQL 差集，无 schema 变更）。③稳定区填充从 O(n²) 改 O(n)（inline 也受益）。**真库副本 110 条真实 prompt：stdout 与 context 文件逐字节 110/110 相同**；hook 进程 p50 531→335 ms（负载 33；服务内一次 prompt p50 262 ms：embed 62、向量 48、LIKE 33、稳定区 37、git 21）。变异 12 个全部见红（2 个首轮绿，补判据后红）。
+- **Orca 大环（已合 main）**：研究发现最大 SCC 197 个文件里 142 个只因类型边在环里；五片符号搬家（约 250 行、零行为变化）把最大环 197→20，基线已下调（棘轮）。同时是 CLI 冷启动的杠杆（加载环里任一文件就加载整个环）。
+- **定性不做的**：`commandScope.ts` 不折叠（58 行，CLI 侧异步镜像，折叠需新抽象，Rule 2，已关）；ccmem LIKE 回退 ~33 ms（要 trigram FTS = 迁移 = 人跑 `admin migrate`）；project-key 的 git spawn ~21 ms（精确缓存要追踪 git 读的所有配置文件，错一次记忆就进错项目）。
+- **上线核对**：ccmem 主检出就是线上（插件软链、Codex hooks、daemon plist）；合入后 daemon 按 #581 自重启，`~/.claude/ccmem/hook.sock`（0600）在听，首条真实 prompt `hook_path: service`、无错，但 2,676 ms——daemon 重启后第一个请求现场建索引。daemon RSS ~135→~277 MB。回退：config `"hook_service": {"enabled": false}`，或回退提交（daemon 自重启、socket 消失即全 inline），无 schema 变化。详见 ccmem handoff §1.最新。
+- **Orca 门**：拆环分支 `npm test`（按改动选 494 文件）4,574 过 5 跳（opt-in）exit 0，26 个慢文件推迟到 `test:full` 未跑；`check-imports` 17/123/20/259 exit 0；`check-read-budgets`、`check:deletions`、build 均 0；变异（加回一条边）见红。合入 main 前把 main 合进分支（只多一个 checkpoint json，代码同一棵树）。**未发版**：纯重构、零行为变化，下次发版带上；面板仍跑 `5bd15c46` release。
+- **没做／下一会话**：①worker 启动时预热常驻索引（首条 prompt 不再付 ~2.7 s）；②`PanelCorrections` 搬进 `webServiceTypes.ts`（消掉 4 条新类型边）；③Orca CLI 冷启动（拆环后重测 `orca --help`/`status`，再决定是否打包）；④ccmem LIKE→trigram FTS（迁移，需人跑 `admin migrate`，先写 spec）；⑤测试去重工具（逐文件覆盖／变异）仍未做；⑥Web `/summary` 回退路径等稳定后删；⑦ccmem slice 2 另起会话。
+- **等人的**：①一个非本会话留下的 vitest worker 进程 pid 21340（父 21055，跑了 ~23 小时、占 ~56% CPU），先 `ps -p 21340 21055` 看再 `kill -TERM`；②拆环 agent 留下的变异副本 `/Users/biran/code/skills/orca/.wt-644-cycles-mut` 与日志 `.wt-644-cycles-logs/` 可删；③本会话越过 T2（约 470k／450k），已按 Rule 6 报告。
+
+### 3.上一轮（2026-12-08 第五轮，会话 `67427850`）—— #644：运行时的稳态成本——泄漏 worker 修复、轮询降 11×、测试泄漏守卫、SyncSkill 往返 9→5；已发版
 
 - **人的授权**：消息开头 `allow-push`；「尽量完整做完」「批准改写所有必要的判据」「允许必要的付费真跑」（未用）；repin 可推 ccloop、repin 后可推 Orca、全部完成后可推四仓；spec 先派独立 review；卡住先按建议做、最后报审。另：人让 agent 代跑 `orca panel install`（参数取自 `~/.orca/panel/service.json`，dry-run 四文件逐字节一致后才装，已装）、删 VM `~/omd-run.*`（已删）、在 VM 上实测 SyncSkill 真 SSH（已测）。
 - **已在 main、已推、已发版**（面板跑 `5bd15c46` release，ccloop pin `85d78a9`；`orca status` 全 ok）。结论与数字全在 master spec §9.10，这里只列入口：

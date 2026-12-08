@@ -1109,3 +1109,62 @@ largest waste outside any read path.
 7. **Test mass** (Orca ~1,500 test files, ~150 lines each, no dominant file): cutting "duplicate tests" needs per-file
    coverage or mutation evidence that a removed criterion's mutants stay red elsewhere (Rule 9); not scheduled until a
    tool computes it. This is the honest limit on "half the tests".
+
+## §9.11 Round six (2026-12-09, session `39dac7db`) — what a person waits for, measured; the largest wait was not in Orca
+
+Earlier rounds measured Orca's read paths (now 1 ms-class) and the runtime's idle cost (§9.10). This round asked a
+different question first: **which wait does a person feel most often, and how long is it?** Ranked by frequency × p50
+from the person's own data (`~/.claude/ccmem/metrics.jsonl`, 7 days to 2026-12-09):
+
+| wait | per week | p50 | p90 | p99 | person-time / week |
+|---|---:|---:|---:|---:|---:|
+| ccmem `prompt-submit` hook (every prompt, every agent) | 3,471 | 807 ms | 1,709 | 3,172 | ≈ 47 min |
+| ccmem `session-start` + `stop` | 2,245 | ≈ 230 ms | ≈ 600 | ≈ 1,800 | ≈ 9 min |
+| Orca CLI cold start (`orca --help` / `orca status`, load ≈ 8) | agent-driven | 180 / 440 ms | | | not a person's wait |
+
+(`ms_total` starts at `hook.mjs`'s first line; node's own ~30 ms start is on top.) So the first performance slice of this
+round is in ccmem, not Orca. Profile of one prompt on a `.backup` copy of the real store: the vector read (11,240 rows ×
+4 KiB, decoded every prompt), a quadratic stable-section fill, module loading, the `git` spawn for the project key —
+nearly all work a warm process does once.
+
+### What landed (ccmem spec `2026-12-09-warm-hook-service-design.md`, independently reviewed, 11 findings taken)
+
+1. **Warm hook service** (ccmem): the daemon runs the hooks in a worker thread over a `0600` Unix socket; the hook is a
+   thin client that runs inline whenever the service is absent, refuses (code changed on disk, root, cwd unreadable to
+   a launchd agent) or does not say `ready` within 100 ms. A two-step `ready`/`go` handshake means a prompt is never
+   handled twice; after `go` a lost connection gives the empty context a budget expiry gives today. Requests run with
+   the client's environment and return its stderr. Off by default in the slice that adds it; on in a separate commit.
+2. **Resident vector index**, exactly the scan's answer: only vectors are cached; eligibility is read from the store on
+   every query; refresh is an exact SQL-side diff of `(id, updated_at)` in a connection-private TEMP table (no schema
+   change, so no `admin migrate` and no frozen hooks). Criterion: bit-identical top-k and cosines through inserts,
+   re-embeds, eligibility flips that skip `updated_at`, deletions, a day-long clock step, two writes in one ms.
+3. **Stable section fill O(n) instead of O(n²)**: running byte sums replace re-rendering the section per candidate;
+   the old implementation is the test oracle (400 random rounds incl. CJK, emoji, trailing whitespace, oversized rows).
+   This one also speeds the inline hook.
+
+Numbers (bench `ccmem/docs/research/2026-12-09-warm-hook-bench.mjs`, 110 real prompts, two copies of the real store,
+real ollama embeddings; equality of stdout and context-file bytes per prompt): see the as-built note in the ccmem spec.
+
+### Decided without a slice
+
+- **`commandScope.ts` stays.** 58 lines; it is the CLI-side, async mirror of the descriptor's route targets, and the
+  descriptor's `target()` needs a store the CLI does not have. Folding it needs a remote-store adaptor — a new abstraction
+  for 58 lines (Rule 2). Closed.
+- **The ccmem LIKE fallback** (~33 ms on CJK prompts, `LOWER(content) LIKE` over every row) needs a trigram FTS index —
+  a schema migration, so a human `admin migrate`. Listed, not scheduled.
+- **The project-key `git` spawn** (~21 ms) is exact only if every config file git reads is tracked; a cache that can be
+  wrong files memories under the wrong project. Listed, not scheduled.
+
+### Orca: the big import cycle
+
+A research pass (scripts in the session scratchpad; numbers reproduced by `node scripts/check-imports.mjs`) found that
+142 of the 197 files in the largest cycle are there only through type edges, and that five symbol moves (≈ 250 lines,
+no behaviour change) take the largest SCC 197 → 20. That is also the CLI start-up lever: loading any file of an SCC
+loads all of it. As built (`refactor(control): budget owns the commitment ledger writes stopIntent lent it` and four
+more, then `chore(imports): lower the import-cycle baseline after the #644 slices`): gate after each slice 197 → 112 → 85
+→ 71 → 24 → 20; final `import cycles: 17, 123 files, largest 20, 259 cyclic edges` (was 11 / 252 / 197 / 1,180 — more,
+smaller cycles), baseline lowered so a re-added edge fails (shown: re-adding `budget → stopIntent` gives largest 62,
+exit 1). Code moved byte for byte. `npm test` on the branch: 494 files, 4,574 passed, 5 skipped (the opt-in ones), 26
+deferred to `test:full`, exit 0; build exit 0. Known residual: four new type-only edges through `webServiceTypes.ts`
+(it imports `PanelCorrections` from `correctionCommands.ts`); moving that type into the leaf is the next small cut.
+Intermediate commits 2–5 fail the gate alone (the baseline moves in the last commit).
