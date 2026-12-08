@@ -1036,3 +1036,12 @@ taken:
    scan rather than an error. The plan criterion pins that the writable path uses `runs_streak`.
 7. Write cost measured by the reviewer: +18 µs per `runs` update with the one index (11.5 → 30 µs), against 28–30 ms of
    read saved per pass at 20,000 runs; accepted.
+
+### §9.7 addendum 4 (same day, seventh batch) — what the pump and driver still pay per round
+
+Pump-pass bench with the projection read, 4,000 archived groups: every step ≤ 2.1 ms except markGroupsDone (13.5 ms)
+and refreshHistoryAcceptance (12.4 ms). markGroupsDone now reads a partial index of exactly its candidates
+(`groups_done_candidates`): 0.02 ms, projection or not. refreshHistoryAcceptance is left as it is on purpose: it has no
+archived skip — every round it re-proves every local-delivery group's history, done and archived ones included (git ref
+reads per group), so that a moved target revokes an acceptance. Bounding it means deciding whether an archived (or
+long-done) group's acceptance is still re-proved; that is a product decision, listed for the human.
