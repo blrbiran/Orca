@@ -120,6 +120,9 @@ describe("opt-in open group reads", () => {
     expect(v1.groups.map(g => g.groupId)).toEqual([GROUP, "old-archive", "old-closed"]);
     expect(v1.unreadable?.map(g => g.groupId)).toEqual(["broken-json", "broken-mark"]);
     for (let i = 0; i <= projectionJournalRetention; i++) recordProjectionChange(panel.store, [GROUP]);
+    // Open-deltas spec §4: the terminal counts are built once per process and generation (live mode: every body, the
+    // oracle), then advanced over the journal. Warm them here, so what is measured below is the open reset itself.
+    expect((await read(panel, path)).resetRequired).toBe(true);
     const counter = installControlReadCounters(panel.store);
     try {
       for (const since of [0, Number.MAX_SAFE_INTEGER]) {

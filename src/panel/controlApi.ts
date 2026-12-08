@@ -62,7 +62,9 @@ import { costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
 import { confirmKnownRed, knownRedAtBase, type KnownRedAtBase } from "../control/knownRedAtBase.js";
 import { preexistingFailureWaiting } from "../control/preexistingFailure.js";
 import { modelFailureHistory } from "../control/modelHealth.js";
-import { terminalCounts } from "../control/terminalCounts.js";
+import { currentTerminalCounts } from "../control/terminalCounts.js";
+import { observeForeignCommits } from "../control/openCursor.js";
+import { readProjectionState } from "../control/projectionJournal.js";
 
 export interface ControlReadApiDeps {
   store: ControlStore;
@@ -211,6 +213,22 @@ function sinceChangeSeq(req: Request): number | null {
   return value;
 }
 
+/**
+ * Open-deltas spec §3: the open-groups cursor -- `sinceChangeSeq` alone (the v1 shape), both keys, or neither. Each is a
+ * canonical decimal safe integer; any other key, or `generation` alone, is query-invalid.
+ */
+function openGroupsCursor(req: Request): { since: number; generation: number | null } | null {
+  const keys = Object.keys(req.query);
+  if (keys.length === 0) return null;
+  const allowed = keys.every(key => key === "sinceChangeSeq" || key === "generation") && keys.includes("sinceChangeSeq");
+  if (!allowed) throw new ControlError("query-invalid");
+  const decimal = (raw: unknown) => {
+    if (typeof raw !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new ControlError("query-invalid");
+    return Number(raw);
+  };
+  return { since: decimal(req.query.sinceChangeSeq), generation: keys.includes("generation") ? decimal(req.query.generation) : null };
+}
+
 /** Issue #202: the funding preview's optional retry question; both keys or neither, `tokens` a non-negative safe integer. */
 function retryPreviewQuery(req: Request): { taskId: string; tokens: number } | null {
   const keys = Object.keys(req.query);
@@ -350,19 +368,29 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   }));
 
   app.get("/api/control/open-groups", asyncRoute((req, res) => {
-    let since: number | null;
-    try { since = sinceChangeSeq(req); }
+    let cursor: ReturnType<typeof openGroupsCursor>;
+    try { cursor = openGroupsCursor(req); }
     catch {
-      sendControlError(res, 400, "query-invalid", "sinceChangeSeq must be a canonical decimal safe integer");
+      sendControlError(res, 400, "query-invalid", "sinceChangeSeq (and optionally generation) must be canonical decimal safe integers");
       return;
     }
     const view = readOnlySnapshot(deps.store, () => {
+      // Open-deltas spec §2.4: the first statement fixes the snapshot; the generation is observed inside it. A cursor of
+      // another generation may have missed a write the journal never saw, so it is answered as if it had none (reset).
+      readProjectionState(deps.store);
+      const generation = observeForeignCommits(deps.store);
+      const stale = cursor !== null && cursor.generation !== null && cursor.generation !== generation;
+      const since = cursor === null || stale ? null : cursor.since;
+      const continuation = cursor !== null && cursor.generation === generation;
       const cache: GroupSourceCache = new Map();
-      const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead);
+      const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead, continuation);
       const overview = readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults(), { groupIds, changeSeq: summary.changeSeq });
-      // #646e: the terminal chips' exact counts, in the same snapshot (spec 2026-12-08-terminal-counts-and-web-open-read-design.md).
+      // #646e: the terminal chips' exact counts, on every reset and every delta that moved anything; absent only on the
+      // unchanged tick, where they are the counts at the cursor (open-deltas spec §3, §4).
+      const moved = summary.resetRequired || summary.groups.length > 0 || removedGroupIds.length > 0 || (summary.unreadable?.length ?? 0) > 0;
       return { ...summary, schema: "orca-control-open-groups-v1", groups: awaitingConfirm(withNeedsYouFromOverview(overview, summary.groups)), removedGroupIds,
-        terminalCounts: terminalCounts(deps.store, deps.openMembershipRead) };
+        generation, since: cursor === null ? null : { changeSeq: cursor.since, generation: cursor.generation },
+        ...(moved ? { terminalCounts: currentTerminalCounts(deps.store, deps.openMembershipRead, generation) } : {}) };
     });
     res.json(view);
   }));

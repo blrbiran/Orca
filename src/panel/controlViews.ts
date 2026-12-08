@@ -1260,11 +1260,15 @@ function readControlSummaryScoped(
 }
 
 /** Open membership is derived from the same archive mark as V1, without loading historical group snapshots. */
-export function readOpenGroupSummary(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode?: "verified-membership-snapshot") {
-  return withReadScope(store, () => readOpenGroupSummaryScoped(store, epoch, since, cache, mode));
+/**
+ * `continuation`: the caller has proven the cursor's generation is current (openCursor.ts), so no write since `since`
+ * escaped the journal -- the indexed mode may then answer a delta too (open-deltas spec §3). Without it, as before.
+ */
+export function readOpenGroupSummary(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode?: "verified-membership-snapshot", continuation = false) {
+  return withReadScope(store, () => readOpenGroupSummaryScoped(store, epoch, since, cache, mode, continuation));
 }
 
-function readOpenGroupSummaryScoped(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode?: "verified-membership-snapshot") {
+function readOpenGroupSummaryScoped(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode: "verified-membership-snapshot" | undefined, continuation: boolean) {
   const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
   const covered = since !== null && since <= changeSeq && !(oldestRetainedSeq > 0 && since < oldestRetainedSeq - 1);
   // The journal's changed ids since the cursor, flow groups left out (they are never cards, so never "removed").
@@ -1272,9 +1276,10 @@ function readOpenGroupSummaryScoped(store: ControlStore, epoch: string, since: n
   // Numeric v1 cursors cannot prove continuity after unjournaled repair. The opt-in reader is replacement-only: it always
   // answers the whole open set (reset), but still names what the journal says left it since the cursor (#644 §9.6), so a
   // client holding terminal groups can tell something turned terminal.
+  // A continuation classifies each changed id live, so it never needs the index; the index serves resets only.
   const indexedMode = mode === "verified-membership-snapshot";
-  const reset = indexedMode || !covered;
-  const indexed = indexedMode ? indexedOpenMembershipIds(store) : null;
+  const reset = (indexedMode && !continuation) || !covered;
+  const indexed = indexedMode && reset ? indexedOpenMembershipIds(store) : null;
   const groupIds = indexed ?? liveOpenGroupIds(store, reset ? null : changed);
   const members = new Set(groupIds);
   return {

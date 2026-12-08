@@ -53,7 +53,7 @@ it("serves open groups on a real Unix socket with the existing header and token 
   ]);
   expect([open.status, legacy.status]).toEqual([200, 200]);
   const expected = JSON.parse(legacy.text);
-  expect(JSON.parse(open.text)).toEqual({ ...expected, schema: "orca-control-open-groups-v1", removedGroupIds: [], terminalCounts: [] });
+  expect(JSON.parse(open.text)).toEqual({ ...expected, schema: "orca-control-open-groups-v1", removedGroupIds: [], generation: 0, since: null, terminalCounts: [] });
 });
 
 it("qualifies full replacement over authenticated HTTP and the actual socket on one store", async () => {
@@ -84,7 +84,8 @@ it("qualifies full replacement over authenticated HTTP and the actual socket on 
   const initial = await readPair(route);
   expect(initial).toMatchObject({ resetRequired: true, groups: [{ groupId: "open" }], removedGroupIds: [] });
   const cursor = `${route}?sinceChangeSeq=${initial.changeSeq}`;
-  expect(await readPair(cursor)).toEqual(initial);
+  // A v1 cursor (no generation) in the indexed mode is still replacement-only; only the echo differs.
+  expect(await readPair(cursor)).toEqual({ ...initial, since: { changeSeq: initial.changeSeq, generation: null } });
 
   const other = new DatabaseSync(join(w.state, "control.sqlite"));
   try { other.exec("UPDATE groups SET body=json_remove(body,'$.archived') WHERE id='terminal'"); }
