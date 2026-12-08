@@ -3,6 +3,7 @@
 // engine and yaml (via `orca schedule`'s id helper in the registry), and the whole panel server with its control plane
 // (via the service config's argument check, which `orca status` reaches). Measured at this commit with dist and a load
 // counter: --help 344 -> 190 files, status 735 -> 215; wall p50 at load ~140: --help 224 -> 166 ms, status 1099 -> 636 ms.
+// Second cut (split-reason meanings and PanelAnswer to leaves): --help 190 -> 161 files, 142 -> 119 ms at load ~43.
 // The test counts what node actually loads (a load hook), not a static import graph, so a dynamic import counts only
 // when it runs.
 import { spawnSync } from "node:child_process";
@@ -19,6 +20,8 @@ const HOOK = "data:text/javascript," + encodeURIComponent(
 
 /** The roots of the heavy closures: the panel server, the control store, the flow kernel, the schedule model (flow templates, yaml). */
 const HEAVY = ["src/panel/server.ts", "src/control/store.ts", "src/flow/kernel.ts", "src/control/schedules/model.ts"];
+/** The split validator (for explainSplitReason) and the panel session client (for PanelAnswer). */
+const HELP_HEAVY = ["src/control/requirementSplit.ts", "src/commands/panelCommand.ts"];
 
 /** The repository-relative src/ files one node process loads, and its exit code. */
 function loaded(nodeArgs: string[]): { files: string[]; packages: string[]; status: number | null; stderr: string } {
@@ -46,8 +49,11 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     expect(files).toContain("src/control/schedules/scheduleId.ts");
     for (const heavy of HEAVY) expect(files).not.toContain(heavy);
     expect(packages.filter((url) => url.includes("/node_modules/yaml/"))).toEqual([]);
-    // 180 at this commit (262 before). A ratchet with headroom: a new static import of a heavy module lands far above it.
-    expect(files.length).toBeLessThanOrEqual(200);
+    // The registry's read rows format with these; each pulls in far more than the formatter it needs (second cut).
+    for (const heavy of HELP_HEAVY) expect(files).not.toContain(heavy);
+    // 151 measured (180 after the first cut, 262 before it). A ratchet with headroom: a new static import of a heavy
+    // module lands above it.
+    expect(files.length).toBeLessThanOrEqual(160);
   }, 60_000);
 
   it("the service command module that orca status loads does not load the panel server", () => {
@@ -57,7 +63,7 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     expect(files).toContain("src/service/config.ts");
     expect(files).toContain("src/panel/panelArgs.ts");
     for (const heavy of HEAVY) expect(files).not.toContain(heavy);
-    // 31 at this commit (491 before).
-    expect(files.length).toBeLessThanOrEqual(50);
+    // 31 measured (491 before the first cut).
+    expect(files.length).toBeLessThanOrEqual(35);
   }, 60_000);
 });
