@@ -64,7 +64,21 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-08 第四轮，会话 `de02cde1`）—— #644/#646e：open 增量＋Web 切换已发版（与 A0' 同一版），真面板跑新版，Orca main 已推
+### 3.最新（2026-12-08 第五轮，会话 `67427850`）—— #644：运行时的稳态成本——泄漏 worker 修复、轮询降 11×、测试泄漏守卫、SyncSkill 往返 9→5；已发版
+
+- **人的授权**：消息开头 `allow-push`；「尽量完整做完」「批准改写所有必要的判据」「允许必要的付费真跑」（未用）；repin 可推 ccloop、repin 后可推 Orca、全部完成后可推四仓；spec 先派独立 review；卡住先按建议做、最后报审。另：人让 agent 代跑 `orca panel install`（参数取自 `~/.orca/panel/service.json`，dry-run 四文件逐字节一致后才装，已装）、删 VM `~/omd-run.*`（已删）、在 VM 上实测 SyncSkill 真 SSH（已测）。
+- **已在 main、已推、已发版**（面板跑 `5bd15c46` release，ccloop pin `85d78a9`；`orca status` 全 ok）。结论与数字全在 master spec §9.10，这里只列入口：
+  - **ccloop worker 泄漏（真缺陷）**：run 抛错后 watcher 不停，worker 永不退出、目录删了仍 20 ms 轮询。已修，判据 `ccloop/tests/control/workerExitOnFailure.test.ts`（真进程）。
+  - **稳态轮询 20/50/50 → 250 ms**（`ccloop/src/control/steadyPoll.ts`）：活 worker 空等 1.65% → 0.15% CPU。
+  - **Orca 测试泄漏守卫**：`tests/setup/scopeTmpdir.ts` 收尾时杀掉并点名仍带本文件 temp root 的进程（`tests/setup/leakedProcesses.ts`），1,164 文件全量 0 泄漏。
+  - **main 上一条自 `f9aa8361` 起的红已修**：`flowMembershipWriters`（只在设了 `ORCA_CCLOOP_BIN` 时跑）改为显式存 off。⚠️ **教训**：只在 `ORCA_CCLOOP_BIN` 下跑的判据会被平时的门跳过；改默认值时要带 `ORCA_CCLOOP_BIN` 扫一遍。
+  - **SyncSkill**：push 往返 9→5（现成远端）／11→7（新远端），spec `syncskill/docs/superpowers/specs/2026-12-08-push-round-trips-design.md`（独立 review 14 条全采纳，§7 记实现中退役的 `--no-refresh` safety net）。真 SSH 台架 `docs/research/2026-12-08-syncskill-real-ssh-push.mjs`。**人全局装的 syncskill（`ORCA_SYNCSKILL_BIN`）未重装**。
+- **门**：ccloop `npm test` 39 文件 264 过 exit 0；Orca `npm test`（setup 改动 ⇒ 选中 1,164 文件）3 红：`acceptanceTestChangesE2E`（负载 85 超时，门标 load-suspect）、`driverReconcileN` N2（已登记 flake）、`flowMembershipWriters`（上条，既有红）——`npm test -- --rerun-failed` 两次后三者全绿（**重跑，不是门**）；`verify-ccloop-pin` 3/3；typecheck 0。syncskill `npm test` 102 文件 1,222 过 exit 0。变异全部在 clone 里见红（ccloop 3、Orca 守卫 3、syncskill 实施者报告 15 个＋本会话 1 个）。
+- **发版**：`orca store backup` → `npm ci`＋`npm run build` → `release build` → `release use` → `panel restart`。回退：`orca release use --artifact previous && orca panel restart`（无 schema 变化，previous＝`c1ffcb59`）。
+- **等人的**：机器上 12 个旧测试泄漏进程（目录已不存在或是隔离的临时数据根；真 ccmem daemon 和面板不在其中）——agent 的 `kill` 被自动模式拦了，请在终端跑：`kill -TERM 6926 9284 17480 41140 50837 51228 77872 94494 25060 16541 5846 63998`（先 `ps -p <pids>` 看一眼）。
+- **下一会话**：①（可选）用新 syncskill 重装全局 syncskill；②Web `/summary` 回退路径等本版稳定后删；③`commandScope.ts` 小片；④测试去重需要先有「逐文件覆盖／变异」工具（§9.10 第 7 条），没有工具前不删测试；⑤ccmem slice 2 另起会话。
+
+### 3.上一轮（2026-12-08 第四轮，会话 `de02cde1`）—— #644/#646e：open 增量＋Web 切换已发版（与 A0' 同一版），真面板跑新版，Orca main 已推
 
 - **人的授权**：消息开头 `allow-push`（本会话有效）；「都按你的建议做」；批准改写必要判据；允许必要的付费真跑（未用）；每次主要改动后可本地合 main；本轮发版后可推四仓。
 - **已在 main、已推、已装进真面板**（远端以 `/usr/bin/git ls-remote` 为准）：
@@ -81,7 +95,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
   - **回退到 944fc9a9 前**先用新版跑 `membership-exit`（它连终态集一起删）；否则旧版 GC 会 hold 住所有终态组的制品（安全但 GC 失效，演练实测）。回退命令：`orca release use --artifact previous && orca panel restart`。
   - 已推分支 `646e-terminal-counts` 留在远端（删远端分支要人做）；本地分支和 worktree 已清。
   - spec §10.1 记了已接受的小缺口：「有 v1 写入方但无终态写入方」的构建改了归档组的 repo 而 kind 不变时，行里的 key 会陈旧——没有这样的发布版。
-- **下一会话**：#644 下一批（读 master spec §9.x 剩余项；可考虑删掉 Web 的 `/summary` 回退路径，等一个版本稳定后）。ccmem slice 2 另起会话。SyncSkill 真 SSH 由测试者手测。VM `orca-linux-smoke-20261012` 的 `~/omd-run.*` 由人删。
+- **下一会话**：已由第五轮（会话 `67427850`）接手，见 §3.最新（VM 残留已删、SyncSkill 真 SSH 已测、面板已 install）。
 
 ### 3.上一轮（2026-12-08 第三轮，会话 `35a11b41`）—— #644：recovery/overview/pump/驱动轮不再随历史增长；A0' 默认开已合已推；#646e 服务端停在分支，人裁 (A) 先做 open 增量
 
