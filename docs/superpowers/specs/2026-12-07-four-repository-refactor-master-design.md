@@ -976,3 +976,42 @@ every SQL-side prefilter scan while the projection is not read (the A0' default)
 (end time, rowid), handing back only the last success and the quota runs after it) matched the old algorithm on 200
 random histories but measured 60 ms, so it was not kept. A history-free answer needs a per-installation materialisation
 (last success key and the open quota streak, maintained where a run's outcome is written) — a design of its own.
+
+## §9.8 Design — `installationStreaks` without reading the run history (2026-12-08, sixth batch)
+
+**Problem.** `installationStreaks` (quotaRest.ts) is read by the pump's failover and quota-probe steps. It answers, per
+installation, (a) `lastSuccessAt` and (b) the rest of its current quota streak. Today it reads every success or quota run
+ever made (28–30 ms at 20,000 runs after addendum 3; linear).
+
+**Semantics to keep (the old algorithm is the oracle).** A run counts when its body is JSON, `agent.agent` is a string and
+it is a success (`drive.outcome='succeeded'` or `probeVerdict.verdict='back'`) or a quota failure
+(`drive.failureCause.cause='quota'`), or both. Its time `at` is `endedAt` when that is a JSON number, else the latest
+`activity.at` of the run, else 0. Per installation the runs are ordered by (`at`, rowid); the last success L is the last
+success in that order; the streak is the quota runs after L (all of them when there is none).
+
+**Design.** No new table and no schema version: three partial expression indexes, created at open with
+`readPathIndexes` (older binaries ignore them), with every JSON function guarded by `json_valid` so a malformed body can
+never fail a write:
+- `runs_ok_by_installation ON runs(INST, ENDED) WHERE OK AND INST IS NOT NULL AND ENDED IS NOT NULL`
+- `runs_quota_by_installation ON runs(INST, ENDED) WHERE QUOTA AND INST IS NOT NULL AND ENDED IS NOT NULL`
+- `runs_streak_undated ON runs(INST) WHERE (OK OR QUOTA) AND INST IS NOT NULL AND ENDED IS NULL`
+
+with `INST`, `ENDED`, `OK`, `QUOTA` fixed SQL texts (`CASE WHEN json_valid(body) ... END`), shared by index and query so
+the planner matches them, and queries pinned with `INDEXED BY` (as `groups_with_allowances`). The read:
+1. the undated runs U (third index; their `at` from `activity` as today) — normally few: a terminal run gets `endedAt`
+   (`activity.ts`), so U is runs in flight or legacy rows;
+2. the installations: a skip-scan (recursive CTE over `min(INST) WHERE INST > ?`) of each dated index, plus U's;
+3. per installation, the dated last success: `ORDER BY ENDED DESC, rowid DESC LIMIT 1` on the first index; L is the
+   larger (`at`, rowid) of it and U's successes;
+4. the streak: dated quota runs with (`ENDED`, rowid) > L from the second index in order, merged with U's quota runs
+   after L; `detail` read for those rows only.
+Cost O(installations × log n + streak + |U|). A run both success and quota sits in both indexes, as in the old order.
+
+**Costs and risks.** Each insert or update of a `runs` body evaluates the index expressions (a few JSON reads of the
+body). Measured before landing: per-update overhead on a realistic body; if it is material, the design is dropped.
+`INDEXED BY` fails when an index is missing; the indexes are created at every writable open, as with the existing ones.
+
+**Criteria.** (1) Equivalence with the old algorithm (kept verbatim in the test) on random histories: ties in `at`,
+undated runs with and without activity, probe verdicts, runs that are both, non-string installations, malformed bodies
+(skipped). (2) Query plan: no `SCAN runs` in the read. (3) A mutant per step (tie-break, U merge, L comparison, skip-scan
+bound) turns (1) or (2) red.
