@@ -181,6 +181,8 @@ export function assertionTargets(testText) {
     const named = st.importClause?.namedBindings;
     if (named && ts.isNamedImports(named)) for (const el of named.elements) imported.set(el.name.text, (el.propertyName ?? el.name).text);
   }
+  const modules = [];
+  for (const st of sf.statements) if (ts.isImportDeclaration(st) && /(^|\/)src\//.test(st.moduleSpecifier.text)) modules.push(st.moduleSpecifier.text);
   const literals = new Set();
   const names = new Set();
   walk(sf, (node) => {
@@ -190,7 +192,7 @@ export function assertionTargets(testText) {
       if (ts.isIdentifier(inner) && imported.has(inner.text)) names.add(imported.get(inner.text));
     });
   });
-  return { literals: [...literals], names: [...names] };
+  return { literals: [...literals], names: [...names], modules };
 }
 
 /** Text edit that removes one element of a comma list (array elements, object properties, call arguments). */
@@ -262,19 +264,23 @@ function mutantsAtNode(node, sf) {
  * contained in an asserted literal (≥ 8 chars), the declaration of each asserted src constant, and every array element,
  * object property or `+` term that references that constant.
  */
-export function assertionSites(srcText, targets) {
+export function assertionSites(srcText, targets, { direct = true } = {}) {
   const sf = parse(srcText);
   const out = [];
-  const matches = (t) => targets.literals.some((l) => (t.includes(l) && l.length >= 8) || (l.includes(t) && t.length >= 8));
+  // P1 (spec §10): a short literal such as "rejected" matched a dozen unrelated files and spent the whole budget. In a
+  // file the test does not import, only a long literal (>= 16 chars) is specific enough to be the asserted text.
+  const min = direct ? 8 : 16;
+  const matches = (t) => targets.literals.some((l) => (t.includes(l) && l.length >= min) || (l.includes(t) && t.length >= min));
   walk(sf, (node) => {
-    if (isStringish(node) && matches(node.text)) out.push({ start: node.getStart(), end: node.getEnd(), replacement: '""', operator: "string-empty" });
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && targets.names.includes(node.name.text) && node.initializer) {
+    if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return false;
+    if (isStringish(node) && matches(node.text)) out.push({ start: node.getStart(), end: node.getEnd(), replacement: '""', operator: "string-empty", rank: direct ? 1 : 2 });
+    if (direct && ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && targets.names.includes(node.name.text) && node.initializer) {
       const lit = literalMutant(node.initializer, sf);
-      if (lit) out.push(lit);
+      if (lit) out.push({ ...lit, rank: 0 });
     }
-    if (ts.isIdentifier(node) && targets.names.includes(node.text) && !ts.isVariableDeclaration(node.parent) && !ts.isExportSpecifier(node.parent)) {
+    if (direct && ts.isIdentifier(node) && targets.names.includes(node.text) && !ts.isVariableDeclaration(node.parent) && !ts.isExportSpecifier(node.parent)) {
       const del = deletionOf(node, sf);
-      if (del) out.push(del);
+      if (del) out.push({ ...del, rank: 0 });
     }
   });
   return dedupe(out).map((m) => ({ ...m, site: "assertion" }));
@@ -287,7 +293,8 @@ export function sitesAt(srcText, offset) {
   walk(sf, (node) => {
     if (node.getStart(sf) <= offset && offset < node.getEnd() && (ts.isStatement(node) || ts.isClassElement(node)) && node !== sf) statement = node;
   });
-  if (!statement) return [];
+  // An import line is module wiring, not behaviour: its mutants fail to load or change nothing (P1, spec §10).
+  if (!statement || ts.isImportDeclaration(statement) || (ts.isExportDeclaration(statement) && statement.moduleSpecifier)) return [];
   const out = [];
   // A nested function's body is other code: it is covered (or not) on its own atoms.
   walk(statement, (node) => { if (ts.isFunctionLike(node) && node !== statement) return false; out.push(...mutantsAtNode(node, sf)); });

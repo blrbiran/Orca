@@ -338,12 +338,14 @@ async function evidence() {
   const meta = readJson(join(dir, "meta.json"));
   const ctx = contextFor(dir, meta);
   const { cov, universe, set } = universeOf(dir);
+  const id = opts.id ?? `${meta.commit.slice(0, 8)}-${meta.scope.join("+").replace(/[^\w]+/g, "-")}`;
+  ctx.runs = join(dir, "runs", id); // one evidence run's logs never overwrite another's
+  mkdirSync(ctx.runs, { recursive: true, mode: 0o700 });
   const forced = opts.candidates.filter((f) => !set.accepted.some((a) => a.file === f));
   for (const f of forced) if (!cov[f]) fail(`--candidates ${f} is not in the coverage scope`);
   const candidates = [...set.accepted.map((a) => ({ ...a, forced: false })), ...forced.map((f) => ({ file: f, score: 0, r: 0, wallMs: cov[f].wallMs, forced: true }))];
   const kMin = num("k-min", K_MIN), M = num("m", M_MAX);
   const flakes = knownFlakes(ctx.clone);
-  const id = opts.id ?? `${meta.commit.slice(0, 8)}-${meta.scope.join("+").replace(/[^\w]+/g, "-")}`;
   const deadline = opts["budget-minutes"] ? Date.now() + num("budget-minutes", 0) * 60_000 : Infinity;
   const startUptime = uptimeText();
   const results = [];
@@ -406,7 +408,7 @@ async function evidence() {
     console.log(`${PREFIX}: ${cand.file}: ${entry.verdict} (${entry.reason})`);
   }
   const report = {
-    schema: 1, id, commit: meta.commit, tree: meta.tree, scope: meta.scope, env: meta.runEnv, node: meta.node, vitest: meta.vitest,
+    schema: 1, id, commit: meta.commit, tree: meta.tree, toolCommit: git(here, ["rev-parse", "HEAD"]), toolDirty: git(here, ["status", "--porcelain", "--", "."]) !== "", scope: meta.scope, env: meta.runEnv, node: meta.node, vitest: meta.vitest,
     kMin, M, R: set.R, uptime: { coverage: meta.uptime, evidence: { start: startUptime, end: uptimeText() } },
     underLoad: (meta.underLoad ?? 0) + state.underLoad, nonOrcaTools: NON_ORCA_TOOLS_LIST,
     commands: [...meta.commands, `npm run test:dedup -- ${process.argv.slice(2).join(" ")}`],
@@ -450,7 +452,12 @@ function mutantsFor(dir, ctx, universe, set, cov, file, testText, M) {
     const survivors = atom >= 0 ? set.postings.get(atom) ?? [] : [...new Set(universe.atoms.flatMap((a, i) => (a.script === key ? set.postings.get(i) ?? [] : [])))];
     out.push({ ...m, file: path, survivors, original: text.slice(m.start, m.end).slice(0, 160), line: toLineCol(starts, m.start).line });
   };
-  for (const [path, text] of texts) for (const m of assertionSites(text, targets)) add(path, m);
+  // Assertion-guided sites first (review C2), at most half the budget: names the test imports, then literals in the
+  // modules it imports, then long literals anywhere it ran.
+  const direct = new Set(targets.modules.map((spec) => relative(ctx.clone, resolve(ctx.clone, dirname(file), spec)).replace(/\.[cm]?js$/, ".ts")).map((p) => (p.endsWith(".ts") ? p : `${p}.ts`)));
+  const assertion = [...texts].flatMap(([path, text]) => assertionSites(text, targets, { direct: direct.has(path) }).map((m) => ({ path, m })));
+  assertion.sort((a, b) => a.m.rank - b.m.rank || (a.path < b.path ? -1 : a.path > b.path ? 1 : a.m.start - b.m.start));
+  for (const { path, m } of assertion.slice(0, Math.ceil(M / 2))) add(path, m);
   const byRarity = [...atoms].sort((a, b) => set.c[a] - set.c[b] || a - b);
   // Per atom (rarest first) its covered sites; then round robin, one site per atom per round, so the budget M spreads
   // over the file's code instead of being spent on one statement.
