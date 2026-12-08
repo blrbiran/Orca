@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "runId": "orca-dev-35a11b41",
+  "runtime": "claude-code",
+  "sessionRef": "35a11b41-3640-4ad8-bc4b-a65f013a5e7f",
+  "writtenAt": "2026-12-08T02:23:48.028Z",
+  "head": "983344c20a9a66c5e820e4181f70c23e377207cc",
+  "level": {
+    "kind": "reading",
+    "level": 335922,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Commit A0 (recovery/overview open-scoped via membership overlay + runs indexes at open) on Orca main; append §9.5 correction with review findings and measured 20k results",
+    "SyncSkill B: finish batched push on branch perf/batched-push (receiver promote-skills, pushSkillDirectories), add criteria + mutants, merge ff-only",
+    "#646c/d/e after B; C (ccmem intake) and D (ccloop rewrite count) after measurement"
+  ],
+  "open": [
+    "A0 gate exit 0 (250 files, 2048 pass, 3 opt-in skipped, 88 deferred to test:full)",
+    "syncskill install-local-source-derived e2e fails on clean main too (pre-existing)",
+    "HEAD had 2 typecheck errors in tests/panel/membershipIndexRoute.test.ts before this session; fixed"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "A0' membership index default-on needs older-distribution + Linux verification (cursor-safety design §32) before the default moves"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node --import tsx docs/research/2026-12-08-web-poll-cost-vs-history.mts",
+      "exitCode": 0,
+      "commit": "983344c20a9a66c5e820e4181f70c23e377207cc",
+      "observedAt": "2026-12-08T02:19:03.419Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-35a11b41-oDm6F9/1.txt"
+    },
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "commit": "983344c20a9a66c5e820e4181f70c23e377207cc",
+      "observedAt": "2026-12-08T02:23:47.966Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-35a11b41-oDm6F9/2.txt"
+    }
+  ]
+}
