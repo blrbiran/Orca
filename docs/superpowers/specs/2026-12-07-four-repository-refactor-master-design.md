@@ -946,3 +946,14 @@ default-on decision (A0') is where most of this lands.
 
 Also shipped (`feat(panel): the open read names what left the open set in both modes …`): the two #646e server
 prerequisites that need no ruling (removedGroupIds in indexed mode, flow groups never named; history rows needsYou:false).
+
+### §9.7 addendum (same day, third batch) — the driver round
+
+The execution driver's timed round (`executionDriver.ts`) ran seven passes that each parsed every group body. Same bench,
+`driver:` steps, 4,000 archived groups, p50: acceptGroups 100 → 0.37 ms and reviewRequirements 25 → 0.31 ms with the
+projection read (`unmarkedFilter`; integratePendingGroups narrowed the same way); markGroupsDone 24 → 12.6 ms and
+refreshHistoryAcceptance 25 → 12 ms by SQL prefilters (still a scan, now in SQLite only). Four-pass total 174 → 25 ms.
+`checksPass` reads its repository ids with one `SELECT DISTINCT`. Left history-proportional: landingWatch and
+acceptDeliveries (no archive skip in code, so no superset filter is provable without reading their deeper rules),
+integratePendingGroups' `resolving` scan, quotaRest's `installationStreaks` (needs a per-installation materialisation),
+autoConfirm's draft scan.
