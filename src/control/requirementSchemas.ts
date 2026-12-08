@@ -204,4 +204,3 @@ export type ClarifyResult = z.infer<typeof clarifyResultSchema>;
 export type SplitOutput = z.infer<typeof splitOutputSchema>;
 export type MultiSplitOutput = z.infer<typeof multiSplitOutputSchema>;
 export type CallRecord = z.infer<typeof callRecordSchema>;
-export type RequirementExport = z.infer<typeof requirementExportSchema>;

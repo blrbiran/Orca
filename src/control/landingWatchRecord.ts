@@ -56,10 +56,6 @@ export function nextLandingWatch(previous: LandingWatch | null, run: { tip: stri
   return { record: { tip: run.tip, at: run.at, coveredRunIds: [...run.coveredRunIds], commands: run.outcome.commands, ...(run.notRun.length === 0 ? {} : { notRun: run.notRun.length }), states, regressions }, turnedRed, turnedGreen };
 }
 
-/** The problems a record shows (Problems, `group show`): one per regression. */
-export function landingRegressionProblems(record: LandingWatch | null): string[] {
-  return (record?.regressions ?? []).map((regression) => `landing-regression:${regression.command}`);
-}
 
 /** The group's task runs that landed a commit on its branch, in run order: runId and taskId. */
 export function landedRuns(store: ControlStore, groupId: string): Array<{ runId: string; taskId: string }> {

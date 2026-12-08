@@ -561,14 +561,6 @@ export function readWorkClaimEnvelope(store: ControlStore, groupId: string, runI
   return dispatchEnvelopeSchema.parse(JSON.parse(readCanonicalRecord(store, envelopeHash)));
 }
 
-/**
- * Single-call estimate spec §6.1: the dispatch envelope claimEstimate froze for this estimate run (webService.ts claimEstimate).
- * DR2: kept by name; an estimate run only, read through the single-call reader (N1 spec §5.1).
- */
-export function readEstimateClaimEnvelope(store: ControlStore, groupId: string, runId: string): DispatchEnvelopeV1 {
-  if (readDispatchRun(store, runId).phase !== "estimate") throw new ControlError("start-intent-missing");
-  return readSingleCallClaimEnvelope(store, groupId, runId);
-}
 
 /** N1 spec §5.1: the dispatch envelope the claim froze for this single-call run, whatever its purpose (DR4). */
 export function readSingleCallClaimEnvelope(store: ControlStore, groupId: string, runId: string): DispatchEnvelopeV1 {

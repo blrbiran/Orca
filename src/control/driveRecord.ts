@@ -8,12 +8,6 @@ import type { ControlStore } from "./store.js";
 import { pathPolicyMissesSchema } from "./pathPolicyMisses.js";
 import { historySourceObservationSchema } from "./historyExpectation.js";
 
-/**
- * Execution driver spec §2.2. The five run states only the driver writes. Its `running` is the
- * existing `accepted` (displayed "running"), so the read model's "accepted with no provider attempt"
- * guard keeps applying. None of the five is terminal: each still owns its work item (`active=1`).
- */
-export const DRIVER_RUN_STATES = ["start-pending", "collected", "landed", "reconciling", "blocked"] as const;
 
 /** The step a blocked run was at, so a retry can send it back there (spec §2.3). */
 export const driveStepSchema = z.enum(["A1", "A2", "B", "B'", "C", "D", "R", "E"]);

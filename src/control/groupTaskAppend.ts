@@ -14,7 +14,7 @@ import { executionSnapshotSchema } from "./webProtocol.js";
 import type { ControlStore } from "./store.js";
 import type { TaskWrite } from "./requirementRecords.js";
 import type { Amount } from "./types.js";
-import { allocationCommitment, finiteCommitment, type BudgetAmount } from "./tokenPolicy.js";
+import { allocationCommitment, type BudgetAmount } from "./tokenPolicy.js";
 
 /**
  * Tester follow-up G spec §3.4 (human: 「自动在同一组里开一个修复任务」): a task appended to a confirmed group -- the

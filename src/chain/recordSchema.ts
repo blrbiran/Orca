@@ -52,7 +52,6 @@ export const ChainRecordSchema = z
   })
   .strict();
 export type ChainRecord = z.infer<typeof ChainRecordSchema>;
-export type SessionEntry = z.infer<typeof SessionEntrySchema>;
 
 /** Reads the worktree copy (the supervisor and `unlock` are its only writers, spec §6.1). */
 export async function readChainRecord(repo: string, chainId: string): Promise<ChainRecord> {

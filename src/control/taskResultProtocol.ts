@@ -32,7 +32,6 @@ export type TaskResultIdentityV1 = z.infer<typeof taskResultIdentitySchema>;
 export const taskResultOutputSchema = z.object({
     id: idSchema, path: z.string().max(1024), label: z.string().max(256), origin: z.enum(["reported", "changed"]), status: z.enum(["available", "missing", "deleted", "symlink", "binary", "too-large", "changed", "unsafe", "unavailable"]), byteLength: safe.max(MAX_TASK_RESULT_FILE_BYTES).nullable(), ref: artifactSchema.nullable()
 }).strict().refine(o => (o.status === "available" || o.status === "binary") ? o.ref !== null && o.byteLength !== null : o.ref === null && o.byteLength === null);
-export type TaskResultOutputV1 = z.infer<typeof taskResultOutputSchema>;
 export const taskResultManifestSchema = z.object({
     schema: z.literal(TASK_RESULT_MANIFEST_SCHEMA), identity: taskResultIdentitySchema, attempt: positive, revision: positive, stage: z.enum(["execution", "verification"]), explanation: z.object({
         status: z.enum(["missing", "invalid", "available"]), reason: z.string().max(256).nullable(), ref: artifactSchema.nullable()

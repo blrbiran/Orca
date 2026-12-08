@@ -23,7 +23,6 @@ export const canonicalTimestampSchema = z.string().regex(canonicalTimestampPatte
 export const amountSchema = z.object({tokens:safeInteger,activeMs:safeInteger,attempts:safeInteger,sessions:safeInteger}).strict();
 export const budgetAmountSchema = amountSchema.extend({tokens:safeInteger.nullable()}).strict();
 export const tokenPolicySchema = z.object({authoredTokenCeiling:safeInteger.nullable(),bindingCauses:z.array(z.enum(["task","group","spend-cap"])),inheritedUsage:amountSchema}).strict();
-export const finiteGrantSchema = z.object({work:amountSchema,handoff:amountSchema}).strict();
 export const grantSchema = z.object({work:budgetAmountSchema,handoff:amountSchema}).strict();
 export const commandSchema = z.object({commandId:idSchema,expectedRevision:safeInteger,by:z.string().trim().min(1)}).strict();
 export const commandEnvelopeSchema = z.object({
@@ -132,7 +131,6 @@ export const transcriptEntrySchema=z.object({attempt:safeInteger.positive(),phas
 export type TranscriptEntry=z.infer<typeof transcriptEntrySchema>;
 // Live transcript spec §12.3 / plan D1: the last listing a collect answered, kept on the run body.
 export const transcriptListingSchema=z.object({sourceDir:z.string().min(1),entries:z.array(transcriptEntrySchema)}).strict();
-export type TranscriptListing=z.infer<typeof transcriptListingSchema>;
 
 /**
  * Failure-cause spec 2026-10-21 §3 (ccloop failure-causes spec §5): ccloop's run-level cause, as collect answers it and the

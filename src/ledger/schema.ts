@@ -94,7 +94,6 @@ export const boundEventSchema = referenceEventSchema.extend({
   runId: z.string().min(1),
 });
 
-export type BoundEvent = z.infer<typeof boundEventSchema>;
 
 /**
  * overturned is the one reference event pinned all the way down. It can be:
@@ -148,4 +147,3 @@ export function isReferenceEventName(ev: unknown): ev is ReferenceEventName {
 }
 
 export type DecisionEvent = z.infer<typeof decisionEventSchema>;
-export type ReferenceEvent = z.infer<typeof referenceEventSchema>;

@@ -1,7 +1,7 @@
 import { TASK_RESULT_SOURCE_EXCLUSIONS } from './taskResultProtocol.js';
 import { createHash, randomUUID } from "node:crypto";
-import { constants, createReadStream, createWriteStream, lstatSync, realpathSync } from "node:fs";
-import { link, rename, lstat, open, readFile, readdir, readlink, realpath, rm, unlink } from "node:fs/promises";
+import { constants, createWriteStream, lstatSync, realpathSync } from "node:fs";
+import { link, rename, lstat, open, readdir, readlink, realpath, rm, unlink } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import type { BigIntStats } from "node:fs";
 import { join, relative, isAbsolute, dirname, basename } from "node:path";

@@ -3,7 +3,7 @@ import type { BudgetAmount } from "./tokenPolicy.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { applyWebCommand, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
 import { dimensions, zero } from "./commands.js";
-import { ControlError, type KnownControlErrorCode } from "./errors.js";
+import { ControlError } from "./errors.js";
 import { insertGroupInTransaction, writeGroupBodyInTransaction } from "./groupWrites.js";
 import { readAgentPreferences } from "./agentPreferences.js";
 import { readGroupAgentOverrides } from "./agentFreeze.js";

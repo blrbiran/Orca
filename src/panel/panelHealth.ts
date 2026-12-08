@@ -55,7 +55,6 @@ export const panelHealthSchema = z.object({
     }).strict(),
   }).strict().optional(),
 }).strict();
-export type PanelHealthV1 = z.infer<typeof panelHealthSchema>;
 
 export interface StoreHealthFacts { schemaVersion: number; sizeBytes: number; walBytes: number; journalMode: string; autoVacuum: number }
 export interface QueueHealthFacts { schedulerWakes: number; outbox: number; recoveryBlockers: number }

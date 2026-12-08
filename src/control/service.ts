@@ -7,7 +7,7 @@ import type { Claim, ExecutionProfileBinding, Grant, WorkInput, HandoffReason } 
 import type { AgentSelection, PartialSelection } from "./agentSelection.js";
 import type { CapabilityViewV1 } from "./webProtocol.js";
 import { assertCapabilities, claimWork, readRun, componentMin, subtract, add } from "./budget.js";
-import { allWork, readGroup, readWork, workAgents } from "./queries.js";
+import { allWork, readGroup, readWork } from "./queries.js";
 import { ControlError } from "./errors.js";
 import type { ApprovedReconcileBudget } from "../scheduler/reconcile.js";
 import { MAX_TIMER_MS, grantSchema, handoffRequestSchema } from "./schema.js";

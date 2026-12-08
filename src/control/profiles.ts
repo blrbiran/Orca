@@ -1,4 +1,4 @@
-import { ControlError, type KnownControlErrorCode } from "./errors.js";
+import { ControlError } from "./errors.js";
 import { peerCode, peerFailure } from "./ccloopPort.js";
 import type { ExecutionPort } from "./executionPort.js";
 import type { AgentResolution, PartialSelection } from "./agentSelection.js";

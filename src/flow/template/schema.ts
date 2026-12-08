@@ -11,7 +11,6 @@ import { z } from "zod";
 
 export const FLOW_FORMAT = "orca-flow-v1";
 export const PHASE1_KINDS = ["clarify", "draft", "work", "check", "review", "ask"] as const;
-export type StepKind = (typeof PHASE1_KINDS)[number];
 export const EFFECT_CLASSES = ["local", "cost", "external", "irreversible", "human-only"] as const;
 export const EFFECT_LEVELS = ["apply-flag", "confirm", "stage-only"] as const;
 /** Gaps spec §8.1: `image` is additive (a file path whose bytes are an image, copied into the run's store at start). */

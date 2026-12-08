@@ -22,7 +22,6 @@ import { FlowRefusal } from "../kernel.js";
 import { makePrivateDirs } from "../vault/vault.js";
 
 export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
-export const ATTACHMENTS_PER_MESSAGE = 4;
 export type AttachmentExt = "png" | "jpg" | "webp";
 /** Gaps spec §8.1: an `image` param also takes gif, and is stored in the same store under the same rules. */
 export type ImageExt = AttachmentExt | "gif";

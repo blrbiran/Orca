@@ -18,7 +18,6 @@ export const recoveryFundingSchema=z.discriminatedUnion("kind",[
  z.object({...fundingBase,kind:z.literal("legacy-fresh-grant-v1"),historicalPolicy:z.object({...policyBase,accountingMode:z.literal("finite-legacy"),authoredWork:amount}).strict(),freshGrant:z.object({work:amount,handoff:amount}).strict(),fundedTotal:amount}).strict(),
  z.object({...fundingBase,kind:z.literal("optional-cumulative-v1"),historicalPolicy:z.object({...policyBase,accountingMode:z.literal("optional-v1"),authoredWork:budgetAmountSchema}).strict(),freshGrant:z.object({work:budgetAmountSchema,handoff:amount}).strict(),fundedTotal:budgetAmountSchema}).strict(),
 ]);
-export type RecoveryFunding=z.infer<typeof recoveryFundingSchema>;
 export const recoveryPolicyAuthoritySchema=z.object({schema:z.literal("ccloop-recovery-policy-authority-v1"),groupId:idSchema,workItemId:idSchema,taskId:idSchema,sourceRunId:idSchema,
  contractHash:hash,accountingMode:z.enum(["finite-legacy","optional-v1"]),authoredWork:budgetAmountSchema}).strict();
 export const savedResultAdmissionSchema=z.object({
@@ -39,7 +38,6 @@ export const savedResultPackageSchema=z.object({schema:z.literal("ccloop-saved-r
 export type SavedResultPackage=z.infer<typeof savedResultPackageSchema>;
 export const savedResultFenceSchema=z.object({schema:z.literal("ccloop-saved-result-fence-v1"),
  admissionHash:hash,packageHash:hash,runId:idSchema,generation:positive,revision:safe,currentRunId:idSchema,status:z.literal("admitted")}).strict();
-export type SavedResultFence=z.infer<typeof savedResultFenceSchema>;
 
 const taskResultIdentitySchema=savedResultAdmissionSchema.shape.source.omit({taskId:true}).extend({taskId:idSchema.nullable()}).strict();
 const ref=artifactRefSchema,oid=z.string().regex(/^[a-f0-9]{40,64}$/);
@@ -61,7 +59,6 @@ export const executionFormatFailureSchema=z.object({
   snapshot:ref,completeness:z.object({complete:z.literal(true),parts:z.tuple([z.literal("original-process"),z.literal("original-stream"),z.literal("actual-usage"),z.literal("successful-plan"),z.literal("verifier-not-entered"),z.literal("tree-index-bundle-files")])}).strict(),
   capturedAt:z.string().datetime({offset:true}),captureOwner:z.string().min(1),
 }).strict();
-export type ExecutionFormatFailureCapsule=z.infer<typeof executionFormatFailureSchema>;
 const exhaustedArtifacts=z.object({envelope:ref,config:ref,acceptedContract:ref,runtimeContract:ref,plan:ref,outcome:ref,final:ref,events:ref,process:ref,
   schema:ref.optional(),usage:ref.optional(),usageLowerBound:ref.optional(),usageLedger:ref,owner:ref,
   usageObservations:z.array(z.object({source:ref,copy:ref}).strict()).optional()}).strict();
@@ -84,7 +81,6 @@ export const exhaustedCompletionSchema=z.object({
   stop:z.object({executionId:idSchema,generation:positive,isolated:z.literal(true)}).strict(),
   capturedAt:z.string().datetime({offset:true}),
 }).strict();
-export type ExhaustedCompletionCapsule=z.infer<typeof exhaustedCompletionSchema>;
 /** The OMP execute ended cleanly, but its final failed strict normalization; no execution result exists. */
 export const ompWithoutFinalCompletionSchema=exhaustedCompletionSchema.omit({outcome:true,gate:true,normalizedExecutionHash:true,usage:true,decoder:true}).extend({
  schema:z.literal('ccloop-execution-without-final-v1'),
@@ -93,7 +89,6 @@ export const ompWithoutFinalCompletionSchema=exhaustedCompletionSchema.omit({out
  normalization:z.object({reason:z.enum(['execution-format-invalid','execution-format-ambiguous-or-hidden']),diagnostic:z.object({method:z.enum(['whole','candidate','none']),candidates:safe,valid:safe,hidden:z.boolean(),originalBytes:safe}).strict()}).strict(),
  usage:z.object({tokenUsage:positive,highWater:safe}).strict(),
 }).strict();
-export type OmpWithoutFinalCompletionCapsule=z.infer<typeof ompWithoutFinalCompletionSchema>;
 export const savedResultCollectionSchema=z.object({
   schema:z.literal("ccloop-saved-result-evidence-v1"),identity:taskResultIdentitySchema,attempt:safe,capsule:ref.nullable(),reason:z.string().nullable(),
 }).strict();

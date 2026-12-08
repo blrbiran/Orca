@@ -24,7 +24,6 @@ import { refuseFlowChild } from "../flow/groups.js";
  * makes it known (any method) then settles it abandoned the same way (settleUnknownUsage.ts settleAbandonedOnceKnown).
  */
 export const RUN_ABANDONED = "run-abandoned";
-export const ABANDON_UNRESOLVED = "abandon-unresolved";
 
 const note = z.string().min(1).max(2048);
 /** The request on the run. `unresolvedAt`: when the driver found it still running past the handoff grace. */
