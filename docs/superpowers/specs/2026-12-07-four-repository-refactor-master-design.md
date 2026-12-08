@@ -1213,3 +1213,20 @@ v24.13.0, dist built by `tsc -p tsconfig.build.json` in a `git clone --local` of
    `webBuildCheck` and `serviceCodeCheck`), so the guarded load could never make it red. It now also asserts no
    `threw` in the output; seen red with `service/config.ts` importing from `panel/server.js` again ("expected 'warn
    service-config: the service conf…' not to contain 'threw'"). The new criterion measures loads directly as well.
+6. **Second cut (branch `refactor/644-cli-start-2`, `75ef311f`, against main `12a5dbca`).** The registry's read rows
+   (`commands/domains/reads.ts`) imported `explainSplitReason` from `control/requirementSplit.ts` and `PanelAnswer` from
+   `commands/panelCommand.ts`. Both moved verbatim to leaves, `control/splitReasonMeaning.ts` and
+   `commands/panelAnswer.ts`, and the old modules re-export them. Static closure of `commands/run.js` (dist): 179 → 150.
+   Loaded files (dist, load hook): `--help` 190 → 161, `status` 215 → 195, `version` 192 → 163. Wall p50 over 21
+   interleaved runs at load ≈ 41–48: `--help` 142 → 119 ms (−16%), `version` 234 → 201 ms (−14%), `status` 279 → 273 ms
+   (−2%). `--help` output is byte-identical. `status` differs only in the worktree path it names.
+   **`driveRecord.ts` was not changed.** A probe in a throwaway clone moved the five names `reads.ts`/`verbs.ts` use into
+   a leaf, and `--help` went from 161 to 162 files: `driveRecord.ts` is reached anyway through
+   `reads.ts → offPlanWrites → executionSnapshot → fundedAllowance`, so the leaf only adds a file. Only these numbers
+   are recorded.
+   `startupLoadSet` now also refuses `requirementSplit.ts` and `panelCommand.ts` under `--help`. The caps are tightened
+   to 160 (151 measured under tsx) and 35 (31). Mutations in a `git clone --local` copy, each seen red: `reads.ts`
+   importing from `requirementSplit.js` again → "expected [ 'src/cli.ts', …(164) ] to not include
+   'src/control/requirementSplit.ts'"; importing `PanelAnswer` from `panelCommand.js` again → "…(167) ] to not include
+   'src/commands/panelCommand.ts'"; the first mutation with the module assertion deleted → "expected 165 to be less than
+   or equal to 160". Clone restored, 0 / 0 bytes.
