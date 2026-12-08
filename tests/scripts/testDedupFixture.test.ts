@@ -44,7 +44,7 @@ beforeAll(() => {
   git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "fixture"]);
   before = snapshot();
   const steps = [
-    ["coverage", "--scope", "tests", "--out", out, "--link-node-modules"],
+    ["coverage", "--scope", "tests", "--out", out, "--link-node-modules", "--per-case"],
     ["rank", "--out", out],
     ["evidence", "--out", out, "--m", "6", "--run-timeout-ms", "20000"],
   ];

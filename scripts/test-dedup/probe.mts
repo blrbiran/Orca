@@ -45,18 +45,21 @@ function record(api: string, file: unknown, shell: boolean) {
 }
 const require = createRequire(import.meta.url);
 const cp = require("node:child_process");
+// A wrapper keeps the real function's own properties, util.promisify.custom included: promisify(execFile) resolves
+// { stdout, stderr } only through that symbol (without it every `(await execFileAsync(...)).stdout` was undefined).
+const keep = (wrapper: object, real: object) => Object.defineProperties(wrapper, Object.getOwnPropertyDescriptors(real));
 const shellOpt = (args: unknown[]) => args.some((a) => a !== null && typeof a === "object" && !Array.isArray(a) && (a as { shell?: unknown }).shell);
 for (const api of ["spawn", "spawnSync", "execFile", "execFileSync"]) {
   const real = cp[api];
-  cp[api] = function (this: unknown, file: unknown, ...rest: unknown[]) { record(api, file, shellOpt(rest)); return real.call(this, file, ...rest); };
+  cp[api] = keep(function (this: unknown, file: unknown, ...rest: unknown[]) { record(api, file, shellOpt(rest)); return real.call(this, file, ...rest); }, real);
 }
 for (const api of ["exec", "execSync"]) {
   const real = cp[api];
-  cp[api] = function (this: unknown, command: unknown, ...rest: unknown[]) { record(api, command, true); return real.call(this, command, ...rest); };
+  cp[api] = keep(function (this: unknown, command: unknown, ...rest: unknown[]) { record(api, command, true); return real.call(this, command, ...rest); }, real);
 }
 {
   const real = cp.fork;
-  cp.fork = function (this: unknown, file: unknown, ...rest: unknown[]) { record("fork", file, false); return real.call(this, file, ...rest); };
+  cp.fork = keep(function (this: unknown, file: unknown, ...rest: unknown[]) { record("fork", file, false); return real.call(this, file, ...rest); }, real);
 }
 const wt = require("node:worker_threads");
 {
@@ -102,13 +105,17 @@ const finish = (bucket: Bucket) => Object.fromEntries([...bucket].map(([k, lists
 
 const load: Bucket = new Map();
 const cases = new Map<string, { name: string; bucket: Bucket }>();
+// Per-case coverage is opt-in (ORCA_TEST_DEDUP_CASES=1): each take serializes every script V8 knows, and two takes
+// per case made tests/control/requirementSplit.test.ts's probe run 930 s against 15 s plain (P0, spec §10). A file's
+// verdict needs only its file-level coverage; per-case evidence comes from the reporter's case states.
+const perCase = process.env.ORCA_TEST_DEDUP_CASES === "1";
 beforeEach(async (ctx) => {
-  await take(load);
+  if (perCase) await take(load);
   current = ctx.task.id;
   cases.set(ctx.task.id, { name: ctx.task.name, bucket: new Map() });
 });
 afterEach(async (ctx) => {
-  await take(cases.get(ctx.task.id)!.bucket);
+  if (perCase) await take(cases.get(ctx.task.id)!.bucket);
   current = null;
 });
 afterAll(async () => {

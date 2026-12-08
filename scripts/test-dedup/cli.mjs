@@ -3,7 +3,7 @@
 // writes a report whose `redundant` verdicts carry ledger entries; a separate commit deletes (§1).
 //
 //   npm run test:dedup -- coverage --scope <dir|file>... --out <dir> [--commit <sha>] [--link-node-modules] [--env NAME]...
-//                                  [--call-count 1] [--probe-only (a blindness census; not rankable)]
+//                                  [--call-count 1] [--per-case] [--probe-only (a blindness census; not rankable)]
 //   npm run test:dedup -- rank     --out <dir>
 //   npm run test:dedup -- evidence --out <dir> [--candidates <file>...] [--id <id>] [--budget-minutes N]
 //   npm run test:dedup -- replay   --report <report.json>
@@ -44,7 +44,7 @@ for (let i = 0; i < rest.length; i++) {
   const arg = rest[i];
   if (!arg.startsWith("--")) fail(`unexpected argument ${arg}`);
   const name = arg.slice(2);
-  if (["link-node-modules", "probe-only"].includes(name)) { opts[name] = true; continue; }
+  if (["link-node-modules", "probe-only", "per-case"].includes(name)) { opts[name] = true; continue; }
   const value = rest[++i];
   if (value === undefined) fail(`${arg} needs a value`);
   if (Array.isArray(opts[name])) {
@@ -135,7 +135,7 @@ async function runVitest(ctx, files, { probe = false, bail = false, timeoutMs, l
   const args = ["run", ...files, "--root", ctx.clone, "--config", ".test-dedup/vitest.config.mjs",
     "--reporter", "./.test-dedup/reporter.mjs", "--reporter", "dot", ...(bail ? ["--bail", "1"] : [])];
   const env = { ...nestedLockEnv(lockPath, ctx.env), ORCA_TEST_DEDUP_REPORT: json, ORCA_TEST_DEDUP_ROOT: ctx.clone,
-    ORCA_TEST_DEDUP_PROBE: probe ? "1" : "0", ORCA_TEST_DEDUP_COVERAGE_OUT: ctx.coverageOut, ORCA_TEST_DEDUP_CALLCOUNT: ctx.callCount ?? "0" };
+    ORCA_TEST_DEDUP_PROBE: probe ? "1" : "0", ORCA_TEST_DEDUP_COVERAGE_OUT: ctx.coverageOut, ORCA_TEST_DEDUP_CALLCOUNT: ctx.callCount ?? "0", ORCA_TEST_DEDUP_CASES: ctx.perCase ? "1" : "0" };
   let timedOut = false;
   const chunks = [];
   try {
@@ -182,14 +182,16 @@ function listTests(clone, scope) {
 }
 
 function contextFor(dir, meta) {
-  return { dir, clone: join(dir, "clone"), runs: join(dir, "runs"), coverageOut: join(dir, "coverage"), env: meta.runEnv, callCount: meta.callCount };
+  return { dir, clone: join(dir, "clone"), runs: join(dir, "runs"), coverageOut: join(dir, "coverage"), env: meta.runEnv, callCount: meta.callCount, perCase: meta.perCase };
 }
 
 function runEnvFor(sourceRepo) {
   // Review I12: no ORCA_* variable passes through unless named; ORCA_CCLOOP_BIN is resolved the way the tests do.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ORCA_") && !k.startsWith("VITEST")));
-  const ccloop = process.env.ORCA_CCLOOP_BIN ?? resolve(sourceRepo, "..", "ccloop", "dist", "cli.js");
-  if (existsSync(ccloop)) env.ORCA_CCLOOP_BIN = ccloop;
+  // The tests' own default is ../ccloop beside the checkout; a linked worktree's main checkout is where that sibling is.
+  const mainCheckout = dirname(resolve(sourceRepo, git(sourceRepo, ["rev-parse", "--git-common-dir"])));
+  const ccloop = [process.env.ORCA_CCLOOP_BIN, resolve(sourceRepo, "..", "ccloop", "dist", "cli.js"), resolve(mainCheckout, "..", "ccloop", "dist", "cli.js")].find((p) => p && existsSync(p));
+  if (ccloop) env.ORCA_CCLOOP_BIN = ccloop;
   for (const name of opts.env) if (process.env[name] !== undefined) env[name] = process.env[name];
   return env;
 }
@@ -208,7 +210,7 @@ async function coverage() {
   const startUptime = uptimeText();
   const clone = makeClone({ sourceRepo, commit, dir, linkNodeModules: opts["link-node-modules"] === true });
   const meta = { schema: 1, sourceRepo, commit, tree: git(clone, ["rev-parse", "HEAD^{tree}"]), scope: opts.scope,
-    runEnv: runEnvFor(sourceRepo), callCount: opts["call-count"] === "1" ? "1" : "0", node: process.version,
+    runEnv: runEnvFor(sourceRepo), callCount: opts["call-count"] === "1" ? "1" : "0", perCase: opts["per-case"] === true, node: process.version,
     vitest: readJson(join(clone, "node_modules", "vitest", "package.json")).version, uptime: { start: startUptime } };
   const ctx = contextFor(dir, meta);
   mkdirSync(ctx.runs, { mode: 0o700 });

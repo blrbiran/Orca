@@ -1,0 +1,27 @@
+# Named mutations of scripts/test-dedup (spec 2026-12-09 §9.3), each applied alone in a git clone --local copy of
+# branch design/644-test-dedup at the commit shown, the named criterion run, the file restored (diff bytes shown).
+# Session: 2026-12-09 round seven. Runner: scratchpad mut/run.py (vitest run <file> --reporter=dot).
+RED (b) empty coverage counted as redundant | scripts/test-dedup/core.mjs | vitest run tests/scripts/testDedup.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:24  up 11 days, 20:45, 2 users, load averages: 51.49 66.76 85.79
+    FAIL  tests/scripts/testDedup.test.ts > the removal set (spec §3.3) > of two identical files accepts exactly one: removing both would leave their atoms uncovered
+    FAIL  tests/scripts/testDedup.test.ts > the removal set (spec §3.3) > never proposes a file that covers nothing: empty coverage means blind or skipped, not redundant
+RED (c) no decrement in the removal set | scripts/test-dedup/core.mjs | vitest run tests/scripts/testDedup.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:24  up 11 days, 20:45, 2 users, load averages: 51.88 66.34 85.42
+    FAIL  tests/scripts/testDedup.test.ts > the removal set (spec §3.3) > of two identical files accepts exactly one: removing both would leave their atoms uncovered
+RED (d) candidate red counted without the confirming run | scripts/test-dedup/core.mjs | vitest run tests/scripts/testDedup.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:24  up 11 days, 20:45, 2 users, load averages: 51.25 65.97 85.18
+    FAIL  tests/scripts/testDedup.test.ts > verdicts (spec §4.1) > a candidate red counts only when the second run is red too (a flake is not a kill)
+RED (e) zero-kill case ignored (C1) | scripts/test-dedup/core.mjs | vitest run tests/scripts/testDedup.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:24  up 11 days, 20:46, 2 users, load averages: 51.71 65.82 85.01
+    FAIL  tests/scripts/testDedup.test.ts > verdicts (spec §4.1) > a case that killed nothing keeps the file (review C1): deleting the file would lose that case unproved
+RED (g) candidate timeout counted as a non-kill (C4) | scripts/test-dedup/core.mjs | vitest run tests/scripts/testDedup.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:24  up 11 days, 20:46, 2 users, load averages: 51.89 65.63 84.83
+    FAIL  tests/scripts/testDedup.test.ts > verdicts (spec §4.1) > a candidate red counts only when the second run is red too (a flake is not a kill)
+RED (h) assertion-guided sites dropped (C2) | scripts/test-dedup/core.mjs | vitest run tests/scripts/testDedup.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:24  up 11 days, 20:46, 2 users, load averages: 51.34 65.28 84.60
+    FAIL  tests/scripts/testDedup.test.ts > mutation sites (spec §4.2) > asserting an imported constant reaches its top-level declaration and its use as an array element (review C2, #660)
+    FAIL  tests/scripts/testDedup.test.ts > mutation sites (spec §4.2) > an asserted literal reaches src literals that equal or contain it
+RED (a) survivor step skipped (candidate red treated as killed elsewhere) | scripts/test-dedup/cli.mjs | vitest run tests/scripts/testDedupFixture.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:24  up 11 days, 20:46, 2 users, load averages: 49.02 64.32 84.03
+    FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > same lines, different observable: unique, with an assertion-guided witness (coverage subset is not redundancy)
+    FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > the #660 shape: a dropped top-level array element is the witness that keeps the file (review C2, I3)
+RED (f) spawn wrapper not installed (C3) | scripts/test-dedup/probe.mts | vitest run tests/scripts/testDedupFixture.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:25  up 11 days, 20:47, 2 users, load averages: 42.31 60.59 81.65
+    FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > a file that starts a node child is partially blind and never a candidate (review C3)
+RED (i) mutants written to the source repository instead of the clone | scripts/test-dedup/cli.mjs | vitest run tests/scripts/testDedupFixture.test.ts exit 1 | clone at 84bf0a42 | restored diff bytes 0 | 2:26  up 11 days, 20:48, 2 users, load averages: 65.55 63.77 80.77
+    FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > of two identical files deletes exactly one, naming the other as the survivor
+    FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > same lines, different observable: unique, with an assertion-guided witness (coverage subset is not redundancy)
+    FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > a case that kills nothing keeps its file (review C1)
+    FAIL  tests/scripts/testDedupFixture.test.ts > test-dedup on the fixture repository > a mutant that makes the candidate loop forever is inconclusive at the wall cap (review C4)
