@@ -74,6 +74,8 @@ import type {
   RunTranscriptsV1,
   TranscriptPageV1,
   TranscriptWindowV1,
+  OpenGroupsV1,
+  GroupHistoryV1,
 } from "./controlTypes.js";
 import type { ControlRefusal, UncertainCommand } from "./controlState.js";
 
@@ -170,6 +172,19 @@ export const fetchControlConfig = (): Promise<ControlConfigV1> => controlGet<Con
 export function fetchControlSummary(sinceChangeSeq?: number): Promise<ControlSummaryV1> {
   const query = sinceChangeSeq === undefined ? "" : `?sinceChangeSeq=${sinceChangeSeq}`;
   return controlGet<ControlSummaryV1>(`/api/control/summary${query}`);
+}
+/**
+ * #646e spec §3, open-deltas spec §3: GET /api/control/open-groups -- the open groups only. With the client's cursor
+ * (both keys together) the answer is a delta to it, or a reset when the server cannot answer one; without, a reset.
+ */
+export function fetchOpenGroups(cursor?: { changeSeq: number; generation: number }): Promise<OpenGroupsV1> {
+  const query = cursor === undefined ? "" : `?sinceChangeSeq=${cursor.changeSeq}&generation=${cursor.generation}`;
+  return controlGet<OpenGroupsV1>(`/api/control/open-groups${query}`);
+}
+/** #646e spec §3 item 3: GET /api/control/group-history -- one page of every terminal group (v2 keyset cursor). */
+export function fetchGroupHistory(cursor?: string): Promise<GroupHistoryV1> {
+  const query = `?kind=terminal&surface=tasks&limit=100${cursor === undefined ? "" : `&cursor=${cursor}`}`;
+  return controlGet<GroupHistoryV1>(`/api/control/group-history${query}`);
 }
 /** GET /api/control/groups/:groupId -- the canonical view of one group. */
 export const fetchControlGroup = (groupId: string): Promise<GroupViewV1> =>

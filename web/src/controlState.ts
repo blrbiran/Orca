@@ -9,7 +9,14 @@
  * voids them; a typed draft and an unresolved command id are the person's own
  * context, so they are kept and re-sent or looked up after the reload.
  */
-import type { CommandSuccessV1, ControlSummaryV1, GroupSummaryV1, GroupViewV1, RecoveryViewV1 } from "./controlTypes.js";
+import type { CommandSuccessV1, ControlSummaryV1, GroupSummaryV1, GroupViewV1, OpenGroupsV1, RecoveryViewV1, TerminalCountV1 } from "./controlTypes.js";
+
+/**
+ * #646e spec §3 item 5: the 2 s tick reads the open groups only (`/api/control/open-groups`), terminal groups load while a
+ * surface shows them, and their counts come from the server's `terminalCounts`. Off restores the `/summary` tick, kept as
+ * the rollback for one release; a client constant, not a setting.
+ */
+export const OPEN_READ = true;
 
 export interface UncertainCommand {
   groupId: string;
@@ -61,10 +68,27 @@ export interface ControlClientState {
   importRefusal: ControlRefusal | null;
   /** A refusal that belongs to no group and no import (a poll, the agents table, a repository's settings): the panel's own line. */
   panelRefusal: ControlRefusal | null;
+  /** Open-deltas spec §5.1: the open read's cursor is (epoch, generation, changeSeq); null until a first open answer. */
+  generation?: number | null;
+  /**
+   * #646e spec §3 item 3: terminal groups a surface loaded (history pages, or a by-id read), never counted (item 2). An id
+   * seen open leaves it (§7.7: open wins over terminal).
+   */
+  terminal?: Record<string, GroupSummaryV1>;
+  terminalUnreadable?: Record<string, NonNullable<ControlSummaryV1["unreadable"]>[number]>;
+  /** #646e spec §3 item 2: the server's terminal counts as of the cursor; replaced whenever an answer carries them. */
+  terminalCounts?: TerminalCountV1[];
+  /** Moves whenever the terminal set may have changed (removed ids, an epoch change): a shown terminal surface re-walks. */
+  terminalRev?: number;
 }
 
 export type ControlClientEvent =
   | { type: "summary"; value: ControlSummaryV1; partial?: boolean }
+  // #646e spec §7.7: its own event, so reduceSummary's purge path is not reused. `keep`: the selected or displayed ids,
+  // whose canonical views are never pruned.
+  | { type: "open-summary"; value: OpenGroupsV1; keep?: readonly (string | null)[] }
+  // #646e spec §3 item 3: terminal groups read by a history walk (`complete`: the whole set) or by id.
+  | { type: "terminal-groups"; epoch: string; groups: readonly GroupSummaryV1[]; unreadable?: NonNullable<ControlSummaryV1["unreadable"]>; complete: boolean }
   | { type: "group"; value: GroupViewV1 }
   | { type: "group-read-failed"; groupId: string; value: ControlRefusal }
   | { type: "recovery"; value: RecoveryViewV1 }
@@ -113,19 +137,34 @@ export function initialControlState(): ControlClientState {
  * rendered once a first answer has arrived, so `epoch` is never actually empty.
  */
 export function summaryView(state: ControlClientState): ControlSummaryV1 {
+  // #646e spec §3 item 4: the lists see open ∪ terminal, open first. A terminal unreadable alert is listed only once a
+  // terminal surface has loaded it (§7.1: it no longer shows on the open list while no terminal surface is open).
+  const unreadable = { ...state.terminalUnreadable, ...state.unreadable };
   return {
     schema: "orca-control-summary-v1",
     epoch: state.epoch ?? "",
     changeSeq: state.changeSeq,
     resetRequired: state.resetRequired,
     dispatchBlocked: state.dispatchBlocked,
-    groups: Object.values(state.groups),
-    ...(Object.keys(state.unreadable).length === 0 ? {} : { unreadable: Object.values(state.unreadable) }),
+    groups: Object.values({ ...without(state.terminal ?? {}, state.groups), ...state.groups }),
+    ...(Object.keys(unreadable).length === 0 ? {} : { unreadable: Object.values(unreadable) }),
   };
 }
 
+/**
+ * #646e spec §3 item 4: a group's summary as the page holds it -- open, else terminal, else the summary of its canonical
+ * view (a by-id read). Undefined: the caller reads it by id (an effect or an async path, never a render).
+ */
+export function groupSummaryOf(state: ControlClientState, groupId: string): GroupSummaryV1 | undefined {
+  return state.groups[groupId] ?? state.terminal?.[groupId] ?? state.canonical[groupId]?.summary;
+}
+
 function purged(state: ControlClientState, epoch: string): ControlClientState {
-  return { ...state, epoch, groups: {}, unreadable: {}, canonical: {}, recovery: null, refetchRequired: true };
+  return {
+    ...state, epoch, groups: {}, unreadable: {}, canonical: {}, recovery: null, refetchRequired: true,
+    // The open read's own fields exist only once it answered; the `/summary` state keeps its shape.
+    ...(state.generation === undefined ? {} : { generation: null, terminal: {}, terminalUnreadable: {}, terminalCounts: undefined, terminalRev: (state.terminalRev ?? 0) + 1 }),
+  };
 }
 
 function keyOf(command: UncertainCommand): string {
@@ -176,6 +215,85 @@ function reduceSummary(state: ControlClientState, event: Extract<ControlClientEv
   };
 }
 
+/**
+ * #646e spec §7.7: prunes a canonical view only for an id that left the open set (removed, or missing from a reset), is not
+ * open, is not in the terminal map, and is not the selected or displayed one. An epoch change purges as before.
+ */
+function withoutLeft(canonical: Record<string, GroupViewV1>, left: ReadonlySet<string>, open: Record<string, unknown>, terminal: Record<string, unknown>,
+  keep: readonly (string | null)[]): Record<string, GroupViewV1> {
+  const drop = new Set([...left].filter((groupId) => groupId in canonical && !(groupId in open) && !(groupId in terminal) && !keep.includes(groupId)));
+  return drop.size === 0 ? canonical : Object.fromEntries(Object.entries(canonical).filter(([groupId]) => !drop.has(groupId)));
+}
+
+/**
+ * Open-deltas spec §5: a reset of this epoch is applied only at or past the client's (generation, changeSeq); a delta only
+ * when its `since` is the client's cursor, generation included. Anything else is a stale or overlapping tick and is
+ * dropped whole, its counts too; the next tick asks again from the current cursor, so nothing is lost.
+ */
+function reduceOpenSummary(state: ControlClientState, event: Extract<ControlClientEvent, { type: "open-summary" }>): ControlClientState {
+  const value = event.value;
+  const epochChanged = state.epoch !== null && state.epoch !== value.epoch;
+  const generation = state.generation ?? null;
+  if (!value.resetRequired) {
+    // A delta answers a cursor: another epoch's cannot apply here (it purges, and the next cold tick resets), nor can one
+    // that is not this client's cursor.
+    if (epochChanged) return purged(state, value.epoch);
+    if (generation === null || value.since === null || value.since.generation !== generation || value.since.changeSeq !== state.changeSeq) return state;
+  } else if (!epochChanged && generation !== null
+    && (value.generation < generation || (value.generation === generation && value.changeSeq < state.changeSeq))) return state;
+  const base = epochChanged ? purged(state, value.epoch) : { ...state, epoch: value.epoch };
+  const listed = summaries(value.groups);
+  const unreadable = Object.fromEntries((value.unreadable ?? []).map((row) => [row.groupId, row]));
+  const left = new Set(value.removedGroupIds);
+  let groups: Record<string, GroupSummaryV1>, unread: ControlClientState["unreadable"];
+  if (value.resetRequired) {
+    // A reset replaces the open map only (detail caches stay). §7.7: the client diffs consecutive open sets, which also
+    // catches a raw write the journal never saw.
+    groups = listed;
+    unread = { ...unreadable };
+    for (const groupId of [...Object.keys(base.groups), ...Object.keys(base.unreadable)]) if (!(groupId in groups) && !(groupId in unread)) left.add(groupId);
+  } else {
+    // Merged as the summary delta does (an id is in one list or the other, never both); removed ids leave both.
+    const removed = Object.fromEntries(value.removedGroupIds.map((groupId) => [groupId, true]));
+    groups = without(without({ ...base.groups, ...listed }, unreadable), removed);
+    unread = without(without({ ...base.unreadable, ...unreadable }, listed), removed);
+  }
+  // Open wins over terminal: an id seen open leaves the terminal map.
+  const terminal = without(without(base.terminal ?? {}, listed), unreadable);
+  const departed = [...left].some((groupId) => !(groupId in groups) && !(groupId in unread));
+  return {
+    ...base,
+    changeSeq: value.changeSeq,
+    generation: value.generation,
+    // An applied open reset voids no cache (§3 item 1), so nothing is left to re-read: the page does not say one is required.
+    resetRequired: false,
+    dispatchBlocked: value.dispatchBlocked,
+    // A reset is the whole open set, so it lifts the mark -- except the one that changed the epoch (as reduceSummary does).
+    refetchRequired: epochChanged || (base.refetchRequired && !value.resetRequired),
+    groups,
+    unreadable: unread,
+    canonical: withoutLeft(base.canonical, left, { ...groups, ...unread }, terminal, event.keep ?? []),
+    terminal,
+    terminalUnreadable: without(without(base.terminalUnreadable ?? {}, listed), unreadable),
+    terminalCounts: value.terminalCounts ?? base.terminalCounts,
+    // Something left the open set, so a shown terminal surface walks again (§3 item 3).
+    terminalRev: (base.terminalRev ?? 0) + (departed ? 1 : 0),
+  };
+}
+
+/** #646e spec §3 item 3: a walk's pages merge as they come, and the complete walk replaces the map. Open wins. */
+function reduceTerminalGroups(state: ControlClientState, event: Extract<ControlClientEvent, { type: "terminal-groups" }>): ControlClientState {
+  if (state.epoch !== event.epoch) return state;
+  const open = { ...state.groups, ...state.unreadable };
+  const groups = without(summaries(event.groups.filter((group) => group.archived === true)), open);
+  const unreadable = without(Object.fromEntries((event.unreadable ?? []).map((row) => [row.groupId, row])), open);
+  return {
+    ...state,
+    terminal: event.complete ? groups : { ...state.terminal, ...groups },
+    terminalUnreadable: event.complete ? unreadable : { ...state.terminalUnreadable, ...unreadable },
+  };
+}
+
 function reduceGroup(state: ControlClientState, value: GroupViewV1): ControlClientState {
   if (state.epoch !== null && state.epoch !== value.epoch) return purged(state, value.epoch);
   const cached = state.canonical[value.summary.groupId];
@@ -194,6 +312,10 @@ export function reduceControlState(state: ControlClientState, event: ControlClie
   switch (event.type) {
     case "summary":
       return reduceSummary(state, event);
+    case "open-summary":
+      return reduceOpenSummary(state, event);
+    case "terminal-groups":
+      return reduceTerminalGroups(state, event);
     case "group":
       return reduceGroup(state, event.value);
     case "group-read-failed":

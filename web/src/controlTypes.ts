@@ -438,6 +438,32 @@ export type ControlSummaryV1 = {
   unreadable?: Array<{ groupId: string; reason: string; requirement: boolean | null }>;
 };
 
+/** #646e spec §3: one bucket of terminal groups, keyed by the stored body (§7.1); unreadable ones are counted too. */
+export type TerminalCountV1 = { repoId: string | null; kind: "archived" | "closed"; requirement: boolean; n: number };
+
+/**
+ * Open-deltas spec §3 (src/panel/controlApi.ts `/api/control/open-groups`): the open groups, as a reset or as a delta to
+ * the `since` cursor. `terminalCounts` is absent only on an unchanged tick, where it means "as at your cursor".
+ */
+export type OpenGroupsV1 = Omit<ControlSummaryV1, "schema"> & {
+  schema: "orca-control-open-groups-v1";
+  removedGroupIds: string[];
+  generation: number;
+  since: { changeSeq: number; generation: number | null } | null;
+  terminalCounts?: TerminalCountV1[];
+};
+
+/** #644 §9.6 (src/panel/controlHistory.ts): one page of terminal groups; walked by `nextCursor`, restarted on a reset. */
+export type GroupHistoryV1 = {
+  schema: "orca-control-group-history-v1";
+  epoch: string;
+  changeSeq: number;
+  resetRequired: boolean;
+  groups: GroupSummaryV1[];
+  unreadable: Array<{ groupId: string; reason: string; requirement: boolean | null }>;
+  nextCursor: string | null;
+};
+
 export type FieldProvenanceV1 = { provenance: "complex-1m-default" | "model" | "human" | "system"; estimateId: string | null };
 export type AmountProvenanceV1 = { tokens: FieldProvenanceV1; activeMs: FieldProvenanceV1; attempts: FieldProvenanceV1; sessions: FieldProvenanceV1 };
 export type AllocationViewV1 = {
