@@ -1230,3 +1230,52 @@ v24.13.0, dist built by `tsc -p tsconfig.build.json` in a `git clone --local` of
    'src/control/requirementSplit.ts'"; importing `PanelAnswer` from `panelCommand.js` again → "…(167) ] to not include
    'src/commands/panelCommand.ts'"; the first mutation with the module assertion deleted → "expected 165 to be less than
    or equal to 160". Clone restored, 0 / 0 bytes.
+7. **ccmem hook latency (ccmem warm-hook spec §11, the commands and loads are recorded there).** Four changes:
+   - the index is built before the socket opens;
+   - lexical reads run while the embedding is in flight;
+   - the vector index is a contiguous `Float32Array`, bit-identical to the full scan;
+   - stop and session_start also go through the service.
+
+   Measured with interleaved runs at load 80–190, which is why only ratios are fair:
+
+   | path | before | after |
+   |---|---:|---:|
+   | first prompt | 961 ms | 500 ms |
+   | prompt, p50 | 303 / 448 ms | 261 / 421 ms |
+   | vector query | 37.5 ms | 30.6 ms |
+   | stop | 506 ms (inline) | 323 ms (service) |
+
+   The review fixes include a late `ready` treated as window, and a socket destroyed on go timeout. Live on ccmem main
+   since the commit "fix(retrieval): keep extractShortTokens exported for the LIKE-fallback criterion".
+8. **The LIKE fallback (ccmem `2026-12-09-trigram-fts-design.md`, plan `2026-12-09-like-fallback.md`).** It now
+   compares `content LIKE` with no `lower()` copy and an `id` tie-break. On 110 real prompts: p50 38.6 → 26.7 ms,
+   110 of 110 identical; in the round-seven bench, 53.6 → 36.7 ms at load ≈ 100.
+   **Correction to §9.11 "Decided without a slice":** "a trigram FTS index … needs a schema migration / `admin migrate`"
+   is wrong. `memories_fts` has been a trigram index since migration 024. Using it does not speed this fallback up:
+   71% of the tokens are 2-character CJK words. The same correction is ccmem warm-hook spec §12.
+9. **Dead code across the four repositories (branches `*/644-dead-code`, merged `--ff-only`).**
+   - Orca: 57 unused exports, `src/scheduler/run.ts` and unused locals. Ledger entry `644-r7-dead-code-sweep`,
+     evidence in `docs/research/evidence/644-r7-dead-code-*.log`.
+   - ccloop: 10 files, −47 lines.
+   - ccmem: among others, a chain of 191 unreachable private wrappers in `scripts/lib/feedback.mjs`.
+   - syncskill: 13 files.
+10. **ccloop was not repinned.** Its change is dead code only, and Orca gains nothing from it.
+    ccloop main's `npm test` was red on `savedResultRecovery.native`, `cli.test.ts > parseArgs` and a
+    `phasesCompleted` 5 s timeout. A `git clone --local` at the previous main `9f9a032`, run at the same load (≈ 25),
+    fails the same files the same way, so these are pre-existing load flakes and not regressions.
+11. **The test dedup tool (D8, spec `2026-12-09-test-dedup-tool-design.md`, plan `2026-12-09-test-dedup-tool.md`).**
+    Coverage proposes candidates and mutation evidence decides: `k_min = 3`, `M = 12`, and a file that spawns child
+    processes counts as partially blind. The spec's §10 has the results:
+    - P0: 25 criteria; 10 mutations of the tool itself, each seen red.
+    - Probe overhead: +3–14%.
+    - Census of the slow files: 53 of 120 partially blind, 67 not blind.
+    - Calibration against #660: it reproduces "unique".
+    - P1 on `tests/scheduler` (38 files): 4 redundant, 3 unique, 5 no-kill, 2 inconclusive, and `replay` reproduces
+      every verdict.
+
+    Only `tests/scheduler/preflight.test.ts` was retired (ledger `644-dedup-p1-scheduler-v5-preflight`). S4, S11 and
+    S12 are redundant by the evidence but kept, for the reasons in that spec: S4 is named in a code comment, and S11
+    and S12 assert a side effect that no mutation reaches. P1 saved 2.1 s. The gain is in `tests/control` and
+    `tests/flow`.
+12. **Import cycles after the round** (`node scripts/check-imports.mjs` on main at the commit "Merge branch 'main' into
+    design/644-test-dedup"): 17 cycles, 121 files, largest 20, 254 cyclic edges, 1 boundary violation, all at baseline.
