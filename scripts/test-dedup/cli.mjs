@@ -239,7 +239,7 @@ async function coverage() {
     out[file] = {
       status: greenA && greenB ? "green" : greenA || greenB ? "flaky" : "red",
       partiallyBlind: spawns.some((s) => s.blinding),
-      blindingSpawns: spawns.filter((s) => s.blinding).slice(0, 5),
+      blindingSpawns: [...new Map(spawns.filter((s) => s.blinding).map((s) => [`${s.api} ${s.command}`, s])).values()].slice(0, 5),
       skipped: ran.length === 0,
       knownFlake: flakes.has(file),
       denylisted: DENYLIST.test(file),
