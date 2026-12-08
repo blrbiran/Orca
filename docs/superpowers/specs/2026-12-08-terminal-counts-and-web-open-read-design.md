@@ -280,3 +280,12 @@ of the switch". Two ways forward were weighed for the human:
   avoid.
 
 The parked branch serves either: the counts and their criteria are reused unchanged.
+
+### §8 rulings (human, session `35a11b41`, 2026-12-08, by option form)
+
+1. **(A) open deltas first**, as recommended. A generation-bound open cursor, per the cursor-safety design, makes the
+   tick O(changed). `terminalCounts` is sent only on a reset or when the terminal set changed. Then the Web switch per
+   §3/§7. The parked server half is reused. Open deltas need their own spec and independent review before any code.
+2. **Release with #646e, not before.** This keeps the earlier ruling (master spec §9.7 addendum 5, item 4); the agent
+   had recommended releasing A0' first. Until that release, the A0' residual stands: do not set `--membership-index`
+   while 944fc9a9 is the rollback target.
