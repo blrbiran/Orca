@@ -1079,3 +1079,33 @@ distribution and Linux separately before any release default change") were met b
    build older than `9562c2cd` is the rollback target.
 4. Open-route semantics are unchanged: the indexed open read always resets (cursor-safety design). The Web does not
    poll it yet; that switch is #646e (§9.7 addendum 5, item 2).
+
+## §9.10 Round five (2026-12-08, session `67427850`) — what a running system pays, measured
+
+The earlier rounds measured read paths. This round measured the steady cost of the system while it runs, and found the
+largest waste outside any read path.
+
+1. **Leaked ccloop workers (fixed, ccloop `fix(control): a failed worker stops its handoff-request watcher and exits`).**
+   Eight workers from Orca e2e runs were alive five days later at ~0.5–1% CPU each (66–80 CPU-minutes each). Root cause,
+   confirmed on a live one (inspector: one `Timeout`, no other handle; heap snapshot: only the watcher's await at
+   `worker.ts:253`): only the settle paths stopped the handoff-request watcher, so a run that threw left it polling, and a
+   removed source directory reads as "no request yet". Criterion `tests/control/workerExitOnFailure.test.ts` (real worker
+   process; before: alive at 20 s, after: exit 1 in < 1 s).
+2. **Steady polls 20/50/50 ms → 250 ms (ccloop `perf(control): a run's three steady file polls wait 250 ms`).** A live
+   worker waiting on its agent: 1.65% → 0.15% of a core (`ccloop/docs/research/2026-12-08-worker-idle-cpu.mts`);
+   live-ceiling watch 200 → 55 ms and codex live usage 98 → 29 ms CPU per 20 s (`…-poller-cpu.mts`). ~11× on the
+   per-run idle cost, the only per-run CPU this system pays while nothing happens.
+3. **Orca test suites cannot leak processes any more.** `tests/setup/scopeTmpdir.ts` waits for, kills and names any process
+   still carrying the file's temp root (`tests/setup/leakedProcesses.ts`); five shell wait-loops also stop when their root
+   goes. The full selection (1,164 files) ran with zero leaks reported.
+4. **A main red since `f9aa8361` found and fixed:** `tests/panel/flowMembershipWriters.test.ts` (runs only with
+   `ORCA_CCLOOP_BIN`) assumed absent = off; it now stores off, as `e57a2a9a` did for three siblings.
+5. **SyncSkill push, real sshd (OrbStack VM, loopback; `docs/research/2026-12-08-syncskill-real-ssh-push.mjs`).**
+   Batching (`fdfe1b0` vs `9e3b3f1`): 30 skills 3,300 → 599 ms (multiplex on), 5,778 → 953 ms (off); flat in N.
+   Round trips (syncskill spec `2026-12-08-push-round-trips-design.md`, independently reviewed, 14 findings taken;
+   current server 9 → 5 calls, fresh 11 → 7): fresh-remote push N=1 558 → 445 ms, N=30 578 → 521 ms (on); 1,065 → 743,
+   1,186 → 915 ms (off). The dead `--no-refresh` safety net retired with it (spec §7).
+6. **Panel at rest** (`ps` over 30 s, release `c1ffcb59`, 11 groups): RSS ~127 MB, CPU ~0.2%. Not a target at this size.
+7. **Test mass** (Orca ~1,500 test files, ~150 lines each, no dominant file): cutting "duplicate tests" needs per-file
+   coverage or mutation evidence that a removed criterion's mutants stay red elsewhere (Rule 9); not scheduled until a
+   tool computes it. This is the honest limit on "half the tests".
