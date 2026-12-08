@@ -822,3 +822,39 @@ that a default never moves in the same step as the feature.
 
 A0 → A0' → #646c → #646d → #646e (unchanged ladder) → B (SyncSkill batching) → C (ccmem intake slice 2) → D (ccloop
 rewrite count). E (layering) rides along where a slice touches the file.
+
+### §9.5 Correction (same session, after the independent review) — what changed between the text above and the code
+
+An independent reviewer checked §9.5 against the code before implementation. Its findings that changed the slice:
+
+- **The `runs(id) WHERE active=1` index is not used** (`SCAN runs` without ANALYZE; reviewer's EXPLAIN on a 20k-row copy).
+  The shipped index is `runs(active) WHERE active=1` (the 27→28 shape). `blockedRunRows`' `active=1 OR json_extract(…)` stayed
+  a full scan under any index; it is split into two arms merged by rowid, the second served by a partial index whose WHERE
+  repeats the query's terms (`runs_checkpoint_conflict`).
+- **"A 28 binary opens a 29 store" was false** (`store.ts` admits only known versions). No schema step: both indexes are
+  `CREATE INDEX IF NOT EXISTS` at every writable open (`migrations.ts` `readPathIndexes`). An older binary opens the store
+  and ignores them.
+- **Same-id `INSERT OR REPLACE` leaves a stale fact AND a dirty key.** The fact side excludes dirty keys, so the live
+  verdict wins (`groupMembershipProjection.ts`); criterion `recoveryOpenScope.test.ts` "the dirty verdict wins".
+- **Overview cold no longer reports an archived group whose body fails the group schema** (it used to throw before the
+  archive check and land in `issues[]`). Recorded as a deliberate representation change: such a group is still named by
+  `/summary`'s `unreadable` list and its own detail read; the overview is a view of open work.
+- **Classifier versioning (review I3)** is not added: the projection's DDL pins `version=1`, so a classifier change must
+  ship a new manifest; recorded here as the rule a later classifier change must follow.
+- **A0' (default on) is deferred**: the cursor-safety design §21/§25/§32 require older-distribution and Linux verification
+  before any default moves. It is an awaiting-human item, not done this round.
+- Recovery is wrapped in `withReadScope` (memo scope). The panel owns the store and reads synchronously on one connection,
+  so no other writer interleaves within one request.
+
+Measured after the slice (`node --import tsx docs/research/2026-12-08-web-poll-cost-vs-history.mts`, archived groups now
+also carry a work item and a finished run each; `BENCH_INDEX=on|off`), 20,000 archived groups, p50:
+
+| route | before | after, index off | after, index on |
+|---|---:|---:|---:|
+| `/recovery` (2 s poll) | 384 ms | 206 ms | **1.22 ms** |
+| `/overview` cold | 576 ms | 211 ms | **3.97 ms** |
+| `/open-groups` cold | 205 ms | 209 ms | 3.95 ms |
+| `/summary` cold (V1, unchanged contract) | 3,345 ms | 3,632 ms | 3,929 ms |
+| delta polls (summary/overview) | ~0.6 ms | ~0.5 ms | ~0.5 ms |
+
+The `/summary` cold figure is the V1 contract (archived groups included) and is what #646e removes from the Web's path.
