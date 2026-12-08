@@ -269,7 +269,7 @@ under the session scratchpad (`p1b/`, `calib660b/`, `mut/`); what a deletion cit
 
 ### 10.1 P0
 
-**Criteria.** `npx vitest run tests/scripts/testDedup.test.ts tests/scripts/testDedupFixture.test.ts` → 25 passed.
+**Criteria.** `npx vitest run tests/scripts/testDedup.test.ts tests/scripts/testDedupFixture.test.ts` → 25 passed (`81efbcdd`).
 Named mutations (a)–(j), each alone in a `git clone --local` copy, restored to 0 diff bytes:
 `docs/research/evidence/test-dedup/criteria-mutations.log` has 10 `RED` lines. (j) — an unfinished survivor run not
 made inconclusive (added after P1, §10.3 item 6) — was first **GREEN** at `3f8d072d` (one kill was already below
@@ -318,7 +318,25 @@ Evidence was run three times; each earlier run exposed a tool fault (§10.3 item
   `unique` witnesses (`S11`, `S12`, `writeSet`) were killed by survivors after all — the survivor runs had used
   `--bail` and reported every file "pending" after 686 ms.
 - v3/v4: discarded — they overlapped on one clone (§10.3 item 12).
-- v5 (no `--bail`, alone): RESULT_V5
+- v5 (`349d9d80`, alone; load 8 → 12; `evidence --out <cov-a> --id p1-scheduler-v5`, then `validate` exit 0 and
+  `replay` exit 0 — every verdict reproduced): **4 redundant** (`preflight.test.ts`, `scenarios/S4`, `S11`, `S12`),
+  3 unique (`emptyRequiredChecksWarning`, `preflightUnreadableRepo`, `writeSet`), 5 no-kill (`sandbox`,
+  `planWiresPreflight`, `planPrintsBase`, `S17`, `premise`), 2 inconclusive (`S13`: a case with no kill; `S22`: 1 kill).
+
+**Deleted: `tests/scheduler/preflight.test.ts` only** (one case, the unit-level "a clean plan has zero rejections";
+5 kills in `src/scheduler/preflight.ts`, each also red by assertion in `scenarios/inputRejections.test.ts` or
+`scenarios/S19.test.ts` with a green control; only historical references in `.superpowers/sdd/`). Ledger entry
+`644-dedup-p1-scheduler-v5-preflight`; evidence `docs/research/evidence/test-dedup/p1-scheduler-v5/` (the report and
+the 19 cited logs). Recorded wall saved: 2.1 s.
+
+**Kept although `redundant`, for the human** — the evidence holds, but deleting is not certain:
+- `scenarios/S4.test.ts` is spec scenario "S4 (spec 5.3)" and `src/scheduler/reconcile.ts` cites it ("See scenario S4
+  and mutation `M-EMPTYCHK`"); deleting it leaves that reference dangling.
+- `scenarios/S11.test.ts` / `S12.test.ts` also claim "before anything touches the target repo"; no sampled mutant
+  reached that side-effect claim, so the kills prove the rejection codes, not that part.
+
+Performance: P1's gain is one 2.1 s file. The census (§10.1) says the slow files are not out of reach (61 green,
+not blind), so the next pass is `tests/control` with survivors widened to the whole root suite.
 
 ### 10.3 As-built changes to §3–§5 (each forced by a measurement above)
 
