@@ -3,7 +3,7 @@ import { isGroupArchived } from "./archivedMark.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { ControlError } from "./errors.js";
 import { readOrchestrationSettings } from "./orchestration.js";
-import { readSystemDebugMark, type SystemDebugSource } from "./systemDebug.js";
+import { readSystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "./workspaceSettings.js";

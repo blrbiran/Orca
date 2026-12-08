@@ -7,7 +7,7 @@ import type { ImportDefaults } from "./planImport.js";
 import { readBudgetProposal } from "./queries.js";
 import { readStopIntent } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
-import { readSystemDebugMark } from "./systemDebug.js";
+import { readSystemDebugMark } from "./systemDebugMark.js";
 import { AWAITING_CONFIRM_CODES } from "./webProtocol.js";
 
 /**

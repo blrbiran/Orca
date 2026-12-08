@@ -2,7 +2,7 @@ import { readArtifact } from "./archive.js";
 import { recordActivity } from "./activity.js";
 import { ControlError } from "./errors.js";
 import { readWork, saveWork } from "./queries.js";
-import { readSystemDebugMark } from "./systemDebug.js";
+import { readSystemDebugMark } from "./systemDebugMark.js";
 import { readTaskResultState } from "./taskResultStore.js";
 import { historySourceObservationSchema } from "./historyExpectation.js";
 import { recordHistoryBinding } from "./historySource.js";

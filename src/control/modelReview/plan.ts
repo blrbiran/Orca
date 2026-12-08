@@ -4,7 +4,8 @@ import { taskContractSchema, type SchedulerControlPlanSource } from "../../sched
 import type { PartialSelection } from "../agentSelection.js";
 import { canonicalBytes, sha256Canonical } from "../canonicalJson.js";
 import { DEBUG_DEFAULT_EXECUTION_POLICY, DEBUG_REJECT_ON, DEBUG_TASK_ID, DEBUG_VERIFIER_TYPE } from "../debugPlan.js";
-import { SYSTEM_DEBUG_INPUT_SCHEMA, systemDebugGoalText, type SystemDebugSource } from "../systemDebug.js";
+import { SYSTEM_DEBUG_INPUT_SCHEMA, systemDebugGoalText } from "../systemDebugInput.js";
+import type { SystemDebugSource } from "../systemDebugMark.js";
 
 /**
  * Checks spec 2026-10-22 §6.1 step 0–2: the model review's one-task plan, built by its own builder (the system debug

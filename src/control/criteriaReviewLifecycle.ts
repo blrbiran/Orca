@@ -7,7 +7,8 @@ import { ratifyFlag } from "./flaggedDecisions.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { inProjectionTransaction } from "./projectionJournal.js";
-import { anyTaskFailed, readSystemDebugMark } from "./systemDebug.js";
+import { anyTaskFailed } from "./systemDebug.js";
+import { readSystemDebugMark } from "./systemDebugMark.js";
 import { readStopIntent, saveStopIntent } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
 
