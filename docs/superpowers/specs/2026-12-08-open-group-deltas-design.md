@@ -371,3 +371,42 @@ Every bound of criterion 8 holds:
 
 The rebuild (~43 ms, slower than the parked 9 ms `GROUP BY` because it returns 20k rows to JS) is paid once per process
 and once per foreign commit.
+
+### 10.4 Drill (criterion 9) and real panel (criterion 7)
+
+**Drill.**
+- Script: `docs/research/2026-12-08-membership-default-drill.mjs`, extended at the commit `drill: #646e terminal counts
+  across the rollback build`.
+- Builds:
+  - rollback: the deployed release `~/.orca/panel/releases/944fc9a9cde8-2026-12-07T00-24-13-411Z`;
+  - candidate: a `git clone --local` of this branch, compiled with `tsc -p tsconfig.build.json`.
+- Every arm exits 0:
+  - macOS arm64 `/usr/local/bin/node` v24.13.0 (the service's own node);
+  - macOS arm64 v24.22.3;
+  - the Linux arm64 OrbStack VM `orca-linux-smoke-20261012`, node v24.21.0, with the store on the VM's own btrfs
+    (`TMPDIR=$HOME`).
+- Observed:
+  - Candidate: counts parity, 43 archived.
+  - The rollback build unarchives `g-unarchive` and turns `g-reclose` closed, through its own write door. Its GC lists
+    the two terminal tables as unclassified and **holds** the aged archived group's artifact; this is safe, but GC is
+    defeated, as the #646e spec §7.2 says.
+  - After the candidate's `removeTerminalCounts` (the rollback step), the rollback GC classifies every table and
+    reclaims the artifact again.
+  - Rolled forward: the counts are 42 archived and 1 closed, and they equal the live oracle.
+  - Rolled forward without the exit step, with the rollback build writing two more terminal moves: the counts are 44
+    archived before and after repair, both equal to the live oracle.
+- **Release note:** before rolling back to 944fc9a9, run the candidate's `membership-exit` (it removes the terminal set
+  along with v1); otherwise the old GC holds terminal groups' artifacts until it is run.
+
+**Real panel.**
+- Script: `docs/research/2026-12-08-open-generation-real-panel.mjs <candidate root> <web dist> 300`, run with
+  `/usr/local/bin/node` v24.13.0.
+- Setup: the compiled panel on an isolated state directory. Reads and commands go through the compiled CLI over the
+  socket.
+- Observed:
+  - 300 s idle, 29 polls: the generation stays `[0]`;
+  - 6 archive/unarchive commands: still 0;
+  - one raw `sqlite3` insert: 1, and 1 again on the next read.
+- Limit: this panel mounts the control plane with no execution port, so the orchestration pump's own writes are not
+  exercised here. They share the store's connection, which by Fact B cannot move `data_version`. The pump's writes are
+  covered by the unit criteria, which run the membership turn on the same connection.
