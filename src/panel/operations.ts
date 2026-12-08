@@ -4815,7 +4815,7 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "membership-index",
               "type": "string",
-              "summary": "on|off (default off): when on, the panel maintains a derived group-membership index in one bounded turn per pass and the open-group route reads it when it is verified and clean, falling back to the live scan otherwise; `orca control get health` reports its state"
+              "summary": "on|off (default on): when on, the panel maintains a derived group-membership index in one bounded turn per pass and the open-group route reads it when it is verified and clean, falling back to the live scan otherwise; `orca control get health` reports its state"
             }
           ],
           "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant",

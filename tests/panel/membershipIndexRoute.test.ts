@@ -26,17 +26,17 @@ afterEach(cleanupSocketPanels);
 const h = createHarness();
 const { seedZeroQuestion } = createOverviewFixtures(h);
 
-/** Seeds, drains to ready, then (optionally) turns the setting on -- all before the panel boots. */
-async function prepared(stateDir: string, setting: boolean): Promise<void> {
+/** Seeds, drains to ready, then stores the setting (or leaves it absent: on since #644 A0') -- all before the boot. */
+async function prepared(stateDir: string, setting: boolean | "absent"): Promise<void> {
   const store = await openControlStore({ stateDir });
   try {
     seedZeroQuestion({ store }, "g-open");
     seedZeroQuestion({ store }, "g-later");
     for (let i = 0; i < 64 && advanceGroupMembership(store).kind !== "ready";) { /* bounded drain */ }
-    if (setting) applySetOrchestrationSettings({ store }, {
-      schema: "orca-raw-command-v1", commandId: "membership-on", actorId: "human", expectedRevision: 0,
+    if (setting !== "absent") applySetOrchestrationSettings({ store }, {
+      schema: "orca-raw-command-v1", commandId: "membership-set", actorId: "human", expectedRevision: 0,
       verb: "set-orchestration-settings", target: { kind: "orchestration" },
-      payload: { maxRunningGroups: 3, membershipIndex: true },
+      payload: { maxRunningGroups: 3, membershipIndex: setting },
     } as never);
   } finally { store.close(); }
 }
@@ -76,6 +76,19 @@ describe("the setting reaches the open-groups route through a real panel boot", 
   it("setting on: the route prepares the indexed read", async () => {
     const w = await workspace();
     await prepared(w.state, true);
+    const panel = await bootPanel(w.state, w.repo);
+    const seen = preparedSQL();
+    try {
+      const answer = await openGroups(panel);
+      expect(answer.groups.map((group) => group.groupId)).toEqual(["g-later", "g-open"]);
+      expect(indexedRead(seen.calls)).toBe(true);
+    } finally { seen.restore(); }
+  });
+
+  // #644 A0' (master spec §9.9): a store that never set it boots with the indexed read.
+  it("setting absent: the route prepares the indexed read", async () => {
+    const w = await workspace();
+    await prepared(w.state, "absent");
     const panel = await bootPanel(w.state, w.repo);
     const seen = preparedSQL();
     try {

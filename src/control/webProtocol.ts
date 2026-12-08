@@ -1222,7 +1222,7 @@ export const setOrchestrationSettingsPayloadSchema = z.object({ maxRunningGroups
   criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   // Tester #560: the daily record prune (absent: unchanged; never set: on).
   recordPrune: z.boolean().optional(),
-  // #644 / #646: the opt-in derived group-membership index (absent: unchanged; never set: off). A person token on the
+  // #644 / #646: the derived group-membership index (absent: unchanged; never set: on, #644 A0'). A person token on the
   // socket (humanOnly.ts SOCKET_TIER) -- it changes what the panel reads and maintains, not what any run spends.
   membershipIndex: z.boolean().optional() }).strict();
 // Kanban spec §3.3, §9a.5: a person's edge between groups; the target group is the dependent, `dependsOn` must land first.

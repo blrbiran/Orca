@@ -129,13 +129,16 @@ export interface ControlRuntime {
 }
 
 /**
- * #644 / #646: is the opt-in derived membership index on for this store? Read from the orchestration settings row, never
+ * #644 / #646: is the derived membership index on for this store? Read from the orchestration settings row, never
  * a boot flag: `src/service/config.ts`'s CAPTURED_ENV admits only absolute paths, so a service installed for a person
  * could not carry an `on`, while a setting is what `orca orchestration set --membership-index on|off` writes and what a
- * restored store keeps. Absent, unreadable, or refused (a schema-drifted row) is OFF -- the legacy read is the safe side.
+ * restored store keeps. Unreadable or refused (a schema-drifted row) is OFF -- the legacy read is the safe side.
+ * #644 A0' (human ruling 2026-12-08, session 35a11b41, master spec §9.9): ABSENT is ON. Qualified by the rollback drill
+ * `docs/research/2026-12-08-membership-default-drill.mjs` (deployed release opens the store, writes, and the candidate
+ * repairs; macOS and Linux); only an explicit `--membership-index off` turns it off.
  */
 export function membershipIndexSetting(store: Pick<ControlStore, "db">, write?: (line: string) => void): boolean {
-  try { return readOrchestrationSettings(store as ControlStore).membershipIndex === true; }
+  try { return readOrchestrationSettings(store as ControlStore).membershipIndex !== false; }
   catch (error) {
     write?.(`orca-control: membership index setting unreadable: ${error instanceof Error ? error.message : String(error)}`);
     return false;
@@ -382,7 +385,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     getFlow: () => flow,
     startCorrectionExport: () => { void correctionExporter?.maybeRun(); },
     startArtifactsSizing: () => { void artifactsSizer.maybeRun(); },
-    // #644 / #646 (spec 2026-12-05-open-membership-cursor-safety-design.md): the opt-in membership index, read from the
+    // #644 / #646 (spec 2026-12-05-open-membership-cursor-safety-design.md): the membership index (default on), read from the
     // orchestration settings on EVERY pass rather than once at boot, so a person turning it off stops the writer without
     // a restart and a store whose settings row is unreadable keeps the previous decision (off) instead of guessing on.
     membershipIndex: () => membershipIndexSetting(store),

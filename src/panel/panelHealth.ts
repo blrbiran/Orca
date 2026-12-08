@@ -38,8 +38,9 @@ export const panelHealthSchema = z.object({
     recoveryBlockers: z.number().int().nonnegative(),
   }).strict(),
   /**
-   * #644 / #646: the opt-in derived membership index, if this store has one. Absent means "no such projection was ever
-   * installed or asked for", which is the default state and must stay byte-identical to the payload before this field.
+   * #644 / #646: the derived membership index, if this store has one. Absent means "no such projection was ever
+   * installed" (the setting is off, or the pump has not taken its first turn): the payload is then byte-identical to the
+   * one before this field.
    * `state` mirrors `advanceGroupMembership`'s four answers plus `unreadable`, which is a store whose projection objects
    * exist but cannot be inspected -- the reader must then take the legacy path, and this field is how an operator sees
    * that instead of guessing from latency.
@@ -88,8 +89,8 @@ export interface MembershipHealthFacts { state: "unreadable" | "pending" | "read
 const MEMBERSHIP_TABLES = ["derived_group_membership", "derived_group_membership_state", "derived_group_membership_dirty"] as const;
 
 /**
- * #644 / #646: the derived membership index's readiness, for an operator deciding whether the opt-in is safe to keep on.
- * Returns `null` when no projection object exists -- the default state, and the one where `/api/control/health` keeps its
+ * #644 / #646: the derived membership index's readiness, for an operator deciding whether the index is safe to keep on.
+ * Returns `null` when no projection object exists -- the setting is off or not yet installed, and the state where `/api/control/health` keeps its
  * pre-#644 shape. Every failure here answers `unreadable` with a reason rather than throwing: health is what a person
  * reads AFTER something broke, so it must not itself be the thing that fails.
  */

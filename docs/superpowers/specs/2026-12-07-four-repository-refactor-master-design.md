@@ -1059,3 +1059,23 @@ Rulings (human, session `35a11b41`, 2026-12-08, by option form; each the agent's
 4. **Release once A0' and #646e have landed**: one `npm run test:full`, one panel reinstall.
 5. **SyncSkill real-SSH timing: a tester measures by hand** (not the agent's recommended option, which was a disposable
    host for the agent).
+
+## §9.9 A0' as built — the membership index is on by default (2026-12-08, session `35a11b41`)
+
+Ruling: §9.7 addendum 5, item 1. `membershipIndexSetting` now reads an absent setting as on. An explicit `false` stays
+off, and so does an unreadable or schema-refused row: the live read is the safe side. Nothing writes the field to make
+it so. The read decision is still made once per boot (`server.ts`) and the writer turn once per pass. Until the backfill
+reaches ready, every reader falls back to the live path. The cursor-safety design's release boundaries ("older
+distribution and Linux separately before any release default change") were met by the drill
+`docs/research/2026-12-08-membership-default-drill.mjs`. Results, arms and residual:
+`docs/research/2026-12-08-membership-default-results.md`.
+1. The rollback target is the deployed release (944fc9a9), not an arbitrary old tag. It never runs the writer. Its
+   writes are recorded as dirty by the database's own triggers. Its GC treats the projection as derived. The candidate
+   repairs everything on the next start. The qualified `membership-exit` stays the way to remove the objects; a rollback
+   does not need it.
+2. Linux was qualified in the existing OrbStack VM (Node 24 and Node 22, store on the VM's own disk). Container or CI
+   was not needed.
+3. Residual: the rollback build refuses a settings row that carries `membershipIndex`. Don't set the field while a
+   build older than `9562c2cd` is the rollback target.
+4. Open-route semantics are unchanged: the indexed open read always resets (cursor-safety design). The Web does not
+   poll it yet; that switch is #646e (§9.7 addendum 5, item 2).

@@ -39,7 +39,7 @@ export function applySetOrchestrationSettings(deps: { store: ControlStore; admis
         const judgeTokens = criteriaReviewTokens ?? current.criteriaReviewTokens;
         // Tester #560: the daily record prune likewise; omitted keeps the stored one, never set is on.
         const prune = recordPrune ?? current.recordPrune;
-        // #644 / #646: the opt-in derived membership index likewise; omitted keeps the stored value, never set is off.
+        // #644 / #646: the derived membership index likewise; omitted keeps the stored value, never set is on (#644 A0').
         const membership = membershipIndex ?? current.membershipIndex;
         const next = { maxRunningGroups, ...(review === undefined ? {} : { criteriaReview: review }), ...(waiting === undefined ? {} : { quotaWait: waiting }), ...(order === undefined ? {} : { failoverOrder: order }), ...(current.checks === undefined ? {} : { checks: current.checks }), ...(current.flows === undefined ? {} : { flows: current.flows }), ...(cap === null ? {} : { agentTopUpCap: cap }), ...(judgeTokens === undefined ? {} : { criteriaReviewTokens: judgeTokens }), ...(prune === undefined ? {} : { recordPrune: prune }), ...(membership === undefined ? {} : { membershipIndex: membership }) };
         if (current.maxRunningGroups === maxRunningGroups && (criteriaReview === undefined || criteriaReview === current.criteriaReview)

@@ -15,8 +15,9 @@ import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { createHarness } from "./fixtures/controlPanel.js";
 
 /**
- * #644 / #646 (spec 2026-12-05-open-membership-cursor-safety-design.md): the opt-in membership index must have a
- * production writer and a production reader, and BOTH must be off unless a person turned the setting on.
+ * #644 / #646 (spec 2026-12-05-open-membership-cursor-safety-design.md): the membership index must have a production
+ * writer and a production reader, and BOTH must be off when a person turned the setting off. #644 A0' (master spec §9.9):
+ * a store that never set it is ON; an unreadable settings row stays OFF.
  *
  * The traps this file is written against, each measured while writing it:
  *  · An `indexed === null` fallback returns the SAME ANSWER as the index would on a small store, so "the two reads
@@ -74,10 +75,12 @@ function enable(store: ControlStore): void {
   } as never);
 }
 
-describe("the membership setting is stored, read per pass, and off by default", () => {
+describe("the membership setting is stored, read per pass, and on by default", () => {
   it("stores membershipIndex rather than accepting and dropping it, and a no-op set is refused", async () => {
     const store = await tempStore();
-    expect(membershipIndexSetting(store)).toBe(false);
+    // #644 A0': never set is on -- and no row is written to make it so (a restored older store keeps its own bytes).
+    expect(membershipIndexSetting(store)).toBe(true);
+    expect(store.db.prepare("SELECT body FROM orchestration_settings WHERE singleton=1").get()).toBeUndefined();
     enable(store);
     expect(membershipIndexSetting(store)).toBe(true);
     expect(JSON.parse(String(store.db.prepare("SELECT body FROM orchestration_settings WHERE singleton=1").get()!.body))).toMatchObject({ membershipIndex: true });
