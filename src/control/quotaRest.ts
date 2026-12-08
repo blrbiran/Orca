@@ -101,7 +101,9 @@ export function installationStreaks(store: ControlStore): Map<string, { rest: In
   }
   const streaks = new Map<string, { rest: InstallationRest | null; lastSuccessAt: number | null }>();
   const byInstallation = new Map<string, RunRow[]>();
-  for (const row of rows) byInstallation.set(row.installation, [...(byInstallation.get(row.installation) ?? []), row]);
+  // #644 (2026-12-08): appended in place; a spread per row made this quadratic in the run history (98 -> 30 ms at
+  // 20,000 runs, docs/research/2026-12-08-quota-streak-cost.mts). Moving the selection into SQL measured slower (60 ms).
+  for (const row of rows) { const list = byInstallation.get(row.installation); if (list === undefined) byInstallation.set(row.installation, [row]); else list.push(row); }
   for (const [installation, list] of byInstallation) {
     list.sort((left, right) => left.at - right.at);
     // The quota failures since the installation's last success, oldest first.
