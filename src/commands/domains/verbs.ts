@@ -351,14 +351,16 @@ export function withFunding(body: unknown, preview: unknown): unknown {
   return rows.length === 0 || typeof body !== "object" || body === null || "error" in body ? body : { ...body, funding: rows, ...(check === undefined ? {} : { limitCheck: check }) };
 }
 /**
- * Tester follow-up F §1 (#195, human ruling 「要改」): the context hand-off threshold does nothing today -- no installed agent
- * reports context usage, so nothing in production feeds Orca a context observation (contextControl.ts) -- and confirm no
- * longer requires one. `orca group confirm` and `orca proposal show` say so under their human output; their JSON is unchanged.
+ * Tester follow-up F §1 (#195, human ruling 「要改」) made the threshold optional and said it did nothing. #644 round eight:
+ * the person ruled 2026-12-09 to activate the context protocol, so a threshold now acts -- under a worker profile that
+ * observes context in realtime (executionDriver.ts contextObservedRun); the CLI cannot see the frozen profile's capability
+ * here, so it names the condition. `orca group confirm` and `orca proposal show` say so under their human output; their
+ * JSON is unchanged.
  */
 export function contextHandoffLines(threshold: number | null): string[] {
-  return [`context hand-off: not active (no installed agent reports context usage); ${threshold === null
-    ? "no threshold is set, and none is needed (--handoff-at-context-tokens is optional)"
-    : `the threshold ${threshold} is recorded, but nothing acts on it`}`];
+  return [threshold === null
+    ? "context hand-off: off (no threshold is set; --handoff-at-context-tokens is optional)"
+    : `context hand-off: active at ${threshold} context tokens under a worker profile that observes context in realtime; the task then continues from its hand-off (at most 3 times in a row); under any other profile nothing acts on it`];
 }
 /** Human text of a group view or a proposal document, with the unestimated-default lines (D3). */
 interface AcceptanceView { tip: string | null; result: string; why?: string; commands: Array<{ command: string; exit: string; ms: number }>; tail?: string; waived?: { by: string; note: string };

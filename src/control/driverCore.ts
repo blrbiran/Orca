@@ -34,6 +34,9 @@ import type { SyncskillOptions } from "../skills/syncskill.js";
 export type CrashPoint = "A2-after-workspace" | "B-after-accept" | "C-after-terminal" | "D-after-cas" | "E-after-acceptance"
   // Tester follow-up G Part 4: after a run's handoff was ingested (and its activity row written), before it lands or blocks.
   | "C-after-handoff"
+  // #644 round eight (spec 2026-12-09 §4 finding 1): inside collect's context write, after the observation was accepted
+  // and before the reading it came from is recorded -- a crash here rolls both back.
+  | "C-after-context-observation"
   // Control run decisions plan Task 7: after an empty result's ledger-only commit swapped, before it is recorded.
   | "E-after-ledger-cas"
   // Reviewed acceptance (spec 2026-11-11 §7): an accepted attempt's landing swapped, before it is recorded.

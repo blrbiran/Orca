@@ -156,8 +156,10 @@ describe("the shipped consumer answers for its own capabilities (task 10 step 4)
     // answers the same view inside the codex selection's resolution, untagged.
     // Rewritten for the every-agent requirement chain (spec 2026-10-15 §6.1; human named E6 on 2026-10-15): ccloop now reads codex's window from its catalog (the build's fake codex answers 272000 for gpt-6-sol).
     // Ruling: human named E6 in Orca session a852f96a, 2026-10-15
+    // #644 round eight (person's ruling 2026-12-09 to activate the context protocol; grant 「批准改写所有必要的判据」):
+    // ccloop 1c429d6 reports contextObservation "realtime" for codex's loop phases (was "unavailable").
     expect(capabilities).toEqual({
-      usageObservation: "realtime", budgetEnforcement: "soft", contextObservation: "unavailable",
+      usageObservation: "realtime", budgetEnforcement: "soft", contextObservation: "realtime",
       handoffControl: "durable", handoffExecution: "mechanical-in-run-v1", contextWindowTokens: 272000, requestBoundProof: null,
     });
 

@@ -21,7 +21,7 @@
 //          (--codex <abs codex binary> --model <name> | --fake | --claude <abs claude binary> --model <name> | --fake-claude
 //           | --omp <abs omp binary> --model <provider/model> --omp-config-dir <private absolute directory> | --fake-omp)
 //          [--group-tokens 3000000] [--task-tokens 1000000] [--task-attempts 1] [--active-ms 600000]
-//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|estimate|requirement]
+//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|estimate|requirement|context-handoff] [--handoff-at-context-tokens 40000]
 //          [--estimate-only] [--instruction-version 1|2] [--repeat 1]
 //
 // --context-window sets the operator's contextWindow for the agent (claude: 1000000 is `--model <model>[1m]`, spelled
@@ -36,6 +36,16 @@
 // the panel's resume must continue it to a landing. Every step reads what D1 in tests/control/agentSelectionE2E.test.ts
 // reads, and the checks fail -- not pass by accident -- if the execute finished before the deadline.
 //
+// --scenario context-handoff (#644 round eight, spec 2026-12-09-context-observation-and-handoff-delivery-design.md §2.6;
+// designed, NOT run by the agent that wrote it -- it may spend money): the worker profile observes context in realtime
+// (provider-reported, ccloop-context-usage-v1, as docs/examples/profiles/worker-context-realtime.json) and the group is
+// confirmed with --handoff-at-context-tokens (default 40000). The task reads several large repository files in one
+// execute phase. Checks, each in summary.json: (a) the run fed at least two context observations (one per new ccloop
+// revision); (b) the largest observation equals the largest peak in ccloop's per-call files under the run's
+// run/context-usage/ (recomputing it from the transcript is left to a reader of the archived evidence); (c) one
+// context_latches row, reason context-threshold-crossed; (d) a request whose outbox origin is context reached ccloop with
+// reason context (origin context maps to it, stopIntent.ts handoffRequestFromOutbox; contextDriver.test.ts O-C1), settled,
+// and its outbox row is delivered=1. The run stops once (d) holds, or at --deadline-ms.
 // --scenario estimate (single-call estimate spec §8.6): the estimator runs as one ccloop single call. The profile
 // declares claude's 1M window and the operator's preferences are set BEFORE the import, so the import's estimator slot
 // is claude 1M and the estimate queues; under --fake-claude the fake's single-call answer is written after the import
@@ -86,7 +96,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { canonicalBytes } from "../src/control/canonicalJson.js";
+import { canonicalBytes, sha256Canonical } from "../src/control/canonicalJson.js";
 import { resolveGroupSelections } from "../src/control/agentFreeze.js";
 import { readDriverRun } from "../src/control/driverCore.js";
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../src/control/queries.js";
@@ -98,7 +108,7 @@ import { readControlGroup } from "../src/panel/controlViews.js";
 // Task 7 of the estimate usable-answer plan (session 4de777f4, 2026-10-17): an unknown flag is a usage error, so a
 // misspelled or unsupported option (an older script given --repeat) cannot run as if it had been honoured.
 const VALUE_FLAGS = new Set(["ccloop-bin", "output", "codex", "claude", "omp", "model", "omp-config-dir", "group-tokens", "task-tokens", "task-attempts",
-  "active-ms", "call-usd", "deadline-ms", "context-window", "scenario", "instruction-version", "repeat"]);
+  "active-ms", "call-usd", "deadline-ms", "context-window", "scenario", "instruction-version", "repeat", "handoff-at-context-tokens"]);
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
@@ -143,12 +153,15 @@ const taskAttempts = Number(args["task-attempts"] ?? (args.scenario === "deadlin
 const activeMs = Number(args["active-ms"] ?? 600_000);
 const callUsd = String(args["call-usd"] ?? "2");
 const scenario = args.scenario ?? "single";
+const contextThreshold = scenario === "context-handoff" ? Number(args["handoff-at-context-tokens"] ?? 40_000) : null;
+if (contextThreshold !== null && !(Number.isSafeInteger(contextThreshold) && contextThreshold > 0)) throw new Error("--handoff-at-context-tokens must be a positive integer");
+const CONTEXT_MEASURE = "ccloop-context-usage-v1";
 // --estimate-only (Orca session ec9ce319, 2026-10-15): with --scenario estimate, stop once the estimate settles -- no
 // confirm, start or task run, so a real-provider estimate costs one single call instead of the whole chain.
 const estimateOnly = args["estimate-only"] === "1";
 if (estimateOnly && scenario !== "estimate") throw new Error("--estimate-only needs --scenario estimate");
-if (scenario !== "single" && scenario !== "conflict" && scenario !== "deadline" && scenario !== "estimate" && scenario !== "requirement" && scenario !== "decision") throw new Error("--scenario is single, conflict, deadline, estimate, requirement or decision");
-if (kind === "omp" && scenario !== "single" && scenario !== "estimate" && scenario !== "requirement" && scenario !== "decision") throw new Error("--omp acceptance supports --scenario single, estimate, requirement or decision");
+if (scenario !== "single" && scenario !== "conflict" && scenario !== "deadline" && scenario !== "estimate" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff") throw new Error("--scenario is single, conflict, deadline, estimate, requirement or decision");
+if (kind === "omp" && scenario !== "single" && scenario !== "estimate" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff") throw new Error("--omp acceptance supports --scenario single, estimate, requirement or decision");
 if (scenario === "requirement" && kind !== "omp") throw new Error("--scenario requirement needs --omp or --fake-omp");
 // The deadline scenario reads what ccloop's claude runner observed in the stream; codex has no such file.
 if (scenario === "deadline" && kind !== "claude") throw new Error("--scenario deadline needs --claude or --fake-claude");
@@ -216,6 +229,17 @@ g(repo, "init", "-q", "-b", "main");
 await writeFile(join(repo, "README.md"), "live acceptance target\n");
 g(repo, "add", "README.md");
 if (scenario === "conflict") { await writeFile(join(repo, "shared.txt"), "base\n"); g(repo, "add", "shared.txt"); }
+// context-handoff: four large files (about 60 KB each, so reading them all crosses a 40000-token threshold), the last line
+// of each naming a code word the task collects.
+const CONTEXT_FILES = ["notes-1.txt", "notes-2.txt", "notes-3.txt", "notes-4.txt"];
+const CODE_WORDS = ["amber", "birch", "cobalt", "delta"];
+if (scenario === "context-handoff") {
+  for (const [i, file] of CONTEXT_FILES.entries()) {
+    const lines = Array.from({ length: 1200 }, (_, n) => `line ${n + 1} of ${file}: the quick brown fox jumps over the lazy dog, record ${i}-${n}.`);
+    await writeFile(join(repo, file), `${lines.join("\n")}\ncode word: ${CODE_WORDS[i]}\n`);
+    g(repo, "add", file);
+  }
+}
 // decision: the check is a committed script, so the check command is one plain `node` call. A real claude's permission
 // layer asks for approval on a compound `node -e '...;...||...'` and its verify phase then rejects (session 3d229487).
 if (scenario === "decision") {
@@ -274,7 +298,12 @@ const installation = kind === "omp"
 await writeFile(tablePath, JSON.stringify({ schema: "ccloop-agents-table-v1", installations: { [kind]: installation } }), { mode: 0o600 });
 
 type LiveTask = { taskId: string; files: string[]; goal: string; successCondition: string; check: string };
-const tasks: LiveTask[] = scenario === "single" || scenario === "estimate" || scenario === "requirement"
+const tasks: LiveTask[] = scenario === "context-handoff"
+  ? [{ taskId: "a", files: ["codes.txt"],
+    goal: `Read each of ${CONTEXT_FILES.join(", ")} at the repository root in full (every line; do not skip or search), then create codes.txt at the repository root holding the code word from the last line of each file, one per line, in file order. Change no other file.`,
+    successCondition: "codes.txt holds the four code words, one per line, in file order",
+    check: `test "$(cat codes.txt)" = "$(printf '${CODE_WORDS.join("\\n")}')"` }]
+  : scenario === "single" || scenario === "estimate" || scenario === "requirement"
   ? [{ taskId: "a", files: ["answer.txt"], goal: "Create a file named answer.txt at the repository root whose entire content is the characters 42 followed by one newline. Change no other file.", successCondition: "answer.txt holds exactly 42 and a newline", check: 'test "$(cat answer.txt)" = 42' }]
   : scenario === "decision"
   ? [{ taskId: "a", files: ["median.js"],
@@ -316,10 +345,10 @@ await writeFile(planPath, JSON.stringify({ targetRepo: repo, ccloopBin, runsDir:
 const profilePath = join(root, "profile.json");
 await writeFile(profilePath, JSON.stringify({
   schema: "orca-execution-profile-snapshot-v2",
-  profile: { profileId: "all", allowedWorkKinds: ["budget-estimate", "goal-review", "handoff", "task"], contextTokenizer: null, workMaxOutputTokens: 1000,
-    capabilities: { usageObservation: "phase-end", budgetEnforcement: "soft", contextObservation: "unavailable", handoffControl: "durable", handoffExecution: "mechanical-in-run-v1", contextWindowTokens: kind === "omp" || scenario === "estimate" ? contextWindow ?? null : null, requestBoundProof: null },
+  profile: { profileId: "all", allowedWorkKinds: ["budget-estimate", "goal-review", "handoff", "task"], contextTokenizer: contextThreshold === null ? null : { tokenizerId: "provider-reported", tokenizerVersion: CONTEXT_MEASURE }, workMaxOutputTokens: 1000,
+    capabilities: { usageObservation: "phase-end", budgetEnforcement: "soft", contextObservation: contextThreshold === null ? "unavailable" : "realtime", handoffControl: "durable", handoffExecution: "mechanical-in-run-v1", contextWindowTokens: kind === "omp" || scenario === "estimate" ? contextWindow ?? null : scenario === "context-handoff" ? contextWindow ?? 200_000 : null, requestBoundProof: null },
     estimatorPreflight: { instructionVersion, schemaVersion: "budget-estimate-v1", maxOutputTokens: 64_000, framingTokenOverhead: kind === "omp" ? 2047 : 17, tokenizer: { kind: "utf8-upper-bound", numerator: 2, denominator: 3, proofRef: "proof" } } },
-  resolved: { proofDocumentContentHashes: ["c".repeat(64)], tokenizerArtifactHashes: [], secretValueHashes: [] },
+  resolved: { proofDocumentContentHashes: ["c".repeat(64)], tokenizerArtifactHashes: contextThreshold === null ? [] : [{ purpose: "context", contentHash: sha256Canonical(CONTEXT_MEASURE) }], secretValueHashes: [] },
 }));
 
 const orcaHome = join(homedir(), ".orca");
@@ -754,7 +783,7 @@ try {
   const confirmed = await runtime.service.confirm(raw(runtime, "confirm", "confirm", {
     planHash: readArchivedPlan(runtime.store, "g").planHash, proposalVersion: readBudgetProposal(runtime.store, "g").proposalVersion, budgetMode: "soft",
     profileIds: { estimator: "all", worker: "all", handoff: "all", goalReview: "all" }, profileHashes: { estimator: hash, worker: hash, handoff: hash, goalReview: hash },
-    contextPolicy: { handoffAtContextTokens: declaredWindow }, selectionsHash: selections.selectionsHash,
+    contextPolicy: { handoffAtContextTokens: contextThreshold ?? declaredWindow }, selectionsHash: selections.selectionsHash,
   }));
   if ("error" in confirmed) throw new Error(`confirm refused: ${JSON.stringify(confirmed.error)}`);
   summary.agents = Object.fromEntries(taskIds.map((id) => [id, workItem(runtime, id).agent]));
@@ -775,6 +804,48 @@ try {
       await new Promise((r) => setTimeout(r, pollMs));
     }
   };
+  if (scenario === "context-handoff") {
+    // (d) first: a context request settled. Everything else is read once it has, or at the deadline.
+    const contextRequest = () => runtime.store.db.prepare(`SELECT h.id,h.run_id,h.state,o.delivered FROM handoff_requests h JOIN outbox o ON o.kind='handoff-request'
+      AND json_valid(o.body) AND json_extract(o.body,'$.requestId')=h.id WHERE json_extract(o.body,'$.origin')='context' ORDER BY h.rowid LIMIT 1`).get() as
+      { id: string; run_id: string; state: string; delivered: number } | undefined;
+    for (;;) {
+      const request = contextRequest();
+      if (request !== undefined && String(request.state).startsWith("settled-")) break;
+      if (blocked(runtime) || settledAll(runtime)) break;
+      if (Date.now() > deadline) { timedOut = true; break; }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    await stopRuntime();
+    const request = contextRequest();
+    const runId = request?.run_id ?? workRuns(runtime)[0]?.runId ?? null;
+    const observations = runId === null ? [] : runtime.store.db.prepare("SELECT sequence,body FROM context_observations WHERE run_id=? ORDER BY sequence").all(runId)
+      .map((row) => JSON.parse(String(row.body)) as { occupiedInputTokens: number; observedAt: string });
+    const latches = runId === null ? [] : runtime.store.db.prepare("SELECT reason,request_id FROM context_latches WHERE run_id=?").all(runId).map((row) => ({ ...row }));
+    const sourceDir = runId === null ? null : (workRuns(runtime).find((run) => run.runId === runId)?.body.drive?.sourceDir as string | undefined) ?? null;
+    const usageDir = sourceDir === null ? null : join(sourceDir, "run", "context-usage");
+    const files = usageDir !== null && existsSync(usageDir) ? readdirSync(usageDir).filter((name) => name.endsWith(".json")) : [];
+    const filePeaks = files.map((name) => { try { return Number((JSON.parse(readFileSync(join(usageDir!, name), "utf8")) as { peak?: unknown }).peak); } catch { return Number.NaN; } });
+    summary.context = { threshold: contextThreshold, runId, request: request ?? null, observations, latches, usageFiles: files, filePeaks,
+      drive: runId === null ? null : workRuns(runtime).find((run) => run.runId === runId)?.body.drive?.contextReading ?? null };
+    checks.notTimedOut = !timedOut;
+    checks.contextObservedTwice = observations.length >= 2;
+    checks.contextPeakMatchesCcloop = observations.length > 0 && filePeaks.length > 0 && filePeaks.every(Number.isSafeInteger)
+      && Math.max(...observations.map((o) => o.occupiedInputTokens)) === Math.max(...filePeaks);
+    checks.contextLatched = latches.length === 1 && (latches[0] as { reason?: unknown }).reason === "context-threshold-crossed";
+    checks.contextHandoffSettledDelivered = request !== undefined && String(request.state).startsWith("settled-") && Number(request.delivered) === 1;
+    checks.humanUntouched = JSON.stringify(human()) === JSON.stringify(humanBefore);
+    checks.orcaHomeUntouched = JSON.stringify(snapshot(orcaHome)) === JSON.stringify(orcaHomeBefore);
+    checks.claudeProjectsUntouched = JSON.stringify(claudeProjectsList()) === JSON.stringify(claudeProjectsBefore);
+    checks.shutdownClean = summary.shutdown === true;
+    summary.checks = checks;
+    summary.finishedAt = new Date().toISOString();
+    runtime.close();
+    await writeFile(join(root, "summary.json"), JSON.stringify(summary, null, 2), { mode: 0o600 });
+    const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+    console.log(JSON.stringify({ summary: join(root, "summary.json"), context: { runId, observations: observations.length, latches, request: request ?? null }, failed }, null, 2));
+    process.exit(failed.length === 0 ? 0 : 1);
+  }
   let settle = !(scenario === "estimate" && checks.startAllowed === false);
   if (scenario === "deadline") {
     settle = false;

@@ -15,7 +15,7 @@ import type { AgentApplyRequest, AgentObservation, AgentPreview, AgentReceipt } 
 import type { VersionRefresh } from "../agents/versionRefresh.js";
 /** Single-call estimate spec §4.1: protocol 3's two kinds of work. */
 // Syncskill integration spec §10.6: skillPluginDir only for a run with skills (ccloop protocol 3, additive).
-export interface LoopWork { kind:"loop";contract:unknown;targetRepo:string;base:string;sourceDir:string;skillPluginDir?:string;codexSkillsDir?:string;ompSkillsDir?:string;priorFailures?:PriorFailure[];operatorNote?:OperatorNote;additionalRepos?:Array<{key:string;targetRepo:string;base:string}>;handoff?:{inputDir:string;outputDir:string};attemptDelivery?:"ref-v1";memory?:MemoryBundle }
+export interface LoopWork { kind:"loop";contract:unknown;targetRepo:string;base:string;sourceDir:string;skillPluginDir?:string;codexSkillsDir?:string;ompSkillsDir?:string;priorFailures?:PriorFailure[];operatorNote?:OperatorNote;additionalRepos?:Array<{key:string;targetRepo:string;base:string}>;handoff?:{inputDir:string;outputDir:string};attemptDelivery?:"ref-v1";memory?:MemoryBundle;contextUsage?:"v1" }
 export interface SingleCallWork { kind:"single-call";prompt:string;responseSchema:Record<string,unknown>;maxOutputTokens:number;sourceDir:string }
 /** Tester follow-up G spec §2.1: the live token ceiling ccloop stops the run at (ccloop live-ceiling spec, protocol 4 only). */
 export interface LiveCeilingWire { protocol:1;revision:number;tokens:number;cause:"group"|"pause-line"|"task-cap" }
@@ -50,6 +50,8 @@ export interface ExecutionReport {
  /** Codex response-boundary observation: a provisional reading of one call, never a usage-ledger event. */
  // Tester #349: the run's Codex sessions ccloop could not delete; absent when there is none.
  sessionCleanup?:Array<{threadId:string;home:string;state:"failed"|"retry-failed";detail:string;command?:string[];userHome?:string}>;
+ /** #644 round eight: ccloop's loop-phase context reading, iff the envelope carried work.contextUsage "v1"; parsed by the driver. */
+ contextUsage?:unknown;
  liveUsage?:{schema:"ccloop-live-usage-v1";runId:string;attempt:number;phase:"plan"|"execute"|"verify";callId:string;threadId:string;tokens:number;observedAt:string;revision:number};
  /**
   * Worker-lost recovery spec 2026-11-12 §5 (as built, ccloop half item 2): present only for a claimed loop run with no

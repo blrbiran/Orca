@@ -222,6 +222,19 @@ window either does the estimate end in state **`blocked-capability`**: no model 
 starts from default budget allocations that you edit by hand in Task control. Use it with
 `--estimator-profile all --estimate-mode soft`. In `soft` mode an overrun is settled after the fact, not prevented.
 
+#### A worker profile that hands off on context (#644 round eight)
+
+`docs/examples/profiles/worker-context-realtime.json` is the sample above with context observation on:
+`"contextObservation": "realtime"`, `"contextTokenizer": {"tokenizerId": "provider-reported", "tokenizerVersion":
+"ccloop-context-usage-v1"}`, a declared numeric `"contextWindowTokens"` (confirm refuses a threshold under a profile
+that observes context but declares no window: `execution-policy-unrepresentable`, `context-window-undeclared`), and a
+`context` tokenizer artifact hash: the sha256 of the canonical JSON bytes of the measure string, i.e.
+`sha256("\"ccloop-context-usage-v1\"")` = `622dffdc88e81427fcbdc7cf773b415e7f361094a23f220992a497f7c7fdcc90`. Confirm a
+group with `--worker-profile worker-context-realtime --handoff-at-context-tokens <n>`: when the current agent call's
+provider-reported input reaches `n`, the run hands off with reason `context` and its task continues from the hand-off
+(at most 3 times in a row, then it is held as `context-continuations-exhausted`). Add it as a **new** profile file
+beside your existing one: changing an existing file's capabilities refuses every group bound to it `profile-changed`.
+
 #### What a profile binds, and what you may edit
 
 Every field of `estimatorPreflight` is optional, the block itself may be left out, and none of it binds anything. Orca

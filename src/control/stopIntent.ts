@@ -22,6 +22,7 @@ import { noteRunWrite, recordActivity } from "./activity.js";
 import { readBudgetProposal, readWork, saveWork } from "./queries.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import { continuationWakeBody, rearmFailedContinuation } from "./continuation.js";
+import { continueAfterContextHandoff } from "./contextContinuation.js";
 import { nextClaimableTask } from "./webDispatch.js";
 import { isTerminallyFailedRun, landedAnywhere, repairableCeilingBlock, resumableBlockedRun, resumeBlockedDriverRun, type DriveRecord } from "./driveRecord.js";
 import { settleableSingleCallBlock, singleCallPurposeOf, SINGLE_CALL_SETTLE_ACKNOWLEDGE } from "./singleCall.js";
@@ -900,6 +901,8 @@ export function settleHandoffRequestInTransaction(
   if (outcome !== "outcome-unknown") {
     saveHandoffRequest(store, groupId, { ...request, state: outcome, failureCode: reasonCode });
     terminaliseRun(store, groupId, run, outcome, reasonCode);
+    // #644 round eight (spec 2026-12-09 §4 finding 9): a context hand-off continues its task from the checkpoint at once.
+    if (outcome === "settled-recoverable") continueAfterContextHandoff(store, groupId, requestId, request.runId);
   } else {
     saveHandoffRequest(store, groupId, { ...request, state: "outcome-unknown", failureCode: reasonCode });
   }
@@ -1039,7 +1042,9 @@ export function settleCompletedRunRequestInTransaction(store: ControlStore, grou
 
 const handoffOutboxSchema = z.object({
   desiredRequestId: z.string().min(1), requestId: idSchema, groupId: idSchema, runId: idSchema, generation: safeInteger.positive(),
-  origin: z.enum(["handoff", "shutdown"]), acceptedAt: canonicalTimestampSchema, deadlineAt: canonicalTimestampSchema,
+  // #644 round eight (spec 2026-12-09 §2.1, §2.3 O4): contextControl.ts writes origin "context"; before this the first
+  // context request the driver tried to deliver stopped at handoff-outbox-invalid.
+  origin: z.enum(["handoff", "shutdown", "context"]), acceptedAt: canonicalTimestampSchema, deadlineAt: canonicalTimestampSchema,
 }).strict();
 
 /**
@@ -1052,7 +1057,7 @@ export function handoffRequestFromOutbox(store: ControlStore, requestId: string)
   const row = store.db.prepare("SELECT body FROM outbox WHERE kind='handoff-request' AND json_extract(body,'$.requestId')=? ORDER BY rowid LIMIT 1").get(requestId);
   if (!row) return blocked(`handoff-outbox-missing:${requestId}`);
   const body = parseStored(handoffOutboxSchema, String(row.body), "handoff-outbox-invalid");
-  return { protocol: 1, requestId: body.requestId, runId: body.runId, generation: body.generation, reason: body.origin === "shutdown" ? "shutdown" : "human", deadlineAt: body.deadlineAt };
+  return { protocol: 1, requestId: body.requestId, runId: body.runId, generation: body.generation, reason: body.origin === "shutdown" ? "shutdown" : body.origin === "context" ? "context" : "human", deadlineAt: body.deadlineAt };
 }
 
 /** D9 only: commitments were already released; never terminaliseRun/releaseCommitment a second time. */

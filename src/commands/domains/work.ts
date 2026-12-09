@@ -919,7 +919,7 @@ export const WORK_ROWS: CommandDef[] = [
       { name: "budget-mode", type: "string", summary: "strict|soft when the proposal has none" },
       { name: "worker-profile", type: "string", summary: "bind the worker profile" }, { name: "handoff-profile", type: "string", summary: "bind the handoff profile" },
       { name: "goal-review-profile", type: "string", summary: "bind the goal-review profile" },
-      { name: "handoff-at-context-tokens", type: "integer", summary: "optional: hand off at this many context tokens (not active: no installed agent reports context usage)" },
+      { name: "handoff-at-context-tokens", type: "integer", summary: "optional: hand off at this many context tokens (acts under a worker profile that observes context in realtime)" },
       { name: "accept-shortfall", type: "boolean", summary: "confirm although the group's token limit is below its goal-review and handoff allocations (refused limit-below-allocations otherwise)" },
       WITHOUT_FULL_SUITE,
     ],

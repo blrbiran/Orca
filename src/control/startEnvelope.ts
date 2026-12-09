@@ -60,6 +60,11 @@ export interface StartEnvelopeWork {
   handoff?: HandoffDirs;
   /** Memory in runs spec 2026-11-20 §3: the bundle ccloop puts into plan and execute; absent when ccmem gave nothing. */
   memory?: MemoryBundle;
+  /**
+   * #644 round eight (spec 2026-12-09 §5 item 2): asked for when the run's worker observes context in realtime and the
+   * group froze a threshold (executionDriver.ts contextObservedRun); collect then reports `contextUsage`. Absent stays absent.
+   */
+  contextUsage?: "v1";
 }
 
 /** Tester follow-up G §10.2 (ccloop C1): absolute, canonical, outside the source directory and every repository. */
@@ -144,6 +149,7 @@ export function toStartEnvelope(
       ...(work.handoff !== undefined ? { handoff: work.handoff } : {}),
       ...(work.memory !== undefined ? { memory: work.memory } : {}),
       ...(work.attemptDelivery !== undefined && !record && policy ? { attemptDelivery: work.attemptDelivery } : {}),
+      ...(work.contextUsage !== undefined && !record ? { contextUsage: work.contextUsage } : {}),
     },
   };
   // Parsed against the repository's own start-envelope schema rather than merely typed as one, so
