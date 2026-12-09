@@ -143,6 +143,8 @@ export type CorrectionListItemV1 = {
 };
 export type CorrectionListV1 = { schema: "orca-correction-list-v1"; corrections: CorrectionListItemV1[] };
 
+// R8-3 residue: TerminalCountV1, OpenGroupsV1 and GroupHistoryV1 -- their home terminalCounts.ts reaches 43 more src
+// files (spec §11), and the open-groups and history answers are built inline in controlApi.ts / controlHistory.ts.
 /** #646e spec §3: one bucket of terminal groups, keyed by the stored body (§7.1); unreadable ones are counted too. */
 export type TerminalCountV1 = { repoId: string | null; kind: "archived" | "closed"; requirement: boolean; n: number };
 
@@ -261,12 +263,15 @@ export type SavedResultEligibilityV1={status:"unavailable";reason:string}|{statu
  */
 export const WEB_FLOW_EFFECT_CLASSES = ["local", "cost", "external", "irreversible"] as const;
 export const WEB_FLOW_LOCKABLE_PATHS = ["effects.local", "effects.cost", "effects.external", "effects.irreversible", "allowedSkillSources", "budgets.tokensPerRun"] as const;
+// R8-3 residue: FlowListV1 and FlowRunScheduledV1 (R8-1 leftovers) are flow/views.ts's, which reaches 203 more src files
+// (spec §11); webParity.test.ts still bridges FlowListV1 both ways.
 export type FlowListV1 = {
   schema: "orca-flow-list-v1";
   runs: Array<{ flowRunId: string; groupId: string; templateRef: string; state: string; poolTokens: number; poolDrawn: number; projectId: string | null; dir: string | null; needsYou: number; scheduled: FlowRunScheduledV1 | null }>;
 };
 /** Scheduled flows and groups spec §13.3: the schedule that started a run, and its slot. */
 export type FlowRunScheduledV1 = { scheduleId: string; name: string; slot: number };
+// R8-3 residue: FlowTemplatesV1 and its parts are flow/startForm.ts's (+182 src files, spec §11); bridged in webParity.
 /** Gaps spec §8.4 (plan Task 10-B): the start dialog's reads, paired with src/flow/startForm.ts (webParity.test.ts). */
 export type FlowParamTypeV1 = "text" | "longtext" | "enum" | "bool" | "int" | "path" | "slug" | "image";
 export type FlowTemplateParamV1 = { id: string; type: FlowParamTypeV1; required: boolean; options?: string[]; default?: string | number | boolean; derive?: "slug-of-idea" | "today" };
@@ -275,6 +280,8 @@ export type FlowTemplatesV1 = {
   templates: Array<{ id: string; version: number | null; title: { en?: string; zh?: string } | null; params: FlowTemplateParamV1[]; excludes: string[] }>;
 };
 export type FlowFolderImagesV1 = { schema: "orca-flow-folder-images-v1"; dir: string; files: string[]; truncated: boolean; limit: number };
+// R8-3 residue: the run view family (FlowAskV1 .. FlowJournalV1) is flow/views.ts's (+203), spend.ts's (+197) and
+// rerun.ts's (+181) (spec §11); moving it needs a leaf or a webProtocol schema.
 /** What a waiting step asks: an `ask` form, an effect's confirm card, or an agent's question / confirmation request. */
 export type FlowAskV1 =
   | { kind: "ask"; form: Record<string, { type: string; options?: string[]; default?: string | number | boolean; required?: boolean }>; candidates: Record<string, string[]>; defaults: Record<string, string | number | boolean>; freeText: boolean }
@@ -381,6 +388,8 @@ export interface TranscriptWindowV1 {
 /** GET …/expand -- one page (65 536 code units) of an event's field, or of an oversized line's decoded text. */
 export interface TranscriptPageV1 { schema: "orca-transcript-page-v1"; at: number; text: string; page: number; pages: number; length: number }
 
+// R8-3 residue: the schedules family -- schedules/model.ts reaches 185 more src files and the views are built inline
+// (spec §11).
 // Scheduled flows and groups spec 2026-10-24 §6, §13.1: mirrors of src/control/schedules/views.ts and model.ts.
 export type ScheduleStartV1 =
   | { kind: "flow"; template: string; params: Record<string, string | number | boolean>; clarify?: "skip"; unattended?: boolean; pool?: number }
