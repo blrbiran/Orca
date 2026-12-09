@@ -27,12 +27,12 @@ function tool(args: string[]) {
   return r;
 }
 
-type Mutant = { id: string; outcome: string; site: string; operator: string; killedBy: string | null };
+type Mutant = { id: string; outcome: string; site: string; operator: string; killedBy: string | null; survivorSearch?: string; logs: string[] };
 type Candidate = { file: string; verdict: string; reason: string; reused?: string; witness?: string; survivors?: string[]; rule9Shape?: string; mutants: Mutant[] };
 let report: { candidates: Candidate[]; universe: { partiallyBlind: Array<{ file: string }>; skipped: string[] }; R: string[] };
 let before = "";
 let rerun: typeof report & { vitestRuns: number };
-let leanReport: { candidates: Array<Candidate & { mutants: Array<Mutant & { survivorSearch?: string; logs: string[] }> }> };
+let leanReport: { candidates: Candidate[] };
 
 beforeAll(() => {
   mkdirSync(repo);

@@ -790,3 +790,35 @@ every case killing (`searchSurvivors` in `core.mjs`), or with `--witness`. Other
 `inconclusive` (`N kills, fewer than k_min` or `case(s) with no kill`) or `no-kill` — it is kept, as a `unique` file is.
 Cost: `unique` is reported only with `--witness` (the #660 calibration and the fixture criteria use it). Phase 1 no
 longer stops at the first witness, so a candidate with a witness now runs all M candidate mutants (one file each).
+
+### 16.6 Round nine results (measured)
+
+Machine: 10 CPUs, other agents' gates running (both evidence runs logged "waiting: another gate holds the machine-wide
+lock"). Raw output in the session scratchpad (`before/`, `after/`, `*.out`); numbers are `/usr/bin/time -p` and the
+sums of vitest's `Duration` lines over each run's logs (`node sumruns.js <runs dir>`).
+
+**Fixed workload** (§16.3 item 5): `evidence --out <copy of round eight's P2 coverage at 38ef993e> --only
+tests/control/groupTaskAppend.test.ts tests/control/retryExhaustedDimension.test.ts
+tests/control/retryTaskRunMoved.test.ts tests/control/ladderStuckContinuation.test.ts`, run sequentially, each from a
+`git clone --local` of the tool at the named commit, `ORCA_CCLOOP_BIN` set.
+
+| tool | wall | vitest runs | vitest-reported s (candidate / confirm / survivors / control) | uptime start → end |
+|---|---:|---:|---|---|
+| before, `893743ad` | 7,824 s | 78 | 2,708 (363 / 89 / 2,028 / 228) | load 20.3 → 10.6 |
+| after, `036784e1` | 1,945 s | 83 | 1,747 (392 / 122 / 1,144 / 89) | load 12.3 → 30.6 |
+| after, warm cache (`--id w-warm`) | 184 s | 0 | 0 (4 of 4 reused) | load 31.1 at start |
+
+The wall of "before" includes time queued behind other agents' gates, which the tool does not separate; vitest-reported
+time fell 35% (survivor + control 2,256 → 1,233 s, −45%). Candidate runs rose (39 → 48): phase 1 runs every mutant on the
+candidate instead of stopping at the first witness. The warm run's 184 s is the fixed cost of every evidence call
+(reading the 220 MB `coverage.json`, building the universe, generating mutants, hashing); it is not vitest.
+
+**Verdicts reproduce**: `node compare.js <P2 report> <before report> <after report>` exit 0 — groupTaskAppend
+`redundant` (same four killers), ladderStuckContinuation `inconclusive` (1 kill < k_min; its survivors were not searched
+after the change), retryExhaustedDimension and retryTaskRunMoved `unique` with the same witnesses (m8, m7): with all
+twelve mutants on the candidate both reached 4 kills with every case killing, so the gate searched survivors.
+`validate --report <after report>` → 0.
+
+**Criteria**: `npx vitest run tests/scripts/testDedup.test.ts tests/scripts/gateShared.test.ts` → 25 + 3 passed;
+`npx vitest run tests/scripts/testDedupFixture.test.ts` → 15 passed (74 s); named mutations: the round-nine block of
+`criteria-mutations.log` (18 RED; three branches named there as not mutated).
