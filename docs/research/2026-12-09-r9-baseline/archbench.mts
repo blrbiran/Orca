@@ -1,0 +1,12 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"; import { join } from "node:path"; import { randomBytes } from "node:crypto";
+import { openControlStore } from "/Users/biran/code/skills/orca/Orca/src/control/store.ts";
+import { archiveFile } from "/Users/biran/code/skills/orca/Orca/src/control/archive.ts";
+const root = mkdtempSync(join(process.env.TMPDIR!, "ab-"));
+const store = await openControlStore({ stateDir: join(root, "state") });
+const src = join(root, "src"); mkdirSync(src);
+const K = 60; for (let i = 0; i < K; i++) writeFileSync(join(src, `f${i}.log`), randomBytes(2000 + i * 50));
+const t = performance.now(); for (let i = 0; i < K; i++) await archiveFile(store, join(src, `f${i}.log`));
+const ms = performance.now() - t; console.log(`archiveFile x${K}: ${ms.toFixed(0)} ms total, ${(ms / K).toFixed(1)} ms each`);
+const t2 = performance.now(); for (let i = 0; i < K; i++) await archiveFile(store, join(src, `f${i}.log`));
+console.log(`same files again (duplicates): ${(performance.now() - t2).toFixed(0)} ms`);
+store.close();
