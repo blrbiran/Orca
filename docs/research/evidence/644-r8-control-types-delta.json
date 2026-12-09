@@ -1,0 +1,1473 @@
+{
+ "serverTypes": 1370,
+ "sum": {
+  "equal-name": {
+   "types": 45,
+   "lines": 477
+  },
+  "incompatible-name": {
+   "types": 2,
+   "lines": 10
+  },
+  "wider-name": {
+   "types": 9,
+   "lines": 376
+  },
+  "none": {
+   "types": 77,
+   "lines": 364
+  },
+  "equal-structural": {
+   "types": 104,
+   "lines": 355
+  },
+  "generic": {
+   "types": 2,
+   "lines": 2
+  },
+  "wider-structural": {
+   "types": 1,
+   "lines": 1
+  }
+ },
+ "rows": [
+  {
+   "name": "BudgetAmount",
+   "cls": "equal-name",
+   "match": "src/control/tokenPolicy.ts#BudgetAmount",
+   "n": 1
+  },
+  {
+   "name": "Amount",
+   "cls": "equal-name",
+   "match": "src/control/types.ts#Amount",
+   "n": 1
+  },
+  {
+   "name": "WorkKind",
+   "cls": "incompatible-name",
+   "match": "src/control/types.ts#WorkKind",
+   "n": 1
+  },
+  {
+   "name": "ProfileBindingV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#ProfileBindingV1",
+   "n": 1
+  },
+  {
+   "name": "CapabilityViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#CapabilityViewV1",
+   "n": 15
+  },
+  {
+   "name": "ControlConfigV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#ControlConfigV1",
+   "n": 26
+  },
+  {
+   "name": "IdeaShapeFinding",
+   "cls": "equal-name",
+   "match": "src/control/ideaCodeShapes.ts#IdeaShapeFinding",
+   "n": 7
+  },
+  {
+   "name": "RequirementSummaryV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#RequirementSummaryV1",
+   "n": 38
+  },
+  {
+   "name": "GroupSummaryV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#GroupSummaryV1",
+   "n": 95
+  },
+  {
+   "name": "GroupPlacementV1",
+   "cls": "none",
+   "match": null,
+   "n": 18
+  },
+  {
+   "name": "GroupMultiDirV1",
+   "cls": "none",
+   "match": null,
+   "n": 18
+  },
+  {
+   "name": "GroupSystemDebugV1",
+   "cls": "none",
+   "match": null,
+   "n": 8
+  },
+  {
+   "name": "GroupEscalationV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "GroupCriteriaReviewV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "GroupOrchestrationV1",
+   "cls": "none",
+   "match": null,
+   "n": 6
+  },
+  {
+   "name": "OrchestrationViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#OrchestrationViewV1",
+   "n": 1
+  },
+  {
+   "name": "DebugInputPieceV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "DebugClosingV1",
+   "cls": "equal-structural",
+   "match": "src/control/debugChecks.ts#ClosingRecord",
+   "n": 2
+  },
+  {
+   "name": "CorrectionListItemV1",
+   "cls": "equal-name",
+   "match": "src/control/correctionState.ts#CorrectionListItemV1",
+   "n": 11
+  },
+  {
+   "name": "CorrectionListV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "CorrectionDebugOpenPayloadV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "CorrectionClosePayloadV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "RequirementCallRecordV1",
+   "cls": "equal-structural",
+   "match": "src/control/requirementSchemas.ts#CallRecord",
+   "n": 13
+  },
+  {
+   "name": "ClarifyResultV1",
+   "cls": "equal-structural",
+   "match": "src/control/requirementSchemas.ts#ClarifyResult",
+   "n": 14
+  },
+  {
+   "name": "RequirementScopeV1",
+   "cls": "equal-structural",
+   "match": "src/control/requirementSchemas.ts#ClarifyTier",
+   "n": 1
+  },
+  {
+   "name": "RequirementClarityV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "RequirementClassificationV1",
+   "cls": "equal-structural",
+   "match": "src/control/requirementSchemas.ts#Classification",
+   "n": 1
+  },
+  {
+   "name": "RoundBodyV1",
+   "cls": "equal-structural",
+   "match": "src/control/requirementSchemas.ts#RoundBody",
+   "n": 23
+  },
+  {
+   "name": "SplitTaskV1",
+   "cls": "none",
+   "match": null,
+   "n": 12
+  },
+  {
+   "name": "MultiSplitWriteV1",
+   "cls": "equal-structural",
+   "match": "src/control/requirementRecords.ts#TaskWrite",
+   "n": 1
+  },
+  {
+   "name": "MultiSplitTaskV1",
+   "cls": "none",
+   "match": null,
+   "n": 11
+  },
+  {
+   "name": "RequirementConflictV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "DraftViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 29
+  },
+  {
+   "name": "RequirementViewV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#RequirementViewV1",
+   "n": 41
+  },
+  {
+   "name": "ControlSummaryV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#ControlSummaryV1",
+   "n": 11
+  },
+  {
+   "name": "TerminalCountV1",
+   "cls": "equal-structural",
+   "match": "src/control/terminalCounts.ts#TerminalCount",
+   "n": 1
+  },
+  {
+   "name": "OpenGroupsV1",
+   "cls": "none",
+   "match": null,
+   "n": 7
+  },
+  {
+   "name": "GroupHistoryV1",
+   "cls": "none",
+   "match": null,
+   "n": 9
+  },
+  {
+   "name": "FieldProvenanceV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#FieldProvenanceV1",
+   "n": 1
+  },
+  {
+   "name": "AmountProvenanceV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#AmountProvenanceV1",
+   "n": 1
+  },
+  {
+   "name": "AllocationViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#AllocationViewV1",
+   "n": 8
+  },
+  {
+   "name": "WorkItemViewV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#WorkItemViewV1",
+   "n": 49
+  },
+  {
+   "name": "RunSkillLockV1",
+   "cls": "equal-structural",
+   "match": "src/skills/syncskill.ts#LockSkill",
+   "n": 3
+  },
+  {
+   "name": "SettleAcknowledgeV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "SettleUnknownUsagePayloadV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "UnmeteredChargeV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "UsageSettlementV1",
+   "cls": "equal-structural",
+   "match": "src/control/usageSettlement.ts#UsageSettlement",
+   "n": 1
+  },
+  {
+   "name": "RunViewV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#RunViewV1",
+   "n": 104
+  },
+  {
+   "name": "BudgetEstimateV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#BudgetEstimateV1",
+   "n": 15
+  },
+  {
+   "name": "EstimateViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#EstimateViewV1",
+   "n": 19
+  },
+  {
+   "name": "CheckpointViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#CheckpointViewV1",
+   "n": 1
+  },
+  {
+   "name": "HandoffRequestViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#HandoffRequestViewV1",
+   "n": 9
+  },
+  {
+   "name": "GroupViewV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#GroupViewV1",
+   "n": 58
+  },
+  {
+   "name": "PreexistingFailureAnswerV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#PreexistingFailureAnswer",
+   "n": 1
+  },
+  {
+   "name": "PreexistingFailureV1",
+   "cls": "none",
+   "match": null,
+   "n": 14
+  },
+  {
+   "name": "EstimateHistoryV1",
+   "cls": "equal-structural",
+   "match": "src/commands/domains/verbs.ts#EstimateHistory",
+   "n": 6
+  },
+  {
+   "name": "HandoffFileStateV1",
+   "cls": "equal-structural",
+   "match": "src/control/taskHandoffs.ts#HandoffFileState",
+   "n": 1
+  },
+  {
+   "name": "TaskHandoffViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#TaskHandoffViewV1",
+   "n": 1
+  },
+  {
+   "name": "LiveNoteViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#LiveNoteViewV1",
+   "n": 1
+  },
+  {
+   "name": "TaskHandoffContentV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#TaskHandoffContentV1",
+   "n": 1
+  },
+  {
+   "name": "SpendPeriodV1",
+   "cls": "equal-structural",
+   "match": "src/control/spendCaps.ts#SpendPeriod",
+   "n": 1
+  },
+  {
+   "name": "SpendCapBlockV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "SetSpendCapPayloadV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "ClearSpendCapPayloadV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "SetUsageCalendarPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/usageCalendar.ts#UsageCalendar",
+   "n": 1
+  },
+  {
+   "name": "CapStatusV1",
+   "cls": "none",
+   "match": null,
+   "n": 4
+  },
+  {
+   "name": "UsageModelEntryV1",
+   "cls": "none",
+   "match": null,
+   "n": 4
+  },
+  {
+   "name": "UsageViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#UsageViewV1",
+   "n": 19
+  },
+  {
+   "name": "RecoveryViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#RecoveryViewV1",
+   "n": 17
+  },
+  {
+   "name": "EvidenceManifestV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#EvidenceManifestV1",
+   "n": 7
+  },
+  {
+   "name": "RequirementReviewV1",
+   "cls": "equal-structural",
+   "match": "src/control/requirementReviewRecord.ts#RequirementReview",
+   "n": 24
+  },
+  {
+   "name": "AcceptanceFailureIdentityV1",
+   "cls": "equal-structural",
+   "match": "src/control/acceptanceFailureIdentity.ts#AcceptanceFailureIdentity",
+   "n": 1
+  },
+  {
+   "name": "AcceptanceIdentityComparisonV1",
+   "cls": "equal-structural",
+   "match": "src/control/groupAcceptance.ts#AcceptanceIdentityComparison",
+   "n": 6
+  },
+  {
+   "name": "AcceptanceTestChangesV1",
+   "cls": "equal-structural",
+   "match": "src/control/acceptanceTestChanges.ts#ExistingTestChanges",
+   "n": 5
+  },
+  {
+   "name": "SuiteCountBaselineV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "AcceptanceEvidenceV1",
+   "cls": "equal-structural",
+   "match": "src/control/groupAcceptance.ts#AcceptanceEvidence",
+   "n": 5
+  },
+  {
+   "name": "IntermittentCheckV1",
+   "cls": "equal-structural",
+   "match": "src/control/checkCommand.ts#IntermittentCheck",
+   "n": 1
+  },
+  {
+   "name": "GroupAcceptanceV1",
+   "cls": "equal-structural",
+   "match": "src/control/groupAcceptance.ts#GroupAcceptance",
+   "n": 14
+  },
+  {
+   "name": "KnownRedAtBaseV1",
+   "cls": "equal-structural",
+   "match": "src/control/knownRedAtBase.ts#KnownRedAtBase",
+   "n": 1
+  },
+  {
+   "name": "ConfirmKnownRedV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "AllowanceRequestKindV1",
+   "cls": "equal-structural",
+   "match": "src/control/groupAllowances.ts#AllowanceRequest",
+   "n": 4
+  },
+  {
+   "name": "GroupAllowanceV1",
+   "cls": "equal-structural",
+   "match": "src/control/groupAllowances.ts#GroupAllowance",
+   "n": 5
+  },
+  {
+   "name": "AllowRequestV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "LandingWatchV1",
+   "cls": "none",
+   "match": null,
+   "n": 8
+  },
+  {
+   "name": "CheckRunCommandV1",
+   "cls": "equal-structural",
+   "match": "src/control/driveRecord.ts#CheckRunCommand",
+   "n": 1
+  },
+  {
+   "name": "PostMergeCheckV1",
+   "cls": "equal-structural",
+   "match": "src/control/driveRecord.ts#PostMergeCheckRecord",
+   "n": 4
+  },
+  {
+   "name": "NoChangeCompletionV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "ActivityKindV1",
+   "cls": "equal-structural",
+   "match": "src/control/activity.ts#ActivityKind",
+   "n": 1
+  },
+  {
+   "name": "ActivityEntryV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#ActivityEntryV1",
+   "n": 1
+  },
+  {
+   "name": "RunActivityV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#RunActivityV1",
+   "n": 1
+  },
+  {
+   "name": "CommandErrorV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#CommandErrorV1",
+   "n": 1
+  },
+  {
+   "name": "CommandTargetV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#CommandTargetV1",
+   "n": 14
+  },
+  {
+   "name": "CommandEnvelopeV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#CommandEnvelopeV1",
+   "n": 1
+  },
+  {
+   "name": "AmountDimensionV1",
+   "cls": "equal-structural",
+   "match": "src/shared/budgetSuggestions.ts#SuggestionDimension",
+   "n": 1
+  },
+  {
+   "name": "ProposalTargetV1",
+   "cls": "equal-structural",
+   "match": "src/shared/budgetSuggestions.ts#SuggestionTarget",
+   "n": 3
+  },
+  {
+   "name": "ProposalOperationV1",
+   "cls": "none",
+   "match": null,
+   "n": 8
+  },
+  {
+   "name": "ProposalEditPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#ProposalEditPayload",
+   "n": 1
+  },
+  {
+   "name": "EstimatePayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#ReestimatePayload",
+   "n": 1
+  },
+  {
+   "name": "ConfirmPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#ConfirmPayload",
+   "n": 16
+  },
+  {
+   "name": "SetLimitPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#SetLimitPayload",
+   "n": 1
+  },
+  {
+   "name": "ImportPlanPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#ImportPlanPayload",
+   "n": 13
+  },
+  {
+   "name": "HandoffStopPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/proposalReopen.ts#Body",
+   "n": 1
+  },
+  {
+   "name": "OperatorNoteV1",
+   "cls": "equal-structural",
+   "match": "src/control/schema.ts#OperatorNote",
+   "n": 1
+  },
+  {
+   "name": "ContinuationSelectionV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "ResumeFromHandoffPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#ResumeFromHandoffPayload",
+   "n": 1
+  },
+  {
+   "name": "ContinueTaskPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#ContinueTaskPayload",
+   "n": 1
+  },
+  {
+   "name": "RecoveryRetryPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#RecoveryRetryPayload",
+   "n": 1
+  },
+  {
+   "name": "RetryTaskPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#RetryTaskPayload",
+   "n": 1
+  },
+  {
+   "name": "RequirementOpenPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#RequirementOpenPayload",
+   "n": 8
+  },
+  {
+   "name": "RequirementAnswerInputV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "RequirementDecisionInputV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "RequirementAnswerPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#RequirementAnswerPayload",
+   "n": 8
+  },
+  {
+   "name": "RequirementConsensusPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/commands/domains/verbs.ts#ClarifyRoundView",
+   "n": 1
+  },
+  {
+   "name": "RequirementDraftFeedbackPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#RequirementDraftFeedbackPayload",
+   "n": 1
+  },
+  {
+   "name": "RequirementDraftAcceptPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#RequirementDraftAcceptPayload",
+   "n": 1
+  },
+  {
+   "name": "RequirementDraftEditPayloadV1",
+   "cls": "none",
+   "match": null,
+   "n": 3
+  },
+  {
+   "name": "ContextWindowV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#ContextWindow",
+   "n": 1
+  },
+  {
+   "name": "ProvenanceSourceV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#ProvenanceSource",
+   "n": 6
+  },
+  {
+   "name": "PartialSelectionV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#PartialSelection",
+   "n": 1
+  },
+  {
+   "name": "PanelPartialSelectionV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#PanelPartialSelection",
+   "n": 1
+  },
+  {
+   "name": "ProposalSetAgentPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#ProposalSetAgentPayload",
+   "n": 5
+  },
+  {
+   "name": "CommandSuccessV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#CommandSuccessV1",
+   "n": 135
+  },
+  {
+   "name": "CommandLookupV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#CommandLookupV1",
+   "n": 1
+  },
+  {
+   "name": "RepositoryWorkspaceV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#RepositoryWorkspaceV1",
+   "n": 1
+  },
+  {
+   "name": "IntegrationSchemeV1",
+   "cls": "equal-structural",
+   "match": "src/control/integrationScheme.ts#IntegrationScheme",
+   "n": 8
+  },
+  {
+   "name": "GroupIntegrationViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 10
+  },
+  {
+   "name": "RepositoryIntegrationV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#RepositoryIntegrationV1",
+   "n": 1
+  },
+  {
+   "name": "CheckKindV1",
+   "cls": "equal-structural",
+   "match": "src/control/checks/settingsSchema.ts#CheckKind",
+   "n": 1
+  },
+  {
+   "name": "CheckConditionV1",
+   "cls": "equal-structural",
+   "match": "src/control/checks/trigger.ts#Condition",
+   "n": 3
+  },
+  {
+   "name": "CheckTriggerV1",
+   "cls": "equal-structural",
+   "match": "src/control/checks/trigger.ts#Trigger",
+   "n": 1
+  },
+  {
+   "name": "ScheduledCheckV1",
+   "cls": "equal-structural",
+   "match": "src/control/checks/settingsSchema.ts#ScheduledCheck",
+   "n": 1
+  },
+  {
+   "name": "CheckLockV1",
+   "cls": "equal-structural",
+   "match": "src/control/checks/settingsSchema.ts#LockablePath",
+   "n": 1
+  },
+  {
+   "name": "FlowLevelSettingV1",
+   "cls": "equal-structural",
+   "match": "src/flow/settingsSchema.ts#FlowLevelSetting",
+   "n": 1
+  },
+  {
+   "name": "FlowLockV1",
+   "cls": "equal-structural",
+   "match": "src/flow/settingsSchema.ts#FlowLockablePath",
+   "n": 1
+  },
+  {
+   "name": "FlowsLayerV1",
+   "cls": "equal-structural",
+   "match": "src/control/proposalReopen.ts#Body",
+   "n": 11
+  },
+  {
+   "name": "ChecksLayerV1",
+   "cls": "equal-structural",
+   "match": "src/control/checks/settingsSchema.ts#ChecksLayer",
+   "n": 6
+  },
+  {
+   "name": "CheckSourceV1",
+   "cls": "equal-structural",
+   "match": "src/control/checks/settings.ts#Source",
+   "n": 1
+  },
+  {
+   "name": "CheckSourcedV1",
+   "cls": "generic",
+   "n": 1
+  },
+  {
+   "name": "CheckLastStateV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "CheckStateV1",
+   "cls": "equal-structural",
+   "match": "src/control/checks/state.ts#CheckState",
+   "n": 5
+  },
+  {
+   "name": "ChecksReadV1",
+   "cls": "equal-name",
+   "match": "src/control/checks/settings.ts#ChecksReadV1",
+   "n": 14
+  },
+  {
+   "name": "ReviewFindingV1",
+   "cls": "equal-structural",
+   "match": "src/control/modelReview/findings.ts#Finding",
+   "n": 4
+  },
+  {
+   "name": "ReviewRecordV1",
+   "cls": "none",
+   "match": null,
+   "n": 6
+  },
+  {
+   "name": "DecisionWhereV1",
+   "cls": "equal-structural",
+   "match": "src/control/ledgerAtRef.ts#DecisionWhere",
+   "n": 1
+  },
+  {
+   "name": "DecisionImportanceV1",
+   "cls": "equal-structural",
+   "match": "src/ledger/types.ts#DecisionImportance",
+   "n": 1
+  },
+  {
+   "name": "DecisionFlagV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "GroupDecisionsViewV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#GroupDecisionsViewV1",
+   "n": 16
+  },
+  {
+   "name": "SetGroupIntegrationPayloadV1",
+   "cls": "wider-structural",
+   "match": "src/control/webProtocol.ts#RepositoryIntegrationV1",
+   "n": 1
+  },
+  {
+   "name": "AgentSelectionV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#AgentSelection",
+   "n": 1
+  },
+  {
+   "name": "SelectionProvenanceV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "AgentSlotV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#Slot",
+   "n": 1
+  },
+  {
+   "name": "GroupAgentOverridesV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#GroupAgentOverrides",
+   "n": 1
+  },
+  {
+   "name": "OperatorPreferencesV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#OperatorPreferences",
+   "n": 8
+  },
+  {
+   "name": "AgentInstallationV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "AgentsViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#AgentsViewV1",
+   "n": 3
+  },
+  {
+   "name": "AgentVersionRefreshV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "AgentModelsViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#AgentModelsViewV1",
+   "n": 4
+  },
+  {
+   "name": "ModelListState",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "AgentPreferencesViewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#AgentPreferencesViewV1",
+   "n": 1
+  },
+  {
+   "name": "AgentInstallationObservationV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentInstallationProtocol.ts#AgentObservation",
+   "n": 4
+  },
+  {
+   "name": "AgentInstallationPreviewV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentInstallationProtocol.ts#AgentPreview",
+   "n": 4
+  },
+  {
+   "name": "AgentInstallationStateV1",
+   "cls": "none",
+   "match": null,
+   "n": 3
+  },
+  {
+   "name": "FrozenSlotV1",
+   "cls": "equal-structural",
+   "match": "src/control/agentSelection.ts#FrozenSlot",
+   "n": 4
+  },
+  {
+   "name": "SlotOutcomeV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "AgentSelectionPreviewV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#AgentSelectionPreviewV1",
+   "n": 12
+  },
+  {
+   "name": "SetAgentPreferencesPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#SetAgentPreferencesPayload",
+   "n": 1
+  },
+  {
+   "name": "WorkItemCategoryV1",
+   "cls": "equal-structural",
+   "match": "src/control/workItemCategory.ts#WorkItemCategory",
+   "n": 1
+  },
+  {
+   "name": "WorkItemProgressV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#WorkItemProgressV1",
+   "n": 7
+  },
+  {
+   "name": "SetTaskLabelsPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#SetTaskLabelsPayload",
+   "n": 1
+  },
+  {
+   "name": "LoopPlanIdV1",
+   "cls": "equal-structural",
+   "match": "src/control/loopPlans.ts#LoopPlanId",
+   "n": 1
+  },
+  {
+   "name": "LoopInputsV1",
+   "cls": "equal-structural",
+   "match": "src/control/loopPlans.ts#LoopInputs",
+   "n": 1
+  },
+  {
+   "name": "LoopSkillsV1",
+   "cls": "equal-structural",
+   "match": "src/control/loopPlans.ts#LoopSkills",
+   "n": 1
+  },
+  {
+   "name": "LoopPlanViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 10
+  },
+  {
+   "name": "SetTaskLoopPayloadV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#SetTaskLoopPayload",
+   "n": 7
+  },
+  {
+   "name": "OverviewDestinationV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#OverviewDestinationV1",
+   "n": 4
+  },
+  {
+   "name": "OverviewStepV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#OverviewStepV1",
+   "n": 5
+  },
+  {
+   "name": "OverviewIssueV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#OverviewIssueV1",
+   "n": 1
+  },
+  {
+   "name": "OverviewV1",
+   "cls": "wider-name",
+   "match": "src/control/webProtocol.ts#OverviewV1",
+   "n": 1
+  },
+  {
+   "name": "ResultExplanationContentV1",
+   "cls": "none",
+   "match": null,
+   "n": 11
+  },
+  {
+   "name": "ResultExplanationV1",
+   "cls": "none",
+   "match": null,
+   "n": 5
+  },
+  {
+   "name": "ResultVerificationV1",
+   "cls": "equal-structural",
+   "match": "src/control/taskResultProtocol.ts#TaskResultVerification",
+   "n": 1
+  },
+  {
+   "name": "ResultOutputStatusV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "ResultOutputMetadataV1",
+   "cls": "none",
+   "match": null,
+   "n": 8
+  },
+  {
+   "name": "ResultOutputV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#ResultOutputV1",
+   "n": 12
+  },
+  {
+   "name": "ResultAttemptV1",
+   "cls": "none",
+   "match": null,
+   "n": 17
+  },
+  {
+   "name": "ResultRunViewV1",
+   "cls": "equal-structural",
+   "match": "src/control/webProtocol.ts#RunViewV1",
+   "n": 4
+  },
+  {
+   "name": "RunResultsV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#RunResultsV1",
+   "n": 20
+  },
+  {
+   "name": "GroupResultsV1",
+   "cls": "equal-name",
+   "match": "src/control/webProtocol.ts#GroupResultsV1",
+   "n": 32
+  },
+  {
+   "name": "RecoveryOf",
+   "cls": "equal-name",
+   "match": "src/control/savedResultProtocol.ts#RecoveryOf",
+   "n": 1
+  },
+  {
+   "name": "SavedResultEligibilityV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "FlowEffectClassV1",
+   "cls": "equal-structural",
+   "match": "src/flow/settingsSchema.ts#FlowEffectClass",
+   "n": 1
+  },
+  {
+   "name": "FlowLevelV1",
+   "cls": "equal-structural",
+   "match": "src/flow/settingsSchema.ts#FlowLevel",
+   "n": 1
+  },
+  {
+   "name": "FlowLockablePathV1",
+   "cls": "equal-structural",
+   "match": "src/flow/settingsSchema.ts#FlowLockablePath",
+   "n": 1
+  },
+  {
+   "name": "FlowSourcedV1",
+   "cls": "generic",
+   "n": 1
+  },
+  {
+   "name": "FlowSettingsReadV1",
+   "cls": "equal-structural",
+   "match": "src/flow/settings.ts#FlowSettingsRead",
+   "n": 10
+  },
+  {
+   "name": "FlowListV1",
+   "cls": "equal-name",
+   "match": "src/flow/views.ts#FlowListV1",
+   "n": 4
+  },
+  {
+   "name": "FlowRunScheduledV1",
+   "cls": "equal-name",
+   "match": "src/flow/views.ts#FlowRunScheduledV1",
+   "n": 1
+  },
+  {
+   "name": "FlowParamTypeV1",
+   "cls": "equal-structural",
+   "match": "src/flow/template/schema.ts#ParamType",
+   "n": 1
+  },
+  {
+   "name": "FlowTemplateParamV1",
+   "cls": "equal-structural",
+   "match": "src/flow/startForm.ts#FlowTemplateParamRead",
+   "n": 1
+  },
+  {
+   "name": "FlowTemplatesV1",
+   "cls": "equal-structural",
+   "match": "src/flow/startForm.ts#FlowTemplatesRead",
+   "n": 4
+  },
+  {
+   "name": "FlowFolderImagesV1",
+   "cls": "equal-structural",
+   "match": "src/flow/startForm.ts#FolderImagesRead",
+   "n": 1
+  },
+  {
+   "name": "FlowToolRuleStatusV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "FlowToolRulesReportV1",
+   "cls": "equal-structural",
+   "match": "src/control/toolRules.ts#ToolRulesReport",
+   "n": 7
+  },
+  {
+   "name": "FlowAskV1",
+   "cls": "none",
+   "match": null,
+   "n": 6
+  },
+  {
+   "name": "FlowResolvedLevelV1",
+   "cls": "equal-structural",
+   "match": "src/flow/settings.ts#ResolvedLevel",
+   "n": 1
+  },
+  {
+   "name": "FlowExecutionViewV1",
+   "cls": "incompatible-name",
+   "match": "src/flow/views.ts#FlowExecutionViewV1",
+   "n": 9
+  },
+  {
+   "name": "FlowSpendChargeV1",
+   "cls": "equal-structural",
+   "match": "src/flow/spend.ts#SpendCharge",
+   "n": 1
+  },
+  {
+   "name": "FlowSpendV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "FlowMarkV1",
+   "cls": "equal-structural",
+   "match": "src/flow/marks.ts#Mark",
+   "n": 1
+  },
+  {
+   "name": "FlowPendingAnswerV1",
+   "cls": "equal-structural",
+   "match": "src/flow/rerun.ts#PendingAnswer",
+   "n": 1
+  },
+  {
+   "name": "FlowPendingItemV1",
+   "cls": "equal-structural",
+   "match": "src/flow/rerun.ts#PendingItem",
+   "n": 1
+  },
+  {
+   "name": "FlowAcceptedItemV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "FlowAnchorV1",
+   "cls": "equal-structural",
+   "match": "src/control/proposalReopen.ts#Body",
+   "n": 1
+  },
+  {
+   "name": "FlowHitV1",
+   "cls": "equal-structural",
+   "match": "src/flow/feedback/locate.ts#Hit",
+   "n": 1
+  },
+  {
+   "name": "FlowIntakeV1",
+   "cls": "none",
+   "match": null,
+   "n": 10
+  },
+  {
+   "name": "FlowPlanV1",
+   "cls": "none",
+   "match": null,
+   "n": 7
+  },
+  {
+   "name": "FlowEffectV1",
+   "cls": "none",
+   "match": null,
+   "n": 4
+  },
+  {
+   "name": "FlowRunViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 28
+  },
+  {
+   "name": "FlowMessageV1",
+   "cls": "none",
+   "match": null,
+   "n": 4
+  },
+  {
+   "name": "FlowJournalV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "TranscriptCallV1",
+   "cls": "equal-structural",
+   "match": "src/agentTranscript/listing.ts#ListingRow",
+   "n": 1
+  },
+  {
+   "name": "RunTranscriptsV1",
+   "cls": "none",
+   "match": null,
+   "n": 3
+  },
+  {
+   "name": "TranscriptFieldV1",
+   "cls": "equal-structural",
+   "match": "src/agentTranscript/redact.ts#FieldHead",
+   "n": 1
+  },
+  {
+   "name": "TranscriptEventV1",
+   "cls": "equal-structural",
+   "match": "src/agentTranscript/window.ts#ServedEvent",
+   "n": 7
+  },
+  {
+   "name": "TranscriptWindowV1",
+   "cls": "none",
+   "match": null,
+   "n": 4
+  },
+  {
+   "name": "TranscriptPageV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "ScheduleStartV1",
+   "cls": "equal-structural",
+   "match": "src/control/schedules/model.ts#ScheduleStart",
+   "n": 3
+  },
+  {
+   "name": "ScheduleFireOutcomeV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "ScheduleFireViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 5
+  },
+  {
+   "name": "ScheduleViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 9
+  },
+  {
+   "name": "SchedulesViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 5
+  },
+  {
+   "name": "ScheduleDetailV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "ScheduleFiresViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "LibraryOriginV1",
+   "cls": "equal-structural",
+   "match": "src/control/planLibrary/store.ts#LibraryOrigin",
+   "n": 4
+  },
+  {
+   "name": "PlanLibraryVersionV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "PlanLibraryEntryV1",
+   "cls": "none",
+   "match": null,
+   "n": 6
+  },
+  {
+   "name": "PlanLibraryListViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "PlanLibraryEntryViewV1",
+   "cls": "none",
+   "match": null,
+   "n": 1
+  },
+  {
+   "name": "SessionCleanupEntryV1",
+   "cls": "none",
+   "match": null,
+   "n": 3
+  },
+  {
+   "name": "CriterionAmendmentV1",
+   "cls": "equal-structural",
+   "match": "src/control/requirementRecords.ts#CriterionAmendment",
+   "n": 1
+  }
+ ]
+}

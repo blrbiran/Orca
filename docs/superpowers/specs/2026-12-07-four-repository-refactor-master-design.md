@@ -1279,3 +1279,20 @@ v24.13.0, dist built by `tsc -p tsconfig.build.json` in a `git clone --local` of
     `tests/flow`.
 12. **Import cycles after the round** (`node scripts/check-imports.mjs` on main at the commit "Merge branch 'main' into
     design/644-test-dedup"): 17 cycles, 121 files, largest 20, 254 cyclic edges, 1 boundary violation, all at baseline.
+
+## §9.13 Round eight (2026-12-09, branch `design/644-r8-spine`) — the spine remainder, and one correction to §3.3.3
+
+Appended; nothing above is edited. The remainder of the spine is designed in
+`2026-12-09-spine-remainder-design.md`, measured at `b7bf4100`. Summary:
+
+- **S3's mechanism is decided.** It is neither a `.d.ts` emit nor a checked-in generated file:
+  - `web/src/controlTypes.ts` re-exports the server's own declarations, type-only.
+  - The 45 same-name, mutually assignable types were moved in a clone: 1,765 → 1,311 lines, Web typecheck exit 0.
+  - In 30 days, 81% of the commits that touched `controlTypes.ts` also touched `webProtocol.ts`.
+- **Correction to §3.3.3.** "`web/src` may import only generated types + pure `shared/` values" is replaced by:
+  - *value* imports only from `src/shared/` and `src/contracts/`, transitively free of `node:*` (as the gate already
+    enforces);
+  - *type* imports of server declarations only through `web/src/controlTypes.ts` (a new gate rule in that spec's R8-1).
+- **S1 remainder, S4 as a standalone slice, and the `webService.ts` split stay closed, re-measured.** Each has a reopen
+  condition. The new structural slice is the driver's primitives moved to a leaf. Its estimate: cyclic files 121 → 112,
+  edges 254 → 228.
