@@ -1,0 +1,4 @@
+# R8-5 (c) bundle change: web/dist/index.js after (b) (98f83b44 tree) vs after (c)
+# before cd7e4f9c... 1532024 bytes; after 572cc6f310b389e4459ca5b7aba5f50b3973fe8f619813265f5fe238dd5e91b6 1459387 bytes (-72637); the other 9 web/dist files identical (c-boundary-bundle-sha.log vs b-lists-bundle-sha.log)
+# zod left the bundle: grep -o counts before/after: ZodError 2 -> 0, invalid_union 8 -> 0; GroupFullSuiteWarning.tsx was the bundle's only zod user (no web/src file imports zod)
+# the guard's literals are present: orca-suite-count-evidence-v1 1 -> 1, work-branch-missing 2 -> 2

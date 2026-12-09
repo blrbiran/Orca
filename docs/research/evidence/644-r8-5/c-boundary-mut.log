@@ -1,0 +1,11 @@
+mutation: web/src/GroupFullSuiteWarning.tsx: s|^import \{ isSuiteCountEvidenceView \} from "../../src/shared/suiteCountEvidence.js";|import { isSuiteCountEvidenceView } from "../../src/shared/suiteCountEvidence.js";
+import { suiteCountEvidenceViewSchema } from "../../src/control/suiteCountEvidenceProtocol.js";
+void suiteCountEvidenceViewSchema;|
+ web/src/GroupFullSuiteWarning.tsx | 2 ++
+ 1 file changed, 2 insertions(+)
+import cycles: 19 (baseline 19), 112 files (baseline 112), largest 20 (baseline 20), 228 cyclic edges (baseline 228)
+boundary violations: 1 (baseline 0)
+web type graph: 91 src files (cap 91)
+  NEW BOUNDARY VIOLATION: browser-value-import web/src/GroupFullSuiteWarning.tsx -> src/control/suiteCountEvidenceProtocol.ts
+a new cyclic edge or boundary violation is a call to check the boundary; if it belongs, run --write and review the diff
+exit=1

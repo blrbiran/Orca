@@ -113,6 +113,8 @@ import type {
 export type { FlowResolvedLevelV1, FlowSettingsReadV1, FlowSourcedV1 };
 import type { ToolRuleStatus as FlowToolRuleStatusV1, ToolRulesReport as FlowToolRulesReportV1 } from "../../src/control/toolRules.js";
 export type { FlowToolRuleStatusV1, FlowToolRulesReportV1 };
+import type { SuiteCountEvidenceView as SuiteCountEvidenceViewV1 } from "../../src/control/suiteCountEvidenceProtocol.js";
+export type { SuiteCountEvidenceViewV1 };
 import type { LibraryOrigin as LibraryOriginV1 } from "../../src/control/planLibrary/store.js";
 export type { LibraryOriginV1 };
 import type {
