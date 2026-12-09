@@ -2381,8 +2381,9 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
   return parsed.data;
 }
 
-/* #170: delivered=0 describes the outbox row, not necessarily the handoff request. Stop/context rows can await
- * delivery; a settled request can retain an old row, while a service row is a record rather than a delivery queue. */
+/* #170: delivered=0 describes the outbox row. A stop/context row is set delivered when its request settles (spec
+ * 2026-12-09 §1.2), so one still at 0 has an open request; a settled one is an invariant breach and reads `unknown`.
+ * A service row is a record rather than a delivery queue. */
 function undeliveredHandoffRows(store: ControlStore): Array<{ outboxId: string; requestId: string | null; requestState: string | null; delivery: "open-request" | "in-progress" | "finished" | "service-record" | "unknown" }> {
   const rows = store.db.prepare("SELECT id,body FROM outbox WHERE kind='handoff-request' AND delivered=0 ORDER BY rowid").all();
   return rows.map((row) => {
@@ -2399,7 +2400,7 @@ function undeliveredHandoffRows(store: ControlStore): Array<{ outboxId: string; 
     // has ended any other way (no longer active), its row has nothing left to deliver.
     const serviceRunId = serviceRecord ? serviceRequest.runId : undefined;
     const serviceRunEnded = typeof serviceRunId === "string" && Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(serviceRunId)?.active ?? 1) === 0;
-    const delivery = requestState?.startsWith("settled-") || serviceRunEnded ? "finished"
+    const delivery = serviceRunEnded ? "finished"
       : serviceRecord ? "service-record"
       : requestState === "request-pending" ? "open-request"
       : requestState === "latched" || requestState === "collecting" || requestState === "outcome-unknown" ? "in-progress" : "unknown";

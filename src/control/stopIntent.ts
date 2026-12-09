@@ -13,11 +13,11 @@ import { ceilingStopWait } from "./usagePause.js";
 import { applyWebCommand, updateRevision, type WebCommandContext } from "./commandLedger.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { add, blocked, hasObservedUsage, readGroupBody, readRun, releaseCommitment, same, setAllocationStates, type GroupBody } from "./budget.js";
-import { latestRequestForRun, parseStored, readHandoffRequest, readRunBody, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
+import { latestRequestForRun, parseStored, readHandoffRequest, readRunBody, SETTLED_STATES, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 export { latestRequestForRun, readHandoffRequest, readRunBody, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 import { ControlError } from "./errors.js";
 import { clearSpendCapBlock } from "./spendCaps.js";
-import { recordProjectionChange } from "./projectionJournal.js";
+import { inProjectionTransaction, recordProjectionChange } from "./projectionJournal.js";
 import { noteRunWrite, recordActivity } from "./activity.js";
 import { readBudgetProposal, readWork, saveWork } from "./queries.js";
 import { writeCanonicalRecord } from "./snapshot.js";
@@ -76,7 +76,6 @@ export type HandoffStopCommand = Extract<RawAuthorityCommandV1, { verb: "handoff
 export type ResumeDispatchCommand = Extract<RawAuthorityCommandV1, { verb: "resume-dispatch" }>;
 export type RecoveryRetryCommand = Extract<RawAuthorityCommandV1, { verb: "recovery-retry" }>;
 export type StopCommandResult = CommandSuccessV1 | CommandErrorBodyV1;
-export type HandoffDelivery = Array<{ requestId: string; runId: string; state: string }>;
 export type HandoffAttemptOutcome =
   | { kind: "reserved"; phaseAttemptOrdinal: number; envelopeHash: string; envelope: unknown }
   | { kind: "capability-unavailable"; reasonCode: string }
@@ -143,10 +142,23 @@ export function writeHandoffRequest(store: ControlStore, request: HandoffRequest
     .run(request.requestId, groupId, request.runId, request.state, canonicalBytes(request).toString("utf8"));
 }
 
+/**
+ * Spec 2026-12-09 (#644 round eight) §1.2 D1: a stop's or a context threshold's `handoff-request` outbox row (body
+ * `$.requestId`) is set delivered when its request reaches a settled state, with the request write as one unit -- inline
+ * in the caller's transaction, or in its own when there is none (recordProjectionChange's pattern). A run's own record
+ * (`$.request.requestId`) is not matched.
+ */
 export function saveHandoffRequest(store: ControlStore, groupId: string, request: HandoffRequestBody): void {
-  const changed = store.db.prepare("UPDATE handoff_requests SET state=?,body=? WHERE group_id=? AND id=? AND body<>?")
-    .run(request.state, canonicalBytes(request).toString("utf8"), groupId, request.requestId, canonicalBytes(request).toString("utf8")).changes;
-  if (changed > 0) recordProjectionChange(store, [groupId]);
+  const save = (): void => {
+    const changed = store.db.prepare("UPDATE handoff_requests SET state=?,body=? WHERE group_id=? AND id=? AND body<>?")
+      .run(request.state, canonicalBytes(request).toString("utf8"), groupId, request.requestId, canonicalBytes(request).toString("utf8")).changes;
+    if (SETTLED_STATES.includes(request.state)) {
+      store.db.prepare("UPDATE outbox SET delivered=1 WHERE kind='handoff-request' AND delivered=0 AND json_valid(body) AND json_extract(body,'$.requestId')=?")
+        .run(request.requestId);
+    }
+    if (changed > 0) recordProjectionChange(store, [groupId]);
+  };
+  if (inProjectionTransaction(store)) save(); else store.transaction(save);
 }
 
 export function readStopIntent(store: ControlStore, groupId: string): StopIntentV1 | null {
@@ -738,41 +750,6 @@ function requirementWaitingOn(store: ControlStore, groupId: string, beforeConsen
   return state === "awaiting-review" ? "review" : "person";
 }
 
-export function deliverHandoffStop(deps: StopDeps, groupId: string): HandoffDelivery {
-  const { store } = deps;
-  const release = deps.admissionGate?.enter();
-  try {
-    return store.transaction(() => {
-      const rows = store.db.prepare("SELECT id,body FROM outbox WHERE kind='handoff-request' AND delivered=0 AND json_extract(body,'$.groupId')=? ORDER BY rowid").all(groupId);
-      const delivered: HandoffDelivery = [];
-      for (const row of rows) {
-        const body = JSON.parse(String(row.body)) as { requestId: string };
-        const { request } = readHandoffRequest(store, groupId, String(body.requestId));
-        const run = readRunBody(store, request.runId);
-        let next = request;
-        if (request.state === "request-pending" && !isModelAssisted(deps.profileRouter, run)) {
-          const intent = readStopIntent(store, groupId);
-          const deadlineAt = intent && Date.parse(intent.deadlineAt ?? MAX_STOP_INSTANT) < Date.parse(request.deadlineAt) ? intent.deadlineAt! : request.deadlineAt;
-          next = { ...request, state: "latched", deadlineAt };
-          saveHandoffRequest(store, groupId, next);
-        }
-        if (next.state !== "request-pending") {
-          store.db.prepare("UPDATE outbox SET delivered=1 WHERE id=?").run(String(row.id));
-        }
-        delivered.push({ requestId: request.requestId, runId: request.runId, state: next.state });
-      }
-      if (delivered.length > 0) recordProjectionChange(store, [groupId]);
-      return delivered;
-    });
-  } finally { release?.(); }
-}
-
-function isModelAssisted(router: ExecutionProfileRouter, run: RunBody): boolean {
-  if (run.handoffProfile === null) return false;
-  const binding = router.resolve("handoff", run.handoffProfile.profileId, run.handoffProfile.profileHash);
-  return binding.snapshot.profile.capabilities.handoffExecution === "model-assisted-v1";
-}
-
 /** The declared capability view; a model-assisted profile needs a fresh probe before every attempt. */
 function declaredHandoffExecution(router: ExecutionProfileRouter, run: RunBody): string | null {
   try {
@@ -1067,7 +1044,7 @@ const handoffOutboxSchema = z.object({
 
 /**
  * Handoff delivery spec §13.2 I-10 (controller decision): the request the driver sends ccloop is rebuilt from the
- * request's original outbox row, never from the request row -- `adoptRequest` and `deliverHandoffStop` shorten
+ * request's original outbox row, never from the request row -- `adoptRequest` shortens
  * the row's deadline, and ccloop judges a replay by the whole request's canonical hash, so only the first bytes
  * replay safely. A shortened deadline therefore never reaches ccloop (registered, spec §11 I4).
  */

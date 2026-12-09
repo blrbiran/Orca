@@ -7,9 +7,11 @@ import {
   readStopIntent,
   groupStopState,
   freezeHandoffDuration,
-  deliverHandoffStop,
   beginHandoffAttempt,
   settleHandoffRequest,
+  settleHandoffRequestInTransaction,
+  settleAbandonedRunInTransaction,
+  saveHandoffRequest,
 } from "../../src/control/stopIntent.js";
 import { createWebWakeHandlers, deliverScheduledStart, recordProofAck, settleProviderAttempt } from "../../src/control/webDispatch.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
@@ -538,34 +540,88 @@ describe("group stop state derivation", () => {
 
 
 describe("handoff stop delivery", () => {
-  it("latches a mechanical in-run handoff without charging any provider attempt or session", async () => {
+  // Spec 2026-12-09 (#644 round eight) §1: the old stop-delivery function had no production caller, so a stop's or a context
+  // threshold's `handoff-request` outbox row stayed delivered=0 after its request settled (#170). The row is now marked
+  // delivered by saveHandoffRequest when the request reaches a settled state, in the caller's transaction.
+  const row = (h: { store: ControlStore }, id: string) => Number(h.store.db.prepare("SELECT delivered FROM outbox WHERE id=?").get(id)!.delivered);
+  const stopRowId = (h: { store: ControlStore }) => String(h.store.db.prepare("SELECT id FROM outbox WHERE kind='handoff-request' ORDER BY rowid LIMIT 1").get()!.id);
+
+  it("C1-1: a settled stop request's row is delivered inside the settling transaction", async () => {
     const { h, service } = await startedFixture(); try {
-      const runId = workRuns(h.store).find((run) => run.phase === "work")!.runId;
       await service.handoffStop(h.command("handoff-stop", {}));
-      const requestId = requests(h.store)[0].requestId;
-      const deps = { store: h.store, profileRouter: h.deps.profileRouter };
-      expect(deliverHandoffStop(deps, "g")).toEqual([{ requestId, runId, state: "latched" }]);
-      expect(requests(h.store)[0]).toMatchObject({ requestId, state: "latched", phaseAttemptOrdinal: 1 });
-      expect(workRuns(h.store).find((run) => run.runId === runId)!.providerAttemptOrdinal).toBe(0);
-      expect(outboxRows(h.store, "handoff-attempt")).toEqual([]);
-      expect(h.store.db.prepare("SELECT count(*) AS n FROM attempt_evidence WHERE phase='handoff'").get()!.n).toBe(0);
-      expect(groupStopState(h.store, "g")).toBe("handoff-pending");
+      const requestId = requests(h.store)[0].requestId, id = stopRowId(h);
+      expect(row(h, id)).toBe(0);
+      // mutation (C1-1): delete the mark in saveHandoffRequest -> 0 here, red
+      h.store.transaction(() => {
+        settleHandoffRequestInTransaction(depsOf(h), "g", requestId, "settled-recoverable", null);
+        expect(row(h, id)).toBe(1);
+      });
+      expect(row(h, id)).toBe(1);
     } finally { await h.dispose(); }
   });
 
-  it("re-delivers a lost handoff outbox under the same deterministic identity with no duplicate request", async () => {
-    const { h, service } = await startedFixture(); try {
+  it("C1-2: every settled path marks its row; a context-origin row too", async () => {
+    for (const settle of ["restartable", "abandoned"] as const) {
+      const { h, service } = await startedFixture(); try {
+        await service.handoffStop(h.command("handoff-stop", {}));
+        const { requestId, runId } = requests(h.store)[0], id = stopRowId(h);
+        h.store.transaction(() => settle === "restartable"
+          ? settleHandoffRequestInTransaction(depsOf(h), "g", requestId, "settled-restartable", null)
+          : settleAbandonedRunInTransaction(h.store, "g", runId, { kind: "abandoned", by: "person", note: "n", at: 1 }));
+        expect([settle, row(h, id)]).toEqual([settle, 1]);
+      } finally { await h.dispose(); }
+    }
+    const { h } = await startedFixture(); try {
       const runId = workRuns(h.store).find((run) => run.phase === "work")!.runId;
+      const requestId = seedRequest(h.store, "g", runId, "request-pending", "2030-01-01T00:00:00.000Z");
+      const id = `context-handoff-request:${runId}:1:5000`;
+      h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,'handoff-request',?,0)")
+        .run(id, canonicalBytes({ desiredRequestId: id, requestId, groupId: "g", runId, generation: 1, origin: "context", acceptedAt: ACCEPTED_AT, deadlineAt: "2030-01-01T00:00:00.000Z" }).toString("utf8"));
+      // mutation (C1-2): mark only rows whose $.origin is 'handoff' -> 0 here, red
+      h.store.transaction(() => settleHandoffRequestInTransaction(depsOf(h), "g", requestId, "settled-recoverable", null));
+      expect(row(h, id)).toBe(1);
+    } finally { await h.dispose(); }
+  });
+
+  it("C1-3: an open or unknown request leaves its row at 0", async () => {
+    const { h, service } = await startedFixture(); try {
       await service.handoffStop(h.command("handoff-stop", {}));
-      const requestId = requests(h.store)[0].requestId;
-      const stopRevision = Number(h.store.db.prepare("SELECT revision FROM stop_intents WHERE group_id='g'").get()!.revision);
-      const deps = { store: h.store, profileRouter: h.deps.profileRouter };
-      const delivered = [{ requestId, runId, state: "latched" }];
-      expect(deliverHandoffStop(deps, "g")).toEqual(delivered);
-      h.store.db.prepare("UPDATE outbox SET delivered=0 WHERE kind='handoff-request'").run();
-      expect(deliverHandoffStop(deps, "g")).toEqual(delivered);
-      expect(requests(h.store).map((request) => request.requestId)).toEqual([requestId]);
-      expect(outboxRows(h.store, "handoff-request")).toEqual([{ id: `handoff-stop:g:${stopRevision}:${runId}`, delivered: 1 }]);
+      const requestId = requests(h.store)[0].requestId, id = stopRowId(h);
+      const current = JSON.parse(String(h.store.db.prepare("SELECT body FROM handoff_requests WHERE id=?").get(requestId)!.body));
+      // mutation (C1-3): mark on every state change -> 1 here, red
+      h.store.transaction(() => saveHandoffRequest(h.store, "g", { ...current, state: "collecting" }));
+      expect(row(h, id)).toBe(0);
+      h.store.transaction(() => settleHandoffRequestInTransaction(depsOf(h), "g", requestId, "outcome-unknown", "inspect-unknown"));
+      expect(row(h, id)).toBe(0);
+    } finally { await h.dispose(); }
+  });
+
+  it("C1-4: a run's own (service) record with the same request id is not touched", async () => {
+    const { h, service } = await startedFixture(); try {
+      await service.handoffStop(h.command("handoff-stop", {}));
+      const { requestId, runId } = requests(h.store)[0];
+      h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,'handoff-request',?,0)")
+        .run(`handoff-request:${runId}`, JSON.stringify({ workItemId: "w", request: { requestId, runId } }));
+      // mutation (C1-4): also match $.request.requestId -> 1 here, red
+      h.store.transaction(() => settleHandoffRequestInTransaction(depsOf(h), "g", requestId, "settled-recoverable", null));
+      expect(row(h, `handoff-request:${runId}`)).toBe(0);
+    } finally { await h.dispose(); }
+  });
+
+  it("C1-5: a rolled-back settle leaves the row at 0; a settle outside any transaction still marks it", async () => {
+    const { h, service } = await startedFixture(); try {
+      await service.handoffStop(h.command("handoff-stop", {}));
+      const requestId = requests(h.store)[0].requestId, id = stopRowId(h);
+      expect(() => h.store.transaction(() => {
+        settleHandoffRequestInTransaction(depsOf(h), "g", requestId, "settled-recoverable", null);
+        throw new Error("rollback");
+      })).toThrow("rollback");
+      expect([requests(h.store)[0].state, row(h, id)]).toEqual(["request-pending", 0]);
+      const current = JSON.parse(String(h.store.db.prepare("SELECT body FROM handoff_requests WHERE id=?").get(requestId)!.body));
+      // mutation (C1-5): open store.transaction unconditionally -> the in-transaction settles above throw
+      // control-nested-transaction, red; the plain call below is the childPortStop shape
+      saveHandoffRequest(h.store, "g", { ...current, state: "settled-recoverable" });
+      expect(row(h, id)).toBe(1);
     } finally { await h.dispose(); }
   });
 
@@ -575,7 +631,6 @@ describe("handoff stop delivery", () => {
       const runId = String((estimateRun as { runId: string }).runId);
       await service.handoffStop(h.command("handoff-stop", {}));
       const deps = { store: h.store, profileRouter: h.deps.profileRouter };
-      deliverHandoffStop(deps, "g");
       settleHandoffRequest(deps, { requestId: requests(h.store)[0].requestId, outcome: "settled-restartable" });
       expect(String(h.store.db.prepare("SELECT state FROM estimates WHERE group_id='g' AND id=?").get(h.estimateId)!.state)).toBe("interrupted");
       expect(workRuns(h.store).find((run) => run.runId === runId)).toMatchObject({ state: "settled-restartable", active: 0 });
