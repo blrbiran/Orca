@@ -764,3 +764,8 @@ export const TranscriptEventV1_mutual: Mutual<F.TranscriptEventV1, W.TranscriptE
 export const TranscriptEventV1_noAny: NoAny<W.TranscriptEventV1> = true;
 export const TranscriptEventV1_exact: Exact<F.TranscriptEventV1, W.TranscriptEventV1> = true;
 export const TranscriptEventV1_json: Json<W.TranscriptEventV1> = true;
+// R8-3 session cleanup (webProtocol.ts runViewSchema's sessionCleanup entry)
+export const SessionCleanupEntryV1_mutual: Mutual<F.SessionCleanupEntryV1, W.SessionCleanupEntryV1> = true;
+export const SessionCleanupEntryV1_noAny: NoAny<W.SessionCleanupEntryV1> = true;
+export const SessionCleanupEntryV1_exact: Exact<F.SessionCleanupEntryV1, W.SessionCleanupEntryV1> = true;
+export const SessionCleanupEntryV1_json: Json<W.SessionCleanupEntryV1> = true;
