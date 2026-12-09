@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "runId": "orca-dev-c6ce913e",
+  "runtime": "claude-code",
+  "sessionRef": "c6ce913e-fa87-400a-beef-bf32797c24c7",
+  "writtenAt": "2026-12-09T16:57:42.786Z",
+  "head": "d8a18de98898eb71e3911d92e6e8ecfd3a1fa2f4",
+  "level": {
+    "kind": "reading",
+    "level": 358898,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Run npm test in Orca for the handoff+spec change (docs only, but Rule 18); confirm exit 0",
+    "Push Orca main (R10-A + spec + handoff) and SyncSkill main (R10-E pull batching, R10-F build-info) if allow-push is renewed",
+    "Measure R10-A real reuse rate: interleaved A/B of test:full on a dirty tree, count reused N and CPU/wall",
+    "R10-B: merge the per-file staged-dir fsyncs of captureTree into one; re-prove durability",
+    "R10-E/F ccmem half: design ccmem release unit (tree snapshot + dep closure + daemon plist), not started",
+    "R10-C: reduce writeRunState rewrites at the 4 sites (3 bypass the writer), after performance slices",
+    "R10-D: derive read/local CLI rows from descriptors; define the data/closure boundary first"
+  ],
+  "open": [
+    "R10-A conservative classifier made all 14 selected files not-cacheable this round; benefit unproven",
+    "ccmem has no dist; a real release artifact is a standalone slice",
+    "ccloop 4 writeRunState call sites, 3 bypass ownedRunStateWriter, including settle paths"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "allow-push for this session expired ~2026-12-10T04:16Z; re-authorize to push Orca/SyncSkill"
+    },
+    {
+      "kind": "irreversible",
+      "what": "rotate the three leaked secrets; delete /tmp/results-task2-*, .wt-644-r9-*, 7th-round scratchpad, old ccmem backups"
+    },
+    {
+      "kind": "named-authorization",
+      "what": "branch -D for two ccloop/ccmem branches and four equivalent Orca cherry-pick branches"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "cd Orca && node scripts/test-affected.mjs",
+      "exitCode": 1,
+      "commit": "d8a18de98898eb71e3911d92e6e8ecfd3a1fa2f4",
+      "observedAt": "2026-12-09T16:57:42.702Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-c6ce913e-xKf2Tf/1.txt"
+    },
+    {
+      "command": "cd Orca && node --import tsx scripts/check-read-budgets.mts",
+      "exitCode": 1,
+      "commit": "d8a18de98898eb71e3911d92e6e8ecfd3a1fa2f4",
+      "observedAt": "2026-12-09T16:57:42.709Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-c6ce913e-xKf2Tf/2.txt"
+    },
+    {
+      "command": "/usr/bin/git -C Orca ls-remote origin refs/heads/main",
+      "exitCode": 128,
+      "commit": "d8a18de98898eb71e3911d92e6e8ecfd3a1fa2f4",
+      "observedAt": "2026-12-09T16:57:42.731Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-c6ce913e-xKf2Tf/3.txt"
+    }
+  ]
+}
