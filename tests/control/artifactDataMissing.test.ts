@@ -1,10 +1,10 @@
 import express from "express";
 import { createServer } from "node:http";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { latestRunSnapshot } from "../../src/control/acceptAttempt.js";
-import { readArtifact, writeArtifact } from "../../src/control/archive.js";
+import { archiveFile, readArtifact, writeArtifact } from "../../src/control/archive.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { settlementArtifact } from "../../src/control/usageSettlement.js";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
@@ -76,6 +76,33 @@ describe("tester #469: a row whose data is gone does not poison a later write of
       await writeArtifact(h.store, "poison-2", Buffer.from("first"));
       await remove(h.store.stateDir, "poison-2", "data");
       expect(await errorOf(() => writeArtifact(h.store, "poison-2", Buffer.from("second")))).toMatchObject({ code: "artifact-id-conflict", detail: "poison-2:data-missing" });
+    } finally { await h.dispose(); }
+  });
+});
+
+// #644 R9-4 C1 (spec 2026-12-09-archive-publish-cost-design.md §6, criterion 2): archiveFile reuses published content
+// without writing, but only once the bytes on disk are confirmed; a row alone is not trusted. Mutation M1b (return the ref
+// on the row's hash, without observeDuplicate) -> the removed bytes are not restored and the tampered file is accepted: red.
+describe("#644 R9-4: archiveFile's duplicate fast path trusts the bytes on disk, not the row", () => {
+  it.each(["directory", "data"] as const)("row present, %s removed: today's path publishes the bytes again", async (what) => {
+    const h = await openTestStore(); try {
+      const source = join(h.root, "source.log"), bytes = Buffer.from("archived evidence\n");
+      await writeFile(source, bytes);
+      const ref = await archiveFile(h.store, source);
+      await remove(h.store.stateDir, ref.artifactId, what);
+      await expect(archiveFile(h.store, source)).resolves.toEqual(ref);
+      expect((await readFile(join(h.store.stateDir, "artifacts", ref.artifactId, "data"))).equals(bytes)).toBe(true);
+      expect((await readArtifact(h.store, ref)).equals(bytes)).toBe(true);
+    } finally { await h.dispose(); }
+  });
+
+  it("row present, data holding other bytes: artifact-id-conflict <id>:hash-file", async () => {
+    const h = await openTestStore(); try {
+      const source = join(h.root, "source.log");
+      await writeFile(source, "archived evidence\n");
+      const ref = await archiveFile(h.store, source);
+      await writeFile(join(h.store.stateDir, "artifacts", ref.artifactId, "data"), "tampered\n");
+      expect(await errorOf(() => archiveFile(h.store, source))).toMatchObject({ code: "artifact-id-conflict", detail: `${ref.artifactId}:hash-file` });
     } finally { await h.dispose(); }
   });
 });
