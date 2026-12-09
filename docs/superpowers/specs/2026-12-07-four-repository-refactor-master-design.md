@@ -1396,3 +1396,50 @@ corrected scope: (a) ccloop tests spawn the built `dist` while the gate never re
 says so), so a source fix is tested — and leaks — as the old code; (b) cleanup gaps in the tests that start real workers
 (unrecorded pids, a never-ending `setInterval` in `testCrashPoint.ts`); (c) the watcher still reads ENOENT as "no request
 yet", and the "source removed under a live worker" path has no criterion; (d) no leak guard in ccloop's suite.
+
+### §9.14 Independent review disposition (same session; 18 findings, all read against code or re-measured)
+
+Taken, with what changed:
+- **1–3 (measurement).** The in-worker profile measures main-thread *blocked* time, not CPU: an `execFileSync` sample
+  spans the child's whole life, `(idle)` includes async children and threadpool fsyncs (the archive's data fsync is
+  async), and the 30-file sample under-weights the 30–200 s bands. §B's table is therefore re-labelled here as
+  "main-thread blocked time, 30 files, count-spaced" and is not a suite share. Slice effects are now measured by
+  `abrun.sh` + `compare.mjs`: each file run alone in the before and after trees, interleaved, with deterministic counts
+  (`spawnprobe.mjs`: spawns by executable, `fsyncSync` calls) and the process tree's CPU (`/usr/bin/time`, children
+  included). `compare.mjs` exits non-zero unless the drop reaches its threshold and every file is green in both runs.
+  Native SQLite fsyncs and DDL are invisible to the probe; the CPU column carries them.
+- **4–5 (evidence details).** Corrected: §A's archived-copy exclusion is 75 files / 8.5k lines (1,677 − 1,602;
+  228,503 − 219,992), not 172 / 16.3k (that was all tracked `.superpowers` code); `callers-*.out` line numbers are
+  vitest-transformed, read them as function names only; the first `spawnprobe.mjs` recorded nothing (vitest kills its
+  workers, the exit handler never ran) and is replaced by a per-event version. The 30 standalone runs did overwrite
+  their entries in main's vitest results cache; the deferral rule (≥ 30 s) is unaffected for those files' bands.
+- **6 (R9-2).** Partly wrong: with the memo, `openControlStore`'s second `machineIdentity()` (inside
+  `acquireServiceLock`) is a cache hit, so a one-shot CLI command now pays one `ioreg` per store open, not two; the
+  criterion `tests/service/serviceLockMemo.test.ts` counts it. Only a successful read is kept (as built). Merged.
+- **7 (xcrun git shim).** Confirmed: `/usr/bin/git --version` 18.4 ms, `xcrun --find git` binary 4.9 ms,
+  `/usr/bin/true` 1.8 ms (load ≈ 35). New slice **R9-8**, test side built (`tests/setup/directGit.ts`: a one-link
+  directory first on PATH, the same binary the shim runs). The production side (Orca's ~20 and ccloop's git call
+  sites) is deferred: it saves ~13 ms per git call, small beside agent time, and touching PATH for agents is a
+  contract change.
+- **8 (v1 snapshot is O(history + tracked files) per run, still live for recovery/mode runs).** Taken as **R9-9**:
+  first measure how many production runs take the v1 path; then route them to v2 or retire v1. Ahead of R9-4.
+- **9 (archive hashes before copying; no read-back after its own hash).** Taken into R9-4, before any batching; R9-4's
+  claim is corrected to "directory fsyncs and commits batch; the K data fsyncs stay".
+- **10 (panel login runs `scryptSync`, 0.3–0.4 s on the event loop).** Taken as **R9-10**: async `crypto.scrypt`, same
+  parameters; criterion: a concurrent panel request completes while a login's hash runs.
+- **12–13 (criteria).** The round-level `ps | grep -c` criterion is withdrawn (it counts grep itself and the
+  operator's live workers); R9-1's guard names workers under the run's own temp root. The `agg.mjs` criterion is
+  replaced by `compare.mjs` (exit code).
+- **14 (scrypt seam).** The seam stays process-local and test-only (`useTestScryptCost` refuses without `VITEST`;
+  never an environment *setting*); added criterion: a hash made at N=1024 never verifies where N=2^17 holds — seen red
+  under the mutation "verify with the hash's own N". The suggested constructor injection would thread a dependency
+  through `auth.ts`, `accounts/store.ts` and `initialOwner.ts` for a test-only cost; rejected on Rule 2, with the two
+  criteria as the guard.
+- **15–18.** Taken as written into R9-4, R9-1 (directory identity, negative criterion), R9-5 (key includes node,
+  vitest config, ccloop pin, git binary, env allowlist; its main value is sound selection for `npm test`) and R9-7
+  (a mutation sample per repo; "≈10k lines" withdrawn — 14.3k duplicated lines counts every copy).
+- **11 (ccmem's non-embedding 180 ms; cosine is a linear scan that grows with the pool).** Taken: R9-11 measures the
+  non-embedding remainder and `retrieval_cosine_ms` against pool size before any ccmem decision.
+
+Revised order: R9-1 → R9-2 (merged) → R9-8 test side + R9-3 → R9-10 → R9-9 measurement → R9-4 (hash-first, then
+batching) → R9-6 → R9-11 → R9-5 → R9-7.
