@@ -114,10 +114,11 @@ function registerPersonRoutes(app: Express, auth: PanelAuth): void {
       sendControlError(res, 400, "control-non-json-payload", "person/login wants {name, password} strings");
       return;
     }
-    const result = auth.personLogin(body.name, body.password, auth.nowMs());
-    if (result.ok) { res.json({ token: result.token, sid: result.sid, user: { id: result.user.id, name: result.user.name }, expiresAt: result.expiresAt }); return; }
-    if (result.code === "login-throttled") sendControlError(res, 429, "login-throttled", `too many failed logins for this name; wait ${result.retryAfterSec} s and try again`, { retryable: true });
-    else sendControlError(res, 401, "login-failed", "the name or the password is wrong");
+    auth.personLogin(body.name, body.password, auth.nowMs()).then((result) => {
+      if (result.ok) { res.json({ token: result.token, sid: result.sid, user: { id: result.user.id, name: result.user.name }, expiresAt: result.expiresAt }); return; }
+      if (result.code === "login-throttled") sendControlError(res, 429, "login-throttled", `too many failed logins for this name; wait ${result.retryAfterSec} s and try again`, { retryable: true });
+      else sendControlError(res, 401, "login-failed", "the name or the password is wrong");
+    }, (error: unknown) => { sendMappedControlError(res, error); });
   });
   app.post("/api/control/person/logout", (req, res) => {
     const principal = res.locals.orcaPrincipal as Principal;

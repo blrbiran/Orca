@@ -133,12 +133,12 @@ describe("login and sessions (spec §3.2-§3.4)", () => {
     }
   });
 
-  it("refresh moves the session row's expiry with the token, and refuses a revoked session (carried ruling)", () => {
+  it("refresh moves the session row's expiry with the token, and refuses a revoked session (carried ruling)", async () => {
     let now = 1_800_000_000_000;
     const auth = createPanelAuth({ root, by: "tester", sessionDays: 15, log: () => undefined, nowMs: () => now });
     try {
       seedUser(root, "amy", "member");
-      const login = auth.login("amy", "orca-test-password", now);
+      const login = await auth.login("amy", "orca-test-password", now);
       if (!login.ok) throw new Error(`login refused: ${login.code}`);
       const current = auth.authenticate(login.token, now)!;
       now += 86_400_000;
@@ -214,29 +214,72 @@ describe("login and sessions (spec §3.2-§3.4)", () => {
     expect(await (await post(amy, "/api/auth/profile", { name: "bob" })).json()).toMatchObject({ code: "user-name-taken" });
   });
 
-  it("bounds the throttle: impossible names never enter it, idle expired entries leave it, and it has a hard size cap", () => {
+  it("bounds the throttle: impossible names never enter it, idle expired entries leave it, and it has a hard size cap", async () => {
     let now = 1_800_000_000_000;
     const auth = createPanelAuth({ root, by: "tester", sessionDays: 15, log: () => undefined, nowMs: () => now, throttleLimits: { maxEntries: 2, idleMs: 60_000 } });
     try {
       const fail = (name: string) => auth.login(name, "wrong wrong wrong", now);
-      for (let i = 0; i < 5; i += 1) fail("amy");
-      expect(fail("amy")).toMatchObject({ code: "login-throttled" });
+      for (let i = 0; i < 5; i += 1) await fail("amy");
+      expect(await fail("amy")).toMatchObject({ code: "login-throttled" });
       // Two names no user can have: answered like any failure, and amy keeps her place in a map of two.
-      expect([fail("bad name"), fail("x".repeat(65))]).toEqual([{ ok: false, code: "login-failed" }, { ok: false, code: "login-failed" }]);
-      expect(fail("amy")).toMatchObject({ code: "login-throttled" });
+      expect([await fail("bad name"), await fail("x".repeat(65))]).toEqual([{ ok: false, code: "login-failed" }, { ok: false, code: "login-failed" }]);
+      expect(await fail("amy")).toMatchObject({ code: "login-throttled" });
       // Two new failing names fill the map; the least recently failed (amy) is evicted and starts over.
-      fail("bob"); fail("carl");
-      expect(fail("amy")).toEqual({ ok: false, code: "login-failed" });
+      await fail("bob"); await fail("carl");
+      expect(await fail("amy")).toEqual({ ok: false, code: "login-failed" });
     } finally { auth.close(); }
     const idle = createPanelAuth({ root, by: "tester", sessionDays: 15, log: () => undefined, nowMs: () => now, throttleLimits: { maxEntries: 100, idleMs: 60_000 } });
     try {
       const fail = (name: string) => idle.login(name, "wrong wrong wrong", now);
-      for (let i = 0; i < 5; i += 1) fail("amy");
+      for (let i = 0; i < 5; i += 1) await fail("amy");
       now += 60_001;
-      fail("bob"); // sweeps amy: her 1 s is over and she has been idle a minute
-      expect([fail("amy"), fail("amy")]).toEqual([{ ok: false, code: "login-failed" }, { ok: false, code: "login-failed" }]);
+      await fail("bob"); // sweeps amy: her 1 s is over and she has been idle a minute
+      expect([await fail("amy"), await fail("amy")]).toEqual([{ ok: false, code: "login-failed" }, { ok: false, code: "login-failed" }]);
     } finally { idle.close(); }
   }, 60_000);
+
+  // #644 R9-10: the password check yields the event loop, so other requests run while it is in flight. What they change in
+  // that time must count: the throttle is not outrun by concurrent guesses, a disabled account does not log in, and of two
+  // changes made with the same current password only one stands (as when the check blocked the loop).
+  it("concurrent wrong passwords trip the throttle as sequential ones do", async () => {
+    const now = 1_800_000_000_000;
+    const auth = createPanelAuth({ root, by: "tester", sessionDays: 15, log: () => undefined, nowMs: () => now });
+    try {
+      seedUser(root, "amy", "member");
+      const results = await Promise.all(Array.from({ length: 10 }, () => auth.login("amy", "wrong wrong wrong", now)));
+      const codes = results.map((result) => (result.ok ? "ok" : result.code));
+      expect(codes.filter((code) => code === "login-failed")).toHaveLength(5);
+      expect(codes.filter((code) => code === "login-throttled")).toHaveLength(5);
+    } finally { auth.close(); }
+  });
+
+  it("an account disabled while its password is being checked does not log in", async () => {
+    const now = 1_800_000_000_000;
+    const auth = createPanelAuth({ root, by: "tester", sessionDays: 15, log: () => undefined, nowMs: () => now });
+    try {
+      seedUser(root, "amy", "member");
+      const pending = auth.login("amy", "orca-test-password", now);
+      auth.store.disableUser(auth.store.findByName("amy")!.id, now, "tester");
+      expect(await pending).toEqual({ ok: false, code: "login-failed" });
+    } finally { auth.close(); }
+  });
+
+  it("of two concurrent password changes with the same current password, one stands", async () => {
+    const now = 1_800_000_000_000;
+    const auth = createPanelAuth({ root, by: "tester", sessionDays: 15, log: () => undefined, nowMs: () => now });
+    try {
+      seedUser(root, "amy", "member");
+      const login = await auth.login("amy", "orca-test-password", now);
+      if (!login.ok) throw new Error(`login refused: ${login.code}`);
+      const current = auth.authenticate(login.token, now)!;
+      const results = await Promise.all([
+        auth.changePassword(current, "orca-test-password", "first new password", now),
+        auth.changePassword(current, "orca-test-password", "second new password", now),
+      ]);
+      expect(results).toEqual([{ ok: true }, { ok: false, code: "login-failed" }]);
+      expect(await auth.login("amy", "first new password", now)).toMatchObject({ ok: true });
+    } finally { auth.close(); }
+  });
 
   // Human ruling 2026-10-08 (replacing the Task 3 controller ruling "keeps this one"): a successful change ends every
   // session of the user, the one that made it too, and clears its cookies; a wrong password ends none (throttle below).

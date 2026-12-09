@@ -106,11 +106,12 @@ function badFields(res: Response, names: string): void {
 }
 
 /** An AccountsRejection answers its own status and code; anything else goes to the shared error handler. */
-function answer(res: Response, next: NextFunction, fn: () => void): void {
-  try { fn(); } catch (error) {
+function answer(res: Response, next: NextFunction, fn: () => void | Promise<void>): void {
+  const refuse = (error: unknown): void => {
     if (error instanceof AccountsRejection) { res.status(error.status).json({ code: error.code, message: error.message }); return; }
     next(error);
-  }
+  };
+  try { fn()?.catch(refuse); } catch (error) { refuse(error); }
 }
 
 /**
@@ -162,8 +163,8 @@ export function registerAuthRoutes(app: Express, auth: PanelAuth, cliLogin?: Cli
     if (body === undefined) return;
     const fields = strings(body, "name", "password");
     if (fields === undefined) { badFields(res, "{name, password} strings"); return; }
-    answer(res, next, () => {
-      const result = auth.login(fields[0]!, fields[1]!, auth.nowMs());
+    answer(res, next, async () => {
+      const result = await auth.login(fields[0]!, fields[1]!, auth.nowMs());
       if (result.ok) {
         res.setHeader("set-cookie", sessionCookies(result.token, result.csrf, auth.sessionDays * 86_400));
         res.json({ user: publicUser(result.user) });
@@ -227,8 +228,8 @@ export function registerAuthRoutes(app: Express, auth: PanelAuth, cliLogin?: Cli
     if (body === undefined) return;
     const fields = strings(body, "current", "next");
     if (fields === undefined) { badFields(res, "{current, next} strings"); return; }
-    answer(res, next, () => {
-      const result = auth.changePassword(current, fields[0]!, fields[1]!, auth.nowMs());
+    answer(res, next, async () => {
+      const result = await auth.changePassword(current, fields[0]!, fields[1]!, auth.nowMs());
       if (result.ok) { res.setHeader("set-cookie", sessionCookies("", "", 0)); res.json({}); }
       else if (result.code === "login-throttled") res.status(429).json({ code: result.code, message: "too many wrong passwords for this name; wait and try again", retryAfterSec: result.retryAfterSec });
       else res.status(401).json({ code: result.code, message: "the current password is wrong" });

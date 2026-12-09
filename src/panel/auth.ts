@@ -22,11 +22,11 @@ export interface PanelAuth {
   readonly sessionDays: number;
   /** The panel's one clock (PanelOptions.now), read by the routes so a criterion can move time. */
   nowMs(): number;
-  login(name: string, password: string, nowMs: number): LoginResult;
+  login(name: string, password: string, nowMs: number): Promise<LoginResult>;
   /** A browser session's token (the Web cookie); a person token is not one. */
   authenticate(token: string | undefined, nowMs: number): AuthenticatedUser | null;
   /** CLI v2 spec §15.3: `orca login`, over the control socket; the same password check and per-name throttle as login. */
-  personLogin(name: string, password: string, nowMs: number): PersonLoginResult;
+  personLogin(name: string, password: string, nowMs: number): Promise<PersonLoginResult>;
   /** The token-minting half of personLogin, for an account already checked (CLI browser login spec §6: the collect). */
   issuePersonToken(user: UserRow, nowMs: number): { token: string; sid: string; user: UserRow; expiresAt: number };
   /**
@@ -42,7 +42,7 @@ export interface PanelAuth {
    * `login-failed` on a wrong current password, counted against the same per-name throttle as login; the store's refusal
    * (`password-too-short`) is thrown. A change revokes every other session of the user and keeps the current one.
    */
-  changePassword(current: AuthenticatedUser, currentPassword: string, next: string, nowMs: number): PasswordChangeResult;
+  changePassword(current: AuthenticatedUser, currentPassword: string, next: string, nowMs: number): Promise<PasswordChangeResult>;
   logout(sid: string, nowMs: number): void;
   close(): void;
 }
@@ -107,18 +107,27 @@ export function createPanelAuth(input: {
     return { token: signAccessToken(key, { sub: user.id, roles: user.roles, sid, iat, exp }), exp };
   };
 
+  /** The row a password was verified against still stands: same account, same password, not disabled. */
+  const unchanged = (verified: UserRow & { passwordHash: string }, now: ReturnType<AccountsStore["findByName"]>): boolean =>
+    now !== null && now.id === verified.id && now.passwordHash === verified.passwordHash && now.disabledAt === null;
+
   /** The password check login and personLogin share: the name pattern, the throttle, scrypt against a dummy for an unknown name. */
-  const credentials = (name: string, password: string, nowMs: number): { ok: true; user: UserRow } | Refused => {
+  const credentials = async (name: string, password: string, nowMs: number): Promise<{ ok: true; user: UserRow } | Refused> => {
     // A name no user can have is refused before the throttle and before scrypt: it reveals nothing and costs nothing.
     if (!USER_NAME_PATTERN.test(name)) return { ok: false, code: "login-failed" };
     const refused = throttled(name, nowMs);
     if (refused !== null) return refused;
     const found = store.findByName(name);
     const usable = found !== null && found.disabledAt === null;
-    const verified = verifyPassword(password, usable ? found.passwordHash : dummyHash!);
-    if (!usable || !verified) return failed(name, nowMs);
+    const verified = await verifyPassword(password, usable ? found.passwordHash : dummyHash!);
+    // The check yields the event loop (#644 R9-10): concurrent guesses may have tripped the throttle, and the account may
+    // have been disabled or its password changed, while this one was hashing. Decide on the state as it is now.
+    const late = throttled(name, nowMs);
+    if (late !== null) return late;
+    const now = store.findByName(name);
+    if (!usable || !verified || !unchanged(found, now)) return failed(name, nowMs);
     throttle.delete(name);
-    const { passwordHash: _hash, ...user } = found;
+    const { passwordHash: _hash, ...user } = now!;
     return { ok: true, user };
   };
   const authenticateKind = (token: string | undefined, nowMs: number, kind: SessionKind): AuthenticatedUser | null => {
@@ -139,16 +148,16 @@ export function createPanelAuth(input: {
     store,
     sessionDays: days,
     nowMs: input.nowMs,
-    login(name, password, nowMs) {
-      const checked = credentials(name, password, nowMs);
+    async login(name, password, nowMs) {
+      const checked = await credentials(name, password, nowMs);
       if (!checked.ok) return checked;
       const user = checked.user;
       const { exp } = expiryOf(nowMs, days);
       const sid = store.createSession(user.id, nowMs, exp * 1000);
       return { ok: true, token: mint(user, sid, nowMs).token, csrf: randomBytes(32).toString("base64url"), user };
     },
-    personLogin(name, password, nowMs) {
-      const checked = credentials(name, password, nowMs);
+    async personLogin(name, password, nowMs) {
+      const checked = await credentials(name, password, nowMs);
       if (!checked.ok) return checked;
       return { ok: true, ...issuePersonToken(checked.user, nowMs) };
     },
@@ -164,12 +173,16 @@ export function createPanelAuth(input: {
       store.extendSession(current.claims.sid, nowMs, exp * 1000);
       return token;
     },
-    changePassword(current, currentPassword, next, nowMs) {
+    async changePassword(current, currentPassword, next, nowMs) {
       const name = current.user.name;
       const refused = throttled(name, nowMs);
       if (refused !== null) return refused;
       const found = store.findByName(name);
-      if (found === null || found.id !== current.user.id || !verifyPassword(currentPassword, found.passwordHash)) return failed(name, nowMs);
+      if (found === null || found.id !== current.user.id || !(await verifyPassword(currentPassword, found.passwordHash))) return failed(name, nowMs);
+      // As in credentials: decide on the state after the check yielded, so two concurrent changes cannot both pass.
+      const late = throttled(name, nowMs);
+      if (late !== null) return late;
+      if (!unchanged(found, store.findByName(name))) return failed(name, nowMs);
       throttle.delete(name);
       store.setPassword(current.user.id, next, nowMs, `user:${current.user.id}`);
       // Human ruling 2026-10-08 (over the Task 3 controller ruling that kept this session): a changed password ends every

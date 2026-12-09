@@ -15,15 +15,15 @@ async function root() { const r = await mkdtemp(join(tmpdir(), "ac-")); roots.pu
 const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
 describe("passwords (spec §3.1)", () => {
-  it("stores scrypt N=2^17 r=8 p=1 with a 32-byte salt and a 64-byte key, and verifies only the right password", () => {
+  it("stores scrypt N=2^17 r=8 p=1 with a 32-byte salt and a 64-byte key, and verifies only the right password", async () => {
     const stored = hashPassword("correct horse battery");
     const [scheme, n, r, p, salt, key] = stored.split("$");
     expect([scheme, n, r, p]).toEqual(["scrypt", "131072", "8", "1"]);
     expect(Buffer.from(salt!, "base64").length).toBe(32);
     expect(Buffer.from(key!, "base64").length).toBe(64);
-    expect(verifyPassword("correct horse battery", stored)).toBe(true);
-    expect(verifyPassword("correct horse batterz", stored)).toBe(false);
-    expect(verifyPassword("x", "plain$text")).toBe(false);
+    expect(await verifyPassword("correct horse battery", stored)).toBe(true);
+    expect(await verifyPassword("correct horse batterz", stored)).toBe(false);
+    expect(await verifyPassword("x", "plain$text")).toBe(false);
   });
 });
 
@@ -86,7 +86,7 @@ describe("the accounts store and the default owner (spec §3.1, §3.2, D1)", () 
       expect(lines.join("")).not.toContain(password);
       const owner = store.findByName("biran")!;
       expect(owner).toMatchObject({ roles: ["owner"], mustChangePassword: true });
-      expect(verifyPassword(password, owner.passwordHash)).toBe(true);
+      expect(await verifyPassword(password, owner.passwordHash)).toBe(true);
       expect(ensureDefaultOwner(store, r, "someone", () => undefined, 2)).toEqual({ created: false });
       expect(store.openNotices().map((n) => n.kind)).toEqual(["user-created"]);
     } finally { store.close(); }
