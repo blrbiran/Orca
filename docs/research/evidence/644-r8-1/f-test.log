@@ -1,0 +1,37 @@
+
+ RUN  v5.0.3 <scratch>/m1
+
+ ❯ tests/panel/webPathsResolve.test.ts (2 tests | 1 failed) 3754ms
+   ❯ the Web's /api/control paths (2)
+     × each resolves to a route the panel registers on the Web channel 1704ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/panel/webPathsResolve.test.ts > the Web's /api/control paths > each resolves to a route the panel registers on the Web channel
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "controlApi.ts: /api/control/groups/:p/decisions",
++ ]
+
+ ❯ tests/panel/webPathsResolve.test.ts:54:24
+     52|       .filter(({ path }) => !registered.some((route) => resolves(path,…
+     53|       .map(({ file, path }) => `${file.slice(WEB_SRC.length + 1)}: ${p…
+     54|     expect(unresolved).toEqual([]);
+       |                        ^
+     55|   });
+     56|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  10:11:32
+   Duration  16.46s (transform 70%, tests 23%, import 5%, setup 2%)
+
+exit 1

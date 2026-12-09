@@ -265,5 +265,70 @@
       ],
       "k_min": 3
     }
+  },
+  {
+    "id": "644-r8-1-identity-bridges",
+    "slice": "644",
+    "rule": "still-supported",
+    "removed": [
+      "tests/panel/webParity.test.ts#controlConfigServerToWeb",
+      "tests/panel/webParity.test.ts#controlConfigWebToServer",
+      "tests/panel/webParity.test.ts#recoveryServerToWeb",
+      "tests/panel/webParity.test.ts#recoveryWebToServer",
+      "tests/panel/webParity.test.ts#evidenceServerToWeb",
+      "tests/panel/webParity.test.ts#evidenceWebToServer",
+      "tests/panel/webParity.test.ts#runActivityServerToWeb",
+      "tests/panel/webParity.test.ts#runActivityWebToServer",
+      "tests/panel/webParity.test.ts#commandLookupServerToWeb",
+      "tests/panel/webParity.test.ts#commandLookupWebToServer",
+      "tests/panel/webParity.test.ts#commandErrorServerToWeb",
+      "tests/panel/webParity.test.ts#commandErrorWebToServer",
+      "tests/panel/webParity.test.ts#usageServerToWeb",
+      "tests/panel/webParity.test.ts#usageWebToServer",
+      "tests/panel/webParity.test.ts#envelopeServerToWeb",
+      "tests/panel/webParity.test.ts#envelopeWebToServer",
+      "tests/panel/webParity.test.ts#successServerToWeb",
+      "tests/panel/webParity.test.ts#successWebToServer",
+      "tests/panel/webParity.test.ts#agentsViewServerToWeb",
+      "tests/panel/webParity.test.ts#agentsViewWebToServer",
+      "tests/panel/webParity.test.ts#agentModelsServerToWeb",
+      "tests/panel/webParity.test.ts#agentModelsWebToServer",
+      "tests/panel/webParity.test.ts#agentPreferencesServerToWeb",
+      "tests/panel/webParity.test.ts#agentPreferencesWebToServer",
+      "tests/panel/webParity.test.ts#agentPreviewServerToWeb",
+      "tests/panel/webParity.test.ts#agentPreviewWebToServer",
+      "tests/panel/webParity.test.ts#resultRunServerToWeb",
+      "tests/panel/webParity.test.ts#resultRunWebToServer",
+      "tests/panel/webParity.test.ts#resultGroupServerToWeb",
+      "tests/panel/webParity.test.ts#resultGroupWebToServer",
+      "tests/panel/webParity.test.ts#resultOutputServerToWeb",
+      "tests/panel/webParity.test.ts#resultOutputWebToServer",
+      "tests/panel/webParity.test.ts#checksReadServerToWeb",
+      "tests/panel/webParity.test.ts#checksReadWebToServer"
+    ],
+    "survivor": [
+      "tests/panel/controlTypesFrozen.typecheck.ts",
+      "web/src/TaskResults.tsx",
+      "web/src/GroupResults.tsx"
+    ],
+    "mutation": {
+      "file": "src/control/webProtocol.ts",
+      "change": "rename the wire field `generation` to `generationNo` (sed over webProtocol.ts). Before R8-1 (b7bf4100) the removed bridges were the only red: root typecheck 4 errors at webParity.test.ts l.445-448, Web typecheck exit 0 (stale hand copy). After R8-1 the bridges are identities on one symbol and cannot fail; the Web typecheck is red at the consumers (TaskResults.tsx, GroupResults.tsx), and a hand re-declaration or an `any` is red in controlTypesFrozen.typecheck.ts (mutations b1, b2).",
+      "removed_test_red": true,
+      "survivor_red": true
+    },
+    "evidence": {
+      "command": "sed -i s/ generation: positiveSafeInteger,/ generationNo: positiveSafeInteger,/ src/control/webProtocol.ts; npx tsc --noEmit -p tsconfig.json; (cd web && npx tsc --noEmit -p tsconfig.json) -- each in a git clone --local copy, restored to 0/0 bytes",
+      "log": "docs/research/evidence/644-r8-1/pre-move-rename-root.log",
+      "logs": [
+        "docs/research/evidence/644-r8-1/pre-move-rename-root.log",
+        "docs/research/evidence/644-r8-1/pre-move-rename-web.log",
+        "docs/research/evidence/644-r8-1/a-web.log",
+        "docs/research/evidence/644-r8-1/b1-root.log",
+        "docs/research/evidence/644-r8-1/b2-root.log"
+      ],
+      "commit": "b7bf4100",
+      "note": "the after-move logs (a-web, b1-root, b2-root) were taken on the R8-1 tree in a clone; the commit that carries this entry is that tree"
+    }
   }
 ]

@@ -47,6 +47,8 @@ export interface Paths {
 
 export interface Panel {
   url: string;
+  /** #644 R8-1b: the booted Express app, so a criterion can read the routes this panel registers. */
+  app: import("express").Express;
   epoch: string;
   root: string;
   /** Accounts spec §3.4: the operator's session on this panel, logged in once at boot; `get`/`command` send it. */
@@ -201,7 +203,7 @@ export function createHarness(): Harness {
       if (address === null || typeof address === "string") throw new Error("panel has no port");
       const url = `http://127.0.0.1:${address.port}`;
       const panel: Panel = {
-        url, epoch, root, session: await login(url, "operator"), store, service, stopDeps: deps,
+        url, app, epoch, root, session: await login(url, "operator"), store, service, stopDeps: deps,
         selectionsHash: async (groupId = GROUP) => {
           const hash = (await resolveGroupSelections({ store, port }, groupId, PANEL_OPERATOR)).selectionsHash;
           if (hash === null) throw new Error("a selection slot was refused; there is no selectionsHash to confirm with");

@@ -28,19 +28,9 @@ import type { FlowFolderImagesV1 as WebFlowFolderImagesV1, FlowTemplatesV1 as We
 import type { FlowListV1 as WebFlowListV1, FlowSettingsReadV1 as WebFlowSettingsReadV1 } from "../../web/src/controlTypes.js";
 import { WEB_FLOW_EFFECT_CLASSES, WEB_FLOW_LOCKABLE_PATHS } from "../../web/src/controlTypes.js";
 import type {
-  AgentModelsViewV1 as ServerAgentModelsViewV1,
-  AgentPreferencesViewV1 as ServerAgentPreferencesViewV1,
-  AgentSelectionPreviewV1 as ServerAgentSelectionPreviewV1,
-  AgentsViewV1 as ServerAgentsViewV1,
-  CommandEnvelopeV1 as ServerCommandEnvelopeV1,
-  CommandErrorV1 as ServerCommandErrorV1,
-  CommandLookupV1 as ServerCommandLookupV1,
-  CommandSuccessV1 as ServerCommandSuccessV1,
   ConfirmPayload as ServerConfirmPayload,
   ContinueTaskPayload as ServerContinueTaskPayload,
-  ControlConfigV1 as ServerControlConfigV1,
   ControlSummaryV1 as ServerControlSummaryV1,
-  EvidenceManifestV1 as ServerEvidenceManifestV1,
   GroupDecisionsViewV1 as ServerGroupDecisionsViewV1,
   GroupSummaryV1 as ServerGroupSummaryV1,
   GroupViewV1 as ServerGroupViewV1,
@@ -49,7 +39,6 @@ import type {
   ProposalEditPayload as ServerProposalEditPayload,
   ProposalSetAgentPayload as ServerProposalSetAgentPayload,
   RecoveryRetryPayload as ServerRecoveryRetryPayload,
-  RecoveryViewV1 as ServerRecoveryViewV1,
   RetryTaskPayload as ServerRetryTaskPayload,
   ReestimatePayload as ServerReestimatePayload,
   RequirementAnswerPayload as ServerRequirementAnswerPayload,
@@ -58,29 +47,17 @@ import type {
   RequirementDraftFeedbackPayload as ServerRequirementDraftFeedbackPayload,
   RequirementOpenPayload as ServerRequirementOpenPayload,
   RequirementViewV1 as ServerRequirementViewV1,
-  RunActivityV1 as ServerRunActivityV1,
   ResumeFromHandoffPayload as ServerResumeFromHandoffPayload,
   SetAgentPreferencesPayload as ServerSetAgentPreferencesPayload,
   SetLimitPayload as ServerSetLimitPayload,
   SetTaskLabelsPayload as ServerSetTaskLabelsPayload,
   SetTaskLoopPayload as ServerSetTaskLoopPayload,
-  UsageViewV1 as ServerUsageViewV1,
 } from "../../src/control/webProtocol.js";
 import type {
-  AgentModelsViewV1 as WebAgentModelsViewV1,
-  AgentPreferencesViewV1 as WebAgentPreferencesViewV1,
-  AgentSelectionPreviewV1 as WebAgentSelectionPreviewV1,
-  AgentsViewV1 as WebAgentsViewV1,
-  CommandEnvelopeV1 as WebCommandEnvelopeV1,
-  CommandErrorV1 as WebCommandErrorV1,
-  CommandLookupV1 as WebCommandLookupV1,
-  CommandSuccessV1 as WebCommandSuccessV1,
   ConfirmPayloadV1 as WebConfirmPayloadV1,
   ContinueTaskPayloadV1 as WebContinueTaskPayloadV1,
-  ControlConfigV1 as WebControlConfigV1,
   ControlSummaryV1 as WebControlSummaryV1,
   EstimatePayloadV1 as WebEstimatePayloadV1,
-  EvidenceManifestV1 as WebEvidenceManifestV1,
   GroupDecisionsViewV1 as WebGroupDecisionsViewV1,
   GroupSummaryV1 as WebGroupSummaryV1,
   GroupViewV1 as WebGroupViewV1,
@@ -89,7 +66,6 @@ import type {
   ProposalEditPayloadV1 as WebProposalEditPayloadV1,
   ProposalSetAgentPayloadV1 as WebProposalSetAgentPayloadV1,
   RecoveryRetryPayloadV1 as WebRecoveryRetryPayloadV1,
-  RecoveryViewV1 as WebRecoveryViewV1,
   RetryTaskPayloadV1 as WebRetryTaskPayloadV1,
   RequirementAnswerPayloadV1 as WebRequirementAnswerPayloadV1,
   RequirementConsensusPayloadV1 as WebRequirementConsensusPayloadV1,
@@ -97,13 +73,11 @@ import type {
   RequirementDraftFeedbackPayloadV1 as WebRequirementDraftFeedbackPayloadV1,
   RequirementOpenPayloadV1 as WebRequirementOpenPayloadV1,
   RequirementViewV1 as WebRequirementViewV1,
-  RunActivityV1 as WebRunActivityV1,
   ResumeFromHandoffPayloadV1 as WebResumeFromHandoffPayloadV1,
   SetAgentPreferencesPayloadV1 as WebSetAgentPreferencesPayloadV1,
   SetLimitPayloadV1 as WebSetLimitPayloadV1,
   SetTaskLabelsPayloadV1 as WebSetTaskLabelsPayloadV1,
   SetTaskLoopPayloadV1 as WebSetTaskLoopPayloadV1,
-  UsageViewV1 as WebUsageViewV1,
 } from "../../web/src/controlTypes.js";
 
 /**
@@ -169,6 +143,9 @@ describe("web/src/types.ts stays in lockstep with the server shapes (task 8 ruli
 });
 
 // --- compile-time mutual-assignability checks (never called at runtime) ---
+// #644 round eight R8-1: the bridges for the 42 types web/src/controlTypes.ts now re-exports from the server left here --
+// both sides became one symbol, so they could no longer fail. tests/panel/controlTypesFrozen.typecheck.ts holds those
+// types to the frozen pre-move copy, and the Web typecheck reads the server's own declaration. Ledger 644-r8-1-identity-bridges.
 
 // Flow engine spec §11.2, §14.1 (plan Task 16): the flow settings read and the run list, both ways.
 function flowSettingsServerToWeb(x: ServerFlowSettingsRead): WebFlowSettingsReadV1 { return x; }
@@ -226,8 +203,6 @@ function correctionKindWebToServer(x: WebCorrectionKind): ServerCorrectionKind {
 }
 function decisionKindServerToWeb(x: ServerDecisionKind): WebDecisionKind { return x; }
 function decisionKindWebToServer(x: WebDecisionKind): ServerDecisionKind { return x; }
-function controlConfigServerToWeb(x: ServerControlConfigV1): WebControlConfigV1 { return x; }
-function controlConfigWebToServer(x: WebControlConfigV1): ServerControlConfigV1 { return x; }
 // Tester #499: the server always sends a card budget's three finite dimensions beside tokens; the Web's literal card
 // fixtures predate them, so an absent one reads as 0 here (the D7 zero-rewrite pattern above) and both directions stay
 // checked. Everything else on the summary is still compared as before.
@@ -261,20 +236,6 @@ function controlGroupWebToServer(x: WebGroupViewV1): ServerGroupViewV1 {
     workItems: x.workItems.map((item) => ({ ...item, agent: item.agent ?? null, agentProvenance: item.agentProvenance ?? null,
       loopPlan: item.loopPlan ? { ...item.loopPlan, documentChecks: item.loopPlan.documentChecks ?? false } : item.loopPlan })) };
 }
-function recoveryServerToWeb(x: ServerRecoveryViewV1): WebRecoveryViewV1 { return x; }
-function recoveryWebToServer(x: WebRecoveryViewV1): ServerRecoveryViewV1 { return x; }
-function evidenceServerToWeb(x: ServerEvidenceManifestV1): WebEvidenceManifestV1 { return x; }
-function evidenceWebToServer(x: WebEvidenceManifestV1): ServerEvidenceManifestV1 { return x; }
-// Issue-fixes spec §5.2: the run-activity read, checked both ways like the evidence manifest.
-function runActivityServerToWeb(x: ServerRunActivityV1): WebRunActivityV1 { return x; }
-function runActivityWebToServer(x: WebRunActivityV1): ServerRunActivityV1 { return x; }
-function commandLookupServerToWeb(x: ServerCommandLookupV1): WebCommandLookupV1 { return x; }
-function commandLookupWebToServer(x: WebCommandLookupV1): ServerCommandLookupV1 { return x; }
-function commandErrorServerToWeb(x: ServerCommandErrorV1): WebCommandErrorV1 { return x; }
-function commandErrorWebToServer(x: WebCommandErrorV1): ServerCommandErrorV1 { return x; }
-// Accounts Task 11 (add-only): the Usage panel's read, checked both ways like the other views.
-function usageServerToWeb(x: ServerUsageViewV1): WebUsageViewV1 { return x; }
-function usageWebToServer(x: WebUsageViewV1): ServerUsageViewV1 { return x; }
 // Control run decisions plan Task 8: the group decisions read, checked both ways like the other views.
 function groupDecisionsServerToWeb(x: ServerGroupDecisionsViewV1): WebGroupDecisionsViewV1 { return x; }
 // Reported-decisions spec 2026-10-20 §6 (session grant 3831d12f): each entry's `importance` is optional on the Web side, as above.
@@ -288,10 +249,6 @@ function groupDecisionsWebToServer(x: WebGroupDecisionsViewV1): ServerGroupDecis
 // Task 9: the commands the browser may send. A payload mirror that drifts from the
 // server's schema is a command the ledger will refuse (or, worse, one it will
 // accept with a different meaning), so both directions are checked at compile time.
-function envelopeServerToWeb(x: ServerCommandEnvelopeV1): WebCommandEnvelopeV1 { return x; }
-function envelopeWebToServer(x: WebCommandEnvelopeV1): ServerCommandEnvelopeV1 { return x; }
-function successServerToWeb(x: ServerCommandSuccessV1): WebCommandSuccessV1 { return x; }
-function successWebToServer(x: WebCommandSuccessV1): ServerCommandSuccessV1 { return x; }
 function importPlanServerToWeb(x: ServerImportPlanPayload): WebImportPlanPayloadV1 { return x; }
 function importPlanWebToServer(x: WebImportPlanPayloadV1): ServerImportPlanPayload { return x; }
 function proposalEditServerToWeb(x: ServerProposalEditPayload): WebProposalEditPayloadV1 { return x; }
@@ -317,15 +274,6 @@ function retryTaskWebToServer(x: WebRetryTaskPayloadV1): ServerRetryTaskPayload 
 function proposalSetAgentServerToWeb(x: ServerProposalSetAgentPayload): WebProposalSetAgentPayloadV1 { return x; }
 function proposalSetAgentWebToServer(x: WebProposalSetAgentPayloadV1): ServerProposalSetAgentPayload { return x; }
 // Agent selection plan T14 (spec §6.8): the agent UI's three reads and the operator preferences command.
-function agentsViewServerToWeb(x: ServerAgentsViewV1): WebAgentsViewV1 { return x; }
-function agentsViewWebToServer(x: WebAgentsViewV1): ServerAgentsViewV1 { return x; }
-// Spec 2026-10-15 §5 (Task 14 fix round 1): an installation's model list.
-function agentModelsServerToWeb(x: ServerAgentModelsViewV1): WebAgentModelsViewV1 { return x; }
-function agentModelsWebToServer(x: WebAgentModelsViewV1): ServerAgentModelsViewV1 { return x; }
-function agentPreferencesServerToWeb(x: ServerAgentPreferencesViewV1): WebAgentPreferencesViewV1 { return x; }
-function agentPreferencesWebToServer(x: WebAgentPreferencesViewV1): ServerAgentPreferencesViewV1 { return x; }
-function agentPreviewServerToWeb(x: ServerAgentSelectionPreviewV1): WebAgentSelectionPreviewV1 { return x; }
-function agentPreviewWebToServer(x: WebAgentSelectionPreviewV1): ServerAgentSelectionPreviewV1 { return x; }
 function setAgentPreferencesServerToWeb(x: ServerSetAgentPreferencesPayload): WebSetAgentPreferencesPayloadV1 { return x; }
 function setAgentPreferencesWebToServer(x: WebSetAgentPreferencesPayloadV1): ServerSetAgentPreferencesPayload { return x; }
 // Labels and progress spec §3.1: the set-task-labels command's payload.
@@ -364,26 +312,10 @@ export const __webParityAssignabilityChecks__ = [
   correctionKindWebToServer,
   decisionKindServerToWeb,
   decisionKindWebToServer,
-  controlConfigServerToWeb,
-  controlConfigWebToServer,
   controlSummaryServerToWeb,
   controlSummaryWebToServer,
   controlGroupServerToWeb,
   controlGroupWebToServer,
-  recoveryServerToWeb,
-  recoveryWebToServer,
-  evidenceServerToWeb,
-  evidenceWebToServer,
-  runActivityServerToWeb,
-  runActivityWebToServer,
-  commandLookupServerToWeb,
-  commandLookupWebToServer,
-  commandErrorServerToWeb,
-  commandErrorWebToServer,
-  envelopeServerToWeb,
-  envelopeWebToServer,
-  successServerToWeb,
-  successWebToServer,
   importPlanServerToWeb,
   importPlanWebToServer,
   proposalEditServerToWeb,
@@ -405,14 +337,6 @@ export const __webParityAssignabilityChecks__ = [
   retryTaskServerToWeb, retryTaskWebToServer,
   proposalSetAgentServerToWeb,
   proposalSetAgentWebToServer,
-  agentsViewServerToWeb,
-  agentsViewWebToServer,
-  agentModelsServerToWeb,
-  agentModelsWebToServer,
-  agentPreferencesServerToWeb,
-  agentPreferencesWebToServer,
-  agentPreviewServerToWeb,
-  agentPreviewWebToServer,
   setAgentPreferencesServerToWeb,
   setAgentPreferencesWebToServer,
   setTaskLabelsServerToWeb,
@@ -431,8 +355,6 @@ export const __webParityAssignabilityChecks__ = [
   requirementFeedbackWebToServer,
   requirementAcceptServerToWeb,
   requirementAcceptWebToServer,
-  usageServerToWeb,
-  usageWebToServer,
   groupDecisionsServerToWeb,
   groupDecisionsWebToServer,
 ] as const;
@@ -442,14 +364,3 @@ function overviewServerToWeb(x: import("../../src/control/webProtocol.js").Overv
 function overviewWebToServer(x: import("../../web/src/controlTypes.js").OverviewV1): import("../../src/control/webProtocol.js").OverviewV1 { return { ...x, groups: x.groups.map(groupSummaryWebToServer) }; }
 export const __overviewParityAssignabilityChecks__ = [overviewServerToWeb, overviewWebToServer];
 
-function resultRunServerToWeb(x: import('../../src/control/webProtocol.js').RunResultsV1): import('../../web/src/controlTypes.js').RunResultsV1 { return x; }
-function resultRunWebToServer(x: import('../../web/src/controlTypes.js').RunResultsV1): import('../../src/control/webProtocol.js').RunResultsV1 { return x; }
-function resultGroupServerToWeb(x: import('../../src/control/webProtocol.js').GroupResultsV1): import('../../web/src/controlTypes.js').GroupResultsV1 { return x; }
-function resultGroupWebToServer(x: import('../../web/src/controlTypes.js').GroupResultsV1): import('../../src/control/webProtocol.js').GroupResultsV1 { return x; }
-function resultOutputServerToWeb(x: import('../../src/control/webProtocol.js').ResultOutputV1): import('../../web/src/controlTypes.js').ResultOutputV1 { return x; }
-function resultOutputWebToServer(x: import('../../web/src/controlTypes.js').ResultOutputV1): import('../../src/control/webProtocol.js').ResultOutputV1 { return x; }
-export const __resultParityChecks__ = [resultRunServerToWeb, resultRunWebToServer, resultGroupServerToWeb, resultGroupWebToServer, resultOutputServerToWeb, resultOutputWebToServer];
-// Checks spec 2026-10-22 §4.3 (Task 10): GET /api/control/checks, the server's read body and the Web's copy, both ways.
-function checksReadServerToWeb(x: import('../../src/control/checks/settings.js').ChecksReadV1): import('../../web/src/controlTypes.js').ChecksReadV1 { return x; }
-function checksReadWebToServer(x: import('../../web/src/controlTypes.js').ChecksReadV1): import('../../src/control/checks/settings.js').ChecksReadV1 { return x; }
-export const __checksParityChecks__ = [checksReadServerToWeb, checksReadWebToServer];

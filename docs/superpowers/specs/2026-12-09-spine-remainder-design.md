@@ -484,3 +484,47 @@ unpublished on its branch; master §9.13 stays as appended.
 
 The controller also ruled on the frozen-copy policy during R8-1 to R8-5 (R8-1 oracle) and recorded the person's grant
 (R8-4, §6).
+
+## 9. As built: R8-1 (2026-12-09, branch `design/644-r8-spine`)
+
+Where the build differs from §3, the build is what is recorded here. The evidence logs are in
+`docs/research/evidence/644-r8-1/`. Each mutation ran in a `git clone --local` copy, and each restore was 0 / 0 bytes.
+
+- **42 types moved, not 45.** The three left are `CorrectionListItemV1` (`correctionState.ts`), `FlowListV1` and
+  `FlowRunScheduledV1` (`flow/views.ts`). Their homes reach 337 and 345 `src` files. Re-exporting them took the Web
+  program from 781 to 1,163 files.
+  - They move in R8-3, after their server declarations move to leaf type modules.
+  - With the 42, the Web program reaches 83 `src` files, measured by the gate; `tsc --extendedDiagnostics` counts 853
+    files in all.
+  - `controlTypes.ts` is 1,765 → 1,319 lines.
+- **The oracle is three checks, not one.** Exact `Equals` was red for 12 of the moved types at the clean move. A property
+  walk showed why: the server declares optional fields the hand copy never had, such as `CommandErrorV1.activeRuns` and
+  `RunResultsV1.run.usageDetail`.
+  - `controlTypesFrozen.typecheck.ts` therefore holds `Mutual` (mutual assignability) and `NoAny` (a deep check that no
+    `any` appears) for every moved type.
+  - It holds `Exact` (identity after normalising `?: T | undefined` and readonly arrays) for 31 of the 42 moved types
+    and for `FlowListV1` and `FlowRunScheduledV1`.
+  - `Exact` is waived for the other 11 moved types and for `CorrectionListItemV1`. The waiver names the extra fields
+    beside each type.
+- **The type-graph cap lives in `check-imports.mjs`, not in a separate script.** It is
+  `webTypeGraph.srcFiles` in `imports-baseline.json`, which `--write` records. That is one gate and one baseline.
+- **`test-affected.mjs` computes the Web program's `src` set lazily, without a cache.** It parses, without checking, and
+  only when a changed `src` file is not already known to select the Web typecheck.
+- **R8-1b's segment rule.** A Web `${…}` segment matches any one route segment. `${leaf}` stands for fixed words such
+  as `locks`, so the rule is deliberately loose there. A renamed fixed segment is still red (mutation f).
+- **Bundle identity.** `vite build` at `b7bf4100` (clone) and at R8-1 gives the same sha256 for all 10 files in
+  `web/dist` apart from the stamp: `index.js`, `index.css`, `index.html`, the fonts and the favicon. The diff is empty.
+- **Retired:** 34 identity bridges in `webParity.test.ts` (455 → 366 lines). Ledger entry `644-r8-1-identity-bridges`.
+
+Mutations, each seen red:
+
+| Mutation | Result |
+|---|---|
+| (a) the `generationNo` rename | Web typecheck red, 22 errors at `TaskResults.tsx` / `GroupResults.tsx`. Before R8-1, only `webParity` was red, and the Web typecheck exited 0 |
+| (b1) a re-export replaced by `Record<string, any>` | frozen oracle red |
+| (b2) a server field set to `z.any()` | frozen oracle red, including `NoAny` |
+| (c) `import type` from `webProtocol` in `TaskResults.tsx` | gate exit 1, `browser-type-import` |
+| (d) `export { Amount as … } from` | TS1205 under `isolatedModules`. The control run without the option: `tsc` exit 0, `vite build` exit 1 ("is not exported") |
+| (e) re-export a type from `flow/views.ts` | gate exit 1, 352 > 83 |
+| (f) a server GET path renamed | `webPathsResolve` red, naming `controlApi.ts: /api/control/groups/:p/decisions` |
+| (g) `tokenPolicy.ts` changed alone | `npm test --dry-run` selects the Web typecheck. A change to `scheduler/preflight.ts` does not. The `b7bf4100` rule did not select it for `tokenPolicy.ts` |

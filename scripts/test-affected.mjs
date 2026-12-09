@@ -447,6 +447,24 @@ const relatedWeb = [];
 const dataFiles = [];
 let webTypecheck = false;
 
+/**
+ * #644 round eight (spine-remainder spec §2, review finding 2): web/src/controlTypes.ts re-exports server declarations,
+ * so a change to ANY src file the Web program reaches can break the Web typecheck -- not only webProtocol.ts. The set
+ * is what TypeScript resolves from web/src under web/tsconfig.json (parsed, not checked: a few seconds), computed only
+ * when a changed src file could be in it. scripts/check-imports.mjs caps its size.
+ */
+let webProgramSrc = null;
+function inWebProgram(path) {
+  if (webProgramSrc === null) {
+    const ts = createRequire(join(root, "package.json"))("typescript");
+    const configPath = join(root, "web", "tsconfig.json");
+    const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, ts.sys.readFile).config, ts.sys, join(root, "web"), undefined, configPath);
+    const program = ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true });
+    webProgramSrc = new Set(program.getSourceFiles().map((source) => relative(root, source.fileName).split("\\").join("/")).filter((file) => file.startsWith("src/")));
+  }
+  return webProgramSrc.has(path);
+}
+
 // A large mirror directory (spec 2026-10-20 §12; human ruling 2026-11-18, 「同意」, session 4389b15f):
 // one src/control change selected tests/control whole, 374-494 files and 408-508 s per run, while the whole wide tier
 // is 799 files. Above MIRROR_MAX test files the mirror selects only the tests named after the changed module (its
@@ -464,7 +482,7 @@ function selectMirror(p, dir, label) {
   select("root", named, `${p} (name match in ${dir}: ${tests.length} tests > ${MIRROR_MAX}, not the whole mirror)`, p);
 }
 for (const p of changed) {
-  if (p.startsWith("web/") || p === "src/control/webProtocol.ts") webTypecheck = true;
+  if (p.startsWith("web/") || p === "src/control/webProtocol.ts" || (!webTypecheck && p.startsWith("src/") && inWebProgram(p))) webTypecheck = true;
   const present = existsSync(join(root, p));
   if (pinOnly && PIN_FILES.has(p)) {
     for (const suite of ["root", "web"]) {

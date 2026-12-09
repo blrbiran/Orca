@@ -1,0 +1,24 @@
+vite v6.4.6 building for production...
+transforming...
+✓ 294 modules transformed.
+✗ Build failed in 2.17s
+error during build:
+src/controlTypes.ts (1320:9): "Amount" is not exported by "../src/control/types.ts", imported by "src/controlTypes.ts".
+file: <scratch>/m1/web/src/controlTypes.ts:1320:9
+
+1318: /** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.3): one amendment of an accepted criterion's text. */
+1319: export type CriterionAmendmentV1 = { n: number; ac: string; from: string; text: string; note: string; by: string; at:...
+1320: export { Amount as AmountProbe } from "../../src/control/types.js";
+               ^
+
+    at getRollupError (file://<worktree>/node_modules/rollup/dist/es/shared/parseAst.js:317:41)
+    at error (file://<worktree>/node_modules/rollup/dist/es/shared/parseAst.js:313:42)
+    at Module.error (file://<worktree>/node_modules/rollup/dist/es/shared/node-entry.js:17230:16)
+    at Module.getVariableForExportName (file://<worktree>/node_modules/rollup/dist/es/shared/node-entry.js:17389:29)
+    at Module.getExportedVariablesByName (file://<worktree>/node_modules/rollup/dist/es/shared/node-entry.js:17306:45)
+    at Module.getRenderedExports (file://<worktree>/node_modules/rollup/dist/es/shared/node-entry.js:17354:19)
+    at Chunk.renderModules (file://<worktree>/node_modules/rollup/dist/es/shared/node-entry.js:19419:64)
+    at Chunk.render (file://<worktree>/node_modules/rollup/dist/es/shared/node-entry.js:18841:111)
+    at file://<worktree>/node_modules/rollup/dist/es/shared/node-entry.js:20646:72
+    at Array.map (<anonymous>)
+exit 1

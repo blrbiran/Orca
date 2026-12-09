@@ -1,0 +1,21 @@
+test-affected: npm test: the changed part (per patch set and per merge into main); npm run test:full runs everything, at release or when the human asks
+test-affected: no vitest results cache for the web suite (web/node_modules/.vite/vitest/*/results.json): files slow on record cannot be deferred; the selection is unchanged
+test-affected: 39 changed paths against main (committed since the merge base, staged, unstaged, untracked)
+test-affected: changed paths that select no test: docs/research/2026-12-09-control-types-delta.cjs, docs/research/2026-12-09-control-types-replace.cjs, docs/research/2026-12-09-cycle-estimate.cjs, docs/research/evidence/644-r8-1/a-web.log, docs/research/evidence/644-r8-1/b1-root.log, docs/research/evidence/644-r8-1/b2-root.log, docs/research/evidence/644-r8-1/bundle-diff.log, docs/research/evidence/644-r8-1/bundle-sha-b7bf4100.txt, docs/research/evidence/644-r8-1/bundle-sha-r8-1.txt, docs/research/evidence/644-r8-1/c-imports.log, docs/research/evidence/644-r8-1/check-imports.log, docs/research/evidence/644-r8-1/d-ctrl-build.log, docs/research/evidence/644-r8-1/d-ctrl-web.log, docs/research/evidence/644-r8-1/d-web.log, docs/research/evidence/644-r8-1/e-imports.log, docs/research/evidence/644-r8-1/f-test.log, docs/research/evidence/644-r8-1/g-ctrl.log, docs/research/evidence/644-r8-1/g-in.log, docs/research/evidence/644-r8-1/g-out.log, docs/research/evidence/644-r8-1/pre-move-rename-root.log, docs/research/evidence/644-r8-1/pre-move-rename-web.log, docs/research/evidence/644-r8-1/probe-rename-after-move-web.log, docs/research/evidence/644-r8-bench-200-open.log, docs/research/evidence/644-r8-control-types-delta.json, docs/superpowers/plans/2026-12-09-spine-remainder.md, docs/superpowers/specs/2026-12-07-four-repository-refactor-master-design.md, docs/superpowers/specs/2026-12-09-spine-remainder-design.md, imports-baseline.json, tests/panel/controlTypesFrozen.typecheck.ts, tests/panel/fixtures/controlTypes.frozen.ts
+test-affected: 354 test files selected (55 root, 299 web)
+test-affected: 1 test files deferred to npm run test:full (listed above as "deferred")
+test-affected: 353 selected files have no recorded duration in the results cache: run, cost unknown
+test-affected: note tmpdir-socket-too-long: TMPDIR /var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/ makes the deepest control.sock 116 bytes (limit 103); tests/setup/socketSafeTmp.ts falls back to /tmp, so the run proceeds
+test-affected: typecheck: npm run typecheck ; node_modules/.bin/tsc --noEmit -p web/tsconfig.json
+test-affected: waiting: another gate holds the machine-wide lock /tmp/orca-gate-501.lock (pid 53402, <scratch>/r8/census3/clone, since 2026-12-09T01:53:44.133Z)
+test-affected: the gate lock is free; running
+test-affected: load at start: 10:15  up 12 days,  4:37, 2 users, load averages: 33.66 56.34 80.08
+ Test Files  55 passed (55)
+      Tests  356 passed (356)
+ Test Files  299 passed (299)
+      Tests  2508 passed (2508)
+test-affected: 0 skipped tests
+test-affected: JSON report: ~/code/skills/orca/Orca/.git/worktrees/644-r8-spine/orca-gate/last-run.json (vitest results beside it: last-run.root.json, last-run.web.json)
+test-affected: load at end: 10:20  up 12 days,  4:41, 2 users, load averages: 142.99 90.78 87.77
+test-affected: that was npm test (exit 0); 1 files were deferred to npm run test:full
+exit 0
