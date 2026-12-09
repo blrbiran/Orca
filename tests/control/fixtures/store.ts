@@ -1,4 +1,4 @@
-import { constants, copyFileSync, mkdirSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,7 +33,11 @@ function seedFromTemplate(source: string, stateDir: string): void {
 export async function openTestStore(options: { now?: () => number } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "orca-control-")));
   const stateDir = join(root, "state");
-  seedFromTemplate(await (template ??= templateFile()), stateDir);
+  // A criterion may point TMPDIR at a directory of its own and remove it between cases, taking the template with it:
+  // a template whose file is gone is built again.
+  let source = await (template ??= templateFile());
+  if (!existsSync(source)) source = await (template = templateFile());
+  seedFromTemplate(source, stateDir);
   const store = await openControlStore({ stateDir, ...(options.now ? { now: options.now } : {}) });
   return { root, store, async dispose() { store.close(); await rm(root, { recursive: true, force: true }); } };
 }

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -15,7 +15,8 @@ export const fixtureGit = (cwd: string, ...args: string[]): string =>
 export function seedBaseRepo(repo: string, files: Readonly<Record<string, string>>): void {
   const key = JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
   let template = templates.get(key);
-  if (template === undefined) {
+  // A criterion may point TMPDIR at a directory of its own and remove it between cases, taking the template with it.
+  if (template === undefined || !existsSync(join(template, ".git"))) {
     template = join(mkdtempSync(join(tmpdir(), "orca-repo-template-")), "repo");
     mkdirSync(template);
     fixtureGit(template, "init", "-q", "-b", "main");
