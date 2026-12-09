@@ -105,7 +105,17 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 **D. 清理**：已删 worktree `Orca-wt/644-start`、`644-start2`、`644-test-dedup-spec`，四仓的 `*-wt/644-dead-code`，`ccmem-wt/644-warm-hook-2`、`644-trigram-spec`、`644-r7-integrate`，已合入的分支用 `branch -d` 删了。
 
-- 测试去重 P2：见下（待补）
+- **测试去重 P2（已合 main，squash 提交 `chore(dedup): #644 round eight -- child-process blindness by node start, S4 retired, P2 over tests/control + tests/flow (squash)`）**：数字和命令在 test-dedup spec §13–§15。
+  - 子进程致盲改成「进程树里真的起了 node 才算盲」（`NODE_OPTIONS=--import` 探针，含 promisify 漏洞修复）。120 个慢文件里，部分盲从 53 降到 24；37 个 `spawn sh` 文件里 26 个不再盲。
+  - S4 已删，`M-EMPTYCHK` 由 `reconcileParity` 打红。S11、S12 保留：「拒绝前碰目标仓」这一面只有它们自己能打红。
+  - P2：98 个候选只跑到 15 个，300 分钟预算用完。判定：2 个冗余（`groupTaskAppend`、`runViewState`，已删并记台账）、7 个唯一、6 个不确定。合计节省 60.4 s 单文件墙钟，其中含 S4。
+  - **83 个候选没跑到**。要等工具提速后再补跑（见下）。
+  - ⚠️ **工具性能**（人裁：这个工具以后会常跑，必须优化）：每次变异运行约 1 分钟，全程串行，而且整个预算期间一直占着机器级门锁，别的分支的门只能干等（实测一条线等了约 1 小时）。下一步按 spec §15.5 做：锁按单次运行持有、只跑覆盖到变异点的用例、按负载开并行副本、按树哈希复用。改 spec 要先追加一节并派独立 review。
+  - 🔴 **安全**：工具原来把整个进程环境变量写进 `meta.json` 和 `report.json`。第七轮推上**公开**远端的 P1 `report.json` 里因此带着 `TAVILY_API_KEY`、`NEO4J_DEV_PASSWORD`、`CLAUDE_CODE_MESSAGING_TOKEN`。已做的处理：
+    - 当前树已脱敏，提交 `fix(evidence): drop secret environment variables from the P1 test-dedup report (#644)`。
+    - 工具改成只记录变量白名单，并加了判据。
+    - 本地分支 `chore/644-r8-dedup-p2` 的提交 `38ef993e` 里还留着原始环境变量，**永远不要推、不要合**，要删由人决定（`branch -D` 属于 Tier 0）。
+    - **等人做**：轮换这三个密钥；如需从 git 历史里清除，改写历史并 force push，只能由人在自己的终端里做。
 
 - **下一会话**：
   1. 测试去重 P2（结果填在上面的占位行）。
