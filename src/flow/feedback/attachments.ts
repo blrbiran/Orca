@@ -18,7 +18,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { controlRoot } from "../../panel/controlOptions.js";
-import { FlowRefusal } from "../kernel.js";
+import { FlowRefusal } from "../refusal.js";
 import { makePrivateDirs } from "../vault/vault.js";
 
 export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;

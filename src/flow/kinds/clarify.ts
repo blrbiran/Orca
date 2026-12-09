@@ -17,7 +17,8 @@ import { flowClarifyInstruction, flowClarifyJsonSchema, type ClarifyHost, type C
 import { buildClarifyPrompt, classifyClarifyOutput } from "../../control/requirementClarify.js";
 import { latestRoundAt, newRound, readRoundsAt, writeRoundAt, type RoundsKey } from "../../control/requirementRecords.js";
 import { CLARIFY_CAPS, MAX_AUTO_RETRIES, clarifyTier, type ClassPair, type RoundBody } from "../../control/requirementSchemas.js";
-import { appendQueued, applyOutcome, compositionFor, contextFor, FlowRefusal, loadRun, startQueued, stepOf, type FlowDeps } from "../kernel.js";
+import { appendQueued, compositionFor, loadRun, stepOf, type FlowDeps } from "../kernelBase.js";
+import { FlowRefusal } from "../refusal.js";
 import { makePlan } from "../rerun.js";
 import { finishExecution, getHead, listExecutions, type ExecutionRow, type ExecutionState } from "../store.js";
 import type { FlowStep } from "../template/schema.js";
@@ -242,7 +243,7 @@ async function advanceChain(deps: FlowDeps, run: LoadedRun, target: { flowRunId:
   const body: ExecutionBody = { ...(execution.body as ExecutionBody), retries: 0, retryReason: null };
   delete body.ask;
   const next = { ...execution, body };
-  await applyOutcome(deps, run, next, from, await CLARIFY_KIND.start(contextFor(deps, run, next)));
+  await deps.kernel.applyOutcome(deps, run, next, from, await CLARIFY_KIND.start(deps.kernel.contextFor(deps, run, next)));
 }
 
 /** No further round after `answered`: the frontier is empty or the chain is at the cap. */
@@ -328,7 +329,7 @@ export async function reviseFlowRound(deps: FlowDeps, run: LoadedRun, stepKey: s
   });
   // It starts as any queued execution does (review Minor 2): its basis and inputs recorded, a standing defer's hold, the
   // effect gate and the compose guard -- then the clarify kind drafts the next round, or waits for consensus.
-  await startQueued(deps, run, listExecutions(deps.store, run.row.id).find((e) => e.stepKey === stepKey && e.seq === seq)!);
+  await deps.kernel.startQueued(deps, run, listExecutions(deps.store, run.row.id).find((e) => e.stepKey === stepKey && e.seq === seq)!);
   const started = listExecutions(deps.store, run.row.id).find((e) => e.stepKey === stepKey && e.seq === seq)!;
   if (stops && started.state === "needs-person") await advanceChain(deps, run, target, started, key, revision.row, "needs-person");
 }
@@ -353,7 +354,7 @@ export async function flowClarifyConsensus(deps: FlowDeps, target: { flowRunId: 
   const body: ExecutionBody = { ...(execution.body as ExecutionBody) };
   delete body.ask;
   delete (body as { needsYou?: unknown }).needsYou;
-  await applyOutcome(deps, run, { ...execution, body }, "needs-person", { done: { record: document } });
+  await deps.kernel.applyOutcome(deps, run, { ...execution, body }, "needs-person", { done: { record: document } });
   // Gaps spec §9: a revision's execution became the active output only now; the ordinary plan re-plans what follows.
   if (body.revision !== undefined) await makePlan(deps, run.row.id, { by, via, trigger: "edit", edits: [step.id] });
 }

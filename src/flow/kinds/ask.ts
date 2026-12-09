@@ -8,7 +8,8 @@
  * execution of this step whose `by` is who answered; a person's answer is an `edit` (§8.1).
  */
 import { z } from "zod";
-import { appendQueued, FlowRefusal, loadRun, recordOfExecution, stepOf, type FlowDeps } from "../kernel.js";
+import { appendQueued, loadRun, recordOfExecution, stepOf, type FlowDeps } from "../kernelBase.js";
+import { FlowRefusal } from "../refusal.js";
 import { appendMessage, listExecutions, type ExecutionRow } from "../store.js";
 import { isInsidePath } from "../template/checklist.js";
 import type { FlowStep } from "../template/schema.js";

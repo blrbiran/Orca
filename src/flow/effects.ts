@@ -17,7 +17,8 @@
 import { randomUUID } from "node:crypto";
 import { sha256Canonical } from "../control/canonicalJson.js";
 import type { ControlStore } from "../control/store.js";
-import { driftBeforeExecution, FlowRefusal, loadRun, ranOnInputsOf, resumeExecution, stepOf, type FlowDeps } from "./kernel.js";
+import { loadRun, ranOnInputsOf, stepOf, type FlowDeps } from "./kernelBase.js";
+import { FlowRefusal } from "./refusal.js";
 import type { ExecutionBody, LoadedRun } from "./kinds/registry.js";
 import { flowLayers, resolveLevel, type ResolvedLevel } from "./settings.js";
 import type { FlowEffectClass } from "./settingsSchema.js";
@@ -129,7 +130,7 @@ export async function enactEffect(deps: FlowDeps, recordId: string, by: string, 
   openRecord(deps.store, recordId);
   // §5.4 (T18 enact): the person's folder edits are taken before the step starts, as before any execution; one that
   // moves what the record was staged on restages it below, so the person enacts what will actually run.
-  await driftBeforeExecution(deps, getEffect(deps.store, recordId)!.flowRunId);
+  await deps.kernel.driftBeforeExecution(deps, getEffect(deps.store, recordId)!.flowRunId);
   const { record, execution } = openRecord(deps.store, recordId);
   const run = loadRun(deps.store, record.flowRunId);
   const step = stepOf(run, record.stepKey);
@@ -149,7 +150,7 @@ export async function enactEffect(deps: FlowDeps, recordId: string, by: string, 
     setEffectState(deps.store, record.id, "staged", "confirmed", at);
     commandMessage(deps.store, record, command, by, via, at);
   });
-  await resumeExecution(deps, run, execution);
+  await deps.kernel.resumeExecution(deps, run, execution);
   return { state: "running", recordId: record.id };
 }
 

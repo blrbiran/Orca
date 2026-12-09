@@ -6,7 +6,7 @@
  */
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { advanceFlowRuns, completeFlowCall, startFlowRun, type AgentCandidate, type FlowDeps, type StartFlowInput } from "../../../src/flow/kernel.js";
+import { advanceFlowRuns, completeFlowCall, flowKernel, startFlowRun, type AgentCandidate, type FlowDeps, type StartFlowInput } from "../../../src/flow/kernel.js";
 import type { FlowCallRequest } from "../../../src/flow/callPort.js";
 import { listExecutions, type ExecutionRow } from "../../../src/flow/store.js";
 import type { FlowChildPort, KindRegistry } from "../../../src/flow/kinds/registry.js";
@@ -44,7 +44,7 @@ export async function flowWorld(templates: Record<string, WorldTemplate>, opts: 
   const calls: FlowCallRequest[] = [];
   let clock = 1_000;
   const deps: FlowDeps = {
-    store: h.store, now: () => (clock += 1), builtinRoot,
+    store: h.store, now: () => (clock += 1), builtinRoot, kernel: flowKernel,
     env: { ORCA_VAULT_DIR: join(h.root, "vaults"), ORCA_CONTROL_DIR: controlDir },
     calls: { request: (req) => { calls.push(structuredClone(req)); } },
     ...(opts.callPort === undefined ? {} : { calls: opts.callPort(h.store, () => (clock += 1)) }),

@@ -16,7 +16,8 @@ import { candidates, chosenPlan, type Candidate, type Execution, type FlowMessag
 import { afterExecution } from "./journal/cutoff.js";
 import { validateProposal, type Skip, type Unsure } from "./journal/proposal.js";
 import { canonicalBytes } from "../control/canonicalJson.js";
-import { advanceRun, definitionOf, FlowRefusal, loadRun, ranOnInputsOf, recordOfExecution, stepOf, type FlowDeps, type RanOnInputs } from "./kernel.js";
+import { definitionOf, loadRun, ranOnInputsOf, recordOfExecution, stepOf, type FlowDeps, type RanOnInputs } from "./kernelBase.js";
+import { FlowRefusal } from "./refusal.js";
 import type { ExecutionBody, LoadedRun } from "./kinds/registry.js";
 import { bounded } from "./prompt.js";
 import { readFlowSettings } from "./settings.js";
@@ -275,7 +276,7 @@ export async function makePlan(deps: FlowDeps, flowRunId: string, input: { by: s
 /** `orca flow plan`: a plan from what the journal says now, with no new message. */
 export async function proposePlan(deps: FlowDeps, flowRunId: string, by: string, via: string): Promise<number> {
   const planNo = await makePlan(deps, flowRunId, { by, via, trigger: "plan" });
-  await advanceRun(deps, flowRunId);
+  await deps.kernel.advanceRun(deps, flowRunId);
   return planNo;
 }
 
@@ -515,7 +516,7 @@ export async function runPlan(deps: FlowDeps, flowRunId: string, planNo: number,
     });
     choose(deps, plan, run, skips, choice.add ?? [], proposal);
   });
-  await advanceRun(deps, flowRunId);
+  await deps.kernel.advanceRun(deps, flowRunId);
 }
 
 /**
@@ -545,5 +546,5 @@ export async function discardPlan(deps: FlowDeps, flowRunId: string, planNo: num
       by, via, state: "applied", reason: null, at,
     });
   });
-  await advanceRun(deps, flowRunId);
+  await deps.kernel.advanceRun(deps, flowRunId);
 }

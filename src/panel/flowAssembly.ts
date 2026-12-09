@@ -27,7 +27,7 @@ import type { ControlStore } from "../control/store.js";
 import { seedBuiltinTemplates } from "../flow/builtins.js";
 import { createFlowCallPort } from "../flow/calls.js";
 import { createDriverChildPort } from "../flow/childPort.js";
-import { FlowRefusal, type AgentCandidate, type FlowDeps } from "../flow/kernel.js";
+import { flowKernel, FlowRefusal, type AgentCandidate, type FlowDeps } from "../flow/kernel.js";
 import type { FlowParentConfirmation } from "../flow/parent.js";
 
 export interface PanelFlowInput {
@@ -82,6 +82,7 @@ export function createPanelFlow(input: PanelFlowInput): PanelFlow {
       selectionsHash: async (groupId) => (await resolveGroupSelections({ store, port: input.port }, groupId, ORCHESTRATION_ACTOR)).selectionsHash,
     }),
     confirmParent,
+    kernel: flowKernel,
   };
   return {
     deps,

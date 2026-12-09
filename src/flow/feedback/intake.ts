@@ -19,7 +19,8 @@ import { buildClarifyPrompt, CLARIFY_JSON_SCHEMA, classifyClarifyOutput } from "
 import { latestRoundAt, newRound, writeRoundAt, type RoundsKey } from "../../control/requirementRecords.js";
 import { MAX_AUTO_RETRIES, type RoundBody } from "../../control/requirementSchemas.js";
 import type { ControlStore } from "../../control/store.js";
-import { advanceRun, compositionFor, driftBeforeExecution, FlowRefusal, loadRun, markStateOf, vaultOf, type FlowDeps } from "../kernel.js";
+import { compositionFor, loadRun, markStateOf, vaultOf, type FlowDeps } from "../kernelBase.js";
+import { FlowRefusal } from "../refusal.js";
 import type { LoadedRun } from "../kinds/registry.js";
 import {
   FEEDBACK_KEY, getHead, getIntake, insertIntake, listExecutions, listIntakes, listMessages, listPlans, moveIntake, putPlan, setMessageState,
@@ -267,7 +268,7 @@ function write(deps: FlowDeps, intake: IntakeRow, to: IntakeState, body: IntakeB
 
 async function locateIntake(deps: FlowDeps, run: LoadedRun, intake: IntakeRow): Promise<void> {
   // §4.3, Review Focus 4: what the person changed in their folder is taken first, as before any execution.
-  if (await driftBeforeExecution(deps, run.row.id)) run = loadRun(deps.store, run.row.id);
+  if (await deps.kernel.driftBeforeExecution(deps, run.row.id)) run = loadRun(deps.store, run.row.id);
   // A step-targeted intake with nothing to locate (a retargeting replacement) goes to that step as sent.
   if (intake.body.stepKey !== null && intake.body.anchors.length === 0 && intake.body.pins.length === 0) {
     write(deps, intake, "ready", { ...intake.body, targets: [{ stepKey: intake.body.stepKey, why: "the person sent it to this step" }] }); return;
@@ -444,7 +445,7 @@ export async function answerFeedbackClarify(deps: FlowDeps, target: { flowRunId:
   deps.store.transaction(() => writeRoundAt(deps.store, key, { ...round, state: "answered", answers, glossaryDecisions: [], adrDecisions: [], answeredAt: at, closedByConsensus: answer === "consensus", by, via }));
   const qa = questions.map((q) => ({ question: q.question, answer: answers!.find((a) => a.id === q.id)!.text }));
   await requestTriage(deps, run, write(deps, intake, "restating", { ...intake.body, qa }));
-  await advanceRun(deps, target.flowRunId);
+  await deps.kernel.advanceRun(deps, target.flowRunId);
 }
 
 // ----------------------------------------------------------------------------------------------------------- the pump
@@ -490,7 +491,7 @@ export async function advanceIntakes(deps: FlowDeps, run: LoadedRun): Promise<bo
  */
 export async function takeReadyIntake(deps: FlowDeps, run: LoadedRun, intake: IntakeRow): Promise<{ targets: string[]; text: string } | null> {
   // The person's drift is taken first, so the head re-verified against is what their folder says now.
-  if (await driftBeforeExecution(deps, run.row.id)) run = loadRun(deps.store, run.row.id);
+  if (await deps.kernel.driftBeforeExecution(deps, run.row.id)) run = loadRun(deps.store, run.row.id);
   const search = await searchSetOf(deps, run, intake.body.stepKey);
   const { results, ambiguousFiles, ok } = locateAll(intake.body, search);
   const body: IntakeBody = { ...intake.body, results, ambiguousFiles };

@@ -29,13 +29,12 @@ import { canonicalBytes, sha256Canonical } from "../control/canonicalJson.js";
 import { writeCanonicalRecord } from "../control/snapshot.js";
 import { ControlError } from "../control/errors.js";
 import { operatorNoteSchema } from "../control/schema.js";
-import { flowHandoffDeadline } from "../control/stopIntent.js";
+import { flowHandoffDeadline, type FlowStopMarker } from "../control/stopIntent.js";
 import { ORCA_IDENTITY } from "../scheduler/gitExec.js";
 import { outputHashOfCommit, outputHashOfRecord } from "./journal/fingerprint.js";
-import {
-  advanceRun, advanceWorkspace, appendQueued, childSettled, dropUndeliveredNotes, FlowRefusal, settlePausedForStop, latestByStep, loadRun, pauseMarker, recordNoteDelivery, recordOfExecution, recordRunError, stepOf, vaultOf, writeRecord, type FlowDeps,
-} from "./kernel.js";
-import type { ExecutionBody, FlowNoteIntent, FlowNoteStep, FlowPauseStep, LoadedRun, OperatorNoteEntry } from "./kinds/registry.js";
+import { appendQueued, latestByStep, loadRun, recordOfExecution, stepOf, vaultOf, writeRecord, type FlowDeps } from "./kernelBase.js";
+import { FlowRefusal } from "./refusal.js";
+import type { ExecutionBody, FlowChildPort, FlowNoteIntent, FlowNoteStep, FlowPauseStep, LoadedRun, OperatorNoteEntry } from "./kinds/registry.js";
 import { dropFromOpenPlan, makePlan } from "./rerun.js";
 import { inFlowLane } from "./lane.js";
 import { discardEffect } from "./effects.js";
@@ -116,6 +115,66 @@ export function joinPendingNotes(notes: OperatorNoteEntry[], next?: { text: stri
 }
 /** The wire field's bound is UTF-8 bytes, never JS string length (plan D9). */
 export function noteBytes(text: string): number { return Buffer.byteLength(text, "utf8"); }
+
+// #644 R9-6: moved here from kernel.ts, which imports them.
+/**
+ * The marker a pause placed on a step's child (live transcript spec §10.5.1, plan D4) -- or the note's, when the pause
+ * took over the stop a note had already placed there.
+ */
+export const pauseMarker = (run: LoadedRun, step: FlowPauseStep): FlowStopMarker =>
+  ({ flowRunId: run.row.id, stepKey: step.stepKey, seq: step.seq, reason: step.stop ?? "pause" });
+
+/** D10: the notes this delivery settled, and the intent step it clears; the caller supplies the transaction. */
+export function recordNoteDelivery(deps: FlowDeps, run: LoadedRun, execution: ExecutionRow, delivered: OperatorNoteEntry[], pendingRunId: string | null): void {
+  const now = deps.now();
+  if (delivered.length > 0) {
+    const settled = new Set(delivered.map((note) => note.seq));
+    const notes = ((execution.body as ExecutionBody).operatorNotes ?? []).map((note) => {
+      if (!settled.has(note.seq) || note.scope !== "next-attempt") return note;
+      // D10: a restartable child has no continuation to address the note to, so its next-attempt note is spent now.
+      if (pendingRunId === null) return { ...note, consumedAt: new Date(now).toISOString() };
+      return { ...note, deliveredTo: [...(note.deliveredTo ?? []), pendingRunId] };
+    });
+    finishExecution(deps.store, { flowRunId: run.row.id, stepKey: execution.stepKey, seq: execution.seq }, "running", "running", now, {
+      body: { ...(execution.body as ExecutionBody), operatorNotes: notes },
+    });
+  }
+  clearNoteStep(deps, run, execution.stepKey);
+}
+
+function clearNoteStep(deps: FlowDeps, run: LoadedRun, stepKey: string): void {
+  updateFlowRunBody(deps.store, run.row.id, (current) => {
+    const steps = (current.noteIntent as FlowNoteIntent | undefined)?.steps.filter((step) => step.stepKey !== stepKey) ?? [];
+    if (steps.length === 0) {
+      const { noteIntent: _done, ...rest } = current;
+      return rest;
+    }
+    return { ...current, noteIntent: { steps } };
+  });
+}
+
+/** True when the child has settled (landed or failed): it has no turn left for a stop, a resume or a note. */
+export async function childSettled(children: FlowChildPort, childGroupId: string): Promise<boolean> {
+  const status = await children.status(childGroupId);
+  return status?.state === "landed" || status?.state === "failed";
+}
+
+/**
+ * Live transcript spec §10.5.2: a note whose child settled before its boundary never reaches the agent. Its pending notes
+ * are spent with the reason (`undelivered`, shown on the run view) and its intent step cleared, so the step settles as
+ * any other; the caller supplies the transaction.
+ */
+export function dropUndeliveredNotes(deps: FlowDeps, run: LoadedRun, stepKey: string, execution: ExecutionRow | undefined, reason: string): void {
+  const body = execution?.body as ExecutionBody | undefined;
+  const pending = new Set(pendingNotes(body?.operatorNotes).map((note) => note.seq));
+  if (execution !== undefined && pending.size > 0) {
+    const at = new Date(deps.now()).toISOString();
+    const notes = (body!.operatorNotes ?? []).map((note) => !pending.has(note.seq) ? note
+      : { ...note, consumedAt: at, ...(note.deliveredTo === undefined ? { undelivered: reason } : {}) });
+    finishExecution(deps.store, { flowRunId: run.row.id, stepKey, seq: execution.seq }, execution.state, execution.state, deps.now(), { body: { ...body!, operatorNotes: notes } });
+  }
+  clearNoteStep(deps, run, stepKey);
+}
 
 /** What can be told at once, before any boundary: the shape and that the target exists. */
 function shapeRefusal(deps: FlowDeps, run: LoadedRun, input: FlowMessageInput): string | null {
@@ -251,7 +310,7 @@ export async function acceptMessage(deps: FlowDeps, flowRunId: string, input: Fl
   if (!deduped && refusal === null) {
     await inFlowLane(flowRunId, async () => {
       await consumeAtBoundary(deps, flowRunId);
-      await advanceRun(deps, flowRunId);
+      await deps.kernel.advanceRun(deps, flowRunId);
     });
   }
   const stored = listMessages(deps.store, flowRunId).find((m) => m.seq === row.seq)!;
@@ -278,7 +337,7 @@ export async function consumeInterventions(deps: FlowDeps, flowRunId: string): P
       if ((message.body as { command?: unknown }).command === "stop") {
         // A resume taken just before ran the run again: this stop waits for its boundary, as any stop of a running run.
         if (run.row.state !== "paused") continue;
-        await settlePausedForStop(deps, run);
+        await deps.kernel.settlePausedForStop(deps, run);
         await applyCommand(deps, loadRun(deps.store, flowRunId), message, (message.body as { target: MessageTarget }).target);
       } else await applyIntervention(deps, run, message);
       deps.store.transaction(() => setMessageState(deps.store, flowRunId, message.seq, "accepted", "applied"));
@@ -342,7 +401,7 @@ async function applyIntervention(deps: FlowDeps, run: LoadedRun, message: Messag
         deps.children!.stop(step.childGroupId, { acceptedAt: step.acceptedAt, deadlineAt: step.deadlineAt, flowStop: pauseMarker(run, step) });
       } catch (error) {
         if (!(error instanceof ControlError)) throw error;
-        recordRunError(deps, run.row.id, `flow-pause-stop-failed:${step.stepKey}:${error.code}`);
+        deps.kernel.recordRunError(deps, run.row.id, `flow-pause-stop-failed:${step.stepKey}:${error.code}`);
       }
     }
     return;
@@ -502,7 +561,7 @@ export async function consumeAtBoundary(deps: FlowDeps, flowRunId: string): Prom
   // Gaps spec §6.2: the head is composed again without the suppressed output and copied back (only once the mark is
   // applied: the composition reads the applied messages), so the person's folder loses it too.
   const vault = recompose ? vaultOf(loadRun(deps.store, flowRunId)) : null;
-  if (vault !== null) await advanceWorkspace(deps, loadRun(deps.store, flowRunId), vault, null);
+  if (vault !== null) await deps.kernel.advanceWorkspace(deps, loadRun(deps.store, flowRunId), vault, null);
   if (plan !== null) {
     const planNo = await makePlan(deps, flowRunId, { ...plan, feedback, edits, fills });
     const planned = taken.filter((seq) => listMessages(deps.store, flowRunId).find((m) => m.seq === seq)?.state === "applied");
@@ -540,7 +599,7 @@ async function applyCommand(deps: FlowDeps, run: LoadedRun, message: MessageRow,
       move(["running", "paused", "done"], "stopped");
       deps.store.transaction(() => withdrawIntakes(deps.store, run.row.id, `run stopped by message ${message.seq}`, deps.now()));
       // A stopped run is never passed again, so the pump cannot clear the error it showed.
-      recordRunError(deps, run.row.id, null);
+      deps.kernel.recordRunError(deps, run.row.id, null);
       return null;
     case "retry": {
       const stepKey = stepKeyOf(target)!;
@@ -687,6 +746,6 @@ export async function applyEdit(deps: FlowDeps, run: LoadedRun, message: Pick<Me
     setHead(deps.store, run.row.id, stepKey, headSeq, seq);
     return inserted;
   });
-  await advanceWorkspace(deps, run, vault, { flowRunId: run.row.id, stepKey, seq });
+  await deps.kernel.advanceWorkspace(deps, run, vault, { flowRunId: run.row.id, stepKey, seq });
   return row;
 }

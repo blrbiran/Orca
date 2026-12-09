@@ -17,7 +17,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rea
 import { isAbsolute, join, relative, sep } from "node:path";
 import { sha256Canonical } from "../control/canonicalJson.js";
 import { attachmentPath, sniffImage, storeImage, type ImageExt } from "./feedback/attachments.js";
-import { FlowRefusal } from "./kernel.js";
+import { FlowRefusal } from "./refusal.js";
 import type { LoadedRun } from "./kinds/registry.js";
 import { isInsidePath } from "./template/checklist.js";
 import type { FlowParam, FlowTemplate } from "./template/schema.js";
