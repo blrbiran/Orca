@@ -1,0 +1,72 @@
+{
+  "v": 1,
+  "runId": "orca-dev-20e64d09",
+  "runtime": "claude-code",
+  "sessionRef": "20e64d09-b3eb-412c-aceb-ebecac088875",
+  "writtenAt": "2026-12-09T11:46:06.739Z",
+  "head": "5115c1c45c33791337ddedbb4ce65fe389614f71",
+  "level": {
+    "kind": "reading",
+    "level": 430332,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Optimize the test-dedup evidence runner (spec §15.5: per-run lock, case-level runs, parallel clones by load, tree-hash reuse) — append spec section, independent review, plan, implement; then rerun the 83 unreached P2 candidates",
+    "Orca release carrying rounds 7–8 (test:full first, then store backup, release build/use, panel restart, orca status); panel still on 5bd15c46",
+    "flow/kernel import cycle (next spine candidate); R8-3 heavy residue needs leaf modules",
+    "ccmem #656 slice 2 in a separate session"
+  ],
+  "open": [
+    "ccloop gate never seen green at low load (load flakes phasesCompleted, savedResultRecovery.native)",
+    "contextDriver.test.ts:22 editor-only TS diagnostic; root typecheck exit 0 — check tests are in a typecheck program",
+    "handoffE2EResume timeout shape under concurrency (not investigated)"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "Rotate TAVILY_API_KEY, NEO4J_DEV_PASSWORD, CLAUDE_CODE_MESSAGING_TOKEN (leaked in public Orca history via test-dedup P1 report.json); optional history rewrite + force push"
+    },
+    {
+      "kind": "irreversible",
+      "what": "Delete local branch chore/644-r8-dedup-p2 (commit 38ef993e holds raw env; never push) and ccmem design/644-trigram-fts (git branch -D)"
+    },
+    {
+      "kind": "irreversible",
+      "what": "rm -rf .wt-644-start* copies, round-7 scratchpad /private/tmp/claude-501/s/717317115717 (18G), this round's worktrees/scratchpad after review, ~/.claude/ccmem/global.db.bak.1796785509473"
+    },
+    {
+      "kind": "named-authorization",
+      "what": "Install docs/examples/profiles/worker-context-realtime.json as a new profile + panel restart; run paid context-handoff acceptance (command in Orca handoff); decide UI for context-continuations-exhausted"
+    },
+    {
+      "kind": "ccloop-change",
+      "what": "Confirm the general grant covers ccloop Rule 15 criteria rewrites (registry.test.ts, singleCallCapability.test.ts C1)"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node /Users/biran/code/skills/orca/ccmem/docs/research/2026-12-09-hook-refusal-readout.mjs <copy of ~/.claude/ccmem/metrics.jsonl> 1796785520000",
+      "exitCode": 1,
+      "commit": "5115c1c45c33791337ddedbb4ce65fe389614f71",
+      "observedAt": "2026-12-09T11:45:50.242Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-20e64d09-PVxLHI/1.txt"
+    },
+    {
+      "command": "cd /Users/biran/code/skills/orca/Orca && node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "5115c1c45c33791337ddedbb4ce65fe389614f71",
+      "observedAt": "2026-12-09T11:45:52.296Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-20e64d09-PVxLHI/2.txt"
+    },
+    {
+      "command": "for r in Orca ccloop ccmem syncskill; do /usr/bin/git -C /Users/biran/code/skills/orca/$r ls-remote origin refs/heads/main; done",
+      "exitCode": 0,
+      "commit": "5115c1c45c33791337ddedbb4ce65fe389614f71",
+      "observedAt": "2026-12-09T11:46:06.659Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-20e64d09-PVxLHI/3.txt"
+    }
+  ]
+}
