@@ -353,3 +353,28 @@ the revised task list.
 Profile shipping (controller): Orca has no repo-shipped profile mechanism (`controlAssembly.ts` `loadProfiles` reads
 operator-named files only), so the profile is shipped as `docs/examples/profiles/worker-context-realtime.json` and
 installing it stays a person item.
+
+---
+
+## 5. Item 2, ccloop side as built (appended 2026-12-09, phases 2-3 subagent; ccloop `feat/644-context-usage` tip `1c429d6`)
+
+Appended, not edited in place. Accepted by the controller on 2026-12-09; they differ from §2.3 K1-K3 and §4 finding 8:
+
+1. **Location.** A loop phase call writes `<runDir>/context-usage/<kind>.<attempt>.<phase>.<callId>.json`, beside the
+   call directories, not inside them (a call directory's exact file set is pinned by
+   `ccloop/tests/runtime/claude/claudeAgentAdapter.test.ts:133`). Document: `{schema:"ccloop-context-usage-v1", callId,
+   contextTokens, peak, revision, measure:"ccloop-context-usage-v1", observedAt}`; one writer per file (the call's own
+   process); the adapters create `run/context-usage` at call start and a write never creates a directory.
+2. **Opt-in.** collect returns `contextUsage {current:{callId, attempt, phase, contextTokens, peak, revision,
+   observedAt}, runPeak, measure}` only when the start envelope carries `work.contextUsage: "v1"` (new optional key in
+   both loop work schemas); without it collect answers byte for byte as before (`ccloop/tests/control/toolRulesCollect.test.ts`
+   T1 pins its key set). **Orca must send `work.contextUsage: "v1"` for a work run it observes.**
+3. **Capability (K3).** `contextObservation: "realtime"` for claude, codex and omp. The seven-key view is per agent, not
+   per path; it describes the loop phase (precedent: codex `usageObservation: "realtime"`, ruling #225/#297). A single
+   call writes no reading and its own answer is `singleCallExecution`; finding 7's single-call concern is therefore
+   Orca's to honour (never consult `contextObservation` for single-call/estimate work). Criteria rewritten under the
+   person's grant 2026-12-09 ("批准改写所有必要的判据") and the same day's ruling to activate the protocol:
+   `ccloop/tests/agents/registry.test.ts` (codex case), `ccloop/tests/control/singleCallCapability.test.ts` C1.
+4. **§2.2 open point closed.** On 4742 real codex `last_token_usage` rows: `total == input + output` on 4736 (the other
+   6 are all-zero rows), `cached <= input` on all, and on the 85 rows with `cache_write_input_tokens > 0`,
+   `cache_write + cached <= input`: cache write is inside `input_tokens` too.
