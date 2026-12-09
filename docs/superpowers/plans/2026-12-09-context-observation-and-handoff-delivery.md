@@ -89,3 +89,11 @@ added in Phase 3).
 - **Phase 3 not started: stopped by instruction.** `scripts/pin-ccloop.mjs` installs `github:blrbiran/ccloop#<sha>`,
   which needs the ccloop commit on GitHub; the controller pushes ccloop first. Orca worktree `Orca-wt/644-r8-context-2`
   on `feat/644-context-activation` (off Orca main `0a64a68b`) holds only this note.
+- **Update (same session, controller relayed the person's grant):** K3/K-C6 done at ccloop `1c429d6`
+  (`1c429d64efa95ab5c7b1604a3f78f38f398142d7`, new tip); `tests/agents/registry.test.ts` (codex) and
+  `tests/control/singleCallCapability.test.ts` C1 rewritten with ruling notes; K-C6 `tests/agents/contextCapability.test.ts`
+  red under "revert codex / omp to unavailable" in the clone (`/tmp/ccloop-644-r8/mut-K-C6-*.log`, diff 0/0). Gate at
+  `1c429d6`: `/tmp/ccloop-644-r8/ccloop-npm-test-4.log` exit 1, 12 red in 4 files (load 41 -> 98); rerun serially
+  (`ccloop-rerun-4.log`): only `phasesCompleted` (5 s timeout) stays red, and it is red the same way on the unmodified
+  `d1a4dcf` clone (`ab-main-phasesCompleted.log`); `savedResultRecovery.native` as in the A/B above. Spec §5 records the
+  as-built differences.
