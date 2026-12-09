@@ -18,14 +18,19 @@ import type {
   ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
   AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
   CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1,
-  ContinuationSelectionV1, ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1,
-  ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, GroupResultsV1,
-  HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1,
-  LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
-  PreexistingFailureAnswer as PreexistingFailureAnswerV1, ProfileBindingV1,
+  ContinuationSelectionV1, ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1,
+  DraftViewV1, ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
+  GroupResultsV1, HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1,
+  ImportPlanPayload as ImportPlanPayloadV1, LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1,
+  OverviewIssueV1, OverviewStepV1, PreexistingFailureAnswer as PreexistingFailureAnswerV1, ProfileBindingV1,
   ProposalEditPayload as ProposalEditPayloadV1, ProposalOperationV1,
   ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1,
-  RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementSummaryV1,
+  RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
+  RequirementAnswerPayload as RequirementAnswerPayloadV1, RequirementClarityV1,
+  RequirementConsensusPayload as RequirementConsensusPayloadV1, RequirementDecisionInputV1,
+  RequirementDraftAcceptPayload as RequirementDraftAcceptPayloadV1,
+  RequirementDraftFeedbackPayload as RequirementDraftFeedbackPayloadV1,
+  RequirementOpenPayload as RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1,
   ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
   ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1,
   RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SetLimitPayload as SetLimitPayloadV1,
@@ -36,18 +41,28 @@ export type {
   ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
   AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
   CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContinuationSelectionV1,
-  ContinueTaskPayloadV1, ControlConfigV1, EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
-  GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1, LiveNoteViewV1,
-  OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PreexistingFailureAnswerV1,
-  ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1, ProposalTargetV1,
-  RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementSummaryV1, ResultAttemptV1,
-  ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1,
-  ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1,
-  SetLimitPayloadV1, SetTaskLabelsPayloadV1, SettleUnknownUsagePayloadV1, TaskHandoffContentV1, TaskHandoffViewV1,
-  UsageViewV1, WorkItemProgressV1,
+  ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimatePayloadV1, EstimateViewV1,
+  EvidenceManifestV1, FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1,
+  ImportPlanPayloadV1, LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
+  PreexistingFailureAnswerV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1,
+  ProposalTargetV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
+  RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1,
+  RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1,
+  RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1,
+  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayloadV1,
+  RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SetLimitPayloadV1, SetTaskLabelsPayloadV1,
+  SettleUnknownUsagePayloadV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageViewV1, WorkItemProgressV1,
 };
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
 export type { OperatorNoteV1 };
+import type {
+  ClarifyResult as ClarifyResultV1, MultiSplitTaskV1, MultiSplitWriteV1, CallRecord as RequirementCallRecordV1,
+  Classification as RequirementClassificationV1, RequirementConflictV1, RoundBody as RoundBodyV1, SplitTaskV1,
+} from "../../src/control/requirementSchemas.js";
+export type {
+  ClarifyResultV1, MultiSplitTaskV1, MultiSplitWriteV1, RequirementCallRecordV1, RequirementClassificationV1,
+  RequirementConflictV1, RoundBodyV1, SplitTaskV1,
+};
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 type AcceptedIdeaShapes = { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
@@ -226,118 +241,6 @@ export type CorrectionListV1 = { schema: "orca-correction-list-v1"; corrections:
 /** Debug task plan Tasks 6, 11 (src/control/webProtocol.ts): the open and the manual close. */
 export type CorrectionDebugOpenPayloadV1 = { correctionId: string; reopen?: boolean; undoHow?: string; checks?: string[] };
 export type CorrectionClosePayloadV1 = { correctionId: string; choseInstead?: string; undoHow: string; undoCost?: string; undoBlastRadius?: string };
-
-/** N1 spec §4.2 and §7: a round's records (src/control/requirementSchemas.ts roundBodySchema, field for field). */
-export type RequirementCallRecordV1 = {
-  runId: string;
-  overviewHash: string | null;
-  commit: string | null;
-  usage: Amount | null;
-  outcome: "valid" | "invalid" | "failed" | "interrupted";
-  reason: string | null;
-  /** Issue #125: a failed call's head of the provider's words, from ccloop's record; absent when it named none. */
-  detail?: string;
-  /** Dogfood finding (1): only on a call that ended on an exhausted quota, with the reset its text named (epoch ms), if any. */
-  cause?: "quota";
-  resetAt?: number;
-};
-export type ClarifyResultV1 = {
-  slug: string | null;
-  statement: string;
-  acceptanceCriteria: Array<{ id: string; text: string }>;
-  questions: Array<{ id: string; key: string; question: string; recommendedAnswer: string; why: string; dependsOn: string[] }>;
-  frontierEmpty: boolean;
-  openBranches: string[];
-  glossary: Array<{ id: string; term: string; definition: string }>;
-  adrs: Array<{ id: string; title: string; context: string; decision: string; consequences: string }>;
-  /** Clarify caps spec 2026-10-21 §3.1: round 1's judgement; absent on later rounds and on rounds written before it. */
-  classification?: RequirementClassificationV1;
-  /** Tester #548: the stated delivery order by unit id (U1..); null: none stated; absent: a round written before clarify v5, or a multi-directory round. */
-  deliveryOrder?: { units: Array<{ id: string; name: string; after: string[] }>; independent: string[][] } | null;
-};
-export type RequirementScopeV1 = "small" | "medium" | "large";
-export type RequirementClarityV1 = "clear" | "fair" | "vague";
-export type RequirementClassificationV1 = { scope: RequirementScopeV1; scopeReason: string; clarity: RequirementClarityV1; clarityReason: string };
-export type RoundBodyV1 = {
-  roundNo: number;
-  state: "drafting" | "awaiting-answers" | "answered" | "interrupted" | "failed";
-  retries: number;
-  lastInvalidReason: string | null;
-  waiting: null | "requirement-budget-exhausted" | "requirement-usage-unknown";
-  result: ClarifyResultV1 | null;
-  answers: Array<{ id: string; kind: "recommended" | "text"; text: string }> | null;
-  glossaryDecisions: RequirementDecisionInputV1[] | null;
-  adrDecisions: RequirementDecisionInputV1[] | null;
-  answeredAt: string | null;
-  closedByConsensus: boolean;
-  reasonCode: null | "clarify-output-invalid" | "clarify-call-failed" | "requirement-agent-quota";
-  calls: RequirementCallRecordV1[];
-  /** Flow engine spec §10.3 (W-76): set on a revision of round `revises` only. */
-  revises?: number;
-  reason?: string;
-  by?: string;
-  via?: string;
-  exclude?: number[];
-  /** Tester #542: set on a closing round only (its call folds the last answers into the criteria and asks nothing). */
-  closing?: true;
-};
-export type SplitTaskV1 = {
-  taskId: string;
-  title: string;
-  labels: string[];
-  loopPlan?: string;
-  goal: string;
-  successCondition: string;
-  targetPaths: string[];
-  checks: string[];
-  dependsOn: string[];
-  traces: string[];
-};
-/** Multi-directory projects spec §6.2: a split task that writes several directories, one write per directory. */
-export type MultiSplitWriteV1 = { dir: string; targetPaths: string[]; checks: string[] };
-export type MultiSplitTaskV1 = {
-  taskId: string;
-  title: string;
-  labels: string[];
-  loopPlan?: string;
-  goal: string;
-  successCondition: string;
-  writes: MultiSplitWriteV1[];
-  dependsOn: string[];
-  traces: string[];
-};
-/** #351 addendum: one place the split reports its draft does not meet the requirement as written (src/control/requirementSchemas.ts). */
-export type RequirementConflictV1 = { criterion: string; feedback?: string; why: string };
-/** N1 spec §8: a draft as the requirement view shows it -- the stored plan is left out (draftBodySchema without `plan`). */
-export type DraftViewV1 = {
-  draftNo: number;
-  state: "drafting" | "awaiting-review" | "accepted" | "rejected" | "invalid" | "interrupted" | "failed";
-  autoRetry: number;
-  waiting: null | "requirement-budget-exhausted" | "requirement-usage-unknown";
-  feedback: string | null;
-  /** #351 addendum: `requirementConflicts`, only on a split that reported any (never defaulted); multi split instruction version 6 too. */
-  output: { tasks: SplitTaskV1[]; notes: string; requirementConflicts?: RequirementConflictV1[] } | { tasks: MultiSplitTaskV1[]; notes: string; requirementConflicts?: RequirementConflictV1[] } | null;
-  draftHash: string | null;
-  reasons: string[];
-  layers: string[][] | null;
-  implicitEdges: Array<{ from: string; to: string; conflicts: Array<{ a: string; b: string }> }> | null;
-  /** Tester #284: declared edges code sees no reason for (a hint; only on a draft with layers). */
-  parallelCandidates?: Array<{ before: string; after: string }>;
-  /** Tester #265: tasks whose success condition names a file only another task may write (a hint; only on a draft with layers). */
-  impliedPathsOutsideTargets?: Array<{ taskId: string; path: string; writers: string[] }>;
-  /** Tester #345: paths a task's goal names that no task's target paths cover, and the split did not add (a hint). */
-  goalPathsOutsideTargets?: Array<{ taskId: string; path: string }>;
-  /** Tester #335: tasks no dependency orders that run one after the other only because a broad target path overlaps (a hint). */
-  overlapSerialized?: Array<{ a: string; b: string; paths: string[] }>;
-  /** Tester #362: a data file under a dot-directory the requirement names, listed as a target path (a hint); `dir` on a multi draft. */
-  runtimeDataPaths?: Array<{ taskId: string; dir?: string; path: string }>;
-  /** Dogfood finding (3): Orca re-drafted after the person's feedback and this draft reports no conflict about it. */
-  feedbackAfterRedraft?: { feedbackDraftNo: number; feedback: string; redrafts: number[]; conflictsBefore: string[] };
-  /** Spec 2026-11-16: paths the split added to a task's targetPaths because its success condition named them (#345: or its goal, `source: "goal"`). */
-  impliedPathsAdded: Array<{ taskId: string; path: string; writers: string[]; source?: "goal" }> | null;
-  reasonCode: null | "split-output-invalid" | "split-call-failed" | "split-validation-exhausted" | "requirement-revised" | "requirement-agent-quota";
-  calls: RequirementCallRecordV1[];
-};
 /** N1 spec §11.2: one requirement in full (src/control/webProtocol.ts requirementViewSchema, field for field). */
 export type RequirementViewV1 = {
   schema: "orca-requirement-view-v1";
@@ -681,32 +584,6 @@ export type UsageModelEntryV1 = {
   model: string | null; input: number; output: number; cacheRead: number; cacheWrite: number; tokens: number;
   reasoning?: number | null; cacheWrite5m?: number | null; cacheWrite1h?: number | null; requests?: number | null; maxRequestInput?: number | null;
 };
-/** Tester follow-up E §5 (#241): a group's acceptance on its final tip (src/control/groupAcceptanceRecord.ts). */
-/** Tester follow-up G spec §3.3: a requirement group's review against its acceptance criteria. */
-export type RequirementReviewV1 = {
-  /** #337: `noted` -- a folder or multi-directory group's review that did not pass; it does not hold the group. */
-  state: "pending" | "reviewing" | "passed" | "fixing" | "not-passed" | "accepted" | "not-run" | "noted";
-  why?: "multi-repo" | "dir" | "unfunded" | "invalid" | "cannot-judge" | "rounds-exhausted" | "failed" | "check-conflict" | "not-fixable-by-work" | "test-change-only";
-  rounds: Array<{ roundNo: number; tip: string; runId: string | null; at: number; result: "passed" | "not-met" | "cannot-judge" | "invalid" | "failed" | "unfunded";
-    criteria: Array<{ id: string; verdict: "met" | "not-met" | "cannot-judge"; evidence: Array<{ path: string; line: number | null; checked?: string }>; missing: string | null;
-      /** Tester #343: who can meet it; absent in a round recorded before. */
-      fixableBy?: "work" | "plan" | "person";
-      /** #544: a prohibition's listing and Orca's reasons it could not check it; absent in a round recorded before. */
-      prohibition?: true; inspected?: Array<{ path: string; occurrences: Array<{ line: number | null; text: string }> }>; inspectedCut?: true; unverified?: string[] }>;
-    summary: string; note?: string; fixTaskId?: string; fixBy?: string;
-    /** Tester #340: a reported conflict between a criterion, a required check and the person's restriction. */
-    checkConflict?: { criterionId: string; requiredCheck: string; because: string };
-    /** Tester #343: the not-met criteria no automatic fix covers (plan or person). */
-    leftToPerson?: string[];
-    /** Tester #377: not-met criteria Orca judged red only because the group's base was red too; not counted as not met. */
-    relativePass?: Array<{ criterionId: string; command: string; tipExits: string[]; baseExits: string[] }> }>;
-  autoFixRounds: number;
-  accepted?: { by: string; note: string; at: number };
-  rerun?: { by: string; note: string; at: number };
-  problem?: string;
-  /** #337: `requirement-review-noted:<why>` for a noted review. */
-  note?: string;
-};
 export type AcceptanceFailureIdentityV1 = { key: string; file: string; testPath: string[]; diagnosticHash: string };
 export type AcceptanceIdentityComparisonV1 = {
   command: string; base: string | null; setupDigest: string; reporter: "node-test-tap-v1"; baselineSource: "stored" | "collected" | "unavailable";
@@ -794,29 +671,8 @@ export const WEB_ACTIVITY_KINDS = [
   "closed", "unclosed",
 ] as const;
 export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
-/** N1 spec §11.1: the five requirement commands (src/control/webProtocol.ts, field for field). */
-export type RequirementOpenPayloadV1 = {
-  groupId: string;
-  repoId: string;
-  idea: string;
-  limit?: BudgetAmount;
-  agent?: PanelPartialSelectionV1;
-  contentLanguage?: "en" | "zh";
-};
-export type RequirementAnswerInputV1 = { id: string; kind: "recommended" } | { id: string; kind: "text"; text: string };
-export type RequirementDecisionInputV1 = { id: string; accept: boolean };
-export type RequirementAnswerPayloadV1 = {
-  roundNo: number;
-  answers: RequirementAnswerInputV1[];
-  glossaryDecisions: RequirementDecisionInputV1[];
-  adrDecisions: RequirementDecisionInputV1[];
-  /** Tester follow-up E §7 (#251): answer and close clarification in one command. */
-  finish?: true;
-};
-export type RequirementConsensusPayloadV1 = { roundNo: number };
-export type RequirementDraftFeedbackPayloadV1 = { draftNo: number; feedback: string };
-export type RequirementDraftAcceptPayloadV1 = { draftNo: number; draftHash: string; despiteIdeaChanges?: true };
 /** Tester follow-up K: apply one of the draft's hints; the server re-validates the edited split as the next draft. */
+// R8-3 residue: requirementDraftEditPayloadSchema also accepts narrow-target-path and drop-target-path, which the Web never sends.
 export type RequirementDraftEditPayloadV1 = { draftNo: number; draftHash: string;
   // Tester #384: the edit names the pairs (`--pair`) or asks for all of them; the Web button keeps the old one-shot meaning.
   edit: { kind: "apply-parallel-candidates"; pairs?: Array<{ before: string; after: string }>; all?: true } | { kind: "add-implied-path"; taskId: string; path: string } };
@@ -1222,6 +1078,3 @@ export type PlanLibraryEntryViewV1 = { schema: "orca-plan-library-entry-v1" } & 
 export interface SessionCleanupEntryV1 { threadId: string; home: string; state: "failed" | "retry-failed"; detail: string;
   /** The delete's recorded argv and the HOME it ran with (a ccloop that sends them); the manual command uses both. */
   command?: string[]; userHome?: string }
-
-/** #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.3): one amendment of an accepted criterion's text. */
-export type CriterionAmendmentV1 = { n: number; ac: string; from: string; text: string; note: string; by: string; at: string; afterRound: number };

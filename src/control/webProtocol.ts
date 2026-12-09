@@ -3405,3 +3405,13 @@ export type ProposalTargetV1 = z.infer<typeof proposalTargetSchema>;
 export type ProposalOperationV1 = z.infer<typeof proposalOperationSchema>;
 export type ContinuationSelectionV1 = ResumeFromHandoffPayload["selections"][number];
 export type SettleUnknownUsagePayloadV1 = z.infer<typeof settleUnknownUsagePayloadSchema>;
+// #644 R8-3 (requirement): the requirement view's parts and the requirement commands' inner shapes, named for the Web.
+// GET /api/control/groups/:groupId/requirement sends requirementViewSchema; the payloads are what
+// rawAuthorityCommandVariants validates (no default, no transform).
+export type RequirementScopeV1 = z.infer<typeof classificationSchema>["scope"];
+export type RequirementClarityV1 = z.infer<typeof classificationSchema>["clarity"];
+export type DraftViewV1 = RequirementViewV1["drafts"][number];
+export type CriterionAmendmentV1 = z.infer<typeof criterionAmendmentViewSchema>;
+export type RequirementReviewV1 = NonNullable<GroupSummaryV1["requirementReview"]>;
+export type RequirementAnswerInputV1 = z.infer<typeof answerInputSchema>;
+export type RequirementDecisionInputV1 = z.infer<typeof decisionInputSchema>;

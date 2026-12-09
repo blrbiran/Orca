@@ -204,3 +204,8 @@ export type ClarifyResult = z.infer<typeof clarifyResultSchema>;
 export type SplitOutput = z.infer<typeof splitOutputSchema>;
 export type MultiSplitOutput = z.infer<typeof multiSplitOutputSchema>;
 export type CallRecord = z.infer<typeof callRecordSchema>;
+// #644 R8-3 (requirement): the split's parts as the requirement view's drafts carry them, named for the Web.
+export type SplitTaskV1 = z.infer<typeof splitTaskSchema>;
+export type MultiSplitWriteV1 = z.infer<typeof multiSplitWriteSchema>;
+export type MultiSplitTaskV1 = z.infer<typeof multiSplitTaskSchema>;
+export type RequirementConflictV1 = z.infer<typeof requirementConflictSchema>;
