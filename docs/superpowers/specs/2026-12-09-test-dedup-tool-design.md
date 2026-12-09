@@ -645,3 +645,123 @@ The person has ruled that this tool will run often and must be optimized. Next, 
 **50 passed, 311 tests, 0 skipped, exit 0**; deferred to `test:full`: `tests/scripts/testAffectedTiers.test.ts` (real
 ccloop). The first attempt without the variable refused to run (premise `ccloop-bin-missing`: a linked worktree has no
 sibling `ccloop`), which is not a product failure. `npm run check:deletions` → 0 at `e177c5aa`.
+
+## 16. Round nine (2026-12-09): evidence speed and a fair gate lock
+
+Appended by Orca session "2026-12-09 round nine" (#644, subagent), branch `perf/644-r9-dedup-speed` from `main`
+`e76dd035`. Nothing above is edited; where this section differs from §4.3, §5.1, §10.3 or §15.4, this section wins.
+Task: §15.5's four items, in the person's order of priority (performance > less technical debt > better algorithm >
+easier to maintain > less code); each item is built or dropped with a written reason.
+
+### 16.1 Where P2's evidence time went (measured, not estimated)
+
+Source: round eight's own P2 evidence run logs (`runs/p2-control-flow/*.log` and the reporter `*.json` beside them, in
+round eight's out dir; coverage and evidence at `38ef993e`, tool `b03d20c2`). Each number below is vitest's own
+`Duration` line or the reporter's per-file `durationMs`, summed by a `node -e` over those files.
+
+| run kind | runs | vitest-reported wall |
+|---|---:|---:|
+| candidate | 123 | 1,677 s |
+| candidate confirm | 44 | 596 s |
+| survivor batch | 128 | 10,054 s (75%) |
+| control | 84 (2 capped, no `Duration`) | 1,029 s |
+| total | 379 | 13,356 s of the 303-minute budget |
+
+Two avoidable costs inside the survivor step (§4.3 as built, cli.mjs at `e76dd035`):
+1. **Only the first red file of a batch is judged.** The others stay in `remaining` and run again in the next batch
+   under the same mutant: **583 of 2,876** survivor file executions were re-runs of a file already run under that
+   mutant, **9,300 of 51,762 s** of per-file time (files run in parallel, so the wall share is not the same number).
+2. **A control run is spent on a red file without any `AssertionError`**, which §4.1 can never count as a kill:
+   **52 of 82** controls with a duration (664 s of 1,029 s).
+
+The gate lock (§5.1, `scripts/gateShared.mjs`) is a race: a waiter polls every 2 s, and the tool takes the lock again
+within milliseconds of releasing it, so a waiting `npm test` wins only by luck (§15.5: one waited about an hour).
+
+### 16.2 Decisions
+
+1. **Fair lock — built.** `acquireGateLock` takes a ticket first: a file `<lock>.queue/<ms since epoch, 15
+   digits>-<pid>` (dir `0700`, file `0600`). A process may try the lock only while its ticket is the oldest live one;
+   tickets of dead pids, or not rewritten for 60 s (each waiter rewrites its own on every poll), are removed by whoever sees them; the ticket is removed once the lock is held (and on a `fail`
+   path). The lock file itself, its stale-takeover rule and `releaseGateLock` are unchanged. Since the tool already
+   releases after every vitest call, a waiting gate's ticket is older than the tool's next one: the gate runs next.
+   FIFO, not priority: two dedup runs and a gate alternate in arrival order. The nested lock path of a gate's children
+   gets its own queue dir by the same rule.
+2. **Case-level runs — deferred.** They need per-case coverage of every survivor, i.e. a `--per-case` coverage run of
+   the whole universe; §10.3 item 1 measured per-case takes at 930 s against 15 s plain on one 3-file run (62×), and P2's
+   whole-suite coverage was already 1 h 34 min without it. Soundness is also open: a case that does not cover the atom
+   can still fail through state a covering case left (`beforeAll`, module state), and `-t` selects by name pattern, so
+   `test.each` titles and duplicate names select more or fewer cases than meant. Running fewer candidate cases can turn
+   a unique-witness mutant into "survived" and so *raise* a file to `redundant` — the unsafe direction. What item 2 was
+   for is taken, without per-case data, by item 2' below.
+2'. **Survivor batches judged whole — built (replaces item 2's gain).** For one mutant and one batch:
+   (a) every file red in the batch is judged once: it qualifies as a kill candidate iff some failed case of it has an
+   `AssertionError` and it is not in `known-load-flakes.md`; every other red file (timeout, crash, no assertion) is
+   recorded as tried and **not run again under this mutant** — §4.1 never counts it, so a re-run could only find a
+   different, flakier failure;
+   (b) **one** control run on the restored tree for all qualifying files of the batch (cap `max(60 s, 3 × Σ their
+   coverage walls)`, or `--run-timeout-ms`); a control that hits the cap makes the candidate inconclusive, as §15.4
+   item 3; the killer is the first file in batch order (fastest first) that is green in the control;
+   (c) no control at all when no red file qualifies (the 52 wasted controls);
+   (d) **earlier killers first**: files that already killed a mutant of this candidate, still in this mutant's survivor
+   list, run alone as the first batch; then the rest, fastest first. Order cannot change a verdict: `killed elsewhere`
+   needs one qualifying file, and `unique` still needs every survivor to have run (§4.1, §15.4 item 2).
+   Pure functions in `core.mjs` (`judgeBatch`, `survivorOrder`), each with a criterion.
+3. **Parallel clones — dropped.** The machine-wide lock exists to run one gate at a time because parallel gates
+   multiplied load flakes (`docs/handoff/known-load-flakes.md`; `gateShared.mjs`). N clones either hold N locks (they
+   serialize: no gain) or run N vitest processes under one lock (the multiplied load the lock prevents, and a waiting
+   gate waits for the slowest of N). 75% of the time is survivor batches, which already use every vitest worker. And
+   `N = load1 / cpus`-sized would be 1 nearly all day: P2's load was 9–61 on 10 CPUs (§15.3).
+4. **Reuse — built for verdicts at an equal key; the narrower key deferred.** `evidence --cache <dir>` (default
+   `<out>/cache`, `0700`; entries `0600`, one JSON per key) stores each candidate's finished entry under
+   `sha256(JSON of { tree, candidate, mutants (file, start, end, replacement), R, kMin, M, survivor batch size,
+   run-timeout override, sha256 of the tool's cli.mjs + core.mjs + reporter.mjs })`. A later `evidence` (another `--id`,
+   a larger budget, the same coverage) reuses an entry with an equal key without running vitest and marks it
+   `reused: <key>`. Not stored: `not-reached`, and `inconclusive` whose cause is load-dependent (a candidate timeout, a
+   red that did not repeat, a survivor run or control that did not finish) — a re-run may decide those. Entries hold
+   exactly what `report.json` holds for a candidate (no environment). A reused entry's logs are those of the run that
+   made it (under the same out dir by default; with a `--cache` shared across out dirs, `validate` reports the logs it
+   cannot find). **Narrower key (tree hash of only the files involved): deferred** — a vitest run reads files coverage
+   does not see (`tests/helpers`, fixtures, text read through `TEXT_READERS`, the config, `node_modules`), so a key
+   over the covered files would reuse a stale verdict silently after a commit that changed one of them. Coverage reuse
+   needs nothing new: `evidence` already reads an existing `--out` at its tree.
+
+Security (§15.4 item 4) is unchanged: queue tickets hold a pid; cache entries hold candidate entries only; neither
+records an environment value. The fixture criterion that searches `meta.json` and `report.json` for two fake
+credentials is extended to every file under `<out>/cache`.
+
+### 16.3 Success criteria (commands; Rule 4)
+
+1. `npx vitest run tests/scripts/gateShared.test.ts` — a waiter that queued while the lock was held gets it before
+   the holder, which releases and immediately asks again (the dedup pattern); a dead pid's ticket does not block.
+2. `npx vitest run tests/scripts/testDedup.test.ts` — `judgeBatch`: every red file judged, a red without
+   `AssertionError` or a known flake never sent to control, the killer is the first control-green qualifying file;
+   `survivorOrder`: earlier killers first and alone; `resultKey`: equal inputs equal key, a change of tree, R, mutants
+   or tool hash a different key; `cacheable`: load-dependent inconclusive and not-reached are not stored.
+3. `npx vitest run tests/scripts/testDedupFixture.test.ts` — a second `evidence` on the same out dir with another
+   `--id` reuses every cacheable candidate (`reused` set), with verdicts equal to the first; no fake credential under
+   `<out>/cache`.
+4. Named mutations, each alone in a `git clone --local` copy and seen RED on the criterion named, appended to
+   `docs/research/evidence/test-dedup/criteria-mutations.log` (round-nine block): (w1) queue ignored; (w2) a red
+   without `AssertionError` sent to control; (w3) only the first red of a batch judged; (w4) earlier killers not first;
+   (w5) `R` left out of the key; (w6) a load-dependent inconclusive stored; (w7) the cache never read; (w8) a stale
+   ticket of a dead pid not removed.
+5. Speed, fixed workload: `evidence --only tests/control/groupTaskAppend.test.ts
+   tests/control/retryExhaustedDimension.test.ts tests/control/retryTaskRunMoved.test.ts
+   tests/control/ladderStuckContinuation.test.ts` on a copy of round eight's P2 coverage (`38ef993e`), once with the
+   tool before this round's changes (`893743ad`, which adds only `--only`) and once after, each from its own copy, with
+   `uptime` at start and end; reported: wall (`/usr/bin/time -p`), vitest runs, verdicts. Verdict reproduction: each
+   of the four verdicts equals P2's report (redundant, unique, unique, inconclusive) in both runs — a `node -e` that
+   exits 1 on any difference. A third run on the "after" out dir (cache warm) must start no vitest run for the
+   cacheable candidates.
+6. `npm test` (Rule 18, changed-only) exit 0.
+
+### 16.4 Risks
+
+| risk | handling |
+|---|---|
+| gates still on the old `gateShared.mjs` (other worktrees) take no ticket and keep racing | named, not closed: they still get the lock whenever it is free at their 2 s poll; the race disappears once they rebase on `main` |
+| a ticket left by a process killed between enqueue and acquire | removed by the next waiter when its pid is dead (w8) |
+| pid reuse makes a dead ticket look alive (a queue blocked for every gate) | a waiter rewrites its ticket (same name) on every 2 s poll; a ticket not rewritten for 60 s is stale whatever its pid, and a waiter whose ticket was removed writes it again under its original name |
+| one control run for several files raises load inside the control | the per-file green check is unchanged; a capped control is inconclusive, never a kill |
+| a cached verdict outlives a tool change | the key contains the hash of the tool's three evidence files |
+| a cached `redundant` whose logs are elsewhere | `validate` already fails on a missing log; the default cache sits in the out dir with its logs |
