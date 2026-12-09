@@ -453,5 +453,28 @@
       "commit": "676c82b1",
       "note": "the post logs were taken in a clone of 676c82b1 plus this slice's diff (committed in the clone); the commit that carries this entry is that tree"
     }
+  },
+  {
+    "id": "644-r8-5-dead-web-types",
+    "slice": "644",
+    "rule": "retired-behaviour",
+    "removed": [
+      "web/src/controlTypes.ts#ChecksLayerV1",
+      "web/src/controlTypes.ts#ResultRunViewV1"
+    ],
+    "removed_with_implementation": true,
+    "caller_inventory": {
+      "command": "grep -rnw <name> src tests web/src web/tests (f-callers.log): ChecksLayerV1 is named only by its own declaration and the frozen copy; ResultRunViewV1 (an alias re-export of RunViewV1) only by the frozen copy and its oracle lines, which this change drops and R8-5 (h) deletes",
+      "log": "docs/research/evidence/644-r8-5/f-callers.log",
+      "commit": "b6ee2aef"
+    },
+    "rollback": {
+      "command": "npx tsc --noEmit -p tsconfig.json; npx tsc --noEmit -p web/tsconfig.json; npm run build (web/dist sha256 identical to b6ee2aef's, f-dead-bundle-sha.log)",
+      "log": "docs/research/evidence/644-r8-5/f-dead-gate-web.log",
+      "commit": "b6ee2aef"
+    },
+    "survivor": [],
+    "mutation": null,
+    "note": "no route sends a checks settings layer (spec §11 residue note); the Web reads RunViewV1 under its own name"
   }
 ]

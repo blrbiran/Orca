@@ -681,10 +681,6 @@ export const OverviewV1_wider: Wider<F.OverviewV1, W.OverviewV1> = true;
 export const OverviewV1_noAny: NoAny<W.OverviewV1> = true;
 // OverviewV1: Shape waived: the server also declares on each group, requirement.openProposals, acceptance.testChanges.error, acceptance.fullSuite.reported, deliveredAcceptance.testChanges.error, systemDebug.criteriaReviewBudget, criteriaReviews[].raiseLimitTo (optional).
 export const OverviewV1_json: Json<W.OverviewV1> = true;
-export const ResultRunViewV1_wider: Wider<F.ResultRunViewV1, W.ResultRunViewV1> = true;
-export const ResultRunViewV1_noAny: NoAny<W.ResultRunViewV1> = true;
-// ResultRunViewV1: Shape waived: the server also declares probeVerdict, operatorSettlement, usageDetail, failureCause.usageKnownZero, postMergeCheck.intermittent (optional).
-export const ResultRunViewV1_json: Json<W.ResultRunViewV1> = true;
 export const LoopPlanViewV1_wider: Wider<F.LoopPlanViewV1, W.LoopPlanViewV1> = true;
 export const LoopPlanViewV1_noAny: NoAny<W.LoopPlanViewV1> = true;
 // LoopPlanViewV1: Shape waived: the server also declares inputs.tokenBudget, inputs.setup, inputs.commandChecksDecideGoal (optional).

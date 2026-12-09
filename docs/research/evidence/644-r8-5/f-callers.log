@@ -1,0 +1,15 @@
+# R8-5 (f) caller inventory at b6ee2aef: grep -rnw <name> src tests web/src web/tests
+## ChecksLayerV1
+tests/panel/fixtures/controlTypes.frozen.ts:1115:    | { kind: "check-settings-set"; repoId: string | null; checks: ChecksLayerV1 }
+tests/panel/fixtures/controlTypes.frozen.ts:1254:export type ChecksLayerV1 = {
+web/src/controlTypes.ts:189:export type ChecksLayerV1 = {
+## ResultRunViewV1
+tests/panel/controlTypesFrozen.typecheck.ts:684:export const ResultRunViewV1_wider: Wider<F.ResultRunViewV1, W.ResultRunViewV1> = true;
+tests/panel/controlTypesFrozen.typecheck.ts:685:export const ResultRunViewV1_noAny: NoAny<W.ResultRunViewV1> = true;
+tests/panel/controlTypesFrozen.typecheck.ts:686:// ResultRunViewV1: Shape waived: the server also declares probeVerdict, operatorSettlement, usageDetail, failureCause.usageKnownZero, postMergeCheck.in
+tests/panel/controlTypesFrozen.typecheck.ts:687:export const ResultRunViewV1_json: Json<W.ResultRunViewV1> = true;
+tests/panel/fixtures/controlTypes.frozen.ts:1506:export type ResultRunViewV1 = RunViewV1 & {
+tests/panel/fixtures/controlTypes.frozen.ts:1519:    run: ResultRunViewV1;
+tests/panel/fixtures/controlTypes.frozen.ts:1539:        runs: ResultRunViewV1[];
+web/src/controlTypes.ts:45:  ResultOutputStatusV1, ResultOutputV1, RunViewV1 as ResultRunViewV1, ResultVerificationV1,
+web/src/controlTypes.ts:77:  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultRunViewV1, ResultVerificationV1,

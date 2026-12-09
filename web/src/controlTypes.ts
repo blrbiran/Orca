@@ -42,7 +42,7 @@ import type {
   RequirementDraftFeedbackPayload as RequirementDraftFeedbackPayloadV1,
   RequirementOpenPayload as RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1,
   RequirementViewV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1,
-  ResultOutputStatusV1, ResultOutputV1, RunViewV1 as ResultRunViewV1, ResultVerificationV1,
+  ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1,
   ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1, RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1,
   RunResultsV1, RunSkillLockV1, RunViewV1, SelectionProvenanceV1, SessionCleanupEntryV1,
   SetAgentPreferencesPayload as SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1,
@@ -74,7 +74,7 @@ export type {
   RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1,
   RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1,
   RequirementSummaryV1, RequirementViewV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1,
-  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultRunViewV1, ResultVerificationV1,
+  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1,
   ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1, RunSkillLockV1, RunViewV1,
   SelectionProvenanceV1, SessionCleanupEntryV1, SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1, SetLimitPayloadV1,
   SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1, SettleUnknownUsagePayloadV1,
@@ -185,13 +185,6 @@ export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
 export type RequirementDraftEditPayloadV1 = { draftNo: number; draftHash: string;
   // Tester #384: the edit names the pairs (`--pair`) or asks for all of them; the Web button keeps the old one-shot meaning.
   edit: { kind: "apply-parallel-candidates"; pairs?: Array<{ before: string; after: string }>; all?: true } | { kind: "add-implied-path"; taskId: string; path: string } };
-// R8-3 residue: no route sends a settings layer and nothing in web/ reads this type (a deletion candidate, R8-5).
-export type ChecksLayerV1 = {
-  integrationCheck?: { enabled?: boolean; trigger?: CheckTriggerV1; command?: string | null };
-  modelReview?: { enabled?: boolean; trigger?: CheckTriggerV1; budgetTokens?: number; maxGroupsPerReview?: number };
-  scheduled?: ScheduledCheckV1[];
-  locks?: CheckLockV1[];
-};
 // `overriddenByLock`: the project's own value a global lock ignores (§4.2), present only then.
 export type CheckSourcedV1<T> = { value: T; source: CheckSourceV1; lockedBy: "global" | null; overriddenByLock?: T };
 /** Spec §6.5, §7: GET /api/control/checks/reviews/:reviewGroupId -- the review's record and its dismissals. */
