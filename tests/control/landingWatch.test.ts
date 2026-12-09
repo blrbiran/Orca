@@ -7,7 +7,8 @@ import { deliverSchedulerWakes } from "../../src/control/dispatch.js";
 import { watchLandings, type LandingWatchCheck } from "../../src/control/landingWatch.js";
 import { landingWatchOf } from "../../src/control/landingWatchRecord.js";
 import { createWebWakeHandlers } from "../../src/control/webDispatch.js";
-import { write, type ExecutionDriver } from "../../src/control/executionDriver.js";
+import { type ExecutionDriver } from "../../src/control/executionDriver.js";
+import { write } from "../../src/control/driverCore.js";
 import { groupAcceptancePathOf, isGroupAcceptancePathOf, isLandingWatchPathOf, landingWatchPathOf } from "../../src/control/workspace.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 

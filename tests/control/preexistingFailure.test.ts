@@ -14,7 +14,7 @@ import { withCommandContext } from "../../src/control/commandClient.js";
 import { expandLoopPlan, expandRecipe, PREEXISTING_FAILURE_CONSTRAINT, OFF_PLAN_TARGETS_CONSTRAINT, type LoopInputs } from "../../src/control/loopPlans.js";
 import { noteOf, preexistingFailureFactLines, preexistingFailureRows, preexistingFailureWaiting, preexistingFailuresOf, readPreexistingFailures, recordPreexistingFailures, PREEXISTING_PER_RUN_MAX } from "../../src/control/preexistingFailure.js";
 import { reviewFacts } from "../../src/control/requirementReview.js";
-import { write } from "../../src/control/executionDriver.js";
+import { write } from "../../src/control/driverCore.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { FIXTURE_SLOT } from "./fixtures/requirement.js";

@@ -12,8 +12,8 @@ import type { CheckRetry } from "../../src/control/taskResultProtocol.js";
 export type { CheckRetry };
 import type { BudgetAmount } from "../../src/control/tokenPolicy.js";
 export type { BudgetAmount };
-import type { Amount } from "../../src/control/types.js";
-export type { Amount };
+import type { Amount, WebWorkKind as WorkKind } from "../../src/control/types.js";
+export type { Amount, WorkKind };
 import type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentInstallationV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1,
@@ -42,9 +42,9 @@ import type {
   RequirementDraftFeedbackPayload as RequirementDraftFeedbackPayloadV1,
   RequirementOpenPayload as RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1,
   RequirementViewV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1,
-  ResultOutputStatusV1, ResultOutputV1, RunViewV1 as ResultRunViewV1, ResultVerificationV1,
+  ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1,
   ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1, RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1,
-  RunResultsV1, RunSkillLockV1, RunViewV1, SelectionProvenanceV1,
+  RunResultsV1, RunSkillLockV1, RunViewV1, SelectionProvenanceV1, SessionCleanupEntryV1,
   SetAgentPreferencesPayload as SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1,
   SetLimitPayload as SetLimitPayloadV1, SetSpendCapPayloadV1, SetTaskLabelsPayload as SetTaskLabelsPayloadV1,
   SettleAcknowledgeV1, SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1,
@@ -74,9 +74,9 @@ export type {
   RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1,
   RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1,
   RequirementSummaryV1, RequirementViewV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1,
-  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultRunViewV1, ResultVerificationV1,
+  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1,
   ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1, RunSkillLockV1, RunViewV1,
-  SelectionProvenanceV1, SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1, SetLimitPayloadV1,
+  SelectionProvenanceV1, SessionCleanupEntryV1, SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1, SetLimitPayloadV1,
   SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1, SettleUnknownUsagePayloadV1,
   SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
   TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1, WorkItemViewV1,
@@ -102,8 +102,30 @@ import type {
   AgentInstallationStateV1,
 } from "../../src/control/agentInstallationProtocol.js";
 export type { AgentInstallationObservationV1, AgentInstallationPreviewV1, AgentInstallationStateV1 };
-
-export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
+import type {
+  FlowEffectClass as FlowEffectClassV1, FlowLevelSetting as FlowLevelSettingV1, FlowLevel as FlowLevelV1,
+  FlowLockablePath as FlowLockablePathV1, FlowLockablePath as FlowLockV1, GlobalFlowsLayer as FlowsLayerV1,
+} from "../../src/flow/settingsSchema.js";
+export type { FlowEffectClassV1, FlowLevelSettingV1, FlowLevelV1, FlowLockablePathV1, FlowLockV1, FlowsLayerV1 };
+import type {
+  ResolvedLevel as FlowResolvedLevelV1, FlowSettingsRead as FlowSettingsReadV1, Sourced as FlowSourcedV1,
+} from "../../src/flow/settings.js";
+export type { FlowResolvedLevelV1, FlowSettingsReadV1, FlowSourcedV1 };
+import type { ToolRuleStatus as FlowToolRuleStatusV1, ToolRulesReport as FlowToolRulesReportV1 } from "../../src/control/toolRules.js";
+export type { FlowToolRuleStatusV1, FlowToolRulesReportV1 };
+import type { SuiteCountEvidenceView as SuiteCountEvidenceViewV1 } from "../../src/control/suiteCountEvidenceProtocol.js";
+export type { SuiteCountEvidenceViewV1 };
+import type { LibraryOrigin as LibraryOriginV1 } from "../../src/control/planLibrary/store.js";
+export type { LibraryOriginV1 };
+import type {
+  PlanLibraryEntry as PlanLibraryEntryV1, PlanLibraryEntryView as PlanLibraryEntryViewV1,
+  PlanLibraryListView as PlanLibraryListViewV1, PlanLibraryVersion as PlanLibraryVersionV1,
+} from "../../src/control/planLibrary/views.js";
+export type { PlanLibraryEntryV1, PlanLibraryEntryViewV1, PlanLibraryListViewV1, PlanLibraryVersionV1 };
+import type { FieldHead as TranscriptFieldV1 } from "../../src/agentTranscript/redact.js";
+export type { TranscriptFieldV1 };
+import type { ServedEvent as TranscriptEventV1 } from "../../src/agentTranscript/events.js";
+export type { TranscriptEventV1 };
 
 /** Debug task plan Task 10: one item of GET /api/control/corrections (src/control/correctionState.ts CorrectionListItemV1). */
 // R8-3 residue: correctionState.ts reaches 206 more src files; a leaf would need CorrectionClosedState moved and
@@ -121,6 +143,8 @@ export type CorrectionListItemV1 = {
 };
 export type CorrectionListV1 = { schema: "orca-correction-list-v1"; corrections: CorrectionListItemV1[] };
 
+// R8-3 residue: TerminalCountV1, OpenGroupsV1 and GroupHistoryV1 -- their home terminalCounts.ts reaches 43 more src
+// files (spec §11), and the open-groups and history answers are built inline in controlApi.ts / controlHistory.ts.
 /** #646e spec §3: one bucket of terminal groups, keyed by the stored body (§7.1); unreadable ones are counted too. */
 export type TerminalCountV1 = { repoId: string | null; kind: "archived" | "closed"; requirement: boolean; n: number };
 
@@ -150,52 +174,15 @@ export type GroupHistoryV1 = {
 // R8-3 residue: GET .../confirm-known-red sends knownRedAtBase.ts confirmKnownRed's plain object (no schema); that module reaches 83 more src files.
 export type ConfirmKnownRedV1 = { schema: "orca-confirm-known-red-v1"; knownRedAtBase?: KnownRedAtBaseV1[]; atHead?: { head: string; known: KnownRedAtBaseV1[] } };
 /** Issue-fixes spec §5.2: one row of Orca's activity record. */
-// Tester follow-up E §2: the activity reader accepts exactly these kinds; tests/panel/webParity.test.ts holds the set equal
-// to the server's ACTIVITY_KINDS.
-export const WEB_ACTIVITY_KINDS = [
-  "usage-settled", "command", "run-claimed", "run-started", "phase", "run-blocked", "run-resumed", "run-settled", "task-retried", "saved-result-top-up", "integration", "stop", "stop-cleared", "archived", "unarchived", "correction-closed", "debug-open-failed", "ladder-skipped", "group-done", "quota-probe",
-  // Delivery tail spec 2026-11-17 (#333/#336): a backoff said, a person's integrate-now, the acceptance on the delivered commit.
-  "integration-backoff", "integration-requested", "delivered-acceptance",
-  "attempt-accepted", "attempt-accept-refused",
-  "post-merge-check", "group-acceptance",
-  "no-change-completed", "no-change-revoked", "no-change-judged", "requirement-review",
-  "landing-watch",
-  "allowance",
-  "handoff-invalid", "live-note-delivered", "live-note-undelivered",
-  "worker-lost",
-  "group-cap-reached", "usage-paused", "usage-pause-decided", "usage-over-expectation",
-  "run-abandon-requested",
-  "off-plan-write",
-  "preexisting-failure",
-  "closed", "unclosed",
-] as const;
+// Tester follow-up E §2: the activity reader accepts exactly these kinds -- the server's ACTIVITY_KINDS (src/shared, #644 R8-5).
+import { ACTIVITY_KINDS as WEB_ACTIVITY_KINDS } from "../../src/shared/valueLists.js";
+export { WEB_ACTIVITY_KINDS };
 export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
 /** Tester follow-up K: apply one of the draft's hints; the server re-validates the edited split as the next draft. */
 // R8-3 residue: requirementDraftEditPayloadSchema also accepts narrow-target-path and drop-target-path, which the Web never sends.
 export type RequirementDraftEditPayloadV1 = { draftNo: number; draftHash: string;
   // Tester #384: the edit names the pairs (`--pair`) or asks for all of them; the Web button keeps the old one-shot meaning.
   edit: { kind: "apply-parallel-candidates"; pairs?: Array<{ before: string; after: string }>; all?: true } | { kind: "add-implied-path"; taskId: string; path: string } };
-/** Flow engine spec §11.2: a layer's `flows` (the global one alone carries `locks`). */
-export type FlowLevelSettingV1 = "apply-flag" | "confirm" | "stage-only" | "follow-template";
-export type FlowLockV1 = "effects.local" | "effects.cost" | "effects.external" | "effects.irreversible" | "allowedSkillSources" | "budgets.tokensPerRun";
-export type FlowsLayerV1 = {
-  effects?: { local?: FlowLevelSettingV1; cost?: FlowLevelSettingV1; external?: FlowLevelSettingV1; irreversible?: FlowLevelSettingV1 };
-  rerunReview?: "auto" | "review";
-  rerunAskTimeoutSeconds?: number;
-  roles?: Record<string, { agent: string; model?: string }>;
-  allowedSkillSources?: string[];
-  budgets?: { tokensPerRun?: number };
-  /** Gaps spec §8.2: presets per template and param. */
-  paramDefaults?: Record<string, Record<string, string | number | boolean>>;
-  locks?: FlowLockV1[];
-};
-// R8-3 residue: no route sends a settings layer and nothing in web/ reads this type (a deletion candidate, R8-5).
-export type ChecksLayerV1 = {
-  integrationCheck?: { enabled?: boolean; trigger?: CheckTriggerV1; command?: string | null };
-  modelReview?: { enabled?: boolean; trigger?: CheckTriggerV1; budgetTokens?: number; maxGroupsPerReview?: number };
-  scheduled?: ScheduledCheckV1[];
-  locks?: CheckLockV1[];
-};
 // `overriddenByLock`: the project's own value a global lock ignores (§4.2), present only then.
 export type CheckSourcedV1<T> = { value: T; source: CheckSourceV1; lockedBy: "global" | null; overriddenByLock?: T };
 /** Spec §6.5, §7: GET /api/control/checks/reviews/:reviewGroupId -- the review's record and its dismissals. */
@@ -215,12 +202,15 @@ export type ReviewRecordV1 = {
 // R8-3 residue: the Web's own UI state around AgentModelsViewV1, not a wire type.
 export type ModelListState = { state: "loading" } | { state: "ready"; view: AgentModelsViewV1 } | { state: "unavailable"; code: string; detail: string };
 
-/** Labels and progress spec §2.1: G11's system words -- a mirror of src/control/labels.ts, compared by webParity (finding F1). */
-export const WEB_SYSTEM_LABELS = ["feature", "bug", "refactor", "test", "doc", "design", "investigate", "perf", "security", "chore"] as const;
-export const CUSTOM_LABEL_PREFIX = "custom:";
+/** Labels and progress spec §2.1: G11's system words -- src/control/labels.ts's list, one copy in src/shared (#644 R8-5). */
+import { SYSTEM_LABELS as WEB_SYSTEM_LABELS } from "../../src/shared/valueLists.js";
+export { WEB_SYSTEM_LABELS };
+import { CUSTOM_LABEL_PREFIX } from "../../src/shared/valueLists.js";
+export { CUSTOM_LABEL_PREFIX };
 
-/** Issue-fixes spec §6.1: the server's categories in its table's order (webParity.test.ts pins the list). */
-export const WEB_WORK_ITEM_CATEGORIES = ["idle", "running", "waiting", "blocked", "done"] as const;
+/** Issue-fixes spec §6.1: the server's categories in its table's order (one copy in src/shared, #644 R8-5). */
+import { WORK_ITEM_CATEGORIES as WEB_WORK_ITEM_CATEGORIES } from "../../src/shared/valueLists.js";
+export { WEB_WORK_ITEM_CATEGORIES };
 export type WorkItemCategoryV1 = (typeof WEB_WORK_ITEM_CATEGORIES)[number];
 /** Loop plans spec §5.2: change a loop task's plan, inputs and work budget (sessions is carried over). */
 // R8-3 residue: setTaskLoopPayloadSchema's skills is loopSkillsSchema, a z.unknown().transform, so its z.input is not its z.infer.
@@ -235,6 +225,9 @@ export type SetTaskLoopPayloadV1 = {
  * Loop plans spec §2.2, panel i18n spec §3.1: the plans a person can pick, at their current registry version (the
  * picker's words are keyed by version) -- a mirror of src/control/loopPlans.ts, compared by tests/panel/taskLoopApi.test.ts.
  */
+// R8-5 residue: the server has no such list -- each version is computed from loopPlans.ts's registry (LOOP_PLAN_IDS x
+// currentLoopPlanVersion; the module needs zod), so there is no plain value to move to src/shared without moving the
+// registry. taskLoopApi.test.ts:82 keeps its runtime pin.
 export const WEB_LOOP_PLANS: ReadonlyArray<{ planId: LoopPlanIdV1; version: number }> = [
   { planId: "standard", version: 5 },
   { planId: "bugfix", version: 5 },
@@ -251,28 +244,19 @@ export type SavedResultEligibilityV1={status:"unavailable";reason:string}|{statu
  * paired with the server's (tests/panel/webParity.test.ts); the run view and the journal are plain JSON the server builds
  * from its store (src/flow/views.ts, typed `unknown` there), so their copies here name only what the run page reads.
  */
-export const WEB_FLOW_EFFECT_CLASSES = ["local", "cost", "external", "irreversible"] as const;
-export type FlowEffectClassV1 = (typeof WEB_FLOW_EFFECT_CLASSES)[number];
-export type FlowLevelV1 = "apply-flag" | "confirm" | "stage-only";
-export const WEB_FLOW_LOCKABLE_PATHS = ["effects.local", "effects.cost", "effects.external", "effects.irreversible", "allowedSkillSources", "budgets.tokensPerRun"] as const;
-export type FlowLockablePathV1 = (typeof WEB_FLOW_LOCKABLE_PATHS)[number];
-export type FlowSourcedV1<T> = { value: T; source: "project" | "global" | "builtin"; lockedBy: "global" | null; overriddenByLock?: T };
-export type FlowSettingsReadV1 = {
-  effects: Record<FlowEffectClassV1, FlowSourcedV1<FlowLevelSettingV1>>;
-  rerunReview: FlowSourcedV1<"auto" | "review">;
-  rerunAskTimeoutSeconds: FlowSourcedV1<number>;
-  roles: FlowSourcedV1<Record<string, { agent: string; model?: string }>>;
-  allowedSkillSources: FlowSourcedV1<string[] | null>;
-  budgets: { tokensPerRun: FlowSourcedV1<number> };
-  paramDefaults: Record<string, Record<string, FlowSourcedV1<string | number | boolean>>>;
-  locks: FlowLockablePathV1[];
-};
+import { FLOW_EFFECT_CLASSES as WEB_FLOW_EFFECT_CLASSES } from "../../src/shared/valueLists.js";
+export { WEB_FLOW_EFFECT_CLASSES };
+import { FLOW_LOCKABLE_PATHS as WEB_FLOW_LOCKABLE_PATHS } from "../../src/shared/valueLists.js";
+export { WEB_FLOW_LOCKABLE_PATHS };
+// R8-3 residue: FlowListV1 and FlowRunScheduledV1 (R8-1 leftovers) are flow/views.ts's, which reaches 203 more src files
+// (spec §11); webParity.test.ts still bridges FlowListV1 both ways.
 export type FlowListV1 = {
   schema: "orca-flow-list-v1";
   runs: Array<{ flowRunId: string; groupId: string; templateRef: string; state: string; poolTokens: number; poolDrawn: number; projectId: string | null; dir: string | null; needsYou: number; scheduled: FlowRunScheduledV1 | null }>;
 };
 /** Scheduled flows and groups spec §13.3: the schedule that started a run, and its slot. */
 export type FlowRunScheduledV1 = { scheduleId: string; name: string; slot: number };
+// R8-3 residue: FlowTemplatesV1 and its parts are flow/startForm.ts's (+182 src files, spec §11); bridged in webParity.
 /** Gaps spec §8.4 (plan Task 10-B): the start dialog's reads, paired with src/flow/startForm.ts (webParity.test.ts). */
 export type FlowParamTypeV1 = "text" | "longtext" | "enum" | "bool" | "int" | "path" | "slug" | "image";
 export type FlowTemplateParamV1 = { id: string; type: FlowParamTypeV1; required: boolean; options?: string[]; default?: string | number | boolean; derive?: "slug-of-idea" | "today" };
@@ -281,14 +265,8 @@ export type FlowTemplatesV1 = {
   templates: Array<{ id: string; version: number | null; title: { en?: string; zh?: string } | null; params: FlowTemplateParamV1[]; excludes: string[] }>;
 };
 export type FlowFolderImagesV1 = { schema: "orca-flow-folder-images-v1"; dir: string; files: string[]; truncated: boolean; limit: number };
-export type FlowToolRuleStatusV1 = "enforced" | "detected" | "recorded-only" | "refused";
-export type FlowToolRulesReportV1 = {
-  schema: "ccloop-tool-rules-report-v1"; agentKind: "claude" | "codex" | "omp"; baseline: string;
-  rules: Array<{
-    rule: { kind: "commands-closed" } | { kind: "exact" | "prefix"; value: string } | { kind: "network"; value: boolean } | { kind: "secretEnv"; name: string };
-    status: FlowToolRuleStatusV1; reason: string | null; phases: Array<"plan" | "execute" | "verify">; present?: boolean;
-  }>;
-};
+// R8-3 residue: the run view family (FlowAskV1 .. FlowJournalV1) is flow/views.ts's (+203), spend.ts's (+197) and
+// rerun.ts's (+181) (spec §11); moving it needs a leaf or a webProtocol schema.
 /** What a waiting step asks: an `ask` form, an effect's confirm card, or an agent's question / confirmation request. */
 export type FlowAskV1 =
   | { kind: "ask"; form: Record<string, { type: string; options?: string[]; default?: string | number | boolean; required?: boolean }>; candidates: Record<string, string[]>; defaults: Record<string, string | number | boolean>; freeText: boolean }
@@ -296,7 +274,6 @@ export type FlowAskV1 =
   | { kind: "input"; question: string; candidates: string[]; unclassed?: boolean }
   | { kind: "confirmation"; what: string; payloadSummary: string; unclassed?: boolean }
   | { kind: "clarify-round"; roundNo: number };
-export type FlowResolvedLevelV1 = { value: FlowLevelV1; source: "project" | "global" | "template" | "builtin" | "schedule"; lockedBy: "global" | null; overriddenByLock?: FlowLevelV1 };
 export type FlowExecutionViewV1 = {
   seq: number; state: string; reasons: string[]; planNo: number | null; childGroupId: string | null; by: string; via: string;
   flags: string[]; failure: string | null;
@@ -378,22 +355,16 @@ export type FlowMessageV1 = {
 };
 export type FlowJournalV1 = { schema: "orca-flow-journal-v1"; flowRunId: string; messages: FlowMessageV1[] };
 
+// R8-3 residue: TranscriptCallV1's home listing.ts reaches 48 more src files (spec §11). RunTranscriptsV1,
+// TranscriptWindowV1 and TranscriptPageV1 are built inline in agentTranscript/routes.ts (no named type, no schema), and
+// the page answer also carries runId/attempt/phase/seq, which this copy lacks (routes.ts:145).
 /** Live transcript spec §12.3: one call of a run's transcripts listing (src/agentTranscript/listing.ts). No path, ever. */
 export interface TranscriptCallV1 { attempt: number; phase: string; seq: number; runtime: "claude" | "codex" | "omp" | null; recorded: boolean; bytes: number; final: boolean; truncatedAt: number | null; startedAt?: string; warnings?: string[] }
 /** GET /api/control/runs/:runId/transcripts. `available: false` -- the ccloop records no transcripts (`reason`). */
 export interface RunTranscriptsV1 { schema: "orca-run-transcripts-v1"; runId: string; available: boolean; reason?: string; calls: TranscriptCallV1[];
   /** Tester #285: the newest write to the run's transcripts in its run directory (epoch ms); absent with none there. */
   lastTranscriptAt?: number }
-/** A served field: its redacted head, its full length in code units, and whether expanding shows more. */
-export interface TranscriptFieldV1 { text: string; length: number; more: boolean }
-/** One normalized event (spec §5.1, §10.3); `at`/`i` address it for expanding. */
-export interface TranscriptEventV1 {
-  at: number; i: number;
-  /** ccloop observation of this original line in epoch milliseconds, when a matching marker exists. */
-  ccloopObservedAt?: number;
-  kind: "message" | "tool_call" | "tool_result" | "file_change" | "thinking" | "result" | "notice" | "unknown";
-  meta?: Record<string, string>; num?: Record<string, number>; flag?: Record<string, boolean>; fields?: Record<string, TranscriptFieldV1>;
-}
+// R8-3: TranscriptFieldV1 and TranscriptEventV1 are the server's (agentTranscript/redact.ts, events.ts), re-exported above.
 /** GET …/transcripts/:attempt/:phase/:seq -- a window (≤ 200 events, ≤ 4 MiB read); `start`/`end` continue it. */
 export interface TranscriptWindowV1 {
   schema: "orca-transcript-window-v1"; runId: string; attempt: number; phase: string; seq: number; runtime: string;
@@ -402,6 +373,8 @@ export interface TranscriptWindowV1 {
 /** GET …/expand -- one page (65 536 code units) of an event's field, or of an oversized line's decoded text. */
 export interface TranscriptPageV1 { schema: "orca-transcript-page-v1"; at: number; text: string; page: number; pages: number; length: number }
 
+// R8-3 residue: the schedules family -- schedules/model.ts reaches 185 more src files and the views are built inline
+// (spec §11).
 // Scheduled flows and groups spec 2026-10-24 §6, §13.1: mirrors of src/control/schedules/views.ts and model.ts.
 export type ScheduleStartV1 =
   | { kind: "flow"; template: string; params: Record<string, string | number | boolean>; clarify?: "skip"; unattended?: boolean; pool?: number }
@@ -428,22 +401,3 @@ export type SchedulesViewV1 = {
 };
 export type ScheduleDetailV1 = { schema: "orca-schedule-v1" } & ScheduleViewV1;
 export type ScheduleFiresViewV1 = { schema: "orca-schedule-fires-v1"; scheduleId: string; fires: ScheduleFireViewV1[] };
-// §5.3, §13.3: mirrors of src/control/planLibrary/views.ts and store.ts.
-export type LibraryOriginV1 =
-  | { kind: "group"; groupId: string; planHash: string }
-  | { kind: "requirement-draft"; groupId: string; draftNo: number; draftHash: string }
-  | { kind: "import"; fileName: string; fileSha256: string; format: "orca-plan-v1" | "scheduler-plan-file" };
-export type PlanLibraryVersionV1 = { version: number; sha256: string; by: string; via: string; at: number; origin: LibraryOriginV1 };
-export type PlanLibraryEntryV1 = {
-  entryId: string; projectId: string; name: string; state: "active" | "archived";
-  createdBy: string; createdVia: string; createdAt: number;
-  archivedBy?: string | null; archivedVia?: string | null; archivedAt?: number | null;
-  head: PlanLibraryVersionV1 | null; versionCount: number; usedBy: string[];
-};
-export type PlanLibraryListViewV1 = { schema: "orca-plan-library-v1"; repoId: string; entries: PlanLibraryEntryV1[] };
-export type PlanLibraryEntryViewV1 = { schema: "orca-plan-library-entry-v1" } & PlanLibraryEntryV1 & { versions: PlanLibraryVersionV1[] };
-
-/** Tester #349: one Codex session ccloop could not delete; `retry-failed` is never retried automatically again. */
-export interface SessionCleanupEntryV1 { threadId: string; home: string; state: "failed" | "retry-failed"; detail: string;
-  /** The delete's recorded argv and the HOME it ran with (a ccloop that sends them); the manual command uses both. */
-  command?: string[]; userHome?: string }

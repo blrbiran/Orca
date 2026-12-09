@@ -4,8 +4,7 @@
  * task 8 ruling K2: `web/` cannot import `src/` (a browser bundle cannot ship
  * the server's module graph), so these are hand-kept copies, not re-exports.
  * Parity with the real thing is enforced from the ROOT side, in
- * `tests/panel/webParity.test.ts` -- runtime field-set equality against
- * `METRICS_FIELDS` / `LIST_FIELDS`, and compile-time mutual-assignability
+ * `tests/panel/webParity.test.ts` -- compile-time mutual-assignability
  * against `src/metrics/types.ts` / `src/panel/coverage.ts` /
  * `src/panel/listProjection.ts`. Every field here has to stay byte-for-byte
  * the same name as its server twin, or that file's `npm run typecheck`
@@ -17,20 +16,11 @@
  */
 
 /**
- * Mirrors src/ledger/types.ts's DECISION_KINDS -- same SET, order not load-bearing here (KIND_RANK orders them).
- * Reported-decisions spec 2026-10-20 §6: a list rather than a hand-written union, so tests/panel/webParity.test.ts can
- * hold it to the server's at run time; `DecisionKind` is derived from it.
+ * src/ledger/types.ts's DECISION_KINDS, one copy in src/shared (#644 R8-5); order not load-bearing here (KIND_RANK
+ * orders them). The value lists below are re-exported the same way, under their WEB_ names. `DecisionKind` is derived.
  */
-export const WEB_DECISION_KINDS = [
-  "dependency",
-  "interface",
-  "scheduling",
-  "abandon",
-  "criteria",
-  "boundary",
-  "reconcile",
-  "implementation",
-] as const;
+import { DECISION_KINDS as WEB_DECISION_KINDS } from "../../src/shared/valueLists.js";
+export { WEB_DECISION_KINDS };
 
 export type DecisionKind = (typeof WEB_DECISION_KINDS)[number];
 
@@ -45,7 +35,9 @@ export type CorrectionKind = "wrong" | "not_my_taste" | "stale";
  * Mirrors src/corrections/schema.ts's CORRECTION_KINDS -- same SET, order not
  * load-bearing here. The correction form's `kind` select offers exactly these.
  */
-export const WEB_CORRECTION_KINDS = ["wrong", "not_my_taste", "stale"] as const satisfies readonly CorrectionKind[];
+import { CORRECTION_KINDS as WEB_CORRECTION_KINDS } from "../../src/shared/valueLists.js";
+export { WEB_CORRECTION_KINDS };
+WEB_CORRECTION_KINDS satisfies readonly CorrectionKind[];
 
 export interface MalformedLine {
   file: string;
@@ -183,23 +175,9 @@ export interface MetricsReport {
 }
 
 /** Mirrors src/metrics/types.ts's METRICS_FIELDS -- same SET, order not load-bearing here. */
-export const WEB_REPORT_FIELDS = [
-  "as_of",
-  "as_of_mode",
-  "repos",
-  "correction_rate",
-  "repair_rate",
-  "backlog",
-  "breakdown_by_correction_kind_including_stale",
-  "review_coverage",
-  "excluded_as_future",
-  "withdrawn_corrections",
-  "corrections_on_unrecorded_decisions",
-  "corrections_on_coarse_targets",
-  "unresolved_decisions",
-  "unkeyable_repos",
-  "malformed_lines",
-] as const satisfies readonly (keyof MetricsReport)[];
+import { METRICS_FIELDS as WEB_REPORT_FIELDS } from "../../src/shared/valueLists.js";
+export { WEB_REPORT_FIELDS };
+WEB_REPORT_FIELDS satisfies readonly (keyof MetricsReport)[];
 
 /** Mirrors src/panel/coverage.ts's PanelCoverage. */
 export interface PanelCoverage {
@@ -219,15 +197,9 @@ export type DecisionListRow = Pick<DecisionObservation, "projectKey" | "id" | "a
 export type DecisionStatusRow = DecisionListRow & { reviewed: boolean; highTier: boolean };
 
 /** Mirrors src/panel/listProjection.ts's LIST_FIELDS -- same SET, order not load-bearing here. */
-export const WEB_LIST_FIELDS = [
-  "projectKey",
-  "id",
-  "at",
-  "kind",
-  "scope",
-  "verdict",
-  "importance",
-] as const satisfies readonly (keyof DecisionListRow)[];
+import { LIST_FIELDS as WEB_LIST_FIELDS } from "../../src/shared/valueLists.js";
+export { WEB_LIST_FIELDS };
+WEB_LIST_FIELDS satisfies readonly (keyof DecisionListRow)[];
 
 /** D-launch spec §6.2. Mirrors src/panel/chains.ts's ChainView; parity: tests/panel/chainsApi.test.ts C10. */
 export type ChainStopCategory = "done" | "blocked" | "limit" | "anomaly";
@@ -256,6 +228,6 @@ export interface ChainRepoView {
   chain: ChainView | null;
   problem: string | null;
 }
-export const WEB_CHAIN_VIEW_FIELDS = [
-  "chainId", "goal", "by", "via", "startedAt", "state", "holderGone", "sessionsDone", "costUsd", "stop",
-] as const satisfies readonly (keyof ChainView)[];
+import { CHAIN_VIEW_FIELDS as WEB_CHAIN_VIEW_FIELDS } from "../../src/shared/valueLists.js";
+export { WEB_CHAIN_VIEW_FIELDS };
+WEB_CHAIN_VIEW_FIELDS satisfies readonly (keyof ChainView)[];

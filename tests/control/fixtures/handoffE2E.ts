@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { expect } from "vitest";
 import { readArtifact } from "../../../src/control/archive.js";
-import { DriverCrash, type CrashPoint } from "../../../src/control/executionDriver.js";
+import { DriverCrash, type CrashPoint } from "../../../src/control/driverCore.js";
 import type { ControlRuntime } from "../../../src/panel/controlAssembly.js";
 import { readControlGroup } from "../../../src/panel/controlViews.js";
 import { g, noBlocked, raw, until, workRuns, type RunRow, type ScriptEntry, type Task, type World } from "./ccloopWorld.js";

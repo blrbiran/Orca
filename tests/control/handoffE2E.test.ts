@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { readDriverRun, readStartEnvelope } from "../../src/control/executionDriver.js";
+import { readStartEnvelope } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/driverCore.js";
 import { readStopIntent } from "../../src/control/stopIntent.js";
 import { ccloopWorlds, g, noBlocked, PARALLEL_STOP_HOLD_MS, parallelStopPremise, realBinary, startGroup, until, workRuns, type ScriptEntry } from "./fixtures/ccloopWorld.js";
 import { loadScaledMs } from "../helpers/loadScale.js";

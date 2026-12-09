@@ -39,3 +39,4 @@ export const toolRulesReportSchema = z.object({
   }).strict()),
 }).strict();
 export type ToolRulesReport = z.infer<typeof toolRulesReportSchema>;
+export type ToolRuleStatus = ToolRulesReport["rules"][number]["status"];

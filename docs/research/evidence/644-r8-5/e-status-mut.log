@@ -1,0 +1,9 @@
+mutation: src/shared/controlCommandPaths.ts: s/^ \* /PLACEHOLDER/ if 0
+build=0
+--- orca status after the build:
+ok web: bundle present at /private/tmp/claude-501/s/957305457100/scratchpad/clone-e-status/web/dist/index.html, built from the sources it sits beside
+ src/shared/controlCommandPaths.ts | 1 +
+ 1 file changed, 1 insertion(+)
+--- orca status after editing src/shared/controlCommandPaths.ts, no rebuild:
+warn web: stale: the sources' content no longer matches /private/tmp/claude-501/s/957305457100/scratchpad/clone-e-status/web/dist/build-stamp.json (bundle sha256:996d5c1259e7, sources sha256:43bda56a2e96). Run npm run build, then orca panel restart.
+exit=0

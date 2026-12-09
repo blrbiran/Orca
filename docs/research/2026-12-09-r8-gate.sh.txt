@@ -1,0 +1,11 @@
+#!/bin/zsh
+# usage: gate.sh <evidence-dir> <family>   (run in the worktree)
+W=/Users/biran/code/skills/orca/Orca-wt/644-r8-spine-3
+cd $W
+D=$1; F=$2; mkdir -p $D
+npx tsc --noEmit -p tsconfig.json > $D/$F-gate-root.log 2>&1; echo "exit=$?" >> $D/$F-gate-root.log
+npx tsc --noEmit -p web/tsconfig.json > $D/$F-gate-web.log 2>&1; echo "exit=$?" >> $D/$F-gate-web.log
+node scripts/check-imports.mjs > $D/$F-gate-imports.log 2>&1; echo "exit=$?" >> $D/$F-gate-imports.log
+npm run build > /private/tmp/claude-501/s/957305457100/scratchpad/$F-build-full.log 2>&1; echo "exit=$?" > $D/$F-build.log
+(cd web/dist && for f in $(ls | grep -v build-stamp.json | sort); do shasum -a 256 $f; done) > $D/$F-bundle-sha.log
+echo "--- root"; tail -3 $D/$F-gate-root.log; echo "--- web"; tail -3 $D/$F-gate-web.log; echo "--- imports"; cat $D/$F-gate-imports.log; echo "--- build"; cat $D/$F-build.log

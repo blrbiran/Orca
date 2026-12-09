@@ -5,7 +5,8 @@
  * group's projection; a change of `final` does, once.
  */
 import { describe, expect, it } from "vitest";
-import { collectInto, readDriverRun, readStartEnvelope } from "../../src/control/executionDriver.js";
+import { collectInto, readStartEnvelope } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/driverCore.js";
 import { isFlowChildGroup } from "../../src/flow/groups.js";
 import { readControlGroup, readGroupSummaryFromSnapshot } from "../../src/panel/controlViews.js";
 import { readProjectionState } from "../../src/control/projectionJournal.js";

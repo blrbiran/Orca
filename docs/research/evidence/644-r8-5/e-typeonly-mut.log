@@ -1,0 +1,10 @@
+mutation: web/build-stamp.mjs: s/else if \(match\[1\] === undefined\) found\.push\(match\[2\]\);/else found.push(match[2]);/
+ web/build-stamp.mjs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+     × an edit to a src module the bundle value-imports, directly or transitively, is stale; a type-only import is not (#644 R8-5) 242ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/commands/status.test.ts > orca status (spec §8) > an edit to a src module the bundle value-imports, directly or transitively, is stale; a type-only import is not (#644 R8-5)
+AssertionError: a type-only import's target is not a bundle input: expected { level: 'warn', subject: 'web', …(2) } to match object { level: 'ok' }
+    170|     expect(await check(ctx), "a type-only import's target is not a bun…
+      Tests  1 failed | 42 skipped (43)
+exit=0

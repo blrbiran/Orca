@@ -8,7 +8,8 @@ import { canonicalBytes, sha256Canonical } from "../../../src/control/canonicalJ
 import { updateRevision } from "../../../src/control/commandLedger.js";
 import { deliverSchedulerWakes } from "../../../src/control/dispatch.js";
 import { ControlError } from "../../../src/control/errors.js";
-import { createExecutionDriver, type ExecutionDriverDeps } from "../../../src/control/executionDriver.js";
+import { createExecutionDriver } from "../../../src/control/executionDriver.js";
+import { type ExecutionDriverDeps } from "../../../src/control/driverCore.js";
 import type { AgentModelsView, ExecutionPort, ExecutionReport, StartEnvelope } from "../../../src/control/executionPort.js";
 import { estimatorSlotFor } from "../../../src/control/planImport.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../../src/control/profiles.js";

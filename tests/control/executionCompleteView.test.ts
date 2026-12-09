@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readDriverRun, saveDriverRun } from "../../src/control/executionDriver.js";
+import { readDriverRun, saveDriverRun } from "../../src/control/driverCore.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";

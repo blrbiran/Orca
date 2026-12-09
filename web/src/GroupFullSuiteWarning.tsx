@@ -1,11 +1,11 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { suiteCountEvidenceViewSchema, type SuiteCountEvidenceView } from "../../src/control/suiteCountEvidenceProtocol.js";
+import { isSuiteCountEvidenceView } from "../../src/shared/suiteCountEvidence.js";
 import { csrfHeader } from "./api.js";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountContext, mayHumanOnly } from "./AuthGate.js";
 import { checksCommandPath, checksReadPath, controlGet, controlGetAdvisory, fetchConfirmKnownRed, nextCommandId, refusalFromAnswer, sendControlCommand } from "./controlApi.js";
-import type { ChecksReadV1, ConfirmKnownRedV1, GroupAcceptanceV1, GroupSummaryV1, KnownRedAtBaseV1 } from "./controlTypes.js";
+import type { ChecksReadV1, ConfirmKnownRedV1, GroupAcceptanceV1, GroupSummaryV1, KnownRedAtBaseV1, SuiteCountEvidenceViewV1 as SuiteCountEvidenceView } from "./controlTypes.js";
 import type { PanelRefusal } from "./api.js";
 import { Refusal } from "./Refusal.js";
 
@@ -131,11 +131,11 @@ export function SuiteCountNotice({ group, epoch, scope }: { group: CountGroup; e
         const code = typeof body?.error?.code === "string" ? body.error.code : typeof body?.code === "string" ? body.code : `http-${answer.status}`;
         setState({ key, text: t("control.groupAcceptance.suiteCountAdvisoryUnavailable", { reason: code === "route-not-found" && answer.status === 404 ? "unsupported panel" : code }) });
       } else {
-        const parsed = suiteCountEvidenceViewSchema.safeParse(answer.body);
-        if (!parsed.success || !matchesCountView(current.current.group, current.current.epoch, parsed.data)) {
+        const body: unknown = answer.body;
+        if (!isSuiteCountEvidenceView(body) || !matchesCountView(current.current.group, current.current.epoch, body)) {
           setState({ key, text: t("control.groupAcceptance.suiteCountAdvisoryUnavailable", { reason: "invalid or stale response" }) });
         } else {
-          const { tip, delivered } = parsed.data;
+          const { tip, delivered } = body;
           const messages = [
             tip.state === "unverified" ? t("control.groupAcceptance.suiteCountUnverified") : tip.state === "evidence-unknown" ? t("control.groupAcceptance.suiteCountUnknown") : tip.state === "suite-not-run" ? t("control.groupAcceptance.suiteCountNotRun") : "",
             delivered.state === "unverified" ? t("control.groupAcceptance.deliveredCountUnverified") : delivered.state === "evidence-unknown" ? t("control.groupAcceptance.deliveredCountUnknown") : delivered.state === "suite-not-run" ? t("control.groupAcceptance.deliveredCountNotRun") : delivered.state === "record-not-current" ? t("control.groupAcceptance.deliveredCountNotCurrent") : delivered.state === "same-tree" ? t(delivered.source.state === "not-recorded" ? "control.groupAcceptance.deliveredCountSameTreeUnknown" : "control.groupAcceptance.deliveredCountSameTree") : "",

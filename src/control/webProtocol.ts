@@ -3123,6 +3123,7 @@ export type AllocationViewV1 = z.infer<typeof allocationViewSchema>;
 export type WorkItemViewV1 = z.infer<typeof workItemViewSchema>;
 export type WorkItemProgressV1 = z.infer<typeof workItemProgressSchema>;
 export type RunViewV1 = z.infer<typeof runViewSchema>;
+export type SessionCleanupEntryV1 = NonNullable<RunViewV1["sessionCleanup"]>[number];
 export type EstimateViewV1 = z.infer<typeof estimateViewSchema>;
 export type CheckpointViewV1 = z.infer<typeof checkpointViewSchema>;
 export type HandoffRequestViewV1 = z.infer<typeof handoffRequestViewSchema>;

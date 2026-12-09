@@ -44,7 +44,7 @@ import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { resolveGroupSelections } from "../src/control/agentFreeze.js";
-import { DriverCrash, type CrashPoint } from "../src/control/executionDriver.js";
+import { DriverCrash, type CrashPoint } from "../src/control/driverCore.js";
 import { createMultiDirProjects } from "../src/control/multiGroup.js";
 import { readMultiLanding } from "../src/control/multiLandingRecord.js";
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../src/control/queries.js";

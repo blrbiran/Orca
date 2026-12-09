@@ -1,7 +1,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DriverCrash, createExecutionDriver } from "../../src/control/executionDriver.js";
+import { createExecutionDriver } from "../../src/control/executionDriver.js";
+import { DriverCrash } from "../../src/control/driverCore.js";
 import { listPendingDecisions } from "../../src/control/pendingDecisions.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 

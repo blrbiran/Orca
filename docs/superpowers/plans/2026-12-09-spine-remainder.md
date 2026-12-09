@@ -86,3 +86,25 @@ Mutation: drop one default from a builder → Web typecheck red.
 4. Make the build stamp cover the transitive `src/shared|contracts` closure.
 5. Delete the frozen oracle and the `executionDriver.ts` test re-exports.
 6. Re-measure M5 30 days later; that is not a gate.
+
+## Hand-off (2026-12-09, session 20e64d09 continued, branch `refactor/644-r8-spine-3`, code tip `af360ede`)
+
+Replaces the previous hand-off (its R8-3 remainder and R8-5 (a)–(h) are done; the as-built record is spec §13 and §14).
+
+**Done:** R8-3 remainder (toolRules `2167aec8`, plan library `194e0ce6`, transcripts `3a4a3247`, session cleanup
+`dc5d80af`, residue comments `676c82b1`) and R8-5 (a)–(h) (`98f83b44` b, `b6ee2aef` c, `24c4f551` f, `097b3ac9` d,
+`dbff85dd` e, `64f7eae0` g, `af360ede` h; (a) is evidence only). Boundary violations 0, Web graph cap 91,
+`controlTypes.ts` 403 lines with 49 listed own declarations (ceiling 49). `npm test` exit 0 on `676c82b1` and `097b3ac9`
+(each in a `git clone --local` copy; logs in the evidence dirs). `npm test` on `af360ede` (R8-5 e–h, clone): exit 1 with two timing-sensitive failures, then `--rerun-failed` exit 0 (a
+re-run, not a gate); see spec §14 addendum.
+
+**Not done / for the controller:**
+
+- Not merged into `main`, not pushed (`awaitingHuman`: the merge is `git merge --ff-only` once reviewed; push needs
+  `allow-push`).
+- R8-5 step 6: re-measure M5 30 days after the merge (not a gate).
+- The residue (spec §13) needs a leaf or a `webProtocol` schema per family to move further: the run view family, the
+  schedules family, `FlowTemplatesV1`, the terminal counts, `TranscriptCallV1`, the inline-built transcript and
+  correction answers. Each removal lowers `WEB_ONLY_CEILING` in `tests/panel/controlTypesSurface.test.ts`.
+- `web/src/types.ts`' remaining bridges (metrics report, coverage, list rows, correction kind) stay until that file gets
+  the same treatment (spec R8-5, out of scope).

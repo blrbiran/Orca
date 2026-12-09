@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { collectInto, readDriverRun } from "../../src/control/executionDriver.js";
+import { collectInto } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/driverCore.js";
 import { readProjectionState } from "../../src/control/projectionJournal.js";
 import type { RunProgress } from "../../src/control/schema.js";
 import { progressOfRun, readControlGroup } from "../../src/panel/controlViews.js";

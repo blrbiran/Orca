@@ -1,0 +1,10 @@
+mutation: src/shared/valueLists.ts: s/^  "closed", "unclosed",$/  "closed",/
+ src/shared/valueLists.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+     × ACTIVITY_KINDS is the same SET as activityKindSchema 5ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected [ 'allowance', 'archived', …(43) ] to deeply equal [ 'allowance', 'archived', …(44) ]
+      Tests  1 failed (1)
+web/src/locales/en.ts(121,21): error TS2561: Object literal may only specify known properties, but 'unclosed' does not exist in type 'Record<"usage-settled" | "command" | "run-claimed" | "run-started" | "phase" | "run-blocked" | "run-resumed" | "run-settled" | "task-retried" | "saved-result-top-up" | "integration" | ... 33 more ... | "closed", string>'. Did you mean to write 'closed'?
+web-tc=2
+exit=0

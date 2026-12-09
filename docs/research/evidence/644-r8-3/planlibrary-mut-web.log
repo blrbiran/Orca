@@ -1,0 +1,8 @@
+mutation: src/control/planLibrary/views.ts: s/by: v\.by, via: v\.via/by: v.by, viaX: v.via/
+ src/control/planLibrary/views.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+web/src/PlanLibraryView.tsx(99,78): error TS2551: Property 'via' does not exist on type '{ version: number; sha256: string; by: string; viaX: string; at: number; origin: LibraryOrigin; }'. Did you mean 'viaX'?
+web/src/ScheduleSettings.tsx(111,71): error TS2551: Property 'via' does not exist on type '{ version: number; sha256: string; by: string; viaX: string; at: number; origin: LibraryOrigin; }'. Did you mean 'viaX'?
+web/src/ScheduleSettings.tsx(375,75): error TS2551: Property 'via' does not exist on type '{ version: number; sha256: string; by: string; viaX: string; at: number; origin: LibraryOrigin; }'. Did you mean 'viaX'?
+web/tests/schedules.test.tsx(52,47): error TS2561: Object literal may only specify known properties, but 'via' does not exist in type '{ version: number; sha256: string; by: string; viaX: string; at: number; origin: LibraryOrigin; }'. Did you mean to write 'viaX'?
+exit=2

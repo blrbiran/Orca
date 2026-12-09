@@ -20,10 +20,8 @@ import { cleanupExtraWorkspace, cleanupRunWorkspace, revParse, workBranchRef } f
 import { isMultiGroup, multiPrimaryRepoId } from "./multiGroup.js";
 import { findLanding } from "./driverLanding.js";
 import { landedAnywhere } from "./driveRecord.js";
-import {
-  DriverCrash, INSPECT_UNKNOWN_LIMIT, advance, archiveDriveRun, runRepository, blockRun, collectInto, describeError, dropResultCopyAfterSettle, laterError, driverRunIds, groupRepoId, newDrive, persistStatus, portFor, readDriverRun,
-  readStartEnvelope,savedRecoveryInspectionInput, saveDriverRun, savedReport, settleLostWorker, stepC, write, type DriverContext, type DriverRun, type ExecutionDriverDeps,
-} from "./executionDriver.js";
+import { INSPECT_UNKNOWN_LIMIT, advance, archiveDriveRun, runRepository, collectInto, dropResultCopyAfterSettle, laterError, driverRunIds, groupRepoId, newDrive, persistStatus, readStartEnvelope, savedRecoveryInspectionInput, settleLostWorker, stepC } from "./executionDriver.js";
+import { DriverCrash, blockRun, describeError, portFor, readDriverRun, saveDriverRun, savedReport, write, type DriverContext, type DriverRun, type ExecutionDriverDeps } from "./driverCore.js";
 import type { ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { ControlStore } from "./store.js";
 import type { Candidate } from "./types.js";

@@ -9,7 +9,8 @@ import { createExecutionProfileRouter, resolveProfile } from "../../../src/contr
 import { WebControlService } from "../../../src/control/webService.js";
 import { deliverScheduledStart } from "../../../src/control/webDispatch.js";
 import { controlWorkspaceRoots } from "../../../src/control/workspace.js";
-import { createExecutionDriver, replenishStartWakes, type ExecutionDriver, type ExecutionDriverDeps } from "../../../src/control/executionDriver.js";
+import { createExecutionDriver, replenishStartWakes, type ExecutionDriver } from "../../../src/control/executionDriver.js";
+import { type ExecutionDriverDeps } from "../../../src/control/driverCore.js";
 import { groupExecutionPendingInStore } from "../../../src/control/executionPending.js";
 import { fakeCcloopPort, type FakeBehaviour } from "./driverPort.js";
 import type { AgentsView, ExecutionPort, StartEnvelope } from "../../../src/control/executionPort.js";

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ControlError } from "./errors.js";
 import { safeInteger } from "./schema.js";
+import { SYSTEM_LABELS, CUSTOM_LABEL_PREFIX } from "../shared/valueLists.js";
 
 /**
  * Task labels (labels and progress spec §2.1; human rulings L-1, L-6, G11; §8 R15). Two kinds:
@@ -13,8 +14,8 @@ import { safeInteger } from "./schema.js";
  * The vocabulary is checked at the two INPUT doors only (the plan file and the set-task-labels command). Storage checks
  * format only (L-6), so a word dropped from the vocabulary later leaves every group that used it readable.
  */
-export const SYSTEM_LABELS = ["feature", "bug", "refactor", "test", "doc", "design", "investigate", "perf", "security", "chore"] as const;
-export const CUSTOM_LABEL_PREFIX = "custom:";
+export { SYSTEM_LABELS };
+export { CUSTOM_LABEL_PREFIX };
 export const MAX_TASK_LABELS = 16;
 export const MAX_CUSTOM_LABEL_CODE_POINTS = 32;
 /** Plan drafter finding F8: storage's own cap, looser than input on purpose, so no input rule change orphans a stored label. */

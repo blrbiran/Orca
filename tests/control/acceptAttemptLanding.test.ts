@@ -8,7 +8,7 @@ import { readRunActivity } from "../../src/control/activity.js";
 import { readArtifact } from "../../src/control/archive.js";
 import { acceptanceEvidence } from "../../src/control/checkpoints.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
-import { DriverCrash } from "../../src/control/executionDriver.js";
+import { DriverCrash } from "../../src/control/driverCore.js";
 import { prerequisiteDone } from "../../src/control/groupEdges.js";
 import { readBudgetProposal, readGroup, readWork } from "../../src/control/queries.js";
 import { snapshotSchema } from "../../src/control/snapshot.js";

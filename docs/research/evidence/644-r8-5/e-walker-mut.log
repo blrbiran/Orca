@@ -1,0 +1,8 @@
+mutation: web/build-stamp.mjs: s/^  for \(const rel of srcValueClosure\(webRoot, out\)\) out\.push\(rel\);$/  void srcValueClosure;/
+ web/build-stamp.mjs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+     × an edit to a src module the bundle value-imports, directly or transitively, is stale; a type-only import is not (#644 R8-5) 279ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected { level: 'ok', subject: 'web', …(1) } to match object { level: 'warn', …(1) }
+      Tests  1 failed | 42 skipped (43)
+exit=0

@@ -1,0 +1,7 @@
+mutation: src/shared/suiteCountEvidence.ts: s/^const sha = \(x: unknown\): x is string => typeof x === "string" && SHA\.test\(x\);/const sha = (x: unknown): x is string => typeof x === "string";/
+ src/shared/suiteCountEvidence.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+     × agrees with the schema on every value of the corpus 95ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 1 passed (2)
+exit=0

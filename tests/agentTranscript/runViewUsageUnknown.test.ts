@@ -4,7 +4,7 @@
  * tokens are unknown instead of "0 tokens". A run whose usage is known carries no mark.
  */
 import { describe, expect, it } from "vitest";
-import { readDriverRun } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/driverCore.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
 

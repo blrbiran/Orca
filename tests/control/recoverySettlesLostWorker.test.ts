@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readGroupActivity } from "../../src/control/activity.js";
 import { ControlError } from "../../src/control/errors.js";
-import { blockRun } from "../../src/control/executionDriver.js";
+import { blockRun } from "../../src/control/driverCore.js";
 import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 

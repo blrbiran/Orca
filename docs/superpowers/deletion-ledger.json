@@ -307,7 +307,6 @@
       "tests/panel/webParity.test.ts#checksReadWebToServer"
     ],
     "survivor": [
-      "tests/panel/controlTypesFrozen.typecheck.ts",
       "web/src/TaskResults.tsx",
       "web/src/GroupResults.tsx"
     ],
@@ -329,7 +328,8 @@
       ],
       "commit": "b7bf4100",
       "note": "the after-move logs (a-web, b1-root, b2-root) were taken on the R8-1 tree in a clone; the commit that carries this entry is that tree"
-    }
+    },
+    "survivor_note": "#644 R8-5 (h): tests/panel/controlTypesFrozen.typecheck.ts was a survivor here and is deleted by 644-r8-5-frozen-oracle; the Web readers named above stay, and this entry's own mutation logs show them red in the Web typecheck"
   },
   {
     "id": "644-r8-4-identity-bridges",
@@ -385,7 +385,6 @@
       "tests/panel/webParity.test.ts#setTaskLabelsWebToServer"
     ],
     "survivor": [
-      "tests/panel/controlTypesFrozen.typecheck.ts",
       "web/src/ControlGroupView.tsx",
       "web/src/RunReason.tsx"
     ],
@@ -407,6 +406,107 @@
       ],
       "commit": "709a1c8f",
       "note": "the post logs were taken in a clone of the R8-4 tree (709a1c8f plus this slice's diff, committed in the clone); the commit that carries this entry is that tree"
+    },
+    "survivor_note": "#644 R8-5 (h): tests/panel/controlTypesFrozen.typecheck.ts was a survivor here and is deleted by 644-r8-5-frozen-oracle; the Web readers named above stay, and this entry's own mutation logs show them red in the Web typecheck"
+  },
+  {
+    "id": "644-r8-5-value-lists",
+    "slice": "644",
+    "rule": "still-supported",
+    "removed": [
+      "web/src/controlTypes.ts#WEB_ACTIVITY_KINDS",
+      "web/src/controlTypes.ts#WEB_SYSTEM_LABELS",
+      "web/src/controlTypes.ts#CUSTOM_LABEL_PREFIX",
+      "web/src/controlTypes.ts#WEB_WORK_ITEM_CATEGORIES",
+      "web/src/controlTypes.ts#WEB_FLOW_EFFECT_CLASSES",
+      "web/src/controlTypes.ts#WEB_FLOW_LOCKABLE_PATHS",
+      "web/src/types.ts#WEB_DECISION_KINDS",
+      "web/src/types.ts#WEB_CORRECTION_KINDS",
+      "web/src/types.ts#WEB_REPORT_FIELDS",
+      "web/src/types.ts#WEB_LIST_FIELDS",
+      "web/src/types.ts#WEB_CHAIN_VIEW_FIELDS",
+      "tests/panel/webParity.test.ts#flowSettingsServerToWeb",
+      "tests/panel/webParity.test.ts#flowSettingsWebToServer",
+      "tests/panel/webParity.test.ts#decisionKindServerToWeb",
+      "tests/panel/webParity.test.ts#decisionKindWebToServer"
+    ],
+    "survivor": [
+      "tests/panel/webParity.test.ts",
+      "web/src/locales/en.ts",
+      "src/shared/valueLists.ts"
+    ],
+    "mutation": {
+      "file": "src/shared/valueLists.ts",
+      "change": "drop \"unclosed\" from ACTIVITY_KINDS. Before R8-5 (676c82b1) the same drop in src/control/activity.ts was red in the retired runtime `it` 'WEB_ACTIVITY_KINDS is the same SET as the server's ACTIVITY_KINDS and its wire enum' (b-pre-mut.log). After R8-5 the 11 Web hand copies are re-exports of src/shared/valueLists.ts (one array per list), so the eight retired runtime `it`s (REPORT_FIELDS, LIST_FIELDS, CORRECTION_KINDS, DECISION_KINDS, SYSTEM_LABELS + prefix, WORK_ITEM_CATEGORIES, the Web half of ACTIVITY_KINDS, the two flow lists) compared one array with itself; the drop is red in the surviving `it` 'ACTIVITY_KINDS is the same SET as activityKindSchema' and in the Web typecheck at web/src/locales/en.ts:121 (b-post-mut.log). The flow-settings bridges are identities on one symbol since R8-3 (6963ab77); the decision-kind bridges became identities when DecisionKind on both sides derived from the one DECISION_KINDS.",
+      "removed_test_red": true,
+      "survivor_red": true
+    },
+    "evidence": {
+      "command": "perl -0pi -e 's/  \"closed\", \"unclosed\",\\n/  \"closed\",\\n/' on the list; npx vitest run tests/panel/webParity.test.ts; npx tsc --noEmit -p web/tsconfig.json -- each in a git clone --local copy, restored to 0/0 bytes",
+      "log": "docs/research/evidence/644-r8-5/b-pre-mut.log",
+      "logs": [
+        "docs/research/evidence/644-r8-5/b-pre-mut.log",
+        "docs/research/evidence/644-r8-5/b-pre-restore.log",
+        "docs/research/evidence/644-r8-5/b-post-mut.log",
+        "docs/research/evidence/644-r8-5/b-post-restore.log"
+      ],
+      "commit": "676c82b1",
+      "note": "the post logs were taken in a clone of 676c82b1 plus this slice's diff (committed in the clone); the commit that carries this entry is that tree"
+    }
+  },
+  {
+    "id": "644-r8-5-dead-web-types",
+    "slice": "644",
+    "rule": "retired-behaviour",
+    "removed": [
+      "web/src/controlTypes.ts#ChecksLayerV1",
+      "web/src/controlTypes.ts#ResultRunViewV1"
+    ],
+    "removed_with_implementation": true,
+    "caller_inventory": {
+      "command": "grep -rnw <name> src tests web/src web/tests (f-callers.log): ChecksLayerV1 is named only by its own declaration and the frozen copy; ResultRunViewV1 (an alias re-export of RunViewV1) only by the frozen copy and its oracle lines, which this change drops and R8-5 (h) deletes",
+      "log": "docs/research/evidence/644-r8-5/f-callers.log",
+      "commit": "b6ee2aef"
+    },
+    "rollback": {
+      "command": "npx tsc --noEmit -p tsconfig.json; npx tsc --noEmit -p web/tsconfig.json; npm run build (web/dist sha256 identical to b6ee2aef's, f-dead-bundle-sha.log)",
+      "log": "docs/research/evidence/644-r8-5/f-dead-gate-web.log",
+      "commit": "b6ee2aef"
+    },
+    "survivor": [],
+    "mutation": null,
+    "note": "no route sends a checks settings layer (spec §11 residue note); the Web reads RunViewV1 under its own name"
+  },
+  {
+    "id": "644-r8-5-frozen-oracle",
+    "slice": "644",
+    "rule": "still-supported",
+    "removed": [
+      "tests/panel/fixtures/controlTypes.frozen.ts",
+      "tests/panel/controlTypesFrozen.typecheck.ts"
+    ],
+    "survivor": [
+      "web/src/FlowRunPage.tsx",
+      "web/tests/flowRunPage.test.tsx",
+      "tests/panel/controlTypesSurface.test.ts"
+    ],
+    "mutation": {
+      "file": "src/control/toolRules.ts",
+      "change": "rename toolRulesReportSchema's agentKind to agentKindX. With the oracle (64f7eae0, h-pre-mut.log) the root typecheck is red at controlTypesFrozen.typecheck.ts:729/731 (FlowToolRulesReportV1 Mutual/Exact against the frozen copy) and the Web typecheck at web/src/FlowRunPage.tsx:125. After the deletion (h-post-mut.log) the Web typecheck is still red at FlowRunPage.tsx:125 and web/tests/flowRunPage.test.tsx:26: the frozen copy was the R8-1 policy's bridge while types moved (spec §9); with R8-3..R8-5 done every moved name is one server symbol, which the Web reads directly, and what is still hand-declared is held by controlTypesSurface.test.ts's listed residue and ceiling.",
+      "removed_test_red": true,
+      "survivor_red": true
+    },
+    "evidence": {
+      "command": "perl -pi -e 's/^  agentKind: z\\.enum/  agentKindX: z.enum/' src/control/toolRules.ts; npx tsc --noEmit -p tsconfig.json; npx tsc --noEmit -p web/tsconfig.json -- each in a git clone --local copy, restored to 0/0 bytes",
+      "log": "docs/research/evidence/644-r8-5/h-pre-mut.log",
+      "logs": [
+        "docs/research/evidence/644-r8-5/h-pre-mut.log",
+        "docs/research/evidence/644-r8-5/h-pre-restore.log",
+        "docs/research/evidence/644-r8-5/h-post-mut.log",
+        "docs/research/evidence/644-r8-5/h-post-restore.log"
+      ],
+      "commit": "64f7eae0",
+      "note": "the post logs were taken in a clone of 64f7eae0 plus this slice's diff (committed in the clone); the commit that carries this entry is that tree"
     }
   }
 ]

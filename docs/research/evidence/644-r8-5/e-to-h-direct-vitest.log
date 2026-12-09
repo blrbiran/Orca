@@ -1,0 +1,10 @@
+
+ RUN  v5.0.3 /Users/biran/code/skills/orca/Orca-wt/644-r8-spine-3
+
+
+ Test Files  6 passed (6)
+      Tests  61 passed (61)
+   Start at  15:03:55
+   Duration  7.19s (tests 63%, setup 27%, transform 6%, import 4%)
+
+exit=0

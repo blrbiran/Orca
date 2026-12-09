@@ -6,7 +6,8 @@
  * normally until the crash, then throws.
  */
 import { describe, expect, it, vi } from "vitest";
-import { DriverCrash, createExecutionDriver } from "../../src/control/executionDriver.js";
+import { createExecutionDriver } from "../../src/control/executionDriver.js";
+import { DriverCrash } from "../../src/control/driverCore.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 
 const reader = vi.hoisted(() => ({ failing: false }));

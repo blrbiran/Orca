@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { DriverCrash } from "../../src/control/executionDriver.js";
+import { DriverCrash } from "../../src/control/driverCore.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { taskRunNumber } from "../../web/src/runFacts.js";

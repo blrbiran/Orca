@@ -98,7 +98,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { canonicalBytes, sha256Canonical } from "../src/control/canonicalJson.js";
 import { resolveGroupSelections } from "../src/control/agentFreeze.js";
-import { readDriverRun } from "../src/control/executionDriver.js";
+import { readDriverRun } from "../src/control/driverCore.js";
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../src/control/queries.js";
 import { latestDraft, readDrafts, readRequirementGroup, readRound, readRounds } from "../src/control/requirementRecords.js";
 import { assembleControlRuntime, type ControlRuntime } from "../src/panel/controlAssembly.js";

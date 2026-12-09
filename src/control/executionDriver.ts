@@ -98,12 +98,8 @@ import {
   type CrashPoint, type DebugCheck, type DriverContext, type DriverRun, type ExecutionDriverDeps,
 } from "./driverCore.js";
 
-// #644 R8-2: the primitives live in driverCore.ts (a leaf outside this module's import cycle); re-exported for the
-// callers outside the cycle and the criteria that import them from here.
-export {
-  admitted, admittedAsync, archiveAdmission, blockRun, describeError, DriverCrash, groupStopped, portFor, readDriverRun, savedReport, saveDriverRun, write,
-} from "./driverCore.js";
-export type { CrashPoint, DebugCheck, DriverContext, DriverRun, ExecutionDriverDeps } from "./driverCore.js";
+// #644 R8-2: the primitives live in driverCore.ts (a leaf outside this module's import cycle). R8-5 (g): their callers
+// import them from there; this module no longer re-exports them.
 
 /**
  * Execution driver spec §2. Owned by the panel's control assembly next to the wake pump, and only

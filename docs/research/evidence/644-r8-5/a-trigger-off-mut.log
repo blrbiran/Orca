@@ -1,0 +1,34 @@
+mutation: scripts/test-affected.mjs: s/ \|\| \(!webTypecheck && p\.startsWith\("src\/"\) && inWebProgram\(p\)\)//
+ scripts/test-affected.mjs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+ scripts/test-affected.mjs        | 2 +-
+ src/control/planLibrary/views.ts | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+test-affected: npm test: the changed part (per patch set and per merge into main); npm run test:full runs everything, at release or when the human asks
+test-affected: no vitest results cache for the web suite (web/node_modules/.vite/vitest/*/results.json): files slow on record cannot be deferred; the selection is unchanged
+test-affected: 2 changed paths against HEAD (committed since the merge base, staged, unstaged, untracked)
+  root tests/control/planLibrary.test.ts <- src/control/planLibrary/views.ts (imported directly)
+  root tests/scripts/assertSelected.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/checkImports.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/deletionLedger.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/failureBuckets.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/guardTests.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/pinCcloop.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/releaseGate.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/rootBuild.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/testDedup.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/testPrerequisites.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  root tests/scripts/verifyChain.test.ts <- scripts/test-affected.mjs (mirror tests/scripts/)
+  deferred root tests/scripts/testAffected.test.ts: recorded 45.3 s >= 30 s <- scripts/test-affected.mjs (mirror tests/scripts/)
+  deferred root tests/scripts/testAffectedTiers.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- scripts/test-affected.mjs (mirror tests/scripts/)
+  deferred root tests/scripts/testDedupFixture.test.ts: recorded 56.2 s >= 30 s <- scripts/test-affected.mjs (mirror tests/scripts/)
+test-affected: 12 test files selected (12 root, 0 web)
+test-affected: 3 test files deferred to npm run test:full (listed above as "deferred")
+test-affected: 1 selected files have no recorded duration in the results cache: run, cost unknown
+test-affected: note tmpdir-socket-too-long: TMPDIR /var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/ makes the deepest control.sock 116 bytes (limit 103); tests/setup/socketSafeTmp.ts falls back to /tmp, so the run proceeds
+test-affected: premise ccloop-bin-missing: ccloop bin not found at /private/tmp/claude-501/s/957305457100/scratchpad/ccloop/dist/cli.js (from the sibling-directory default)
+test-affected: fix: cd /private/tmp/claude-501/s/957305457100/scratchpad/ccloop && npm ci && npm run build
+test-affected: a real run would refuse until the premises above are met
+test-affected: typecheck: npm run typecheck
+dry-run exit=0
+exit=0

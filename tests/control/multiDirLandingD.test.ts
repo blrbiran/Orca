@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { writeArtifact } from "../../src/control/archive.js";
 import { landedUnrecorded } from "../../src/control/driverHandoff.js";
-import { DriverCrash, readDriverRun, savedReport } from "../../src/control/executionDriver.js";
+import { DriverCrash, readDriverRun, savedReport } from "../../src/control/driverCore.js";
 import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";

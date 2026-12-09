@@ -1,0 +1,9 @@
+# R8-5 (b) bundle change: web/dist/index.js before (HEAD 676c82b1, built in a git clone --local) vs after (worktree with the value-list move)
+# before 98a3b68d2a685b0257ddfaaefc060368907664f68fbce6c93cae7d6dd7dc19ba  1532030 bytes; after cd7e4f9ccaf7681b20551b4477bac3cd1fe4f210fe8c741a337dffb9b1de2156  1532024 bytes
+# the other 9 web/dist files: identical sha256 (b-lists-bundle-sha.log vs 644-r8-3/flowsettings-bundle-sha.log)
+# string-literal multiset (regex over double-quoted literals): before 26333, after 26333, equal counts per literal except identifier-renamed code fragments
+# structural diff with every identifier masked to X, split after ; , { } (python difflib):
+insert  X=["X","X","X","X"],X=["X.X",...6],X=["X","X","X"],   (FLOW_EFFECT_CLASSES, FLOW_LOCKABLE_PATHS, CORRECTION_KINDS now emitted together from src/shared/valueLists.ts)
+delete  X=["X","X","X","X"],X=["X.X",...6],   (the old controlTypes.ts position)
+delete  const X=["X","X","X"];   (the old web/src/types.ts WEB_CORRECTION_KINDS statement: 'const ' + ';' = the 6 bytes)
+# no other structural change; the minified names after the moved lists shift (Z$ -> etc.)

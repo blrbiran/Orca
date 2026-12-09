@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { writeFile } from "node:fs/promises";
 import { readGroupIntegration, schemeHash, type IntegrationScheme } from "../../src/control/integrationScheme.js";
-import { createExecutionDriver, DriverCrash, replenishStartWakes, stepA1, stepA2, stepB, stepC } from "../../src/control/executionDriver.js";
+import { createExecutionDriver, replenishStartWakes, stepA1, stepA2, stepB, stepC } from "../../src/control/executionDriver.js";
+import { DriverCrash } from "../../src/control/driverCore.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { stepD } from "../../src/control/driverLanding.js";
 import { historySourcePinRef } from "../../src/control/historySource.js";

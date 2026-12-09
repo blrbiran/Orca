@@ -33,6 +33,12 @@ export function planLibraryEntryView(store: ControlStore, entryId: string) {
   return { schema: "orca-plan-library-entry-v1" as const, ...entryView(store, entry), versions: listVersions(store, entryId).map(versionView) };
 }
 
+/** The wire shapes of the reads above (#644 R8-3: the Web re-exports these). */
+export type PlanLibraryVersion = ReturnType<typeof versionView>;
+export type PlanLibraryEntry = ReturnType<typeof entryView>;
+export type PlanLibraryListView = ReturnType<typeof planLibraryListView>;
+export type PlanLibraryEntryView = ReturnType<typeof planLibraryEntryView>;
+
 /** GET /api/control/plan-library/:entryId/versions/:sha256: the version's canonical `orca-plan-v1` bytes, re-hashed. */
 export function planLibraryVersionBytes(store: ControlStore, entryId: string, sha256: string): { bytes: string; fileName: string } {
   const version = readVersion(store, entryId, sha256);

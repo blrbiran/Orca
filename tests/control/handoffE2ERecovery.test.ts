@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { readDriverRun } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/driverCore.js";
 import { readStopIntent } from "../../src/control/stopIntent.js";
 import { releaseOnly } from "../helpers/releaseGate.js";
 import { ccloopWorlds, KILL_GRACE_MS, noBlocked, realBinary, startGroup, until } from "./fixtures/ccloopWorld.js";

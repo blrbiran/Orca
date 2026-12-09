@@ -12,6 +12,7 @@ import { type ChainRecord, listChainRecords } from "../chain/recordSchema.js";
 import { ChainRejection } from "../chain/rejection.js";
 import { requestStop } from "../chain/stopRequest.js";
 import type { PanelOptions } from "./server.js";
+import { CHAIN_VIEW_FIELDS } from "../shared/valueLists.js";
 
 /**
  * D-launch spec §6.2–§6.3. The panel READS chain records and never writes one: a chain is started only by spawning
@@ -20,7 +21,7 @@ import type { PanelOptions } from "./server.js";
  */
 const ORCA_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const CHAIN_START_WAIT_MS = 10_000;
-export const CHAIN_VIEW_FIELDS = ["chainId", "goal", "by", "via", "startedAt", "state", "holderGone", "sessionsDone", "costUsd", "stop"] as const;
+export { CHAIN_VIEW_FIELDS };
 
 export interface ChainView {
   chainId: string;
