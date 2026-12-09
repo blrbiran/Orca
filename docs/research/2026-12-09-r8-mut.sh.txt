@@ -1,0 +1,25 @@
+#!/bin/zsh
+# usage: mut.sh <evidence-dir> <name> <file> <perl-substitution> [tsconfig: web|root]
+# Clones the worktree (HEAD + its uncommitted diff, committed in the clone), applies one perl -pi substitution to <file>,
+# runs the chosen typecheck, then restores the file and logs git diff / --cached byte counts.
+W=/Users/biran/code/skills/orca/Orca-wt/644-r8-spine-3
+S=/private/tmp/claude-501/s/957305457100/scratchpad
+D=$1; N=$2; FILE=$3; SUB=$4; TC=${5:-web}
+C=$S/clone-$N
+[ -d $C ] && { echo "clone exists: $C"; exit 3; }
+/usr/bin/git clone -q --local $W $C
+/usr/bin/git -C $W diff HEAD --binary > $S/$N.patch
+for f in $(/usr/bin/git -C $W ls-files --others --exclude-standard); do mkdir -p $C/$(dirname $f); cp $W/$f $C/$f; done
+[ -s $S/$N.patch ] && /usr/bin/git -C $C apply $S/$N.patch
+/usr/bin/git -C $C add -A
+/usr/bin/git -C $C -c user.name=m -c user.email=m@m commit -q -m wip --allow-empty
+ln -s /Users/biran/code/skills/orca/Orca/node_modules $C/node_modules
+perl -pi -e "$SUB" $C/$FILE
+echo "mutation: $FILE: $SUB" > $D/$N-mut.log
+/usr/bin/git -C $C diff --stat >> $D/$N-mut.log
+if [ $TC = web ]; then (cd $C && npx tsc --noEmit -p web/tsconfig.json) >> $D/$N-mut.log 2>&1; echo "exit=$?" >> $D/$N-mut.log
+elif [ $TC = root ]; then (cd $C && npx tsc --noEmit -p tsconfig.json) >> $D/$N-mut.log 2>&1; echo "exit=$?" >> $D/$N-mut.log
+else (cd $C && eval "$TC") >> $D/$N-mut.log 2>&1; echo "exit=$?" >> $D/$N-mut.log; fi
+/usr/bin/git -C $C checkout -- $FILE
+echo "git diff bytes: $(/usr/bin/git -C $C diff | wc -c | tr -d ' ')  git diff --cached bytes: $(/usr/bin/git -C $C diff --cached | wc -c | tr -d ' ')" > $D/$N-restore.log
+cat $D/$N-restore.log; grep -c 'error TS' $D/$N-mut.log; tail -1 $D/$N-mut.log

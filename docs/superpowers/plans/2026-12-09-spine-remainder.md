@@ -86,3 +86,70 @@ Mutation: drop one default from a builder → Web typecheck red.
 4. Make the build stamp cover the transitive `src/shared|contracts` closure.
 5. Delete the frozen oracle and the `executionDriver.ts` test re-exports.
 6. Re-measure M5 30 days later; that is not a gate.
+
+## Hand-off (2026-12-09, session 20e64d09, branch `refactor/644-r8-spine-3` on `c6c2f6e6`, after `6963ab77`)
+
+Stopped early: the context hook reported about 318k tokens, near the Rule 6 per-task budget (330k). This is the budget
+stop the brief asks for. It is not a failure.
+
+**Done:** R8-3 flow settings family, commit `6963ab77`. It moved 9 types, from `flow/settings.ts` and
+`flow/settingsSchema.ts`. The Web graph cap is 84 → 85, and the added file is `src/flow/settings.ts` itself. All gates
+are green, the bundle is byte-identical, and the mutation was seen red at `web/src/FlowSettings.tsx:237`. Evidence is in
+`docs/research/evidence/644-r8-3/flowsettings-*`. `npm test` has **not** run on this branch yet.
+
+**Helpers checked in** (`docs/research/`):
+
+- `2026-12-09-r8-gate.sh.txt`: the per-family gate. It runs root and Web typecheck, check-imports and build, then
+  hashes `web/dist`. Compare its hashes with `grep -v '^#' evidence/644-r8-4/bundle-sha.log`.
+- `2026-12-09-r8-mut.sh.txt`: a `git clone --local` mutation runner. It covers HEAD plus the uncommitted diff, one
+  `perl -pi` substitution, the Web or root typecheck, and the restore byte counts.
+- `2026-12-09-r8-5-split-driver-imports.cjs`: the codemod for R8-5 (g). Run `node … tests web/tests`. It moves the
+  driverCore names in `executionDriver.js` imports onto a `driverCore.js` import. It has not been run yet.
+- `2026-12-09-r8-5-suiteCountEvidence.draft.ts.txt`: a draft of `src/shared/suiteCountEvidence.ts` for R8-5 (c). It is
+  a plain-TS guard `isSuiteCountEvidenceView`, mirroring `suiteCountEvidenceViewSchema`. It has not been compiled.
+  - It needs a root test that runs one corpus through the zod schema and the guard and requires the same verdict.
+  - Mutation: drop the sha check, and that test goes red.
+  - `GroupFullSuiteWarning.tsx` then imports the guard from `src/shared/`, and its type through a new `controlTypes.ts`
+    re-export, `SuiteCountEvidenceViewV1`.
+
+**Remaining, in order:**
+
+1. **R8-3, `toolRules`:**
+   - `FlowToolRulesReportV1` comes from `src/control/toolRules.ts#ToolRulesReport`.
+   - `FlowToolRuleStatusV1` needs a new server name, `ToolRulesReport["rules"][number]["status"]`.
+   - Mutation: rename a field of `toolRulesReportSchema` and see `web/src/FlowRunPage.tsx` go red.
+2. **R8-3, plan library:** `src/control/planLibrary/views.ts` builds its views inline.
+   - Add `export type … = ReturnType<typeof versionView | entryView | planLibraryListView | planLibraryEntryView>`.
+   - `LibraryOriginV1` comes from `store.ts#LibraryOrigin`.
+   - The Web types are `PlanLibraryVersionV1`, `PlanLibraryEntryV1`, `PlanLibraryListViewV1` and
+     `PlanLibraryEntryViewV1`. Check `archivedBy?` against the server's conditional spread with Exact.
+3. **R8-3, transcripts:**
+   - Moving: `TranscriptFieldV1` comes from `redact.ts#FieldHead`, and `TranscriptEventV1` from `window.ts#ServedEvent`.
+   - Residue, with reasons:
+     - `TranscriptCallV1` (`listing.ts`, +48).
+     - `RunTranscriptsV1`, `TranscriptWindowV1` and `TranscriptPageV1`: `agentTranscript/routes.ts` builds them inline.
+       The page answer also carries `runId`, `attempt`, `phase` and `seq`, which the Web copy lacks.
+   - Residue for the heavy homes, as spec §11 lists them: the schedules family, `FlowTemplatesV1`, the run view family,
+     `OpenGroupsV1` / `GroupHistoryV1` / `TerminalCountV1`, `SessionCleanupEntryV1`, `CorrectionListItemV1`,
+     `FlowListV1` and `FlowRunScheduledV1`.
+4. **R8-5, in the spec's (a)–(h) order:**
+   - Value-list homes, measured:
+     - `ACTIVITY_KINDS`: `control/activity.ts`.
+     - `SYSTEM_LABELS` and `CUSTOM_LABEL_PREFIX`: `control/labels.ts`.
+     - `WORK_ITEM_CATEGORIES`: `control/workItemCategory.ts`.
+     - `FLOW_EFFECT_CLASSES` and `FLOW_LOCKABLE_PATHS`: `flow/settingsSchema.ts`.
+     - `DECISION_KINDS`: `ledger/types.ts`.
+     - `CORRECTION_KINDS`: `corrections/schema.ts`.
+     - `METRICS_FIELDS`: `metrics/types.ts`. Its order is deliberately not declaration order, and
+       `WEB_REPORT_FIELDS` has no `web/src` runtime reader.
+     - `LIST_FIELDS`: `panel/listProjection.ts`.
+     - `CHAIN_VIEW_FIELDS`: `panel/chains.ts`, pinned by `chainsApi.test.ts` C10.
+     - `WEB_LOOP_PLANS`: derived from the `loopPlans.ts` registry, pinned by `taskLoopApi.test.ts:82`.
+   - Keep each server module's `satisfies` constraint as a type-level check after the list moves.
+   - Retire these with ledger entries:
+     - the identity bridge `flowSettingsServerToWeb` / `WebToServer` in `webParity.test.ts`, now one symbol;
+     - the runtime `it`s.
+   - (g) ratchet: 63 declarations, by `docs/research/evidence/644-r8-2/ratchet.cjs`.
+   - Test mocks: no test `vi.mock`s `executionDriver.js`.
+   - (h) deletes `tests/panel/fixtures/controlTypes.frozen.ts` and `tests/panel/controlTypesFrozen.typecheck.ts`, with a
+     ledger entry.
