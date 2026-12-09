@@ -848,3 +848,11 @@ queued behind another agent's machine-wide gate lock (pid 39288, `test-dedup evi
 section was written; its log is `/private/tmp/claude-501/s/957305457100/scratchpad/logs/r85b-npmtest.log` (scratch, not
 checked in). In its place, a direct `npx vitest run` of the six test files (e)–(h) touched or added -- not a gate --
 exit 0, 61 passed (`e-to-h-direct-vitest.log`); every (g) codemodded import is checked by the root typecheck (exit 0).
+
+**Addendum to §14 (same session, after the hand-off):** the queued `npm test` on `af360ede` (clone) finished: exit 1,
+341 root files selected (+4 web), 149 deferred to `test:full`, root 2,579 passed / 2 failed / 10 skipped, web 46
+passed (`npm-test-e-to-h.log`). The two failures were `tests/control/acceptAttemptLanding.test.ts:197` (a gate check
+started once, expected twice) and `tests/entry/panelSocketE2e.test.ts` C3 (the socket still present after SIGTERM). Both
+are timing-sensitive, and this branch changes only one import line in the first (the (g) codemod) and nothing in the
+second. `npm test -- --rerun-failed`, **a re-run, not a gate**: exit 0, 2 files, 12 passed
+(`npm-test-e-to-h-rerun.log`, load 22.3 at start).

@@ -1,0 +1,62 @@
+
+> orca@0.1.0 test
+> node scripts/test-affected.mjs --rerun-failed
+
+test-affected: --rerun-failed: a re-run of failed files, not a gate (last run: changed, 2026-12-09T07:24:58.700Z, HEAD af360ede4f780743d55b8dd361e039c8676607c3)
+  rerun root tests/control/acceptAttemptLanding.test.ts
+  rerun root tests/entry/panelSocketE2e.test.ts
+test-affected: 2 failed files to re-run (2 root, 0 web)
+test-affected: waiting: another gate holds the machine-wide lock /tmp/orca-gate-501.lock (pid 39288, /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone, since 2026-12-09T07:24:59.127Z)
+test-affected: the gate lock is free; running
+test-affected: load at start: 15:40  up 12 days, 10:01, 2 users, load averages: 22.30 28.42 34.46
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/clone-npmtest-r85b
+
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-tYoHzp/os-hwx8Cu/control/initial-password
+orca-driver: run-6cb3b8a3-068e-42ad-8db0-a890787e342f: blocked at C: terminal:failed
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-tYoHzp/os-hwx8Cu/repo: fatal: not a git repository (or any of the parent directories): .git
+orca-driver: run-7b9b2abc-8736-49eb-9e7b-bcc963092652: blocked at C: terminal:failed
+/tmp/orca-tmp-hSMctI/orca-snapshot-verify-JYKjFy/input.bundle is okay
+orca-driver: run-bc87c21b-3e4f-472f-8b16-e4a73a8ddcab: blocked at C: terminal:failed
+/tmp/orca-tmp-hSMctI/orca-snapshot-verify-Rz61z4/input.bundle is okay
+ ✓ tests/entry/panelSocketE2e.test.ts (3 tests) 6422ms
+   ✓ orca control against a real panel (C6, C7, C14) (3)
+     ✓ reads the summary, sends a command, looks it up, and replays it byte-identically 2462ms
+     ✓ C3: SIGTERM to a spawned panel removes the socket; its stderr names the socket 2052ms
+orca-driver: run-adf2199a-5b83-47db-99d1-6d1b40f968dd: blocked at C: terminal:failed
+/tmp/orca-tmp-hSMctI/orca-snapshot-verify-07Z3fD/input.bundle is okay
+orca-driver: run-ab41f21e-ced9-4d41-bf05-39df66de7f84: blocked at C: terminal:failed
+/tmp/orca-tmp-hSMctI/orca-snapshot-verify-FzoDUn/input.bundle is okay
+orca-driver: run-1ac0357c-7b63-46cf-8128-02783e8f2dce: blocked at C: terminal:failed
+/tmp/orca-tmp-hSMctI/orca-snapshot-verify-xdS0kh/input.bundle is okay
+orca-driver: run-e43e5d6f-6c36-4f4d-85b7-e9eb0eb3820e: blocked at C: terminal:failed
+/tmp/orca-tmp-hSMctI/orca-snapshot-verify-pKPIU3/input.bundle is okay
+orca-driver: run-44f25037-2a38-4aa7-89da-810f3c7f262c: blocked at C: terminal:failed
+/tmp/orca-tmp-hSMctI/orca-snapshot-verify-nL8tNV/input.bundle is okay
+orca-driver: run-d7c71138-13b9-4374-89e3-426b234e0874: blocked at C: terminal:failed
+/tmp/orca-tmp-hSMctI/orca-snapshot-verify-x5UbcA/input.bundle is okay
+ ✓ tests/control/acceptAttemptLanding.test.ts (9 tests) 28175ms
+   ✓ the attempt rebuilt from the archive snapshot (criterion 17) (1)
+     ✓ is the snapshot's tree path by path and byte by byte, with every path the attempt deleted gone 1821ms
+   ✓ accept-attempt lands an owner's accepted attempt after its checks (criteria 17, 20-23) (4)
+     ✓ rebuilds the attempt with its deletion, lands it by one merge commit whose tree the checks ran on, and records the acceptance; accounting untouched 2655ms
+     ✓ merges again and checks again when the tip moved while the checks ran 3145ms
+     ✓ writes nothing when the driver stops mid-check, and a new driver checks again and lands it 2942ms
+     ✓ finishes a landing the driver died after swapping, without a second merge 2376ms
+   ✓ accept-attempt refuses by name and lands nothing (criteria 18, 19) (4)
+     ✓ refuses an attempt that wrote outside its write set 1665ms
+     ✓ refuses an attempt that changed a file its checks are defined by 1796ms
+     ✓ names a failing setup command as `setup: <cmd>` and runs no check 2250ms
+     ✓ names a failing check by its command and exit 6909ms
+
+ Test Files  2 passed (2)
+      Tests  12 passed (12)
+   Start at  15:40:17
+   Duration  29.37s (tests 94%, setup 2%, import 2%, transform 2%)
+
+JSON report written to /private/tmp/claude-501/s/957305457100/scratchpad/clone-npmtest-r85b/.git/orca-gate/last-run.root.json
+test-affected: 0 skipped tests
+test-affected: JSON report: /private/tmp/claude-501/s/957305457100/scratchpad/clone-npmtest-r85b/.git/orca-gate/last-run.json (vitest results beside it: last-run.root.json, last-run.web.json)
+test-affected: load at end: 15:40  up 12 days, 10:02, 2 users, load averages: 17.81 26.76 33.65
+test-affected: that was a re-run of failed files, not a gate (exit 0)
+EXIT 0

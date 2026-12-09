@@ -95,10 +95,8 @@ Replaces the previous hand-off (its R8-3 remainder and R8-5 (a)–(h) are done; 
 `dc5d80af`, residue comments `676c82b1`) and R8-5 (a)–(h) (`98f83b44` b, `b6ee2aef` c, `24c4f551` f, `097b3ac9` d,
 `dbff85dd` e, `64f7eae0` g, `af360ede` h; (a) is evidence only). Boundary violations 0, Web graph cap 91,
 `controlTypes.ts` 403 lines with 49 listed own declarations (ceiling 49). `npm test` exit 0 on `676c82b1` and `097b3ac9`
-(each in a `git clone --local` copy; logs in the evidence dirs). **Open:** `npm test` on `af360ede` (R8-5 e–h) was still
-queued behind another agent's gate lock at hand-off (log `/private/tmp/claude-501/s/957305457100/scratchpad/logs/
-r85b-npmtest.log`); a direct vitest run of the six touched files passed (not a gate). Read that log's EXIT line, or run
-`npm test` once on the tip, before merging.
+(each in a `git clone --local` copy; logs in the evidence dirs). `npm test` on `af360ede` (R8-5 e–h, clone): exit 1 with two timing-sensitive failures, then `--rerun-failed` exit 0 (a
+re-run, not a gate); see spec §14 addendum.
 
 **Not done / for the controller:**
 
