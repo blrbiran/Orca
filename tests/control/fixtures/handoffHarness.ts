@@ -1,4 +1,5 @@
-import { createExecutionDriver, DriverCrash, type CrashPoint } from "../../../src/control/executionDriver.js";
+import { createExecutionDriver } from "../../../src/control/executionDriver.js";
+import { DriverCrash, type CrashPoint } from "../../../src/control/driverCore.js";
 import { readBudgetProposal } from "../../../src/control/queries.js";
 import type { ControlStore } from "../../../src/control/store.js";
 import { readHandoffRequest } from "../../../src/control/stopIntent.js";

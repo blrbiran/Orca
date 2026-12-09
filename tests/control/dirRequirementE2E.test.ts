@@ -32,7 +32,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { resolveGroupSelections } from "../../src/control/agentFreeze.js";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
 import { readPlacement } from "../../src/control/dirGroup.js";
-import type { CrashPoint } from "../../src/control/executionDriver.js";
+import type { CrashPoint } from "../../src/control/driverCore.js";
 import { integratePendingGroups } from "../../src/control/integrationPass.js";
 import { ledgerSources } from "../../src/control/ledgerAtRef.js";
 import { normalizeControlPlan } from "../../src/control/planImport.js";

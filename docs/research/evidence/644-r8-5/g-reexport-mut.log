@@ -1,0 +1,5 @@
+mutation: tests/agentTranscript/runListing.test.ts: s/^import \{ collectInto, readStartEnvelope \} from "..\/..\/src\/control\/executionDriver.js";/import { collectInto, readDriverRun as readDriverRunX, readStartEnvelope } from "..\/..\/src\/control\/executionDriver.js";/
+ tests/agentTranscript/runListing.test.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+tests/agentTranscript/runListing.test.ts(8,23): error TS2459: Module '"../../src/control/executionDriver.js"' declares 'readDriverRun' locally, but it is not exported.
+exit=2

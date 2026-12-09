@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { canonicalBytes } from "../../../src/control/canonicalJson.js";
 import { resolveGroupSelections } from "../../../src/control/agentFreeze.js";
 import type { PartialSelection } from "../../../src/control/agentSelection.js";
-import type { CrashPoint } from "../../../src/control/executionDriver.js";
+import type { CrashPoint } from "../../../src/control/driverCore.js";
 import type { ExecutionPort } from "../../../src/control/executionPort.js";
 import { readArchivedPlan, readBudgetProposal } from "../../../src/control/queries.js";
 import { assembleControlRuntime, type ControlRuntime } from "../../../src/panel/controlAssembly.js";

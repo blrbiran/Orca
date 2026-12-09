@@ -12,7 +12,7 @@ import type { ControlStore } from "../../src/control/store.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { acceptDeliveries } from "../../src/control/deliveredAcceptance.js";
-import { write } from "../../src/control/executionDriver.js";
+import { write } from "../../src/control/driverCore.js";
 import { deliveredAcceptanceSatisfied, deliveredAcceptanceTarget } from "../../src/control/groupAcceptanceRecord.js";
 import { webFixture } from "./fixtures/web.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";

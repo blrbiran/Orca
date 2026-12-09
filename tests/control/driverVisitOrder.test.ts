@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { blockRun } from "../../src/control/executionDriver.js";
+import { blockRun } from "../../src/control/driverCore.js";
 import { freezeRun } from "../../src/control/stopIntent.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { requestState } from "./fixtures/handoffHarness.js";

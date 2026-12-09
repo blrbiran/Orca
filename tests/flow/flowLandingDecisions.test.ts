@@ -6,7 +6,8 @@
  * ledger-only commit, once. Every assertion reads git or the store.
  */
 import { describe, expect, it } from "vitest";
-import { DriverCrash, createExecutionDriver } from "../../src/control/executionDriver.js";
+import { createExecutionDriver } from "../../src/control/executionDriver.js";
+import { DriverCrash } from "../../src/control/driverCore.js";
 import { listPendingDecisions } from "../../src/control/pendingDecisions.js";
 import { insertFlowRun } from "../../src/flow/store.js";
 import { driverHarness, git } from "../control/fixtures/driverHarness.js";

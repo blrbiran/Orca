@@ -1,6 +1,7 @@
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { validateAllowanceCheckpoint } from "../../src/control/fundedAllowance.js";
-import { readDriverRun, readStartEnvelope } from "../../src/control/executionDriver.js";
+import { readStartEnvelope } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/driverCore.js";
 import { readCommittedCheckpoint } from "../../src/control/checkpoints.js";
 import { readArtifact, writeArtifact } from "../../src/control/archive.js";
 import { afterAll, describe, expect, it } from "vitest";

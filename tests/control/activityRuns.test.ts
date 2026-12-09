@@ -4,7 +4,8 @@ import { settleProviderAttempt, deliverScheduledStart, beginProviderAttempt } fr
 import { settleHandoffRequest } from "../../src/control/stopIntent.js";
 import { applyPanelShutdown } from "../../src/panel/controlLifecycle.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { blockRun, collectInto, LATER_ERROR, readDriverRun } from "../../src/control/executionDriver.js";
+import { collectInto, LATER_ERROR } from "../../src/control/executionDriver.js";
+import { blockRun, readDriverRun } from "../../src/control/driverCore.js";
 import type { RunProgress } from "../../src/control/schema.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { driverHarness } from "./fixtures/driverHarness.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyApprovePendingDecision, applyRejectPendingDecision } from "../../src/control/decisionCommands.js";
 import { deliverSchedulerWakes } from "../../src/control/dispatch.js";
-import { write } from "../../src/control/executionDriver.js";
+import { write } from "../../src/control/driverCore.js";
 import { flagDecision, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
 import { applyDecisionAllowances } from "../../src/control/groupAllowances.js";
 import { listPendingDecisions, readPendingDecision } from "../../src/control/pendingDecisions.js";

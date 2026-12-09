@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resumeBlockedDriverRun } from "../../src/control/driveRecord.js";
-import { blockRun, stepA1 } from "../../src/control/executionDriver.js";
+import { stepA1 } from "../../src/control/executionDriver.js";
+import { blockRun } from "../../src/control/driverCore.js";
 import { REVIEW_DIFF_MAX_BYTES, reviewRequirements } from "../../src/control/requirementReview.js";
 import { settleNeverStartedRunInTransaction } from "../../src/control/stopIntent.js";
 import { newRound, writeRound } from "../../src/control/requirementRecords.js";

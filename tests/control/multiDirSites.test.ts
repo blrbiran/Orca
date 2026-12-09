@@ -12,7 +12,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { writeArtifact } from "../../src/control/archive.js";
 import { groupRepoId } from "../../src/control/dirGroup.js";
 import { ControlError } from "../../src/control/errors.js";
-import { savedReport } from "../../src/control/executionDriver.js";
+import { savedReport } from "../../src/control/driverCore.js";
 import { dirTargetRepoId, multiPrimaryRepoId } from "../../src/control/multiGroup.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";

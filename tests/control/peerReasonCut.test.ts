@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ControlError } from "../../src/control/errors.js";
-import { describeError } from "../../src/control/executionDriver.js";
+import { describeError } from "../../src/control/driverCore.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { profileSnapshot } from "./fixtures/web.js";

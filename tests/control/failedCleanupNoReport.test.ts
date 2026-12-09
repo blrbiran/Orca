@@ -3,7 +3,8 @@ import { existsSync, mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { driverHarness } from "./fixtures/driverHarness.js";
-import { CLEANUP_AWAITING_STOP_RECHECK_MS, saveDriverRun, stepCleanupFailed } from "../../src/control/executionDriver.js";
+import { CLEANUP_AWAITING_STOP_RECHECK_MS, stepCleanupFailed } from "../../src/control/executionDriver.js";
+import { saveDriverRun } from "../../src/control/driverCore.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
 
 /**

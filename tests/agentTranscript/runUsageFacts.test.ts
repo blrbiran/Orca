@@ -8,7 +8,8 @@
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { collectInto, readDriverRun, readStartEnvelope } from "../../src/control/executionDriver.js";
+import { collectInto, readStartEnvelope } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/driverCore.js";
 import type { TranscriptEntry } from "../../src/control/schema.js";
 import { recordUsage } from "../../src/control/usage.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";

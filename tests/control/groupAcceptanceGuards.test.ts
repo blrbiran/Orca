@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readGroupActivity } from "../../src/control/activity.js";
-import { write } from "../../src/control/executionDriver.js";
+import { write } from "../../src/control/driverCore.js";
 import { acceptGroups, type GroupAcceptanceCheck, type GroupAcceptanceDeps } from "../../src/control/groupAcceptance.js";
 import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";

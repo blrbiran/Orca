@@ -7,7 +7,8 @@ import {
 } from '../../src/control/savedResultProtocol.js';
 import {candidateSchema} from '../../src/control/schema.js';
 import {driverHarness} from './fixtures/driverHarness.js';
-import {collectInto,readDriverRun,readStartEnvelope} from '../../src/control/executionDriver.js';
+import { collectInto, readStartEnvelope } from '../../src/control/executionDriver.js';
+import { readDriverRun } from '../../src/control/driverCore.js';
 import {createHash} from 'node:crypto';
 import {settlementArtifact} from '../../src/control/usageSettlement.js';
 

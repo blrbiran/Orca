@@ -7,7 +7,8 @@ import { baseCheckNoteId, checkBases, runBaseCheck, type BaseCheckRun } from "..
 import { acceptanceSetupDigest } from "../../src/control/acceptanceFailureIdentity.js";
 import { acceptanceCommands } from "../../src/control/groupAcceptance.js";
 import { BASE_CHECK_EVIDENCE_PREFIX, baseCheckEvidence, baseCheckLine, baseCheckScopeOf, listBaseChecks, readBaseCheck, requestBaseCheck } from "../../src/control/baseCheckRecord.js";
-import { replenishStartWakes, write } from "../../src/control/executionDriver.js";
+import { replenishStartWakes } from "../../src/control/executionDriver.js";
+import { write } from "../../src/control/driverCore.js";
 import { liveNotesOf, LIVE_NOTES_FILE } from "../../src/control/liveNotes.js";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";

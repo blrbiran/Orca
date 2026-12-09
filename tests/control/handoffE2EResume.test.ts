@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { lookupCommandResult } from "../../src/control/commandLedger.js";
-import { readDriverRun } from "../../src/control/executionDriver.js";
+import { readDriverRun } from "../../src/control/driverCore.js";
 import { readStopIntent } from "../../src/control/stopIntent.js";
 import { shutdownCommandId } from "../../src/panel/controlLifecycle.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";

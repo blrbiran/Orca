@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createExecutionDriver, DriverCrash, type CrashPoint } from "../../src/control/executionDriver.js";
+import { createExecutionDriver } from "../../src/control/executionDriver.js";
+import { DriverCrash, type CrashPoint } from "../../src/control/driverCore.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 
 // #644 S5 Task 10: the recovery matrix the legacy round owned, proved on the production boot path instead.

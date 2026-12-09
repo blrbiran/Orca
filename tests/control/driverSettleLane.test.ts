@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deliverSchedulerWakes } from "../../src/control/dispatch.js";
-import { DriverCrash, type ExecutionDriver } from "../../src/control/executionDriver.js";
+import { type ExecutionDriver } from "../../src/control/executionDriver.js";
+import { DriverCrash } from "../../src/control/driverCore.js";
 import { readGroup } from "../../src/control/queries.js";
 import { createWebWakeHandlers } from "../../src/control/webDispatch.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
