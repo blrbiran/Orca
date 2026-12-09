@@ -1,99 +1,40 @@
-export type BudgetAmount = {tokens:number|null;activeMs:number;attempts:number;sessions:number};
-export type Amount = { tokens: number; activeMs: number; attempts: number; sessions: number };
+// #644 round eight (spec 2026-12-09-spine-remainder-design.md §2): a wire type the server already declares is
+// re-exported here, type-only, never copied. The browser bundle cannot change (types are erased); the import gate allows
+// a web/src type edge into src/** only from this file, and caps how many src files the Web program reaches
+// (scripts/check-web-type-graph.mjs). What is still declared below is the remainder (R8-3..R8-5).
+import type { ChecksReadV1 } from "../../src/control/checks/settings.js";
+export type { ChecksReadV1 };
+import type { IdeaShapeFinding } from "../../src/control/ideaCodeShapes.js";
+export type { IdeaShapeFinding };
+import type { RecoveryOf } from "../../src/control/savedResultProtocol.js";
+export type { RecoveryOf };
+import type { CheckRetry } from "../../src/control/taskResultProtocol.js";
+export type { CheckRetry };
+import type { BudgetAmount } from "../../src/control/tokenPolicy.js";
+export type { BudgetAmount };
+import type { Amount } from "../../src/control/types.js";
+export type { Amount };
+import type {
+  ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1,
+  AllocationViewV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
+  CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ControlConfigV1, EstimateViewV1,
+  EvidenceManifestV1, FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, LiveNoteViewV1, OrchestrationViewV1,
+  OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, ProfileBindingV1, RecoveryViewV1, RepositoryWorkspaceV1,
+  RequirementSummaryV1, ResultOutputV1, RunActivityV1, RunResultsV1, TaskHandoffContentV1, TaskHandoffViewV1,
+  UsageViewV1, WorkItemProgressV1,
+} from "../../src/control/webProtocol.js";
+export type {
+  ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1,
+  AllocationViewV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
+  CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ControlConfigV1, EstimateViewV1,
+  EvidenceManifestV1, FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, LiveNoteViewV1, OrchestrationViewV1,
+  OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, ProfileBindingV1, RecoveryViewV1, RepositoryWorkspaceV1,
+  RequirementSummaryV1, ResultOutputV1, RunActivityV1, RunResultsV1, TaskHandoffContentV1, TaskHandoffViewV1,
+  UsageViewV1, WorkItemProgressV1,
+};
+
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
-export type ProfileBindingV1 = { profileId: string; profileHash: string };
-
-export type CapabilityViewV1 = {
-  usageObservation: "realtime" | "phase-end" | "unavailable";
-  budgetEnforcement: "bounded" | "soft" | "unavailable";
-  contextObservation: "realtime" | "phase-end" | "unavailable";
-  handoffControl: "durable" | "phase-end" | "unavailable";
-  handoffExecution: "mechanical-in-run-v1" | "model-assisted-v1" | null;
-  contextWindowTokens: number | null;
-  requestBoundProof: null | {
-    scheme: "adapter-request-bound-v1";
-    version: string;
-    workDimensions: Array<keyof Amount>;
-    handoffDimensions: Array<keyof Amount>;
-    evidenceKind: string;
-  };
-};
-
-export type ControlConfigV1 = {
-  schema: "orca-control-config-v1";
-  epoch: string;
-  repositories: Array<{ repoId: string; displayName: string }>;
-  plans: Array<{ planId: string; repoId: string; displayName: string }>;
-  profiles: Array<{
-    profileId: string;
-    profileHash: string;
-    allowedWorkKinds: WorkKind[];
-    contextTokenizer: null | { tokenizerId: string; tokenizerVersion: string };
-    workMaxOutputTokens: number | null;
-    declared: CapabilityViewV1;
-    observed: CapabilityViewV1;
-    observedAt: string;
-    probeFailureCode: string | null;
-    /** Tester follow-up B T3 (#224) / F §4 (#173): the estimator preflight's instruction version; null without one, absent from older panels. #381: read by nothing, no longer sent. */
-    estimatorInstructionVersion?: string | null;
-  }>;
-  /** null when this panel was started without --estimator-profile/--estimate-mode (ruling R7). */
-  defaults: null | { estimatorProfileId: string; estimatorProfileHash: string; estimateMode: "strict" | "soft" };
-  /** Ruling R6. The only authority on whether a port is configured; not probeFailureCode. */
-  executionPort: "configured" | "unconfigured";
-  /** Issue 92: why there is no port, when the panel's boot knows; absent otherwise. */
-  executionPortReason?: string;
-  errorCatalog: Array<{ code: string; status: number }>;
-};
-
-export type IdeaShapeFinding = {
-  kind: "changed" | "mixed" | "unstated" | "not-mentioned" | "statement-only" | "limit";
-  key: string;
-  expected: string[];
-  found: Array<{ location: string; signature: string }>;
-  skipped?: number;
-};
 type AcceptedIdeaShapes = { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
-
-/** N1 spec §11.2: the requirement line of the summary (webProtocol.ts requirementSummarySchema, field for field). */
-export type RequirementSummaryV1 = {
-  roundNo: number | null;
-  roundState: null | "drafting" | "awaiting-answers" | "answered" | "interrupted" | "failed";
-  openQuestions: number;
-  draftNo: number | null;
-  draftState: null | "drafting" | "awaiting-review" | "accepted" | "rejected" | "invalid" | "interrupted" | "failed";
-  waiting: null | "requirement-budget-exhausted" | "requirement-usage-unknown";
-  reasonCode: string | null;
-  exportState: "not-due" | "pending" | "done" | "conflict";
-  used: Amount;
-  reserved: Amount;
-  limit: BudgetAmount;
-  usageUnknown: boolean;
-  /** Final review finding 4: the requirement's call the driver blocked, and why (webProtocol.ts). */
-  /** Plan follow-up B, T10: `next` is the `orca requirement set-agent` command, on a call blocked on its agent. */
-  blockedRun: { runId: string; reason: string | null; next?: string } | null;
-  /** Spec 2026-10-27 single-call unknown usage §9 R1, R6: only when blockedRun is blocked on unknown usage -- the grant its retry charges. */
-  blockedRunCharge?: { tokens: number; usageLowerBound: number | null };
-  /** Issue #75: the requirement's slug once a round named one. Optional so literal fixtures need no edit; the server always sends it. */
-  slug?: string | null;
-  /** Task 10a: the short title the latest clarify round gave; absent while none did. Cards show it before the goal. */
-  title?: string;
-  /** Issue 91 review fix: present only on a handoff-unresolved stop -- whether recovery-retry can act on it. */
-  stopRetryable?: boolean;
-  /** Dogfood finding (1): only when the current step ended requirement-agent-quota -- the provider's text, its reset (epoch ms), the next step. */
-  agentQuota?: { detail: string | null; resetAt: number | null; next: string };
-  /** #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted. */
-  ideaShapes?: IdeaShapeFinding[];
-  acceptedIdeaShapes?: AcceptedIdeaShapes;
-  acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> };
-  /** #542: a person's amendments of accepted criteria, in order. */
-  criterionAmendments?: CriterionAmendmentV1[];
-  /** Tester #542: only while clarification is open and the latest round is a closing round; `closingAfter` only when it failed. */
-  closing?: true;
-  closingAfter?: number;
-  /** Tester #548: only when the latest chain round states no delivery order and an earlier one stated one (chain positions). */
-  deliveryOrderDropped?: { stated: number; latest: number };
-};
 
 export type GroupSummaryV1 = {
   groupId: string;
@@ -246,8 +187,6 @@ export type GroupOrchestrationV1 = {
   waitingFor: string[];
   refusal: { code: string; count: number; persistent: boolean } | null;
 };
-/** Kanban spec §3.2: GET /api/control/orchestration. */
-export type OrchestrationViewV1 = { schema: "orca-orchestration-v1"; revision: number; maxRunningGroups: number; runningGroups: number };
 
 /** Debug task plan Task 3: a piece of the frozen input that could not be read (src/control/debugInput.ts). */
 export type DebugInputPieceV1 = "run" | "base" | "attemptSha" | "objects" | "contract";
@@ -463,17 +402,6 @@ export type GroupHistoryV1 = {
   unreadable: Array<{ groupId: string; reason: string; requirement: boolean | null }>;
   nextCursor: string | null;
 };
-
-export type FieldProvenanceV1 = { provenance: "complex-1m-default" | "model" | "human" | "system"; estimateId: string | null };
-export type AmountProvenanceV1 = { tokens: FieldProvenanceV1; activeMs: FieldProvenanceV1; attempts: FieldProvenanceV1; sessions: FieldProvenanceV1 };
-export type AllocationViewV1 = {
-  ownerKind: "estimate" | "task" | "goal-review" | "reserve";
-  ownerId: string;
-  bucket: "work" | "handoff" | "review" | "reserve";
-  state: "draft-encumbered" | "confirmed" | "active" | "held" | "continuing" | "retrying" | "terminal" | "unknown";
-  amount: BudgetAmount;
-  fieldProvenance: AmountProvenanceV1;
-};
 export type WorkItemViewV1 = {
   /** Absent on older servers: preserve finite draft reservation semantics. */
   tokenAccountingMode?: "finite-legacy" | "optional-v1";
@@ -637,50 +565,6 @@ export type RunViewV1 = {
   outputBound?: number;
   outputBoundExceededBy?: number;
 };
-export type BudgetEstimateV1 = {
-  schema: "budget-estimate-v1";
-  planHash: string;
-  tasks: Array<{
-    taskId: string;
-    complexity: "S" | "M" | "L" | "XL";
-    confidence: "low" | "medium" | "high";
-    work: Amount;
-    handoff: Amount;
-    rationale: string;
-    assumptions: string[];
-  }>;
-  goalReviewReserve: Amount;
-  groupRationale: string;
-};
-export type EstimateViewV1 = {
-  estimateId: string;
-  estimateVersion: number;
-  state: "queued" | "running" | "start-unknown" | "ready" | "failed" | "interrupted" | "blocked-capability" | "input-too-large" | "withdrawn";
-  profile: ProfileBindingV1 | null;
-  mode: "strict" | "soft";
-  requestHash: string | null;
-  outputHash: string | null;
-  output: BudgetEstimateV1 | null;
-  reasonCode: string | null;
-  compatibilityReasonCodes?: string[];
-  proposalVersion?: number;
-  repairs?: string[];
-  origin?: { kind: "auto-retry"; of: string; problems: string[] };
-  retriedAs?: string;
-  retrySkipped?: string;
-  /** W6: built from contracts a plan change has since replaced; its suggestions are not applied. Absent reads as false. */
-  stale?: boolean;
-};
-export type CheckpointViewV1 = { checkpointId: string; taskId: string; runId: string; state: "complete" | "partial" | "unknown"; snapshotHash: string | null; evidenceIds: string[] };
-export type HandoffRequestViewV1 = {
-  requestId: string;
-  runId: string;
-  state: "request-pending" | "latched" | "collecting" | "settled-recoverable" | "settled-restartable" | "settled-unrecoverable" | "settled-failed" | "outcome-unknown";
-  deadlineAt: string;
-  phaseAttemptOrdinal: number;
-  failureCode: string | null;
-  evidenceIds: string[];
-};
 export type GroupViewV1 = {
   schema: "orca-control-group-v1";
   epoch: string;
@@ -767,10 +651,6 @@ export interface EstimateHistoryV1 {
 
 /** Tester follow-up G Part 4: a stored file's state (src/control/taskHandoffs.ts). */
 export type HandoffFileStateV1 = { state: "stored" | "truncated" | "missing" | "invalid"; reason: "empty" | "too-large" | "not-utf8" | "too-many-lines" | "not-a-file" | "notes-only" | null; bytes: number | null };
-export type TaskHandoffViewV1 = { taskId: string; runId: string; outcome: string; handoff: HandoffFileStateV1; summary: HandoffFileStateV1; summaryText: string | null; recordedAt: number; notesMerged: number };
-export type LiveNoteViewV1 = { noteId: string; taskId: string; text: string; at: number; by: string; state: "queued" | "delivered" | "undelivered"; delivered: { runId: string; phase: "plan" | "execute" | "verify"; attempt: number; at: string } | null };
-/** GET /api/control/groups/:groupId/handoffs/:taskId/:runId. */
-export type TaskHandoffContentV1 = { schema: "orca-task-handoff-v1"; groupId: string; taskId: string; runId: string; record: TaskHandoffViewV1; handoff: string | null; summary: string | null };
 
 export type SpendPeriodV1 = "total" | "week" | "month";
 /** Accounts spec §6.3.1: `scope` is `all` or `repo:<repoId>`; projected on a group view, never a command outcome. */
@@ -789,50 +669,6 @@ export type CapStatusV1 = {
 export type UsageModelEntryV1 = {
   model: string | null; input: number; output: number; cacheRead: number; cacheWrite: number; tokens: number;
   reasoning?: number | null; cacheWrite5m?: number | null; cacheWrite1h?: number | null; requests?: number | null; maxRequestInput?: number | null;
-};
-export type UsageViewV1 = {
-  schema: "orca-usage-view-v1";
-  scope: string;
-  from: number | null;
-  to: number | null;
-  now: number;
-  calendar: { timeZone: string; weekStart: number };
-  spendRevision: number;
-  headline: { total: number; week: number; month: number };
-  range: {
-    tokens: number;
-    byModel: Array<UsageModelEntryV1>;
-    /** Raw usage detail spec 2026-11-13 §3: the same split per model and phase (the unattributed bucket per phase, model null). */
-    byModelPhase?: Array<UsageModelEntryV1 & { phase: string | null }>;
-    groups: Array<{ key: string | null; tokens: number }>;
-  };
-  counts: { unattributedRows: number; breakdownMismatchRows: number; unknownUsageRuns: number };
-  caps: CapStatusV1[];
-};
-
-export type RecoveryViewV1 = {
-  schema: "orca-control-recovery-v1";
-  epoch: string;
-  dispatchBlocked: boolean;
-  blockers: Array<{ scope: "global" | "group" | "run"; groupId: string; runId: string | null; code: string; evidenceIds: string[] }>;
-  terminalRuns?: Array<{ groupId: string; taskId: string; runId: string; outcome: string; next: "settle-usage" | "close-run"; outOfBounds?: string[]; retryAfter?: string }>;
-  blockedRuns?: Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }>;
-  blockedCalls?: Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }>;
-  /** Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, with the commands that move it. */
-  heldTasks?: Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }>;
-  /** #478: a task waiting after a live-ceiling stop, with every way on. */
-  ceilingStops?: Array<{ groupId: string; taskId: string; runId: string; cause: "group" | "pause-line"; next: string[] }>;
-  /** Stuck-runs spec 2026-11-17 S4: a run a stop could not end, still running, with the commands that move it. */
-  unresolvedRuns?: Array<{ groupId: string; taskId: string; runId: string; code: "handoff-unresolved" | "abandon-unresolved"; next: string[] }>;
-  /** Tester follow-up K: a group a spend cap stopped, with the command that raises the cap. */
-  capBlocked?: Array<{ groupId: string; scope: string; period: string; capTokens: number; grantTokens: number | null; next: string }>;
-};
-export type EvidenceManifestV1 = {
-  schema: "orca-run-evidence-v1";
-  runId: string;
-  /** Tester #469: an entry whose bytes are gone from disk is `missing: true` with no byte length. */
-  entries: Array<{ evidenceId: string; kind: string; sha256: string; byteLength: number; downloadUrl: string }
-    | { evidenceId: string; kind: string; sha256: string; byteLength: null; missing: true; downloadUrl: string }>;
 };
 /** Tester follow-up E §5 (#241): a group's acceptance on its final tip (src/control/groupAcceptanceRecord.ts). */
 /** Tester follow-up G spec §3.3: a requirement group's review against its acceptance criteria. */
@@ -947,28 +783,6 @@ export const WEB_ACTIVITY_KINDS = [
   "closed", "unclosed",
 ] as const;
 export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
-export type ActivityEntryV1 = { seq: number; groupId: string; taskId: string | null; runId: string | null; at: number; kind: ActivityKindV1; body: Record<string, unknown> };
-/** GET /api/control/runs/:runId/activity -- the run's newest 200 rows, newest first. */
-export type RunActivityV1 = { schema: "orca-run-activity-v1"; runId: string; entries: ActivityEntryV1[] };
-
-export type CommandErrorV1 = { code: string; message: string; commandRevision: number | null; evidenceIds: string[]; retryable: boolean };
-export type CommandTargetV1 =
-  | { kind: "group"; groupId: string }
-  | { kind: "task"; groupId: string; taskId: string }
-  | { kind: "run"; groupId: string; runId: string }
-  | { kind: "global"; epoch: string }
-  | { kind: "repository"; repoId: string }
-  | { kind: "operator"; operatorId: string }
-  | { kind: "spend" }
-  | { kind: "corrections" }
-  | { kind: "orchestration" }
-  | { kind: "flows" }
-  // Scheduled flows and groups plan B2: the plan library scope and a schedule's own scope.
-  | { kind: "plan-library" }
-  | { kind: "schedule"; scheduleId: string };
-
-/** What a mutation POST carries: an id the ledger dedupes on, the revision it expects, and the verb's payload. */
-export type CommandEnvelopeV1 = { commandId: string; expectedRevision: number; payload?: unknown };
 export type AmountDimensionV1 = "tokens" | "activeMs" | "attempts" | "sessions";
 export type ProposalTargetV1 =
   | { scope: "task"; taskId: string; allocation: "work" | "handoff"; dimension: AmountDimensionV1 }
@@ -1066,144 +880,6 @@ export type ProposalSetAgentPayloadV1 = {
   scope: { kind: "group"; slot: "worker" | "estimator" | "reconcile" } | { kind: "task"; taskId: string };
   partial: PanelPartialSelectionV1 | null;
 };
-
-export type CommandSuccessV1 = {
-  schema: "orca-command-success-v1";
-  commandId: string;
-  actorId: string;
-  verb: "import-plan" | "proposal-edit" | "estimate" | "confirm" | "start" | "pause-dispatch" | "handoff-stop" | "resume-dispatch" | "resume-from-handoff" | "set-limit" | "continue-task" | "add-live-note" | "usage-pause-decide" | "recovery-retry" | "retry-task" | "verify-saved-result" | "settle-unknown-usage" | "settle-approximate-usage" | "close-run" | "accept-attempt" | "abandon-run" | "reopen-task" | "accept-no-change" | "shutdown" | "set-workspace-mode" | "set-agent-preferences" | "apply-agent-update" | "proposal-set-agent" | "set-task-labels" | "set-task-loop"
-    | "requirement-open" | "requirement-answer" | "requirement-consensus" | "requirement-draft-feedback" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-clarify-more" | "requirement-classify" | "requirement-revise" | "requirement-set-agent" | "requirement-amend-criterion" | "requirement-resplit"
-    | "set-spend-cap" | "clear-spend-cap" | "set-usage-calendar" | "set-integration-scheme" | "set-criteria-review" | "set-group-integration" | "retry-integration" | "integrate-now" | "resolve-integration-conflict" | "recheck-acceptance" | "waive-acceptance" | "accept-test-changes" | "answer-preexisting-failure" | "review-accept" | "review-rerun" | "review-fix"
-    | "set-spend-cap" | "clear-spend-cap" | "set-usage-calendar" | "set-integration-scheme" | "set-criteria-review" | "set-group-integration" | "retry-integration" | "integrate-now" | "resolve-integration-conflict" | "recheck-acceptance" | "waive-acceptance" | "accept-test-changes" | "allow-request" | "revoke-allowance"
-    | "archive-group" | "unarchive-group" | "close-group" | "unclose-group" | "approve-pending-decision" | "reject-pending-decision" | "ratify-flagged-decision" | "set-orchestration-settings" | "add-group-dependency" | "remove-group-dependency" | "correction-debug-open" | "system-debug-open"
-    | "correction-record" | "correction-close" | "correction-withdraw"
-    | "set-check-settings" | "set-scheduled-check" | "set-check-locks" | "run-check-now" | "resume-check"
-    | "set-flow-settings" | "set-flow-locks"
-    | "flow-start" | "flow-message" | "flow-plan" | "flow-rerun" | "flow-answer" | "flow-effect" | "flow-pool" | "flow-plan-step"
-    | "resolve-folder-change"
-    | "multi-dir-landing"
-    | "plan-library-save" | "plan-library-import" | "plan-library-archive"
-    | "schedule-set" | "schedule-enable" | "schedule-remove" | "schedule-resume" | "schedule-from-group";
-  target: CommandTargetV1;
-  commandRevision: number | null;
-  projectionSeq: number | null;
-  effectivePayloadHash: string;
-  authorityCommandHash: string;
-  result:
-    | {kind:"saved-result-verification-started";taskId:string;runId:string;recoveryOf:RecoveryOf}
-
-    | { kind: "usage-settled"; taskId: string; runId: string; generation: number; charged: { work: Omit<Amount, "tokens"> & { tokens: number | null }; handoff: Amount }; at: number; method: "remaining-grant" | "owner-acknowledged-unmetered" | "approximate-floor" | "known-zero" | "observed-floor" }
-    | { kind: "imported"; groupId: string; estimateId: string | null; estimateState: "queued" | "blocked-capability" | "input-too-large" | "none"; estimateReasonCode: string | null }
-    | { kind: "proposal-edited"; proposalVersion: number }
-    | { kind: "estimate-created"; estimateId: string; estimateVersion: number; estimateState: "queued" | "blocked-capability" | "input-too-large"; reasonCode: string | null; wakeId: string | null }
-    | { kind: "confirmed"; executionSnapshotHash: string }
-    | { kind: "scheduled"; operation: "start" | "resume-dispatch"; wakeId: string }
-    | { kind: "queued-for-slot"; operation: "start" | "resume-dispatch"; ahead: number }
-    | { kind: "resumed"; operation: "resume-dispatch"; waitingOn?: "blocked-task" }
-    | { kind: "paused"; stopMode: "pause" }
-    | { kind: "handoff-stopped"; stopRevision: number; acceptedAt: string; handoffDeadlineAt: string; frozenRunIds: string[]; requestIds: string[] }
-    | { kind: "resumed-from-handoff"; wakeId: string; pendingRuns: Array<{ taskId: string; continuationIntentId: string; pendingRunId: string; claimOrdinal: number }> }
-    | { kind: "limit-set"; limit: BudgetAmount }
-    | { kind: "workspace-mode-set"; repoId: string; workspaceMode: "worktree" | "clone" }
-    | { kind: "integration-scheme-set"; repoId: string; integration: IntegrationSchemeV1 }
-    // A retired verb's stored answer (checks spec §4.4): still readable from the command history.
-    | { kind: "integration-check-set"; repoId: string; integrationCheck: { enabled: boolean; command: string | null } }
-    | { kind: "check-settings-set"; repoId: string | null; checks: ChecksLayerV1 }
-    | { kind: "scheduled-check-set"; repoId: string | null; scheduled: ScheduledCheckV1[] }
-    | { kind: "check-locks-set"; locks: CheckLockV1[] }
-    // Flow engine spec §11.2: the flow settings layer written (repoId null = global) and the global lock list.
-    | { kind: "flow-settings-set"; repoId: string | null; flows: FlowsLayerV1 }
-    | { kind: "flow-locks-set"; locks: FlowLockV1[] }
-    // Flow engine spec §14.2: what each flow verb did.
-    | { kind: "flow-started"; flowRunId: string; groupId: string }
-    | { kind: "flow-message-stored"; flowRunId: string; seq: number; state: "accepted" | "applied" | "rejected" | "excluded"; reason: string | null; deduped: boolean; held?: string[]; release?: string }
-    | { kind: "flow-plan-made"; flowRunId: string; planNo: number }
-    | { kind: "flow-plan-run"; flowRunId: string; planNo: number }
-    | { kind: "flow-plan-discarded"; flowRunId: string; planNo: number }
-    | { kind: "flow-answered"; flowRunId: string; stepKey: string; answer: "ask" | "needs" | "clarify" | "consensus" }
-    | { kind: "flow-effect-done"; recordId: string; action: "confirm" | "enact" | "discard"; state: "running" | "restaged" | "discarded"; replacedBy?: string }
-    | { kind: "flow-pool-raised"; flowRunId: string; poolTokens: number }
-    // Scheduled flows and groups spec §5.3, §5.6: a library save or import, and an archive.
-    | { kind: "plan-library-saved"; entryId: string; version: number; sha256: string; appended: boolean }
-    | { kind: "plan-library-archived"; entryId: string }
-    // Scheduled flows and groups spec §6, §11.1: a schedule's writes.
-    | { kind: "schedule-set"; scheduleId: string }
-    | { kind: "schedule-enabled"; scheduleId: string; enabled: boolean }
-    | { kind: "schedule-removed"; scheduleId: string }
-    | { kind: "schedule-resumed"; scheduleId: string }
-    // Gaps spec §4.6, §5.5: a feedback intake's clarify round answered; a step of the running plan answered.
-    | { kind: "flow-feedback-answered"; flowRunId: string; messageSeq: number; answer: "clarify" | "consensus" }
-    | { kind: "flow-plan-step-applied"; flowRunId: string; planNo: number; stepKey: string; choice: "run" | "accept-unchanged" }
-    | { kind: "check-run-requested"; repoId: string; checkKind: CheckKindV1; targets: string[] }
-    | { kind: "check-resumed"; repoId: string; checkKind: CheckKindV1; targets: string[] }
-    | { kind: "criteria-review-set"; repoId: string; enabled: boolean }
-    | { kind: "group-integration-set"; groupId: string; integration: IntegrationSchemeV1 }
-    | { kind: "integration-retried"; groupId: string }
-    | { kind: "integration-requested"; groupId: string }
-    | { kind: "integration-resolution-started"; groupId: string }
-    | { kind: "acceptance-recheck-requested"; groupId: string; tip: string }
-    | { kind: "acceptance-waived"; groupId: string; tip: string }
-    | { kind: "test-changes-accepted"; groupId: string; tip: string; digest: string }
-    | { kind: "preexisting-failure-answered"; groupId: string; command: string; answer: PreexistingFailureAnswerV1 }
-    | { kind: "review-accepted"; groupId: string }
-    | { kind: "review-rerun-requested"; groupId: string }
-    | { kind: "review-fix-opened"; groupId: string; taskId: string }
-    | { kind: "request-allowed"; allowanceId: string | null; settled: string[]; retry?: unknown }
-    | { kind: "allowance-revoked"; allowanceId: string }
-    | { kind: "folder-change-resolved"; groupId: string; action: "take-folder" | "recheck" | "withhold" }
-    | { kind: "multi-dir-landing-set"; groupId: string; action: "retry-rest" | "mark-resolved" }
-    | { kind: "archived"; groupId: string; at: number }
-    | { kind: "run-closed"; runId: string; taskId: string; alreadyClosed: boolean }
-    | { kind: "attempt-accept-requested"; runId: string; taskId: string }
-    | { kind: "run-abandon-requested"; runId: string; taskId: string; stop: "not-started" | "live-ceiling" | "no-live-ceiling" }
-    | { kind: "unarchived"; groupId: string; paused?: true }
-    | { kind: "closed"; groupId: string; at: number }
-    | { kind: "unclosed"; groupId: string; paused?: true }
-    | { kind: "pending-decision-approved"; pendingId: string; decisionId: string }
-    | { kind: "pending-decision-rejected"; pendingId: string; correctionId: string }
-    | { kind: "flagged-decision-ratified"; decisionId: string }
-    | { kind: "debug-group-opened"; groupId: string; correctionId: string; created: boolean }
-    | { kind: "system-debug-opened"; groupId: string; created: boolean }
-    | { kind: "correction-recorded"; correctionId: string }
-    | { kind: "correction-closed"; correctionId: string; relPath: string; alreadyClosed: boolean }
-    | { kind: "correction-withdrawn"; correctionId: string; review: "written" | "duplicate" | "skipped"; debugGroups: Array<{ groupId: string; state: "archived" | "started: left running" }> }
-    | { kind: "agent-preferences-set"; operatorId: string; revision: number }
-    | { kind: "agent-installations-updated"; operatorId: string; revision: number; beforeHash: string; afterHash: string }
-    | { kind: "spend-cap-set"; revision: number }
-    | { kind: "spend-cap-cleared"; revision: number }
-    | { kind: "usage-calendar-set"; revision: number }
-    | { kind: "orchestration-settings-set"; maxRunningGroups: number; revision: number }
-    | { kind: "group-dependency-added"; groupId: string; dependsOn: string }
-    | { kind: "group-dependency-replaced"; groupId: string; from: string; to: string }
-    | { kind: "group-dependency-removed"; groupId: string; dependsOn: string }
-    | { kind: "task-labels-set"; taskId: string; labelsVersion: number }
-    | { kind: "live-note-queued"; noteId: string; taskId: string; delivery?: "current-run" | "next-run" }
-    | { kind: "task-loop-set"; taskId: string; loopVersion: number; proposalVersion: number }
-    | { kind: "task-continuing"; continuationIntentId: string; pendingRunId: string; claimOrdinal: number; wakeId: string }
-    | { kind: "usage-pause-decided"; taskId: string; decision: "continue" | "stop"; nextLine: number | null }
-    | { kind: "task-retried"; taskId: string; fromRunId: string; nextRun?: { attempts: number; activeMs: number; because?: "no-token-limit" | "worker-lost" } }
-    | { kind: "task-reopened"; taskId: string; fromRunId: string }
-    | { kind: "no-change-accepted"; taskId: string; runId: string }
-    | { kind: "recovery-observed"; resolved: boolean; blockerCodes: string[]; evidenceIds: string[]; wakeIds: string[]; waitingOn?: "answer" | "consensus" | "review" | "call" | "person" | "settle" }
-    | { kind: "requirement-opened"; groupId: string; requirementId: string; roundNo: 1; wakeId: string }
-    | { kind: "requirement-answered"; roundNo: number; nextRoundNo: number | null; wakeId: string | null; finished?: true; closingRoundNo?: number }
-    | { kind: "requirement-consensus"; roundNo: number; draftNo: number; wakeId: string }
-    | { kind: "requirement-draft-rejected"; draftNo: number; nextDraftNo: number; wakeId: string }
-    | { kind: "requirement-draft-edited"; draftNo: number; nextDraftNo: number; keptForDelivery?: Array<{ before: string; after: string; reasons: string[] }> }
-    | { kind: "requirement-clarify-more"; roundNo: number; nextRoundNo: number; wakeId: string }
-    | { kind: "requirement-classified"; scope: RequirementScopeV1; clarity: RequirementClarityV1 }
-    | { kind: "requirement-revised"; roundNo: number; revises: number; consensusWithdrawn: boolean; nextRoundNo: number | null; wakeId: string | null; closingRoundNo?: number }
-    // Tester #379: the old group archived, the new group's next draft (a split call) queued.
-    | { kind: "requirement-resplit"; groupId: string; newGroupId: string; draftNo: number; wakeId: string }
-    // #542: the criterion amended and the amendment's number.
-    | { kind: "requirement-criterion-amended"; groupId: string; ac: string; n: number }
-    // Issue #236: the re-frozen agent slot, and the blocked round or draft drafted again (null: nothing was blocked).
-    | { kind: "requirement-agent-set"; selection: AgentSelectionV1; configHash: string; restarted: { roundNo: number; wakeId: string } | { draftNo: number; wakeId: string } | null }
-    | { kind: "requirement-draft-accepted"; draftNo: number; estimateId: string | null; estimateState: "queued" | "blocked-capability" | "input-too-large" | "none"; documentSha256: string; exportWakeId: string; limitChange?: { before: BudgetAmount; after: BudgetAmount }; noStatedDeliveryOrder?: true }
-    | { kind: "shutdown"; groups: Array<{ groupId: string; disposition: "created" | "strengthened-pause" | "preserved-pause" | "preserved-handoff" | "preserved-shutdown" | "blocked-inconsistent" | "skipped-driver-owned" | "unchanged-idle"; changed: boolean; commandRevision: number; projectionSeq: number; frozenRunIds: string[]; requestIds: string[]; blockerCode: string | null }> };
-};
-export type CommandLookupV1 = { schema: "orca-command-lookup-v1"; originalStatus: number; body: CommandSuccessV1 | { error: CommandErrorV1 } };
-export type RepositoryWorkspaceV1 = { schema: "orca-repository-workspace-v1"; repoId: string; workspaceMode: "worktree" | "clone"; revision: number };
 // Integration spec §3: mirrors of src/control/webProtocol.ts integrationSchemeSchema and repositoryIntegrationSchema.
 export type IntegrationSchemeV1 =
   | { delivery: "keep" }
@@ -1264,20 +940,6 @@ export type CheckStateV1 = {
   pendingRun: { commandId: string; at: number } | null; rebased: boolean;
   last: { state: CheckLastStateV1; at: number; from: string | null; to: string | null; groups: string[]; detail: string | null; reviewGroupId: string | null; debugGroupIds: string[]; recordHash: string | null } | null;
 };
-export type ChecksReadV1 = {
-  schema: "orca-checks-v1"; repoId: string | null;
-  kinds: {
-    "integration-check": { enabled: CheckSourcedV1<boolean>; trigger: CheckSourcedV1<CheckTriggerV1>; command: CheckSourcedV1<string | null> };
-    "model-review": { enabled: CheckSourcedV1<boolean>; trigger: CheckSourcedV1<CheckTriggerV1>; budgetTokens: CheckSourcedV1<number>; maxGroupsPerReview: CheckSourcedV1<number> };
-  };
-  scheduled: Array<CheckSourcedV1<ScheduledCheckV1> & { scope: "project" | "global" }>;
-  locks: CheckLockV1[];
-  state: Array<{ kind: CheckKindV1; target: string; state: CheckStateV1 }>;
-  revision: number;
-  nextSlots: Record<string, number[]>;
-  /** Full suite spec 2026-11-12 §3: the full-suite command code detected (never run until adopted); null when set or none. */
-  suggestedCommand: string | null;
-};
 /** Spec §6.5, §7: GET /api/control/checks/reviews/:reviewGroupId -- the review's record and its dismissals. */
 export type ReviewFindingV1 = {
   id: string; category: "contract-drift" | "duplication" | "uncovered-behaviour"; severity: "major" | "minor"; title: string; explanation: string;
@@ -1332,19 +994,10 @@ export type OperatorPreferencesV1 = {
   review?: PartialSelectionV1;
 };
 export type AgentInstallationV1 = { id: string; kind: string; defaults: { model: string; contextWindow: ContextWindowV1 }; contextOptions: ContextWindowV1[]; version: string };
-export type AgentsViewV1 = { schema: "orca-agents-view-v1"; installations: AgentInstallationV1[];
-  /** Quota failover spec §3 "Show" (session 3cfc2e73): the listed installations resting now; absent when none rests. */
-  rests?: Array<{ installation: string; until: number; since: number; source: "vendor" | "default"; detail: string | null }> };
 /** Agent version auto-refresh spec 2026-10-20 §3.3: POST /api/control/agents/refresh-versions, per installation. */
 export type AgentVersionRefreshV1 = { schema: "orca-agent-version-refresh-v1"; rows: Array<{ id: string; recorded: string; observed: string | null; outcome: "updated" | "unchanged" | "unavailable" }> };
-/** Spec 2026-10-15 §5 (R3): GET /api/control/agents/:installation/models -- ccloop's ccloop-models-v1 under Orca's schema tag. */
-export type AgentModelsViewV1 = {
-  schema: "orca-agent-models-v1"; installation: string; kind: string; source: "cache" | "probe" | "none"; observedAt: string | null;
-  models: Array<{ model: string; contextWindowTokens: number | null; maxOutputTokens: number | null; singleCallExecution: "v1" | "v1-soft" | null }>;
-};
 /** One installation's model list as the selection editor shows it: being read, read, or ccloop's code and detail. */
 export type ModelListState = { state: "loading" } | { state: "ready"; view: AgentModelsViewV1 } | { state: "unavailable"; code: string; detail: string };
-export type AgentPreferencesViewV1 = { schema: "orca-agent-preferences-v1"; operatorId: string; revision: number; preferences: OperatorPreferencesV1 };
 export type AgentInstallationObservationV1 = {
   schema: "orca-agent-detection-observation-v1"; baseTableHash: string; observedAt: string;
   installed: Array<{ id: string; kind: string; command: string[]; recordedVersion: string; observedVersion: string | null; realpath: string | null; status: "current" | "changed" | "unavailable" }>;
@@ -1361,19 +1014,6 @@ export type FrozenSlotV1 = {
   selection: AgentSelectionV1; configHash: string; timeoutMs: number; killGraceMs: number; capabilities: CapabilityViewV1;
 };
 export type SlotOutcomeV1 = { kind: "resolved"; frozen: FrozenSlotV1 } | { kind: "rejected"; code: string } | { kind: "unavailable"; code: string };
-/** W6-1/W6-2: the confirm's own resolution; `selectionsHash` is null exactly when some slot did not resolve. */
-export type AgentSelectionPreviewV1 = {
-  schema: "orca-agent-selection-preview-v1";
-  groupId: string;
-  proposalVersion: number;
-  groupOverrides: GroupAgentOverridesV1;
-  taskOverrides: Record<string, PanelPartialSelectionV1 | null>;
-  /** Ruling review R7: the plan file's own layers, below the panel's. */
-  planLayers: { group: { worker?: PartialSelectionV1; reconcile?: PartialSelectionV1 }; tasks: Record<string, PartialSelectionV1 | null> };
-  slots: Array<{ key: string; slot: "worker" | "reconcile"; taskId: string | null; outcome: SlotOutcomeV1; warning?: string }>;
-  rolePreviews?: { worker: SlotOutcomeV1; estimator: SlotOutcomeV1 };
-  selectionsHash: string | null;
-};
 /** Plan-review P5 (W6-8): the revision travels in the envelope's expectedRevision only. */
 export type SetAgentPreferencesPayloadV1 = { preferences: OperatorPreferencesV1 };
 
@@ -1384,14 +1024,6 @@ export const CUSTOM_LABEL_PREFIX = "custom:";
 /** Issue-fixes spec §6.1: the server's categories in its table's order (webParity.test.ts pins the list). */
 export const WEB_WORK_ITEM_CATEGORIES = ["idle", "running", "waiting", "blocked", "done"] as const;
 export type WorkItemCategoryV1 = (typeof WEB_WORK_ITEM_CATEGORIES)[number];
-/** Spec §4.1 (§8 R10, R11, R18): the current run's step, attempt and tokens; null fields are "not reported" or "unknown". */
-export type WorkItemProgressV1 = {
-  runId: string;
-  step: "queued" | "plan" | "execute" | "verify" | "succeeded" | "blocked_waiting_human" | "exhausted" | "cancelled" | "failed" | null;
-  attempt: { current: number; max: number } | null;
-  tokens: { used: number; grant: number|null } | null;
-  lastTransitionAt: string | null;
-};
 /** Spec §3.1 (§8 R16): replace the task's operator labels, or null to go back to the plan's. */
 export type SetTaskLabelsPayloadV1 = { labels: string[] | null; baseLabelsVersion: number };
 /** Loop plans spec §2.2: the built-in plans (mirrors src/control/loopPlans.ts LOOP_PLAN_IDS). */
@@ -1430,18 +1062,6 @@ export const WEB_LOOP_PLANS: ReadonlyArray<{ planId: LoopPlanIdV1; version: numb
   { planId: "design", version: 5 },
   { planId: "investigate", version: 5 },
 ];
-
-// Read-only overview mirrors the strict server DTO. These destinations carry no command payload.
-export type OverviewDestinationV1 =
-  | { kind: "requirement"; groupId: string; region: "answers" | "draft" | "problem" }
-  | { kind: "group"; groupId: string; region: "preparation" | "dispatch" | "problem" | "integration" | "results"; taskId: string | null; runId: string | null }
-  | { kind: "recovery" };
-export interface OverviewStepV1 {
-  key: string; groupId: string | null; repoId: string | null; taskId: string | null; runId: string | null;
-  kind: "requirement-answer" | "requirement-review" | "requirement-attention" | "budget-review" | "start-review" | "task-attention" | "stop-review" | "recovery-review" | "integration-review" | "acceptance-warning" | "review-note" | "confirm-review";
-  reason: string; ownerRequired: boolean; destination: OverviewDestinationV1;
-}
-export interface OverviewIssueV1 { groupId: string | null; repoId: string | null; reason: string }
 export interface OverviewV1 { schema: "orca-control-overview-v1"; epoch: string; changeSeq: number; groups: GroupSummaryV1[]; steps: OverviewStepV1[]; issues: OverviewIssueV1[] }
 
 export interface ResultExplanationContentV1 {
@@ -1470,18 +1090,6 @@ export interface ResultOutputMetadataV1 {
     status: ResultOutputStatusV1;
     byteLength: number | null;
 }
-export interface ResultOutputV1 {
-    schema: 'orca-result-output-v1';
-    runId: string;
-    groupId: string;
-    attempt: number;
-    outputId: string;
-    path: string;
-    status: ResultOutputStatusV1;
-    byteLength: number | null;
-    content: string | null;
-    downloadUrl: string | null;
-}
 export interface ResultAttemptV1 {
     attempt: number;
     current: boolean;
@@ -1503,60 +1111,6 @@ export type ResultRunViewV1 = RunViewV1 & {
     blockedReason: string | null;
     continuable: boolean;
 };
-export interface RunResultsV1 {
-    schema: 'orca-run-results-v1';
-    epoch: string;
-    changeSeq: number;
-    runId: string;
-    groupId: string;
-    taskId: string | null;
-    generation: number;
-    executionId: string | null;
-    run: ResultRunViewV1;
-    currentAttempt: number | null;
-    captureRevision: number;
-    source: {
-        status: 'available' | 'missing' | 'unsupported' | 'stale' | 'unavailable';
-        reason: string | null;
-    };
-    availability: 'available' | 'partial' | 'missing' | 'unavailable';
-    currentExplanation: ResultExplanationV1;
-    attempts: ResultAttemptV1[];
-}
-export interface GroupResultsV1 {
-    schema: 'orca-group-results-v1';
-    epoch: string;
-    changeSeq: number;
-    groupId: string;
-    goal: string;
-    successConditions: string[];
-    status: GroupSummaryV1['state'];
-    review: {
-        runs: ResultRunViewV1[];
-    };
-    delivery: NonNullable<GroupViewV1['integration']> | null;
-    tasks: Array<{
-        taskId: string;
-        status: WorkItemViewV1['status'];
-        /** Tester #117: the server's display category, as on the work item; optional so literal fixtures need no edit. */
-        category?: WorkItemViewV1['category'];
-        currentRunId: string | null;
-        pendingRunId: string | null;
-        lineageRunIds: string[];
-        availability: 'available' | 'partial' | 'missing' | 'unavailable' | 'not-produced';
-        runs: RunResultsV1[];
-    }>;
-    coverage: {
-        total: number;
-        available: number;
-        partial: number;
-        missing: number;
-        unavailable: number;
-        notProduced: number;
-    };
-}
-
-export type RecoveryOf={sourceRunId:string;sourceAttempt:number;capsuleHash:string;snapshotHash:string;normalizedExecutionHash:string}|{sourceRunId:string;sourceAttempt:number;capsuleHash:string;snapshotHash:string;kind:"verification-only-v1"};
 export type SavedResultEligibilityV1={status:"unavailable";reason:string}|{status:"eligible";authorityKind:"execution-format-failure-v1"|"legacy-published-candidate-v1"|"execution-complete-before-verification-v1";sourceIdentity:{groupId:string;workItemId:string;taskId:string;runId:string;generation:number;graphVersion:number;targetVersion:number;executionId:string;envelopeHash:string};rawExecutionTokens:number|null;recoveryOf:Extract<RecoveryOf,{normalizedExecutionHash:string}>;limitation:"published-candidate-only; current membership and settled accounting require controller admission"}|{status:"eligible";authorityKind:"execution-without-final-v1";verificationOnly:true;sourceIdentity:{groupId:string;workItemId:string;taskId:string;runId:string;generation:number;graphVersion:number;targetVersion:number;executionId:string;envelopeHash:string};rawExecutionTokens:number;recoveryOf:Extract<RecoveryOf,{kind:"verification-only-v1"}>;limitation:"published-candidate-only; current membership and settled accounting require controller admission"};
 
 /**

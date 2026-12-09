@@ -258,6 +258,9 @@
     "src/scheduler/reconcile.ts -> src/scheduler/planFile.ts",
     "src/service/command.ts -> src/commands/status.ts"
   ],
+  "webTypeGraph": {
+    "srcFiles": 83
+  },
   "boundaries": [
     "browser-value-import web/src/GroupFullSuiteWarning.tsx -> src/control/suiteCountEvidenceProtocol.ts"
   ]

@@ -1,0 +1,6 @@
+import cycles: 17 (baseline 17), 121 files (baseline 121), largest 20 (baseline 20), 254 cyclic edges (baseline 254)
+boundary violations: 2 (baseline 1)
+web type graph: 83 src files (cap 83)
+  NEW BOUNDARY VIOLATION: browser-type-import web/src/TaskResults.tsx -> src/control/webProtocol.ts
+a new cyclic edge or boundary violation is a call to check the boundary; if it belongs, run --write and review the diff
+exit 1

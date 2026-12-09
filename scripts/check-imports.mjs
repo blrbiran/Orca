@@ -128,6 +128,15 @@ const current = { cycles: components.length, filesInCycles: components.reduce((s
  *   browser-node-reach     the value graph reachable from a web/src import of src/** reaches a `node:*` module.
  *   contract-back-edge    a module under src/contracts/ reaches control, panel, scheduler, service or flow by a value
  *                         edge: a contract may not depend on storage or business assembly.
+ *   browser-type-import   web/src reaches src/** outside src/shared/ and src/contracts/ by a type-only edge from any
+ *                         file but web/src/controlTypes.ts (#644 round eight, spine-remainder spec §2 / R8-1): server wire
+ *                         types reach the browser through that one facade. Conservative: a mixed `import { a, type B }`
+ *                         counts as a value edge (see `visit` above), so it is a browser-value-import, never this.
+ *
+ * And one cap, same ratchet: `webTypeGraph.srcFiles`, how many src/** files the Web program (web/tsconfig.json over
+ * web/src) reaches through those type edges. Types vanish from the bundle, but a re-export from a module that drags the
+ * whole server (measured: src/flow/views.ts reaches 345 src files) would make the Web typecheck load it; a count above
+ * the baseline fails. Lowering it is free; raising it is a --write with the reason in the commit.
  *
  * Same ratchet as cyclic edges: the baseline records today's set, a new one fails, removing one is free.
  */
@@ -183,6 +192,16 @@ for (const file of webSourceFiles) {
     }
   }
 }
+const TYPE_FACADE = "web/src/controlTypes.ts";
+for (const file of webSourceFiles) {
+  if (rel(file) === TYPE_FACADE) continue;
+  for (const target of dependencies(file, webOptions, webCache).typeOnly) {
+    if (!tracked.has(target) || !rel(target).startsWith("src/")) continue;
+    if (!BROWSER_ALLOWED.some((prefix) => rel(target).startsWith(prefix))) boundaryViolations.add(`browser-type-import ${rel(file)} -> ${rel(target)}`);
+  }
+}
+const webProgram = ts.createProgram(webSourceFiles.filter((file) => /\.tsx?$/.test(file)), { ...webOptions, noEmit: true });
+current.webTypeGraph = { srcFiles: webProgram.getSourceFiles().filter((source) => rel(source.fileName).startsWith("src/")).length };
 for (const file of files) {
   if (!rel(file).startsWith("src/contracts/")) continue;
   for (const target of dependencies(file).value) {
@@ -206,8 +225,10 @@ function main() {
   const added = sorted.filter((edge) => !known.has(edge));
   const knownBoundaries = new Set(baseline.boundaries ?? []);
   const addedBoundaries = sortedBoundaries.filter((violation) => !knownBoundaries.has(violation));
+  const webCap = baseline.webTypeGraph?.srcFiles;
+  const webOver = webCap !== undefined && current.webTypeGraph.srcFiles > webCap;
   const report = {
-    ok: added.length === 0 && addedBoundaries.length === 0,
+    ok: added.length === 0 && addedBoundaries.length === 0 && !webOver,
     baseline: { cycles: baseline.cycles, filesInCycles: baseline.filesInCycles, largest: baseline.largest, edges: known.size, boundaries: knownBoundaries.size },
     current: { ...current, edges: undefined, boundaryCount: sortedBoundaries.length, edgeCount: sorted.length },
     addedEdges: added,
@@ -218,6 +239,8 @@ function main() {
   } else {
     process.stdout.write(`import cycles: ${current.cycles} (baseline ${baseline.cycles}), ${current.filesInCycles} files (baseline ${baseline.filesInCycles}), largest ${current.largest} (baseline ${baseline.largest}), ${sorted.length} cyclic edges (baseline ${known.size})\n`);
     process.stdout.write(`boundary violations: ${sortedBoundaries.length} (baseline ${knownBoundaries.size})\n`);
+    process.stdout.write(`web type graph: ${current.webTypeGraph.srcFiles} src files (cap ${webCap ?? "none"})\n`);
+    if (webOver) process.stdout.write(`  WEB TYPE GRAPH OVER CAP: the Web program reaches ${current.webTypeGraph.srcFiles} src files, cap ${webCap}\n`);
     for (const edge of added) process.stdout.write(`  NEW CYCLIC EDGE: ${edge}\n`);
     for (const violation of addedBoundaries) process.stdout.write(`  NEW BOUNDARY VIOLATION: ${violation}\n`);
     if (report.ok) process.stdout.write("ok: no cyclic edge or boundary violation added\n");

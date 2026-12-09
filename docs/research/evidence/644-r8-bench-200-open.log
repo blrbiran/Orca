@@ -1,0 +1,17 @@
+ 9:43  up 12 days,  4:05, 2 users, load averages: 91.51 79.59 80.86
+{"node":"v24.22.3","platform":"darwin","rounds":9,"indexed":false,"open":200}
+{"archived":0,"arm":"summary-cold","p50ms":36.13,"p95ms":79.85,"bytes":15188}
+{"archived":0,"arm":"summary-delta","p50ms":0.7,"p95ms":0.99,"bytes":130}
+{"archived":0,"arm":"overview-cold","p50ms":28.8,"p95ms":45.62,"bytes":14239}
+{"archived":0,"arm":"overview-delta","p50ms":3.02,"p95ms":20.28,"bytes":108}
+{"archived":0,"arm":"recovery","p50ms":6.43,"p95ms":27.2,"bytes":97}
+{"archived":0,"arm":"open-groups-cold","p50ms":37.83,"p95ms":130.37,"bytes":15261}
+{"archived":0,"arm":"open-groups-delta","p50ms":1.86,"p95ms":5.22,"bytes":212}
+{"archived":0,"arm":"chains","p50ms":0.6,"p95ms":2.24,"bytes":12}
+{"archived":0,"arm":"open-delta-unchanged","p50ms":1.66,"p95ms":11.93,"withCounts":0,"n":200}
+{"archived":0,"arm":"open-delta-one-open-change","p50ms":2.19,"p95ms":5.42,"withCounts":202,"n":200}
+{"archived":0,"arm":"open-delta-archive","p50ms":2.69,"p95ms":6.02,"withCounts":202,"n":200}
+{"archived":0,"arm":"open-after-foreign-commit (reset + count rebuild)","p50ms":10.9,"p95ms":35.52}
+{"archived":0,"arm":"terminal-counts","p50ms":4.08,"p95ms":44.12}
+exit 0
+ 9:43  up 12 days,  4:05, 2 users, load averages: 103.36 82.53 81.89
