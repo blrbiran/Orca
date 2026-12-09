@@ -1,0 +1,28 @@
+$ vitest run tests/control/requirementReviewCommands.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-hROgat/input.bundle is okay
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-CEtRg4/input.bundle is okay
+·/tmp/orca-tmp-StkwyC/orca-snapshot-verify-6u9tJU/input.bundle is okay
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-2LhN6M/input.bundle is okay
+orca-driver: run-8cb9a77e-55ab-4fb3-a2a6-342dc36720c7: blocked at C: terminal:exhausted
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-F9HQWU/input.bundle is okay
+·/tmp/orca-tmp-StkwyC/orca-snapshot-verify-6ka0tI/input.bundle is okay
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-TbKTN7/input.bundle is okay
+·/tmp/orca-tmp-StkwyC/orca-snapshot-verify-ur1g7X/input.bundle is okay
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-PJ85SG/input.bundle is okay
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-5Cvr0B/input.bundle is okay
+·/tmp/orca-tmp-StkwyC/orca-snapshot-verify-kF0WQP/input.bundle is okay
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-nMwsr3/input.bundle is okay
+·/tmp/orca-tmp-StkwyC/orca-snapshot-verify-F7BHMV/input.bundle is okay
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-4XaWVV/input.bundle is okay
+·/tmp/orca-tmp-StkwyC/orca-snapshot-verify-fXHHQv/input.bundle is okay
+/tmp/orca-tmp-StkwyC/orca-snapshot-verify-YkCi0W/input.bundle is okay
+·
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  14:37:22
+   Duration  38.89s (tests 98%, import 1%, setup 1%, transform 1%)
+

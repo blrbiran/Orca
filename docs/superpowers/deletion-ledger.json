@@ -508,5 +508,224 @@
       "commit": "64f7eae0",
       "note": "the post logs were taken in a clone of 64f7eae0 plus this slice's diff (committed in the clone); the commit that carries this entry is that tree"
     }
+  },
+  {
+    "id": "644-dedup-r8-S4",
+    "slice": "644",
+    "rule": "still-supported",
+    "removed": [
+      "tests/scheduler/scenarios/S4.test.ts"
+    ],
+    "survivor": [
+      "tests/scheduler/reconcileParity.test.ts"
+    ],
+    "mutation": {
+      "file": "src/scheduler/reconcile.ts",
+      "change": "M-EMPTYCHK as recorded in .superpowers/sdd/2026-09-03-p2-scheduler-c/task-11-report.md §3.3 (the `requiredChecks.length === 0` escalation block of planReconciliation deleted), applied alone in a git clone --local copy: red by AssertionError in S4 and in reconcileParity.test.ts (\"escalates an empty union of checks over three sides with the two-sided function's own words\": expected false to be true); reconcileParity.test.ts green on the unmutated tree (control). Round-seven evidence (report p1-scheduler-v5) had S4 redundant with 3 kills, all killed in reconcileParity.test.ts or planReport.test.ts; round eight's ruling made the deletion conditional on the named mutation having a survivor.",
+      "removed_test_red": true,
+      "survivor_red": true
+    },
+    "evidence": {
+      "command": "node r8/mutrun.mjs <clone> m-emptychk m-emptychk.json item2-files.txt <out>; node r8/mutrun.mjs <clone> baseline - item2-files.txt <out> (vitest run <63 files> --reporter=json under the gate lock; git checkout -- <file>; diff bytes 0)",
+      "commit": "b7bf4100",
+      "log": "docs/research/evidence/test-dedup/r8-item2/m-emptychk.log",
+      "logs": [
+        "docs/research/evidence/test-dedup/r8-item2/m-emptychk.log",
+        "docs/research/evidence/test-dedup/r8-item2/baseline.log",
+        "docs/research/evidence/test-dedup/r8-item2/summary.log",
+        "docs/research/evidence/test-dedup/r8-item2/m-emptychk.json"
+      ]
+    },
+    "note": "Session \"2026-12-09 round eight\" (#644 D8, subagent). Human ruling: delete S4 only if a survivor kills M-EMPTYCHK, then make src/scheduler/reconcile.ts cite the survivor (done in the same commit). S11/S12 were kept: under M-TOUCH-WBD / M-TOUCH-POLICY (their rejection writes into the target repo before rejecting) only S11 / S12 went red by assertion; planFile.test.ts failed only by ENOENT on its fake path, not an assertion (same summary.log)."
+  },
+  {
+    "id": "644-dedup-p2-control-flow-groupTaskAppend",
+    "slice": "644",
+    "rule": "still-supported",
+    "removed": [
+      "tests/control/groupTaskAppend.test.ts"
+    ],
+    "survivor": [
+      "tests/control/groupAllowancePaths.test.ts",
+      "tests/control/requirementReviewCommands.test.ts",
+      "tests/control/unarchiveNoStart.test.ts",
+      "tests/panel/taskNoteOldReviewRun.test.ts"
+    ],
+    "mutation": {
+      "file": "src/control/groupTaskAppend.ts",
+      "change": "4 sampled mutants (scripts/test-dedup, report docs/research/evidence/test-dedup/p2-control-flow/report.json); each red in the removed file (confirmed twice) and red by assertion in a survivor whose control run on the unmutated tree is green.",
+      "removed_test_red": true,
+      "survivor_red": true,
+      "mutants": [
+        {
+          "id": "m3",
+          "file": "src/control/groupTaskAppend.ts",
+          "change": "string-empty at line 34: \"\\\"recovery-blocked\\\"\" -> \"\\\"\\\"\"",
+          "killed_by": [
+            "tests/control/requirementReviewCommands.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0049-m3-survivors.log"
+        },
+        {
+          "id": "m8",
+          "file": "src/control/taskHandoffs.ts",
+          "change": "delete-statement at line 114: \"sources = predecessors.flatMap(resolveSource);\" -> \";\"",
+          "killed_by": [
+            "tests/control/groupAllowancePaths.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0065-m8-survivors.log"
+        },
+        {
+          "id": "m9",
+          "file": "src/control/dependencyReady.ts",
+          "change": "boolean-flip at line 16: \"true\" -> \"false\"",
+          "killed_by": [
+            "tests/control/unarchiveNoStart.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0069-m9-survivors.log"
+        },
+        {
+          "id": "m12",
+          "file": "src/control/groupTaskAppend.ts",
+          "change": "number-plus-one at line 88: \"1\" -> \"(1 + 1)\"",
+          "killed_by": [
+            "tests/panel/taskNoteOldReviewRun.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0075-m12-survivors.log"
+        }
+      ]
+    },
+    "evidence": {
+      "command": "npm run test:dedup -- coverage --scope tests --candidate-scope tests/control tests/flow --out /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov --run-timeout-ms 14400000 && npm run test:dedup -- evidence --out /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov --id p2-control-flow --budget-minutes 300",
+      "commit": "38ef993eadbb",
+      "log": "docs/research/evidence/test-dedup/p2-control-flow/report.json",
+      "logs": [
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0047-m3-candidate.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0048-m3-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0049-m3-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0050-m3-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0055-m8-candidate.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0056-m8-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0057-m8-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0058-m8-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0059-m8-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0060-m8-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0061-m8-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0062-m8-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0063-m8-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0064-m8-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0065-m8-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0066-m8-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0067-m9-candidate.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0068-m9-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0069-m9-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0070-m9-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0073-m12-candidate.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0074-m12-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0075-m12-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0076-m12-control.log"
+      ],
+      "k_min": 3
+    },
+    "note": "Session \"2026-12-09 round eight\" (#644 D8 P2, subagent). Coverage over the whole root suite (1165 files) with candidates limited to tests/control and tests/flow (--candidate-scope); evidence budget 300 min reached 15 of 98 candidates. validate exit 0; replay exit 0 after two unique verdicts were amended to inconclusive (spec §15)."
+  },
+  {
+    "id": "644-dedup-p2-control-flow-runViewState",
+    "slice": "644",
+    "rule": "still-supported",
+    "removed": [
+      "tests/control/runViewState.test.ts"
+    ],
+    "survivor": [
+      "tests/panel/deliveryChoiceRead.test.ts",
+      "tests/panel/taskNoteOldReviewRun.test.ts"
+    ],
+    "mutation": {
+      "file": "src/panel/controlViews.ts",
+      "change": "4 sampled mutants (scripts/test-dedup, report docs/research/evidence/test-dedup/p2-control-flow/report.json); each red in the removed file (confirmed twice) and red by assertion in a survivor whose control run on the unmutated tree is green.",
+      "removed_test_red": true,
+      "survivor_red": true,
+      "mutants": [
+        {
+          "id": "m4",
+          "file": "src/panel/controlViews.ts",
+          "change": "string-empty at line 1744: \"\\\"settled-succeeded\\\"\" -> \"\\\"\\\"\"",
+          "killed_by": [
+            "tests/panel/taskNoteOldReviewRun.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0232-m4-survivors.log"
+        },
+        {
+          "id": "m5",
+          "file": "src/panel/controlViews.ts",
+          "change": "string-empty at line 1837: \"\\\"settled-succeeded\\\"\" -> \"\\\"\\\"\"",
+          "killed_by": [
+            "tests/panel/taskNoteOldReviewRun.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0240-m5-survivors.log"
+        },
+        {
+          "id": "m10",
+          "file": "src/panel/controlViews.ts",
+          "change": "string-empty at line 1744: \"\\\"settled\\\"\" -> \"\\\"\\\"\"",
+          "killed_by": [
+            "tests/panel/taskNoteOldReviewRun.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0252-m10-survivors.log"
+        },
+        {
+          "id": "m12",
+          "file": "src/panel/controlViews.ts",
+          "change": "string-empty at line 1613: \"\\\"done\\\"\" -> \"\\\"\\\"\"",
+          "killed_by": [
+            "tests/panel/deliveryChoiceRead.test.ts"
+          ],
+          "log": "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0263-m12-survivors.log"
+        }
+      ]
+    },
+    "evidence": {
+      "command": "npm run test:dedup -- coverage --scope tests --candidate-scope tests/control tests/flow --out /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov --run-timeout-ms 14400000 && npm run test:dedup -- evidence --out /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov --id p2-control-flow --budget-minutes 300",
+      "commit": "38ef993eadbb",
+      "log": "docs/research/evidence/test-dedup/p2-control-flow/report.json",
+      "logs": [
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0226-m4-candidate.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0227-m4-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0228-m4-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0229-m4-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0230-m4-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0231-m4-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0232-m4-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0233-m4-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0234-m5-candidate.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0235-m5-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0236-m5-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0237-m5-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0238-m5-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0239-m5-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0240-m5-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0241-m5-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0246-m10-candidate.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0247-m10-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0248-m10-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0249-m10-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0250-m10-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0251-m10-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0252-m10-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0253-m10-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0255-m12-candidate.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0256-m12-candidate-confirm.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0257-m12-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0258-m12-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0259-m12-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0260-m12-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0261-m12-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0262-m12-control.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0263-m12-survivors.log",
+        "docs/research/evidence/test-dedup/p2-control-flow/runs/p2-control-flow/0264-m12-control.log"
+      ],
+      "k_min": 3
+    },
+    "note": "Session \"2026-12-09 round eight\" (#644 D8 P2, subagent). Coverage over the whole root suite (1165 files) with candidates limited to tests/control and tests/flow (--candidate-scope); evidence budget 300 min reached 15 of 98 candidates. validate exit 0; replay exit 0 after two unique verdicts were amended to inconclusive (spec §15)."
   }
 ]

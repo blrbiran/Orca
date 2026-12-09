@@ -1,0 +1,449 @@
+$ vitest run tests/panel/runGitView.test.ts tests/panel/taskNoteOldReviewRun.test.ts tests/panel/runContinuable.test.ts tests/control/singleCallRunEstimateId.test.ts tests/control/groupAllowances.test.ts tests/control/reopenTask.test.ts tests/control/readScope.test.ts tests/control/driverContinuation.test.ts tests/control/handoffFailedRetry.test.ts tests/control/preexistingFailure.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·············/tmp/orca-tmp-lUDW6C/orca-snapshot-verify-JNGQI4/input.bundle is okay
+/tmp/orca-tmp-m1rQkp/orca-snapshot-verify-hDn0G7/input.bundle is okay
+/tmp/orca-tmp-KRSZ9a/orca-snapshot-verify-tYVLjA/input.bundle is okay
+x/tmp/orca-tmp-aDxrw6/orca-snapshot-verify-jbzjZ8/input.bundle is okay
+/tmp/orca-tmp-KSYoKS/orca-snapshot-verify-JvM4eU/input.bundle is okay
+xorca-driver: run-79abcade-520d-4f2d-a037-d2e6ba47b89d: blocked at C: terminal:failed
+/tmp/orca-tmp-kzjHGs/orca-snapshot-verify-o9opV4/input.bundle is okay
+·x···x/tmp/orca-tmp-QfuO7y/orca-snapshot-verify-V4rxeN/input.bundle is okay
+·/tmp/orca-tmp-lUDW6C/orca-snapshot-verify-oXyRbq/input.bundle is okay
+orca-driver: run-ff25a323-277c-4b75-8706-94084ccc76ad: blocked at C: terminal:failed
+··x/tmp/orca-tmp-aDxrw6/orca-snapshot-verify-00qXKF/input.bundle is okay
+·/tmp/orca-tmp-kzjHGs/orca-snapshot-verify-0eDUj0/input.bundle is okay
+/tmp/orca-tmp-KSYoKS/orca-snapshot-verify-lyN9SX/input.bundle is okay
+·/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-nzhWDw/input.bundle is okay
+xxorca-driver: run-4aae800f-1428-4b4f-865d-aa3f311ade2f: blocked at C: terminal:failed
+/tmp/orca-tmp-lUDW6C/orca-snapshot-verify-nchIT3/input.bundle is okay
+x·x·/tmp/orca-tmp-KSYoKS/orca-snapshot-verify-u5IX87/input.bundle is okay
+/tmp/orca-tmp-m1rQkp/orca-snapshot-verify-ExqiMb/input.bundle is okay
+/tmp/orca-tmp-aDxrw6/orca-snapshot-verify-sCid7R/input.bundle is okay
+··/tmp/orca-tmp-lUDW6C/orca-snapshot-verify-6G5tRB/input.bundle is okay
+orca-driver: run-479fc372-6b87-4f17-8266-532e61253a6c: blocked at C: terminal:failed
+···/tmp/orca-tmp-QfuO7y/orca-snapshot-verify-zfLjKV/input.bundle is okay
+/tmp/orca-tmp-O5Slqz/orca-snapshot-verify-2DDZv6/input.bundle is okay
+xorca-driver: run-b8e51510-c263-42df-ac7c-239877a4527d: blocked at C: terminal:failed
+/tmp/orca-tmp-aDxrw6/orca-snapshot-verify-ttDf17/input.bundle is okay
+··x/tmp/orca-tmp-KSYoKS/orca-snapshot-verify-SbamS0/input.bundle is okay
+/tmp/orca-tmp-lUDW6C/orca-snapshot-verify-I8PYMG/input.bundle is okay
+·orca-driver: run-5f2dc91f-6437-4037-aff4-e4b2a5c9d717: blocked at C: terminal:failed
+·x/tmp/orca-tmp-KRSZ9a/orca-snapshot-verify-sQXesx/input.bundle is okay
+··orca-driver: run-6b2f2308-3337-4e0f-80c8-ddf709dc94a1: blocked at C: terminal:failed
+··/tmp/orca-tmp-O5Slqz/orca-snapshot-verify-RSROdc/input.bundle is okay
+x/tmp/orca-tmp-aDxrw6/orca-snapshot-verify-mlUDq7/input.bundle is okay
+/tmp/orca-tmp-KSYoKS/orca-snapshot-verify-AP1Rrg/input.bundle is okay
+·orca-driver: run-256baedb-1f19-4077-8c7d-4ce149989d9e: blocked at A2: continuation-registration
+x·/tmp/orca-tmp-lUDW6C/orca-snapshot-verify-irLd9X/input.bundle is okay
+····xxorca-driver: run-a92cdb6d-28bd-4f9e-912a-2f65e8376ff1: blocked at C: terminal:failed
+orca-driver: run-07481e4f-519d-4487-bc8f-3fa67fdf6580: blocked at A2: continuation-registration
+····/tmp/orca-tmp-lUDW6C/orca-snapshot-verify-JBCSxi/input.bundle is okay
+·····orca-driver: run-19c64115-c1fb-48f7-934b-ba1356fe288b: blocked at C: terminal:failed
+···/tmp/orca-tmp-QfuO7y/orca-snapshot-verify-9yK2Rf/input.bundle is okay
+··orca-driver: run-d9945b56-d6dd-42c8-826c-dc446e4d3244: blocked at C: terminal:failed
+·orca-driver: run-c0331e67-c67c-4d36-84c2-260f941b19de: blocked at C: terminal:failed
+·/tmp/orca-tmp-QfuO7y/orca-snapshot-verify-L5l3KL/input.bundle is okay
+··orca-driver: run-277e4e22-70ee-4008-bd15-a734c921b6ec: blocked at A2: resume-bundle-hash-mismatch
+··orca-driver: run-076b0cc3-68d6-4cc0-8927-5439fa346310: blocked at C: terminal:failed
+·····orca-driver: run-096d2235-8fec-4f9b-a38a-01000c9ac3fd: blocked at C: terminal:failed
+orca-driver: run-b45d79c5-9e1d-4fe9-a8f9-c35afe48a4b0: blocked at C: terminal:failed
+·/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-aDQkTt/input.bundle is okay
+/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-VQ0ohD/input.bundle is okay
+orca-driver: run-ad8caa2d-3cb9-41ae-98b0-79e99d7c91fe: blocked at C: terminal:failed
+·/tmp/orca-tmp-rgYvfQ/orca-snapshot-verify-2ZSm1d/input.bundle is okay
+/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-LD0Xh3/input.bundle is okay
+x/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-FTBxIA/input.bundle is okay
+orca-driver: run-c6aa387b-4041-4787-849e-fcf98bf1f3c3: blocked at C: terminal:failed
+xorca-driver: run-eda09319-8007-49d4-aac8-474578a7095c: blocked at C: terminal:failed
+·/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-LeYbBG/input.bundle is okay
+/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-0N8PcA/input.bundle is okay
+orca-driver: run-bed2dfd5-ccd8-4412-8c23-9fe256354a5b: blocked at C: terminal:failed
+x·/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-8KpR72/input.bundle is okay
+orca-driver: run-f88359ae-7add-44bd-a272-4757107bd116: blocked at C: terminal:failed
+·/tmp/orca-tmp-k0WFLJ/orca-snapshot-verify-gYlD6S/input.bundle is okay
+orca-driver: run-f6d4cfa0-5688-49ec-ace6-2ab6b076137f: blocked at C: terminal:failed
+·orca-driver: run-72c732df-8293-4085-bae8-ea3df82a81f5: blocked at C: terminal:failed
+···orca-driver: run-c0fa6357-56ef-4501-bec9-2488b8f41d93: blocked at C: terminal:failed
+·····orca-driver: run-9bded391-9eaf-4d44-b626-a7cb6dfa8010: blocked at C: terminal:failed
+·orca-driver: run-011fce24-119a-45fd-9560-34f7457f3fb0: blocked at C: terminal:failed
+·orca-driver: run-7116a6bf-d51e-4dfb-8eab-e682e1577faf: blocked at C: terminal:failed
+·
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 19 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/panel/runContinuable.test.ts > RunViewV1.continuable (handoff delivery C-4) > is false for a run the driver settled normally, which displays settled-succeeded
+ControlError: recovery-blocked:run-state:run-d8806fff-b5a5-4a0f-802e-69ba7fb32e01
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runContinuable.test.ts:22:56
+ ❯ tests/panel/runContinuable.test.ts:65:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/19]⎯
+
+ FAIL  tests/panel/runContinuable.test.ts > RunViewV1.continuable after a continuation (final fix wave FR-C1) > offers nothing once the continuation landed and the group is stopped again, so the no-continuation resume is the way out
+ControlError: recovery-blocked:run-state:run-bc0fbd0b-b03a-4854-85ff-f26bc0cd575d
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/runContinuable.test.ts:203:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/19]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives a landed run's mode, the commit its work branch started from, and the commit that landed it
+ControlError: recovery-blocked:run-state:run-c19d6501-61cc-43b7-9313-1b58d3f1c9ca
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:23:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/19]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives the mode the run was started in, which is the repository's setting at that time
+ControlError: recovery-blocked:run-state:run-981aa062-5d11-407b-8b29-e595977e7483
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:33:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/19]⎯
+
+ FAIL  tests/panel/taskNoteOldReviewRun.test.ts > task note on a group holding a requirement-review run stored without estimateId (#282) > the CLI's socket path queues the note, and group show / proposal show read
+AssertionError: /api/control/groups/g: {"error":{"code":"recovery-blocked","message":"recovery-blocked:run-state:run-7e5d6262-d961-448d-a98f-5594b1d8ea38","commandRevision":5,"evidenceIds":[],"retryable":false}}: expected 423 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 423
+
+ ❯ tests/panel/taskNoteOldReviewRun.test.ts:56:54
+     54|       for (const path of ["/api/control/groups/g", "/api/control/group…
+     55|         const read = await overSocket(socketPath, "GET", path, { "x-or…
+     56|         expect(read.status, `${path}: ${read.text}`).toBe(200);
+       |                                                      ^
+     57|       }
+     58|       const view = JSON.parse((await overSocket(socketPath, "GET", "/a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/19]⎯
+
+ FAIL  tests/control/driverContinuation.test.ts > a continuation run (spec §4) > keeps its predecessor's base though the tip moved, carries the checkpoint, is cut to the remaining grant, and lands
+ControlError: recovery-blocked:run-state:run-bd6b3f1d-5ff4-48cf-a29c-639ca9d167f3
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/driverContinuation.test.ts:82:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/19]⎯
+
+ FAIL  tests/control/groupAllowances.test.ts > #189: allowances for decision requests > allow this kind settles the request, the open same-kind ones, and later ones
+ControlError: recovery-blocked:run-state:run-b872fdbe-42fb-4ffe-876a-6de249d969b4
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/groupAllowances.test.ts:62:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/19]⎯
+
+ FAIL  tests/control/groupAllowances.test.ts > #189: allowances for decision requests > a revoked allowance settles no later request, and what it let through stays
+ControlError: recovery-blocked:run-state:run-15a5b96e-c4d8-4d95-9aef-ac8452c3476d
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/groupAllowances.test.ts:87:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/19]⎯
+
+ FAIL  tests/control/handoffFailedRetry.test.ts > M3 handoff failure retry lifecycle > clears live retry source on normal terminal success
+AssertionError: expected [Function] to not throw an error but 'ControlError: recovery-blocked:run-st…' was thrown
+
+- Expected:
+undefined
+
++ Received:
+"ControlError: recovery-blocked:run-state:run-01609c99-e824-4e9e-b511-642e7a229867"
+
+ ❯ tests/control/handoffFailedRetry.test.ts:288:33
+    286|       expect(work(t, "a").status).toBe("done");
+    287|       expect(allocation(t, "a").state).toBe("terminal");
+    288|       expect(() => view(t)).not.toThrow(); await reopen(t);
+       |                                 ^
+    289|     } finally { await t.h.dispose(); }
+    290|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/19]⎯
+
+ FAIL  tests/control/preexistingFailure.test.ts > a run's report becomes activity and one problem row per command (acceptance 2, Focus 2) > three tasks report the same command -- two land, one ends without landing: three activity rows, one row listing all three
+ControlError: recovery-blocked:run-state:run-000fd133-559a-4777-a05b-34ff0ccbe107
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ view tests/control/preexistingFailure.test.ts:32:30
+ ❯ tests/control/preexistingFailure.test.ts:202:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/19]⎯
+
+ FAIL  tests/control/preexistingFailure.test.ts > an agent-only report is checked at the group's base before anyone is asked (#466) > a reported required check that is green at the base is not confirmed: no waiting row, the review hears it passed there
+ControlError: recovery-blocked:run-state:run-760809d0-5b65-47a2-924d-342b5e13322b
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/preexistingFailure.test.ts:527:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/19]⎯
+
+ FAIL  tests/control/preexistingFailure.test.ts > an agent-only report is checked at the group's base before anyone is asked (#466) > explains an unverified reported command and re-runs only the exact confirmed check (#466)
+ControlError: recovery-blocked:run-state:run-d0162e61-961e-44ab-be77-c8078b053bfd
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/preexistingFailure.test.ts:546:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/19]⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > issues canonical-record reads proportional to the task count, not its square
+ControlError: recovery-blocked:run-state:run-2ca088d6-60a3-4991-970f-6d185be2b80f
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/readScope.test.ts:38:11
+ ❯ withFixture tests/control/readScope.test.ts:17:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/19]⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > returns identical bytes with and without the scope
+ControlError: recovery-blocked:run-state:run-68b8820c-f9a7-4c79-944c-b2ab62796e90
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/readScope.test.ts:56:22
+ ❯ withFixture tests/control/readScope.test.ts:17:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/19]⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > reads one group's stored body once per request across its detail and authority readers
+ControlError: recovery-blocked:run-state:run-71fd5e9e-ce4a-4cbf-bfcf-290baa11a7f5
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/readScope.test.ts:112:9
+ ❯ withFixture tests/control/readScope.test.ts:17:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/19]⎯
+
+ FAIL  tests/control/reopenTask.test.ts > task reopen: revoke a no-change completion and run it again with a note (tester follow-up G §1.4) > reopen withdraws the no-change acceptance, returns the task to ready and the next run carries the note
+ControlError: recovery-blocked:run-state:run-917c772a-0507-4b62-bf63-4878d58302cc
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/reopenTask.test.ts:55:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/19]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > the review run is written with estimateId null, and the group reads in full with it
+ControlError: recovery-blocked:run-state:run-2ab08682-893d-442a-bc26-20e3d3d91b54
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:30:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/19]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > a review run stored before the fix, without estimateId, still lets the group read
+ControlError: recovery-blocked:run-state:run-3bf48e0b-c9dd-4bfb-a49b-89b785e90bcd
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:43:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/19]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > a goal judge run reads in the group view
+ControlError: recovery-blocked:run-state:run-0da6e884-f7ec-49b6-99ce-1a268a7c6a63
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:60:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/19]⎯
+
+
+ Test Files  10 failed (10)
+      Tests  19 failed | 85 passed (104)
+   Start at  17:51:17
+   Duration  156.76s (tests 94%, setup 3%, transform 2%, import 1%)
+

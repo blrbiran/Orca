@@ -1,0 +1,271 @@
+$ vitest run tests/control/unarchiveNoStart.test.ts tests/panel/taskNoteOldReviewRun.test.ts tests/panel/overviewAppendedTasks.test.ts tests/control/requirementAmendCriterion.test.ts tests/control/requirementReviewDir.test.ts tests/control/requirementReviewAcceptanceGate.test.ts tests/control/requirementReviewRelativePass.test.ts tests/control/requirementReviewMulti.test.ts tests/control/requirementReviewFixFunding.test.ts tests/control/requirementReviewNoted.test.ts tests/control/requirementReviewEvidence.test.ts tests/control/requirementReviewCommands.test.ts tests/control/requirementReviewFix.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·········/tmp/orca-tmp-4WvGVj/orca-snapshot-verify-FvtgAF/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-pdbEYz/input.bundle is okay
+/tmp/orca-tmp-ou7u2N/orca-snapshot-verify-xsBoEx/input.bundle is okay
+/tmp/orca-tmp-1hQ02N/orca-snapshot-verify-ZVZfpI/input.bundle is okay
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-I6dO8G/input.bundle is okay
+/tmp/orca-tmp-s1261C/orca-snapshot-verify-FtD44j/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-yjq9P0/input.bundle is okay
+/tmp/orca-tmp-SWFErY/orca-snapshot-verify-rg0DMr/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-5V3m27/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-TvInxw/input.bundle is okay
+/tmp/orca-tmp-ou7u2N/orca-snapshot-verify-8P8lMu/input.bundle is okay
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-24K3xX/input.bundle is okay
+/tmp/orca-tmp-1hQ02N/orca-snapshot-verify-yibvhH/input.bundle is okay
+/tmp/orca-tmp-SWFErY/orca-snapshot-verify-3LiU9G/input.bundle is okay
+/tmp/orca-tmp-s1261C/orca-snapshot-verify-lqWZ5l/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-4OF7tq/input.bundle is okay
+/tmp/orca-tmp-4WvGVj/orca-snapshot-verify-6xVcRC/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-dU0vCr/input.bundle is okay
+········/tmp/orca-tmp-4WvGVj/orca-snapshot-verify-Y9hvfP/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-DoqGSw/input.bundle is okay
+·/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-6HmUr2/input.bundle is okay
+/tmp/orca-tmp-1hQ02N/orca-snapshot-verify-RAdkKn/input.bundle is okay
+/tmp/orca-tmp-ou7u2N/orca-snapshot-verify-polubf/input.bundle is okay
+/tmp/orca-tmp-SWFErY/orca-snapshot-verify-SCDt9T/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-EZ9Jh1/input.bundle is okay
+/tmp/orca-tmp-s1261C/orca-snapshot-verify-BtAi6n/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-RY62UL/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-0GooZk/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-vs5Moi/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-1hQ02N/orca-snapshot-verify-VKxuEy/input.bundle is okay
+/tmp/orca-tmp-SWFErY/orca-snapshot-verify-822tXQ/input.bundle is okay
+/tmp/orca-tmp-s1261C/orca-snapshot-verify-zMBWTH/input.bundle is okay
+/tmp/orca-tmp-ou7u2N/orca-snapshot-verify-kQouZR/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-IeFBfT/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-Qz7DIj/input.bundle is okay
+/tmp/orca-tmp-G6rN3O/orca-snapshot-verify-bVSsRx/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+····orca-driver: run-eca7d586-8504-46b5-b191-e254dc5e9c2c: blocked at C: terminal:exhausted
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-QXdLgU/input.bundle is okay
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-1hQ02N/orca-snapshot-verify-4b9QaQ/input.bundle is okay
+/tmp/orca-tmp-G6rN3O/orca-snapshot-verify-6nvj2I/input.bundle is okay
+/tmp/orca-tmp-s1261C/orca-snapshot-verify-nsInHT/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-kAK76z/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-XpU4ki/input.bundle is okay
+/tmp/orca-tmp-SWFErY/orca-snapshot-verify-0HDuyX/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-Ut1OpB/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-iMlSyO/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-s1261C/orca-snapshot-verify-oklQ9P/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-ia6pWZ/input.bundle is okay
+/tmp/orca-tmp-sKHrew/orca-snapshot-verify-ttJcdZ/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-6oQCdT/input.bundle is okay
+/tmp/orca-tmp-SWFErY/orca-snapshot-verify-JkFPYc/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-v2XfIr/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-G6rN3O/orca-snapshot-verify-ECPhj9/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-qE901m/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-sKHrew/orca-snapshot-verify-kqKWMs/input.bundle is okay
+·/tmp/orca-tmp-luL8TI/orca-snapshot-verify-6omzRu/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-wqCnBL/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-G6rN3O/orca-snapshot-verify-U2mzTy/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-bWwPQQ/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-vbqlCP/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-SWFErY/orca-snapshot-verify-Nf6yzK/input.bundle is okay
+/tmp/orca-tmp-luL8TI/orca-snapshot-verify-Iyp1Nt/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-nGf3pf/input.bundle is okay
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-wlrLuM/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-4965f375-bc52-40bf-9bbe-9c8f58aa731c: blocked at A2: recovery-blocked:requirement-review-criteria-missing
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-sKHrew/orca-snapshot-verify-WrhRzx/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-smu8it/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-Vkf0Kp/orca-snapshot-verify-KlrvGH/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-bIse8c/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+x·/tmp/orca-tmp-SWFErY/orca-snapshot-verify-BS7775/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-F69SEL/input.bundle is okay
+/tmp/orca-tmp-sKHrew/orca-snapshot-verify-F7jqoQ/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-AHGbX8/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-Vkf0Kp/orca-snapshot-verify-e8EYVd/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-2GASrt/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+····/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-EAztQ1/input.bundle is okay
+·/tmp/orca-tmp-KfpKru/orca-snapshot-verify-15uOv6/input.bundle is okay
+·/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-jVbRFe/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-sKHrew/orca-snapshot-verify-sZDp9b/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-we2ATt/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-Wx5CsW/input.bundle is okay
+····orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-O3sSX3/input.bundle is okay
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-sKHrew/orca-snapshot-verify-bs2pRz/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-dczFvN/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-woqd4U/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-7xeq4A/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-jVDuPJ/input.bundle is okay
+·/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-z8SoLk/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-YN6sib/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-WLwtOO/input.bundle is okay
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-xU5TsO/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-aMXgMg/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-KfpKru/orca-snapshot-verify-wJuSXT/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-65ny87/input.bundle is okay
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-U6vH4v/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-UFzuLV/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-3IvH0q/input.bundle is okay
+/tmp/orca-tmp-hod2Ib/orca-snapshot-verify-Ng0mME/input.bundle is okay
+/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-WU9ZI8/input.bundle is okay
+··/tmp/orca-tmp-2vH3hl/orca-snapshot-verify-lgnmKT/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-W9xU2g/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-Kby2al/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-use8Ac/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-xfaPys/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-SkxyWq/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-k43owC/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-JhoAqM/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-SUbOR9/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-liqG1U/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-wfntfw/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-gu2yzV/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-5jJqgi/input.bundle is okay
+···/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-nQCl0m/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-vvcU9X/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-qLGdzj/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-sFgMqd/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-W0w7iS/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-DuyQ93/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-8j26RB/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-7EaFv9/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-oKTVeW/input.bundle is okay
+·/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-bwDg2G/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-C0bFYI/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-t6DK7W/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-CDG6dI/input.bundle is okay
+······/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-UYCZi5/input.bundle is okay
+/tmp/orca-tmp-nlgRh3/orca-snapshot-verify-VT9cgI/input.bundle is okay
+·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/panel/taskNoteOldReviewRun.test.ts > task note on a group holding a requirement-review run stored without estimateId (#282) > the CLI's socket path queues the note, and group show / proposal show read
+AssertionError: /api/control/groups/g: {"error":{"code":"recovery-blocked","message":"recovery-blocked:work-item-authority:review-fix-1","commandRevision":5,"evidenceIds":[],"retryable":false}}: expected 423 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 423
+
+ ❯ tests/panel/taskNoteOldReviewRun.test.ts:56:54
+     54|       for (const path of ["/api/control/groups/g", "/api/control/group…
+     55|         const read = await overSocket(socketPath, "GET", path, { "x-or…
+     56|         expect(read.status, `${path}: ${read.text}`).toBe(200);
+       |                                                      ^
+     57|       }
+     58|       const view = JSON.parse((await overSocket(socketPath, "GET", "/a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 12 passed (13)
+      Tests  1 failed | 90 passed (91)
+   Start at  15:06:28
+   Duration  131.65s (tests 96%, setup 2%, import 1%, transform 1%)
+

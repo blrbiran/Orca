@@ -1,0 +1,212 @@
+$ vitest run tests/control/agentFreeze.test.ts tests/control/ceilingObservedFloor.test.ts tests/control/singleCallOutputBound.test.ts tests/control/codexLiveUsage.test.ts tests/control/tokenPolicyRestartable.test.ts tests/panel/controlRecoveryApi.test.ts tests/panel/runGitView.test.ts tests/control/quotaRestView.test.ts tests/control/acceptAttemptView.test.ts tests/panel/requirementApi.test.ts tests/panel/taskNoteOldReviewRun.test.ts tests/control/overGrantExit.test.ts tests/control/estimateRetry.test.ts tests/control/usagePauseFreshStart.test.ts tests/control/postMergeCheckStopped.test.ts tests/control/settleUnknownUsageUnmetered.test.ts tests/control/agentPlanImport.test.ts tests/control/retryTaskModel.test.ts tests/control/approximateFloorMarker.test.ts tests/panel/taskResultApi.test.ts tests/control/observedPathAmendment.test.ts tests/control/observedFloorSettlement.test.ts tests/panel/runContinuable.test.ts tests/panel/controlOverview.test.ts tests/panel/controlApi.test.ts tests/control/terminalRunClosure.test.ts tests/control/rateLimitedCatalogMiss.test.ts tests/control/unlimitedRetryFreshAttempts.test.ts tests/control/savedResultUnmeteredLineage.test.ts tests/control/workerLostSettlement.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·····orca-driver: run-5579c354-2708-495d-a334-cde32c1dfa2e: blocked at C: terminal:failed
+orca-driver: run-dbd37a68-6a54-4c4f-8d31-3f74d5d328f9: blocked at C: terminal:failed
+orca-driver: run-da57a2b2-ae42-4e07-a41e-c97f5051586b: blocked at C: terminal:failed
+orca-driver: run-398263a2-f7fb-4657-a3c3-b34469873365: blocked at C: terminal:failed
+orca-driver: run-aa3ae0dc-2320-46f2-9bce-6291d4618cfc: blocked at C: terminal:failed
+······/tmp/orca-tmp-IXaaxg/orca-snapshot-verify-K8Sg8S/input.bundle is okay
+orca-driver: run-050fa20e-b119-41c9-a75d-10a8d6f627a3: blocked at C: terminal:failed
+·orca-driver: run-3e79917f-7c07-49fc-9c9a-423a31d58f82: blocked at C: terminal:failed
+x···orca-driver: run-560da4d9-2059-4839-b1e7-dbc655a060e6: blocked at C: terminal:failed
+orca-driver: run-a8616695-b36a-4659-b971-07615eb44e0f: blocked at C: terminal:failed
+orca-driver: run-a7fa79c0-85f6-4bae-8eaa-2822d69cd2ad: blocked at C: terminal:failed
+orca-driver: run-4cbb0d7e-4f23-46ec-b294-1d759c2e2ab3: blocked at C: terminal:failed
+orca-driver: run-8e4ae44d-389c-4a88-83c3-bb60db828e30: blocked at C: terminal:failed
+············orca-driver: run-81e0f867-c86c-4d92-8064-65601cdb98d6: blocked at C: terminal:failed
+··orca-driver: run-52fa7b57-326d-4f1d-9f45-952e85b76382: blocked at C: terminal:failed
+·orca-driver: run-e90df1fb-04f2-446b-bb06-da2d405e4d4e: blocked at C: terminal:failed
+·orca-driver: run-bbdc3a07-bf26-4c2b-8005-af8c7bbc7655: blocked at C: terminal:failed
+orca-driver: run-f64c5c18-d2cf-4520-9153-7207f5d2866d: blocked at C: terminal:failed
+······orca-driver: run-0f77979c-2593-4138-817a-e6a8b4a095c3: blocked at C: terminal:failed
+orca-driver: run-920783b0-b59e-4be5-bc7d-5892fd56dd02: blocked at C: terminal:failed
+··orca-driver: run-2f236fd6-25fa-4f8d-b618-dc04cf67c752: blocked at C: terminal:failed
+··orca-driver: run-6f828eb3-4392-4043-899a-3edac6300e47: blocked at C: terminal:failed
+orca-driver: run-1e63ddb1-1ff4-499a-95d1-3a2a71f7ef26: blocked at C: terminal:failed
+orca-driver: run-1c1dfd3c-3174-429a-b355-c2a9509d7cd9: blocked at C: terminal:failed
+··orca-driver: run-04be339d-eb65-490c-a2ff-d62a8d4dd24e: blocked at C: terminal:failed
+···orca-driver: run-3a0c0fdd-4ea1-40c0-8c01-7e2587f26007: blocked at C: terminal:failed
+··orca-driver: run-f43b393f-8444-437f-92d9-1d13c2a499ca: blocked at C: terminal:failed
+orca-driver: run-a55940cc-40e9-4c12-b4c7-e5bc70518177: blocked at C: terminal:failed
+·orca-driver: run-3df964d1-8155-4796-9f07-fd1f23015d70: blocked at C: terminal:failed
+orca-driver: run-0630a161-b01d-4828-8467-9dab13251aa3: blocked at C: terminal:failed
+·····orca-driver: run-2239b8c4-b313-41bc-b4e1-470b555a0415: blocked at C: terminal:failed
+····orca-driver: run-82a70aec-eba5-4407-a3a0-72c8cf9688dc: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-62779bdf-d93d-4bd5-8ca0-952950fadb79: blocked at C: terminal:failed
+···orca-driver: run-16d49581-0fd8-4310-a9f9-cc92984662af: blocked at C: terminal:failed
+orca-driver: run-ee3d2595-fadc-4f4e-9af1-99c160992fdc: blocked at C: terminal:failed
+·orca-driver: run-b1ed4b00-74ad-49db-897d-38cf67605167: blocked at C: terminal:failed
+··orca-driver: run-a9736761-61fb-434d-a354-0609410d725c: blocked at C: requirement-usage-unknown:omp-stalled
+····orca-driver: run-610c6ead-eb9c-4dd6-a586-e4583ce31cc5: blocked at C: terminal:failed
+·orca-driver: run-33884d3d-d5e4-46a7-a36b-1778b19278f1: blocked at C: requirement-usage-unknown:omp-stalled
+orca-driver: run-d3daa7fb-4db4-4114-9fd8-72ba851e1ea2: blocked at C: terminal:failed
+···orca-driver: run-dd1ff5a5-5d70-468a-875d-7d8a4f368409: blocked at C: terminal:failed
+······orca-driver: run-8a47c819-218a-43b2-8a51-96c9a772bf5e: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-IXaaxg/orca-snapshot-verify-V3iDd1/input.bundle is okay
+····/tmp/orca-tmp-hJKSRU/orca-snapshot-verify-KFJIWm/input.bundle is okay
+·orca-driver: run-45792df0-7009-4c5b-9187-ee77f1c83666: blocked at C: terminal:failed
+······orca-driver: run-625156cf-868e-465e-8c2d-823c1a02936c: blocked at C: terminal:blocked_waiting_human
+···········x····orca-driver: run-c4e31234-3619-427c-8f9b-d1af50bb1305: blocked at C: terminal:failed
+···/tmp/orca-tmp-hJKSRU/orca-snapshot-verify-vSD7VY/input.bundle is okay
+/tmp/orca-tmp-h5sYnh/orca-snapshot-verify-EJBdT5/input.bundle is okay
+····x·orca-driver: run-5d46b192-cd50-4a25-9a99-fccadae506e1: blocked at C: terminal:failed
+·orca-driver: run-5f925349-f63e-433c-a2eb-6df8b89f67b8: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-3586cab3-a7e3-4ecf-bfa2-b6551ef87fd8: blocked at C: terminal:failed
+···orca-driver: run-15de6da6-15bc-41b3-a696-d8c7115e1ca2: blocked at C: terminal:failed
+···/tmp/orca-tmp-hJKSRU/orca-snapshot-verify-oSdCfX/input.bundle is okay
+···orca-driver: run-fb312ca5-22bc-4841-a384-b82ce886ff2b: blocked at C: terminal:failed
+··orca-driver: run-b6d5381d-61ee-4140-b7c6-70c724efa509: blocked at C: terminal:failed
+··orca-driver: run-1e7e2873-6b6e-47b3-920c-aac058ba7dc8: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-2e44a016-189f-49d7-926e-b51b7695a29a: blocked at C: terminal:failed
+/tmp/orca-tmp-h5sYnh/orca-snapshot-verify-fbxA9p/input.bundle is okay
+····orca-driver: run-324f0e27-41cd-4ee9-becc-f815d634a4cb: blocked at C: terminal:failed
+·x·····/tmp/orca-tmp-hJKSRU/orca-snapshot-verify-H3LmnQ/input.bundle is okay
+orca-driver: run-fbf1159a-ef50-467d-93cb-900bce65983a: blocked at C: terminal:failed
+·orca-driver: run-51987e48-e6f9-41bb-817e-2e6091cf0692: blocked at C: terminal:exhausted
+···orca-driver: run-89b6d185-669a-4839-a879-a45ccc758848: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-7dac88d4-84c3-4fa7-89be-06917c68498b: blocked at C: terminal:failed
+······orca-driver: run-4e43a73d-d382-4982-9adf-2621fd048542: blocked at C: terminal:failed
+······orca-driver: run-bf4434cf-751a-4e06-8673-3c99d79ac6d1: blocked at C: terminal:failed
+orca-driver: run-dfcc3cb2-7fa7-40d0-8024-f01087c7881e: blocked at C: terminal:failed
+·orca-driver: run-6ea62e3f-1ac3-4fcd-955b-72f544a1d9ce: blocked at C: terminal:failed
+····orca-driver: run-6c93eef2-ecbe-4cdf-89e7-3ec867156b07: blocked at C: terminal:failed
+·············orca-driver: run-2c3575f5-37bd-4966-a83d-f100deb5a7bf: blocked at C: terminal:failed
+·······orca-driver: run-344be897-2ca2-4e54-b3e4-7da137c60361: blocked at C: terminal:failed
+········orca-driver: run-73e6d79b-132a-4615-9f75-ad52b1db632d: blocked at C: terminal:failed
+···········orca-driver: run-a86b9336-f7f7-4467-9a13-2bfc565d26a4: blocked at C: terminal:failed
+··orca-driver: run-10110792-5524-4f3b-84f2-81a5b0e8d127: blocked at C: terminal:failed
+·/tmp/orca-tmp-StHtMl/orca-snapshot-verify-2btHxH/input.bundle is okay
+/tmp/orca-tmp-em4cfW/orca-snapshot-verify-Ic3c32/input.bundle is okay
+·········/tmp/orca-tmp-SiM7ec/orca-snapshot-verify-fgXQD5/input.bundle is okay
+·orca-driver: run-b17046f5-3866-4f84-b8a2-ceaf97628ca8: blocked at C: terminal:failed
+·/tmp/orca-tmp-StHtMl/orca-snapshot-verify-JbCOmw/input.bundle is okay
+··/tmp/orca-tmp-em4cfW/orca-snapshot-verify-Hh2w7m/input.bundle is okay
+·····x····x·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/postMergeCheckStopped.test.ts > a post-merge check the driver stopped records skipped:stopped (#245) > records it on the run and in its activity, the run stays collected, and the next driver checks again and lands
+ControlError: recovery-blocked:run-state:run-6b2c2595-8d58-44e8-a997-c19a05835e94
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/postMergeCheckStopped.test.ts:41:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/panel/runContinuable.test.ts > RunViewV1.continuable (handoff delivery C-4) > is false for a run the driver settled normally, which displays settled-succeeded
+ControlError: recovery-blocked:run-state:run-d2465db6-6062-4a21-96d6-4b3040f0b47e
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runContinuable.test.ts:22:56
+ ❯ tests/panel/runContinuable.test.ts:65:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/panel/runContinuable.test.ts > RunViewV1.continuable after a continuation (final fix wave FR-C1) > offers nothing once the continuation landed and the group is stopped again, so the no-continuation resume is the way out
+ControlError: recovery-blocked:run-state:run-a64ec3bd-6978-497c-a174-cf10cab2707c
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/runContinuable.test.ts:203:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives a landed run's mode, the commit its work branch started from, and the commit that landed it
+ControlError: recovery-blocked:run-state:run-11963035-8822-4abf-ae86-242cd9fea1a8
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:23:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives the mode the run was started in, which is the repository's setting at that time
+ControlError: recovery-blocked:run-state:run-5361e27e-fecf-4a54-9a2f-5b7548a130ec
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:33:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/panel/taskNoteOldReviewRun.test.ts > task note on a group holding a requirement-review run stored without estimateId (#282) > the CLI's socket path queues the note, and group show / proposal show read
+AssertionError: /api/control/groups/g: {"error":{"code":"recovery-blocked","message":"recovery-blocked:run-state:run-273c39e9-7807-4d23-a3bf-5f41dafc7dab","commandRevision":5,"evidenceIds":[],"retryable":false}}: expected 423 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 423
+
+ ❯ tests/panel/taskNoteOldReviewRun.test.ts:56:54
+     54|       for (const path of ["/api/control/groups/g", "/api/control/group…
+     55|         const read = await overSocket(socketPath, "GET", path, { "x-or…
+     56|         expect(read.status, `${path}: ${read.text}`).toBe(200);
+       |                                                      ^
+     57|       }
+     58|       const view = JSON.parse((await overSocket(socketPath, "GET", "/a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed | 26 passed (30)
+      Tests  6 failed | 223 passed (229)
+   Start at  17:40:16
+   Duration  101.26s (tests 92%, setup 3%, transform 3%, import 2%)
+

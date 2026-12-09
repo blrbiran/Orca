@@ -1,0 +1,44 @@
+$ vitest run tests/control/expectationModel.test.ts tests/control/setLoopExpectation.test.ts tests/control/shutdownHealing.test.ts tests/agentTranscript/runViewUsageUnknown.test.ts tests/control/confirmation.test.ts tests/control/codexSessionCleanup.test.ts tests/control/estimateAttemptsFloor.test.ts tests/panel/quotaProbeGroupReads.test.ts tests/panel/runEntryRead.test.ts tests/panel/groupSummaryFields.test.ts tests/panel/requirementRunAfterSetAgent.test.ts tests/control/estimateEffectiveContracts.test.ts tests/control/estimateBreachAdvisory.test.ts tests/control/handoffStop.test.ts tests/control/estimateHistory.test.ts tests/control/taskLabels.test.ts tests/panel/unreadableRunContainment.test.ts tests/control/rawUsageDetail.test.ts tests/agentTranscript/runUsageFacts.test.ts tests/control/estimateExpectation.test.ts tests/control/driveRecord.test.ts tests/control/overExpectation.test.ts tests/control/spendGate.test.ts tests/panel/decisionsAgentPath.test.ts tests/control/driverEstimateHandoff.test.ts tests/control/tokenPolicy.test.ts tests/control/estimator.test.ts tests/control/driverEstimate.test.ts tests/control/webMutations.test.ts tests/control/executionCompleteView.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·························orca-driver: run-69e268f8-1e33-45c1-8327-0fec93120ed7: blocked at C: single-call-prompt-mismatch
+·······orca-driver: run-6d3e3cce-1585-4b67-aa77-a4b26a97c990: blocked at C: terminal:exhausted
+····orca-driver: run-7d74b9d6-f235-4b50-8b2a-4b7065483bf6: blocked at C: estimate-usage-unknown
+·············orca-driver: run-0f555370-13e1-4e14-930e-b7ffa7b5bf0b: blocked at C: estimate-usage-unknown:single-call-output-invalid
+···········orca-driver: run-c3558b20-c676-4125-b420-b5346cca7663: blocked at C: single-call-record-invalid
+········orca-driver: run-fe83069b-5c26-472b-a9ec-2d9590d978eb: blocked at C: terminal:exhausted
+····································orca-driver: run-634ed7f0-649a-45d6-99f5-350e46bc77c2: blocked at C: terminal:failed
+···············································orca-driver: run-92696ba5-efe1-4b6b-8b30-7df315e51a13: blocked at C: terminal:failed
+·····························orca-driver: run-8d92d7ca-4067-47cc-b502-907bbd2b27da: blocked at C: estimate-usage-unknown
+········xorca-driver: run-bbad755c-6ecd-4b43-a38d-06f8f1f1fe56: blocked at C: single-call-prompt-mismatch
+··························orca-driver: run-f1a4f96b-31ad-45b9-a8bb-21a8077801b3: blocked at C: terminal:failed
+··········
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/tokenPolicy.test.ts > claims and releases mixed explicit finite and null tasks after a pre-start owner edit
+ControlError: recovery-blocked:run-state:run-fa0c45f6-5c6c-41d9-b432-64f264725a6e
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/tokenPolicy.test.ts:247:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 29 passed (30)
+      Tests  1 failed | 224 passed (225)
+   Start at  17:39:23
+   Duration  43.33s (tests 79%, setup 8%, transform 6%, import 6%)
+

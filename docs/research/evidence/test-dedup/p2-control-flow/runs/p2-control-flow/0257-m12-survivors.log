@@ -1,0 +1,142 @@
+$ vitest run tests/control/loopPlanDrift.test.ts tests/control/expectationModel.test.ts tests/control/tokenPolicyEditor.test.ts tests/control/shutdownHealing.test.ts tests/panel/groupCapRaise.test.ts tests/control/confirmation.test.ts tests/panel/landingWatchView.test.ts tests/control/estimateAttemptsFloor.test.ts tests/control/estimateRecordFields.test.ts tests/panel/quotaProbeGroupReads.test.ts tests/control/budgetCommands.test.ts tests/panel/groupSummaryFields.test.ts tests/control/phaseTimeoutCap.test.ts tests/control/estimateEffectiveContracts.test.ts tests/control/estimateBreachAdvisory.test.ts tests/control/planLibrarySaveEffective.test.ts tests/control/handoffStop.test.ts tests/control/estimateWithdrawn.test.ts tests/panel/landingWatchSuperseded.test.ts tests/panel/projectGroupScope.test.ts tests/control/estimateHistory.test.ts tests/control/taskLabels.test.ts tests/panel/needsYouParity.test.ts tests/panel/deliveryChoiceRead.test.ts tests/panel/unreadableRunContainment.test.ts tests/panel/openGroupReadMarks.test.ts tests/control/offPlanSnapshot.test.ts tests/control/estimateExpectation.test.ts tests/control/spendGate.test.ts tests/control/driverEstimateHandoff.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·················x······x····························orca-driver: run-10849fb5-b57c-49b9-b76d-29fb48a1a188: blocked at C: estimate-usage-unknown
+······orca-driver: run-834349a7-8d97-4aa1-963b-6286e64c4df3: blocked at C: single-call-prompt-mismatch
+·······x·····························orca-driver: run-063c374a-1a48-4a8a-8be6-f618ad3e6b98: blocked at C: terminal:failed
+··································x··········x·····x······orca-driver: run-7f003476-67d4-4133-9809-ae0e174e11d8: blocked at C: terminal:failed
+···············x·····
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/panel/deliveryChoiceRead.test.ts > projectDeliveryChosen on the brief and the view (spec §4.2) > is false for a done keep group of a never-chosen project, and absent before done and once a person chose
+AssertionError: expected undefined to be false // Object.is equality
+
+- Expected:
+false
+
++ Received:
+undefined
+
+ ❯ tests/panel/deliveryChoiceRead.test.ts:34:45
+     32|     // mutations: drop deliveryQuestionView from the brief route, or f…
+     33|     expect(done.brief.projectDeliveryChosen).toBe(false);
+     34|     expect(done.view.projectDeliveryChosen).toBe(false);
+       |                                             ^
+     35|     // #365 review (controller ruling Q2): the registered checkout's p…
+     36|     // the CLI can name it. mutation: drop checkoutPathOf from the vie…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/panel/groupSummaryFields.test.ts > the group summary's new fields (spec §6.2) > sends each work item's category in the group view, so the web never re-derives it
+ControlError: recovery-blocked:group-view:workItems.3.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/groupSummaryFields.test.ts:58:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/panel/groupSummaryFields.test.ts > the group summary's new fields (spec §6.2) > counts a retried task, whose current run is settled-failed, as idle and not blocked
+ControlError: recovery-blocked:group-view:workItems.3.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/groupSummaryFields.test.ts:74:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/panel/landingWatchSuperseded.test.ts > a landing watch the group acceptance took over (#371) > every task done and the acceptance has a result: the watch says supersededBy acceptance
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/landingWatchSuperseded.test.ts:35:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/panel/landingWatchSuperseded.test.ts > a landing watch the group acceptance took over (#371) > every task done and the acceptance rerunning (no record): still superseded
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ watchOf tests/panel/landingWatchSuperseded.test.ts:28:35
+ ❯ tests/panel/landingWatchSuperseded.test.ts:49:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/panel/landingWatchSuperseded.test.ts > a landing watch the group acceptance took over (#371) > a task added after the acceptance: the acceptance record stays, and the watch's regressions are problems again
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ watchOf tests/panel/landingWatchSuperseded.test.ts:28:35
+ ❯ tests/panel/landingWatchSuperseded.test.ts:65:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/control/taskLabels.test.ts > group completion (spec §4.1, criterion P5, §8 R14) > P5: counts only completed tasks, out of the plan's task count, the same in the summary and the group view
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ view tests/control/taskLabels.test.ts:14:30
+ ❯ tests/control/taskLabels.test.ts:61:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  4 failed | 26 passed (30)
+      Tests  7 failed | 168 passed (175)
+   Start at  17:57:33
+   Duration  40.60s (tests 77%, setup 9%, transform 7%, import 7%)
+

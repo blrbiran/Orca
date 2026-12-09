@@ -1,0 +1,10 @@
+tool 281cab57
+19:24  up 12 days, 13:46, 2 users, load averages: 12.45 10.27 14.98
+
+> orca@0.1.0 test:dedup
+> node scripts/test-dedup/cli.mjs replay --report /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/report.json --out /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2replay2
+
+test-dedup: replay reproduced every verdict (/private/tmp/claude-501/s/957305457100/scratchpad/r8/p2replay2)
+exit 0
+19:38  up 12 days, 14 hrs, 2 users, load averages: 7.54 9.74 11.41
+REPLAY-DONE

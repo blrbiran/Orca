@@ -1,0 +1,34 @@
+$ vitest run tests/control/runViewState.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-47fmy3/orca-snapshot-verify-1NAmrs/input.bundle is okay
+x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/runViewState.test.ts > run view state (#512) > a run the driver settled normally displays as settled-succeeded
+ControlError: recovery-blocked:run-state:run-2aab962a-51be-4bd1-922c-f9df2ab30290
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1841:14
+ ❯ runViews src/panel/controlViews.ts:1821:6
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2137:11
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/runViewState.test.ts:20:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  17:26:04
+   Duration  14.31s (tests 83%, transform 11%, setup 3%, import 3%)
+

@@ -1,0 +1,22 @@
+$ vitest run tests/control/groupAllowancePaths.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·orca-driver: run-9c12e1c3-cee2-48d9-9e38-dafa6cb539a0: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-TTbnCW/orca-snapshot-verify-m4S9vT/input.bundle is okay
+orca-driver: run-0b0d056c-d4f5-44f1-8cfd-0ea8aa174d5c: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-322f1d55-63da-43a9-b9da-7c85c92a7a68: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-677059ba-c29a-47f5-9d79-80d23d052723: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-TTbnCW/orca-snapshot-verify-G8M41E/input.bundle is okay
+orca-driver: run-5b888331-4b59-40a8-8ce0-a601fa11aead: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-96842c60-23d5-4240-a694-fd6233455693: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-TTbnCW/orca-snapshot-verify-hnO5Y1/input.bundle is okay
+orca-driver: run-6beeb152-f793-4ab0-ab8d-f07c628add1a: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-7b870533-3191-42bf-ad0e-67266837f04a: blocked at C: terminal:blocked_waiting_human
+·
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  14:58:58
+   Duration  15.65s (tests 92%, transform 3%, import 3%, setup 2%)
+

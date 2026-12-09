@@ -1,0 +1,363 @@
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2
+
+···xxxxxxx·xxx········x······x·····················································································································································································································x·········xxxPlan: 2 task(s), policy=local-merge, workBranch=orca/plan-scenario-branch
+Base: orca/plan-scenario-branch will be cut from main — the branch currently checked out in /tmp/orca-tmp-rRvjew/orca-sched-qmJVm2/repo — at efaa9efcf6a5162e04735d7fb1e75c7bec3f1202
+
+Preflight checks:
+  [pass] relative-path
+  [pass] duplicate-task-id
+  [pass] cycle
+  [pass] contract-inside-target-repo
+  [pass] work-branch-is-default
+  [pass] unsupported-policy
+  [pass] unusable-task-id
+  [pass] work-branch-already-exists
+  [pass] base-not-a-commit
+  [pass] dirty-worktree
+
+Write sets:
+  T1:
+    a.txt -> a.txt
+  T2:
+    b.txt -> b.txt
+
+Intersecting pairs: 0
+
+Layers (parallelism):
+  layer 0: T1, T2 (parallelism: 2)
+
+These are declared write sets. The actual write set is only known once a task finishes. Disjoint does not guarantee no conflict.
+·········x···················································································································································································································································x······················································
+
+ Test Files  6 failed | 57 passed (63)
+      Tests  18 failed | 546 passed (564)
+   Start at  09:32:39
+   Duration  97.12s (tests 84%, setup 7%, import 5%, transform 4%)
+
+JSON report written to /private/tmp/claude-501/s/957305457100/scratchpad/r8/item2/m-touch-any.json
+
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-8NlC5J/orca-dir-outofrepo-world-NsKf0Q/notes: fatal: not a git repository (or any of the parent directories): .git
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-RS3ufI/orca-dir-requirement-e2e-own-5mrR3K/notes: fatal: not a git repository (or any of the parent directories): .git
+orca-driver: run-c338dda1-dae5-4857-a3c0-1c74f81f310c: blocked at C: terminal:exhausted
+orca-driver: run-76bb039c-ac0f-4fdd-9359-41c3f5116433: blocked at C: terminal:exhausted
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-yuIbdh/input.bundle is okay
+orca-driver: run-c90de700-8199-44ba-842a-914e546065fa: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-ec05e8ff-f3d4-4805-a7da-121c6a5f12e2: blocked at C: terminal:failed
+orca-driver: run-a59ca7b5-4c5b-460f-9922-9de7ac512d62: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-86892199-2bf2-486a-9b83-5a7464a5ce18: blocked at C: terminal:failed
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-Y7pYDS/input.bundle is okay
+orca-driver: run-d1adcfb9-2139-45a7-bd75-917727d39049: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-6cb0344f-4f31-4261-ae9e-bc78112f2f15: blocked at C: terminal:failed
+orca-driver: run-1fa1689e-ad74-4e1c-ba98-ec211cc0eb7a: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-9e1b0496-7aaf-4b48-9fb4-92dce9f081b1: blocked at C: terminal:failed
+orca-driver: run-1ef5fc3e-f36b-4ab1-8ae2-f0f7f01eb850: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-CRVCXm/input.bundle is okay
+orca-driver: run-1c8c6792-674d-43b9-abdd-5ce6b9cc5ae0: blocked at C: terminal:failed
+orca-driver: run-83b10b22-4f2f-4371-9a64-96079841b5f5: blocked at C: terminal:failed
+orca-driver: run-645a8c1e-ab8c-487d-99ae-e48a3e3b3302: blocked at C: terminal:failed
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-KzrgdW/input.bundle is okay
+orca-driver: run-3a4cd35b-99a3-4c6d-9a4b-54e2b2d750a7: blocked at C: terminal:failed
+orca-driver: run-975efc2d-1d7c-4781-ba71-be11c2db4410: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-3896bca9-4b5b-4b1e-b0e8-845c95c8724c: blocked at C: terminal:failed
+orca-driver: run-8073e10d-4a2b-44a4-8224-4c8289d96136: blocked at C: terminal:failed
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-atF4Jy/input.bundle is okay
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-VIAHc4/input.bundle is okay
+orca-driver: run-1e206a83-493f-42d4-8da4-3d1e41965eef: settle took 8970 ms (archive 8274, acceptance 83, commit 613), lane wait 0 ms
+orca-driver: run-b41ee34f-db35-4e6b-a313-3aee334edda4: blocked at C: terminal:failed
+orca-driver: run-5571ba0a-7e28-4b62-91df-d018fe2eb830: blocked at C: terminal:failed
+orca-driver: run-e2d91a3b-e67a-41b5-b91c-e315fa1da76d: settle took 9378 ms (archive 8473, acceptance 153, commit 752), lane wait 0 ms
+orca-driver: run-8f06c3cc-6d44-48b7-a7d0-073c6eb3fbb2: blocked at C: terminal:failed
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-67BoOb/input.bundle is okay
+orca-driver: run-019c975a-b162-405c-a632-4bec8681033f: blocked at C: terminal:failed
+orca-driver: run-c45b5ba0-ecf4-4c4d-a0a0-5e1440956f1e: settle took 6274 ms (archive 5668, acceptance 96, commit 510), lane wait 0 ms
+orca-driver: run-075a7131-1c6b-442f-a044-4f59c8231168: blocked at C: terminal:failed
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-mfLVH0/input.bundle is okay
+orca-driver: run-c2425c8c-4696-4291-aa11-f2ea2c4a86d7: blocked at C: terminal:failed
+orca-driver: run-1aae70da-0070-41da-81f8-fe5230d9a0f6: settle took 7311 ms (archive 6637, acceptance 121, commit 553), lane wait 0 ms
+orca-driver: run-aa553c22-cdaf-4ed5-bc55-59a44bfdc5ed: blocked at C: terminal:failed
+orca-driver: run-a20b68d5-e340-426d-a000-10fe2d629d96: blocked at C: terminal:failed
+orca-driver: run-6835c11a-75ac-4b1c-9724-4704494d0892: blocked at C: terminal:failed
+orca-driver: run-f80734bc-c20d-4c24-9c1c-44bb8ee4f56f: blocked at C: terminal:failed
+orca-driver: run-d54da271-2e8e-4c0c-bdd5-b794b5a6aea9: blocked at C: terminal:failed
+/tmp/orca-tmp-zyiCHd/orca-snapshot-verify-UCr61a/input.bundle is okay
+orca-driver: run-11ee0d07-75a8-4200-b183-c5116a059a73: blocked at C: terminal:failed
+orca-driver: run-4462f059-1e3e-4fb6-8228-e30451a14b38: blocked at C: terminal:failed
+orca-driver: run-ba5914c1-943e-4bc3-a237-ed4d81ca3e21: blocked at C: terminal:failed
+orca-driver: run-529538f0-a393-4e16-ac17-867cc77b9ad2: blocked at C: terminal:failed
+orca-driver: run-693b427c-c781-4ce9-998e-19824e749c61: blocked at C: terminal:failed
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 18 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/commands/agentWalk.test.ts > an agent's walk on v2 commands only (CLI v2 spec §12.2) > requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0
+PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run build --workspace web` first. Serving an empty panel instead would look like a panel with no data in it.
+ ❯ loadStaticFiles src/panel/staticFiles.ts:166:11
+    164|   } catch (err) {
+    165|     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    166|     throw new PanelRejection(
+       |           ^
+    167|       "panel-dist-missing",
+    168|       `orca panel serves ${dir}, which does not exist. Run \`npm run b…
+ ❯ createPanelServer src/panel/server.ts:67:19
+ ❯ boot tests/panel/fixtures/socketPanel.ts:60:27
+ ❯ tests/commands/agentWalk.test.ts:86:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects any relative path
+Error: ENOENT: no such file or directory, open './repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:27:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects a duplicate taskId
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:32:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects a cycle
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:37:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects a contract file that lives inside the target repo
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:46:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects workBranch equal to the default branch
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:54:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects a policy other than local-merge, instead of quietly downgrading
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:64:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > reports every rejection at once, not just the first
+Error: ENOENT: no such file or directory, open './repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:71:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects a taskId that cannot become a run id, up front rather than mid-round
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:87:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > treats a contract path that IS targetRepo as inside it
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:103:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/18]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > PLAN_LEVEL_CHECKS is the list loadPlan actually emits (final review, Important 4) > every code in the exported list is produced by a plan that violates it, and no other code is
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFile.test.ts:147:35
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/18]⎯
+
+ FAIL  tests/scheduler/planFileLoop.test.ts > the plan file's loop form (spec §3.1, criterion 4) > runs the contract path checks on contract tasks only
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:529:41
+    527|
+    528|   if (rejections.length > 0) {
+    529|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    530|     return { rejections };
+    531|   }
+ ❯ tests/scheduler/planFileLoop.test.ts:43:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/18]⎯
+
+ FAIL  tests/scheduler/scenarios/S11.test.ts > S11 (spec §2.3 / §4.2: workBranch == default branch) > S11: rejected as work-branch-is-default at exit 1, before anything touches the target repo
+AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ ?? orca-mutant-touched
++
+
+ ❯ tests/scheduler/scenarios/S11.test.ts:34:45
+     32|
+     33|       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
+     34|       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
+       |                                             ^
+     35|     } finally {
+     36|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/18]⎯
+
+ FAIL  tests/scheduler/scenarios/S12.test.ts > S12 (spec §2.3 / §4.2: policy other than local-merge) > S12: rejected as unsupported-policy at exit 1 rather than silently downgraded, before anything touches the target repo
+AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ ?? orca-mutant-touched
++
+
+ ❯ tests/scheduler/scenarios/S12.test.ts:25:45
+     23|
+     24|       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
+     25|       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
+       |                                             ^
+     26|     } finally {
+     27|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/18]⎯
+
+ FAIL  tests/scheduler/scenarios/S13.test.ts > S13 (spec §2.3: the remaining four up-front rejections) > S13: a relative path is rejected as relative-path at exit 1, target repo untouched
+AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ ?? orca-mutant-touched
++
+
+ ❯ tests/scheduler/scenarios/S13.test.ts:43:45
+     41|
+     42|       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
+     43|       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
+       |                                             ^
+     44|     } finally {
+     45|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/18]⎯
+
+ FAIL  tests/scheduler/scenarios/S13.test.ts > S13 (spec §2.3: the remaining four up-front rejections) > S13: a duplicate taskId is rejected as duplicate-task-id at exit 1, target repo untouched
+AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ ?? orca-mutant-touched
++
+
+ ❯ tests/scheduler/scenarios/S13.test.ts:69:45
+     67|
+     68|       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
+     69|       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
+       |                                             ^
+     70|     } finally {
+     71|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/18]⎯
+
+ FAIL  tests/scheduler/scenarios/S13.test.ts > S13 (spec §2.3: the remaining four up-front rejections) > S13: a cycle in dependsOn is rejected as cycle at exit 1, target repo untouched
+AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ ?? orca-mutant-touched
++
+
+ ❯ tests/scheduler/scenarios/S13.test.ts:96:45
+     94|
+     95|       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
+     96|       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
+       |                                             ^
+     97|     } finally {
+     98|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/18]⎯
+
+ FAIL  tests/scheduler/scenarios/S13.test.ts > S13 (spec §2.3: the remaining four up-front rejections) > S13: a contract file living inside the target repo is rejected as contract-inside-target-repo at exit 1, target repo untouched
+AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ ?? orca-mutant-touched
++
+
+ ❯ tests/scheduler/scenarios/S13.test.ts:118:45
+    116|
+    117|       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
+    118|       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
+       |                                             ^
+    119|     } finally {
+    120|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/18]⎯
+

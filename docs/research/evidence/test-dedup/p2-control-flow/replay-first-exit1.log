@@ -1,0 +1,13 @@
+tool 64d2d197
+18:56  up 12 days, 13:17, 2 users, load averages: 12.07 21.31 34.56
+Wed Dec  9 18:56:07 CST 2026
+
+> orca@0.1.0 test:dedup
+> node scripts/test-dedup/cli.mjs replay --report /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/report.json --out /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2replay
+
+  tests/control/knownZeroSettlement.test.ts m9: the witness is now killed by tests/control/handoffFailedRetry.test.ts
+test-dedup: 1 verdict(s) did not reproduce (/private/tmp/claude-501/s/957305457100/scratchpad/r8/p2replay)
+exit 1
+Wed Dec  9 19:23:07 CST 2026
+19:23  up 12 days, 13:44, 2 users, load averages: 8.33 10.29 15.57
+REPLAY-DONE

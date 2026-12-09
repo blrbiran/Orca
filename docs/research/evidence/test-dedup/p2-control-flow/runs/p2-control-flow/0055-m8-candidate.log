@@ -1,0 +1,30 @@
+$ vitest run tests/control/groupTaskAppend.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-ADePbc/orca-snapshot-verify-UnTHm7/input.bundle is okay
+·/tmp/orca-tmp-ADePbc/orca-snapshot-verify-qcTagy/input.bundle is okay
+orca-driver: run-8958a406-3cbb-4a26-a43e-966b8057a719: blocked at A2: Cannot read properties of undefined (reading 'filter')
+x·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/groupTaskAppend.test.ts > append a task to a confirmed group (tester follow-up G §3.4) > the driver claims and lands the appended task
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ tests/control/groupTaskAppend.test.ts:54:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  14:38:38
+   Duration  6.86s (tests 87%, import 5%, transform 4%, setup 4%)
+

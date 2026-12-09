@@ -1,0 +1,54 @@
+$ vitest run tests/control/requirementReviewCommands.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-dly9Zv/input.bundle is okay
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-wI1u1K/input.bundle is okay
+·/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-8ubJDI/input.bundle is okay
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-sgfSMc/input.bundle is okay
+orca-driver: run-fd6f3f39-537a-40be-9a72-1a7e4763c6b3: blocked at C: terminal:exhausted
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-UZc9kq/input.bundle is okay
+·/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-wSu7MC/input.bundle is okay
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-h8ZH7t/input.bundle is okay
+·/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-5ET68u/input.bundle is okay
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-2RGuCV/input.bundle is okay
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-bJAahf/input.bundle is okay
+·/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-PejNvo/input.bundle is okay
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-wExueG/input.bundle is okay
+x/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-tHykKR/input.bundle is okay
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-Sl3eb8/input.bundle is okay
+·/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-eu5mxA/input.bundle is okay
+/tmp/orca-tmp-wIxtK7/orca-snapshot-verify-nMtQCe/input.bundle is okay
+·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/requirementReviewCommands.test.ts > the requirement review's exits (tester follow-up G §3.5) > review-fix that cannot append its task names the cause
+AssertionError: expected { code: 'recovery-blocked', …(4) } to match object { code: 'recovery-blocked', …(1) }
+(3 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "code": "recovery-blocked",
+-   "message": "recovery-blocked:review-fix:recovery-blocked:append-while-active",
++   "message": "recovery-blocked:review-fix::append-while-active",
+  }
+
+ ❯ tests/control/requirementReviewCommands.test.ts:131:90
+    129|       const runId = String(w.t.h.store.db.prepare("SELECT id FROM runs…
+    130|       w.t.h.store.db.prepare("UPDATE runs SET active=1 WHERE id=?").ru…
+    131|       expect(refusal(w.t.service.reviewFix(w.t.h.command("review-fix",…
+       |                                                                                          ^
+    132|         code: "recovery-blocked", message: "recovery-blocked:review-fi…
+    133|       expect(w.t.h.store.db.prepare("SELECT COUNT(*) AS n FROM work_it…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 6 passed (7)
+   Start at  14:36:42
+   Duration  39.34s (tests 98%, import 1%, setup 1%, transform 1%)
+

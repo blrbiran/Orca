@@ -1,0 +1,144 @@
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2
+
+················································································································································································································································································x·········································································································································x·············································································································································x·····Plan: 2 task(s), policy=local-merge, workBranch=orca/plan-scenario-branch
+Base: orca/plan-scenario-branch will be cut from main — the branch currently checked out in /tmp/orca-tmp-oYVxe4/orca-sched-gBWDqL/repo — at bafe6104d4ebb96af915133de5dd5f452e94ea8a
+
+Preflight checks:
+  [pass] relative-path
+  [pass] duplicate-task-id
+  [pass] cycle
+  [pass] contract-inside-target-repo
+  [pass] work-branch-is-default
+  [pass] unsupported-policy
+  [pass] unusable-task-id
+  [pass] work-branch-already-exists
+  [pass] base-not-a-commit
+  [pass] dirty-worktree
+
+Write sets:
+  T1:
+    a.txt -> a.txt
+  T2:
+    b.txt -> b.txt
+
+Intersecting pairs: 0
+
+Layers (parallelism):
+  layer 0: T1, T2 (parallelism: 2)
+
+These are declared write sets. The actual write set is only known once a task finishes. Disjoint does not guarantee no conflict.
+······
+
+ Test Files  3 failed | 60 passed (63)
+      Tests  3 failed | 561 passed (564)
+   Start at  09:26:40
+   Duration  117.25s (tests 82%, setup 7%, transform 6%, import 5%)
+
+JSON report written to /private/tmp/claude-501/s/957305457100/scratchpad/r8/item2/m-emptychk.json
+
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-Da3AI6/orca-dir-requirement-e2e-own-OG2SJd/notes: fatal: not a git repository (or any of the parent directories): .git
+orca-driver: run-00acf0c0-228d-4362-a30a-3e50fc4578a4: blocked at C: terminal:exhausted
+orca-driver: run-ea64db81-ae17-487d-9d8b-996b378fd5bc: blocked at C: terminal:exhausted
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-3mxffm/input.bundle is okay
+orca-driver: run-6bbcdc16-3cb3-44fe-93ec-62e67727f7e4: blocked at C: terminal:failed
+orca-driver: run-beaf042c-40d7-48f6-a5b6-1c520fd64623: blocked at C: terminal:failed
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-WxoKTY/orca-dir-outofrepo-world-Z8LxCA/notes: fatal: not a git repository (or any of the parent directories): .git
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-aRZTU5/input.bundle is okay
+orca-driver: run-9b11ac28-1d09-4660-a981-d79c49d140ab: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-e7fa552c-4ea1-4f0f-b6ea-0284fe6660ba: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-17c66326-79e6-45d9-af56-a0ed510d67ac: blocked at C: terminal:failed
+orca-driver: run-6ba730be-5baa-4e51-bc2a-ee4d2b91d811: blocked at C: terminal:failed
+orca-driver: run-c06b5ca6-7090-4c02-8027-6f835b4857a5: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-W0mGO1/input.bundle is okay
+orca-driver: run-d413b970-25b2-4a38-9387-a23ce43fc8f7: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-219d53e4-5372-4bf6-99ae-7dabc19f99d6: blocked at C: terminal:failed
+orca-driver: run-435ce9b2-0d2f-42a1-a9dd-a574dbc5634e: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-1c4562ee-2291-4728-a8f0-09e247e1bda0: blocked at C: terminal:failed
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-6tDohV/input.bundle is okay
+orca-driver: run-00637a6d-1164-46ae-b8c8-0640adf051da: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-841675c5-21c3-49aa-b8c8-630bc503f27b: blocked at C: terminal:failed
+orca-driver: run-68aa78a0-6b53-4ac5-b71e-e1293ada8caf: blocked at C: terminal:failed
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-dnzBFu/input.bundle is okay
+orca-driver: run-9fdf4800-4e69-47bc-a89e-7955acd5deb6: blocked at C: terminal:failed
+orca-driver: run-728ebb38-ef0e-4304-8854-c3525b5d996e: blocked at C: terminal:failed
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-FXMt8h/input.bundle is okay
+orca-driver: run-362bc38c-1616-4b39-a5a9-0420a4565d63: settle took 10027 ms (archive 9077, acceptance 80, commit 870), lane wait 0 ms
+orca-driver: run-18dc2052-fdc4-4c41-b1e7-4e58cd1af3fa: blocked at C: terminal:failed
+orca-driver: run-2a8d4e18-1196-4601-b602-ab2770bd8f0b: blocked at C: terminal:failed
+orca-driver: run-f8de8335-b5ea-48db-abe2-f6bfbacd1581: blocked at C: terminal:failed
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-DhuP42/input.bundle is okay
+orca-driver: run-97a7b0e2-fdc5-4fb5-8346-1606a6e94db4: blocked at C: terminal:failed
+orca-driver: run-05e29250-3589-41f3-8142-463effa07d60: blocked at C: terminal:failed
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-MLhuIA/input.bundle is okay
+orca-driver: run-bbb0cbca-d703-48c3-9d4e-91ce02db5f50: blocked at C: terminal:failed
+orca-driver: run-13ad2d10-b35b-4080-b861-ac1542f8ae32: settle took 12320 ms (archive 9285, acceptance 295, commit 2740), lane wait 0 ms
+orca-driver: run-36e547a1-c598-4b7a-945a-bc2b27b1df5d: settle took 9650 ms (archive 9175, acceptance 62, commit 413), lane wait 0 ms
+orca-driver: run-2e173b85-42bf-4665-bca2-fe58422aac84: blocked at C: terminal:failed
+orca-driver: run-a5597aff-f260-41eb-b9c2-d667d77b09d9: blocked at C: terminal:failed
+orca-driver: run-cac571a4-f819-4d23-873b-30e0946d766e: blocked at C: terminal:failed
+orca-driver: run-4b3bbbe1-8c88-41b8-b5b8-9bc8da97ed37: blocked at C: terminal:failed
+orca-driver: run-637466b0-c1ac-41fa-b495-e4458bf792fc: blocked at C: terminal:failed
+/tmp/orca-tmp-rN9g3X/orca-snapshot-verify-07XiGt/input.bundle is okay
+orca-driver: run-cb3ea49a-52c8-48a1-b64c-3841fa2daf4d: blocked at C: terminal:failed
+orca-driver: run-203c05a0-5443-4d27-b2ba-be2e50c19e3b: blocked at C: terminal:failed
+orca-driver: run-ab85b2f8-bd65-4a9e-ac77-16fe78893932: settle took 6056 ms (archive 5311, acceptance 91, commit 654), lane wait 0 ms
+orca-driver: run-11ee5ec8-d6bb-41cf-b5b5-4189989fe279: blocked at C: terminal:failed
+orca-driver: run-59dfd0f8-81d2-460a-81d2-c9145174a5b4: blocked at C: terminal:failed
+orca-driver: run-145750af-3011-4b55-829f-a9bbdacfc2e3: blocked at C: terminal:failed
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/commands/agentWalk.test.ts > an agent's walk on v2 commands only (CLI v2 spec §12.2) > requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0
+PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run build --workspace web` first. Serving an empty panel instead would look like a panel with no data in it.
+ ❯ loadStaticFiles src/panel/staticFiles.ts:166:11
+    164|   } catch (err) {
+    165|     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    166|     throw new PanelRejection(
+       |           ^
+    167|       "panel-dist-missing",
+    168|       `orca panel serves ${dir}, which does not exist. Run \`npm run b…
+ ❯ createPanelServer src/panel/server.ts:67:19
+ ❯ boot tests/panel/fixtures/socketPanel.ts:60:27
+ ❯ tests/commands/agentWalk.test.ts:86:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/scheduler/reconcileParity.test.ts > the N-ary reconciler (handoff delivery spec §5.2 N1, §11 M5) > escalates an empty union of checks over three sides with the two-sided function's own words
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/scheduler/reconcileParity.test.ts:65:31
+     63|     const contracts = new Map<string, unknown>([["a", contract("a", un…
+     64|     const expected = planReconciliation(undefined, undefined);
+     65|     expect(expected.escalate).toBe(true);
+       |                               ^
+     66|     expect(planReconciliationOf([contracts.get("a"), contracts.get("b"…
+     67|     const dir = await runsDir();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/scheduler/scenarios/S4.test.ts > S4 (spec 5.3) > S4: an empty requiredChecks union refuses automatic reconciliation and escalates
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/scheduler/scenarios/S4.test.ts:25:63
+     23|
+     24|       expect(requiredChecksUnion(noChecks, noChecks)).toEqual([]);
+     25|       expect(planReconciliation(noChecks, noChecks).escalate).toBe(tru…
+       |                                                               ^
+     26|
+     27|       // A planner that escalated unconditionally would pass the line …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+

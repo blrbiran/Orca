@@ -148,6 +148,28 @@ export function survivorKillQualifies({ assertionFailure, timedOut, collectError
 }
 
 /**
+ * One survivor batch's result -> what the evidence loop does next (spec §15: survivors run in batches, fastest first,
+ * because a whole-suite universe gives an atom ~250 covering files). A batch with no red that finished every file is
+ * NOT the end while files remain: a mutant is unique only after every survivor ran (spec §4.1).
+ * Returns "unfinished" | "control" | "next-batch" | "none-killed".
+ */
+/**
+ * After a survivor's control run on the unmutated tree. A control that hit its wall cap proves nothing either way: the
+ * candidate is inconclusive (P2 replay: a 60 s cap killed a slow survivor's control, its real kill was dropped, and the
+ * search went on to a false unique). Returns "unfinished" | "killed" | "next".
+ */
+export function controlStep({ controlTimedOut, qualifies }) {
+  if (controlTimedOut) return "unfinished";
+  return qualifies ? "killed" : "next";
+}
+
+export function survivorStep({ red, unfinished, remainingAfterBatch }) {
+  if (red) return "control";
+  if (unfinished) return "unfinished";
+  return remainingAfterBatch > 0 ? "next-batch" : "none-killed";
+}
+
+/**
  * mutants: [{ outcome, cases: [caseId], killedBy: file | null }]; caseIds: the candidate's cases that ran.
  * Returns { verdict, reason, witness (an index into `mutants`), survivors }.
  */

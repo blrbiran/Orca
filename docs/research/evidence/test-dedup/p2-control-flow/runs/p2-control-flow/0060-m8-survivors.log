@@ -1,0 +1,134 @@
+$ vitest run tests/control/retryTaskModel.test.ts tests/panel/overviewAppendedTasks.test.ts tests/control/approximateFloorMarker.test.ts tests/panel/taskResultApi.test.ts tests/control/abandonRun.test.ts tests/control/requirementReviewFailureNames.test.ts tests/control/observedPathAmendment.test.ts tests/control/observedFloorSettlement.test.ts tests/control/setTaskLoopRunning.test.ts tests/control/driverTaskHandoff.test.ts tests/control/parallelClaimRecord.test.ts tests/control/blockedSlotResume.test.ts tests/control/activityRuns.test.ts tests/panel/runContinuable.test.ts tests/control/harvestBound.test.ts tests/control/driverWorkerLostConfirm.test.ts tests/control/deliveryTail.test.ts tests/control/terminalRunClosure.test.ts tests/control/rateLimitedCatalogMiss.test.ts tests/control/acceptAttemptCompleted.test.ts tests/control/executionDriver.test.ts tests/control/finalRejection.test.ts tests/control/unlimitedRetryFreshAttempts.test.ts tests/control/savedResultUnmeteredLineage.test.ts tests/control/workerLostSettlement.test.ts tests/control/boundStoppedExit.test.ts tests/control/requirementAmendCriterion.test.ts tests/control/driverStartRetry.test.ts tests/control/changeSizedMulti.test.ts tests/control/driverSettleRetry.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+··orca-driver: run-4fbbf654-c15f-48ba-bcdd-a776d59df24f: blocked at C: terminal:failed
+·orca-driver: run-3370cbd3-c993-4877-8a61-493bed3d21ad: blocked at C: terminal:failed
+/tmp/orca-tmp-L4Dejp/orca-snapshot-verify-sdu2XQ/input.bundle is okay
+/tmp/orca-tmp-L4Dejp/orca-snapshot-verify-NomPXe/input.bundle is okay
+orca-driver: run-5692418b-4ad9-47e8-81a1-1a411fc707df: blocked at C: terminal:failed
+··/tmp/orca-tmp-z1eQeo/orca-snapshot-verify-rScOqi/input.bundle is okay
+··orca-driver: run-7c712660-3a80-4e22-8e99-5eaec38be30c: blocked at C: terminal:failed
+····orca-driver: run-8eb4e153-8de6-4a49-b447-f86f3468d7e7: blocked at C: terminal:failed
+orca-driver: run-48f52402-ac01-4312-9987-a92fb94f29a2: blocked at C: terminal:failed
+···orca-driver: run-2e5597c9-a7c5-4b95-8f8b-49b6def04ce9: blocked at C: terminal:failed
+/tmp/orca-tmp-z1eQeo/orca-snapshot-verify-aM45Mk/input.bundle is okay
+···/tmp/orca-tmp-L4Dejp/orca-snapshot-verify-ca604n/input.bundle is okay
+/tmp/orca-tmp-L4Dejp/orca-snapshot-verify-Jziu4V/input.bundle is okay
+orca-driver: run-ceefdb43-85b3-4ada-8b2c-846f5e7679a3: blocked at C: terminal:failed
+··orca-driver: run-577bf455-df2d-4ee9-a9b6-25364bd24f76: blocked at C: terminal:failed
+····orca-driver: run-48528db8-8b4d-4cce-8d7a-2f09fbaccd02: blocked at C: terminal:failed
+·······orca-driver: run-b88ee5c5-6a6f-44ea-9092-2ce865667d64: blocked at C: terminal:failed
+·orca-driver: run-dfd5843e-ffdf-4ffd-bc88-0be250a6d8b3: blocked at C: terminal:failed
+orca-driver: run-77b710cc-1326-4efd-893d-c35487719e45: blocked at B: accept-refused:2:control-config-hash-mismatch
+··orca-driver: run-a728b53f-5430-4007-a5ac-3f813cf88762: blocked at C: terminal:failed
+·/tmp/orca-tmp-L4Dejp/orca-snapshot-verify-yS9jhG/input.bundle is okay
+/tmp/orca-tmp-z1eQeo/orca-snapshot-verify-8FTeQf/input.bundle is okay
+··/tmp/orca-tmp-L4Dejp/orca-snapshot-verify-oHbrwz/input.bundle is okay
+orca-driver: run-a4e25610-5021-460d-af96-584b5b4d6e46: blocked at C: terminal:failed
+orca-driver: run-58a4d929-9c26-4926-92ef-996233ea96fc: blocked at C: terminal:failed
+···orca-driver: run-43caf39e-5a02-40ef-93d4-739150ca0c09: blocked at C: terminal:failed
+····orca-driver: run-158e8304-0412-4c4a-885e-58bf75c4b09e: blocked at C: terminal:failed
+···orca-driver: run-f8afa935-d0e0-4bff-8a26-0e2d91ed1d8c: blocked at C: terminal:failed
+/tmp/orca-tmp-z1eQeo/orca-snapshot-verify-SfO6Zb/input.bundle is okay
+orca-driver: run-9dd221c6-af3e-4e26-97aa-5df5e1146de5: blocked at C: terminal:failed
+orca-driver: run-ef5bef63-d97c-4663-b57d-0f6226cc7f9e: blocked at C: terminal:failed
+·/tmp/orca-tmp-L4Dejp/orca-snapshot-verify-SdlVSF/input.bundle is okay
+orca-driver: run-7a613d18-5900-4564-9144-96d45c208f82: blocked at C: terminal:exhausted
+orca-driver: run-80205b99-c466-465c-a3a0-fd3a27df8430: blocked at C: terminal:failed
+··/tmp/orca-tmp-L4Dejp/orca-snapshot-verify-AcHyCU/input.bundle is okay
+··orca-driver: run-ae4ed652-d04b-4d2e-aa64-e98019babde8: blocked at C: terminal:failed
+··orca-driver: run-ff8b8e15-179c-4ffa-9e36-e5785e2f5d16: blocked at C: terminal:failed
+··/tmp/orca-tmp-jhZVBg/orca-snapshot-verify-3N3sa0/input.bundle is okay
+····orca-driver: run-f86b20c5-ec35-477a-89a4-26ece8d06647: blocked at C: terminal:failed
+orca-driver: run-285d59ae-35d8-4471-a50f-ca01ac057f42: blocked at C: terminal:failed
+·········orca-driver: run-1a068630-b374-4e9a-8a55-8e60909ca73d: blocked at C: terminal:failed
+orca-driver: run-36ea7435-a128-45b9-9c0a-22aef5d1c827: blocked at C: out-of-bounds:b
+··orca-driver: run-9a5f1327-c725-4dd9-b43c-f6a61d93b23e: blocked at C: out-of-bounds:elsewhere.txt
+orca-driver: integration g: the volume is not mounted
+·····orca-driver: run-a1d101aa-303d-4ad7-9ea9-7d71e0a37a8f: blocked at C: out-of-bounds:elsewhere.txt
+··orca-driver: run-4df98fb2-4ba2-4eff-be4f-8e8f1758a7af: blocked at C: terminal:failed
+/tmp/orca-tmp-ZAfrg8/orca-snapshot-verify-qbet8t/input.bundle is okay
+·orca-driver: run-5b8d8038-f6ea-4dea-b230-a425198db21b: blocked at C: terminal:exhausted
+orca-driver: run-9dfb8bd2-517b-4622-a2d8-094df31d9b8c: blocked at C: out-of-bounds:elsewhere.txt
+orca-driver: run-3f26d46e-35a6-42f3-868e-638d7304b80f: collect-boom
+·····orca-driver: run-4f65768b-41f6-4de2-b66a-e52bef9072f5: blocked at C: terminal:failed
+······orca-driver: run-434ec996-d422-4d6f-bd6c-2b2ba18b570b: blocked at C: terminal:failed
+orca-driver: run-c03dde35-f38c-4ad3-9098-eca646243a43: blocked at A2: continuation-registration
+··orca-driver: run-28c7151d-0ae3-4935-a0e6-a71ab0008c57: blocked at C: out-of-bounds:b
+orca-driver: run-dd761aff-bf1a-4c5d-9f9c-8e200ec8815d: blocked at C: terminal:failed
+···orca-driver: run-ffa5d060-92a7-4fba-b91b-99a3a31733c0: blocked at C: out-of-bounds:docs/new.md
+·orca-driver: run-b119db7f-23f5-4a98-a59c-37d27af50f9d: blocked at C: terminal:failed
+···orca-driver: run-e878eab6-bd58-4a2a-992b-ef0f0ede8264: blocked at C: terminal:exhausted
+orca-driver: run-e878eab6-bd58-4a2a-992b-ef0f0ede8264: blocked at C: terminal:exhausted | then: later
+···orca-driver: run-df26cc9f-4bf7-454b-995c-a70116c0a112: blocked at C: terminal:failed
+·orca-driver: run-ee1e5ad0-cb94-43b4-9169-d07d8faf18f8: blocked at C: terminal:failed
+·orca-driver: run-30186add-9fc2-43d2-915a-3a55b02712b5: blocked at C: terminal:failed
+/tmp/orca-tmp-mWZXdu/orca-snapshot-verify-Hc7nvN/input.bundle is okay
+/tmp/orca-tmp-eC1grD/orca-snapshot-verify-xGaCGc/input.bundle is okay
+·/tmp/orca-tmp-8g2MBy/orca-snapshot-verify-6Wkflw/input.bundle is okay
+·orca-driver: run-0b6b2b88-b7c4-46a3-93ff-1576605a8d04: blocked at C: terminal:failed
+·orca-driver: run-0207d07b-4250-4e67-b1bb-d98583c57aab: blocked at C: terminal:exhausted
+···orca-driver: run-414d9d76-2364-45e6-a4ef-ee4373013d91: blocked at C: terminal:failed
+·······orca-driver: run-aa071462-7084-4a99-8dd9-f8344de7c8e3: blocked at C: terminal:failed
+···orca-driver: run-a57b40b4-fcc2-4d49-abce-d7506759aa24: blocked at C: out-of-bounds:elsewhere.txt
+·/tmp/orca-tmp-eC1grD/orca-snapshot-verify-nFIDVJ/input.bundle is okay
+·orca-driver: run-7ad173ff-2ace-425c-bac9-c766ac1e7f12: blocked at C: terminal:failed
+·orca-driver: run-1fa78620-9ea7-41ad-8d8d-d0a1f31e77e9: blocked at C: terminal:exhausted
+/tmp/orca-tmp-mWZXdu/orca-snapshot-verify-QDS1Y5/input.bundle is okay
+orca-driver: run-fc5a2d61-c4f5-49d7-b4e3-23f679ac13f4: blocked at C: terminal:failed
+·/tmp/orca-tmp-jhZVBg/orca-snapshot-verify-VQJd6t/input.bundle is okay
+·orca-driver: run-1e69103f-87ab-4a83-8891-b5276f6a324d: blocked at C: out-of-bounds:elsewhere.txt
+··orca-driver: run-1ecf0c48-10a2-4388-9597-dc5bc7b61587: blocked at C: terminal:exhausted
+········orca-driver: run-b3426b21-001c-4dda-86a5-36c48b404b24: blocked at C: requirement-usage-unknown:omp-stalled
+·······orca-driver: run-c8ec1227-2561-46cd-b785-059d70d8d587: blocked at C: terminal:failed
+···orca-driver: run-d3c9dbd5-043a-420d-a8c7-3ef87d1685ff: blocked at C: requirement-usage-unknown:omp-stalled
+orca-driver: run-e777968f-55bc-4eb1-905f-ff5f1bfee287: blocked at C: terminal:failed
+/tmp/orca-tmp-5TMNO4/orca-snapshot-verify-VkQzG1/input.bundle is okay
+orca-driver: run-68410a3f-78c6-4e62-8df0-3055e80fc40c: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-c12e46af-7e96-4aca-bd92-ec33858d7734: blocked at C: requirement-usage-unknown:omp-stalled
+··orca-driver: run-eebe6a22-8cd3-4fdd-a175-4f7b9784904b: blocked at C: terminal:failed
+····/tmp/orca-tmp-nxQo3H/orca-snapshot-verify-HxKSEA/input.bundle is okay
+orca-driver: run-554a2705-f95f-4d59-8917-1eed8667457f: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-accb518d-9c06-43f8-baf6-9bb1af653dc8: blocked at C: terminal:failed
+··/tmp/orca-tmp-hPeF1e/orca-snapshot-verify-enBlmY/input.bundle is okay
+·orca-driver: run-e6d226a2-afb1-4bc2-866b-11cf02858429: blocked at C: terminal:failed
+·/tmp/orca-tmp-lyyAIq/orca-snapshot-verify-cRODQJ/input.bundle is okay
+orca-driver: run-9ea98276-7e96-4efe-ab8a-37d578f86ae1: blocked at C: terminal:failed
+···/tmp/orca-tmp-2vDefX/orca-snapshot-verify-FJUhwG/input.bundle is okay
+orca-driver: run-d36386de-fed7-4fe6-bd37-4b599fdc13ba: blocked at C: terminal:failed
+··/tmp/orca-tmp-nxQo3H/orca-snapshot-verify-4Pa9zT/input.bundle is okay
+orca-driver: run-f1c450b6-271f-47f6-9b77-d68582fd877b: blocked at C: terminal:failed
+/tmp/orca-tmp-hPeF1e/orca-snapshot-verify-rY0pnN/input.bundle is okay
+·orca-driver: run-6319d3c5-7e15-47bb-8e8d-1ab3184ef07c: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-f0cb2f09-c3db-4ee3-af7f-256b53720dd9: blocked at C: terminal:failed
+··orca-driver: run-22e40ef9-3b2f-456e-a80f-0b366c73c8a0: blocked at C: terminal:failed
+orca-driver: run-972eb716-b7bf-478f-96ae-6f6002857860: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-lyyAIq/orca-snapshot-verify-OjrUJp/input.bundle is okay
+····orca-driver: run-132c97a3-9de6-4208-b996-dfca847d7fc2: blocked at C: terminal:failed
+orca-driver: run-9fa29810-aa51-4ff7-ac5e-e1f94859840c: blocked at C: terminal:blocked_waiting_human
+·········orca-driver: run-0a4ad6e8-0088-4d64-8cde-0fa916836716: blocked at C: terminal:failed
+·/tmp/orca-tmp-2vDefX/orca-snapshot-verify-3ROxfl/input.bundle is okay
+·orca-driver: run-e4959cfb-0f79-4c4c-9388-5cc765dd2283: blocked at C: terminal:failed
+/tmp/orca-tmp-nxQo3H/orca-snapshot-verify-A4oX1P/input.bundle is okay
+··orca-driver: run-a7d4793e-64f7-47a1-b6fe-3084c1b8acde: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-911b3c79-9b87-4c45-95f1-93264eb993cd: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-7d0d1279-3185-4021-94ef-b6d6a46a6098: blocked at C: terminal:failed
+···orca-driver: run-d49a025b-ca4b-423d-be2f-a17ecf4f88da: blocked at C: terminal:failed
+··orca-driver: run-751fcfc6-d730-4b1b-823b-65a7607234c8: blocked at C: out-of-bounds:b
+orca-driver: run-4377d78a-acee-4a4d-9864-5ca5cda57a0f: blocked at C: terminal:failed
+···orca-driver: run-73ce427f-8846-4914-a902-d71589c24813: blocked at C: terminal:failed
+··orca-driver: run-fad93e29-307b-4b71-8b4a-8ead6e7b5d52: blocked at C: terminal:failed
+/tmp/orca-tmp-xEGIe9/orca-snapshot-verify-tlqYEO/input.bundle is okay
+··orca-driver: run-a1a1d3f7-a952-4c7a-8873-ff817baf27e9: blocked at C: out-of-bounds:main:b
+·······orca-driver: run-7470a1c0-aed9-45c3-8df7-54ba9c7452f0: blocked at C: terminal:blocked_waiting_human
+··/tmp/orca-tmp-kusack/orca-snapshot-verify-2HfvtQ/input.bundle is okay
+orca-driver: run-c859c78e-3d96-4b2d-8620-0cc3051fed8f: blocked at C: terminal:failed
+··/tmp/orca-tmp-xEGIe9/orca-snapshot-verify-PDcB2k/input.bundle is okay
+·
+
+ Test Files  30 passed (30)
+      Tests  208 passed (208)
+   Start at  14:40:13
+   Duration  145.82s (tests 96%, setup 2%, import 1%, transform 1%)
+

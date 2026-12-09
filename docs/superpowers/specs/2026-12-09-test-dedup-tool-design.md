@@ -401,3 +401,247 @@ not blind), so the next pass is `tests/control` with survivors widened to the wh
 | facts | three Minor corrections; measurement commands | adopted: §2 carries the command of every number |
 | Rule 2 | drop dominators, score detail, slowest-20, bitset clause, web phase | adopted |
 | P0 first | how many ≥ 30 s files are not (partially) blind | adopted: §2 static census (inconclusive) + §10 dynamic census |
+
+## 13. Round eight (2026-12-09): a child process blinds only if node started in its tree
+
+Appended by Orca session "2026-12-09 round eight" (#644 D8, subagent), branch `chore/644-r8-dedup-p2` from `main`
+`b7bf4100`. Nothing above is edited; where this section and §3.1 / §10.3 item 7 differ, this section wins. Human ruling
+(relayed by the controller, "do as recommended"): do not parse shell scripts; detect node starts dynamically through
+`NODE_OPTIONS=--import <probe>`; a non-node child whose tree started no node process cannot run Orca code and does not
+blind; if node did start, collect child coverage only if review I13's reason is answered, else keep the file
+partially blind.
+
+### 13.1 Why
+
+§10.1's census left 53 of the 120 slow files partially blind; the first blinding call of 37 of them is `spawn sh` and
+of 3 more `execFileSync sh` / `execFileSync /bin/sh` (census report `fb704a38`, tool `0fec29e4`). Most `spawn sh` calls
+come from `src/control/checkCommand.ts:83` (`sh -lc <check command>`). The §3.1 rule blinds every shell call with a
+metacharacter and every executable off a fixed list, so it cannot tell `sh -c 'true | cat'` from
+`sh -c 'node dist/cli.js'`.
+
+### 13.2 Design
+
+1. **Injection.** The probe's wrapper (§3.1) gives every call of `spawn`, `spawnSync`, `execFile`, `execFileSync`,
+   `exec`, `execSync` and `fork` a call number and rewrites its options' environment: `env` = the call's own
+   `options.env` if it has one, else `process.env`, with `NODE_OPTIONS` = that environment's existing `NODE_OPTIONS`
+   followed by `--import=<url>`. `<url>` is the file URL of `.test-dedup/childProbe.mjs` in the clone with the query
+   `?d=<encodeURIComponent(call dir)>`, call dir = `<coverage out>/children/<random id of this test file's probe>/<call
+   number>`. An options object is inserted where Node's signature puts it when the call has none. `Worker` is not
+   injected: it runs in-process, outside the probe's inspector session, and keeps blinding as before.
+2. **Child probe** (`childProbe.mjs`, plain JavaScript, imports `node:fs` only, copied into the clone with the probe):
+   when a node process starts it creates the call dir (`0700`) and writes `<pid>-<random>.json` (`0600`) with `pid`,
+   `ppid`, `argv` and `execArgv` (each entry ≤ 200 characters), and `cwd`; it writes nothing to stdout or stderr. It
+   runs before the process's own entry module. If it cannot write, it throws, so that node process fails to start:
+   the test goes red in the probe run and stays green in the plain run, the file is `flaky` and leaves both candidates
+   and survivors (§5.1). A broken channel is never silently "no node".
+3. **Decision**, in the CLI after the coverage run (so a record written at any moment before the run ended counts; a
+   node process that starts after its test file finished cannot have affected that file's assertions): a call
+   **blinds** iff its API is `fork` or `Worker`, or its call dir holds at least one record. A file is partially blind
+   iff one of its calls blinds (unchanged). Every call is kept in the coverage output, blinding or not, with the first
+   recorded node process (`argv`, `execArgv`) on a blinding one, so a reader can see what was judged node-free.
+4. **Removed:** the non-Orca tool list (`scripts/test-dedup/nonOrcaTools.mjs`, §3.1's exemption and §10.3 item 7) and
+   the shell-metacharacter rule. Node starting is the observable that matters, and it judges `git`, `ps` or `ioreg`
+   by the same rule (a `git` hook that starts node now blinds, where the list exempted it). Reports record
+   `childProbe: true` in place of `nonOrcaTools`.
+
+Why this is enough: Orca's code is TypeScript/JavaScript, and only node runs it. No test or `src` file spawns another
+JavaScript runtime (`git grep -n -E '\b(bun|deno)\b' -- tests src | grep -E 'spawn|exec'` → no match, exit 1, at
+`b7bf4100`). Every node process in the tree inherits `NODE_OPTIONS` unless something between clears or replaces it.
+Verified by hand at `b7bf4100` (scratchpad `r8/nodeopt/check.log`): `NODE_OPTIONS=--import=<url>?d=<dir> sh -c 'node -e
+…; true | cat'` wrote one record; `sh -c 'printf 2; true | cat'` wrote none; an existing `NODE_OPTIONS` value kept its
+effect beside the import.
+
+### 13.3 What it does not see (named, not closed)
+
+- **A tree that clears or replaces `NODE_OPTIONS` (or the whole environment) before starting node** — `NODE_OPTIONS=
+  node …`, `env -i`, an env file that sets it. Verified: `sh -c 'NODE_OPTIONS= node -e 0'` wrote no record. Measured
+  footprint (`git grep -n -E 'NODE_OPTIONS|env -i|\benv -u\b' -- src tests bin scripts flows skills` at `b7bf4100`):
+  `src/service/config.ts:105` sets `NODE_OPTIONS=""` in the panel service's env file, which `run.sh` sources before
+  `exec node` — reached by `tests/service/*` (outside P2's scope); `tests/chain/cli.test.ts` passes its own
+  `NODE_OPTIONS=--require <recorder>`, which the merge keeps. Partial backstop: §4.1 (C1) requires every case of a
+  candidate to kill a sampled mutant of its in-process coverage; a case whose behaviour lives only in an unseen child
+  kills none and makes the file inconclusive.
+- A process that runs Orca code without node (none exists in the repository, above).
+- Calls that bypass `child_process` / `worker_threads` (as before, §3.1).
+
+Rejected alternatives: parsing shell text (ruling); a `node` shim first on `PATH` (bypassed by absolute paths, and
+most tests spawn `process.execPath`); `NODE_V8_COVERAGE` as a second detection channel (also an environment variable,
+so `env -i` defeats both; it turns on coverage in every child and writes only at a normal exit; it would close only the
+`NODE_OPTIONS`-only clearing, whose one instance is outside P2's scope).
+
+### 13.4 Child coverage stays off (review I13)
+
+The review's own text is not in the repository; §12 keeps only its disposition ("child coverage off in P0"). The reason,
+reconstructed from the pre-review design (`02951b34` §3.1: `NODE_V8_COVERAGE` per file, attributed only for `dist/`
+scripts mapped back to `src/` through `dist`'s source maps) and the rulings, has three parts:
+1. Mutants are written to `src/` and `dist/` is not rebuilt per mutant (ruling Q5): code a child runs from `dist/`
+   can be neither mutated nor kill, so counting it in `cov(f)` adds atoms no evidence can check.
+2. A child's scripts are transformed by `tsx`/`tsc`, not vite: different sources, so different script keys (§3.2); its
+   atoms never meet in-process atoms, and the evidence step could map a site into them only through maps nobody saves.
+3. A child given a fresh environment drops the variable (now: the §13.3 residual).
+
+This round answers none of 1–2 and only part of 3, so **a file whose child tree started node stays partially blind**;
+`NODE_V8_COVERAGE` stays off. (The reviewer is asked to check the reconstruction.)
+
+### 13.5 Criteria (each seen red once, Rule 9)
+
+- Fixture additions (`tests/scripts/fixtures/test-dedup/`, both importing a new `src/shell.ts` used by no other
+  fixture, so they cannot change the `base`/`dup` survivors):
+  `shNode` — `spawnSync("sh", ["-c", "<node> -e <prints a number>"], { env: { PATH } })` (an explicit env without
+  `NODE_OPTIONS`) and an assertion on its output ⇒ partially blind, and its blinding call carries the node process's
+  `execArgv`; `shPlain` — `spawnSync("sh", ["-c", "printf 2; true | cat"])` (metacharacters, no node) and an assertion
+  on its output ⇒ not partially blind and in `R`. `spawns` (direct node child) stays partially blind.
+  Command: `npx vitest run tests/scripts/testDedupFixture.test.ts`.
+- Named mutations, each alone in a `git clone --local` copy, appended to
+  `docs/research/evidence/test-dedup/criteria-mutations.log`:
+  (k) no injection (the wrapper passes the options through) ⇒ the `shNode` and `spawns` criteria red;
+  (l) injection only into calls without their own `env` ⇒ `shNode` red;
+  (m) §3.1's static rule restored (any non-listed executable or shell metacharacter blinds) ⇒ `shPlain` red.
+  Existing (f) (wrapper not installed) keeps its meaning.
+
+### 13.6 Measurement to report
+
+The §10.1 census re-run with this tool: `coverage --probe-only --scope <the same 120 files>` at this branch, with
+`uptime` at start and end; reported per §10.1 class (first blinding call), and in particular how many of the 37
+`spawn sh` files are no longer partially blind. Cost per node child: one extra ESM import before its entry; the census
+wall is reported with its load, not compared with §10.1's 766 s as a cost.
+
+## 14. §13 review disposition (2026-12-09, round eight)
+
+Independent review of §13 at `90114e11`, relayed by the controller: approve with fixes; every finding is adopted.
+§13's text stays as committed; **where this section differs from §13, this section wins.**
+
+| # | finding (short) | disposition |
+|---|---|---|
+| C1 | `promisify(execFile)` / `promisify(exec)` bypass the wrapper: `keep()` copies the real `util.promisify.custom`, which closes over the unwrapped function (32 files at `b7bf4100` use the form, several start node) | adopted: each wrapper gets its own `[util.promisify.custom]` that records, injects the env and then calls the real custom function. Fixture `shNodeAsync` (`promisify(execFile)("sh", ["-c", "<node> -e …"])` ⇒ partially blind); mutation (n) "custom not wrapped". §10.1's census ("67 not blind") had this hole too and is re-run; P1's `tests/scheduler` coverage is re-run probe-only and compared with v5's six blind files. The item-2 runs (round eight) ran vitest directly on named files and used no blindness classification. |
+| I2 | rewrite must copy, never mutate | adopted: the call gets `{ ...options, env: { ...(options.env ?? process.env), NODE_OPTIONS } }`; neither the caller's object nor `process.env` changes. Fixture `shared` (two calls sharing one options object; asserts the object and `process.env.NODE_OPTIONS` unchanged, so a mutating wrapper turns it red under the probe ⇒ `flaky`); mutation "mutate in place". |
+| I3 | fail-loud overstated | adopted. The parent wrapper creates the call dir (`0700`) before it spawns; the child probe only writes into it (no `mkdir`) and throws on any failure. The guarantee is restated: **a node child whose record cannot be written fails to start** — not "the test goes red". Residual named: a test that expects a non-zero child exit, or starts a child and never looks at it, stays green with no record (judged node-free). The census reports files red under the probe but green without it separately (§14.2). Criterion: `tests/scripts/testDedup.test.ts` starts node with the child probe pointed at a call dir that is an existing regular file ⇒ non-zero exit, and at a real dir ⇒ exit 0 and one record; mutation (p) "the child probe swallows its write error". |
+| I4 | missing mutations | adopted: (o) `fork`/`Worker` dropped from the rule — fixture `worker` (a `Worker`) ⇒ partially blind; (q) an existing `NODE_OPTIONS` replaced, not appended — `shNode` passes its own `NODE_OPTIONS=--require <marker>` and asserts the marker's output (as `tests/chain/cli.test.ts:106,127` rely on theirs), and the criterion requires `shNode` green in both runs; (r) the per-file random id dropped (call dirs collide across files ⇒ `shPlain` judged blind); the callback form of `exec` gets fixture `execNode` (`exec("<node> -e …", cb)` ⇒ partially blind); `shNode`'s criterion asserts its node record's `execArgv` contains `-e`. |
+| M5 | §13.3 footprint imprecise | adopted: the node that `run.sh` reaches in `tests/service/*` runs `tests/service/fixtures/fakePanel.mjs` (builtins only); `fakeTools.ts:62`'s `dist/cli.js` is a sample config; `detached.test.ts:49` starts `tsx src/cli.ts`, which the probe sees. Also unseen, named: Orca code reached over IPC in a process started outside the call's tree (none found). |
+| M6 | environment assumptions | adopted, named: a login profile read by `sh -lc` (`src/control/checkCommand.ts:83`) that sets `NODE_OPTIONS` would defeat injection; node < 20.6 rejects `--import` in `NODE_OPTIONS` (fails loud: every node child fails); a global `core.hooksPath` that runs node makes every committing file blind (conservative). The coverage meta records `sh -lc 'command -v node; node --version'` and `git config --global --get core.hooksPath`. |
+| M7 | URL building; isolate | adopted: the `--import` URL is `pathToFileURL(childProbe).href` + `?d=` + `encodeURIComponent(call dir)`. The derived config pins `test.isolate: true` (vitest's default; the probe's per-file state needs one module evaluation per file — vitest 5.0.3 measured one process per file by the reviewer). |
+| M8 | removing the non-Orca list is safe | noted; no change. |
+| M9 | §13.4's I13 reconstruction partly wrong | adopted as a correction of §13.4: the most concrete reason is the pre-review design itself (`02951b34` §3.1): child coverage was to be mapped only for `dist/` scripts through `dist`'s source maps, and neither `tsconfig.build.json` nor `tsconfig.json` sets `sourceMap`, so it would have been dropped. §13.4 part 1 applies only to children that run `dist/` (31 test files start `src/cli.ts` through `tsx`, and those do run the mutated `src`); part 3 was an accepted limitation, not a reason. "Off in P0" reads as a deferral. The conclusion stands: child coverage stays off and a file whose tree started node stays partially blind, because nothing in this round maps a child's tsx- or tsc-transformed scripts onto §3.2's atoms. |
+| M10 | §13.1 attribution; grep scope | corrections of §13.1/§13.2: the census report was made with `--commit fb704a38` by tool `0fec29e4` (not "report `fb704a38`"); the `bun`/`deno` grep matches literal names only, not a runtime reached under another name. |
+
+### 14.1 Criteria, as amended
+
+Fixtures (`tests/scripts/fixtures/test-dedup/`): `shNode`, `shNodeAsync`, `execNode`, `worker` (partially blind),
+`shPlain` (not blind, in `R`), `shared` (not blind, green), each importing `src/shell.ts` or `src/shared.ts`, which no
+earlier fixture imports. Named mutations (k)–(r) plus "mutate in place", each alone in a `git clone --local` copy,
+appended to `docs/research/evidence/test-dedup/criteria-mutations.log`.
+
+### 14.2 Census, as amended
+
+`coverage --probe-only` re-runs, without the probe, only the files that were red under it: a file red under the probe
+and green without it is reported as `flaky` (probe-red), apart from files red either way.
+
+## 15. Round eight results and as-built changes (2026-12-09)
+
+Session "2026-12-09 round eight" (#644 D8, subagent), branch `chore/644-r8-dedup-p2` from `main` `b7bf4100`. Machine:
+10 CPUs, other agents' gates running throughout (load 6–166 over the day); every tool run held the machine-wide gate
+lock per vitest call. Raw output under the session scratchpad `r8/`; what a deletion cites is copied into
+`docs/research/evidence/test-dedup/`. Where this section differs from §3–§5, §10.3, §13 or §14, it wins.
+
+### 15.1 §13/§14 implemented
+
+Tool commits `9e7a0540` (child probe, call dirs, promisify wrapper, isolate pinned, environment facts), `30e44928`
+(`--candidate-scope`), `b03d20c2` (survivor batches), `64d2d197` (env allowlist), `281cab57` (control cap).
+Criteria: `npx vitest run tests/scripts/testDedup.test.ts tests/scripts/testDedupFixture.test.ts` → 2 files,
+29 passed at `b03d20c2` (load 36 → 23); the fixture file alone → 13 passed at `64d2d197`; `testDedup.test.ts` → 18
+passed at `281cab57`. Named mutations (k)–(v) and (i2), each alone in a `git clone --local` copy and RED on a
+criterion: `docs/research/evidence/test-dedup/criteria-mutations.log` (round-eight block). (k) and (l) first timed out
+in the fixture's `beforeAll` while queued on the gate lock, and (m)'s first mutant did not parse; those attempts are
+recorded as proving nothing, and the re-runs are RED.
+
+**Census** (§13.6/§14.2; `coverage --probe-only --scope <the 120 files of §10.1>` at `1de40343`; 1,325 s probe run;
+load 116 → 112; evidence `docs/research/evidence/test-dedup/r8-census/`): **24 partially blind, 96 not** (53 / 67 in
+§10.1). Of the 37 files whose first blinding call was `spawn sh`, **26 are no longer blind (25 green)**; the other 11
+start node through the shell (`sh -lc node -e …`, a fixture script, `tsx`). Also cleared: both `execFileSync
+/bin/sh`, `execFileSync sh`, `execFileSync rm`, two of the three `mkfifo` files, `execFile <tmp>/optional-peer.mjs`. Newly
+blind, because review C1's hole is closed: 4 files whose `promisify(execFile)` starts node. Status: 112 green, 1
+probe-red only (`tests/control/acceptanceTestChangesE2E.test.ts`), 7 red either way (panel tests without `web/dist`
+and three `tests/control` files, as in §10.1). Environment facts: login shell's node `/usr/local/bin/node` v24.13.0;
+no global `core.hooksPath`.
+
+**P1 re-check** (C1): `coverage --probe-only --scope tests/scheduler` at `38ef993e` (36 files, 32 s, load 48): the same
+six partially blind files as v5; no v5 verdict changes.
+
+### 15.2 Ruling 2: S4, S11, S12
+
+Mutations applied alone in a `git clone --local` copy at `b7bf4100`; 63 files run (all of `tests/scheduler` and every
+test naming the rejection codes, `seedRejectablePlan`, `loadPlan`, `planFile`, `roundPreview` or `reconcile`);
+evidence `docs/research/evidence/test-dedup/r8-item2/`. Control run (no mutation): all green except
+`tests/commands/agentWalk.test.ts` (no `web/dist` in the clone).
+- **S4 deleted** (`1de40343`, ledger `644-dedup-r8-S4`): `M-EMPTYCHK` (task-11 report §3.3: the empty-union block
+  deleted) is red by AssertionError in `tests/scheduler/reconcileParity.test.ts`, green in the control.
+  `src/scheduler/reconcile.ts`'s comment now cites that survivor.
+- **S11, S12 kept, unique for the "before anything touches the target repo" face**: with a mutant that writes an
+  untracked file into the target repo just before the work-branch-is-default (resp. unsupported-policy) rejection,
+  only S11 (resp. S12) is red by assertion (`expected '?? orca-mutant-touched\n' to be ''`); `planFile.test.ts` fails
+  only by ENOENT on its fake path, which §4.1 does not count. A mutant touching on every rejection also reddens S13.
+
+### 15.3 P2: `tests/control` + `tests/flow`, survivors from the whole root suite
+
+- Coverage (`coverage --scope tests --candidate-scope tests/control tests/flow --run-timeout-ms 14400000`, tool and
+  commit `38ef993e`; load 46 → 61): 1,165 files; probe run 3,247 s, plain run 2,381 s; 1,115 green, 44 red, 6 flaky,
+  176 partially blind, 6 skipped. In `tests/control` + `tests/flow`: 686 files, 673 green, 108 partially blind.
+- Rank: 66,769 atoms, 551 eligible, 100 coverage-redundant, **98 in the removal set** (recorded wall 906 s), `R` = 829.
+  Mean `1 − 1/c` ≈ 0.996 over the leading candidates, i.e. ~250 covering files per atom — hence survivor batches
+  (§15.4 item 2).
+- Evidence (`evidence --id p2-control-flow --budget-minutes 300`, tool `b03d20c2`; 13:52 → 18:55; load 22 → 9; 86 runs
+  under load): 15 of 98 candidates reached, 83 `not-reached`. 123 mutants (44 killed by the candidate, 78 survived, 1
+  discarded); 379 vitest runs (123 candidate, 44 confirm, 128 survivor batches, 84 controls), ≈ 48 s per run.
+- `validate` → 0. `replay` (tool `64d2d197`) → **1**: `knownZeroSettlement`'s witness m9 was killed by assertion in
+  `tests/control/handoffFailedRetry.test.ts`, whose control run had been killed at the candidate-derived 60 s cap
+  (§15.4 item 3). Two `unique` verdicts had a capped control (`knownZeroSettlement` m9, `appendReserveConservation` m1);
+  both were amended to `inconclusive` in the report (`amended` records the old verdict), then `validate` → 0 and
+  `replay` (tool `281cab57`; load 12 → 8) → **0**, every verdict reproduced (logs `p2-control-flow/replay.log`, `replay-first-exit1.log`).
+- Verdicts after the amendment: **2 redundant**, 7 unique (`driverSettleRecovery`, `autoRetryAttemptFloor`,
+  `retryExhaustedDimension`, `clarifyOverviewWithoutStructure`, `tokenPolicyStop`, `finiteRetryGolden`,
+  `retryTaskRunMoved`), 6 inconclusive (`wechatFlowE2E`, `ladderStuckContinuation`, `flowChildManaged`,
+  `runBodyWritersReadable`, and the two amended), 83 not reached.
+- **Deleted**: `tests/control/groupTaskAppend.test.ts` (3 cases, 4 kills; survivors `groupAllowancePaths`,
+  `requirementReviewCommands`, `unarchiveNoStart`, `tests/panel/taskNoteOldReviewRun`; ledger
+  `644-dedup-p2-control-flow-groupTaskAppend`) and `tests/control/runViewState.test.ts` (1 case, 4 kills; survivors
+  `tests/panel/deliveryChoiceRead`, `tests/panel/taskNoteOldReviewRun`; ledger `644-dedup-p2-control-flow-runViewState`).
+  Evidence `docs/research/evidence/test-dedup/p2-control-flow/` (report, summary, the 58 cited logs).
+- **Recorded wall saved this round: 60.4 s** (per-file walls in the coverage runs, files running in parallel, so the
+  gate's own wall drops by less): `groupTaskAppend` 40.3 s, `runViewState` 16.5 s, S4 3.6 s (P1 run).
+
+### 15.4 As-built changes
+
+1. **`--candidate-scope`** (coverage, rank): candidates only there; survivors from the whole scope. Criterion and
+   mutation (s).
+2. **Survivor batches** (`--survivor-batch`, default 30): fastest first; the next batch only if this one killed
+   nothing; a mutant is unique only after every survivor ran. `survivorStep` pure; mutation (t).
+3. **A control run gets the survivor's own wall cap** (`max(60 s, 3 × its coverage wall)`), and a capped control makes
+   the candidate inconclusive (`controlStep`; mutation (v)). Found by P2's replay.
+4. **Only an allowlist of environment names is recorded** (`PATH`, `NODE_OPTIONS`, `NODE_ENV`, `TMPDIR`, `TZ`,
+   `LANG`, `LC_*`, `CI`, `ORCA_*`, minus any name like TOKEN/KEY/SECRET/PASSWORD/AUTH/…); the run env is rebuilt from
+   the live process for every run and never read back from disk (replay no longer uses `report.env`). Found by the
+   controller: P1's committed `report.json` held credentials. Criterion with fake `SOME_API_KEY` / `X_TOKEN`; mutation
+   (u). `r8-census/meta.json` and the P2 report/meta were rewritten to the allowlist; `--env NAME` passed at coverage
+   time is not re-applied by later commands unless set in their environment too.
+5. `--probe-only` re-runs probe-red files without the probe (§14.2); the derived config pins `isolate: true`; coverage
+   meta records `environment` (login shell's node, global hooks path).
+
+### 15.5 Cost, and next: performance
+
+Measured: P2 coverage 1 h 34 min for two whole-suite runs; evidence ≈ 1 min per vitest run (379 runs in 303 min),
+**15 of 98 candidates in the 300-minute budget, 9 of them in the first ~3.5 h**. The machine-wide gate lock is taken per
+vitest call, but calls follow each other back to back for the whole budget, so other agents' gates only get the gaps.
+The person has ruled that this tool will run often and must be optimized. Next, in order of expected gain:
+1. **Lock per run, not per budget**: release between candidates and yield to waiting gates (a queue, not a race).
+2. **Case-level runs**: run only the cases that cover the mutated atom (`vitest -t` on covering cases, from per-case
+   coverage) for candidate, confirm, survivor and control runs.
+3. **Parallel clones sized by load**: N clones, each one candidate, N from `load1 / cpus`.
+4. **Tree-hash-keyed reuse**: cache coverage and per-mutant outcomes by (tree hash of the files involved, mutant), so
+   a re-run after an unrelated commit redoes nothing.
+
+### 15.6 Gate
+
+`ORCA_CCLOOP_BIN=<main checkout>/../ccloop/dist/cli.js npm test` at `e177c5aa` (load at end 22): 50 files selected,
+**50 passed, 311 tests, 0 skipped, exit 0**; deferred to `test:full`: `tests/scripts/testAffectedTiers.test.ts` (real
+ccloop). The first attempt without the variable refused to run (premise `ccloop-bin-missing`: a linked worktree has no
+sibling `ccloop`), which is not a product failure. `npm run check:deletions` → 0 at `e177c5aa`.

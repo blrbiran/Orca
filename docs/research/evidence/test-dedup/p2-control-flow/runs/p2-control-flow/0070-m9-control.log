@@ -1,0 +1,13 @@
+$ vitest run tests/control/unarchiveNoStart.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·/tmp/orca-tmp-03UyFu/orca-snapshot-verify-ied3Yj/input.bundle is okay
+·/tmp/orca-tmp-03UyFu/orca-snapshot-verify-gz2skj/input.bundle is okay
+··········
+
+ Test Files  1 passed (1)
+      Tests  12 passed (12)
+   Start at  15:05:41
+   Duration  8.99s (tests 84%, transform 7%, import 6%, setup 3%)
+

@@ -1,0 +1,156 @@
+$ vitest run tests/panel/landingWatchSuperseded.test.ts tests/control/taskLabels.test.ts tests/panel/deliveryChoiceRead.test.ts tests/panel/controlViewOrder.test.ts tests/panel/estimatorInstructionFact.test.ts tests/control/taskAmendments.test.ts tests/control/tokenPolicy.test.ts tests/control/criteriaReviewLifecycle.test.ts tests/panel/fullSuiteUnsetLabel.test.ts tests/control/estimator.test.ts tests/panel/tier0DecisionNeedsYou.test.ts tests/control/driverEstimate.test.ts tests/panel/openGroupRead.test.ts tests/panel/startGuardSocket.test.ts tests/control/webMutations.test.ts tests/panel/taskLoopApi.test.ts tests/control/setTaskLoop.test.ts tests/panel/workingTreeConflictVisibility.test.ts tests/panel/taskLabelsApi.test.ts tests/control/agentFreeze.test.ts tests/control/ceilingObservedFloor.test.ts tests/panel/confirmNullThreshold.test.ts tests/control/singleCallOutputBound.test.ts tests/control/tokenPolicyRestartable.test.ts tests/panel/controlRecoveryApi.test.ts tests/control/setTaskLoopConfirmed.test.ts tests/panel/runGitView.test.ts tests/control/quotaRestView.test.ts tests/control/acceptAttemptView.test.ts tests/panel/groupHandoffsView.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+····x·····x····xx·····orca-driver: run-a39daa0e-afda-42b7-8627-f09d905d5484: blocked at C: terminal:failed
+·······················orca-driver: run-09a75ed3-236d-4fde-ae04-478baf44c9d9: blocked at C: terminal:failed
+·····/tmp/orca-tmp-vhXT9R/orca-snapshot-verify-Woh2ab/input.bundle is okay
+orca-driver: run-59799a99-1541-4906-8ba0-a3bf4a32ac55: blocked at C: terminal:failed
+·····x········/tmp/orca-tmp-goK9VW/orca-snapshot-verify-gy4Iqd/input.bundle is okay
+····orca-driver: run-adeb22fc-9284-4464-ab33-b90eccced644: blocked at C: terminal:failed
+orca-driver: run-0854cece-0514-4481-82e8-ff9e99da3ce0: blocked at C: terminal:failed
+···········/tmp/orca-tmp-vhXT9R/orca-snapshot-verify-rdyX86/input.bundle is okay
+orca-driver: run-122a24ae-0b98-49c1-952e-63f4a5439eb5: blocked at C: terminal:failed
+·····orca-driver: run-70c7084a-13f2-4055-bd35-54e3bbb9a729: blocked at C: single-call-prompt-mismatch
+·orca-driver: run-11427a8d-7250-44d3-b924-4baee61eeb37: blocked at C: estimate-usage-unknown
+··orca-driver: run-343f013f-6612-457d-b8d7-aa44a923e8e6: blocked at C: estimate-usage-unknown:single-call-output-invalid
+·/tmp/orca-tmp-goK9VW/orca-snapshot-verify-OVpKDC/input.bundle is okay
+orca-driver: run-5d56db63-38b2-4be4-9d08-6d49e2204f07: blocked at C: single-call-record-invalid
+··············································································/tmp/orca-tmp-IGCPmN/orca-snapshot-verify-vdCffv/input.bundle is okay
+··········x·····/tmp/orca-tmp-IGCPmN/orca-snapshot-verify-far6rJ/input.bundle is okay
+·x··········································
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/panel/deliveryChoiceRead.test.ts > projectDeliveryChosen on the brief and the view (spec §4.2) > is false for a done keep group of a never-chosen project, and absent before done and once a person chose
+AssertionError: expected undefined to be false // Object.is equality
+
+- Expected:
+false
+
++ Received:
+undefined
+
+ ❯ tests/panel/deliveryChoiceRead.test.ts:34:45
+     32|     // mutations: drop deliveryQuestionView from the brief route, or f…
+     33|     expect(done.brief.projectDeliveryChosen).toBe(false);
+     34|     expect(done.view.projectDeliveryChosen).toBe(false);
+       |                                             ^
+     35|     // #365 review (controller ruling Q2): the registered checkout's p…
+     36|     // the CLI can name it. mutation: drop checkoutPathOf from the vie…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/panel/landingWatchSuperseded.test.ts > a landing watch the group acceptance took over (#371) > every task done and the acceptance has a result: the watch says supersededBy acceptance
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/landingWatchSuperseded.test.ts:35:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/panel/landingWatchSuperseded.test.ts > a landing watch the group acceptance took over (#371) > every task done and the acceptance rerunning (no record): still superseded
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ watchOf tests/panel/landingWatchSuperseded.test.ts:28:35
+ ❯ tests/panel/landingWatchSuperseded.test.ts:49:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/panel/landingWatchSuperseded.test.ts > a landing watch the group acceptance took over (#371) > a task added after the acceptance: the acceptance record stays, and the watch's regressions are problems again
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ watchOf tests/panel/landingWatchSuperseded.test.ts:28:35
+ ❯ tests/panel/landingWatchSuperseded.test.ts:65:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives a landed run's mode, the commit its work branch started from, and the commit that landed it
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:23:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives the mode the run was started in, which is the repository's setting at that time
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:33:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/control/taskLabels.test.ts > group completion (spec §4.1, criterion P5, §8 R14) > P5: counts only completed tasks, out of the plan's task count, the same in the summary and the group view
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ view tests/control/taskLabels.test.ts:14:30
+ ❯ tests/control/taskLabels.test.ts:61:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  4 failed | 26 passed (30)
+      Tests  7 failed | 219 passed (226)
+   Start at  17:58:20
+   Duration  55.99s (tests 82%, setup 6%, transform 6%, import 5%)
+

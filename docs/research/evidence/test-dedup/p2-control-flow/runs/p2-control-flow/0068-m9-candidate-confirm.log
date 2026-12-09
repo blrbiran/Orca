@@ -1,0 +1,32 @@
+$ vitest run tests/control/groupTaskAppend.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-k7TOA7/orca-snapshot-verify-PaD1Ce/input.bundle is okay
+·/tmp/orca-tmp-k7TOA7/orca-snapshot-verify-uS7eRC/input.bundle is okay
+x·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/groupTaskAppend.test.ts > append a task to a confirmed group (tester follow-up G §3.4) > the driver claims and lands the appended task
+AssertionError: expected 'idle' to be 'claimed' // Object.is equality
+
+Expected: "claimed"
+Received: "idle"
+
+ ❯ tests/control/groupTaskAppend.test.ts:51:30
+     49|       const delivered = await deliverScheduledStart(t.dispatch, "g");
+     50|       // mutation M7b: leave the work item blocked -> no claim, red
+     51|       expect(delivered.kind).toBe("claimed");
+       |                              ^
+     52|       const runId = (delivered as { runId: string }).runId;
+     53|       expect(t.body(runId).taskId).toBe("fix-1");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  14:59:21
+   Duration  8.28s (tests 90%, import 4%, setup 3%, transform 3%)
+

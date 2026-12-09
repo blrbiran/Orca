@@ -1,0 +1,164 @@
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2
+
+··············x························································································································································································································································································x·x···x··············································································x··················Plan: 2 task(s), policy=local-merge, workBranch=orca/plan-scenario-branch
+Base: orca/plan-scenario-branch will be cut from main — the branch currently checked out in /tmp/orca-tmp-IKDiij/orca-sched-54NSE4/repo — at 093e70029be9b5b629d72303428bf9946bc6e916
+
+Preflight checks:
+  [pass] relative-path
+  [pass] duplicate-task-id
+  [pass] cycle
+  [pass] contract-inside-target-repo
+  [pass] work-branch-is-default
+  [pass] unsupported-policy
+  [pass] unusable-task-id
+  [pass] work-branch-already-exists
+  [pass] base-not-a-commit
+  [pass] dirty-worktree
+
+Write sets:
+  T1:
+    a.txt -> a.txt
+  T2:
+    b.txt -> b.txt
+
+Intersecting pairs: 0
+
+Layers (parallelism):
+  layer 0: T1, T2 (parallelism: 2)
+
+These are declared write sets. The actual write set is only known once a task finishes. Disjoint does not guarantee no conflict.
+·····································································································································································
+
+ Test Files  3 failed | 60 passed (63)
+      Tests  5 failed | 559 passed (564)
+   Start at  09:28:38
+   Duration  133.40s (tests 84%, setup 6%, transform 5%, import 5%)
+
+JSON report written to /private/tmp/claude-501/s/957305457100/scratchpad/r8/item2/m-touch-s11.json
+
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-YM0Pjg/orca-dir-outofrepo-world-8fi2Ji/notes: fatal: not a git repository (or any of the parent directories): .git
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-JUPNt2/orca-dir-requirement-e2e-own-BGvJRl/notes: fatal: not a git repository (or any of the parent directories): .git
+orca-driver: run-b013e4d4-563c-4670-9223-51a1aef650e4: blocked at C: terminal:exhausted
+orca-driver: run-f6958b47-5f73-46b4-a0d1-b1cede047c2d: blocked at C: terminal:exhausted
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-ImBEoz/input.bundle is okay
+orca-driver: run-c0618651-b7aa-4682-af24-27eac9fc9c22: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-28f2100a-8bea-446d-ac8a-04d9ff9d0172: blocked at C: terminal:failed
+orca-driver: run-424c11b2-2a33-4956-9e93-f20047b4294e: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-ca768eb5-2c86-4c1c-90c9-e342f8ecdfbc: blocked at C: terminal:failed
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-K7PBZF/input.bundle is okay
+orca-driver: run-fa6f5bf5-eac6-4bc5-bb07-5d443d23b706: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-dcd7769d-74e1-4940-ab0d-d56070616817: blocked at C: terminal:failed
+orca-driver: run-dffc2995-7b4d-4a77-a76a-6baf85844314: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-a70d0326-48cf-48ad-8ef6-4b60ee645686: blocked at C: terminal:failed
+orca-driver: run-8e45b184-9b7a-4212-9097-6eb2f98e1062: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-nwXNxt/input.bundle is okay
+orca-driver: run-c1df3114-5d81-4c3a-90f9-f26937e5f516: blocked at C: terminal:failed
+orca-driver: run-52d933fd-dfff-4a44-9b2c-ff8cb0de3aac: blocked at C: terminal:failed
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-4ZjhvR/input.bundle is okay
+orca-driver: run-77d03cdb-9b08-4b17-a685-721037316c21: blocked at C: terminal:failed
+orca-driver: run-2a7e1310-e4b8-4216-aa2d-2fa123cf7d6e: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-0b81def1-bfa9-4319-9daf-5869e4aa68bb: blocked at C: terminal:failed
+orca-driver: run-2a61dbf8-972e-43e9-b940-84b9af17f921: blocked at C: terminal:failed
+orca-driver: run-85f80ff4-dbfc-4cc2-be60-24578635ddee: blocked at C: terminal:failed
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-W8IdAx/input.bundle is okay
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-TLv3Hq/input.bundle is okay
+orca-driver: run-84b4ffef-f82e-4257-ae41-4d288e17321b: blocked at C: terminal:failed
+orca-driver: run-8e5f4eb6-6944-44e2-a7f8-25c94456ae56: settle took 12492 ms (archive 11925, acceptance 57, commit 510), lane wait 0 ms
+orca-driver: run-8939aa6c-2c45-4e54-be4c-2b80158ab984: blocked at C: terminal:failed
+orca-driver: run-29249837-47c6-4799-b6a8-03e284341ad5: settle took 13442 ms (archive 12276, acceptance 133, commit 1033), lane wait 0 ms
+orca-driver: run-597bac38-c9f9-4d48-ba78-93f5ba1589c6: blocked at C: terminal:failed
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-5NmRI7/input.bundle is okay
+orca-driver: run-38b20d4c-657d-4e0a-b4c7-67407039bcff: blocked at C: terminal:failed
+orca-driver: run-8ee5a5d5-6475-4138-a7d8-cd408d1cdd85: blocked at C: terminal:failed
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-xkdLVB/input.bundle is okay
+orca-driver: run-bf2394a1-8f0f-46b4-868a-2faf73397209: settle took 7881 ms (archive 7219, acceptance 110, commit 552), lane wait 0 ms
+orca-driver: run-1f4a4f37-9188-4536-971b-ad09db758862: blocked at C: terminal:failed
+orca-driver: run-df0620e2-1be0-436d-9093-42ef5cd4466d: settle took 9209 ms (archive 8423, acceptance 103, commit 683), lane wait 0 ms
+orca-driver: run-ef014229-72d9-4966-8616-cde95152f73f: blocked at C: terminal:failed
+orca-driver: run-a1497936-d545-4b71-b4a0-f7d57ad80c03: blocked at C: terminal:failed
+orca-driver: run-570bcdf7-c8af-4a27-8aa7-5469a1f90203: blocked at C: terminal:failed
+orca-driver: run-cccf89ce-9ff8-447e-b638-dffe922fb5ec: blocked at C: terminal:failed
+orca-driver: run-e15073ec-bd9f-4f64-ad46-62ff8999c881: blocked at C: terminal:failed
+/tmp/orca-tmp-6DAFut/orca-snapshot-verify-JkzD1z/input.bundle is okay
+orca-driver: run-a615004b-7189-4edb-933d-40c8602175aa: blocked at C: terminal:failed
+orca-driver: run-392b138c-68d5-46a5-b8d9-a9ecbe2e3e8d: blocked at C: terminal:failed
+orca-driver: run-ff0bd97a-39a7-4fbf-b3c2-3eb2ecf3b755: blocked at C: terminal:failed
+orca-driver: run-d354f980-ac99-4e58-81cf-bdd7bc3d0537: blocked at C: terminal:failed
+orca-driver: run-92e98d76-84c8-4ba4-8fcc-f7c8e3592020: blocked at C: terminal:failed
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/commands/agentWalk.test.ts > an agent's walk on v2 commands only (CLI v2 spec §12.2) > requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0
+PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run build --workspace web` first. Serving an empty panel instead would look like a panel with no data in it.
+ ❯ loadStaticFiles src/panel/staticFiles.ts:166:11
+    164|   } catch (err) {
+    165|     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    166|     throw new PanelRejection(
+       |           ^
+    167|       "panel-dist-missing",
+    168|       `orca panel serves ${dir}, which does not exist. Run \`npm run b…
+ ❯ createPanelServer src/panel/server.ts:67:19
+ ❯ boot tests/panel/fixtures/socketPanel.ts:60:27
+ ❯ tests/commands/agentWalk.test.ts:86:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects workBranch equal to the default branch
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:495:41
+    493|   // branch), which is not necessarily the repository's true default.
+    494|   if (data.workBranch === baseBranch) {
+    495|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    496|     rejections.push({ code: WORK_BRANCH_IS_DEFAULT, message: `workBran…
+    497|   }
+ ❯ tests/scheduler/planFile.test.ts:54:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > reports every rejection at once, not just the first
+Error: ENOENT: no such file or directory, open './repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:495:41
+    493|   // branch), which is not necessarily the repository's true default.
+    494|   if (data.workBranch === baseBranch) {
+    495|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    496|     rejections.push({ code: WORK_BRANCH_IS_DEFAULT, message: `workBran…
+    497|   }
+ ❯ tests/scheduler/planFile.test.ts:71:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > PLAN_LEVEL_CHECKS is the list loadPlan actually emits (final review, Important 4) > every code in the exported list is produced by a plan that violates it, and no other code is
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:495:41
+    493|   // branch), which is not necessarily the repository's true default.
+    494|   if (data.workBranch === baseBranch) {
+    495|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    496|     rejections.push({ code: WORK_BRANCH_IS_DEFAULT, message: `workBran…
+    497|   }
+ ❯ tests/scheduler/planFile.test.ts:147:35
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/scheduler/scenarios/S11.test.ts > S11 (spec §2.3 / §4.2: workBranch == default branch) > S11: rejected as work-branch-is-default at exit 1, before anything touches the target repo
+AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ ?? orca-mutant-touched
++
+
+ ❯ tests/scheduler/scenarios/S11.test.ts:34:45
+     32|
+     33|       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
+     34|       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
+       |                                             ^
+     35|     } finally {
+     36|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+

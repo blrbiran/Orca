@@ -1,0 +1,538 @@
+$ vitest run tests/control/reopenTask.test.ts tests/control/groupAllowancePaths.test.ts tests/control/acceptAttemptAcceptRed.test.ts tests/control/ceilingContinuationSettle.test.ts tests/control/driverPostMergeRecord.test.ts tests/control/driverSettleLane.test.ts tests/control/noChangeJudge.test.ts tests/control/requirementReviewRelativePass.test.ts tests/control/observedPathRetry.test.ts tests/control/landingWatch.test.ts tests/control/acceptanceUnion.test.ts tests/control/liveCeilingSettle.test.ts tests/control/approveDecision.test.ts tests/control/readScope.test.ts tests/control/acceptAttemptLanding.test.ts tests/control/driverDecisionsEmpty.test.ts tests/control/requirementReviewMulti.test.ts tests/control/driverContinuation.test.ts tests/control/groupAcceptanceJudged.test.ts tests/control/quotaRestProbe.test.ts tests/control/retryTopUp.test.ts tests/control/criteriaReview.test.ts tests/control/groupAcceptanceBranchMissing.test.ts tests/control/deliveredAcceptance.test.ts tests/control/retryTopUpSavedResult.test.ts tests/control/requirementReviewFixFunding.test.ts tests/control/parallelClaimRetry.test.ts tests/panel/groupDecisionsApi.test.ts tests/control/workBranchMissingPasses.test.ts tests/control/requirementReviewNoted.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+···orca-driver: run-0b027dc4-b978-4dc9-9eff-3eb47b9c08dd: blocked at C: terminal:failed
+orca-driver: run-29dcee97-a322-412e-acae-e2dcf468a525: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-d281ada5-1f0f-45e4-a17f-3f277c1c3f28: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-Hdf3au/input.bundle is okay
+··/tmp/orca-tmp-MBlguW/orca-snapshot-verify-xo2wVm/input.bundle is okay
+··/tmp/orca-tmp-1av54Y/orca-snapshot-verify-tDWVgy/input.bundle is okay
+/tmp/orca-tmp-45JAGm/orca-snapshot-verify-0kB3MK/input.bundle is okay
+orca-driver: run-f33c583a-cb2b-45f0-a82e-c6af286f0194: blocked at C: terminal:failed
+orca-driver: run-cf40d442-3491-4623-a7e1-e87647503b1c: blocked at C: terminal:blocked_waiting_human
+···/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-5PAjgp/input.bundle is okay
+/tmp/orca-tmp-qUpiZQ/orca-snapshot-verify-DA7HSG/input.bundle is okay
+/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-CPBAlO/input.bundle is okay
+orca-driver: run-4216c886-0c1d-408f-9fe0-c1f580224f5f: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-MBlguW/orca-snapshot-verify-jlLaOF/input.bundle is okay
+orca-driver: run-c3c3fc17-a692-4f77-a21b-246a93848c92: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-a72dbcfa-343b-4a4b-a4d8-69d13298020a: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-ae940718-b275-493c-afdd-02691d30b2c9: blocked at C: terminal:failed
+x·/tmp/orca-tmp-45JAGm/orca-snapshot-verify-gldG2p/input.bundle is okay
+·/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-0ozLZS/input.bundle is okay
+·orca-driver: run-35c761b2-5979-4639-a455-6b78d4abfe43: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-XJc7RK/input.bundle is okay
+/tmp/orca-tmp-1av54Y/orca-snapshot-verify-csiHEs/input.bundle is okay
+orca-driver: run-a06ffba7-1011-4b4f-be82-02e4cf7e13b1: blocked at C: terminal:failed
+··/tmp/orca-tmp-5M6p9l/orca-snapshot-verify-svVfvw/input.bundle is okay
+/tmp/orca-tmp-MBlguW/orca-snapshot-verify-oo8th9/input.bundle is okay
+··orca-driver: run-cb3ba3f4-9139-43ba-9f83-2efc026c8c09: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-e4737a2b-a9ba-49cd-a634-3ed0c95779df: blocked at A2: Cannot read properties of undefined (reading 'filter')
+xx/tmp/orca-tmp-IUvQOf/orca-snapshot-verify-oYPStX/input.bundle is okay
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-a9cTYY/input.bundle is okay
+/tmp/orca-tmp-45JAGm/orca-snapshot-verify-M516yd/input.bundle is okay
+/tmp/orca-tmp-qUpiZQ/orca-snapshot-verify-Bdq3Eu/input.bundle is okay
+orca-driver: run-86a92427-b515-41f2-82b7-459a85dbbfdf: late collect failed
+·orca-driver: run-7d95eac6-63f7-4e3b-9897-9ff526d851f5: blocked at C: terminal:failed
+orca-driver: run-ed3f1e77-e434-4b21-9f74-a41d44bbe6dd: blocked at A2: Cannot read properties of undefined (reading 'filter')
+··orca-driver: run-8d3ee1ec-991b-447c-9593-391141a0d218: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-1av54Y/orca-snapshot-verify-TMvC2G/input.bundle is okay
+·/tmp/orca-tmp-MBlguW/orca-snapshot-verify-Z1QWxQ/input.bundle is okay
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-g7fRvc/input.bundle is okay
+orca-driver: run-6fedcb28-7f61-45ff-bf4a-1369150d5cd1: blocked at C: terminal:failed
+··orca-driver: run-1a1fe040-639e-4bcb-be3b-cc7e917147e6: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-jX0lqy/input.bundle is okay
+orca-driver: run-91719fd0-7df8-49db-b880-1af5af245513: blocked at C: terminal:blocked_waiting_human
+···/tmp/orca-tmp-45JAGm/orca-snapshot-verify-SektMB/input.bundle is okay
+/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-i926Gq/input.bundle is okay
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-JJYnB0/input.bundle is okay
+orca-driver: run-19b06c22-4b79-4fcd-957d-7b2b7132ada3: blocked at C: terminal:failed
+orca-driver: run-5d7ffcca-afe9-4fc3-a1bf-06f60299661b: blocked at C: checkpoint-id-conflict
+·/tmp/orca-tmp-MBlguW/orca-snapshot-verify-p61p80/input.bundle is okay
+/tmp/orca-tmp-qUpiZQ/orca-snapshot-verify-jFCvi1/input.bundle is okay
+··orca-driver: run-428fa4a0-67ad-451b-9e0b-eaa0005d5036: blocked at C: terminal:failed
+/tmp/orca-tmp-1av54Y/orca-snapshot-verify-9NzIGY/input.bundle is okay
+orca-driver: run-e6ede06e-38f4-4491-847b-0c6968699be8: blocked at C: terminal:failed
+·orca-driver: run-847877cf-4bb5-4003-a309-cbcbccbffc96: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-33da2d76-fe9a-4aab-8efe-fe30dd2dc359: blocked at A2: Cannot read properties of undefined (reading 'filter')
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-bxIia6/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-96b8f340-79dd-4a16-9cd7-0c1a35ba45f9: blocked at C: terminal:blocked_waiting_human
+···orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-b294d9cf-e9b8-4f2a-91bb-40d4001b301e: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-672dbaed-15c8-45f2-b30d-08414d6c1673: blocked at C: terminal:failed
+·/tmp/orca-tmp-MBlguW/orca-snapshot-verify-4cosks/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-1av54Y/orca-snapshot-verify-0xyaKS/input.bundle is okay
+··orca-driver: run-f6c8b239-3636-4a8c-bd46-3bfa9d92363f: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-45JAGm/orca-snapshot-verify-0DgVJ6/input.bundle is okay
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-oLZOA2/input.bundle is okay
+orca-driver: run-ae2ed726-ef5c-46fa-8306-8be33d5c1b68: blocked at C: checkpoint-id-conflict
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-0f24b28e-f4cd-462f-a119-74048f3dd6f9: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-14fa285e-4cd0-488c-930f-55dfb3800aa5: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-Sa8Wec/input.bundle is okay
+·orca-driver: run-66c6a5e2-05f6-460b-bfba-9705608a3e4b: blocked at C: terminal:failed
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-bl0IN5/input.bundle is okay
+/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-tr5Lnh/input.bundle is okay
+orca-driver: run-846dcf65-2453-4355-9594-6b82111c01d9: blocked at C: terminal:failed
+orca-driver: run-3ac261ad-a6cc-4c5a-bea3-75eeba41b12e: blocked at C: checkpoint-id-conflict
+··orca-driver: run-10a44862-c14b-458e-a3ac-07db4a2ae78b: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-45JAGm/orca-snapshot-verify-xAKmfH/input.bundle is okay
+·orca-driver: run-44c1089f-e0f0-49c3-8b95-3ada91e0222c: blocked at C: terminal:failed
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-1av54Y/orca-snapshot-verify-MgKLys/input.bundle is okay
+orca-driver: run-a022e95d-2130-4c85-86b0-187d85e0a408: blocked at C: terminal:failed
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-6JUu20/input.bundle is okay
+orca-driver: run-84d31a42-5be5-423c-a285-1c121c52a9ba: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-5e45bcc9-b878-4ca3-84cb-aff21a61337f: blocked at D: checkpoint-id-conflict
+orca-driver: run-69cf22bd-30a0-427a-9e35-027c45659b0c: blocked at C: terminal:failed
+orca-driver: run-ee8a9f9a-12fc-4af7-85b5-fe5f88616e01: blocked at C: terminal:failed
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-033a278d-5860-4e89-9c99-2eb2fcd49f21: blocked at C: terminal:failed
+orca-driver: run-234f76f1-c1f6-4d21-9d0d-37123af12d09: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-ab1bc67a-d308-4e8f-b9ec-baf8de26fa59: blocked at C: terminal:failed
+/tmp/orca-tmp-45JAGm/orca-snapshot-verify-wKxsUj/input.bundle is okay
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-2zkmPS/input.bundle is okay
+··/tmp/orca-tmp-1av54Y/orca-snapshot-verify-g5wH02/input.bundle is okay
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-945d4154-625b-4475-b30a-bf77ef7341da: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-6219d9f9-f195-4a9a-9f0a-1ea61b05cc13: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-d133b1c7-308f-41c7-ab3f-a47dd6aa9451: blocked at C: terminal:failed
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-faFPZP/input.bundle is okay
+···/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-27et2a/input.bundle is okay
+/tmp/orca-tmp-45JAGm/orca-snapshot-verify-RPYDLS/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-47285507-c3ad-4414-b616-c3770d7e3681: blocked at A2: recovery-blocked:requirement-review-criteria-missing
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-Ime3gT/input.bundle is okay
+orca-driver: run-36e4c713-a412-4c0a-b400-b057f73cc56d: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-a4d1dabc-1dc1-4330-aa84-16b833df7326: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-7caea8a7-f6e6-4709-867f-657b1e48cc83: blocked at C: terminal:failed
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-PtPSUT/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-1av54Y/orca-snapshot-verify-NyL29P/input.bundle is okay
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+··orca-driver: run-b284f682-622b-4b99-828e-622716a4c448: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-01b74970-62fb-415b-bcff-f3ba8c36d85d: blocked at C: terminal:failed
+/tmp/orca-tmp-45JAGm/orca-snapshot-verify-4ulCao/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-AnIlTK/input.bundle is okay
+/tmp/orca-tmp-1av54Y/orca-snapshot-verify-4gKcD6/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-6968da32-3f1c-4bc8-9519-654d0caca2c8: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-dcaf191c-98da-4359-b6c4-207dd9303fbf: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-63ddc26c-626c-45c3-a158-0f07d47b8e79: blocked at C: terminal:failed
+·orca-driver: run-0a54c6fe-176e-4db4-a3ef-c5cf0becbbb6: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-45JAGm/orca-snapshot-verify-49B6Zs/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-Kyc43B/input.bundle is okay
+··/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-o3b7I1/input.bundle is okay
+orca-driver: run-b4f6129e-2d85-4b76-91fd-452fbf617b11: blocked at C: out-of-bounds:b
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-d203cd97-a6f5-4300-bf7c-4006e5c0d5b5: blocked at C: terminal:failed
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-a9be5604-cec6-43f6-aaf6-15f25c390a00: blocked at C: quota-probe-usage-unknown:codex-exit-error
+··orca-driver: run-a1592e79-2885-4cd9-b7a9-99fa4fc26dac: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-Wwnno8/orca-snapshot-verify-gpdISJ/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-Yl83Ke/orca-snapshot-verify-C7F5gF/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·/tmp/orca-tmp-1av54Y/orca-snapshot-verify-NHIBON/input.bundle is okay
+orca-driver: run-cb3c39dd-fb89-477c-9603-8bb78a4382a9: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-45JAGm/orca-snapshot-verify-vDUh4Y/input.bundle is okay
+·orca-driver: run-7fca9d6b-4f7d-4d66-adef-8bc85ce4820f: blocked at C: terminal:failed
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-bcb7ade2-259b-4d99-b072-02084167866f: blocked at C: terminal:exhausted
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-3ce6be5e-c3d1-4cfc-9e49-6b1c205f0645: blocked at C: terminal:failed
+orca-driver: run-ed8e0d4e-dc3f-4b5c-8131-d06e4854e781: blocked at C: terminal:blocked_waiting_human
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-69945c71-80ef-4176-8fcf-41d2f579edef: blocked at C: terminal:failed
+···orca-driver: run-61c1cd78-df4e-480b-9a19-7c80c38d1514: blocked at C: terminal:failed
+/tmp/orca-tmp-1av54Y/orca-snapshot-verify-AMEYcj/input.bundle is okay
+/tmp/orca-tmp-45JAGm/orca-snapshot-verify-MoLm41/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+···orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-b9fd5cfe-39ee-47bc-8fab-cc714c179ca7: blocked at C: terminal:failed
+orca-driver: run-34ab4f50-5fa9-4be7-afab-e2a43b0cb235: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-9bd683a6-0f10-432c-a75a-fcb3832294b1: blocked at C: terminal:failed
+··/tmp/orca-tmp-45JAGm/orca-snapshot-verify-6Hkk4y/input.bundle is okay
+··orca-driver: run-4cf72d29-3744-447f-9319-78952e8e418e: blocked at C: terminal:failed
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-q5mL4x/input.bundle is okay
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-PPcsfb/orca-snapshot-verify-ZTFmuL/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-b159d9ef-b662-44e3-9734-54511965c448: blocked at C: terminal:failed
+orca-driver: run-7a25314b-42a4-473b-8b1d-5496458efd20: blocked at C: terminal:failed
+/tmp/orca-tmp-NMIVhF/orca-snapshot-verify-c0Q6E2/input.bundle is okay
+·/tmp/orca-tmp-45JAGm/orca-snapshot-verify-UFLZHw/input.bundle is okay
+·/tmp/orca-tmp-P6Evt2/orca-snapshot-verify-UNCaXB/input.bundle is okay
+/tmp/orca-tmp-PPcsfb/orca-snapshot-verify-SHFfyw/input.bundle is okay
+orca-driver: run-efcf29d4-3bea-4cce-b088-463b7efbb7ab: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-ECLheZ/orca-snapshot-verify-1AAYRj/input.bundle is okay
+·/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-dNHcBt/input.bundle is okay
+·orca-driver: run-f42c4e18-68e3-4bfe-8b10-cba6bc26e295: blocked at A2: Cannot read properties of undefined (reading 'filter')
+··orca-driver: run-49f5b00a-d08f-43c0-abca-20fb61353ebb: blocked at C: terminal:failed
+··xorca-driver: run-4ece296e-2a4e-4811-9f39-b485820ac046: blocked at C: terminal:failed
+··orca-driver: run-017cc0af-e78b-4c3a-8b9a-107c559c910c: blocked at C: terminal:failed
+/tmp/orca-tmp-NMIVhF/orca-snapshot-verify-grmDoI/input.bundle is okay
+/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-0WUfGv/input.bundle is okay
+/tmp/orca-tmp-PPcsfb/orca-snapshot-verify-DBJcZZ/input.bundle is okay
+orca-driver: run-290a6616-a2b9-494f-9098-7ca4ea16a4b7: blocked at C: terminal:failed
+orca-driver: run-216b9416-2ef5-4b68-a0e9-17be1682395f: blocked at C: terminal:failed
+·/tmp/orca-tmp-P6Evt2/orca-snapshot-verify-fvlpTb/input.bundle is okay
+/tmp/orca-tmp-7wgnZb/orca-snapshot-verify-isxd1t/input.bundle is okay
+/tmp/orca-tmp-Og2UjR/orca-snapshot-verify-V4hCNe/input.bundle is okay
+orca-driver: run-3e8eb68c-ff5c-4868-a70a-6fcb6ebc44ec: blocked at C: terminal:failed
+·orca-driver: run-a70969bd-18b6-43de-8b10-7b411c28696e: blocked at A2: Cannot read properties of undefined (reading 'filter')
+·/tmp/orca-tmp-PPcsfb/orca-snapshot-verify-0PLaPA/input.bundle is okay
+·/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-p7XvLA/input.bundle is okay
+·orca-driver: run-dffde529-9fcc-4324-a76f-360263e11091: blocked at C: terminal:failed
+·/tmp/orca-tmp-ECLheZ/orca-snapshot-verify-8UCEPU/input.bundle is okay
+orca-driver: run-4e4ff5f1-ef5b-44c3-802e-2ca466c400a0: blocked at C: terminal:failed
+·orca-driver: run-95615f60-46fc-49c1-a08f-9dea3f65dba2: blocked at C: terminal:failed
+·/tmp/orca-tmp-Og2UjR/orca-snapshot-verify-3AIeS1/input.bundle is okay
+/tmp/orca-tmp-NMIVhF/orca-snapshot-verify-QSmwdQ/input.bundle is okay
+·orca-driver: run-e46a7e7a-b582-47a1-a561-df052d3a37f1: blocked at C: terminal:failed
+·/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-yycz4S/input.bundle is okay
+··/tmp/orca-tmp-PPcsfb/orca-snapshot-verify-OvyLqH/input.bundle is okay
+·orca-driver: run-86108862-783b-4bb8-bb01-92bcb054bf58: blocked at C: terminal:failed
+·orca-driver: run-ac84777c-c0b3-4b5e-b6b5-7f8a95b569b4: blocked at A2: continuation-registration
+·orca-driver: run-522c5408-2388-4456-8582-5887914b0501: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-QZA2ZV/input.bundle is okay
+/tmp/orca-tmp-SahHKj/orca-snapshot-verify-y88o4t/input.bundle is okay
+/tmp/orca-tmp-Og2UjR/orca-snapshot-verify-PtttvT/input.bundle is okay
+·orca-driver: run-992558d7-2544-4f61-8fd3-f3d4058303c6: blocked at C: terminal:failed
+orca-driver: run-aabad7d0-93f5-4ab1-8540-95ada7512331: blocked at C: terminal:failed
+·/tmp/orca-tmp-NMIVhF/orca-snapshot-verify-0Iwro4/input.bundle is okay
+orca-driver: run-5b523a60-f46d-4b46-a76a-c660795c77c4: blocked at A2: continuation-registration
+·/tmp/orca-tmp-PPcsfb/orca-snapshot-verify-BYhyMb/input.bundle is okay
+orca-driver: run-048ed735-3841-45c0-9d93-cb327373b446: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-SahHKj/orca-snapshot-verify-TSNWg3/input.bundle is okay
+··orca-driver: run-f16dab02-16f2-4e6a-a3d2-0c58327e9a23: blocked at C: terminal:failed
+·/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-Aevizj/input.bundle is okay
+orca-driver: run-a0027c3d-589e-4ea9-83fd-d03cfd712ba6: blocked at C: terminal:blocked_waiting_human
+····/tmp/orca-tmp-Og2UjR/orca-snapshot-verify-zrQ7PQ/input.bundle is okay
+orca-driver: run-b1dc7cfe-b077-45c7-9fcd-cecb1c81f762: blocked at C: terminal:failed
+·orca-driver: run-c0452eaa-a86a-4a3d-8f54-147636080e51: blocked at C: terminal:failed
+/tmp/orca-tmp-NMIVhF/orca-snapshot-verify-oVlgUt/input.bundle is okay
+orca-driver: run-47ec36c0-5e88-48c4-9716-5407e16c364d: blocked at C: terminal:blocked_waiting_human
+··/tmp/orca-tmp-PPcsfb/orca-snapshot-verify-NFypxC/input.bundle is okay
+·/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-eQauh4/input.bundle is okay
+orca-driver: run-b7238bf5-3d14-4c86-aabf-92a03a981195: blocked at C: terminal:failed
+···orca-driver: run-c7065cee-fd4c-4565-a3da-444858887c75: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-20b8d594-66f0-4501-a0a3-29926a307ef2: blocked at C: terminal:failed
+orca-driver: run-36ff6711-f325-4d43-a864-6d4d0c07e9e1: blocked at C: terminal:failed
+/tmp/orca-tmp-NMIVhF/orca-snapshot-verify-UQnO2A/input.bundle is okay
+/tmp/orca-tmp-SahHKj/orca-snapshot-verify-rLtQhA/input.bundle is okay
+orca-driver: run-8ea7bdda-e577-4b0e-ae07-40cc44da34db: blocked at C: terminal:failed
+·/tmp/orca-tmp-ECLheZ/orca-snapshot-verify-gJv2Bo/input.bundle is okay
+/tmp/orca-tmp-Og2UjR/orca-snapshot-verify-QcyPMD/input.bundle is okay
+··/tmp/orca-tmp-qWMKn7/orca-snapshot-verify-mugLXB/input.bundle is okay
+orca-driver: run-ca2c09c1-7bf8-4dd3-9b5a-df008d2dca3e: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-SahHKj/orca-snapshot-verify-6DuPrj/input.bundle is okay
+orca-driver: run-b71aaa9d-a295-4028-94e5-1a70428c346b: blocked at C: terminal:failed
+··orca-driver: run-b3e8ad4f-90aa-400e-b62b-7e4f0d56892b: blocked at C: terminal:failed
+·orca-driver: run-ed5aa755-e3c3-4725-becb-e39cef92f67a: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-NMIVhF/orca-snapshot-verify-Gsz9Bg/input.bundle is okay
+··orca-driver: run-d95449dc-d081-41ee-80c5-21fef49b2ae8: blocked at C: terminal:failed
+/tmp/orca-tmp-Og2UjR/orca-snapshot-verify-CkDPKN/input.bundle is okay
+·orca-driver: run-148495ec-862e-4088-9a7c-1c05c8773935: blocked at C: terminal:blocked_waiting_human
+···/tmp/orca-tmp-ECLheZ/orca-snapshot-verify-Tm6a9i/input.bundle is okay
+/tmp/orca-tmp-idMxl5/orca-snapshot-verify-j4EhYV/input.bundle is okay
+··orca-driver: run-1f65cdda-02fa-4e2b-9161-63272fada976: blocked at C: terminal:failed
+orca-driver: run-92a9e059-c464-4f87-993d-f4a0248fc4f7: blocked at C: terminal:failed
+orca-driver: run-91dc0bc5-eef4-482b-bad7-969e8799dca4: blocked at C: terminal:blocked_waiting_human
+···/tmp/orca-tmp-NMIVhF/orca-snapshot-verify-Ts1UWp/input.bundle is okay
+/tmp/orca-tmp-SahHKj/orca-snapshot-verify-xvvHkS/input.bundle is okay
+··orca-driver: run-16892f35-fbdf-48b7-b610-c6ffb09db62b: blocked at C: terminal:failed
+orca-driver: run-89a9c0c2-bb90-4ba6-a0e6-632047adbcae: blocked at A2: resume-bundle-hash-mismatch
+orca-driver: run-be9f3fb3-9835-46de-bd28-bda54d27db83: blocked at C: terminal:blocked_waiting_human
+···/tmp/orca-tmp-idMxl5/orca-snapshot-verify-Cv8gtT/input.bundle is okay
+/tmp/orca-tmp-SahHKj/orca-snapshot-verify-7iO6be/input.bundle is okay
+··/tmp/orca-tmp-Og2UjR/orca-snapshot-verify-Bfffu9/input.bundle is okay
+orca-driver: run-c85ab1c6-9196-43f7-b61d-8c0cdfb9f82a: blocked at C: terminal:failed
+·orca-driver: run-1a5892c5-3615-435a-a63d-cae73657ca33: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-idMxl5/orca-snapshot-verify-8nGraR/input.bundle is okay
+·orca-driver: run-43450097-78f8-4eb7-91a8-16d942afcaf2: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-Og2UjR/orca-snapshot-verify-ae4Rz2/input.bundle is okay
+·/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-UfvHdN/input.bundle is okay
+orca-driver: run-e687192c-3f48-4705-99ca-1d2b45fa2795: blocked at C: ceiling-continuation:resume-handoff-invalid:allowance-evidence
+·orca-driver: run-a3a5e13b-db29-4681-a273-632cb99b2c00: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-0UdY90/orca-snapshot-verify-o7enFk/input.bundle is okay
+·/tmp/orca-tmp-znD8GF/orca-snapshot-verify-eL61AB/input.bundle is okay
+/tmp/orca-tmp-wddnok/orca-snapshot-verify-h1c2y4/input.bundle is okay
+·····/tmp/orca-tmp-idMxl5/orca-snapshot-verify-649gg1/input.bundle is okay
+·/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-1pg6pw/input.bundle is okay
+·········/tmp/orca-tmp-SahHKj/orca-snapshot-verify-0dXmJQ/input.bundle is okay
+·/tmp/orca-tmp-wddnok/orca-snapshot-verify-uD3iYa/input.bundle is okay
+orca-driver: run-c8d6e95e-5806-4265-a844-d3d23cec15fd: blocked at C: ceiling-continuation:resume-handoff-invalid:allowance-evidence
+·/tmp/orca-tmp-SahHKj/orca-snapshot-verify-x5ecBO/input.bundle is okay
+··/tmp/orca-tmp-znD8GF/orca-snapshot-verify-eyQKhh/input.bundle is okay
+orca-driver: run-5469cf8e-2002-4309-b94d-017b92cfed02: blocked at C: terminal:failed
+/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-yNF3JH/input.bundle is okay
+/tmp/orca-tmp-ESuNLw/orca-snapshot-verify-3R9GyR/input.bundle is okay
+/tmp/orca-tmp-SBm5sp/orca-snapshot-verify-Ca6p9R/input.bundle is okay
+·/tmp/orca-tmp-idMxl5/orca-snapshot-verify-plNf6Z/input.bundle is okay
+·/tmp/orca-tmp-0UdY90/orca-snapshot-verify-zNj1tl/input.bundle is okay
+··/tmp/orca-tmp-idMxl5/orca-snapshot-verify-brqW0a/input.bundle is okay
+/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-XIjVJP/input.bundle is okay
+·/tmp/orca-tmp-ESuNLw/orca-snapshot-verify-y9St6I/input.bundle is okay
+·orca-driver: run-3ba95bda-4991-4a88-af48-dbb0d4ef6677: blocked at C: terminal:failed
+/tmp/orca-tmp-wddnok/orca-snapshot-verify-8lrRYK/input.bundle is okay
+/tmp/orca-tmp-znD8GF/orca-snapshot-verify-XM9WcW/input.bundle is okay
+/tmp/orca-tmp-SBm5sp/orca-snapshot-verify-cAIZ3h/input.bundle is okay
+··/tmp/orca-tmp-ApxfgI/orca-snapshot-verify-dfZ3LU/input.bundle is okay
+·/tmp/orca-tmp-wddnok/orca-snapshot-verify-ZBrVth/input.bundle is okay
+/tmp/orca-tmp-idMxl5/orca-snapshot-verify-5JhKeF/input.bundle is okay
+···/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-cuTbPq/input.bundle is okay
+··orca-driver: run-1ca65583-2849-4800-bd32-592ca28ab37d: blocked at C: terminal:failed
+/tmp/orca-tmp-znD8GF/orca-snapshot-verify-ERId7Y/input.bundle is okay
+/tmp/orca-tmp-idMxl5/orca-snapshot-verify-5bZTcR/input.bundle is okay
+/tmp/orca-tmp-SBm5sp/orca-snapshot-verify-mJPPtD/input.bundle is okay
+/tmp/orca-tmp-ESuNLw/orca-snapshot-verify-mPYrrw/input.bundle is okay
+/tmp/orca-tmp-idMxl5/orca-snapshot-verify-Le0YoK/input.bundle is okay
+··/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-PeD0Hk/input.bundle is okay
+··/tmp/orca-tmp-ApxfgI/orca-snapshot-verify-Qsm2e6/input.bundle is okay
+/tmp/orca-tmp-ESuNLw/orca-snapshot-verify-wEYakL/input.bundle is okay
+orca-driver: run-80a4f13e-1719-46ff-8760-f3d4df152950: blocked at C: terminal:failed
+·/tmp/orca-tmp-wddnok/orca-snapshot-verify-GyRWdv/input.bundle is okay
+/tmp/orca-tmp-znD8GF/orca-snapshot-verify-lfCnA1/input.bundle is okay
+/tmp/orca-tmp-SBm5sp/orca-snapshot-verify-oAQZAA/input.bundle is okay
+··/tmp/orca-tmp-0UdY90/orca-snapshot-verify-V5WbuS/input.bundle is okay
+/tmp/orca-tmp-idMxl5/orca-snapshot-verify-qw8bZG/input.bundle is okay
+/tmp/orca-tmp-wddnok/orca-snapshot-verify-o71oJk/input.bundle is okay
+·/tmp/orca-tmp-idMxl5/orca-snapshot-verify-fugWeG/input.bundle is okay
+···/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-iaFnuY/input.bundle is okay
+orca-driver: run-c394a2ed-061f-4f79-90f8-36e42ea8f885: blocked at C: terminal:failed
+/tmp/orca-tmp-ApxfgI/orca-snapshot-verify-rwXOdy/input.bundle is okay
+·/tmp/orca-tmp-SBm5sp/orca-snapshot-verify-TCz5oa/input.bundle is okay
+/tmp/orca-tmp-znD8GF/orca-snapshot-verify-KnLwmw/input.bundle is okay
+·/tmp/orca-tmp-ESuNLw/orca-snapshot-verify-hHbdHw/input.bundle is okay
+·orca-driver: run-7bea1c89-0c9d-4eb4-a09a-e032dc439e57: blocked at C: terminal:failed
+/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-UzlatR/input.bundle is okay
+/tmp/orca-tmp-SBm5sp/orca-snapshot-verify-Bzj07h/input.bundle is okay
+·/tmp/orca-tmp-ApxfgI/orca-snapshot-verify-PXF0xN/input.bundle is okay
+/tmp/orca-tmp-0UdY90/orca-snapshot-verify-J4yvsD/input.bundle is okay
+/tmp/orca-tmp-znD8GF/orca-snapshot-verify-6lTgVM/input.bundle is okay
+/tmp/orca-tmp-ESuNLw/orca-snapshot-verify-Z9Mwv9/input.bundle is okay
+/tmp/orca-tmp-wddnok/orca-snapshot-verify-cLnX7Y/input.bundle is okay
+·orca-driver: run-804c46ca-6577-407a-a37c-332410a5b2ac: blocked at C: terminal:failed
+··/tmp/orca-tmp-SBm5sp/orca-snapshot-verify-A44I0Z/input.bundle is okay
+/tmp/orca-tmp-lkiSaj/orca-snapshot-verify-D16KEb/input.bundle is okay
+/tmp/orca-tmp-wddnok/orca-snapshot-verify-SAn2wc/input.bundle is okay
+/tmp/orca-tmp-ixfqcl/orca-snapshot-verify-iSBJLa/input.bundle is okay
+····/tmp/orca-tmp-ApxfgI/orca-snapshot-verify-NbLKha/input.bundle is okay
+orca-driver: run-ff20d34b-a026-416f-a324-2899efc27b07: blocked at C: out-of-bounds:elsewhere.txt
+···/tmp/orca-tmp-lkiSaj/orca-snapshot-verify-pAb2jl/input.bundle is okay
+orca-driver: run-6d374d9f-9c4e-4183-af78-4e3c28b659d0: blocked at A2: Cannot read properties of undefined (reading 'filter')
+·/tmp/orca-tmp-VGZUcP/orca-snapshot-verify-kBKpfd/input.bundle is okay
+/tmp/orca-tmp-ApxfgI/orca-snapshot-verify-2Kkpyn/input.bundle is okay
+·x/tmp/orca-tmp-lkiSaj/orca-snapshot-verify-nx46rM/input.bundle is okay
+/tmp/orca-tmp-VGZUcP/orca-snapshot-verify-cmuyG4/input.bundle is okay
+·/tmp/orca-tmp-lkiSaj/orca-snapshot-verify-txgurR/input.bundle is okay
+/tmp/orca-tmp-VGZUcP/orca-snapshot-verify-pefuhd/input.bundle is okay
+··orca-driver: run-6d77b3dc-86f8-444b-9117-3d4d63f9d2e4: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-de74f081-7ae1-4006-b09b-cb888b235342: blocked at E: boom
+/tmp/orca-tmp-lkiSaj/orca-snapshot-verify-1B9U0v/input.bundle is okay
+x/tmp/orca-tmp-lkiSaj/orca-snapshot-verify-QDk8WR/input.bundle is okay
+/tmp/orca-tmp-VGZUcP/orca-snapshot-verify-3Q2B2n/input.bundle is okay
+··x/tmp/orca-tmp-P6Evt2/orca-snapshot-verify-5SJSPx/input.bundle is okay
+x/tmp/orca-tmp-P6Evt2/orca-snapshot-verify-KWIvVf/input.bundle is okay
+orca-driver: run-cae55f82-7e30-4868-9eb3-19dbeba4973d: blocked at A2: Cannot read properties of undefined (reading 'filter')
+x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/driverSettleLane.test.ts > #192: a landed run settles off the driver round > the dependent starts while its dependency's settle is held
+AssertionError: expected [ 'done', 'running' ] to deeply equal [ 'done', 'done' ]
+
+- Expected
++ Received
+
+  [
+    "done",
+-   "done",
++   "running",
+  ]
+
+ ❯ tests/control/driverSettleLane.test.ts:80:56
+     78|       expect(t.body(aRun).state).toBe("settled");
+     79|       await untilDone(t, driver, start, ["a", "b"]);
+     80|       expect([workStatus(t, "a"), workStatus(t, "b")]).toEqual(["done"…
+       |                                                        ^
+     81|     } finally { await t.h.dispose(); }
+     82|   }, 60000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/control/driverSettleLane.test.ts > #192: a landed run settles off the driver round > a dependency whose settle fails after its dependent started blocks only itself
+AssertionError: expected 'running' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "running"
+
+ ❯ tests/control/driverSettleLane.test.ts:129:34
+    127|       expect(t.body(aRun).drive).toMatchObject({ blockedAt: "E", block…
+    128|       await untilDone(t, driver, start, ["b"]);
+    129|       expect(workStatus(t, "b")).toBe("done");
+       |                                  ^
+    130|       expect(workStatus(t, "a")).not.toBe("done");
+    131|       expect(readGroup(t.h.store, "g").status).not.toBe("done");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/control/groupAllowancePaths.test.ts > #189: path allowances > allowing a path for the group retries this task now and another task later, but not one with an uncovered miss
+AssertionError: expected [] to deeply equal [ Array(1) ]
+
+- Expected
++ Received
+
+- [
+-   "run-c3c3fc17-a692-4f77-a21b-246a93848c92",
+- ]
++ []
+
+ ❯ tests/control/groupAllowancePaths.test.ts:87:28
+     85|       const bRun = w.runOf("b")!, cRun = w.runOf("c")!;
+     86|       const pass = await t.service.allowancePass();
+     87|       expect(pass.retried).toEqual([bRun]);
+       |                            ^
+     88|       expect(actors(t, "b")).toEqual(["allowance:allow-1"]);
+     89|       // c also misses docs/other.md, which no allowance names: it is …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a landing that breaks an earlier task's check is a problem naming it; it clears when the check is green again
+Error: the expected state was not reached
+ ❯ rounds tests/control/landingWatch.test.ts:51:23
+     49|     await new Promise((resolve) => setTimeout(resolve, 20));
+     50|   }
+     51|   if (!until()) throw new Error("the expected state was not reached");
+       |                       ^
+     52| }
+     53|
+ ❯ tests/control/landingWatch.test.ts:98:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a tip that moved under a watch is watched next, naming the later landing
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:111:3
+    109|   }, 120000);
+    110|
+    111|   it("a tip that moved under a watch is watched next, naming the later…
+       |   ^
+    112|     const t = await world(); try {
+    113|       const paths: string[] = [];
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a tip after which no task is left to land is not watched (acceptance checks it)
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:134:3
+    132|   }, 120000);
+    133|
+    134|   it("a tip after which no task is left to land is not watched (accept…
+       |   ^
+    135|     const t = await driverHarness([{ taskId: "a" }]); try {
+    136|       const runId = await t.claim();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a group whose tasks are all done is left to acceptance
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:145:3
+    143|   }, 120000);
+    144|
+    145|   it("a group whose tasks are all done is left to acceptance", async (…
+       |   ^
+    146|     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dep…
+    147|       const driver = t.driver();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/control/parallelClaimRetry.test.ts > retry-task --after <sibling> > the task does not dispatch until the sibling is done
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ tests/control/parallelClaimRetry.test.ts:122:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/control/reopenTask.test.ts > task reopen: revoke a no-change completion and run it again with a note (tester follow-up G §1.4) > reopen leaves a landed dependent done
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ tests/control/reopenTask.test.ts:74:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  5 failed | 25 passed (30)
+      Tests  9 failed | 262 passed (271)
+   Start at  14:45:04
+   Duration  446.40s (tests 98%, setup 1%, import 1%)
+

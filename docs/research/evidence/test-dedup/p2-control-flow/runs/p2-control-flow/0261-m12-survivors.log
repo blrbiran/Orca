@@ -1,0 +1,281 @@
+$ vitest run tests/control/taskLabels.test.ts tests/panel/deliveryChoiceRead.test.ts tests/panel/runGitView.test.ts tests/control/autoConfirmUnlimited.test.ts tests/panel/requirementApi.test.ts tests/panel/taskNoteOldReviewRun.test.ts tests/control/overGrantExit.test.ts tests/control/estimateRetry.test.ts tests/control/usagePauseFreshStart.test.ts tests/control/settleUnknownUsageUnmetered.test.ts tests/control/agentPlanImport.test.ts tests/control/retryTaskModel.test.ts tests/panel/summaryOverviewSharedRead.test.ts tests/control/approximateFloorMarker.test.ts tests/control/observedPathAmendment.test.ts tests/control/observedFloorSettlement.test.ts tests/panel/runContinuable.test.ts tests/panel/agentSelectionApi.test.ts tests/control/deliveryTail.test.ts tests/panel/controlOverview.test.ts tests/panel/controlApi.test.ts tests/control/terminalRunClosure.test.ts tests/control/unlimitedRetryFreshAttempts.test.ts tests/control/workerLostSettlement.test.ts tests/control/artifactDataMissing.test.ts tests/control/usagePauseDecision.test.ts tests/control/stopIntent.test.ts tests/control/handoffStopUnknownUsage.test.ts tests/control/webDispatch.test.ts tests/control/singleCallRunEstimateId.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·········x····x··/tmp/orca-tmp-n4zxgh/orca-snapshot-verify-NKHGS8/input.bundle is okay
+·····/tmp/orca-tmp-QXBeCX/orca-snapshot-verify-pNkLC6/input.bundle is okay
+/tmp/orca-tmp-huU5VX/orca-snapshot-verify-oMBqn9/input.bundle is okay
+/tmp/orca-tmp-cmCsCh/orca-snapshot-verify-IXwU4j/input.bundle is okay
+·····xorca-driver: run-bf8ddb71-c9ba-4117-94ce-bf68d5e10766: blocked at C: terminal:failed
+·x·········/tmp/orca-tmp-n4zxgh/orca-snapshot-verify-0UST72/input.bundle is okay
+·······/tmp/orca-tmp-huU5VX/orca-snapshot-verify-EZ8L6d/input.bundle is okay
+orca-driver: run-e76fbf60-d943-4d8b-8202-f012f22b49d2: blocked at C: terminal:failed
+·······/tmp/orca-tmp-cmCsCh/orca-snapshot-verify-HccjSQ/input.bundle is okay
+··/tmp/orca-tmp-n4zxgh/orca-snapshot-verify-4P4e9F/input.bundle is okay
+·xx··orca-driver: run-c88f7672-acb3-4332-ae8f-948f9ed9de0b: blocked at C: terminal:failed
+·····orca-driver: run-484a48f3-a3a4-4d27-87e3-46e11330b38b: blocked at C: terminal:failed
+·····orca-driver: run-deaab855-fcd0-491d-b4f0-980a641f100d: blocked at C: terminal:failed
+···/tmp/orca-tmp-n4zxgh/orca-snapshot-verify-hwDHA5/input.bundle is okay
+·····/tmp/orca-tmp-huU5VX/orca-snapshot-verify-OWXSEN/input.bundle is okay
+···orca-driver: run-2b7f1675-f3a0-425c-a816-9c9568deef80: blocked at C: terminal:failed
+··orca-driver: run-9e0cca22-f708-4771-b392-1b46935223a7: blocked at C: terminal:failed
+·····orca-driver: run-5944a0da-89ce-438f-9e87-87fe283fe06a: blocked at C: terminal:failed
+··/tmp/orca-tmp-n4zxgh/orca-snapshot-verify-QiqsFy/input.bundle is okay
+···orca-driver: run-ae166507-c90d-46c4-b266-e439f8098fe6: blocked at C: terminal:failed
+·····orca-driver: run-a50acd8c-1945-4d9e-948a-2583c02b90e2: blocked at C: terminal:failed
+/tmp/orca-tmp-huU5VX/orca-snapshot-verify-nCeCPK/input.bundle is okay
+··orca-driver: run-a6212eec-6869-4f50-98c9-2e26bf5aa35e: blocked at C: terminal:failed
+···/tmp/orca-tmp-n4zxgh/orca-snapshot-verify-qA8FB8/input.bundle is okay
+/tmp/orca-tmp-QXBeCX/orca-snapshot-verify-cLFqA0/input.bundle is okay
+xorca-driver: run-32c2e4c2-157e-4867-9068-d87582045e42: blocked at C: terminal:failed
+···orca-driver: run-c864bf21-5295-40d3-a1c1-4638b8282233: settle took 6349 ms (archive 4348, acceptance 336, commit 1665), lane wait 0 ms
+···orca-driver: run-ad1c2bc7-fec5-4c27-9fb3-0b4ea884673a: blocked at C: terminal:failed
+···orca-driver: run-e298350e-9762-48d6-8ba2-7a2f3f4669d2: blocked at C: terminal:failed
+··x··/tmp/orca-tmp-n4zxgh/orca-snapshot-verify-sNwQCC/input.bundle is okay
+/tmp/orca-tmp-huU5VX/orca-snapshot-verify-c2hAKW/input.bundle is okay
+orca-driver: run-34d8232e-474d-4add-aa70-aa69a35f0c28: blocked at C: terminal:failed
+·····orca-driver: run-85702a86-eba2-4ccb-8056-29467e03cf3a: blocked at C: terminal:failed
+····orca-driver: run-fe4ee92d-f5eb-4154-8c11-68b44bf6e52d: blocked at C: terminal:failed
+···orca-driver: run-62b01328-4815-4fe3-b1d2-7443a99c3528: blocked at C: terminal:failed
+····/tmp/orca-tmp-n4zxgh/orca-snapshot-verify-uECb9X/input.bundle is okay
+x·····orca-driver: run-e3840b3b-41fd-4948-8ceb-ff9bd5871c88: blocked at C: terminal:failed
+··orca-driver: run-711d5ebb-1495-4348-a254-31efdbbf8d7f: blocked at C: terminal:failed
+···orca-driver: run-6bca8425-9eb4-4e68-b901-3f1707e82480: blocked at C: terminal:failed
+·······orca-driver: run-0489c98a-d0fd-43af-8a47-cd9970a47807: blocked at C: terminal:failed
+····orca-driver: run-2f9a9efa-0b8b-48b4-a249-33f1b98acb0b: blocked at C: terminal:failed
+··orca-driver: run-344e94ef-cf7a-4af3-acff-9eae92c73810: blocked at C: terminal:failed
+········orca-driver: run-a86c0def-e70c-4e77-ab75-0b1b99a0d33d: blocked at C: terminal:failed
+···········orca-driver: run-d779452e-06e8-4da3-bd2e-e57cfff7f452: blocked at C: terminal:failed
+··orca-driver: run-464b32af-c7b5-4f52-9a72-8dc9991b7d14: blocked at C: terminal:failed
+···orca-driver: run-c9aff9cb-c3be-494b-83c2-ffb5cdd5ca48: blocked at C: terminal:failed
+··orca-driver: run-6d1304c7-6ea8-4078-9086-6d61a1d675f9: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-6f65c722-b930-4f5a-845b-d3b88c6d31d5: blocked at C: terminal:failed
+······orca-driver: run-4d82a260-e016-47c1-863c-7ca78479e368: blocked at C: terminal:failed
+··orca-driver: run-e1e254a3-d15e-4678-9a30-9b3069480e58: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-4c135e3e-88de-4eaa-b5e1-250065512e96: blocked at C: terminal:failed
+··/tmp/orca-tmp-CGD8T9/orca-snapshot-verify-LBVYMv/input.bundle is okay
+orca-driver: run-3d72b447-38e9-4d30-a6fa-43ad75c3a1ed: blocked at C: terminal:failed
+··orca-driver: run-6ddabfb8-ce0e-4a0c-b391-7973de8529ee: blocked at C: terminal:exhausted
+·orca-driver: run-f7905be3-f7b4-4291-b5ff-0c9ab2c9fe1e: blocked at C: terminal:failed
+··orca-driver: run-c78e2cce-d761-4aad-9bd0-c49f4a1a3276: blocked at C: terminal:failed
+···orca-driver: run-1dcfeaf1-e3a0-47ab-ad5c-e5bf87f85685: blocked at C: terminal:failed
+···orca-driver: run-53acae94-30a4-4d59-aaf2-85bd33fef08c: blocked at C: terminal:failed
+···orca-driver: run-26a85a0c-955e-43cb-b4e1-4867bb5d2114: blocked at C: terminal:failed
+··/tmp/orca-tmp-CGD8T9/orca-snapshot-verify-IfhQBu/input.bundle is okay
+····orca-driver: run-2f09b3cc-6767-4403-8e83-f04a0c54bd59: blocked at C: terminal:failed
+···orca-driver: run-e4a84449-f33a-4e91-ad87-27929af2d62b: blocked at C: terminal:failed
+orca-driver: run-cce2ed69-0929-4d4e-bf07-ce07d07ad99d: blocked at C: terminal:blocked_waiting_human
+·····orca-driver: run-df95246f-e710-41a6-bde2-280a2d605266: blocked at C: terminal:failed
+orca-driver: run-36d676b0-6c7a-4905-ab64-780f16c4edce: blocked at C: requirement-usage-unknown:omp-stalled
+··orca-driver: run-514ba8ee-5714-4426-a1c6-c6e03033b1cc: blocked at C: terminal:failed
+······orca-driver: run-7635005b-ffd6-4af6-9c1c-05eebd11fdc7: blocked at C: terminal:failed
+/tmp/orca-tmp-CGD8T9/orca-snapshot-verify-87KaI5/input.bundle is okay
+··orca-driver: run-e53bcd1b-d119-4c97-93d3-7b2944c4b5d9: blocked at C: requirement-usage-unknown:omp-stalled
+orca-driver: run-73df9cb0-bbc3-4a9a-a332-1b1b2534ca41: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-9ffdbdb8-8e0c-49e1-9f17-96534153da86: blocked at C: terminal:failed
+····orca-driver: run-15e13297-5fc2-4f51-a194-22df26109c46: blocked at C: terminal:failed
+··orca-driver: run-72e14ca3-05e9-4a23-a936-d955b9fa6198: blocked at C: requirement-usage-unknown:omp-stalled
+orca-driver: run-a8a8aea2-03e6-44ee-807b-6d0f8da70eb0: blocked at C: terminal:failed
+······orca-driver: run-766ce066-d390-4b36-af84-57dcbd83717a: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-694be308-776d-4622-8056-9d9711487315: blocked at C: terminal:failed
+··/tmp/orca-tmp-CGD8T9/orca-snapshot-verify-jIdhf3/input.bundle is okay
+·orca-driver: run-0be2b908-98c9-422d-8821-fcf7d48ad40e: blocked at C: terminal:failed
+·orca-driver: run-46bf0c09-b7d7-44f8-959f-402bbee22dd4: blocked at C: terminal:failed
+·····orca-driver: integration g: the volume is not mounted
+········orca-driver: run-bb3b98d1-c08e-4b5c-8790-811bd2c8c4b3: blocked at C: terminal:failed
+···orca-driver: run-078cb9d1-306d-4da5-8a3c-9f77ba2020e0: blocked at C: terminal:failed
+····················orca-driver: run-56de573f-c583-48a0-b91f-7202ff27dc4e: blocked at C: terminal:failed
+·············/tmp/orca-tmp-0C1yen/orca-snapshot-verify-sNN8hA/input.bundle is okay
+·········orca-driver: run-e60f9859-8c7d-44aa-a476-3b4e1ee13c7d: blocked at C: terminal:failed
+····················orca-driver: run-1be66d83-2a08-43ec-afc1-eb81ea69adf5: blocked at C: terminal:failed
+··/tmp/orca-tmp-0C1yen/orca-snapshot-verify-SFMbrQ/input.bundle is okay
+···/tmp/orca-tmp-kps2LQ/orca-snapshot-verify-qBvrCL/input.bundle is okay
+·······x/tmp/orca-tmp-kps2LQ/orca-snapshot-verify-JHEAbU/input.bundle is okay
+··
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/panel/deliveryChoiceRead.test.ts > projectDeliveryChosen on the brief and the view (spec §4.2) > is false for a done keep group of a never-chosen project, and absent before done and once a person chose
+AssertionError: expected undefined to be false // Object.is equality
+
+- Expected:
+false
+
++ Received:
+undefined
+
+ ❯ tests/panel/deliveryChoiceRead.test.ts:34:45
+     32|     // mutations: drop deliveryQuestionView from the brief route, or f…
+     33|     expect(done.brief.projectDeliveryChosen).toBe(false);
+     34|     expect(done.view.projectDeliveryChosen).toBe(false);
+       |                                             ^
+     35|     // #365 review (controller ruling Q2): the registered checkout's p…
+     36|     // the CLI can name it. mutation: drop checkoutPathOf from the vie…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  tests/panel/runContinuable.test.ts > RunViewV1.continuable (handoff delivery C-4) > is false for a run the driver settled normally, which displays settled-succeeded
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runContinuable.test.ts:22:56
+ ❯ tests/panel/runContinuable.test.ts:65:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  tests/panel/runContinuable.test.ts > RunViewV1.continuable after a continuation (final fix wave FR-C1) > offers nothing once the continuation landed and the group is stopped again, so the no-continuation resume is the way out
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/runContinuable.test.ts:203:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives a landed run's mode, the commit its work branch started from, and the commit that landed it
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:23:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives the mode the run was started in, which is the repository's setting at that time
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:33:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  tests/panel/taskNoteOldReviewRun.test.ts > task note on a group holding a requirement-review run stored without estimateId (#282) > the CLI's socket path queues the note, and group show / proposal show read
+AssertionError: /api/control/groups/g: {"error":{"code":"recovery-blocked","message":"recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'","commandRevision":5,"evidenceIds":[],"retryable":false}}: expected 423 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 423
+
+ ❯ tests/panel/taskNoteOldReviewRun.test.ts:56:54
+     54|       for (const path of ["/api/control/groups/g", "/api/control/group…
+     55|         const read = await overSocket(socketPath, "GET", path, { "x-or…
+     56|         expect(read.status, `${path}: ${read.text}`).toBe(200);
+       |                                                      ^
+     57|       }
+     58|       const view = JSON.parse((await overSocket(socketPath, "GET", "/a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > the review run is written with estimateId null, and the group reads in full with it
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:30:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > a review run stored before the fix, without estimateId, still lets the group read
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:43:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > a goal judge run reads in the group view
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:60:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  tests/control/taskLabels.test.ts > group completion (spec §4.1, criterion P5, §8 R14) > P5: counts only completed tasks, out of the plan's task count, the same in the summary and the group view
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ view tests/control/taskLabels.test.ts:14:30
+ ❯ tests/control/taskLabels.test.ts:61:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  6 failed | 24 passed (30)
+      Tests  10 failed | 332 passed (342)
+   Start at  17:59:23
+   Duration  115.54s (tests 94%, setup 3%, import 2%, transform 2%)
+

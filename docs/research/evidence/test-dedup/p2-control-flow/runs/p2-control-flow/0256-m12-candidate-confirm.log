@@ -1,0 +1,32 @@
+$ vitest run tests/control/runViewState.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-1o2muo/orca-snapshot-verify-NXNe5B/input.bundle is okay
+x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/runViewState.test.ts > run view state (#512) > a run the driver settled normally displays as settled-succeeded
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/runViewState.test.ts:20:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  17:57:24
+   Duration  8.34s (tests 78%, transform 11%, import 7%, setup 5%)
+

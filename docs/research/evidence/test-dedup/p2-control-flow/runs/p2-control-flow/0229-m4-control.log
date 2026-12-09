@@ -1,0 +1,11 @@
+$ vitest run tests/control/tokenPolicy.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+··························
+
+ Test Files  1 passed (1)
+      Tests  26 passed (26)
+   Start at  17:29:13
+   Duration  10.92s (tests 79%, transform 13%, import 4%, setup 4%)
+

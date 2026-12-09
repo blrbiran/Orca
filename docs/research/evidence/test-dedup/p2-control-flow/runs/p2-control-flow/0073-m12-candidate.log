@@ -1,0 +1,36 @@
+$ vitest run tests/control/groupTaskAppend.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-iCjND6/orca-snapshot-verify-eMB8oS/input.bundle is okay
+x/tmp/orca-tmp-iCjND6/orca-snapshot-verify-kidRsi/input.bundle is okay
+/tmp/orca-tmp-iCjND6/orca-snapshot-verify-4g4SEL/input.bundle is okay
+··
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/groupTaskAppend.test.ts > append a task to a confirmed group (tester follow-up G §3.4) > an appended task reads back from the confirmed snapshot and every earlier task still does
+ControlError: recovery-blocked:work-item-authority:fix-1
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ src/panel/controlViews.ts:1596:140
+ ❯ workViews src/panel/controlViews.ts:1577:21
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2133:16
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/groupTaskAppend.test.ts:39:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  15:06:10
+   Duration  8.98s (tests 88%, import 4%, transform 4%, setup 4%)
+

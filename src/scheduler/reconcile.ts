@@ -213,7 +213,10 @@ export type ReconciliationPlan =
  * because subsystem C reads contract files as opaque JSON and never validates
  * them against that schema (see writeSetOf's comment) — which is exactly why
  * the check earns its place: it catches at plan time what would otherwise cost
- * a spawn to discover. See scenario S4 and mutation `M-EMPTYCHK`.
+ * a spawn to discover. Mutation `M-EMPTYCHK` (this branch deleted) is red in
+ * tests/scheduler/reconcileParity.test.ts ("escalates an empty union of checks
+ * over three sides"); scenario S4, which also pinned it, was retired as a
+ * duplicate (deletion ledger 644-dedup-r8-S4).
  */
 export function planReconciliation(a: unknown, b: unknown): ReconciliationPlan {
   const requiredChecks = requiredChecksUnion(a, b);

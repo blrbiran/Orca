@@ -1,0 +1,298 @@
+$ vitest run tests/control/unarchiveNoStart.test.ts tests/control/groupAllowances.test.ts tests/control/reopenTask.test.ts tests/control/groupAllowancePaths.test.ts tests/control/landingWatch.test.ts tests/control/parallelClaimRetry.test.ts tests/control/requirementReviewFix.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·······orca-driver: run-f9a689ec-7f34-47ac-94b6-665ee4b4c77d: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-92af15d0-7156-4a01-b83a-f432a435df83: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-TKG2bp/orca-snapshot-verify-DuWkVX/input.bundle is okay
+/tmp/orca-tmp-5RoAfz/orca-snapshot-verify-iKHs8j/input.bundle is okay
+·/tmp/orca-tmp-Ay0CB2/orca-snapshot-verify-GNuvmh/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-4JL1q8/input.bundle is okay
+xorca-driver: run-0c64c08d-7934-4d4f-ab51-8104a11b8173: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-O5bFgA/orca-snapshot-verify-eBeuje/input.bundle is okay
+/tmp/orca-tmp-n0T7he/orca-snapshot-verify-3RSflE/input.bundle is okay
+xorca-driver: run-fd759946-9c16-489a-8b0a-7ac2002bc94b: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-TKG2bp/orca-snapshot-verify-z43bAr/input.bundle is okay
+x··x/tmp/orca-tmp-VrXklR/orca-snapshot-verify-5SYQc5/input.bundle is okay
+orca-driver: run-8f51f3c0-fb08-4771-a238-514489d6a719: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-O5bFgA/orca-snapshot-verify-dQFNt4/input.bundle is okay
+/tmp/orca-tmp-RYkZsQ/orca-snapshot-verify-ijqx3q/input.bundle is okay
+·/tmp/orca-tmp-TKG2bp/orca-snapshot-verify-dA46PH/input.bundle is okay
+x··x/tmp/orca-tmp-5RoAfz/orca-snapshot-verify-0AUyfT/input.bundle is okay
+·/tmp/orca-tmp-Ay0CB2/orca-snapshot-verify-HHvvRB/input.bundle is okay
+·/tmp/orca-tmp-n0T7he/orca-snapshot-verify-jDt0XX/input.bundle is okay
+xorca-driver: run-d7edcbb1-5818-4f99-b633-ff6c0795c6b7: blocked at C: terminal:blocked_waiting_human
+··x/tmp/orca-tmp-TKG2bp/orca-snapshot-verify-EZvAcz/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-o55iwT/input.bundle is okay
+orca-driver: run-3056bc72-0c98-49e1-a70c-708644fafb07: blocked at C: terminal:blocked_waiting_human
+·······orca-driver: run-e551cecd-932c-40df-bc36-b2abf2113612: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-8c0bff08-b615-4f97-a133-e2949d76949a: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-TRfBVM/input.bundle is okay
+/tmp/orca-tmp-TKG2bp/orca-snapshot-verify-jO8ynR/input.bundle is okay
+/tmp/orca-tmp-n0T7he/orca-snapshot-verify-jQdGeD/input.bundle is okay
+orca-driver: run-798aae20-84b1-4ab5-b362-3781754912ed: blocked at C: terminal:blocked_waiting_human
+···x··orca-driver: run-7149204f-f25b-4465-90c9-46ebeb8c8b5c: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-TKG2bp/orca-snapshot-verify-2y9vK6/input.bundle is okay
+orca-driver: run-c5e78943-236d-4c8c-be11-323ad288a884: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-ba129433-127a-44db-8d4e-248f1ac75fba: blocked at C: terminal:blocked_waiting_human
+··/tmp/orca-tmp-VrXklR/orca-snapshot-verify-wlMi3M/input.bundle is okay
+orca-driver: run-85849402-eede-4220-a357-c0b50bdc142f: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-57c2983d-0485-42b8-9a1e-7302f068fd76: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-QQB1Nd/input.bundle is okay
+orca-driver: run-37e5ef49-b62d-4ff4-b8da-1f4926233e8f: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-ff2a112a-0a5e-460a-9154-8e0ffd579eb3: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-9b381caf-b353-4d7b-b004-f807bf781c7e: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-pkfYv9/input.bundle is okay
+orca-driver: run-40b5fa82-4cf2-42f2-84b6-fe953afeb91f: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-c0e470e5-1540-45e9-a87f-aa6cf33c4a41: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-wfclXf/input.bundle is okay
+orca-driver: run-25c2d03b-ac94-4853-9cc2-1511816ee541: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-03f02bd3-96bd-4d09-a235-49cefa6ca633: blocked at C: out-of-bounds:b
+·orca-driver: run-e8121a76-1153-47ca-b5a3-51e2132b0ff6: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-L7ZMLH/input.bundle is okay
+orca-driver: run-1d574b42-7207-4476-a642-eb2fd1843912: blocked at C: terminal:blocked_waiting_human
+··/tmp/orca-tmp-VrXklR/orca-snapshot-verify-GTBdmk/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-zb7aTs/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-TNJtoz/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-fe9Jxy/input.bundle is okay
+x/tmp/orca-tmp-VrXklR/orca-snapshot-verify-dMEA87/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-PG6S0K/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-6PnCs1/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-zqnBaY/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-AqEFm4/input.bundle is okay
+x/tmp/orca-tmp-VrXklR/orca-snapshot-verify-rIRKXI/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-xgqfTT/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-b9IkCY/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-ckh0tg/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-K60t3B/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-VQVa1B/input.bundle is okay
+···/tmp/orca-tmp-VrXklR/orca-snapshot-verify-CJWpQK/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-yfMUVf/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-4odHAw/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-ErlUSh/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-CB11zJ/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-vfDRh1/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-WdYIZF/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-22yv3i/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-LCmXCM/input.bundle is okay
+·/tmp/orca-tmp-VrXklR/orca-snapshot-verify-ejCsgZ/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-zrNbgm/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-GNlafx/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-2SM4CA/input.bundle is okay
+······/tmp/orca-tmp-VrXklR/orca-snapshot-verify-d6dFyM/input.bundle is okay
+/tmp/orca-tmp-VrXklR/orca-snapshot-verify-1J9SfG/input.bundle is okay
+·x/tmp/orca-tmp-Ay0CB2/orca-snapshot-verify-PoDU5W/input.bundle is okay
+x/tmp/orca-tmp-Ay0CB2/orca-snapshot-verify-OHfdau/input.bundle is okay
+x
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/groupAllowancePaths.test.ts > #189: path allowances > allowing a path for the group retries this task now and another task later, but not one with an uncovered miss
+Error: the expected state was not reached
+ ❯ Object.until tests/control/groupAllowancePaths.test.ts:47:29
+     45|   const until = async (predicate: () => boolean): Promise<void> => {
+     46|     for (let i = 0; i < 120 && !predicate(); i += 1) { await deliverSc…
+     47|     if (!predicate()) throw new Error("the expected state was not reac…
+       |                             ^
+     48|   };
+     49|   const blocked = (task: string) => { const id = runOf(task); return i…
+ ❯ tests/control/groupAllowancePaths.test.ts:84:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  tests/control/groupAllowancePaths.test.ts > #189: path allowances > allow this one retries without recording an allowance
+Error: the expected state was not reached
+ ❯ Object.until tests/control/groupAllowancePaths.test.ts:47:29
+     45|   const until = async (predicate: () => boolean): Promise<void> => {
+     46|     for (let i = 0; i < 120 && !predicate(); i += 1) { await deliverSc…
+     47|     if (!predicate()) throw new Error("the expected state was not reac…
+       |                             ^
+     48|   };
+     49|   const blocked = (task: string) => { const id = runOf(task); return i…
+ ❯ tests/control/groupAllowancePaths.test.ts:103:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  tests/control/groupAllowancePaths.test.ts > #189: path allowances > a revoke before the pass leaves the covered run blocked
+Error: the expected state was not reached
+ ❯ Object.until tests/control/groupAllowancePaths.test.ts:47:29
+     45|   const until = async (predicate: () => boolean): Promise<void> => {
+     46|     for (let i = 0; i < 120 && !predicate(); i += 1) { await deliverSc…
+     47|     if (!predicate()) throw new Error("the expected state was not reac…
+       |                             ^
+     48|   };
+     49|   const blocked = (task: string) => { const id = runOf(task); return i…
+ ❯ tests/control/groupAllowancePaths.test.ts:115:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  tests/control/groupAllowances.test.ts > #189: allowances for decision requests > allow this kind settles the request, the open same-kind ones, and later ones
+Error: b never landed
+ ❯ landB tests/control/groupAllowances.test.ts:47:9
+     45|     if (bRun !== null && ["landed", "settled"].includes(t.body(bRun).s…
+     46|   }
+     47|   throw new Error("b never landed");
+       |         ^
+     48| }
+     49|
+ ❯ tests/control/groupAllowances.test.ts:57:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  tests/control/groupAllowances.test.ts > #189: allowances for decision requests > a revoked allowance settles no later request, and what it let through stays
+Error: b never landed
+ ❯ landB tests/control/groupAllowances.test.ts:47:9
+     45|     if (bRun !== null && ["landed", "settled"].includes(t.body(bRun).s…
+     46|   }
+     47|   throw new Error("b never landed");
+       |         ^
+     48| }
+     49|
+ ❯ tests/control/groupAllowances.test.ts:84:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a landing that breaks an earlier task's check is a problem naming it; it clears when the check is green again
+Error: the expected state was not reached
+ ❯ rounds tests/control/landingWatch.test.ts:51:23
+     49|     await new Promise((resolve) => setTimeout(resolve, 20));
+     50|   }
+     51|   if (!until()) throw new Error("the expected state was not reached");
+       |                       ^
+     52| }
+     53|
+ ❯ tests/control/landingWatch.test.ts:97:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a tip that moved under a watch is watched next, naming the later landing
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:111:3
+    109|   }, 120000);
+    110|
+    111|   it("a tip that moved under a watch is watched next, naming the later…
+       |   ^
+    112|     const t = await world(); try {
+    113|       const paths: string[] = [];
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a tip after which no task is left to land is not watched (acceptance checks it)
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:134:3
+    132|   }, 120000);
+    133|
+    134|   it("a tip after which no task is left to land is not watched (accept…
+       |   ^
+    135|     const t = await driverHarness([{ taskId: "a" }]); try {
+    136|       const runId = await t.claim();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a group whose tasks are all done is left to acceptance
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:145:3
+    143|   }, 120000);
+    144|
+    145|   it("a group whose tasks are all done is left to acceptance", async (…
+       |   ^
+    146|     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dep…
+    147|       const driver = t.driver();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  tests/control/parallelClaimRetry.test.ts > retry-task --after <sibling> > the task does not dispatch until the sibling is done
+AssertionError: expected null to deeply equal { workItemId: 'a' }
+
+- Expected:
+{
+  "workItemId": "a",
+}
+
++ Received:
+null
+
+ ❯ tests/control/parallelClaimRetry.test.ts:120:49
+    118|       await t.until(driver, () => work(t, "b").status === "done", 200);
+    119|       expect(t.body(bRun).taskId).toBe("b");
+    120|       expect(nextClaimableTask(t.h.store, "g")).toEqual({ workItemId: …
+       |                                                 ^
+    121|       const aRun = await t.claim();
+    122|       await t.until(driver, () => work(t, "a").status === "done", 200);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  tests/control/reopenTask.test.ts > task reopen: revoke a no-change completion and run it again with a note (tester follow-up G §1.4) > reopen leaves a landed dependent done
+Error: no claim: {"kind":"idle"}
+ ❯ claimAgain tests/control/reopenTask.test.ts:25:43
+     23|   replenishStartWakes({ store: t.h.store, admissionGate: t.h.deps.admi…
+     24|   const delivered = await deliverScheduledStart(t.dispatch, "g");
+     25|   if (delivered.kind !== "claimed") throw new Error(`no claim: ${JSON.…
+       |                                           ^
+     26|   return delivered.runId;
+     27| }
+ ❯ tests/control/reopenTask.test.ts:73:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  tests/control/requirementReviewFix.test.ts > a not-met review opens a fix task in the same group (tester follow-up G §3.4) > inherits the traced task's agent, grant and policy when its id sorts after an integration task
+Error: start refused: {"code":"group-state-invalid","message":"group-state-invalid","commandRevision":4,"evidenceIds":[],"retryable":false}
+ ❯ Object.claim tests/control/fixtures/driverHarness.ts:162:37
+    160|     } else {
+    161|       const started = await service.start(h.command("start", {}));
+    162|       if ("error" in started) throw new Error(`start refused: ${JSON.s…
+       |                                     ^
+    163|     }
+    164|     const delivered = await deliverScheduledStart(dispatch, "g");
+ ❯ Object.runAll tests/control/fixtures/reviewWorld.ts:53:70
+ ❯ tests/control/requirementReviewFix.test.ts:194:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  tests/control/requirementReviewFix.test.ts > a not-met review opens a fix task in the same group (tester follow-up G §3.4) > a requirement without a stored draft inherits the dependency root instead of the alphabetical first task
+Error: start refused: {"code":"group-state-invalid","message":"group-state-invalid","commandRevision":4,"evidenceIds":[],"retryable":false}
+ ❯ Object.claim tests/control/fixtures/driverHarness.ts:162:37
+    160|     } else {
+    161|       const started = await service.start(h.command("start", {}));
+    162|       if ("error" in started) throw new Error(`start refused: ${JSON.s…
+       |                                     ^
+    163|     }
+    164|     const delivered = await deliverScheduledStart(dispatch, "g");
+ ❯ Object.runAll tests/control/fixtures/reviewWorld.ts:53:70
+ ❯ tests/control/requirementReviewFix.test.ts:276:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  tests/control/unarchiveNoStart.test.ts > unarchiving a group never starts it (#370) > a group started before the archive with a claimable task and no queued wake: paused; the driver arms nothing
+AssertionError: expected { …(10) } to match object { Object (result) }
+(12 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "result": {
+      "kind": "unarchived",
+-     "paused": true,
+    },
+  }
+
+ ❯ tests/control/unarchiveNoStart.test.ts:110:22
+    108|       const result = archiveThenUnarchive(t);
+    109|       // mutation: drop the earlier-start-plus-claimable-task branch o…
+    110|       expect(result).toMatchObject({ result: { kind: "unarchived", pau…
+       |                      ^
+    111|       expect(replenishStartWakes({ store: t.h.store, admissionGate: t.…
+    112|       expect(await deliverScheduledStart(t.dispatch, "g")).toEqual({ k…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+
+ Test Files  7 failed (7)
+      Tests  14 failed | 67 passed (81)
+   Start at  14:59:30
+   Duration  371.15s (tests 98%, setup 1%)
+

@@ -13,13 +13,16 @@ const fixtures = resolve("tests/scripts/fixtures/test-dedup");
 const work = mkdtempSync(join(tmpdir(), "test-dedup-fixture-"));
 const repo = join(work, "repo");
 const out = join(work, "out");
+const SECRETS = ["fixture-credential-value-7f3a", "fixture-credential-value-9c1e"];
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 const git = (args: string[]) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
 const snapshot = () => `${git(["status", "--porcelain", "--ignored"]).stdout}\n--\n${git(["diff"]).stdout}\n--\n${git(["rev-parse", "HEAD"]).stdout}`;
 function tool(args: string[]) {
   // --load-wait-seconds 0: the criterion measures verdicts, not the machine; the fixture runs are small.
-  const r = spawnSync(process.execPath, [cli, ...args, ...(args[0] === "rank" ? [] : ["--load-wait-seconds", "0"])], { cwd: repo, encoding: "utf8" });
+  // Two fake credentials in the tool's environment: no report or meta file may ever carry them (2026-12-09 leak).
+  const env = { ...process.env, SOME_API_KEY: SECRETS[0], X_TOKEN: SECRETS[1] };
+  const r = spawnSync(process.execPath, [cli, ...args, ...(args[0] === "rank" ? [] : ["--load-wait-seconds", "0"])], { cwd: repo, encoding: "utf8", env });
   writeFileSync(join(work, `${args[0]}.log`), r.stdout + r.stderr);
   return r;
 }
@@ -78,8 +81,25 @@ describe("test-dedup on the fixture repository", () => {
   });
 
   it("a file that starts a node child is partially blind and never a candidate (review C3)", () => {
-    expect(report.universe.partiallyBlind.map((p) => p.file)).toEqual(["tests/spawns.test.ts"]);
+    // spawns: node directly; shNode: node under sh with its own env; shNodeAsync: promisify(execFile) (§14 C1);
+    // execNode: exec's callback form (§14 I4); worker: a Worker, blinding by rule (§14 I4 (o)).
+    expect(report.universe.partiallyBlind.map((p) => p.file).sort()).toEqual(
+      ["tests/execNode.test.ts", "tests/shNode.test.ts", "tests/shNodeAsync.test.ts", "tests/spawns.test.ts", "tests/worker.test.ts"]);
     expect(of("spawns.test.ts")).toBeUndefined();
+  });
+
+  it("a shell blinds through the node process its tree started, not through its own name (spec §13-§14)", () => {
+    type Call = { api: string; blinding: boolean; node: { execArgv: string[] } | null };
+    const cov = JSON.parse(readFileSync(join(out, "coverage.json"), "utf8")) as Record<string, { status: string; partiallyBlind: boolean; blindingSpawns: Call[] }>;
+    const sh = cov["tests/shNode.test.ts"]!;
+    // Green in both runs: the caller's own NODE_OPTIONS (--require marker) still loads beside the injected one (I4 (q)).
+    expect(sh.status).toBe("green");
+    expect(sh.blindingSpawns.find((c) => c.api === "spawnSync")?.node?.execArgv).toContain("-e");
+    // A shell with metacharacters whose tree started no node is not blind, and it is a survivor.
+    expect(cov["tests/shPlain.test.ts"]).toMatchObject({ status: "green", partiallyBlind: false });
+    expect(report.R).toContain("tests/shPlain.test.ts");
+    // Two calls sharing one options object: neither it nor process.env was changed (green under the probe, §14 I2).
+    expect(cov["tests/shared.test.ts"]).toMatchObject({ status: "green", partiallyBlind: false });
   });
 
   it("a file whose cases never ran is skipped and never a candidate", () => {
@@ -116,6 +136,23 @@ describe("test-dedup on the fixture repository", () => {
       const overlaps = (load[key] ?? []).some(([s, e]) => segs.some(([cs, ce]) => cs < e && s < ce));
       expect(overlaps, key).toBe(false);
     }
+  });
+
+  it("a candidate scope narrows the candidates, never the survivors (spec §15, P2)", () => {
+    // Run after the report above was written; rank rewrites only rank.json.
+    expect(tool(["rank", "--out", out, "--candidate-scope", "tests/base.test.ts"]).status).toBe(0);
+    const rank = JSON.parse(readFileSync(join(out, "rank.json"), "utf8")) as { accepted: Array<{ file: string }>; R: string[] };
+    expect(rank.accepted.map((a) => a.file)).toEqual(["tests/base.test.ts"]);
+    expect(rank.R).toContain("tests/dup.test.ts");
+  });
+
+  it("records no credential from its environment in meta.json or report.json (only an allowlist of names)", () => {
+    for (const file of ["meta.json", "report.json"]) {
+      const text = readFileSync(join(out, file), "utf8");
+      for (const needle of [...SECRETS, "SOME_API_KEY", "X_TOKEN"]) expect(text.includes(needle), `${file} contains ${needle}`).toBe(false);
+    }
+    // Not vacuous: the recorded env exists and carries an allowlisted name.
+    expect(Object.keys(JSON.parse(readFileSync(join(out, "report.json"), "utf8")).env)).toContain("PATH");
   });
 
   it("validates its own report, and leaves the source repository byte-identical, ignored files included", () => {

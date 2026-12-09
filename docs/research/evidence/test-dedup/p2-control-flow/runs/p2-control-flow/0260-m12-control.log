@@ -1,0 +1,11 @@
+$ vitest run tests/panel/landingWatchSuperseded.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·····
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  17:59:17
+   Duration  6.21s (tests 59%, transform 26%, setup 7%, import 7%)
+

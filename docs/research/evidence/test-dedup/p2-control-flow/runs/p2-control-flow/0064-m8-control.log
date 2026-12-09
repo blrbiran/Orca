@@ -1,0 +1,18 @@
+$ vitest run tests/control/reopenTask.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-gxWLzi/orca-snapshot-verify-x4sYU7/input.bundle is okay
+·/tmp/orca-tmp-gxWLzi/orca-snapshot-verify-PniggG/input.bundle is okay
+·/tmp/orca-tmp-gxWLzi/orca-snapshot-verify-N4rGwR/input.bundle is okay
+/tmp/orca-tmp-gxWLzi/orca-snapshot-verify-EePZKW/input.bundle is okay
+·/tmp/orca-tmp-gxWLzi/orca-snapshot-verify-uW4ilq/input.bundle is okay
+/tmp/orca-tmp-gxWLzi/orca-snapshot-verify-fnKnj8/input.bundle is okay
+··/tmp/orca-tmp-gxWLzi/orca-snapshot-verify-Uyxj5i/input.bundle is okay
+·
+
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
+   Start at  14:52:30
+   Duration  14.76s (tests 93%, transform 3%, import 2%, setup 2%)
+

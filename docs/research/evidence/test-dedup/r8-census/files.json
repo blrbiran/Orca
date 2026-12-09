@@ -1,0 +1,4215 @@
+{
+ "tests/control/abandonUnderStop.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 19
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 36
+   },
+   {
+    "call": "execFileSync git",
+    "n": 176
+   },
+   {
+    "call": "execFile git",
+    "n": 161
+   },
+   {
+    "call": "spawn git",
+    "n": 13
+   }
+  ]
+ },
+ "tests/control/acceptAttemptAcceptRed.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 121
+   },
+   {
+    "call": "execFile git",
+    "n": 243
+   },
+   {
+    "call": "spawn git",
+    "n": 7
+   },
+   {
+    "call": "spawn sh",
+    "n": 16
+   }
+  ]
+ },
+ "tests/control/acceptAttemptCommand.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 14
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 26
+   },
+   {
+    "call": "execFileSync git",
+    "n": 211
+   },
+   {
+    "call": "execFile git",
+    "n": 116
+   },
+   {
+    "call": "spawn git",
+    "n": 12
+   }
+  ]
+ },
+ "tests/control/acceptAttemptLanding.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 10
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 18
+   },
+   {
+    "call": "execFileSync git",
+    "n": 184
+   },
+   {
+    "call": "execFile git",
+    "n": 435
+   },
+   {
+    "call": "spawn git",
+    "n": 9
+   },
+   {
+    "call": "spawn sh",
+    "n": 11
+   }
+  ]
+ },
+ "tests/control/acceptanceTestChangesE2E.test.ts": {
+  "status": "flaky",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 4
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 6
+   },
+   {
+    "call": "execFileSync git",
+    "n": 121
+   },
+   {
+    "call": "execFile git",
+    "n": 369
+   },
+   {
+    "call": "spawn sh",
+    "n": 13
+   },
+   {
+    "call": "spawn git",
+    "n": 28
+   }
+  ]
+ },
+ "tests/control/approveDecision.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 13
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 24
+   },
+   {
+    "call": "execFileSync git",
+    "n": 130
+   },
+   {
+    "call": "execFile git",
+    "n": 490
+   },
+   {
+    "call": "spawn git",
+    "n": 12
+   }
+  ]
+ },
+ "tests/control/archiveConcurrency.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs /private/tmp/orca-tmp-H2A0Ks/orca-cont",
+    "at": "956027586_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs",
+      "/private/tmp/orca-tmp-H2A0Ks/orca-control-GtmQRb/peer",
+      "accept",
+      "{\"protocol\":3,\"claim\":{\"groupId\":\"g1\",\"workItemId\":\"T1\",\"taskId\":\"T1\",\"runId\":\"run-4b214c72-e5f0-4f2b-b1c5-66f3475282c9\",\"generation\":1,\"graphVersion\":3,\"targetVersion\":1,\"commandId\":\"claim1\",\"configH",
+      ""
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 3
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 4
+   },
+   {
+    "call": "execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 4
+   },
+   {
+    "call": "execFileSync git",
+    "n": 430
+   },
+   {
+    "call": "spawn git",
+    "n": 120
+   }
+  ]
+ },
+ "tests/control/archiveGroup.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 155
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 308
+   }
+  ]
+ },
+ "tests/control/baseCheck.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "sh -lc node -e 'process.stdout.write(\"TAP version 13\\n# Subtest: tests/base-check.test.mjs\\n    # Subtest: base failure\\n    not ok 1 - is recognized\\n      ---\\n      error: AssertionError\\n      act",
+    "at": "-1047210756_0_1",
+    "node": {
+     "argv": [
+      "/usr/local/bin/node"
+     ],
+     "execArgv": [
+      "-e",
+      "process.stdout.write(\"TAP version 13\\n# Subtest: tests/base-check.test.mjs\\n    # Subtest: base failure\\n    not ok 1 - is recognized\\n      ---\\n      error: AssertionError\\n      actual: 1\\n      ex"
+     ]
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "sh -lc node -e 'process.stdout.write(\"TAP version 13\\n# Subtest: tests/base-check.test.mjs\\n    # Subtest: base failure\\n    not ok 1 - is recognized\\n      ---\\n      error: AssertionError\\n      ...",
+    "at": "-1047210756_0_2",
+    "node": {
+     "argv": [
+      "/usr/local/bin/node"
+     ],
+     "execArgv": [
+      "-e",
+      "process.stdout.write(\"TAP version 13\\n# Subtest: tests/base-check.test.mjs\\n    # Subtest: base failure\\n    not ok 1 - is recognized\\n      ---\\n      error: AssertionError\\n      ...\\nnot ok 1 - tes"
+     ]
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 13
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 24
+   },
+   {
+    "call": "execFileSync git",
+    "n": 147
+   },
+   {
+    "call": "execFile git",
+    "n": 123
+   },
+   {
+    "call": "spawn git",
+    "n": 11
+   },
+   {
+    "call": "spawn sh",
+    "n": 18
+   },
+   {
+    "call": "spawn sh [node]",
+    "n": 2
+   }
+  ]
+ },
+ "tests/control/ceilingContinuationSettle.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 12
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 22
+   },
+   {
+    "call": "execFileSync git",
+    "n": 173
+   },
+   {
+    "call": "execFile git",
+    "n": 158
+   },
+   {
+    "call": "spawn git",
+    "n": 9
+   },
+   {
+    "call": "spawn sh",
+    "n": 4
+   }
+  ]
+ },
+ "tests/control/changeSizedDriver.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 7
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 12
+   },
+   {
+    "call": "execFileSync git",
+    "n": 79
+   },
+   {
+    "call": "execFile git",
+    "n": 276
+   },
+   {
+    "call": "spawn git",
+    "n": 11
+   },
+   {
+    "call": "execFileSync /bin/sh",
+    "n": 1
+   },
+   {
+    "call": "spawn sh",
+    "n": 2
+   }
+  ]
+ },
+ "tests/control/changeSizedReaders.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 10
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 18
+   },
+   {
+    "call": "execFileSync git",
+    "n": 119
+   },
+   {
+    "call": "execFile git",
+    "n": 248
+   },
+   {
+    "call": "spawn sh",
+    "n": 1
+   },
+   {
+    "call": "spawn git",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/checkpoints.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs /private/tmp/orca-tmp-1vSA8a/orca-cont",
+    "at": "479498568_0_9",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs",
+      "/private/tmp/orca-tmp-1vSA8a/orca-control-PaSpG3/peer",
+      "accept",
+      "{\"protocol\":3,\"claim\":{\"groupId\":\"g1\",\"workItemId\":\"T1\",\"taskId\":\"T1\",\"runId\":\"run-c0ab339c-ab75-41f4-b77d-1b64884690d7\",\"generation\":1,\"graphVersion\":3,\"targetVersion\":1,\"commandId\":\"claim1\",\"configH",
+      ""
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 11
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 20
+   },
+   {
+    "call": "execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 20
+   },
+   {
+    "call": "execFileSync git",
+    "n": 164
+   },
+   {
+    "call": "spawn git",
+    "n": 20
+   }
+  ]
+ },
+ "tests/control/correctionCoarseDebug.test.ts": {
+  "status": "red",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 9
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 16
+   },
+   {
+    "call": "execFileSync git",
+    "n": 376
+   },
+   {
+    "call": "spawn git",
+    "n": 56
+   },
+   {
+    "call": "execFile git",
+    "n": 226
+   }
+  ]
+ },
+ "tests/control/correctionCommands.test.ts": {
+  "status": "red",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 6
+   },
+   {
+    "call": "execFile git",
+    "n": 108
+   },
+   {
+    "call": "execFileSync git",
+    "n": 1
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 10
+   }
+  ]
+ },
+ "tests/control/correctionState.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 15
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 28
+   },
+   {
+    "call": "execFileSync git",
+    "n": 378
+   },
+   {
+    "call": "execFile git",
+    "n": 193
+   },
+   {
+    "call": "spawn git",
+    "n": 90
+   }
+  ]
+ },
+ "tests/control/criteriaBaseRun.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "sh -lc node -e \"const p=require('./package.json');process.exit(p.scripts.t==='base'&&p.extra===true&&p.version==='2.0.0'?0:1)\"",
+    "at": "-844385896_0_4",
+    "node": {
+     "argv": [
+      "/usr/local/bin/node"
+     ],
+     "execArgv": [
+      "-e",
+      "const p=require('./package.json');process.exit(p.scripts.t==='base'&&p.extra===true&&p.version==='2.0.0'?0:1)"
+     ]
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "sh -lc node -e \"const p=require('./package.json');process.exit(p.jest.testMatch[0]==='**/*.test.js'&&p.vitest===undefined?0:1)\"",
+    "at": "-844385896_0_5",
+    "node": {
+     "argv": [
+      "/usr/local/bin/node"
+     ],
+     "execArgv": [
+      "-e",
+      "const p=require('./package.json');process.exit(p.jest.testMatch[0]==='**/*.test.js'&&p.vitest===undefined?0:1)"
+     ]
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 10
+   },
+   {
+    "call": "execFileSync git",
+    "n": 217
+   },
+   {
+    "call": "spawn git",
+    "n": 156
+   },
+   {
+    "call": "spawn sh",
+    "n": 25
+   },
+   {
+    "call": "execFile git",
+    "n": 318
+   },
+   {
+    "call": "spawn sh [node]",
+    "n": 2
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 18
+   }
+  ]
+ },
+ "tests/control/criteriaProtection.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 4
+   },
+   {
+    "call": "execFileSync git",
+    "n": 260
+   },
+   {
+    "call": "execFile git",
+    "n": 191
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 6
+   }
+  ]
+ },
+ "tests/control/criteriaReview.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 157
+   },
+   {
+    "call": "execFile git",
+    "n": 406
+   },
+   {
+    "call": "spawn git",
+    "n": 20
+   }
+  ]
+ },
+ "tests/control/debugClosing.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs run --contract /private/tmp/orca-tmp-ZLr",
+    "at": "335313073_1_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs",
+      "run",
+      "--contract",
+      "/private/tmp/orca-tmp-ZLrvD4/orca-control-F2hyns/state.workspaces/reconcile-run-d4104a84-5847-4699-a2de-589e6d3e4e84/reconcile-run-d4104a84-5847-4699-a2de-589e6d3e4e84/contract.json",
+      "--run-dir",
+      "/private/tmp/orca-tmp-ZLrvD4/orca-control-F2hyns/state.workspaces/reconcile-run-d4104a84-5847-4699-a2de-589e6d3e4e84/reconcile-run-d4104a84-5847-4699-a2de-589e6d3e4e84/loop/reconcile-run-d4104a84-5847",
+      "--agents"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 19
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 36
+   },
+   {
+    "call": "execFileSync git",
+    "n": 241
+   },
+   {
+    "call": "execFile git",
+    "n": 737
+   },
+   {
+    "call": "spawn git",
+    "n": 38
+   },
+   {
+    "call": "spawn sh",
+    "n": 2
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 3
+   }
+  ]
+ },
+ "tests/control/debugGroup.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 40
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 78
+   },
+   {
+    "call": "execFileSync git",
+    "n": 759
+   },
+   {
+    "call": "execFile git",
+    "n": 292
+   },
+   {
+    "call": "spawn git",
+    "n": 96
+   }
+  ]
+ },
+ "tests/control/debugInput.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 16
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 30
+   },
+   {
+    "call": "execFileSync git",
+    "n": 423
+   },
+   {
+    "call": "execFile git",
+    "n": 31
+   },
+   {
+    "call": "spawn git",
+    "n": 27
+   }
+  ]
+ },
+ "tests/control/debugRepro.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "sh -lc printf '%s %s\\n' \"${ORCA_DISPATCHED_RUN-unset}\" \"${ORCA_PERSON_DIR-unset}\" >> '/private/tmp/orca-tmp-6uJVz4/orca-debug-repro-KOpEhH/seen.txt'; HOME='/private/tmp/orca-tmp-6uJVz4/orca-debug-repr",
+    "at": "-960292500_4_7",
+    "node": {
+     "argv": [
+      "/usr/local/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/src/cli.ts",
+      "group",
+      "list",
+      "--as-person",
+      "--json",
+      "--control-state-dir"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 15
+   },
+   {
+    "call": "execFileSync git",
+    "n": 325
+   },
+   {
+    "call": "spawn git",
+    "n": 211
+   },
+   {
+    "call": "spawn sh",
+    "n": 51
+   },
+   {
+    "call": "execFileSync sh",
+    "n": 20
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 28
+   },
+   {
+    "call": "execFile git",
+    "n": 343
+   },
+   {
+    "call": "spawn sh [node]",
+    "n": 2
+   }
+  ]
+ },
+ "tests/control/deliveredAcceptance.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 6
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 10
+   },
+   {
+    "call": "execFileSync git",
+    "n": 170
+   },
+   {
+    "call": "spawn git",
+    "n": 158
+   },
+   {
+    "call": "execFile git",
+    "n": 507
+   },
+   {
+    "call": "spawn sh",
+    "n": 24
+   }
+  ]
+ },
+ "tests/control/driverContinuation.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 10
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 18
+   },
+   {
+    "call": "execFileSync git",
+    "n": 189
+   },
+   {
+    "call": "execFile git",
+    "n": 191
+   },
+   {
+    "call": "spawn git",
+    "n": 18
+   },
+   {
+    "call": "spawn sh",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/driverDecisions.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 11
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 20
+   },
+   {
+    "call": "execFileSync git",
+    "n": 88
+   },
+   {
+    "call": "execFile git",
+    "n": 303
+   }
+  ]
+ },
+ "tests/control/driverDecisionsEmpty.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 11
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 20
+   },
+   {
+    "call": "execFileSync git",
+    "n": 184
+   },
+   {
+    "call": "execFile git",
+    "n": 255
+   },
+   {
+    "call": "spawn git",
+    "n": 11
+   }
+  ]
+ },
+ "tests/control/driverHandoff.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs run --contract /private/tmp/orca-tmp-Lmj",
+    "at": "1586244027_11_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs",
+      "run",
+      "--contract",
+      "/private/tmp/orca-tmp-LmjS6I/orca-control-ejzYwV/state.workspaces/reconcile-run-f208cf66-356a-456e-b9c4-d68f76664cf9/reconcile-run-f208cf66-356a-456e-b9c4-d68f76664cf9/contract.json",
+      "--run-dir",
+      "/private/tmp/orca-tmp-LmjS6I/orca-control-ejzYwV/state.workspaces/reconcile-run-f208cf66-356a-456e-b9c4-d68f76664cf9/reconcile-run-f208cf66-356a-456e-b9c4-d68f76664cf9/loop/reconcile-run-f208cf66-356a",
+      "--agents"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 32
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 62
+   },
+   {
+    "call": "execFileSync git",
+    "n": 367
+   },
+   {
+    "call": "execFile git",
+    "n": 497
+   },
+   {
+    "call": "spawn git",
+    "n": 29
+   },
+   {
+    "call": "spawn sh",
+    "n": 2
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/driverReconcile.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs run --contract /private/tmp/orca-tmp-Jnf",
+    "at": "312651341_2_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs",
+      "run",
+      "--contract",
+      "/private/tmp/orca-tmp-Jnftfa/orca-control-XYsOTd/state.workspaces/reconcile-run-e42a2fec-4598-46f9-84aa-3ae87a3edb6c/reconcile-run-e42a2fec-4598-46f9-84aa-3ae87a3edb6c/contract.json",
+      "--run-dir",
+      "/private/tmp/orca-tmp-Jnftfa/orca-control-XYsOTd/state.workspaces/reconcile-run-e42a2fec-4598-46f9-84aa-3ae87a3edb6c/reconcile-run-e42a2fec-4598-46f9-84aa-3ae87a3edb6c/loop/reconcile-run-e42a2fec-4598",
+      "--agents"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 27
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 50
+   },
+   {
+    "call": "execFileSync git",
+    "n": 532
+   },
+   {
+    "call": "execFile git",
+    "n": 2040
+   },
+   {
+    "call": "spawn sh",
+    "n": 29
+   },
+   {
+    "call": "spawn git",
+    "n": 53
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 20
+   },
+   {
+    "call": "execFileSync mkdir",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/driverReconcileDecisions.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs run --contract /private/tmp/orca-tmp-2RS",
+    "at": "1939224962_0_4",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs",
+      "run",
+      "--contract",
+      "/private/tmp/orca-tmp-2RSd32/orca-control-g88WtW/state.workspaces/reconcile-run-ab4ebe16-990b-4197-98f0-4f3906fe6d33/reconcile-run-ab4ebe16-990b-4197-98f0-4f3906fe6d33/contract.json",
+      "--run-dir",
+      "/private/tmp/orca-tmp-2RSd32/orca-control-g88WtW/state.workspaces/reconcile-run-ab4ebe16-990b-4197-98f0-4f3906fe6d33/reconcile-run-ab4ebe16-990b-4197-98f0-4f3906fe6d33/loop/reconcile-run-ab4ebe16-990b",
+      "--agents"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 6
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 10
+   },
+   {
+    "call": "execFileSync git",
+    "n": 113
+   },
+   {
+    "call": "execFile git",
+    "n": 517
+   },
+   {
+    "call": "spawn sh",
+    "n": 5
+   },
+   {
+    "call": "spawn git",
+    "n": 10
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 6
+   }
+  ]
+ },
+ "tests/control/driverReconcileN.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs run --contract /private/tmp/orca-tmp-Vg6",
+    "at": "1305517771_3_0",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs",
+      "run",
+      "--contract",
+      "/private/tmp/orca-tmp-Vg6IO4/orca-control-PCyOQS/state.workspaces/reconcile-run-9d10bf49-016f-4aaf-b1d9-d0b6fa976fdc/reconcile-run-9d10bf49-016f-4aaf-b1d9-d0b6fa976fdc/contract.json",
+      "--run-dir",
+      "/private/tmp/orca-tmp-Vg6IO4/orca-control-PCyOQS/state.workspaces/reconcile-run-9d10bf49-016f-4aaf-b1d9-d0b6fa976fdc/reconcile-run-9d10bf49-016f-4aaf-b1d9-d0b6fa976fdc/loop/reconcile-run-9d10bf49-016f",
+      "--agents"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 7
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 12
+   },
+   {
+    "call": "execFileSync git",
+    "n": 158
+   },
+   {
+    "call": "execFile git",
+    "n": 660
+   },
+   {
+    "call": "spawn sh",
+    "n": 12
+   },
+   {
+    "call": "spawn git",
+    "n": 16
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 6
+   }
+  ]
+ },
+ "tests/control/driverSettle.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 15
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 28
+   },
+   {
+    "call": "execFileSync git",
+    "n": 250
+   },
+   {
+    "call": "execFile git",
+    "n": 462
+   },
+   {
+    "call": "spawn git",
+    "n": 31
+   },
+   {
+    "call": "spawn sh",
+    "n": 7
+   }
+  ]
+ },
+ "tests/control/driverSettleLane.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 6
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 10
+   },
+   {
+    "call": "execFileSync git",
+    "n": 109
+   },
+   {
+    "call": "execFile git",
+    "n": 219
+   },
+   {
+    "call": "spawn sh",
+    "n": 3
+   },
+   {
+    "call": "spawn git",
+    "n": 16
+   }
+  ]
+ },
+ "tests/control/driverSettleRecovery.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 9
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 16
+   },
+   {
+    "call": "execFileSync git",
+    "n": 139
+   },
+   {
+    "call": "execFile git",
+    "n": 272
+   },
+   {
+    "call": "spawn git",
+    "n": 18
+   }
+  ]
+ },
+ "tests/control/failedCleanupNoReport.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 12
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 22
+   },
+   {
+    "call": "execFileSync git",
+    "n": 164
+   },
+   {
+    "call": "execFile git",
+    "n": 87
+   },
+   {
+    "call": "spawn git",
+    "n": 14
+   }
+  ]
+ },
+ "tests/control/failureCausePolicy.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 13
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 24
+   },
+   {
+    "call": "execFileSync git",
+    "n": 156
+   },
+   {
+    "call": "execFile git",
+    "n": 60
+   },
+   {
+    "call": "spawn git",
+    "n": 12
+   }
+  ]
+ },
+ "tests/control/finalReview.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --import tsx /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/crash-worker.mjs /private/tmp/orca-tmp-FkCOWh/o",
+    "at": "318396645_0_9",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/crash-worker.mjs",
+      "/private/tmp/orca-tmp-FkCOWh/orca-crash-matrix-aXNDkg",
+      "after-accept"
+     ],
+     "execArgv": [
+      "--import",
+      "tsx"
+     ]
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs /private/tmp/orca-tmp-FkCOWh/orca-cras",
+    "at": "318396645_0_9",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs",
+      "/private/tmp/orca-tmp-FkCOWh/orca-crash-matrix-aXNDkg/peer/run-7d880c9e-3bb6-4f4c-b037-3cc401597a91",
+      "inspect",
+      "{\"protocol\":3,\"claim\":{\"groupId\":\"g1\",\"workItemId\":\"T1\",\"taskId\":\"T1\",\"runId\":\"run-7d880c9e-3bb6-4f4c-b037-3cc401597a91\",\"generation\":1,\"graphVersion\":3,\"targetVersion\":1,\"commandId\":\"claim1\",\"configH",
+      ""
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs /private/tmp/orca-tmp-FkCOWh/orca-cont",
+    "at": "318396645_0_7",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs",
+      "/private/tmp/orca-tmp-FkCOWh/orca-control-pznsXu/peer",
+      "accept",
+      "{\"protocol\":3,\"claim\":{\"groupId\":\"g1\",\"workItemId\":\"T1\",\"taskId\":\"T1\",\"runId\":\"run-f55ab90c-3d91-4a6a-b6cc-3cb1ff7c2de1\",\"generation\":1,\"graphVersion\":3,\"targetVersion\":1,\"commandId\":\"claim1\",\"configH",
+      ""
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 13
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 3
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 24
+   },
+   {
+    "call": "execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 19
+   },
+   {
+    "call": "execFileSync git",
+    "n": 239
+   },
+   {
+    "call": "spawn git",
+    "n": 29
+   },
+   {
+    "call": "execFile git",
+    "n": 6
+   }
+  ]
+ },
+ "tests/control/flowVerbAccess.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 4
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 6
+   },
+   {
+    "call": "execFile git",
+    "n": 649
+   },
+   {
+    "call": "execFileSync /usr/bin/git",
+    "n": 61
+   }
+  ]
+ },
+ "tests/control/groupAcceptanceFullSuite.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 28
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 54
+   },
+   {
+    "call": "execFileSync git",
+    "n": 820
+   },
+   {
+    "call": "execFile git",
+    "n": 2343
+   },
+   {
+    "call": "spawn sh",
+    "n": 150
+   },
+   {
+    "call": "spawn git",
+    "n": 104
+   }
+  ]
+ },
+ "tests/control/groupAcceptanceGuards.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 243
+   },
+   {
+    "call": "execFile git",
+    "n": 660
+   },
+   {
+    "call": "spawn sh",
+    "n": 34
+   },
+   {
+    "call": "spawn git",
+    "n": 28
+   }
+  ]
+ },
+ "tests/control/groupAllowancePaths.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 5
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 8
+   },
+   {
+    "call": "execFileSync git",
+    "n": 134
+   },
+   {
+    "call": "execFile git",
+    "n": 140
+   },
+   {
+    "call": "spawn git",
+    "n": 18
+   },
+   {
+    "call": "spawn sh",
+    "n": 3
+   }
+  ]
+ },
+ "tests/control/groupAllowances.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 70
+   },
+   {
+    "call": "execFile git",
+    "n": 273
+   },
+   {
+    "call": "spawn sh",
+    "n": 7
+   },
+   {
+    "call": "spawn git",
+    "n": 4
+   }
+  ]
+ },
+ "tests/control/handoffFailedRetry.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 26
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 50
+   },
+   {
+    "call": "execFileSync git",
+    "n": 625
+   },
+   {
+    "call": "execFile git",
+    "n": 278
+   },
+   {
+    "call": "spawn git",
+    "n": 61
+   }
+  ]
+ },
+ "tests/control/handoffStopUnknownUsage.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 12
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 22
+   },
+   {
+    "call": "execFileSync git",
+    "n": 133
+   },
+   {
+    "call": "execFile git",
+    "n": 55
+   },
+   {
+    "call": "spawn git",
+    "n": 10
+   }
+  ]
+ },
+ "tests/control/historyIntegration.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 25
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 48
+   },
+   {
+    "call": "execFileSync git",
+    "n": 818
+   },
+   {
+    "call": "spawn git",
+    "n": 533
+   },
+   {
+    "call": "execFileSync rm",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/historySource.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs run --contract /private/tmp/orca-tmp-oBL",
+    "at": "-917343004_0_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs",
+      "run",
+      "--contract",
+      "/private/tmp/orca-tmp-oBL3rB/orca-control-89lRNZ/state.workspaces/reconcile-run-26db384c-1875-4e8b-84c6-0b4cb7b95978/reconcile-run-26db384c-1875-4e8b-84c6-0b4cb7b95978/contract.json",
+      "--run-dir",
+      "/private/tmp/orca-tmp-oBL3rB/orca-control-89lRNZ/state.workspaces/reconcile-run-26db384c-1875-4e8b-84c6-0b4cb7b95978/reconcile-run-26db384c-1875-4e8b-84c6-0b4cb7b95978/loop/reconcile-run-26db384c-1875",
+      "--agents"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 10
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 18
+   },
+   {
+    "call": "execFileSync git",
+    "n": 171
+   },
+   {
+    "call": "spawn git",
+    "n": 197
+   },
+   {
+    "call": "execFile git",
+    "n": 359
+   },
+   {
+    "call": "spawn sh",
+    "n": 1
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/integrationGh.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs auth status --hostname github.com",
+    "at": "-776047330_5_13",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs",
+      "auth",
+      "status",
+      "--hostname",
+      "github.com"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs pr list --repo github.com/o/r --head orca/g --base main --state all --json url,number,state,isDraft",
+    "at": "-776047330_5_13",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs",
+      "pr",
+      "list",
+      "--repo",
+      "github.com/o/r",
+      "--head",
+      "orca/g"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs pr create --repo github.com/o/r --base main --head orca/g --draft --title=ship --body-file -",
+    "at": "-776047330_5_12",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs",
+      "pr",
+      "create",
+      "--repo",
+      "github.com/o/r",
+      "--base",
+      "main"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs pr view --repo github.com/o/r 1 --json state,isDraft",
+    "at": "-776047330_3_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs",
+      "pr",
+      "view",
+      "--repo",
+      "github.com/o/r",
+      "1",
+      "--json"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs pr ready --repo github.com/o/r 1",
+    "at": "-776047330_3_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs",
+      "pr",
+      "ready",
+      "--repo",
+      "github.com/o/r",
+      "1"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 35
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 68
+   },
+   {
+    "call": "execFileSync git",
+    "n": 545
+   },
+   {
+    "call": "spawn git",
+    "n": 389
+   },
+   {
+    "call": "spawn /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fakeGh.mjs [node]",
+    "n": 102
+   },
+   {
+    "call": "spawn /private/tmp/orca-tmp-kkmQCb/orca-control-r7GQJM/no-such-gh",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/integrationGit.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 38
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 74
+   },
+   {
+    "call": "execFileSync git",
+    "n": 873
+   },
+   {
+    "call": "spawn git",
+    "n": 535
+   },
+   {
+    "call": "execFile git",
+    "n": 147
+   },
+   {
+    "call": "spawn sh",
+    "n": 2
+   },
+   {
+    "call": "execFileSync rm",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/integrationScheme.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync git",
+    "n": 132
+   },
+   {
+    "call": "execFileSync sh",
+    "n": 2
+   },
+   {
+    "call": "execFileSync ps",
+    "n": 30
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 58
+   },
+   {
+    "call": "spawn git",
+    "n": 166
+   },
+   {
+    "call": "execFile git",
+    "n": 30
+   },
+   {
+    "call": "spawn /private/tmp/orca-tmp-Fs3bNX/orca-pre-cVfAyC/bin/gh-ok",
+    "n": 1
+   },
+   {
+    "call": "spawn /private/tmp/orca-tmp-Fs3bNX/orca-pre-cVfAyC/bin/gh-bad",
+    "n": 1
+   },
+   {
+    "call": "spawn /private/tmp/orca-tmp-Fs3bNX/orca-pre-cVfAyC/no-such-gh",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/ladderLevelOne.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 18
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 34
+   },
+   {
+    "call": "execFileSync git",
+    "n": 201
+   },
+   {
+    "call": "execFile git",
+    "n": 88
+   },
+   {
+    "call": "spawn git",
+    "n": 15
+   }
+  ]
+ },
+ "tests/control/ladderSettleFold.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 5
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 8
+   },
+   {
+    "call": "execFileSync git",
+    "n": 133
+   },
+   {
+    "call": "execFile git",
+    "n": 178
+   },
+   {
+    "call": "spawn git",
+    "n": 14
+   }
+  ]
+ },
+ "tests/control/landingWatch.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 5
+   },
+   {
+    "call": "spawn sh",
+    "n": 14
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 8
+   },
+   {
+    "call": "execFileSync git",
+    "n": 124
+   },
+   {
+    "call": "execFile git",
+    "n": 270
+   },
+   {
+    "call": "spawn git",
+    "n": 19
+   }
+  ]
+ },
+ "tests/control/legacyLandingRecovery.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs /private/tmp/orca-tmp-hXGmI4/orca-cont",
+    "at": "-1281810832_3",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs",
+      "/private/tmp/orca-tmp-hXGmI4/orca-control-Lb9GUD/peer/run-9d8b8b27-9199-4e0d-8426-87e224e06487",
+      "accept",
+      "{\"protocol\":3,\"claim\":{\"groupId\":\"g1\",\"workItemId\":\"T2\",\"taskId\":\"T2\",\"runId\":\"run-9d8b8b27-9199-4e0d-8426-87e224e06487\",\"generation\":1,\"graphVersion\":3,\"targetVersion\":1,\"commandId\":\"claim-T2\",\"confi",
+      ""
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 16
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 30
+   },
+   {
+    "call": "execFileSync git",
+    "n": 302
+   },
+   {
+    "call": "execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 5
+   },
+   {
+    "call": "spawn git",
+    "n": 10
+   },
+   {
+    "call": "execFile git",
+    "n": 18
+   }
+  ]
+ },
+ "tests/control/liveCeilingSettle.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 19
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 36
+   },
+   {
+    "call": "execFileSync git",
+    "n": 288
+   },
+   {
+    "call": "execFile git",
+    "n": 102
+   },
+   {
+    "call": "spawn git",
+    "n": 17
+   }
+  ]
+ },
+ "tests/control/modelReviewE2E.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 25
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 48
+   },
+   {
+    "call": "execFileSync git",
+    "n": 537
+   },
+   {
+    "call": "spawn git",
+    "n": 381
+   },
+   {
+    "call": "execFile git",
+    "n": 270
+   }
+  ]
+ },
+ "tests/control/multiDirDeliveryOrder.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 16
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 30
+   },
+   {
+    "call": "execFileSync git",
+    "n": 105
+   },
+   {
+    "call": "execFile git",
+    "n": 302
+   },
+   {
+    "call": "spawn git",
+    "n": 30
+   }
+  ]
+ },
+ "tests/control/noChangeJudge.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 9
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 16
+   },
+   {
+    "call": "execFileSync git",
+    "n": 150
+   },
+   {
+    "call": "execFile git",
+    "n": 197
+   },
+   {
+    "call": "spawn git",
+    "n": 9
+   }
+  ]
+ },
+ "tests/control/observedPathRetry.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 14
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 26
+   },
+   {
+    "call": "execFileSync git",
+    "n": 169
+   },
+   {
+    "call": "execFile git",
+    "n": 77
+   },
+   {
+    "call": "spawn git",
+    "n": 13
+   }
+  ]
+ },
+ "tests/control/offPlanWriteRecord.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs run --contract /private/tmp/orca-tmp-H73",
+    "at": "-1422633701_4_0",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs",
+      "run",
+      "--contract",
+      "/private/tmp/orca-tmp-H73G5L/orca-control-kK5Qza/state.workspaces/reconcile-run-fa9058c1-1aec-4357-8599-1d17021b67e4/reconcile-run-fa9058c1-1aec-4357-8599-1d17021b67e4/contract.json",
+      "--run-dir",
+      "/private/tmp/orca-tmp-H73G5L/orca-control-kK5Qza/state.workspaces/reconcile-run-fa9058c1-1aec-4357-8599-1d17021b67e4/reconcile-run-fa9058c1-1aec-4357-8599-1d17021b67e4/loop/reconcile-run-fa9058c1-1aec",
+      "--agents"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 11
+   },
+   {
+    "call": "execFileSync git",
+    "n": 161
+   },
+   {
+    "call": "execFile git",
+    "n": 468
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 20
+   },
+   {
+    "call": "spawn sh",
+    "n": 7
+   },
+   {
+    "call": "spawn git",
+    "n": 12
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/parallelClaimRetry.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 19
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 36
+   },
+   {
+    "call": "execFileSync git",
+    "n": 275
+   },
+   {
+    "call": "execFile git",
+    "n": 161
+   },
+   {
+    "call": "spawn git",
+    "n": 24
+   },
+   {
+    "call": "spawn sh",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/preexistingFailure.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 28
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 54
+   },
+   {
+    "call": "execFileSync git",
+    "n": 291
+   },
+   {
+    "call": "execFile git",
+    "n": 817
+   },
+   {
+    "call": "spawn git",
+    "n": 29
+   },
+   {
+    "call": "spawn sh",
+    "n": 16
+   }
+  ]
+ },
+ "tests/control/quotaFailover.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 48
+   },
+   {
+    "call": "execFileSync ps",
+    "n": 25
+   },
+   {
+    "call": "execFileSync git",
+    "n": 329
+   },
+   {
+    "call": "execFile git",
+    "n": 133
+   },
+   {
+    "call": "spawn git",
+    "n": 26
+   }
+  ]
+ },
+ "tests/control/quotaRestProbe.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 19
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 36
+   },
+   {
+    "call": "execFileSync git",
+    "n": 254
+   },
+   {
+    "call": "execFile git",
+    "n": 102
+   },
+   {
+    "call": "spawn git",
+    "n": 20
+   }
+  ]
+ },
+ "tests/control/readScope.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 7
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 12
+   },
+   {
+    "call": "execFileSync /usr/bin/git",
+    "n": 18
+   },
+   {
+    "call": "execFile git",
+    "n": 186
+   },
+   {
+    "call": "execFileSync git",
+    "n": 84
+   },
+   {
+    "call": "spawn git",
+    "n": 12
+   }
+  ]
+ },
+ "tests/control/reconcileFunding.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs run --contract /private/tmp/orca-tmp-z3c",
+    "at": "1309675940_0_3",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-ccloop-run.mjs",
+      "run",
+      "--contract",
+      "/private/tmp/orca-tmp-z3c3SS/orca-control-wSXZ19/state.workspaces/reconcile-run-6a9bbf40-1cac-4690-820e-a519f83b7659/reconcile-run-6a9bbf40-1cac-4690-820e-a519f83b7659/contract.json",
+      "--run-dir",
+      "/private/tmp/orca-tmp-z3c3SS/orca-control-wSXZ19/state.workspaces/reconcile-run-6a9bbf40-1cac-4690-820e-a519f83b7659/reconcile-run-6a9bbf40-1cac-4690-820e-a519f83b7659/loop/reconcile-run-6a9bbf40-1cac",
+      "--agents"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 11
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 20
+   },
+   {
+    "call": "execFileSync git",
+    "n": 140
+   },
+   {
+    "call": "execFile git",
+    "n": 472
+   },
+   {
+    "call": "spawn sh",
+    "n": 6
+   },
+   {
+    "call": "spawn git",
+    "n": 12
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 4
+   }
+  ]
+ },
+ "tests/control/recovery.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --import tsx /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/crash-worker.mjs /private/tmp/orca-tmp-X8X6bs/o",
+    "at": "-797379042_4",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/crash-worker.mjs",
+      "/private/tmp/orca-tmp-X8X6bs/orca-crash-matrix-txDApR",
+      "after-accept"
+     ],
+     "execArgv": [
+      "--import",
+      "tsx"
+     ]
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs /private/tmp/orca-tmp-X8X6bs/orca-cras",
+    "at": "-797379042_4",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs",
+      "/private/tmp/orca-tmp-X8X6bs/orca-crash-matrix-txDApR/peer/run-dc658443-dc26-4369-8b9d-29ae67455dda",
+      "inspect",
+      "{\"protocol\":3,\"claim\":{\"groupId\":\"g1\",\"workItemId\":\"T1\",\"taskId\":\"T1\",\"runId\":\"run-dc658443-dc26-4369-8b9d-29ae67455dda\",\"generation\":1,\"graphVersion\":3,\"targetVersion\":1,\"commandId\":\"claim1\",\"configH",
+      ""
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 15
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 10
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 28
+   },
+   {
+    "call": "execFileSync git",
+    "n": 188
+   },
+   {
+    "call": "execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 7
+   },
+   {
+    "call": "spawn git",
+    "n": 21
+   }
+  ]
+ },
+ "tests/control/rejectDecision.test.ts": {
+  "status": "red",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 15
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 28
+   },
+   {
+    "call": "execFileSync git",
+    "n": 99
+   },
+   {
+    "call": "execFile git",
+    "n": 475
+   },
+   {
+    "call": "spawn git",
+    "n": 33
+   }
+  ]
+ },
+ "tests/control/reopenTask.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 7
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 12
+   },
+   {
+    "call": "execFileSync git",
+    "n": 117
+   },
+   {
+    "call": "execFile git",
+    "n": 176
+   },
+   {
+    "call": "spawn git",
+    "n": 9
+   },
+   {
+    "call": "spawn sh",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/requirementClosingRound.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 13
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 24
+   },
+   {
+    "call": "execFileSync git",
+    "n": 36
+   },
+   {
+    "call": "execFile git",
+    "n": 45
+   },
+   {
+    "call": "spawn git",
+    "n": 12
+   }
+  ]
+ },
+ "tests/control/requirementCommands.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 36
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 70
+   },
+   {
+    "call": "execFileSync git",
+    "n": 105
+   },
+   {
+    "call": "execFile git",
+    "n": 190
+   },
+   {
+    "call": "spawn git",
+    "n": 27
+   }
+  ]
+ },
+ "tests/control/requirementExport.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 23
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 44
+   },
+   {
+    "call": "execFileSync git",
+    "n": 158
+   },
+   {
+    "call": "execFile git",
+    "n": 419
+   },
+   {
+    "call": "spawn git",
+    "n": 22
+   },
+   {
+    "call": "execFileSync /bin/sh",
+    "n": 3
+   }
+  ]
+ },
+ "tests/control/requirementResplit.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 13
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 24
+   },
+   {
+    "call": "execFileSync git",
+    "n": 36
+   },
+   {
+    "call": "execFile git",
+    "n": 240
+   },
+   {
+    "call": "spawn git",
+    "n": 12
+   }
+  ]
+ },
+ "tests/control/requirementReview.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 9
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 16
+   },
+   {
+    "call": "execFileSync git",
+    "n": 262
+   },
+   {
+    "call": "execFile git",
+    "n": 671
+   },
+   {
+    "call": "spawn sh",
+    "n": 16
+   },
+   {
+    "call": "spawn git",
+    "n": 48
+   }
+  ]
+ },
+ "tests/control/requirementReviewCommands.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 264
+   },
+   {
+    "call": "execFile git",
+    "n": 701
+   },
+   {
+    "call": "spawn sh",
+    "n": 20
+   },
+   {
+    "call": "spawn git",
+    "n": 51
+   }
+  ]
+ },
+ "tests/control/requirementReviewEvidence.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 242
+   },
+   {
+    "call": "execFile git",
+    "n": 603
+   },
+   {
+    "call": "spawn sh",
+    "n": 15
+   },
+   {
+    "call": "spawn git",
+    "n": 45
+   }
+  ]
+ },
+ "tests/control/requirementReviewFixFunding.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 4
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 6
+   },
+   {
+    "call": "execFileSync git",
+    "n": 99
+   },
+   {
+    "call": "execFile git",
+    "n": 249
+   },
+   {
+    "call": "spawn sh",
+    "n": 6
+   },
+   {
+    "call": "spawn git",
+    "n": 18
+   }
+  ]
+ },
+ "tests/control/requirementReviewMulti.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 5
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 8
+   },
+   {
+    "call": "execFileSync git",
+    "n": 154
+   },
+   {
+    "call": "execFile git",
+    "n": 269
+   },
+   {
+    "call": "spawn git",
+    "n": 29
+   }
+  ]
+ },
+ "tests/control/requirementReviewPrepare.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 221
+   },
+   {
+    "call": "execFile git",
+    "n": 575
+   },
+   {
+    "call": "spawn sh",
+    "n": 14
+   },
+   {
+    "call": "spawn git",
+    "n": 37
+   }
+  ]
+ },
+ "tests/control/requirementReviewRelativePass.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 4
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 6
+   },
+   {
+    "call": "execFileSync git",
+    "n": 99
+   },
+   {
+    "call": "execFile git",
+    "n": 295
+   },
+   {
+    "call": "spawn sh",
+    "n": 20
+   },
+   {
+    "call": "spawn git",
+    "n": 18
+   }
+  ]
+ },
+ "tests/control/requirementReviewShapeRetry.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 7
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 12
+   },
+   {
+    "call": "execFileSync git",
+    "n": 206
+   },
+   {
+    "call": "execFile git",
+    "n": 547
+   },
+   {
+    "call": "spawn sh",
+    "n": 12
+   },
+   {
+    "call": "spawn git",
+    "n": 40
+   }
+  ]
+ },
+ "tests/control/requirementRevise.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 9
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 16
+   },
+   {
+    "call": "execFileSync git",
+    "n": 24
+   },
+   {
+    "call": "execFile git",
+    "n": 103
+   },
+   {
+    "call": "spawn git",
+    "n": 8
+   }
+  ]
+ },
+ "tests/control/resultCopies.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs /private/tmp/orca-tmp-gJUPIj/orca-cont",
+    "at": "-1643310717_0_10",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixtures/fake-control-peer.mjs",
+      "/private/tmp/orca-tmp-gJUPIj/orca-control-LXqlkX/peer",
+      "accept",
+      "{\"protocol\":3,\"claim\":{\"groupId\":\"g1\",\"workItemId\":\"T1\",\"taskId\":\"T1\",\"runId\":\"run-71d7380f-e81e-439f-8fe1-8dbe4ea563f7\",\"generation\":1,\"graphVersion\":3,\"targetVersion\":1,\"commandId\":\"claim1\",\"configH",
+      ""
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 12
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 22
+   },
+   {
+    "call": "execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 22
+   },
+   {
+    "call": "execFileSync git",
+    "n": 143
+   },
+   {
+    "call": "spawn git",
+    "n": 24
+   },
+   {
+    "call": "execFileSync mkfifo",
+    "n": 2
+   }
+  ]
+ },
+ "tests/control/resultCopyCleanup.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 10
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 18
+   },
+   {
+    "call": "execFileSync git",
+    "n": 151
+   },
+   {
+    "call": "execFile git",
+    "n": 122
+   },
+   {
+    "call": "spawn git",
+    "n": 13
+   },
+   {
+    "call": "execFileSync mkfifo",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/retryTask.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 22
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 42
+   },
+   {
+    "call": "execFileSync git",
+    "n": 342
+   },
+   {
+    "call": "execFile git",
+    "n": 302
+   },
+   {
+    "call": "spawn git",
+    "n": 31
+   }
+  ]
+ },
+ "tests/control/retryTopUp.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 16
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 30
+   },
+   {
+    "call": "execFileSync git",
+    "n": 255
+   },
+   {
+    "call": "execFile git",
+    "n": 125
+   },
+   {
+    "call": "spawn git",
+    "n": 21
+   }
+  ]
+ },
+ "tests/control/retryTopUpSavedResult.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 10
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 18
+   },
+   {
+    "call": "execFileSync git",
+    "n": 127
+   },
+   {
+    "call": "execFile git",
+    "n": 51
+   },
+   {
+    "call": "spawn git",
+    "n": 10
+   }
+  ]
+ },
+ "tests/control/settleUnknownUsage.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 38
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 74
+   },
+   {
+    "call": "execFileSync git",
+    "n": 611
+   },
+   {
+    "call": "execFile git",
+    "n": 184
+   },
+   {
+    "call": "spawn git",
+    "n": 56
+   }
+  ]
+ },
+ "tests/control/snapshotV2.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 106
+   },
+   {
+    "call": "execFile git",
+    "n": 72
+   },
+   {
+    "call": "execFileSync cat",
+    "n": 1
+   }
+  ]
+ },
+ "tests/control/softModeLoopRunSettlement.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 16
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 30
+   },
+   {
+    "call": "execFileSync git",
+    "n": 209
+   },
+   {
+    "call": "execFile git",
+    "n": 75
+   },
+   {
+    "call": "spawn git",
+    "n": 17
+   }
+  ]
+ },
+ "tests/control/systemDebug.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 20
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 38
+   },
+   {
+    "call": "execFileSync git",
+    "n": 462
+   },
+   {
+    "call": "execFile git",
+    "n": 472
+   },
+   {
+    "call": "spawn git",
+    "n": 47
+   }
+  ]
+ },
+ "tests/control/taskResultCollector.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 88
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 174
+   },
+   {
+    "call": "execFileSync git",
+    "n": 434
+   },
+   {
+    "call": "execFile git",
+    "n": 669
+   },
+   {
+    "call": "spawn git",
+    "n": 18
+   },
+   {
+    "call": "execFile /private/tmp/orca-tmp-DVfRmo/orca-control-se52zE/optional-peer.mjs",
+    "n": 5
+   }
+  ]
+ },
+ "tests/control/usagePauseDecision.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 11
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 20
+   },
+   {
+    "call": "execFileSync git",
+    "n": 142
+   },
+   {
+    "call": "execFile git",
+    "n": 47
+   },
+   {
+    "call": "spawn git",
+    "n": 8
+   }
+  ]
+ },
+ "tests/control/workBranchMissingPasses.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 8
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 14
+   },
+   {
+    "call": "execFileSync git",
+    "n": 187
+   },
+   {
+    "call": "execFile git",
+    "n": 475
+   },
+   {
+    "call": "spawn sh",
+    "n": 12
+   },
+   {
+    "call": "spawn git",
+    "n": 30
+   }
+  ]
+ },
+ "tests/control/workingTreeDelivery.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 53
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 104
+   },
+   {
+    "call": "execFileSync git",
+    "n": 785
+   },
+   {
+    "call": "spawn git",
+    "n": 372
+   },
+   {
+    "call": "execFile git",
+    "n": 6
+   }
+  ]
+ },
+ "tests/flow/coverParam.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 22
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 42
+   },
+   {
+    "call": "execFile git",
+    "n": 2749
+   },
+   {
+    "call": "execFileSync /usr/bin/mkfifo",
+    "n": 2
+   },
+   {
+    "call": "execFileSync /usr/bin/git",
+    "n": 283
+   }
+  ]
+ },
+ "tests/flow/feedbackIntake.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 30
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 58
+   },
+   {
+    "call": "execFile git",
+    "n": 3973
+   },
+   {
+    "call": "execFileSync /usr/bin/git",
+    "n": 427
+   }
+  ]
+ },
+ "tests/flow/flowSpend.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 11
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 20
+   },
+   {
+    "call": "execFile git",
+    "n": 493
+   },
+   {
+    "call": "execFileSync /usr/bin/git",
+    "n": 50
+   }
+  ]
+ },
+ "tests/flow/heldEffectChains.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 4
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 6
+   },
+   {
+    "call": "execFile git",
+    "n": 1627
+   }
+  ]
+ },
+ "tests/flow/operatorNote.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 29
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 56
+   },
+   {
+    "call": "execFile git",
+    "n": 580
+   }
+  ]
+ },
+ "tests/flow/outOfRepoWrites.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 5
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 8
+   },
+   {
+    "call": "execFile git",
+    "n": 802
+   },
+   {
+    "call": "execFileSync /usr/bin/git",
+    "n": 93
+   }
+  ]
+ },
+ "tests/flow/rerunUnsure.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 17
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 32
+   },
+   {
+    "call": "execFile git",
+    "n": 959
+   },
+   {
+    "call": "execFileSync /usr/bin/git",
+    "n": 75
+   }
+  ]
+ },
+ "tests/flow/stepSkipDefer.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 16
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 30
+   },
+   {
+    "call": "execFile git",
+    "n": 4920
+   },
+   {
+    "call": "execFileSync /usr/bin/git",
+    "n": 605
+   }
+  ]
+ },
+ "tests/memory/memoryApi.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "execFile",
+    "command": "/private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-EoquKs/ccmem list --json --limit 50 --offset 0",
+    "at": "-155412006_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/memory/fixtures/fake-ccmem.mjs",
+      "list",
+      "--json",
+      "--limit",
+      "50",
+      "--offset",
+      "0"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-EoquKs/ccmem list FOUR --json --limit 1 --offset 0",
+    "at": "-155412006_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/memory/fixtures/fake-ccmem.mjs",
+      "list",
+      "FOUR",
+      "--json",
+      "--limit",
+      "1",
+      "--offset"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-EoquKs/ccmem show 3 --json",
+    "at": "-155412006_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/memory/fixtures/fake-ccmem.mjs",
+      "show",
+      "3",
+      "--json"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-7xdDzQ/ccmem list --json --limit 3 --offset 0",
+    "at": "-155412006_0_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/memory/fixtures/fake-ccmem.mjs",
+      "list",
+      "--json",
+      "--limit",
+      "3",
+      "--offset",
+      "0"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-7xdDzQ/ccmem list --json --limit 3 --offset 3",
+    "at": "-155412006_0_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/memory/fixtures/fake-ccmem.mjs",
+      "list",
+      "--json",
+      "--limit",
+      "3",
+      "--offset",
+      "3"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 1
+   },
+   {
+    "call": "execFile git",
+    "n": 88
+   },
+   {
+    "call": "execFile /private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-EoquKs/ccmem [node]",
+    "n": 3
+   },
+   {
+    "call": "execFile /private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-7xdDzQ/ccmem [node]",
+    "n": 3
+   },
+   {
+    "call": "execFile /private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-5CPpQN/ccmem [node]",
+    "n": 1
+   },
+   {
+    "call": "execFile /private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-QVh3It/ccmem [node]",
+    "n": 1
+   },
+   {
+    "call": "execFile /private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-kqWeEw/ccmem [node]",
+    "n": 2
+   },
+   {
+    "call": "execFile /private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-TWO8Ra/ccmem",
+    "n": 1
+   },
+   {
+    "call": "execFile /private/tmp/orca-tmp-pWK01O/orca-fake-ccmem-ibwQ0l/ccmem",
+    "n": 1
+   }
+  ]
+ },
+ "tests/panel/auth.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 1
+   }
+  ]
+ },
+ "tests/panel/chainsApi.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/tmp/orca-tmp-5rizXZ/orca-panel-tsx-wrapper-tBH9ls/tsx /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/src/cli.ts dev chain start --repo /private/tmp/orca-tmp-5rizXZ/orca-repo-9X3s1",
+    "at": "-221480092_0_0",
+    "node": {
+     "argv": [
+      "/usr/local/bin/node",
+      "/private/tmp/orca-tmp-5rizXZ/orca-repo-9X3s1J/scripts/gate-prefilter.mjs"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/tsx/dist/cli.mjs /private/tmp/claude-501/s/957305457100/scratchpad/r8/",
+    "at": "-221480092_0_7",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/chain/fixtures/record-call.mjs",
+      "osascript",
+      "-e",
+      "on run argv",
+      "-e",
+      "display notification (item 1 of argv) with title (item 2 of argv)",
+      "-e"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 1
+   },
+   {
+    "call": "execFile git",
+    "n": 89
+   },
+   {
+    "call": "spawn /tmp/orca-tmp-5rizXZ/orca-panel-tsx-wrapper-tBH9ls/tsx [node]",
+    "n": 1
+   },
+   {
+    "call": "execFile ps",
+    "n": 32
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 3
+   },
+   {
+    "call": "spawn /tmp/orca-tmp-5rizXZ/orca-panel-no-tsx-7cWalX/does-not-exist",
+    "n": 1
+   }
+  ]
+ },
+ "tests/panel/cliLogin.test.ts": {
+  "status": "red",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 1
+   },
+   {
+    "call": "execFileSync git",
+    "n": 12
+   }
+  ]
+ },
+ "tests/panel/controlOverviewApi.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 27
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 52
+   }
+  ]
+ },
+ "tests/panel/controlReadApi.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 23
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 44
+   }
+  ]
+ },
+ "tests/panel/controlShutdown.test.ts": {
+  "status": "red",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --import tsx src/cli.ts panel --by tester --repo proj=/private/tmp/orca-tmp-G0Sn7s/orca-signal-vLojQP/repo --port 0",
+    "at": "885725145_1_0",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/esbuild/lib/main.js"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --import tsx src/cli.ts panel --by tester --repo proj=/private/tmp/orca-tmp-G0Sn7s/orca-signal-KVHw9y/repo --port 0",
+    "at": "885725145_1_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/src/cli.ts",
+      "panel",
+      "--by",
+      "tester",
+      "--repo",
+      "proj=/private/tmp/orca-tmp-G0Sn7s/orca-signal-KVHw9y/repo",
+      "--port"
+     ],
+     "execArgv": [
+      "--import",
+      "tsx"
+     ]
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 7
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 12
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 2
+   }
+  ]
+ },
+ "tests/panel/controlWorkHealth.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --disable-warning=ExperimentalWarning --import tsx src/cli.ts status --control-state-dir /private/tmp/orca-tmp-IwUTTA/orca-control-Iqvi7k/state",
+    "at": "-127555070_0",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/src/cli.ts",
+      "status",
+      "--control-state-dir",
+      "/private/tmp/orca-tmp-IwUTTA/orca-control-Iqvi7k/state"
+     ],
+     "execArgv": [
+      "--disable-warning=ExperimentalWarning",
+      "--import",
+      "tsx"
+     ]
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --disable-warning=ExperimentalWarning --import tsx src/cli.ts status --json --control-state-dir /private/tmp/orca-tmp-IwUTTA/orca-control-Iqvi7k/state",
+    "at": "-127555070_0",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/src/cli.ts",
+      "status",
+      "--json",
+      "--control-state-dir",
+      "/private/tmp/orca-tmp-IwUTTA/orca-control-Iqvi7k/state"
+     ],
+     "execArgv": [
+      "--disable-warning=ExperimentalWarning",
+      "--import",
+      "tsx"
+     ]
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --disable-warning=ExperimentalWarning --import tsx src/cli.ts status --control-state-dir /private/tmp/orca-tmp-IwUTTA/orca-control-42TgcK/state",
+    "at": "-127555070_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/src/cli.ts",
+      "status",
+      "--control-state-dir",
+      "/private/tmp/orca-tmp-IwUTTA/orca-control-42TgcK/state"
+     ],
+     "execArgv": [
+      "--disable-warning=ExperimentalWarning",
+      "--import",
+      "tsx"
+     ]
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --disable-warning=ExperimentalWarning --import tsx src/cli.ts status --control-state-dir /private/tmp/orca-tmp-IwUTTA/orca-control-ULMbTU/state",
+    "at": "-127555070_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/src/cli.ts",
+      "status",
+      "--control-state-dir",
+      "/private/tmp/orca-tmp-IwUTTA/orca-control-ULMbTU/state"
+     ],
+     "execArgv": [
+      "--disable-warning=ExperimentalWarning",
+      "--import",
+      "tsx"
+     ]
+    }
+   },
+   {
+    "api": "execFile",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node --disable-warning=ExperimentalWarning --import tsx src/cli.ts status --control-state-dir /private/tmp/orca-tmp-IwUTTA/orca-control-IKo7ao/state",
+    "at": "-127555070_3",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/src/cli.ts",
+      "status",
+      "--control-state-dir",
+      "/private/tmp/orca-tmp-IwUTTA/orca-control-IKo7ao/state"
+     ],
+     "execArgv": [
+      "--disable-warning=ExperimentalWarning",
+      "--import",
+      "tsx"
+     ]
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 17
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 32
+   },
+   {
+    "call": "execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 22
+   }
+  ]
+ },
+ "tests/panel/correctApi.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 18
+   },
+   {
+    "call": "execFile git",
+    "n": 105
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 34
+   }
+  ]
+ },
+ "tests/panel/decisionsApi.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 11
+   },
+   {
+    "call": "execFile git",
+    "n": 78
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 20
+   }
+  ]
+ },
+ "tests/panel/groupDecisionsApi.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 19
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 36
+   },
+   {
+    "call": "execFileSync git",
+    "n": 187
+   },
+   {
+    "call": "execFile git",
+    "n": 417
+   },
+   {
+    "call": "spawn git",
+    "n": 17
+   }
+  ]
+ },
+ "tests/panel/projectAdd.test.ts": {
+  "status": "red",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 1
+   },
+   {
+    "call": "execFileSync git",
+    "n": 1
+   }
+  ]
+ },
+ "tests/panel/taskResultOutputs.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 24
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 46
+   },
+   {
+    "call": "execFileSync git",
+    "n": 69
+   },
+   {
+    "call": "execFile git",
+    "n": 115
+   }
+  ]
+ },
+ "tests/panel/taskResults.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 32
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 62
+   },
+   {
+    "call": "execFileSync git",
+    "n": 93
+   },
+   {
+    "call": "execFile git",
+    "n": 155
+   }
+  ]
+ },
+ "tests/panel/withdrawApi.test.ts": {
+  "status": "green",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 18
+   },
+   {
+    "call": "execFile git",
+    "n": 136
+   },
+   {
+    "call": "execFileSync /usr/sbin/ioreg",
+    "n": 34
+   }
+  ]
+ },
+ "tests/panel/withdrawDebugGroup.test.ts": {
+  "status": "red",
+  "partiallyBlind": false,
+  "blindingSpawns": [],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 1
+   },
+   {
+    "call": "execFile git",
+    "n": 42
+   }
+  ]
+ },
+ "tests/service/build.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawnSync",
+    "command": "node_modules/.bin/tsc -p tsconfig.build.json --outDir /private/tmp/orca-tmp-jbYVDt/bd-vVhV5H/dist",
+    "at": "-1964410739_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsc",
+      "-p",
+      "tsconfig.build.json",
+      "--outDir",
+      "/private/tmp/orca-tmp-jbYVDt/bd-vVhV5H/dist"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawnSync",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/orca-tmp-jbYVDt/bd-vVhV5H/dist/cli.js",
+    "at": "-1964410739_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/orca-tmp-jbYVDt/bd-vVhV5H/dist/cli.js"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/orca-tmp-jbYVDt/bd-vVhV5H/dist/cli.js panel --by t --repo p=/private/tmp/orca-tmp-jbYVDt/bd-vVhV5H/repo --port 0 --dist /private/tmp/orca",
+    "at": "-1964410739_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/orca-tmp-jbYVDt/bd-vVhV5H/dist/cli.js",
+      "panel",
+      "--by",
+      "t",
+      "--repo",
+      "p=/private/tmp/orca-tmp-jbYVDt/bd-vVhV5H/repo",
+      "--port"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawnSync",
+    "command": "node_modules/.bin/tsc -p tsconfig.build.json --outDir /private/tmp/orca-tmp-jbYVDt/bd-2dXshc/dist",
+    "at": "-1964410739_0_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsc",
+      "-p",
+      "tsconfig.build.json",
+      "--outDir",
+      "/private/tmp/orca-tmp-jbYVDt/bd-2dXshc/dist"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawnSync",
+    "command": "/Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/orca-tmp-jbYVDt/bd-2dXshc/orca-link.js",
+    "at": "-1964410739_0_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/orca-tmp-jbYVDt/bd-2dXshc/orca-link.js"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 1
+   },
+   {
+    "call": "spawnSync node_modules/.bin/tsc [node]",
+    "n": 3
+   },
+   {
+    "call": "spawnSync /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 5
+   },
+   {
+    "call": "spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node [node]",
+    "n": 1
+   }
+  ]
+ },
+ "tests/service/servicePanel.test.ts": {
+  "status": "green",
+  "partiallyBlind": true,
+  "blindingSpawns": [
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx src/cli.ts panel run --service --by t --repo p=/private/tmp/orca-tmp-wvFAeT/sp-Nz27Ih/repo --dist /private/tmp/",
+    "at": "-1183839620_0_0",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx",
+      "src/cli.ts",
+      "panel",
+      "run",
+      "--service",
+      "--by",
+      "t"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx src/cli.ts panel run --service --by t --repo p=/private/tmp/orca-tmp-wvFAeT/sp-L9h09j/repo --dist /private/tmp/",
+    "at": "-1183839620_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx",
+      "src/cli.ts",
+      "panel",
+      "run",
+      "--service",
+      "--by",
+      "t"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx src/cli.ts panel run --by t --repo p=/private/tmp/orca-tmp-wvFAeT/sp-L9h09j/repo --dist /private/tmp/orca-tmp-w",
+    "at": "-1183839620_0_1",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx",
+      "src/cli.ts",
+      "panel",
+      "run",
+      "--by",
+      "t",
+      "--repo"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx src/cli.ts panel run --service --by t --repo p=/private/tmp/orca-tmp-wvFAeT/sp-OCn2Ti/repo --dist /private/tmp/",
+    "at": "-1183839620_0_2",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx",
+      "src/cli.ts",
+      "panel",
+      "run",
+      "--service",
+      "--by",
+      "t"
+     ],
+     "execArgv": []
+    }
+   },
+   {
+    "api": "spawn",
+    "command": "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx src/cli.ts panel run --service --by t --repo p=/private/tmp/orca-tmp-wvFAeT/sp-vWMpeX/repo --dist /private/tmp/",
+    "at": "-1183839620_0_3",
+    "node": {
+     "argv": [
+      "/Users/biran/.nvm/versions/node/v24.22.3/bin/node",
+      "/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx",
+      "src/cli.ts",
+      "panel",
+      "run",
+      "--service",
+      "--by",
+      "t"
+     ],
+     "execArgv": []
+    }
+   }
+  ],
+  "calls": [
+   {
+    "call": "execFileSync ps",
+    "n": 1
+   },
+   {
+    "call": "spawn /private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx [node]",
+    "n": 8
+   },
+   {
+    "call": "spawnSync ps",
+    "n": 1
+   }
+  ]
+ }
+}

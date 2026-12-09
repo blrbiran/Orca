@@ -1,0 +1,11 @@
+$ vitest run tests/control/taskLabels.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+··········
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  18:01:20
+   Duration  5.88s (tests 65%, transform 19%, import 9%, setup 7%)
+

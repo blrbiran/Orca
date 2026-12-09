@@ -4,67 +4,82 @@
 //
 // Per test file it writes <ORCA_TEST_DEDUP_COVERAGE_OUT>/<sha of the path>.json: covered segments of every src/ script,
 // for the file's load bucket (collection, module top level, hooks outside a case) and for each case keyed by vitest's
-// task id (review I4), plus every child process / worker started and whether it blinds coverage (review C3).
+// task id (review I4), plus every child process / worker started and its call dir (review C3, spec §13-§14).
 // Transformed sources go to <out>/sources/<sha>.js once per content hash (review I6).
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { Session } from "node:inspector/promises";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { afterAll, afterEach, beforeEach, expect } from "vitest";
-import { NON_ORCA_TOOLS_LIST } from "./nonOrcaTools.mjs";
 import { flattenRanges, unionSegments } from "./ranges.mjs";
 
 const out = process.env.ORCA_TEST_DEDUP_COVERAGE_OUT!;
 const root = realpathSync(process.env.ORCA_TEST_DEDUP_ROOT!);
 const srcPrefix = `file://${root}/src/`;
 
-// --- spawn wrapper (review C3) ----------------------------------------------------------------------------------------
-// Tools that cannot run this repository's code. Anything else, any shell metacharacter, fork, and Worker blind the file.
-type Spawn = { api: string; command: string; blinding: boolean; at: string };
+// --- spawn wrapper (review C3; spec §13-§14) -------------------------------------------------------------------------
+// Every child_process call gets its own call dir and NODE_OPTIONS=--import of the child probe, which records each node
+// process that starts in the call's tree. The CLI decides after the run: a call blinds iff it is fork/Worker or its call
+// dir holds a record. Nothing here parses a command line.
+type Spawn = { api: string; command: string; callDir: string | null; at: string };
 let current: string | null = null;
 const loadSpawns: Spawn[] = [];
 const caseSpawns = new Map<string, Spawn[]>();
-const base = (cmd: string) => cmd.split("/").pop() ?? cmd;
-function blinding(api: string, file: string, shell: boolean): boolean {
-  if (api === "fork" || api === "Worker") return true;
-  if (shell) {
-    if (/[;|&$`<>()]/.test(file)) return true;
-    return !NON_ORCA_TOOLS_LIST.includes(base(file.trim().split(/\s+/)[0] ?? ""));
-  }
-  return !NON_ORCA_TOOLS_LIST.includes(base(file));
-}
-function record(api: string, file: unknown, shell: boolean) {
-  const command = String(file);
-  const entry = { api, command: command.slice(0, 200), blinding: blinding(api, command, shell), at: current ?? "load" };
+// One id per test file's probe evaluation (vitest isolate: one per file), so call dirs of different files never meet.
+const childRoot = join(out, "children", randomUUID());
+const childProbeHref = pathToFileURL(join(root, ".test-dedup", "childProbe.mjs")).href;
+let callCount = 0;
+function record(api: string, command: string, callDir: string | null) {
+  const entry = { api, command: command.slice(0, 200), callDir: callDir === null ? null : relative(out, callDir), at: current ?? "load" };
   if (current) {
     const list = caseSpawns.get(current) ?? [];
     list.push(entry);
     caseSpawns.set(current, list);
   } else loadSpawns.push(entry);
 }
+const isOptions = (a: unknown) => a !== null && typeof a === "object" && !Array.isArray(a);
+/** Records the call, creates its call dir, and returns the arguments with a COPY of the options carrying the env. */
+function prepare(api: string, file: unknown, rest: unknown[], argsFirst: boolean): unknown[] {
+  const callDir = join(childRoot, String(++callCount));
+  mkdirSync(callDir, { recursive: true, mode: 0o700 }); // the child probe only writes here (review I3)
+  const args = Array.isArray(rest[0]) ? (rest[0] as unknown[]) : [];
+  record(api, [String(file), ...args.map(String)].join(" "), callDir);
+  const at = rest.findIndex(isOptions);
+  const options = (at >= 0 ? rest[at] : {}) as { env?: NodeJS.ProcessEnv };
+  const base = options.env ?? process.env;
+  const nodeOptions = [base.NODE_OPTIONS, `--import=${childProbeHref}?d=${encodeURIComponent(callDir)}`].filter(Boolean).join(" ");
+  const copy = { ...options, env: { ...base, NODE_OPTIONS: nodeOptions } };
+  const out2 = [...rest];
+  if (at >= 0) out2[at] = copy;
+  else out2.splice(argsFirst && (Array.isArray(rest[0]) || rest[0] == null) && rest.length > 0 ? 1 : 0, 0, copy);
+  return out2;
+}
 const require = createRequire(import.meta.url);
 const cp = require("node:child_process");
-// A wrapper keeps the real function's own properties, util.promisify.custom included: promisify(execFile) resolves
-// { stdout, stderr } only through that symbol (without it every `(await execFileAsync(...)).stdout` was undefined).
-const keep = (wrapper: object, real: object) => Object.defineProperties(wrapper, Object.getOwnPropertyDescriptors(real));
-const shellOpt = (args: unknown[]) => args.some((a) => a !== null && typeof a === "object" && !Array.isArray(a) && (a as { shell?: unknown }).shell);
-for (const api of ["spawn", "spawnSync", "execFile", "execFileSync"]) {
+// A wrapper keeps the real function's own properties, then replaces util.promisify.custom with its own: promisify(execFile)
+// resolves { stdout, stderr } only through that symbol, and the real one closes over the unwrapped function (review C1).
+function wrap(api: string, argsFirst: boolean) {
   const real = cp[api];
-  cp[api] = keep(function (this: unknown, file: unknown, ...rest: unknown[]) { record(api, file, shellOpt(rest)); return real.call(this, file, ...rest); }, real);
+  const wrapper = function (this: unknown, file: unknown, ...rest: unknown[]) { return real.call(this, file, ...prepare(api, file, rest, argsFirst)); };
+  const own = Object.getOwnPropertyDescriptors(real) as Record<PropertyKey, PropertyDescriptor>;
+  delete own[promisify.custom as unknown as string]; // the real one is not configurable, and it would bypass the wrapper
+  Object.defineProperties(wrapper, own);
+  const custom = real[promisify.custom];
+  if (custom) {
+    Object.defineProperty(wrapper, promisify.custom, { value: function (this: unknown, file: unknown, ...rest: unknown[]) { return custom.call(this, file, ...prepare(api, file, rest, argsFirst)); }, configurable: true });
+  }
+  cp[api] = wrapper;
 }
-for (const api of ["exec", "execSync"]) {
-  const real = cp[api];
-  cp[api] = keep(function (this: unknown, command: unknown, ...rest: unknown[]) { record(api, command, true); return real.call(this, command, ...rest); }, real);
-}
-{
-  const real = cp.fork;
-  cp.fork = keep(function (this: unknown, file: unknown, ...rest: unknown[]) { record("fork", file, false); return real.call(this, file, ...rest); }, real);
-}
+for (const api of ["spawn", "spawnSync", "execFile", "execFileSync", "fork"]) wrap(api, true);
+for (const api of ["exec", "execSync"]) wrap(api, false);
 const wt = require("node:worker_threads");
 {
   const RealWorker = wt.Worker;
-  wt.Worker = class extends RealWorker { constructor(file: unknown, ...rest: unknown[]) { record("Worker", file, false); super(file, ...rest); } };
+  // In-process, outside this inspector session: always blinding, never injected.
+  wt.Worker = class extends RealWorker { constructor(file: unknown, ...rest: unknown[]) { record("Worker", String(file), null); super(file, ...rest); } };
 }
 syncBuiltinESMExports();
 

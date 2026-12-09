@@ -1,0 +1,334 @@
+# Round eight item 2 (spec 2026-12-09 §15): mutations of src applied alone in a git clone --local copy at b7bf4100, the 63 files of item2-files.txt run, the clone restored. Runner: scratchpad r8/mutrun.mjs (vitest run <files> --reporter=json --reporter=dot, under the machine-wide gate lock). Session 2026-12-09 round eight.
+# files: tests/commands/agentWalk.test.ts tests/control/agentFreeze.test.ts tests/control/agentPlanImport.test.ts tests/control/debugPlan.test.ts tests/control/decisiveChecksContract.test.ts tests/control/dirRequirementE2E.test.ts tests/control/dirRequirementOutOfRepo.test.ts tests/control/intermittentChecksContract.test.ts tests/control/legacyBindingEstimate.test.ts tests/control/loopPlans.test.ts tests/control/loopPlanSetup.test.ts tests/control/loopPlanSkills.test.ts tests/control/modelReviewPlan.test.ts tests/control/multiDirSplit.test.ts tests/control/observedPathAmendment.test.ts tests/control/offPlanSnapshot.test.ts tests/control/parallelClaims.test.ts tests/control/planImport.test.ts tests/control/requirementE2E.test.ts tests/control/schedulerBridge.test.ts tests/control/systemDebug.test.ts tests/control/targetVersion.test.ts tests/control/toolRulesCollect.test.ts tests/panel/controlConfigPlans.test.ts tests/panel/controlReadApi.test.ts tests/panel/parallelClaimDiagnosis.test.ts tests/scheduler/ccloopRunner.test.ts tests/scheduler/graph.test.ts tests/scheduler/harvest.test.ts tests/scheduler/ledgerWiring.test.ts tests/scheduler/loopPlanCli.test.ts tests/scheduler/pathTrie.test.ts tests/scheduler/planFile.test.ts tests/scheduler/planFileLoop.test.ts tests/scheduler/planReport.test.ts tests/scheduler/planSourceItems.test.ts tests/scheduler/premise.test.ts tests/scheduler/reconcile.test.ts tests/scheduler/reconcileDecisionText.test.ts tests/scheduler/reconcileParity.test.ts tests/scheduler/repoLock.test.ts tests/scheduler/runId.test.ts tests/scheduler/sandbox.test.ts tests/scheduler/scenarios/emptyRequiredChecksWarning.test.ts tests/scheduler/scenarios/inputRejections.test.ts tests/scheduler/scenarios/planPrintsBase.test.ts tests/scheduler/scenarios/planWiresPreflight.test.ts tests/scheduler/scenarios/preflightUnreadableRepo.test.ts tests/scheduler/scenarios/S11.test.ts tests/scheduler/scenarios/S12.test.ts tests/scheduler/scenarios/S13.test.ts tests/scheduler/scenarios/S15.test.ts tests/scheduler/scenarios/S16.test.ts tests/scheduler/scenarios/S17.test.ts tests/scheduler/scenarios/S18.test.ts tests/scheduler/scenarios/S19.test.ts tests/scheduler/scenarios/S20.test.ts tests/scheduler/scenarios/S22.test.ts tests/scheduler/scenarios/S4.test.ts tests/scheduler/scenarios/S5.test.ts tests/scheduler/scenarios/S6.test.ts tests/scheduler/scenarios/S9.test.ts tests/scheduler/writeSet.test.ts 
+== m-emptychk | mutation src/scheduler/reconcile.ts: M-EMPTYCHK (plan 2026-09-03-p2-scheduler-c, task-11 report 3.3): the empty-union check deleted | vitest exit 1 | 3 failed / 564 tests, 6 failed files / 181 | wall 119283 ms
+   uptime start: 9:26  up 12 days,  3:48, 2 users, load averages: 25.76 49.71 45.94
+   RED   tests/commands/agentWalk.test.ts :: requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0 [PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run bui]
+   green tests/scheduler/ccloopRunner.test.ts
+   green tests/scheduler/graph.test.ts
+   green tests/scheduler/harvest.test.ts
+   green tests/scheduler/ledgerWiring.test.ts
+   green tests/scheduler/loopPlanCli.test.ts
+   green tests/scheduler/pathTrie.test.ts
+   green tests/scheduler/planFile.test.ts
+   green tests/scheduler/planFileLoop.test.ts
+   green tests/scheduler/planReport.test.ts
+   green tests/scheduler/planSourceItems.test.ts
+   green tests/scheduler/premise.test.ts
+   green tests/scheduler/reconcile.test.ts
+   green tests/scheduler/reconcileDecisionText.test.ts
+   RED   tests/scheduler/reconcileParity.test.ts :: escalates an empty union of checks over three sides with the two-sided function's own words [AssertionError: expected false to be true // Object.is equality]
+   green tests/scheduler/repoLock.test.ts
+   green tests/scheduler/runId.test.ts
+   green tests/scheduler/sandbox.test.ts
+   green tests/scheduler/writeSet.test.ts
+   green tests/panel/controlConfigPlans.test.ts
+   green tests/panel/controlReadApi.test.ts
+   green tests/panel/parallelClaimDiagnosis.test.ts
+   green tests/control/agentFreeze.test.ts
+   green tests/control/agentPlanImport.test.ts
+   green tests/control/debugPlan.test.ts
+   green tests/control/decisiveChecksContract.test.ts
+   green tests/control/dirRequirementE2E.test.ts
+   green tests/control/dirRequirementOutOfRepo.test.ts
+   green tests/control/intermittentChecksContract.test.ts
+   green tests/control/legacyBindingEstimate.test.ts
+   green tests/control/loopPlanSetup.test.ts
+   green tests/control/loopPlanSkills.test.ts
+   green tests/control/loopPlans.test.ts
+   green tests/control/modelReviewPlan.test.ts
+   green tests/control/multiDirSplit.test.ts
+   green tests/control/observedPathAmendment.test.ts
+   green tests/control/offPlanSnapshot.test.ts
+   green tests/control/parallelClaims.test.ts
+   green tests/control/planImport.test.ts
+   green tests/control/requirementE2E.test.ts
+   green tests/control/schedulerBridge.test.ts
+   green tests/control/systemDebug.test.ts
+   green tests/control/targetVersion.test.ts
+   green tests/control/toolRulesCollect.test.ts
+   green tests/scheduler/scenarios/S11.test.ts
+   green tests/scheduler/scenarios/S12.test.ts
+   green tests/scheduler/scenarios/S13.test.ts
+   green tests/scheduler/scenarios/S15.test.ts
+   green tests/scheduler/scenarios/S16.test.ts
+   green tests/scheduler/scenarios/S17.test.ts
+   green tests/scheduler/scenarios/S18.test.ts
+   green tests/scheduler/scenarios/S19.test.ts
+   green tests/scheduler/scenarios/S20.test.ts
+   green tests/scheduler/scenarios/S22.test.ts
+   RED   tests/scheduler/scenarios/S4.test.ts :: S4: an empty requiredChecks union refuses automatic reconciliation and escalates [AssertionError: expected false to be true // Object.is equality]
+   green tests/scheduler/scenarios/S5.test.ts
+   green tests/scheduler/scenarios/S6.test.ts
+   green tests/scheduler/scenarios/S9.test.ts
+   green tests/scheduler/scenarios/emptyRequiredChecksWarning.test.ts
+   green tests/scheduler/scenarios/inputRejections.test.ts
+   green tests/scheduler/scenarios/planPrintsBase.test.ts
+   green tests/scheduler/scenarios/planWiresPreflight.test.ts
+   green tests/scheduler/scenarios/preflightUnreadableRepo.test.ts
+   restored diff bytes 0; uptime end: 9:28  up 12 days,  3:50, 2 users, load averages: 159.87 89.61 61.98
+== m-touch-s11 | mutation src/scheduler/planFile.ts: M-TOUCH-WBD: the work-branch-is-default rejection writes an untracked file into the target repo before rejecting | vitest exit 1 | 5 failed / 564 tests, 7 failed files / 181 | wall 134139 ms
+   uptime start: 9:28  up 12 days,  3:50, 2 users, load averages: 159.87 89.61 61.98
+   RED   tests/commands/agentWalk.test.ts :: requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0 [PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run bui]
+   green tests/scheduler/ccloopRunner.test.ts
+   green tests/scheduler/graph.test.ts
+   green tests/scheduler/harvest.test.ts
+   green tests/scheduler/ledgerWiring.test.ts
+   green tests/scheduler/loopPlanCli.test.ts
+   green tests/scheduler/pathTrie.test.ts
+   RED   tests/scheduler/planFile.test.ts :: rejects workBranch equal to the default branch [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | reports every rejection at once, not just the first [Error: ENOENT: no such file or directory, open './repo/orca-mutant-touched'] | every code in the exported list is produced by a plan that violates it, and no other code is [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched']
+   green tests/scheduler/planFileLoop.test.ts
+   green tests/scheduler/planReport.test.ts
+   green tests/scheduler/planSourceItems.test.ts
+   green tests/scheduler/premise.test.ts
+   green tests/scheduler/reconcile.test.ts
+   green tests/scheduler/reconcileDecisionText.test.ts
+   green tests/scheduler/reconcileParity.test.ts
+   green tests/scheduler/repoLock.test.ts
+   green tests/scheduler/runId.test.ts
+   green tests/scheduler/sandbox.test.ts
+   green tests/scheduler/writeSet.test.ts
+   green tests/panel/controlConfigPlans.test.ts
+   green tests/panel/controlReadApi.test.ts
+   green tests/panel/parallelClaimDiagnosis.test.ts
+   RED   tests/scheduler/scenarios/S11.test.ts :: S11: rejected as work-branch-is-default at exit 1, before anything touches the target repo [AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality]
+   green tests/scheduler/scenarios/S12.test.ts
+   green tests/scheduler/scenarios/S13.test.ts
+   green tests/scheduler/scenarios/S15.test.ts
+   green tests/scheduler/scenarios/S16.test.ts
+   green tests/scheduler/scenarios/S17.test.ts
+   green tests/scheduler/scenarios/S18.test.ts
+   green tests/scheduler/scenarios/S19.test.ts
+   green tests/scheduler/scenarios/S20.test.ts
+   green tests/scheduler/scenarios/S22.test.ts
+   green tests/scheduler/scenarios/S4.test.ts
+   green tests/scheduler/scenarios/S5.test.ts
+   green tests/scheduler/scenarios/S6.test.ts
+   green tests/scheduler/scenarios/S9.test.ts
+   green tests/scheduler/scenarios/emptyRequiredChecksWarning.test.ts
+   green tests/scheduler/scenarios/inputRejections.test.ts
+   green tests/scheduler/scenarios/planPrintsBase.test.ts
+   green tests/scheduler/scenarios/planWiresPreflight.test.ts
+   green tests/scheduler/scenarios/preflightUnreadableRepo.test.ts
+   green tests/control/agentFreeze.test.ts
+   green tests/control/agentPlanImport.test.ts
+   green tests/control/debugPlan.test.ts
+   green tests/control/decisiveChecksContract.test.ts
+   green tests/control/dirRequirementE2E.test.ts
+   green tests/control/dirRequirementOutOfRepo.test.ts
+   green tests/control/intermittentChecksContract.test.ts
+   green tests/control/legacyBindingEstimate.test.ts
+   green tests/control/loopPlanSetup.test.ts
+   green tests/control/loopPlanSkills.test.ts
+   green tests/control/loopPlans.test.ts
+   green tests/control/modelReviewPlan.test.ts
+   green tests/control/multiDirSplit.test.ts
+   green tests/control/observedPathAmendment.test.ts
+   green tests/control/offPlanSnapshot.test.ts
+   green tests/control/parallelClaims.test.ts
+   green tests/control/planImport.test.ts
+   green tests/control/requirementE2E.test.ts
+   green tests/control/schedulerBridge.test.ts
+   green tests/control/systemDebug.test.ts
+   green tests/control/targetVersion.test.ts
+   green tests/control/toolRulesCollect.test.ts
+   restored diff bytes 0; uptime end: 9:30  up 12 days,  3:52, 2 users, load averages: 165.92 117.29 77.19
+== m-touch-s12 | mutation src/scheduler/planFile.ts: M-TOUCH-POLICY: the unsupported-policy rejection writes an untracked file into the target repo before rejecting | vitest exit 1 | 5 failed / 564 tests, 7 failed files / 181 | wall 106123 ms
+   uptime start: 9:30  up 12 days,  3:52, 2 users, load averages: 165.92 117.29 77.19
+   RED   tests/commands/agentWalk.test.ts :: requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0 [PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run bui]
+   green tests/scheduler/ccloopRunner.test.ts
+   green tests/scheduler/graph.test.ts
+   green tests/scheduler/harvest.test.ts
+   green tests/scheduler/ledgerWiring.test.ts
+   green tests/scheduler/loopPlanCli.test.ts
+   green tests/scheduler/pathTrie.test.ts
+   RED   tests/scheduler/planFile.test.ts :: rejects a policy other than local-merge, instead of quietly downgrading [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | reports every rejection at once, not just the first [Error: ENOENT: no such file or directory, open './repo/orca-mutant-touched'] | every code in the exported list is produced by a plan that violates it, and no other code is [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched']
+   green tests/scheduler/planFileLoop.test.ts
+   green tests/scheduler/planReport.test.ts
+   green tests/scheduler/planSourceItems.test.ts
+   green tests/scheduler/premise.test.ts
+   green tests/scheduler/reconcile.test.ts
+   green tests/scheduler/reconcileDecisionText.test.ts
+   green tests/scheduler/reconcileParity.test.ts
+   green tests/scheduler/repoLock.test.ts
+   green tests/scheduler/runId.test.ts
+   green tests/scheduler/sandbox.test.ts
+   green tests/scheduler/writeSet.test.ts
+   green tests/scheduler/scenarios/S11.test.ts
+   RED   tests/scheduler/scenarios/S12.test.ts :: S12: rejected as unsupported-policy at exit 1 rather than silently downgraded, before anything touches the target repo [AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality]
+   green tests/scheduler/scenarios/S13.test.ts
+   green tests/scheduler/scenarios/S15.test.ts
+   green tests/scheduler/scenarios/S16.test.ts
+   green tests/scheduler/scenarios/S17.test.ts
+   green tests/scheduler/scenarios/S18.test.ts
+   green tests/scheduler/scenarios/S19.test.ts
+   green tests/scheduler/scenarios/S20.test.ts
+   green tests/scheduler/scenarios/S22.test.ts
+   green tests/scheduler/scenarios/S4.test.ts
+   green tests/scheduler/scenarios/S5.test.ts
+   green tests/scheduler/scenarios/S6.test.ts
+   green tests/scheduler/scenarios/S9.test.ts
+   green tests/scheduler/scenarios/emptyRequiredChecksWarning.test.ts
+   green tests/scheduler/scenarios/inputRejections.test.ts
+   green tests/scheduler/scenarios/planPrintsBase.test.ts
+   green tests/scheduler/scenarios/planWiresPreflight.test.ts
+   green tests/scheduler/scenarios/preflightUnreadableRepo.test.ts
+   green tests/panel/controlConfigPlans.test.ts
+   green tests/panel/controlReadApi.test.ts
+   green tests/panel/parallelClaimDiagnosis.test.ts
+   green tests/control/agentFreeze.test.ts
+   green tests/control/agentPlanImport.test.ts
+   green tests/control/debugPlan.test.ts
+   green tests/control/decisiveChecksContract.test.ts
+   green tests/control/dirRequirementE2E.test.ts
+   green tests/control/dirRequirementOutOfRepo.test.ts
+   green tests/control/intermittentChecksContract.test.ts
+   green tests/control/legacyBindingEstimate.test.ts
+   green tests/control/loopPlanSetup.test.ts
+   green tests/control/loopPlanSkills.test.ts
+   green tests/control/loopPlans.test.ts
+   green tests/control/modelReviewPlan.test.ts
+   green tests/control/multiDirSplit.test.ts
+   green tests/control/observedPathAmendment.test.ts
+   green tests/control/offPlanSnapshot.test.ts
+   green tests/control/parallelClaims.test.ts
+   green tests/control/planImport.test.ts
+   green tests/control/requirementE2E.test.ts
+   green tests/control/schedulerBridge.test.ts
+   green tests/control/systemDebug.test.ts
+   green tests/control/targetVersion.test.ts
+   green tests/control/toolRulesCollect.test.ts
+   restored diff bytes 0; uptime end: 9:32  up 12 days,  3:54, 2 users, load averages: 150.97 129.29 86.73
+== m-touch-any | mutation src/scheduler/planFile.ts: M-TOUCH-ANY: every rejected plan writes an untracked file into the target repo before rejecting | vitest exit 1 | 18 failed / 564 tests, 13 failed files / 181 | wall 97561 ms
+   uptime start: 9:32  up 12 days,  3:54, 2 users, load averages: 150.97 129.29 86.73
+   RED   tests/commands/agentWalk.test.ts :: requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0 [PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run bui]
+   green tests/control/agentFreeze.test.ts
+   green tests/control/agentPlanImport.test.ts
+   green tests/control/debugPlan.test.ts
+   green tests/control/decisiveChecksContract.test.ts
+   green tests/control/dirRequirementE2E.test.ts
+   green tests/control/dirRequirementOutOfRepo.test.ts
+   green tests/control/intermittentChecksContract.test.ts
+   green tests/control/legacyBindingEstimate.test.ts
+   green tests/control/loopPlanSetup.test.ts
+   green tests/control/loopPlanSkills.test.ts
+   green tests/control/loopPlans.test.ts
+   green tests/control/modelReviewPlan.test.ts
+   green tests/control/multiDirSplit.test.ts
+   green tests/control/observedPathAmendment.test.ts
+   green tests/control/offPlanSnapshot.test.ts
+   green tests/control/parallelClaims.test.ts
+   green tests/control/planImport.test.ts
+   green tests/control/requirementE2E.test.ts
+   green tests/control/schedulerBridge.test.ts
+   green tests/control/systemDebug.test.ts
+   green tests/control/targetVersion.test.ts
+   green tests/control/toolRulesCollect.test.ts
+   green tests/scheduler/ccloopRunner.test.ts
+   green tests/scheduler/graph.test.ts
+   green tests/scheduler/harvest.test.ts
+   green tests/scheduler/ledgerWiring.test.ts
+   green tests/scheduler/loopPlanCli.test.ts
+   green tests/scheduler/pathTrie.test.ts
+   RED   tests/scheduler/planFile.test.ts :: rejects any relative path [Error: ENOENT: no such file or directory, open './repo/orca-mutant-touched'] | rejects a duplicate taskId [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | rejects a cycle [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | rejects a contract file that lives inside the target repo [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | rejects workBranch equal to the default branch [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | rejects a policy other than local-merge, instead of quietly downgrading [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | reports every rejection at once, not just the first [Error: ENOENT: no such file or directory, open './repo/orca-mutant-touched'] | rejects a taskId that cannot become a run id, up front rather than mid-round [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | treats a contract path that IS targetRepo as inside it [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'] | every code in the exported list is produced by a plan that violates it, and no other code is [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched']
+   RED   tests/scheduler/planFileLoop.test.ts :: runs the contract path checks on contract tasks only [Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched']
+   green tests/scheduler/planReport.test.ts
+   green tests/scheduler/planSourceItems.test.ts
+   green tests/scheduler/premise.test.ts
+   green tests/scheduler/reconcile.test.ts
+   green tests/scheduler/reconcileDecisionText.test.ts
+   green tests/scheduler/reconcileParity.test.ts
+   green tests/scheduler/repoLock.test.ts
+   green tests/scheduler/runId.test.ts
+   green tests/scheduler/sandbox.test.ts
+   green tests/scheduler/writeSet.test.ts
+   green tests/panel/controlConfigPlans.test.ts
+   green tests/panel/controlReadApi.test.ts
+   green tests/panel/parallelClaimDiagnosis.test.ts
+   RED   tests/scheduler/scenarios/S11.test.ts :: S11: rejected as work-branch-is-default at exit 1, before anything touches the target repo [AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality]
+   RED   tests/scheduler/scenarios/S12.test.ts :: S12: rejected as unsupported-policy at exit 1 rather than silently downgraded, before anything touches the target repo [AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality]
+   RED   tests/scheduler/scenarios/S13.test.ts :: S13: a relative path is rejected as relative-path at exit 1, target repo untouched [AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality] | S13: a duplicate taskId is rejected as duplicate-task-id at exit 1, target repo untouched [AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality] | S13: a cycle in dependsOn is rejected as cycle at exit 1, target repo untouched [AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality] | S13: a contract file living inside the target repo is rejected as contract-inside-target-repo at exit 1, target repo untouched [AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality]
+   green tests/scheduler/scenarios/S15.test.ts
+   green tests/scheduler/scenarios/S16.test.ts
+   green tests/scheduler/scenarios/S17.test.ts
+   green tests/scheduler/scenarios/S18.test.ts
+   green tests/scheduler/scenarios/S19.test.ts
+   green tests/scheduler/scenarios/S20.test.ts
+   green tests/scheduler/scenarios/S22.test.ts
+   green tests/scheduler/scenarios/S4.test.ts
+   green tests/scheduler/scenarios/S5.test.ts
+   green tests/scheduler/scenarios/S6.test.ts
+   green tests/scheduler/scenarios/S9.test.ts
+   green tests/scheduler/scenarios/emptyRequiredChecksWarning.test.ts
+   green tests/scheduler/scenarios/inputRejections.test.ts
+   green tests/scheduler/scenarios/planPrintsBase.test.ts
+   green tests/scheduler/scenarios/planWiresPreflight.test.ts
+   green tests/scheduler/scenarios/preflightUnreadableRepo.test.ts
+   restored diff bytes 0; uptime end: 9:34  up 12 days,  3:55, 2 users, load averages: 116.48 123.56 89.22
+ITEM2-DONE
+== baseline | mutation none | vitest exit 1 | 1 failed / 564 tests, 2 failed files / 181 | wall 112610 ms
+   uptime start: 9:34  up 12 days,  3:56, 2 users, load averages: 106.04 121.09 88.74
+   RED   tests/commands/agentWalk.test.ts :: requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0 [PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run bui]
+   green tests/scheduler/ccloopRunner.test.ts
+   green tests/scheduler/graph.test.ts
+   green tests/scheduler/harvest.test.ts
+   green tests/scheduler/ledgerWiring.test.ts
+   green tests/scheduler/loopPlanCli.test.ts
+   green tests/scheduler/pathTrie.test.ts
+   green tests/scheduler/planFile.test.ts
+   green tests/scheduler/planFileLoop.test.ts
+   green tests/scheduler/planReport.test.ts
+   green tests/scheduler/planSourceItems.test.ts
+   green tests/scheduler/premise.test.ts
+   green tests/scheduler/reconcile.test.ts
+   green tests/scheduler/reconcileDecisionText.test.ts
+   green tests/scheduler/reconcileParity.test.ts
+   green tests/scheduler/repoLock.test.ts
+   green tests/scheduler/runId.test.ts
+   green tests/scheduler/sandbox.test.ts
+   green tests/scheduler/writeSet.test.ts
+   green tests/panel/controlConfigPlans.test.ts
+   green tests/panel/controlReadApi.test.ts
+   green tests/panel/parallelClaimDiagnosis.test.ts
+   green tests/control/agentFreeze.test.ts
+   green tests/control/agentPlanImport.test.ts
+   green tests/control/debugPlan.test.ts
+   green tests/control/decisiveChecksContract.test.ts
+   green tests/control/dirRequirementE2E.test.ts
+   green tests/control/dirRequirementOutOfRepo.test.ts
+   green tests/control/intermittentChecksContract.test.ts
+   green tests/control/legacyBindingEstimate.test.ts
+   green tests/control/loopPlanSetup.test.ts
+   green tests/control/loopPlanSkills.test.ts
+   green tests/control/loopPlans.test.ts
+   green tests/control/modelReviewPlan.test.ts
+   green tests/control/multiDirSplit.test.ts
+   green tests/control/observedPathAmendment.test.ts
+   green tests/control/offPlanSnapshot.test.ts
+   green tests/control/parallelClaims.test.ts
+   green tests/control/planImport.test.ts
+   green tests/control/requirementE2E.test.ts
+   green tests/control/schedulerBridge.test.ts
+   green tests/control/systemDebug.test.ts
+   green tests/control/targetVersion.test.ts
+   green tests/control/toolRulesCollect.test.ts
+   green tests/scheduler/scenarios/S11.test.ts
+   green tests/scheduler/scenarios/S12.test.ts
+   green tests/scheduler/scenarios/S13.test.ts
+   green tests/scheduler/scenarios/S15.test.ts
+   green tests/scheduler/scenarios/S16.test.ts
+   green tests/scheduler/scenarios/S17.test.ts
+   green tests/scheduler/scenarios/S18.test.ts
+   green tests/scheduler/scenarios/S19.test.ts
+   green tests/scheduler/scenarios/S20.test.ts
+   green tests/scheduler/scenarios/S22.test.ts
+   green tests/scheduler/scenarios/S4.test.ts
+   green tests/scheduler/scenarios/S5.test.ts
+   green tests/scheduler/scenarios/S6.test.ts
+   green tests/scheduler/scenarios/S9.test.ts
+   green tests/scheduler/scenarios/emptyRequiredChecksWarning.test.ts
+   green tests/scheduler/scenarios/inputRejections.test.ts
+   green tests/scheduler/scenarios/planPrintsBase.test.ts
+   green tests/scheduler/scenarios/planWiresPreflight.test.ts
+   green tests/scheduler/scenarios/preflightUnreadableRepo.test.ts
+   restored diff bytes 0; uptime end: 9:36  up 12 days,  3:58, 2 users, load averages: 127.17 125.72 94.72
+exit 0

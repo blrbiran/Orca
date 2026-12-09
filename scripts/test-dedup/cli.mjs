@@ -4,8 +4,9 @@
 //
 //   npm run test:dedup -- coverage --scope <dir|file>... --out <dir> [--commit <sha>] [--link-node-modules] [--env NAME]...
 //                                  [--call-count 1] [--per-case] [--probe-only (a blindness census; not rankable)]
-//   npm run test:dedup -- rank     --out <dir>
-//   npm run test:dedup -- evidence --out <dir> [--candidates <file>...] [--id <id>] [--budget-minutes N]
+//                                  [--candidate-scope <dir|file>... (candidates only there; survivors from the whole scope)]
+//   npm run test:dedup -- rank     --out <dir> [--candidate-scope <dir|file>...]
+//   npm run test:dedup -- evidence --out <dir> [--candidates <file>...] [--id <id>] [--budget-minutes N] [--survivor-batch N (30)]
 //   npm run test:dedup -- replay   --report <report.json>
 //   npm run test:dedup -- validate --report <report.json> [--repo <path>]
 //   npm run test:dedup -- export   --report <report.json> --to <repo>
@@ -23,9 +24,8 @@ import { acquireGateLock, gateLockPath, nestedLockEnv, releaseGateLock, uptimeTe
 import {
   K_MIN, M_MAX, applyMutant, assertionSites, assertionTargets, atomAt, buildUniverse, candidateOutcome, generatedRanges, removalSet,
   subtractRanges,
-  rule9Shape, sitesAt, survivorKillQualifies, verdictOf,
+  rule9Shape, sitesAt, survivorKillQualifies, survivorStep, controlStep, verdictOf,
 } from "./core.mjs";
-import { NON_ORCA_TOOLS_LIST } from "./nonOrcaTools.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PREFIX = "test-dedup";
@@ -39,7 +39,7 @@ function fail(message) {
 
 // --- arguments ------------------------------------------------------------------------------------------------------------
 const [command, ...rest] = process.argv.slice(2);
-const opts = { scope: [], candidates: [], env: [] };
+const opts = { scope: [], candidates: [], env: [], "candidate-scope": [] };
 for (let i = 0; i < rest.length; i++) {
   const arg = rest[i];
   if (!arg.startsWith("--")) fail(`unexpected argument ${arg}`);
@@ -80,14 +80,15 @@ function makeClone({ sourceRepo, commit, dir, linkNodeModules }) {
   }
   const tool = join(clone, ".test-dedup");
   mkdirSync(tool, { mode: 0o700 });
-  for (const f of ["probe.mts", "ranges.mjs", "reporter.mjs", "nonOrcaTools.mjs"]) cpSync(join(here, f), join(tool, f));
+  for (const f of ["probe.mts", "childProbe.mjs", "ranges.mjs", "reporter.mjs"]) cpSync(join(here, f), join(tool, f));
   const baseConfig = ["vitest.config.ts", "vitest.config.mts", "vitest.config.mjs", "vitest.config.js"].find((f) => existsSync(join(clone, f)));
   if (!baseConfig) fail(`no vitest config at ${commit}`);
   writeFileSync(join(tool, "vitest.config.mjs"), `// Written by scripts/test-dedup (spec 2026-12-09 §3.1): the repository's config with the probe first.
 import base from "../${baseConfig}";
 const b = typeof base === "function" ? await base({ command: "serve", mode: "test" }) : base;
 const probe = process.env.ORCA_TEST_DEDUP_PROBE === "1" ? [".test-dedup/probe.mts"] : [];
-export default { ...b, test: { ...b.test, setupFiles: [...probe, ...[b.test?.setupFiles ?? []].flat()] } };
+// isolate pinned (vitest's default): the probe's per-file state needs one module evaluation per test file (spec §14 M7).
+export default { ...b, test: { ...b.test, isolate: true, setupFiles: [...probe, ...[b.test?.setupFiles ?? []].flat()] } };
 `);
   // The clone's tree must equal the commit's: .test-dedup/ is the only addition, and it is not tracked.
   return clone;
@@ -184,7 +185,17 @@ function listTests(clone, scope) {
 }
 
 function contextFor(dir, meta) {
-  return { dir, clone: join(dir, "clone"), runs: join(dir, "runs"), coverageOut: join(dir, "coverage"), env: meta.runEnv, callCount: meta.callCount, perCase: meta.perCase };
+  // The run env is rebuilt from the live process every time and never read back from disk: what is on disk is only the
+  // recordable subset (recordableEnv), which must not be enough to leak a credential.
+  return { dir, clone: join(dir, "clone"), runs: join(dir, "runs"), coverageOut: join(dir, "coverage"), env: runEnvFor(meta.sourceRepo), callCount: meta.callCount, perCase: meta.perCase };
+}
+
+// What a report may say about the environment (2026-12-09, round eight: P1's report.json carried API keys and tokens
+// because the whole run env was recorded). An allowlist of names, and no name that looks like a credential even there.
+const RECORDABLE = /^(PATH|NODE_OPTIONS|NODE_ENV|TMPDIR|TZ|LANG|LC_[A-Z_]+|CI|ORCA_[A-Z0-9_]+)$/;
+const CREDENTIAL = /TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|COOKIE|SESSION/i;
+function recordableEnv(env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => RECORDABLE.test(k) && !CREDENTIAL.test(k)).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 function runEnvFor(sourceRepo) {
@@ -212,7 +223,7 @@ async function coverage() {
   const startUptime = uptimeText();
   const clone = makeClone({ sourceRepo, commit, dir, linkNodeModules: opts["link-node-modules"] === true });
   const meta = { schema: 1, sourceRepo, commit, tree: git(clone, ["rev-parse", "HEAD^{tree}"]), scope: opts.scope,
-    runEnv: runEnvFor(sourceRepo), callCount: opts["call-count"] === "1" ? "1" : "0", perCase: opts["per-case"] === true, node: process.version,
+    candidateScope: opts["candidate-scope"], env: recordableEnv(runEnvFor(sourceRepo)), callCount: opts["call-count"] === "1" ? "1" : "0", perCase: opts["per-case"] === true, node: process.version,
     vitest: readJson(join(clone, "node_modules", "vitest", "package.json")).version, uptime: { start: startUptime } };
   const ctx = contextFor(dir, meta);
   mkdirSync(ctx.runs, { mode: 0o700 });
@@ -223,9 +234,14 @@ async function coverage() {
   const probed = await runVitest(ctx, files, { probe: true, timeoutMs: cap, label: "coverage" });
   const probedMs = probed.wallMs;
   // --probe-only: a census of blindness (spec §10), not a baseline; rank refuses its output.
-  const plain = opts["probe-only"] ? probed : await runVitest(ctx, files, { probe: false, timeoutMs: cap, label: "baseline" });
+  if (probed.timedOut || !probed.report) fail(`the probe run did not finish (${probed.log})`);
+  // --probe-only re-runs without the probe only the files red under it, so a file red only because of the probe is
+  // told apart from one red either way (spec §14.2).
+  const probeRed = files.filter((f) => !isGreen(probed, f));
+  const plain = !opts["probe-only"] ? await runVitest(ctx, files, { probe: false, timeoutMs: cap, label: "baseline" })
+    : probeRed.length > 0 ? await runVitest(ctx, probeRed, { probe: false, timeoutMs: cap, label: "baseline-probe-red" }) : probed;
   const plainMs = opts["probe-only"] ? 0 : plain.wallMs;
-  if (probed.timedOut || plain.timedOut || !probed.report || !plain.report) fail(`a baseline run did not finish (${probed.log}, ${plain.log})`);
+  if (plain.timedOut || !plain.report) fail(`the baseline run did not finish (${plain.log})`);
   const records = new Map();
   for (const f of readdirSync(ctx.coverageOut)) if (f.endsWith(".json")) { const r = readJson(join(ctx.coverageOut, f)); records.set(r.file, r); }
   const flakes = knownFlakes(clone);
@@ -234,12 +250,13 @@ async function coverage() {
     const mod = moduleOf(probed, file);
     const greenA = isGreen(probed, file), greenB = isGreen(plain, file);
     const rec = records.get(file);
-    const spawns = rec ? [...rec.load.spawns, ...Object.values(rec.cases).flatMap((c) => c.spawns)] : [];
+    const spawns = rec ? [...rec.load.spawns, ...Object.values(rec.cases).flatMap((c) => c.spawns)].map((s) => judgeCall(ctx, s)) : [];
     const ran = mod ? mod.cases.filter((c) => c.state === "passed" || c.state === "failed").map((c) => c.id) : [];
     out[file] = {
-      status: greenA && greenB ? "green" : greenA || greenB ? "flaky" : "red",
+      status: greenA && (greenB || opts["probe-only"]) ? "green" : greenA || greenB ? "flaky" : "red",
       partiallyBlind: spawns.some((s) => s.blinding),
       blindingSpawns: [...new Map(spawns.filter((s) => s.blinding).map((s) => [`${s.api} ${s.command}`, s])).values()].slice(0, 5),
+      calls: Object.entries(spawns.reduce((a, s) => { const k = `${s.api} ${s.command.split(" ")[0]}${s.blinding ? " [node]" : ""}`; a[k] = (a[k] ?? 0) + 1; return a; }, {})).map(([call, n]) => ({ call, n })),
       skipped: ran.length === 0,
       knownFlake: flakes.has(file),
       denylisted: DENYLIST.test(file),
@@ -253,12 +270,32 @@ async function coverage() {
   meta.runs = { coverage: { log: probed.log, wallMs: probedMs }, baseline: { log: plain.log, wallMs: plainMs } };
   meta.underLoad = state.underLoad;
   meta.probeOnly = opts["probe-only"] === true;
-  meta.nonOrcaTools = NON_ORCA_TOOLS_LIST;
+  meta.childProbe = true;
+  meta.environment = environmentFacts();
   meta.commands = [`npm run test:dedup -- ${process.argv.slice(2).join(" ")}`];
   writeJson(join(dir, "meta.json"), meta);
   writeJson(join(dir, "coverage.json"), out);
   const counts = Object.values(out).reduce((a, f) => { a[f.status]++; if (f.partiallyBlind) a.partiallyBlind++; if (f.skipped) a.skipped++; return a; }, { green: 0, flaky: 0, red: 0, partiallyBlind: 0, skipped: 0 });
   console.log(`${PREFIX}: coverage of ${files.length} files at ${commit.slice(0, 8)}: ${JSON.stringify(counts)}; probe run ${probedMs} ms, plain run ${plainMs} ms; under load ${state.underLoad}`);
+}
+
+/**
+ * A call blinds iff it is fork/Worker or a node process started in its tree, i.e. the child probe left a record in its
+ * call dir (spec §13.2 item 3, §14). The first record is kept so a reader sees which node process it was.
+ */
+function judgeCall(ctx, s) {
+  if (s.api === "fork" || s.api === "Worker" || !s.callDir) return { ...s, blinding: true, node: null };
+  const dir = join(ctx.coverageOut, s.callDir);
+  const recs = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")).sort() : [];
+  const node = recs.length > 0 ? readJson(join(dir, recs[0])) : null;
+  return { ...s, blinding: recs.length > 0, nodeProcesses: recs.length, node: node && { argv: node.argv, execArgv: node.execArgv } };
+}
+
+/** Facts §14 M6 names as assumptions: which node a login shell finds, and a global git hooks path. */
+function environmentFacts() {
+  const sh = spawnSync("/bin/sh", ["-lc", "command -v node; node --version"], { encoding: "utf8" });
+  const hooks = spawnSync("git", ["config", "--global", "--get", "core.hooksPath"], { encoding: "utf8" });
+  return { loginShellNode: `${sh.stdout}${sh.stderr}`.trim(), gitGlobalHooksPath: hooks.stdout.trim() || null };
 }
 
 // --- rank (§3.3) ----------------------------------------------------------------------------------------------------------
@@ -276,7 +313,11 @@ function universeOf(dir) {
   const files = new Map(Object.entries(cov).map(([f, v]) => [f, new Map(Object.entries(v.scripts).map(([k, segs]) => [k, subtractRanges(segs, holesOf(k))]).filter(([, segs]) => segs.length > 0))]));
   const universe = buildUniverse(files);
   const capable = new Set(Object.entries(cov).filter(([, v]) => v.status === "green" && !v.partiallyBlind && !v.skipped && !v.knownFlake).map(([f]) => f));
-  const eligible = new Set([...capable].filter((f) => !cov[f].denylisted));
+  // Candidates may be narrower than the scope (spec §15: P2 widens survivors to the whole root suite); survivors are not.
+  const meta = readJson(join(dir, "meta.json"));
+  const within = opts["candidate-scope"].length > 0 ? opts["candidate-scope"] : meta.candidateScope ?? [];
+  const inCandidateScope = (f) => within.length === 0 || within.some((p) => f === p || f.startsWith(`${p.replace(/\/$/, "")}/`));
+  const eligible = new Set([...capable].filter((f) => !cov[f].denylisted && inCandidateScope(f)));
   const wallMs = new Map(Object.entries(cov).map(([f, v]) => [f, v.wallMs]));
   const set = removalSet({ cov: universe.cov, eligible, capable, wallMs, atomCount: universe.atoms.length });
   return { cov, universe, capable, eligible, set };
@@ -391,24 +432,35 @@ async function evidence() {
       Object.assign(record, { outcome, cases, killedBy: null, tried: [] });
       if (outcome === "killed") {
         let remaining = (m.survivors ?? R).filter((f) => R.includes(f)).sort((a, b) => cov[a].wallMs - cov[b].wallMs || (a < b ? -1 : 1));
+        const batchSize = num("survivor-batch", 30);
         while (remaining.length > 0) {
           // No --bail: in P1 a bailed run reported every survivor "pending" with nothing run (686 ms), which read as
           // "no survivor kills it" and made three false witnesses that replay caught. A run in which some survivor did
-          // not finish proves nothing either way: the candidate becomes inconclusive.
-          const sv = await runVitest(ctx, remaining, { timeoutMs: Math.max(cap, 3 * remaining.reduce((t, f) => t + cov[f].wallMs, 0)), label: `${record.id}-survivors` });
+          // not finish proves nothing either way: the candidate becomes inconclusive. Batches (spec §15): fastest first,
+          // the next batch only if this one killed nothing.
+          const batch = remaining.slice(0, batchSize);
+          const sv = await runVitest(ctx, batch, { timeoutMs: Math.max(cap, 3 * batch.reduce((t, f) => t + cov[f].wallMs, 0)), label: `${record.id}-survivors` });
           record.logs.push(sv.log);
-          const red = sv.timedOut ? null : remaining.find((f) => moduleOf(sv, f)?.state === "failed");
-          record.tried.push(...remaining.filter((f) => moduleOf(sv, f)));
-          if (!red && (sv.timedOut || remaining.some((f) => !["passed", "skipped"].includes(moduleOf(sv, f)?.state)))) { record.outcome = "survivors-unfinished"; break; }
-          if (!red) break;
+          const red = sv.timedOut ? null : batch.find((f) => moduleOf(sv, f)?.state === "failed");
+          record.tried.push(...batch.filter((f) => moduleOf(sv, f)));
+          const unfinished = sv.timedOut || batch.some((f) => !["passed", "skipped", "failed"].includes(moduleOf(sv, f)?.state));
+          const passedHere = new Set(batch.filter((f) => ["passed", "skipped"].includes(moduleOf(sv, f)?.state)));
+          const step = survivorStep({ red: !!red, unfinished, remainingAfterBatch: remaining.length - batch.length });
+          if (step === "unfinished") { record.outcome = "survivors-unfinished"; break; }
+          if (step === "none-killed") break;
+          if (step === "next-batch") { remaining = remaining.slice(batch.length); continue; }
           const mod = moduleOf(sv, red);
           const assertionFailure = mod.cases.some((c) => c.state === "failed" && c.errors.some((e) => e.name === "AssertionError"));
           restore();
-          const control = await runVitest(ctx, [red], { timeoutMs: cap, label: `${record.id}-control` });
+          // The control's cap is the survivor's own (P2: the candidate's 60 s cap killed a slower survivor's control).
+          const controlCap = opts["run-timeout-ms"] !== undefined ? num("run-timeout-ms", 0) : Math.max(60_000, 3 * cov[red].wallMs);
+          const control = await runVitest(ctx, [red], { timeoutMs: controlCap, label: `${record.id}-control` });
           record.logs.push(control.log);
           const qualifies = survivorKillQualifies({ assertionFailure, timedOut: false, collectError: collectError(sv, red), controlGreen: isGreen(control, red), knownFlake: flakes.has(red) });
-          if (qualifies) { record.killedBy = red; record.killLog = sv.log; record.controlLog = control.log; break; }
-          remaining = remaining.filter((f) => f !== red);
+          const next = controlStep({ controlTimedOut: control.timedOut, qualifies });
+          if (next === "unfinished") { record.outcome = "survivors-unfinished"; break; }
+          if (next === "killed") { record.killedBy = red; record.killLog = sv.log; record.controlLog = control.log; break; }
+          remaining = remaining.filter((f) => f !== red && !passedHere.has(f)); // a file that passed under this mutant is tried
           mutate();
         }
       }
@@ -424,9 +476,9 @@ async function evidence() {
     console.log(`${PREFIX}: ${cand.file}: ${entry.verdict} (${entry.reason})`);
   }
   const report = {
-    schema: 1, id, commit: meta.commit, tree: meta.tree, toolCommit: git(here, ["rev-parse", "HEAD"]), toolDirty: git(here, ["status", "--porcelain", "--", "."]) !== "", scope: meta.scope, env: meta.runEnv, node: meta.node, vitest: meta.vitest,
+    schema: 1, id, commit: meta.commit, tree: meta.tree, toolCommit: git(here, ["rev-parse", "HEAD"]), toolDirty: git(here, ["status", "--porcelain", "--", "."]) !== "", scope: meta.scope, env: meta.env ?? recordableEnv(meta.runEnv ?? {}), node: meta.node, vitest: meta.vitest,
     kMin, M, R: set.R, uptime: { coverage: meta.uptime, evidence: { start: startUptime, end: uptimeText() } },
-    underLoad: (meta.underLoad ?? 0) + state.underLoad, nonOrcaTools: NON_ORCA_TOOLS_LIST,
+    underLoad: (meta.underLoad ?? 0) + state.underLoad, childProbe: true, environment: meta.environment,
     commands: [...meta.commands, `npm run test:dedup -- ${process.argv.slice(2).join(" ")}`],
     universe: universeSummary(cov, universe), candidates: results,
   };
@@ -537,7 +589,7 @@ async function replay() {
   const dir = resolve(opts.out ?? join(dirname(resolve(opts.report)), `replay-${Date.now()}`));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   makeClone({ sourceRepo, commit: report.commit, dir, linkNodeModules: opts["link-node-modules"] === true });
-  const ctx = contextFor(dir, { runEnv: report.env });
+  const ctx = contextFor(dir, { sourceRepo });
   mkdirSync(ctx.runs, { mode: 0o700 });
   const problems = [];
   for (const c of report.candidates.filter((x) => x.verdict === "redundant" || x.verdict === "unique")) {

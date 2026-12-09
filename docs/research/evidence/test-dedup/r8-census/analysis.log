@@ -1,0 +1,31 @@
+env {"loginShellNode":"/usr/local/bin/node\nv24.13.0","gitGlobalHooksPath":null} uptime {"start":"9:48  up 12 days,  4:09, 2 users, load averages: 115.61 84.00 81.36","end":"10:21  up 12 days,  4:43, 2 users, load averages: 112.46 94.24 89.41"}
+old {"green":113,"flaky":0,"red":7,"blind":53,"notBlind":67,"greenNotBlind":61}
+new {"green":112,"flaky":1,"red":7,"blind":24,"notBlind":96,"greenNotBlind":89}
+37 spawn sh -> not blind now 26 (green 25)
+2 execFileSync /bin/sh -> not blind now 2 (green 2)
+3 spawn node -> not blind now 0 (green 0)
+1 execFileSync rm -> not blind now 1 (green 1)
+1 spawn <tmp>/fakeGh.mjs -> not blind now 0 (green 0)
+1 execFileSync sh -> not blind now 1 (green 1)
+2 execFileSync mkfifo -> not blind now 1 (green 1)
+1 execFile <tmp>/optional-peer.mjs -> not blind now 1 (green 1)
+1 execFileSync /usr/bin/mkfifo -> not blind now 1 (green 1)
+1 execFile <tmp>/ccmem -> not blind now 0 (green 0)
+2 spawn tsx -> not blind now 0 (green 0)
+1 spawnSync node_modules/.bin/tsc -> not blind now 0 (green 0)
+newly blind 4
+  3 execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/tmp/claude-501/s/9573
+  1 execFile /Users/biran/.nvm/versions/node/v24.22.3/bin/node --disable-warning=Experimental
+sh files still blind, by node argv:
+  1 spawn sh -lc node -e 'process.stdout.write("TAP version 13\n# Subt => []
+  1 spawn sh -lc node -e "const p=require('./package.json');process.ex => []
+  8 spawn /Users/biran/.nvm/versions/node/v24.22.3/bin/node /private/t => ["/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/tests/control/fixture
+  1 spawn sh -lc printf '%s %s\n' "${ORCA_DISPATCHED_RUN-unset}" "${OR => ["/private/tmp/claude-501/s/957305457100/scratchpad/r8/census3/clone/node_modules/.bin/tsx
+status flaky/red: tests/control/acceptanceTestChangesE2E.test.ts flaky
+  tests/control/correctionCoarseDebug.test.ts red
+  tests/control/correctionCommands.test.ts red
+  tests/control/rejectDecision.test.ts red
+  tests/panel/cliLogin.test.ts red
+  tests/panel/controlShutdown.test.ts red blind
+  tests/panel/projectAdd.test.ts red
+  tests/panel/withdrawDebugGroup.test.ts red

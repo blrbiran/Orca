@@ -1,0 +1,615 @@
+$ vitest run tests/panel/deliveryChoiceRead.test.ts tests/panel/runGitView.test.ts tests/panel/taskNoteOldReviewRun.test.ts tests/panel/runContinuable.test.ts tests/control/singleCallRunEstimateId.test.ts tests/control/groupAllowances.test.ts tests/panel/controlOverviewApi.test.ts tests/panel/controlPollPerformance.test.ts tests/control/softModeLoopRunSettlement.test.ts tests/control/ceilingContinuationSettle.test.ts tests/panel/controlReadApi.test.ts tests/control/observedPathRetry.test.ts tests/control/readScope.test.ts tests/control/singleCallUsageSettle.test.ts tests/control/integrationScheme.test.ts tests/control/driverContinuation.test.ts tests/control/retryTopUp.test.ts tests/control/parallelClaimRetry.test.ts tests/panel/taskResults.test.ts tests/control/debugGroup.test.ts tests/control/quotaFailover.test.ts tests/control/historyIntegration.test.ts tests/control/handoffFailedRetry.test.ts tests/control/preexistingFailure.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·············/tmp/orca-tmp-4BdDiv/orca-snapshot-verify-xJkuyh/input.bundle is okay
+/tmp/orca-tmp-krXM6J/orca-snapshot-verify-k6OtHp/input.bundle is okay
+/tmp/orca-tmp-hi8Vfd/orca-snapshot-verify-sakGvJ/input.bundle is okay
+/tmp/orca-tmp-L4hOg2/orca-snapshot-verify-0l72uY/input.bundle is okay
+/tmp/orca-tmp-QqXFUv/orca-snapshot-verify-dyjVUR/input.bundle is okay
+/tmp/orca-tmp-7pr93t/orca-snapshot-verify-I2bRwu/input.bundle is okay
+orca-driver: run-6e3743c1-c781-448d-8664-2faf66c93abd: blocked at C: terminal:failed
+xx·x··/tmp/orca-tmp-ydoTZB/orca-snapshot-verify-Szizxg/input.bundle is okay
+x·/tmp/orca-tmp-L4hOg2/orca-snapshot-verify-96ViaY/input.bundle is okay
+orca-driver: run-6899e2c3-4453-4173-a657-8234ba4d457c: blocked at C: terminal:failed
+/tmp/orca-tmp-hi8Vfd/orca-snapshot-verify-rl7qp1/input.bundle is okay
+x··/tmp/orca-tmp-4BdDiv/orca-snapshot-verify-Dc5K6I/input.bundle is okay
+·/tmp/orca-tmp-7pr93t/orca-snapshot-verify-N1dNxg/input.bundle is okay
+xx·x·orca-driver: run-77cd1b6c-7894-49b1-bf2a-a80f84da4b86: blocked at C: terminal:failed
+/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-Fmq9Ls/input.bundle is okay
+xx··/tmp/orca-tmp-hi8Vfd/orca-snapshot-verify-LjgUHT/input.bundle is okay
+/tmp/orca-tmp-7pr93t/orca-snapshot-verify-4smsJB/input.bundle is okay
+/tmp/orca-tmp-QqXFUv/orca-snapshot-verify-lF6EkN/input.bundle is okay
+x··orca-driver: run-21a20476-9759-48fb-9573-a10bf5bd5be0: blocked at C: terminal:failed
+··orca-driver: run-ac259ead-6a23-4ffd-b364-f0fa99b34ea8: blocked at C: terminal:failed
+·/tmp/orca-tmp-ydoTZB/orca-snapshot-verify-57g8yo/input.bundle is okay
+x/tmp/orca-tmp-hi8Vfd/orca-snapshot-verify-sc8jsF/input.bundle is okay
+orca-driver: run-dde439e7-9330-4c44-9581-fe4c367bf2cd: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-9a0e1cec-5bea-4e1e-98e6-76ce45bf52b0: blocked at C: terminal:failed
+/tmp/orca-tmp-7pr93t/orca-snapshot-verify-F31Wv6/input.bundle is okay
+orca-driver: run-2f8d6818-f814-4a0c-b4a5-a96ce6bd5c7f: blocked at C: terminal:failed
+···xorca-driver: run-c7e3e841-551f-4493-884c-173bd2c8e8a9: blocked at C: terminal:failed
+orca-driver: run-9e9247ea-cabc-4312-821c-d7d0ed86e56b: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-f8a22fd3-1f89-4744-912f-d5bfa41506a6: blocked at C: terminal:failed
+/tmp/orca-tmp-krXM6J/orca-snapshot-verify-weXvyu/input.bundle is okay
+orca-driver: run-78023860-d590-4304-ab09-a4839de2bd19: blocked at C: terminal:failed
+··orca-driver: run-1b5f7b0e-6ae1-4cd2-9f4f-03fda16273d8: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-hi8Vfd/orca-snapshot-verify-EpltVM/input.bundle is okay
+/tmp/orca-tmp-7pr93t/orca-snapshot-verify-pVm4Ub/input.bundle is okay
+orca-driver: run-b4ca96b7-fd79-4acd-81f5-e512af317e9c: blocked at C: terminal:failed
+·orca-driver: run-dcf136cc-d4cd-4803-b0b4-ebeff93775f8: blocked at A2: continuation-registration
+·x·xorca-driver: run-886cad58-5c12-4737-9be5-70bbc087a8f9: blocked at C: terminal:failed
+x·orca-driver: run-44e4da89-5690-490a-a161-153093352754: blocked at A2: continuation-registration
+/tmp/orca-tmp-oXfQEw/orca-snapshot-verify-w97Krn/input.bundle is okay
+··orca-driver: run-f2c4bbd5-085f-40e5-954b-a1080f1d4b1a: blocked at C: terminal:failed
+·orca-driver: run-cce30ddc-1c5c-4f41-b974-639fbe50b9e3: blocked at C: terminal:failed
+·····/tmp/orca-tmp-oXfQEw/orca-snapshot-verify-EAjmhz/input.bundle is okay
+orca-driver: run-0c117b87-a3fb-4c87-a8d9-8a2c4a31ba6f: blocked at C: terminal:failed
+···/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-lOHM8y/input.bundle is okay
+·orca-driver: run-45702541-3691-47be-9e58-f61dd43140bc: blocked at C: terminal:failed
+···orca-driver: run-3ba26374-163a-4df1-b513-1acbb8c45857: blocked at C: terminal:failed
+··orca-driver: run-b8931b86-2425-4ba1-b35a-2aca92e11912: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-c0b6e40c-27bf-4330-927a-c6b33f566fea: blocked at C: terminal:failed
+orca-driver: run-78dd20f5-f2a6-4fcd-90c7-04b78e3b390c: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-58ea66a4-af4d-4cf5-be1f-0d4aab33e2d0: blocked at C: terminal:failed
+/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-qTDLTH/input.bundle is okay
+···orca-driver: run-035fc5b8-3aad-4a59-a402-2f69d65b34aa: blocked at C: terminal:failed
+orca-driver: run-033e8b86-a9c1-45c0-9ec2-ec7fbb8f9d8a: blocked at C: terminal:blocked_waiting_human
+··/tmp/orca-tmp-ydoTZB/orca-snapshot-verify-7LfjEv/input.bundle is okay
+·orca-driver: run-9f22e98a-f739-42c0-9c74-883ade0abddd: blocked at C: terminal:failed
+·orca-driver: run-47da52f3-bfba-4af7-a1ea-04ee976873f6: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-008ff0e8-9543-47ee-9c9f-ba2f711642f9: blocked at C: terminal:failed
+···/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-q6uCpC/input.bundle is okay
+orca-driver: run-f7895e5b-8257-42ee-aedf-bedb200c2586: blocked at C: terminal:failed
+····orca-driver: run-51d25451-860a-40a8-86c9-86eda8ae92ef: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-8fa6ec97-4a65-445a-98c2-730c527a7034: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-35c4f29d-4b48-464a-8037-6e19ab3e865d: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-0e7636b0-adbd-47d2-90c1-72ba970ed966: blocked at C: terminal:failed
+orca-driver: run-f725d0b8-9a8a-42e1-b386-97169916aabe: blocked at C: terminal:failed
+·orca-driver: run-ce0ebb74-e293-4671-944c-34eedbc0ac08: blocked at C: terminal:failed
+orca-driver: run-dd767327-4904-4ae3-a28e-aa627adc9b3a: blocked at C: ceiling-continuation:resume-handoff-invalid:allowance-evidence
+···orca-driver: run-5a441c25-a7ca-40c6-b031-da81a7413b29: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-bbd87f76-89fb-4d8d-a414-d6fdbdc5b2a2: blocked at C: terminal:failed
+/tmp/orca-tmp-ydoTZB/orca-snapshot-verify-Hmyg8e/input.bundle is okay
+orca-driver: run-3a000a62-0616-4565-afe0-77e036c8aaf1: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-b4ee43a4-ead9-499e-a6bb-6c3c71088695: blocked at C: terminal:failed
+··/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-rqAgJd/input.bundle is okay
+orca-driver: run-aff5b74f-376b-4210-9819-642f323afb53: blocked at C: terminal:failed
+····orca-driver: run-0766cd5f-9fe9-4d0a-8b1b-171f3dc11b13: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-1f3efa57-4e8d-413b-8663-89f60880ad86: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-f5b8d89d-38fa-48ac-9bb9-1233ad69ca50: blocked at C: ceiling-continuation:resume-handoff-invalid:allowance-evidence
+orca-driver: run-4e59c415-27d5-4b98-b658-abb631111aad: blocked at C: terminal:failed
+·····orca-driver: run-55c1398e-9988-44da-b15e-5e65d857be4e: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-48bd82fc-9d40-4fd6-b89d-dc4378b3b58b: blocked at A2: resume-bundle-hash-mismatch
+·orca-driver: run-6198956f-a01b-4f6f-a88b-c1391791398d: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-69926939-1f65-462f-9b59-ce266798a586: blocked at C: terminal:failed
+··/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-BKKYKd/input.bundle is okay
+orca-driver: run-6932dd49-390a-4c0e-98a5-be6e2d9e28c6: blocked at C: terminal:failed
+·orca-driver: run-dd7a6812-7001-4d92-877c-7a70173123e6: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-3bd6634a-491c-455b-ac97-b418c975b3de: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-40f9b441-09f3-4959-9d57-17ad0f28d502: blocked at C: terminal:failed
+···orca-driver: run-0286d93e-73b7-4382-8a50-bf85a5d7846f: blocked at C: terminal:failed
+·orca-driver: run-d976a5e4-ac8b-409c-bd95-e6883b20fe09: blocked at C: terminal:blocked_waiting_human
+··/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-RdFYNn/input.bundle is okay
+·orca-driver: run-cdd5ea92-a470-4330-8b82-b52a80c84a9b: blocked at C: terminal:failed
+···orca-driver: run-bbad4e54-8aac-4b02-8179-88d9d42c0c7e: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-9fd8b165-f38a-4569-85c1-eaba2cc7b827: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-74595c71-52c2-4495-92da-6ab5bb6e1154: blocked at C: terminal:failed
+orca-driver: run-807e272b-804c-4a91-86e1-08b64df62f60: blocked at C: terminal:failed
+·····/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-3EAreS/input.bundle is okay
+orca-driver: run-ad216fad-d036-4904-8fc6-0fa4d7173a71: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-5461e79f-6998-44ee-9ec0-96fa19ba511b: blocked at C: terminal:failed
+·orca-driver: run-40fee8ba-4d38-4853-bac8-e38d14adedf4: blocked at C: terminal:failed
+orca-driver: run-0d0196b3-a386-4efe-8815-3b31c3f7f302: blocked at C: terminal:failed
+·orca-driver: run-6cedbea0-96d4-4520-8c77-62d93ca21f07: blocked at C: terminal:blocked_waiting_human
+·x···orca-driver: run-b4ac83e9-97b0-47fa-8eb3-c1c5b9c5307e: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-Dw4swl/input.bundle is okay
+/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-plWPIU/input.bundle is okay
+orca-driver: run-83bbb7a7-8294-4204-9e6b-4f2a8035a897: blocked at C: terminal:failed
+··orca-driver: run-f648ecd7-79a9-46a6-b1d0-f3cd328a1f11: blocked at C: terminal:failed
+··orca-driver: run-18da2152-bcdb-4b6c-a674-63f67b8eb2c0: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-494eda54-46d4-41cf-b408-b310a29c674d: blocked at C: terminal:failed
+··orca-driver: run-bd6fcbf9-f2b3-4085-9f16-3334c078be84: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-iO7Srs/input.bundle is okay
+···orca-driver: run-56e78166-fa33-47cb-97c4-801424bbc979: blocked at C: terminal:failed
+orca-driver: run-d7e4fa68-a242-4c8e-8c35-0e15f4f40169: blocked at C: terminal:blocked_waiting_human
+x·orca-driver: run-c9d0c2de-dccd-47c2-bc5a-1646e627047d: blocked at C: terminal:failed
+·orca-driver: run-c7173b9c-e2da-46fe-95ca-f56cf65ed8ea: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-S78gpx/input.bundle is okay
+/tmp/orca-tmp-SQFCsV/orca-snapshot-verify-qBoneG/input.bundle is okay
+/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-lSjHHa/input.bundle is okay
+·orca-driver: run-fd86b9cc-bda9-4389-b71f-dd3a5e2b5075: blocked at C: terminal:failed
+orca-driver: run-9fe19742-8342-4ef9-8910-22d80aeace63: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-713d51b5-c668-42af-99ed-75c90bdbdbbf: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-73b894d7-e393-467c-8fd2-ea77342ff0e1: blocked at C: terminal:failed
+·orca-driver: run-87149beb-2dc7-42b1-872a-f7983af33cbf: blocked at C: terminal:failed
+···orca-driver: run-92fd093d-b4d7-48ac-bef0-2ce2bfaaf486: blocked at C: out-of-bounds:b
+···orca-driver: run-351423fb-ff7e-418a-8f81-45170be53f1b: blocked at C: terminal:failed
+orca-driver: run-80f6f242-13c6-4685-a4c2-66d8219a9749: blocked at C: terminal:failed
+··/tmp/orca-tmp-ESV73u/orca-snapshot-verify-DGmake/input.bundle is okay
+orca-driver: run-fdc7b9a1-7acc-4f7b-bcf7-1a9a153ef56b: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-WsYP1w/input.bundle is okay
+x·orca-driver: run-eceb6b2f-3bb1-47fc-b0a6-a002ba6e93e3: blocked at C: terminal:failed
+orca-driver: run-6aff03de-2a94-4bbd-87ff-927ece4416d3: blocked at C: requirement-usage-unknown:omp-stalled
+···orca-driver: run-43ce7a50-0484-47a9-8207-97f003ebf1e2: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-0a05c687-fadb-41aa-9c2d-a65203a44822: blocked at C: requirement-usage-unknown
+···orca-driver: run-6c797e6b-2c60-4ce5-89b5-d8a3df62474a: blocked at C: terminal:failed
+orca-driver: run-3a0c4341-38f4-432e-9179-5e7fd2b2860a: blocked at C: requirement-usage-unknown:omp-stalled
+··/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-RamPHa/input.bundle is okay
+··orca-driver: run-8a325e7c-1dbe-4b74-b66e-b90a533aec60: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-2ea6a755-6f2a-404e-bc74-99a72fbeec07: blocked at C: terminal:failed
+orca-driver: run-19232fe6-c8df-463a-9e5b-ae9e1132082e: blocked at C: terminal:failed
+orca-driver: run-eae0cd22-d591-4733-966d-3ddf9dd1b662: blocked at C: requirement-usage-unknown:omp-stalled
+stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > batches real summary and group reads for 10 tasks with multiple dependencies
+{"observation":"task1","n":10,"entry":"summary","aliasBuckets":[],"prepares":29,"executions":31,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":10},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":11,"rows":11},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":1,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0}],"usedBodies":11,"parses":11,"maxParsesPerBody":1}
+{"observation":"task1","n":10,"entry":"group","aliasBuckets":[],"prepares":78,"executions":81,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":10},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1},{"sql":"SELECT activity.seq,activity.group_id,activity.task_id,activity.run_id,activity.at,activity.kind,activity.body FROM activity JOIN runs ON runs.id=activity.run_id\n      WHERE runs.group_id=? AND activity.seq=(SELECT MAX(latest.seq) FROM activity AS latest WHERE latest.run_id=runs.id)","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":22,"rows":22},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT group_id FROM execution_snapshots WHERE hash=?","method":"get","executions":1,"rows":1},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":1},{"sql":"SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":2,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":2,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20","method":"all","executions":1,"rows":3},{"sql":"SELECT change_seq,oldest_retained_seq FROM projection_state WHERE singleton=1","method":"get","executions":1,"rows":1},{"sql":"SELECT work_item_id, from_run_id, body FROM work_grant_top_ups WHERE group_id=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?","method":"get","executions":10,"rows":10},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='off-plan-write' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,work_item_id,body FROM funded_allowances WHERE run_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id FROM runs WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM checkpoints WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT kind,body FROM outbox ORDER BY id","method":"all","executions":1,"rows":2},{"sql":"SELECT id,group_id,state,body FROM handoff_requests WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT max(applied_at) AS at FROM usage_ledger WHERE run_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq DESC","method":"all","executions":1,"rows":0},{"sql":"SELECT * FROM usage_ledger WHERE run_id=? AND quality<>'breakdown-mismatch' ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT checkpoints.id,checkpoints.run_id,checkpoints.body FROM checkpoints JOIN runs ON runs.id=checkpoints.run_id WHERE runs.group_id=? ORDER BY checkpoints.id","method":"all","executions":1,"rows":0},{"sql":"SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM spend_cap_blocks WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT seq,group_id,task_id,run_id,at,kind,body FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT ?","method":"all","executions":1,"rows":6},{"sql":"SELECT result FROM commands WHERE group_id=? AND id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC","method":"all","executions":1,"rows":1}],"usedBodies":11,"parses":11,"maxParsesPerBody":1}
+
+··x··orca-driver: run-34f65619-545b-48a6-bd53-a74fe1418741: blocked at C: terminal:failed
+orca-driver: run-e9b59dac-f4d0-4ba3-8c2d-6aec54427183: blocked at C: terminal:failed
+····orca-driver: run-d1e16057-51c7-4836-871f-c60da6184edc: blocked at C: requirement-usage-unknown:omp-stalled
+·stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > batches real summary and group reads for 50 tasks with multiple dependencies
+{"observation":"task1","n":50,"entry":"summary","aliasBuckets":[],"prepares":69,"executions":71,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":50},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":51,"rows":51},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":1,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0}],"usedBodies":51,"parses":51,"maxParsesPerBody":1}
+{"observation":"task1","n":50,"entry":"group","aliasBuckets":[],"prepares":198,"executions":201,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":50},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1},{"sql":"SELECT activity.seq,activity.group_id,activity.task_id,activity.run_id,activity.at,activity.kind,activity.body FROM activity JOIN runs ON runs.id=activity.run_id\n      WHERE runs.group_id=? AND activity.seq=(SELECT MAX(latest.seq) FROM activity AS latest WHERE latest.run_id=runs.id)","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":102,"rows":102},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT group_id FROM execution_snapshots WHERE hash=?","method":"get","executions":1,"rows":1},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":1},{"sql":"SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":2,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":2,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20","method":"all","executions":1,"rows":3},{"sql":"SELECT change_seq,oldest_retained_seq FROM projection_state WHERE singleton=1","method":"get","executions":1,"rows":1},{"sql":"SELECT work_item_id, from_run_id, body FROM work_grant_top_ups WHERE group_id=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?","method":"get","executions":50,"rows":50},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='off-plan-write' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,work_item_id,body FROM funded_allowances WHERE run_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id FROM runs WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM checkpoints WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT kind,body FROM outbox ORDER BY id","method":"all","executions":1,"rows":2},{"sql":"SELECT id,group_id,state,body FROM handoff_requests WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT max(applied_at) AS at FROM usage_ledger WHERE run_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq DESC","method":"all","executions":1,"rows":0},{"sql":"SELECT * FROM usage_ledger WHERE run_id=? AND quality<>'breakdown-mismatch' ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT checkpoints.id,checkpoints.run_id,checkpoints.body FROM checkpoints JOIN runs ON runs.id=checkpoints.run_id WHERE runs.group_id=? ORDER BY checkpoints.id","method":"all","executions":1,"rows":0},{"sql":"SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM spend_cap_blocks WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT seq,group_id,task_id,run_id,at,kind,body FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT ?","method":"all","executions":1,"rows":6},{"sql":"SELECT result FROM commands WHERE group_id=? AND id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC","method":"all","executions":1,"rows":1}],"usedBodies":51,"parses":51,"maxParsesPerBody":1}
+
+··orca-driver: run-ca8d4508-9b1c-464f-a175-09e12f174aa3: blocked at C: terminal:failed
+·orca-driver: run-22c45a1b-11ef-4325-a16e-40e7ecfb62c2: blocked at A2: repository-path
+····orca-driver: run-5b3d892d-6dc1-432c-bd3e-825c0a94e9a8: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-24ebf6f8-3f35-4617-a38d-e27f54e69ce6: blocked at C: terminal:failed
+orca-driver: run-305d3c1a-faf8-48da-a275-08c142ef173f: blocked at C: terminal:failed
+·······x/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-yOlbjX/input.bundle is okay
+·orca-driver: run-18c99e43-028e-4f52-a237-c843ed453338: blocked at C: requirement-usage-unknown:omp-stalled
+····orca-driver: run-57218556-8534-4457-9e7f-ddb686853df9: blocked at C: requirement-usage-unknown:omp-stalled
+···orca-driver: run-9da4337c-e6c1-4644-ac9f-0c3a0faeb7a1: blocked at C: terminal:failed
+·orca-driver: run-1d0ea851-fc71-4dd0-9115-030b88ed1491: blocked at C: requirement-usage-unknown:omp-stalled
+·····orca-driver: run-92e8909f-5bf5-4423-a1a4-b149287c6d8b: blocked at C: terminal:failed
+··orca-driver: run-b36b4f9e-3f44-4da7-afdc-3e082c46fe1c: blocked at C: terminal:failed
+/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-YSThi1/input.bundle is okay
+·orca-driver: run-d54fb78d-7e1e-4676-b7eb-fa1dc6031556: blocked at C: requirement-usage-unknown:omp-stalled
+····orca-driver: run-1814f3ce-68b2-4853-ba85-39245eebd047: blocked at C: requirement-usage-unknown:omp-stalled
+··orca-driver: run-13d435bf-aa07-43fc-85b6-c006a4762856: blocked at C: terminal:failed
+··x·orca-driver: run-be23f6df-9dfb-4874-9c56-eb3eefe8d308: blocked at C: requirement-usage-unknown:omp-stalled
+·orca-driver: run-c09ab000-8765-43a4-86bf-fb6834d05c2e: blocked at C: terminal:failed
+····orca-driver: run-3f55fba0-12c2-437b-8823-b3eae082eb1e: blocked at C: requirement-usage-unknown:omp-stalled
+···orca-driver: run-91b3ec1f-9562-4e54-8b0a-ba3d1fc3b66d: blocked at C: terminal:failed
+···orca-driver: run-6a1b0be7-61cb-48bd-8272-9196fbace9e3: blocked at C: requirement-usage-unknown:omp-stalled
+orca-driver: run-4815cfa5-5983-48af-8626-d6f3b220b448: blocked at C: terminal:failed
+····orca-driver: run-c3bcbf92-26af-4914-bb29-bde21555f82a: blocked at C: terminal:failed
+·/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-ncZGaU/input.bundle is okay
+orca-driver: run-3217968b-3838-4ae8-a165-66f2fe7f51ae: blocked at C: requirement-usage-unknown:omp-stalled
+···orca-driver: run-41bdb477-e859-45ab-8687-c9e6b300e3d8: blocked at C: terminal:failed
+·······orca-driver: run-74180c47-71dc-47c9-a37f-3973c72f5b06: blocked at C: requirement-usage-unknown:omp-stalled
+···orca-driver: run-34e9c3da-6e94-4e4f-8169-a20d948dd823: blocked at C: requirement-usage-unknown:omp-stalled
+·······orca-driver: run-9d17014e-06bc-4ab5-83a4-7160cae90c28: blocked at C: terminal:failed
+··orca-driver: run-0f1a586c-a3c0-4019-8103-3315306fe322: blocked at C: estimate-usage-unknown
+··/tmp/orca-tmp-H89Zlp/orca-snapshot-verify-GaRvWS/input.bundle is okay
+·stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once
+{"observation":"overview","n":10,"reads":34,"parses":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}
+
+orca-driver: run-a2b7958b-c18f-4f8c-933c-a8c383745198: blocked at C: estimate-usage-unknown:single-call-output-invalid
+····orca-driver: run-9c593426-8b11-4663-9f15-3ac206749dc6: blocked at C: estimate-usage-unknown:single-call-output-invalid
+orca-driver: run-0f873ad5-feab-4f72-bac4-09321b01c748: blocked at C: terminal:failed
+···orca-driver: run-f7f7cc6b-16d8-48b7-afdc-cc0ef172673e: blocked at C: terminal:failed
+··stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once
+{"observation":"overview","n":50,"reads":34,"parses":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}
+
+·orca-driver: run-794bd436-3938-41da-8b00-64a8b0c0a278: blocked at C: estimate-usage-unknown:single-call-output-invalid
+······orca-driver: run-83576128-01bd-44d8-b1af-9001e5e8ec49: blocked at C: single-call-record-invalid
+··orca-driver: run-06a1dc4c-5c07-422d-87e7-c7d602d7ae09: blocked at C: terminal:failed
+···orca-driver: run-859041b3-9b11-415c-ae78-5d8a6f9eb35c: blocked at C: terminal:blocked_waiting_human
+········orca-driver: run-a274633f-c37b-4dfa-a162-63a90afce6aa: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-02fbdfc4-b33f-4733-8de4-367608f71d40: blocked at C: terminal:failed
+·········orca-driver: run-98b25617-d6d3-4abf-80e2-09930bab7255: blocked at C: terminal:failed
+orca-driver: run-e588e372-a5ce-44c1-b328-3d419c320751: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-0d75319e-ffd8-4afa-8b98-fcfa3aaa8fd2: blocked at C: terminal:failed
+···············································orca-driver: run-01c1bc99-0f3c-4585-b475-b959eccb72a7: blocked at C: terminal:failed
+············orca-driver: run-c4d81ecd-d3c7-4f6a-bb82-c3e8706c6d2d: blocked at C: terminal:failed
+··orca-driver: run-4897cbee-6e32-4772-b402-3829ad6681fd: blocked at C: terminal:failed
+···orca-driver: run-e551d4ff-188a-4d70-a876-317c5fb78cf1: blocked at C: terminal:failed
+········orca-driver: run-f8ad083f-f0a3-4127-bfd1-201c79d7fd0f: blocked at C: terminal:failed
+·······orca-driver: run-90612755-ecff-4072-8e08-c2cf90e2e537: blocked at C: terminal:failed
+··orca-driver: run-a69e98cf-9c13-47a3-9732-7557267f109e: blocked at C: terminal:failed
+······orca-driver: run-2dc3b788-b41a-4ca4-b1c7-99fbfde71064: blocked at C: terminal:failed
+····orca-driver: run-d892b221-1bbf-47f3-a914-beb3f3454506: blocked at C: terminal:failed
+·orca-driver: run-a89b3abf-d6ac-4d6c-b27d-23f46378b74e: blocked at C: terminal:failed
+············orca-driver: run-afe5e8e2-0801-42f8-86a3-af980f52e885: blocked at C: terminal:failed
+·················
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 22 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/panel/controlPollPerformance.test.ts > control poll request snapshots > isolates prepared statements across two stores and reconstructs them after close and reopen
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/controlPollPerformance.test.ts:155:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/22]⎯
+
+ FAIL  tests/panel/deliveryChoiceRead.test.ts > projectDeliveryChosen on the brief and the view (spec §4.2) > is false for a done keep group of a never-chosen project, and absent before done and once a person chose
+AssertionError: expected undefined to be false // Object.is equality
+
+- Expected:
+false
+
++ Received:
+undefined
+
+ ❯ tests/panel/deliveryChoiceRead.test.ts:34:45
+     32|     // mutations: drop deliveryQuestionView from the brief route, or f…
+     33|     expect(done.brief.projectDeliveryChosen).toBe(false);
+     34|     expect(done.view.projectDeliveryChosen).toBe(false);
+       |                                             ^
+     35|     // #365 review (controller ruling Q2): the registered checkout's p…
+     36|     // the CLI can name it. mutation: drop checkoutPathOf from the vie…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/22]⎯
+
+ FAIL  tests/panel/runContinuable.test.ts > RunViewV1.continuable (handoff delivery C-4) > is false for a run the driver settled normally, which displays settled-succeeded
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runContinuable.test.ts:22:56
+ ❯ tests/panel/runContinuable.test.ts:65:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/22]⎯
+
+ FAIL  tests/panel/runContinuable.test.ts > RunViewV1.continuable after a continuation (final fix wave FR-C1) > offers nothing once the continuation landed and the group is stopped again, so the no-continuation resume is the way out
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/panel/runContinuable.test.ts:203:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/22]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives a landed run's mode, the commit its work branch started from, and the commit that landed it
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:23:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/22]⎯
+
+ FAIL  tests/panel/runGitView.test.ts > RunViewV1.git (board spec D4) > gives the mode the run was started in, which is the repository's setting at that time
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ viewOf tests/panel/runGitView.test.ts:13:82
+ ❯ tests/panel/runGitView.test.ts:33:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/22]⎯
+
+ FAIL  tests/panel/taskNoteOldReviewRun.test.ts > task note on a group holding a requirement-review run stored without estimateId (#282) > the CLI's socket path queues the note, and group show / proposal show read
+AssertionError: /api/control/groups/g: {"error":{"code":"recovery-blocked","message":"recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'","commandRevision":5,"evidenceIds":[],"retryable":false}}: expected 423 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 423
+
+ ❯ tests/panel/taskNoteOldReviewRun.test.ts:56:54
+     54|       for (const path of ["/api/control/groups/g", "/api/control/group…
+     55|         const read = await overSocket(socketPath, "GET", path, { "x-or…
+     56|         expect(read.status, `${path}: ${read.text}`).toBe(200);
+       |                                                      ^
+     57|       }
+     58|       const view = JSON.parse((await overSocket(socketPath, "GET", "/a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/22]⎯
+
+ FAIL  tests/control/driverContinuation.test.ts > a continuation run (spec §4) > keeps its predecessor's base though the tip moved, carries the checkpoint, is cut to the remaining grant, and lands
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/driverContinuation.test.ts:82:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/22]⎯
+
+ FAIL  tests/control/groupAllowances.test.ts > #189: allowances for decision requests > allow this kind settles the request, the open same-kind ones, and later ones
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/groupAllowances.test.ts:62:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/22]⎯
+
+ FAIL  tests/control/groupAllowances.test.ts > #189: allowances for decision requests > a revoked allowance settles no later request, and what it let through stays
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/groupAllowances.test.ts:87:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/22]⎯
+
+ FAIL  tests/control/handoffFailedRetry.test.ts > M3 handoff failure retry lifecycle > clears live retry source on normal terminal success
+AssertionError: expected [Function] to not throw an error but 'ControlError: recovery-blocked:group-…' was thrown
+
+- Expected:
+undefined
+
++ Received:
+"ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'"
+
+ ❯ tests/control/handoffFailedRetry.test.ts:288:33
+    286|       expect(work(t, "a").status).toBe("done");
+    287|       expect(allocation(t, "a").state).toBe("terminal");
+    288|       expect(() => view(t)).not.toThrow(); await reopen(t);
+       |                                 ^
+    289|     } finally { await t.h.dispose(); }
+    290|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/22]⎯
+
+ FAIL  tests/control/historyIntegration.test.ts > literal source-branch history delivery (#328) > accepts the actual target chain before marking the group done
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/historyIntegration.test.ts:114:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/22]⎯
+
+ FAIL  tests/control/historyIntegration.test.ts > literal source-branch history delivery (#328) > revokes a previously done group's history proof when the target moves
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/historyIntegration.test.ts:160:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/22]⎯
+
+ FAIL  tests/control/preexistingFailure.test.ts > a run's report becomes activity and one problem row per command (acceptance 2, Focus 2) > three tasks report the same command -- two land, one ends without landing: three activity rows, one row listing all three
+ControlError: recovery-blocked:group-view:workItems.1.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ view tests/control/preexistingFailure.test.ts:32:30
+ ❯ tests/control/preexistingFailure.test.ts:202:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/22]⎯
+
+ FAIL  tests/control/preexistingFailure.test.ts > an agent-only report is checked at the group's base before anyone is asked (#466) > a reported required check that is green at the base is not confirmed: no waiting row, the review hears it passed there
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/preexistingFailure.test.ts:527:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/22]⎯
+
+ FAIL  tests/control/preexistingFailure.test.ts > an agent-only report is checked at the group's base before anyone is asked (#466) > explains an unverified reported command and re-runs only the exact confirmed check (#466)
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/preexistingFailure.test.ts:546:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/22]⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > issues canonical-record reads proportional to the task count, not its square
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/readScope.test.ts:38:11
+ ❯ withFixture tests/control/readScope.test.ts:17:17
+ ❯ readsFor tests/control/readScope.test.ts:35:7
+ ❯ tests/control/readScope.test.ts:45:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/22]⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > returns identical bytes with and without the scope
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/readScope.test.ts:56:22
+ ❯ withFixture tests/control/readScope.test.ts:17:17
+ ❯ tests/control/readScope.test.ts:54:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/22]⎯
+
+ FAIL  tests/control/readScope.test.ts > read scope bounds a group detail read to one plan derivation > reads one group's stored body once per request across its detail and authority readers
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/readScope.test.ts:112:9
+ ❯ withFixture tests/control/readScope.test.ts:17:17
+ ❯ tests/control/readScope.test.ts:108:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/22]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > the review run is written with estimateId null, and the group reads in full with it
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:30:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/22]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > a review run stored before the fix, without estimateId, still lets the group read
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:43:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/22]⎯
+
+ FAIL  tests/control/singleCallRunEstimateId.test.ts > a group single call's run reads in the group view (#282) > a goal judge run reads in the group view
+ControlError: recovery-blocked:group-view:workItems.0.status:Invalid enum value. Expected 'draft' | 'ready' | 'starting' | 'start-unknown' | 'active' | 'held' | 'continuing' | 'completed' | 'blocked', received 'done'
+ ❯ blocked src/panel/controlViews.ts:377:9
+    375|
+    376| function blocked(detail: string): never {
+    377|   throw new ControlError("recovery-blocked", detail);
+       |         ^
+    378| }
+    379|
+ ❯ readControlGroupScoped src/panel/controlViews.ts:2178:31
+ ❯ src/panel/controlViews.ts:2095:37
+ ❯ withReadScope src/control/readScope.ts:65:12
+ ❯ readControlGroup src/panel/controlViews.ts:2095:10
+ ❯ tests/control/singleCallRunEstimateId.test.ts:60:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/22]⎯
+
+
+ Test Files  12 failed | 12 passed (24)
+      Tests  22 failed | 430 passed (452)
+   Start at  18:01:26
+   Duration  233.20s (tests 97%, setup 1%, import 1%, transform 1%)
+

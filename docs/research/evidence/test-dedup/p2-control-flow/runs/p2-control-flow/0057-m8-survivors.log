@@ -1,0 +1,94 @@
+$ vitest run tests/control/usageLedger.test.ts tests/agentTranscript/runViewUsageUnknown.test.ts tests/control/peerReasonCut.test.ts tests/control/codexSessionCleanup.test.ts tests/panel/quotaProbeGroupReads.test.ts tests/control/driverVisitOrder.test.ts tests/panel/runEntryRead.test.ts tests/panel/retryFundingPreview.test.ts tests/control/worktreeGitGuard.test.ts tests/panel/unreadableRunContainment.test.ts tests/control/rawUsageDetail.test.ts tests/agentTranscript/runUsageFacts.test.ts tests/control/taskHandoffs.test.ts tests/control/offPlanLandingUnreadable.test.ts tests/control/narrationOnlyCause.test.ts tests/control/settlingRunRecovery.test.ts tests/control/heldTaskVisibility.test.ts tests/control/socketSettlementReceipt.test.ts tests/panel/decisionsAgentPath.test.ts tests/control/offPlanAcceptUnreadable.test.ts tests/panel/savedResultRecovery.test.ts tests/control/verificationOnlyRecovery.test.ts tests/control/startGuard.test.ts tests/control/retryNextRunBecause.test.ts tests/control/blockedAtCNext.test.ts tests/control/socketUsageSettlement.test.ts tests/control/peerFailureLog.test.ts tests/control/recoverySettlesLostWorker.test.ts tests/control/driverRunScanBound.test.ts tests/control/driverHandoffSnapshot.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+··················orca-driver: run-7fe41778-8b8d-452e-abf5-4636d95c06c4: blocked at C: terminal:failed
+··orca-driver: run-a831c7ad-08d4-4803-b11f-d9387df89c57: blocked at C: terminal:failed
+··orca-driver: run-843d3b0f-732e-4a7d-9eee-ce12ef5deaa4: blocked at C: terminal:failed
+orca-driver: run-ce73d8b5-0bd1-4fa3-956a-35c378b4600c: blocked at D: workspace-git-readonly:.git-merge-local/HEAD
+···/tmp/orca-tmp-8HValg/orca-snapshot-verify-Dq7YIc/input.bundle is okay
+·orca-driver: run-28628f76-b9cb-44c0-be62-ae883ad8c538: blocked at C: terminal:failed
+····orca-driver: run-8016a60d-ce9e-4e02-8238-5dfd2939f8eb: blocked at C: terminal:failed
+···orca-driver: off-plan record skipped for landed run-abf28b92-d7e1-4b47-9956-d1dfddf7e5a2: frozen contract unreadable
+·····orca-driver: run-7a9c6576-0455-45c7-9c4d-bfbc4eeb9e1e: blocked at C: terminal:failed
+·/tmp/orca-tmp-FDsOQq/orca-snapshot-verify-RgtHQs/input.bundle is okay
+·······orca-driver: run-adfccd1a-3ead-46c4-b0c8-8e28ff97d553: blocked at C: control-peer-timeout
+··orca-driver: run-8976900b-7703-40c0-916e-674b8c427956: blocked at C: terminal:failed
+··orca-driver: off-plan record skipped for accepted run-7a9c6576-0455-45c7-9c4d-bfbc4eeb9e1e: frozen contract unreadable
+··x·orca-driver: run-c7b65efb-284e-47f9-a85c-65208f27382f: blocked at C: control-peer-timeout
+x·····orca-driver: run-9c4a6952-fd2b-473d-a62e-5ad523b52650: blocked at C: terminal:failed
+···xorca-driver: run-178e1fec-c17e-41d4-af4f-aad488bcabea: blocked at C: control-peer-timeout
+···x·/tmp/orca-tmp-paEpjr/orca-snapshot-verify-wIat9t/input.bundle is okay
+/tmp/orca-tmp-Bw2s3P/orca-snapshot-verify-JHGsZ0/input.bundle is okay
+···orca-driver: run-178e1fec-c17e-41d4-af4f-aad488bcabea: blocked at C: terminal:failed
+··orca-driver: run-15192dbf-0d2a-484d-8f0c-b73f7b457015: blocked at C: control-peer-timeout
+·orca-driver: run-3291e8cf-68ce-4b00-bd57-da589dd6e80f: blocked at C: terminal:failed
+··orca-driver: run-df1cbabc-9f65-493d-8aa3-242d187dcedf: blocked at C: terminal:failed
+··orca-driver: run-1597b5e5-a368-4afb-8758-7e4eb12812f6: blocked at C: terminal:failed
+···orca-driver: run-30c48205-4bcd-4ae3-91c2-05c73ddca156: blocked at C: terminal:failed
+···orca-driver: run-bef53478-41c3-4e64-b233-c915062bba12: blocked at C: terminal:failed
+·············orca-driver: run-d890507e-7333-4413-8e38-c59a3525f94e: blocked at B: accept-refused:2:agent-config-invalid: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…
+·····
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/taskHandoffs.test.ts > prepareRunHandoff (Part 4.3, 4.4) > README lists each predecessor's newest succeeded handoff and the previous attempt's summary; copies are byte-equal; dirs 0700, files 0600
+TypeError: Cannot read properties of undefined (reading 'filter')
+ ❯ prepareRunHandoff src/control/taskHandoffs.ts:121:21
+    119|   }
+    120|   const seen = new Set<string>();
+    121|   sources = sources.filter((record) => !seen.has(record.runId) && seen…
+       |                     ^
+    122|   const previous = records.filter((record) => record.taskId === taskId…
+    123|
+ ❯ finish tests/control/taskHandoffs.test.ts:42:16
+ ❯ tests/control/taskHandoffs.test.ts:56:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/control/taskHandoffs.test.ts > prepareRunHandoff (Part 4.3, 4.4) > a predecessor with no stored handoff falls back to its own predecessors (a→b→c with b missing: c reads a)
+TypeError: Cannot read properties of undefined (reading 'filter')
+ ❯ prepareRunHandoff src/control/taskHandoffs.ts:121:21
+    119|   }
+    120|   const seen = new Set<string>();
+    121|   sources = sources.filter((record) => !seen.has(record.runId) && seen…
+       |                     ^
+    122|   const previous = records.filter((record) => record.taskId === taskId…
+    123|
+ ❯ finish tests/control/taskHandoffs.test.ts:42:16
+ ❯ tests/control/taskHandoffs.test.ts:85:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/control/taskHandoffs.test.ts > ingestRunHandoff (Part 4.1, 4.6) > stores a many-line summary whole; cuts an over-4096-byte one at a line end, truncated/too-large, and passes it downstream (#309)
+TypeError: Cannot read properties of undefined (reading 'filter')
+ ❯ prepareRunHandoff src/control/taskHandoffs.ts:121:21
+    119|   }
+    120|   const seen = new Set<string>();
+    121|   sources = sources.filter((record) => !seen.has(record.runId) && seen…
+       |                     ^
+    122|   const previous = records.filter((record) => record.taskId === taskId…
+    123|
+ ❯ tests/control/taskHandoffs.test.ts:167:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/control/taskHandoffs.test.ts > ingestRunHandoff (Part 4.1, 4.6) > an old truncated/too-many-lines record is still passed downstream with its own wording (#309)
+TypeError: Cannot read properties of undefined (reading 'filter')
+ ❯ prepareRunHandoff src/control/taskHandoffs.ts:121:21
+    119|   }
+    120|   const seen = new Set<string>();
+    121|   sources = sources.filter((record) => !seen.has(record.runId) && seen…
+       |                     ^
+    122|   const previous = records.filter((record) => record.taskId === taskId…
+    123|
+ ❯ tests/control/taskHandoffs.test.ts:203:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed | 29 passed (30)
+      Tests  4 failed | 99 passed (103)
+   Start at  14:38:53
+   Duration  26.63s (tests 76%, setup 12%, import 7%, transform 5%)
+

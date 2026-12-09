@@ -1,0 +1,468 @@
+$ vitest run tests/control/groupAllowancePaths.test.ts tests/control/driverSettleLane.test.ts tests/control/landingWatch.test.ts tests/control/parallelClaimRetry.test.ts tests/control/requirementReviewShapeRetry.test.ts tests/panel/taskResults.test.ts tests/control/groupAcceptanceGuards.test.ts tests/control/requirementReviewPrepare.test.ts tests/control/requirementReviewEvidence.test.ts tests/control/systemDebug.test.ts tests/control/modelReviewE2E.test.ts tests/control/requirementReviewCommands.test.ts tests/control/debugGroup.test.ts tests/control/quotaFailover.test.ts tests/control/requirementReview.test.ts tests/control/handoffFailedRetry.test.ts tests/control/preexistingFailure.test.ts tests/control/integrationGit.test.ts tests/control/requirementReviewFix.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+············orca-driver: run-2d07a365-dd95-42a3-9f0d-f3950b0d3860: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-d6c6892d-704f-465b-b864-94356b4b19c9: blocked at C: terminal:blocked_waiting_human
+·····orca-driver: run-fa4e4bc9-9024-4e66-90b4-14b40b60a17e: blocked at A2: Cannot read properties of undefined (reading 'filter')
+/tmp/orca-tmp-H5KGWm/orca-snapshot-verify-oXsieI/input.bundle is okay
+/tmp/orca-tmp-ZgkDDG/orca-snapshot-verify-auqqOU/input.bundle is okay
+orca-driver: run-f6b0cf0c-22ad-41f0-9f27-83ded2f99745: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-DWZ44w/input.bundle is okay
+orca-driver: run-2bedafc1-a4af-464c-b46e-12d061ee2d2b: blocked at C: terminal:blocked_waiting_human
+xorca-driver: run-bd8708a5-044d-4608-ab1a-98c64f76b814: blocked at A2: Cannot read properties of undefined (reading 'filter')
+·orca-driver: run-02af1c2c-5177-490f-b0c3-847450f8157f: blocked at C: terminal:failed
+orca-driver: run-65e2fa8d-5b35-466c-9874-05c4bbaca922: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-NJ8msj/orca-snapshot-verify-bE8tvM/input.bundle is okay
+/tmp/orca-tmp-ztItV0/orca-snapshot-verify-3Xltaz/input.bundle is okay
+xorca-driver: run-0848a570-6f2f-4508-9806-609a5f77a8fe: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-b69312a3-bb19-451d-9233-f5031390efc8: blocked at A2: Cannot read properties of undefined (reading 'filter')
+·x/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-o3AC6c/input.bundle is okay
+/tmp/orca-tmp-H5KGWm/orca-snapshot-verify-ubuhv1/input.bundle is okay
+·/tmp/orca-tmp-3flSRv/orca-snapshot-verify-PsOmma/input.bundle is okay
+orca-driver: run-be880057-e0c4-4515-b63c-ebfba79fec86: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-ee964baf-e024-4194-ac83-17a7ad723cea: blocked at C: terminal:failed
+/tmp/orca-tmp-q2mDou/orca-snapshot-verify-Gr1iRl/input.bundle is okay
+orca-driver: run-31c8e2cb-e1c6-47e5-8fe9-403a829ee0a9: blocked at A2: Cannot read properties of undefined (reading 'filter')
+/tmp/orca-tmp-ZgkDDG/orca-snapshot-verify-sb4k7r/input.bundle is okay
+·x·orca-driver: run-b026caf3-91ed-4316-97f7-3af500846ca4: blocked at A2: Cannot read properties of undefined (reading 'filter')
+·orca-driver: run-7c0208dc-b6fe-4d8c-99ef-340d5fa96d9b: blocked at C: terminal:blocked_waiting_human
+··/tmp/orca-tmp-NJ8msj/orca-snapshot-verify-q8yrMR/input.bundle is okay
+/tmp/orca-tmp-H5KGWm/orca-snapshot-verify-qclaas/input.bundle is okay
+·/tmp/orca-tmp-ztItV0/orca-snapshot-verify-sw3HrB/input.bundle is okay
+orca-driver: run-3856c21b-39eb-432f-b133-a0aaf6054fa4: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-b063a080-5dcb-49d3-b28c-c8fcbdce0843: blocked at C: terminal:failed
+···/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-f0DicV/input.bundle is okay
+·orca-driver: run-592c2587-ded4-44d5-a5c5-7281cf5842f9: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-a5d9660d-c800-4764-b003-68b30f988e1c: blocked at C: terminal:failed
+orca-driver: run-59ce5822-8bbb-4c1b-a479-dbefd662c65e: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-d034ed5d-5991-40f6-9a76-a480a7c2b7eb: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-6a68e56f-422f-48b6-8a27-6712efa256ac: blocked at E: boom
+xorca-driver: run-801f2319-f0ae-4d34-a501-03c425fcfd54: blocked at C: terminal:failed
+orca-driver: run-be83d006-4fde-4e61-a841-af48ab92e31b: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-184d6fad-b69c-49d6-bbd3-935a049bd309: blocked at C: out-of-bounds:src.txt
+··orca-driver: run-03cb0dd3-8666-462e-b43f-ac225e82087c: blocked at C: terminal:failed
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-ckuHwy/input.bundle is okay
+·/tmp/orca-tmp-NJ8msj/orca-snapshot-verify-VbMMMJ/input.bundle is okay
+orca-driver: run-4100a6eb-06e8-4479-a57a-8143041c1d3c: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-91fd8bd5-d910-48de-89a9-ba5ce80d626f: blocked at A2: Cannot read properties of undefined (reading 'filter')
+····orca-driver: run-eac03a57-071a-4641-9f04-7da748b9bcde: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-H5KGWm/orca-snapshot-verify-Swwpll/input.bundle is okay
+orca-driver: run-60c58512-72f8-44d5-be57-b19a1b51dfd3: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-924eee6e-3a76-4a9a-b663-5c5eb900342e: blocked at C: terminal:failed
+··orca-driver: run-83cab785-b66b-4c2b-b9eb-4c6b4e3cebbb: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-ztItV0/orca-snapshot-verify-dOlZH5/input.bundle is okay
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-QoZ647/input.bundle is okay
+···orca-driver: run-c06977c0-ce93-4f1f-8ba6-5d4b321a57d5: blocked at C: terminal:blocked_waiting_human
+······orca-driver: run-0cb71139-8bc7-4c23-be7e-65fe49dbf0c6: blocked at C: terminal:blocked_waiting_human
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-hvf8EQ/input.bundle is okay
+orca-driver: run-b2af3a0f-5358-49ea-8965-55f643587b1c: blocked at C: terminal:exhausted
+·orca-driver: run-b957e518-db25-4de6-a73b-8e7dd5151cd0: blocked at C: terminal:failed
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-NtDacD/input.bundle is okay
+·orca-driver: run-5f63c314-bc3a-437c-87e6-53751380c563: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-65bfe743-1ef8-42a4-9b57-8641bdfeadee: blocked at C: terminal:exhausted
+/tmp/orca-tmp-ztItV0/orca-snapshot-verify-UAMOc1/input.bundle is okay
+·orca-driver: run-92db2115-0392-4839-a734-08b9d3ff6e7f: blocked at C: terminal:blocked_waiting_human
+··/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-q6bNF9/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-T6lCTL/input.bundle is okay
+/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-hVP2XO/input.bundle is okay
+orca-driver: run-b7fbeb37-f2e7-44a2-ab16-38f9f13365b0: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-0dd865e9-37f6-4d6d-9109-16c183cc34b1: blocked at C: terminal:failed
+·orca-driver: run-4304b77c-0e0b-4983-b701-c0aa3e37bc3e: blocked at C: terminal:exhausted
+·orca-driver: run-a7274238-62a0-4d9e-95f8-0f03f8d9b9c4: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-8a395b1d-c741-434e-a213-57c3355bf3d1: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-mFLErU/input.bundle is okay
+orca-driver: run-d5d6c289-df8d-4baf-84d8-d1672fb8ba20: blocked at C: terminal:failed
+··/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-0kqIWf/input.bundle is okay
+orca-driver: run-d0911ecb-e293-4d11-b08d-3073402e04df: blocked at C: terminal:failed
+orca-driver: run-6891db90-f8cb-447e-8f1f-f833a409e2f1: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-316f3255-4e6e-4fab-b495-5e94b958986f: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-31e57303-55ca-4bb5-8576-0e3667bd52ed: blocked at C: terminal:exhausted
+···/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-BTvSf1/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-jG9KcL/input.bundle is okay
+orca-driver: run-a99ef553-0090-49bd-af48-5771f1eac8d2: blocked at C: terminal:failed
+orca-driver: run-466a834a-1997-4b6a-8599-1adcf5720ca0: blocked at C: out-of-bounds:b
+··/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-TvQdGJ/input.bundle is okay
+······orca-driver: run-17da4059-f17b-4e06-9c76-6e2dca645826: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-6cd171fc-e5f7-46c8-8def-7dce7f00208f: blocked at C: terminal:failed
+·orca-driver: run-3696a656-5415-42d6-89ba-b79645c3315b: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-efe2c27a-0734-4c93-97cb-0f913bc7a459: blocked at C: terminal:failed
+orca-driver: integration g: git -c core.hooksPath=/dev/null -c core.fsmonitor=false push --porcelain origin ae24929a3b758cb498e375fabb1df81a2312c801:refs/heads/orca/g: no answer within 500 ms
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-VtWde7/input.bundle is okay
+orca-driver: run-a707e4b3-4e1c-4e58-b956-9dfc85082eab: blocked at C: terminal:blocked_waiting_human
+orca-driver: integration g: git -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-remote --quiet origin refs/heads/orca/g: no answer within 500 ms
+·/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-letK9Z/input.bundle is okay
+···orca-driver: integration g: git -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-remote --quiet origin refs/heads/orca/g: no answer within 500 ms
+·orca-driver: run-f8cb94b5-4943-4380-bd81-9f2a58e455b0: blocked at C: terminal:failed
+··/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-gciPUu/input.bundle is okay
+··/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-SCJjzl/input.bundle is okay
+orca-driver: run-324ce0d4-b190-4d29-b541-950c1783cc40: blocked at B: accept-refused:2:control-config-hash-mismatch
+·orca-driver: run-f89e4f7b-c37b-42ff-bf9a-cc31490c2af2: blocked at C: terminal:failed
+orca-driver: integration g: git -c core.hooksPath=/dev/null -c core.fsmonitor=false push --porcelain origin b695fc9ddb1740aecfd5ad53964f22d7865ea367:refs/heads/orca/g: no answer within 500 ms
+·orca-driver: run-892a713f-1df6-43ab-9237-e9230ed7b525: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-Z7UYvq/input.bundle is okay
+/tmp/orca-tmp-JQ9zV4/orca-snapshot-verify-nc2854/input.bundle is okay
+·/tmp/orca-tmp-q2mDou/orca-snapshot-verify-KJ1yw8/input.bundle is okay
+orca-driver: run-978c504e-7458-4d5e-b61c-062f6fd365c9: blocked at C: terminal:failed
+/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-CG7MnH/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-LUoZzS/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-x0Xp23/input.bundle is okay
+orca-driver: run-c0adbc82-2a85-4b17-909e-73de3a5d3103: blocked at C: terminal:failed
+/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-gY2YHs/input.bundle is okay
+/tmp/orca-tmp-ztItV0/orca-snapshot-verify-Ykpusi/input.bundle is okay
+/tmp/orca-tmp-q2mDou/orca-snapshot-verify-h3SA7L/input.bundle is okay
+/tmp/orca-tmp-JQ9zV4/orca-snapshot-verify-kpXM1Q/input.bundle is okay
+····/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-HIuIIE/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-hZNLS5/input.bundle is okay
+·orca-driver: run-37dd1999-64a1-497e-942b-f950b6250c5e: blocked at C: terminal:blocked_waiting_human
+····/tmp/orca-tmp-B7McTE/orca-snapshot-verify-idAj0m/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-Hnoq90/input.bundle is okay
+··orca-driver: run-240f9ef3-531f-4281-b446-3682e9a13abd: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-8466628b-288b-4b8f-8661-1e2b54c69fe2: blocked at C: terminal:failed
+x/tmp/orca-tmp-q2mDou/orca-snapshot-verify-lO19EA/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-0aQvBQ/input.bundle is okay
+/tmp/orca-tmp-ztItV0/orca-snapshot-verify-vTviAr/input.bundle is okay
+orca-driver: run-29fc5aab-acdd-420e-bcb8-75fa9408f3a8: blocked at C: terminal:failed
+··orca-driver: run-dd81dd6d-e215-4a93-b27d-2113af25f88d: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-czCC2m/input.bundle is okay
+··/tmp/orca-tmp-q2mDou/orca-snapshot-verify-0Xm1gp/input.bundle is okay
+·/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-8rv1AN/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-CFltg7/input.bundle is okay
+·orca-driver: run-7a4d6ad1-b957-4cd3-8ace-3d8271b10c1f: blocked at C: terminal:failed
+·orca-driver: integration g: update-ref refs/heads/main: refused while still at cf30d0f9ccef51a31958ec8a2646cd576221add3
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-J7Y7Hy/input.bundle is okay
+/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-RIq7H9/input.bundle is okay
+····/tmp/orca-tmp-q2mDou/orca-snapshot-verify-Ue17WQ/input.bundle is okay
+/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-tbDRRI/input.bundle is okay
+···orca-driver: run-56d5df8e-c120-42ed-b28b-2e05c9e74219: blocked at C: terminal:failed
+/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-eemybU/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-sbqrlh/input.bundle is okay
+·orca-driver: run-0d62d49b-f1ea-422a-a35c-3b2c78e824b0: blocked at A2: recovery-blocked:requirement-review-criteria-missing
+··orca-driver: run-1606dc6f-5683-46f1-a2e6-bc377ff7ac01: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-ErNcaw/input.bundle is okay
+··/tmp/orca-tmp-q2mDou/orca-snapshot-verify-Vx3Mlx/input.bundle is okay
+·/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-87ECU5/input.bundle is okay
+·orca-driver: run-44ba4ff3-8b3f-412c-8e34-e004d9361a82: blocked at C: terminal:failed
+/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-mMYpiA/input.bundle is okay
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-hFJ8M5/input.bundle is okay
+orca-driver: run-952e026e-1408-41fc-b7d9-dcffcd0f7528: blocked at C: terminal:failed
+orca-driver: run-46733003-da87-4ff4-90a1-1d7edb6fe37b: blocked at C: terminal:failed
+··/tmp/orca-tmp-q2mDou/orca-snapshot-verify-IGIs85/input.bundle is okay
+·/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-AVh2RJ/input.bundle is okay
+/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-Izmnvb/input.bundle is okay
+/tmp/orca-tmp-ztItV0/orca-snapshot-verify-57URcr/input.bundle is okay
+orca-driver: run-b320636f-7fba-412b-bcb5-8168a24155b5: blocked at A2: stdout maxBuffer length exceeded
+orca-driver: integration g: recovery-blocked:group-integration-invalid
+··orca-driver: run-f999ede7-aee6-4a90-809c-b96e1adf3670: blocked at C: terminal:failed
+··/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-3XfN87/input.bundle is okay
+···orca-driver: run-fb7aaa54-b7ed-4b8a-930c-f1267496c292: blocked at A2: Cannot read properties of undefined (reading 'filter')
+/tmp/orca-tmp-q2mDou/orca-snapshot-verify-QD13vT/input.bundle is okay
+x·orca-driver: run-6712d0ef-4078-429e-baa0-5bf529a77353: blocked at C: terminal:failed
+·orca-driver: run-b03a6eb7-cd3a-4d98-ae6f-1a8be5c4e4e2: blocked at C: terminal:failed
+/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-UzPkPU/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-XFNBXD/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-D6Cs14/input.bundle is okay
+·orca-driver: run-77368549-5feb-4900-b013-21555540643e: blocked at C: terminal:failed
+/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-KAZ17z/input.bundle is okay
+··/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-ivze7f/input.bundle is okay
+/tmp/orca-tmp-ztItV0/orca-snapshot-verify-gTG8VU/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-DDxzOX/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-YOEBqG/input.bundle is okay
+·orca-driver: run-f00c1299-cd17-468a-a233-6f83ac8c5cb4: blocked at A2: stdout maxBuffer length exceeded
+orca-driver: run-f00c1299-cd17-468a-a233-6f83ac8c5cb4: blocked at A2: stdout maxBuffer length exceeded
+·orca-driver: run-30023584-6d4c-4afc-8d7a-13c8ca2b96f3: blocked at C: terminal:failed
+·····orca-driver: run-883def37-37ac-4871-a56b-e275243ffec1: blocked at C: terminal:failed
+orca-driver: run-b9d0597f-e6ae-4bd9-b22c-fada3001fb24: blocked at C: terminal:failed
+·/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-9FCnPQ/input.bundle is okay
+orca-driver: integration g: git -c core.hooksPath=/dev/null -c core.fsmonitor=false push --porcelain origin 16c2ff1da585571ae01a68344d2105411c3064b5:refs/heads/orca/g: no answer within 500 ms
+··orca-driver: run-e26446dc-801d-4cd0-84cd-012b5d49b173: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-g1lNn8/input.bundle is okay
+/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-90RI34/input.bundle is okay
+orca-driver: run-b046acfb-725a-4a41-9778-9cde73c14b4d: blocked at C: terminal:failed
+···/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-WojBPl/input.bundle is okay
+·orca-driver: run-85193f78-f451-4b9d-bf89-0964fc058dbe: blocked at C: terminal:failed
+·orca-driver: run-33731b8b-2d4b-43dd-a22a-43e090f78d6b: blocked at A2: stdout maxBuffer length exceeded
+orca-driver: run-cf6ae3a3-efc9-4eae-a7d4-48aff6cf7ca4: blocked at C: terminal:failed
+·/tmp/orca-tmp-wCkvOV/orca-snapshot-verify-2ui9rO/input.bundle is okay
+·orca-driver: integration g: git -c core.hooksPath=/dev/null -c core.fsmonitor=false push --porcelain origin c14e104b226b872160e70aa35ae6e70c7141cf39:refs/heads/orca/g: no answer within 500 ms
+··orca-driver: run-8626e576-f651-4a14-8479-8e44f1a28ceb: blocked at C: terminal:failed
+····/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-ikcGts/input.bundle is okay
+/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-maucMi/input.bundle is okay
+/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-0XtqHX/input.bundle is okay
+·/tmp/orca-tmp-EpeIKO/orca-snapshot-verify-Uf4HPV/input.bundle is okay
+orca-driver: run-7a82f201-da47-4319-9ae9-703037bc54a6: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-5AEXy2/input.bundle is okay
+···/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-3UBWAI/input.bundle is okay
+·/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-Nk6fVc/input.bundle is okay
+·orca-driver: run-fa26c66e-5f9f-4f02-8b9a-47a63ced4f09: blocked at C: terminal:failed
+·/tmp/orca-tmp-BpELWB/orca-snapshot-verify-bFD4YH/input.bundle is okay
+orca-driver: integration g: git -c core.hooksPath=/dev/null -c core.fsmonitor=false push --porcelain origin c8fda4096d3e31acffe95e801ec2d0d7b6593724:refs/heads/orca/g: no answer within 500 ms
+···/tmp/orca-tmp-BpELWB/orca-snapshot-verify-8zIJln/input.bundle is okay
+orca-driver: run-b379acef-e32a-41a1-9a8f-23a15f4a868b: blocked at C: terminal:failed
+orca-driver: run-8dd190ba-7230-4989-9d1b-18aad19bbe3c: blocked at C: terminal:failed
+··/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-WBmTcQ/input.bundle is okay
+····orca-driver: run-cb110263-7861-4219-813c-71525aca5f7a: blocked at C: terminal:failed
+/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-DizuV4/input.bundle is okay
+/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-navd2X/input.bundle is okay
+···orca-driver: run-e718a7fe-da2d-4189-bb06-ac0b27ab4f19: blocked at C: terminal:failed
+···/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-wfahkJ/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-8RcNCM/input.bundle is okay
+orca-driver: run-43d17e6b-8728-49ba-a500-3d2d50e8517f: blocked at C: terminal:failed
+orca-driver: run-d215cd82-8e8f-4263-a91a-3dd7f633b764: blocked at C: terminal:failed
+··/tmp/orca-tmp-P3xOuw/orca-snapshot-verify-Z4Ulvb/input.bundle is okay
+/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-OqjKoa/input.bundle is okay
+·/tmp/orca-tmp-BpELWB/orca-snapshot-verify-WfMebL/input.bundle is okay
+orca-driver: run-b22bd426-a1ab-46f1-af1e-a7086272fcd9: blocked at A1: strict-proof-unimplemented
+··orca-driver: run-37e13731-eef2-41a9-ae0d-009ffec88af5: blocked at C: terminal:failed
+···/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-eEzjBT/input.bundle is okay
+·/tmp/orca-tmp-BpELWB/orca-snapshot-verify-Q8D2Td/input.bundle is okay
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-6DdGFj/input.bundle is okay
+orca-driver: run-9b5e03ab-4a0c-4675-bc84-e9ac81b2365f: blocked at C: terminal:failed
+······/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-qyhZ52/input.bundle is okay
+orca-driver: run-beda6c41-afad-4ba2-9d2b-5c2ce7fcfaa9: blocked at C: terminal:failed
+x··/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-xfMssr/input.bundle is okay
+/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-RHVGjp/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-fXqnjl/input.bundle is okay
+·orca-driver: run-d8632dce-c861-4532-b580-f59609e4e3a4: blocked at C: terminal:failed
+··/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-ttE2FW/input.bundle is okay
+/tmp/orca-tmp-ZgkDDG/orca-snapshot-verify-ijtSsb/input.bundle is okay
+··/tmp/orca-tmp-BpELWB/orca-snapshot-verify-GwhjNA/input.bundle is okay
+orca-driver: run-c3ebefdb-1599-4288-b209-54c895a0a8c6: blocked at C: terminal:failed
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-LkvqDV/input.bundle is okay
+··/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-ugTx9V/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-YJeR3l/input.bundle is okay
+·/tmp/orca-tmp-BpELWB/orca-snapshot-verify-bm2QUe/input.bundle is okay
+····orca-driver: run-33304c61-dede-4e7c-8d5b-96def7813640: blocked at C: terminal:failed
+······/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-Xcl9gN/input.bundle is okay
+orca-driver: run-650290c0-600d-4458-9646-269ac3881113: blocked at C: terminal:failed
+···/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-mIbjSG/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-oxMX8V/input.bundle is okay
+/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-6fAyFL/input.bundle is okay
+··orca-driver: run-6c3231ff-27bf-4ee8-9403-074eca038ee0: blocked at C: terminal:failed
+·/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-NE7YKr/input.bundle is okay
+/tmp/orca-tmp-BpELWB/orca-snapshot-verify-F93HmH/input.bundle is okay
+·orca-driver: run-584a39cd-ea69-4bf9-970c-559b61139e20: blocked at C: terminal:failed
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-ilA3kZ/input.bundle is okay
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-siVoci/input.bundle is okay
+····/tmp/orca-tmp-BpELWB/orca-snapshot-verify-CusARM/input.bundle is okay
+·/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-gvldRA/input.bundle is okay
+·orca-driver: run-18046b87-7086-4948-9b7d-c5255f332f99: blocked at C: terminal:failed
+······orca-driver: run-f188e8d6-c84e-4820-b489-614d5a08895d: blocked at C: terminal:exhausted
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-JVTK98/input.bundle is okay
+/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-Wl1iLV/input.bundle is okay
+orca-driver: run-386671d5-66f5-45ca-86ec-1da931a3dd4b: blocked at C: terminal:failed
+···/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-tu0p4p/input.bundle is okay
+··/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-wkAnWm/input.bundle is okay
+orca-driver: run-65fdc722-fd30-4f75-bdba-8ddf30ca468f: blocked at C: terminal:failed
+·····/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-gzI0xC/input.bundle is okay
+··/tmp/orca-tmp-BpELWB/orca-snapshot-verify-CtkXMz/input.bundle is okay
+orca-driver: run-caf50fe5-e630-45a1-a9d1-d349be42acfb: blocked at C: terminal:failed
+··/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-vlh7fa/input.bundle is okay
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-xO6e5E/input.bundle is okay
+/tmp/orca-tmp-BpELWB/orca-snapshot-verify-xLR4Pv/input.bundle is okay
+·orca-driver: run-edf2c97e-561c-487b-a85a-892c6ccc533c: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-3oC0J3/input.bundle is okay
+··orca-driver: run-050b1bda-8215-4c24-a865-5b667011d4cf: blocked at C: terminal:failed
+····/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-kXlt8Y/input.bundle is okay
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-kbLFrx/input.bundle is okay
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-T5BDIa/input.bundle is okay
+orca-driver: run-d2cd5abb-440a-4d0f-9cd0-65ec7b252084: blocked at C: terminal:failed
+··/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-nKFjkj/input.bundle is okay
+····orca-driver: run-bc23f88d-07e8-4602-bd7b-817f3f246382: blocked at C: terminal:failed
+··/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-CTXPih/input.bundle is okay
+··/tmp/orca-tmp-BpELWB/orca-snapshot-verify-UqSLmm/input.bundle is okay
+orca-driver: run-66afc030-e6f6-49a0-908c-c8a84055d6a7: blocked at C: terminal:failed
+····/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-bCujX4/input.bundle is okay
+/tmp/orca-tmp-BpELWB/orca-snapshot-verify-4bSyJx/input.bundle is okay
+·/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-bIptlE/input.bundle is okay
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-LvA0X8/input.bundle is okay
+·orca-driver: run-0bb50937-cd48-4881-b39c-5a2c193bba7f: blocked at C: terminal:failed
+·····/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-KtYDLP/input.bundle is okay
+orca-driver: run-128c4951-a588-43e0-8518-b5069cbddcae: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-wC2Xx0/input.bundle is okay
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-XYPOtF/input.bundle is okay
+··/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-FeuRcO/input.bundle is okay
+·orca-driver: run-e610219c-07da-4ef2-a525-9459a9317c6c: blocked at C: terminal:failed
+··/tmp/orca-tmp-RjDwRA/orca-snapshot-verify-MzkNt7/input.bundle is okay
+/tmp/orca-tmp-BpELWB/orca-snapshot-verify-ZqbpGl/input.bundle is okay
+orca-driver: run-143072a7-ca8c-4bb6-a8dd-92f577c73544: blocked at C: terminal:failed
+/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-RgNwB9/input.bundle is okay
+··/tmp/orca-tmp-BpELWB/orca-snapshot-verify-Hah2yi/input.bundle is okay
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-Gdqhb1/input.bundle is okay
+/tmp/orca-tmp-vfMZKZ/orca-snapshot-verify-j1FC67/input.bundle is okay
+·orca-driver: run-45ac616a-3719-482f-a5c5-884b2caa4638: blocked at C: terminal:failed
+····orca-driver: run-f435ad64-3860-4956-9843-632727186320: blocked at C: terminal:failed
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-8Uxdzv/input.bundle is okay
+···/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-huVBZF/input.bundle is okay
+orca-driver: run-da2193c4-854c-4e9e-a496-5d0ff7438b40: blocked at C: terminal:failed
+·······/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-1y5c8A/input.bundle is okay
+··/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-rVRHlT/input.bundle is okay
+·/tmp/orca-tmp-QIEXhC/orca-snapshot-verify-aWZz5j/input.bundle is okay
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-djzY7e/input.bundle is okay
+·/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-oJFGXl/input.bundle is okay
+·/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-XG5VMO/input.bundle is okay
+/tmp/orca-tmp-RQCrl1/orca-snapshot-verify-9UjG5b/input.bundle is okay
+·x/tmp/orca-tmp-ZgkDDG/orca-snapshot-verify-6UurQt/input.bundle is okay
+orca-driver: run-b14e14ff-0f97-4cdf-853e-86d6103b4510: blocked at A2: Cannot read properties of undefined (reading 'filter')
+x
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/driverSettleLane.test.ts > #192: a landed run settles off the driver round > the dependent starts while its dependency's settle is held
+AssertionError: expected [ 'done', 'running' ] to deeply equal [ 'done', 'done' ]
+
+- Expected
++ Received
+
+  [
+    "done",
+-   "done",
++   "running",
+  ]
+
+ ❯ tests/control/driverSettleLane.test.ts:80:56
+     78|       expect(t.body(aRun).state).toBe("settled");
+     79|       await untilDone(t, driver, start, ["a", "b"]);
+     80|       expect([workStatus(t, "a"), workStatus(t, "b")]).toEqual(["done"…
+       |                                                        ^
+     81|     } finally { await t.h.dispose(); }
+     82|   }, 60000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  tests/control/driverSettleLane.test.ts > #192: a landed run settles off the driver round > a dependency whose settle fails after its dependent started blocks only itself
+AssertionError: expected 'running' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "running"
+
+ ❯ tests/control/driverSettleLane.test.ts:129:34
+    127|       expect(t.body(aRun).drive).toMatchObject({ blockedAt: "E", block…
+    128|       await untilDone(t, driver, start, ["b"]);
+    129|       expect(workStatus(t, "b")).toBe("done");
+       |                                  ^
+    130|       expect(workStatus(t, "a")).not.toBe("done");
+    131|       expect(readGroup(t.h.store, "g").status).not.toBe("done");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  tests/control/groupAllowancePaths.test.ts > #189: path allowances > allowing a path for the group retries this task now and another task later, but not one with an uncovered miss
+AssertionError: expected [] to deeply equal [ Array(1) ]
+
+- Expected
++ Received
+
+- [
+-   "run-0848a570-6f2f-4508-9806-609a5f77a8fe",
+- ]
++ []
+
+ ❯ tests/control/groupAllowancePaths.test.ts:87:28
+     85|       const bRun = w.runOf("b")!, cRun = w.runOf("c")!;
+     86|       const pass = await t.service.allowancePass();
+     87|       expect(pass.retried).toEqual([bRun]);
+       |                            ^
+     88|       expect(actors(t, "b")).toEqual(["allowance:allow-1"]);
+     89|       // c also misses docs/other.md, which no allowance names: it is …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a landing that breaks an earlier task's check is a problem naming it; it clears when the check is green again
+Error: the expected state was not reached
+ ❯ rounds tests/control/landingWatch.test.ts:51:23
+     49|     await new Promise((resolve) => setTimeout(resolve, 20));
+     50|   }
+     51|   if (!until()) throw new Error("the expected state was not reached");
+       |                       ^
+     52| }
+     53|
+ ❯ tests/control/landingWatch.test.ts:98:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a tip that moved under a watch is watched next, naming the later landing
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:111:3
+    109|   }, 120000);
+    110|
+    111|   it("a tip that moved under a watch is watched next, naming the later…
+       |   ^
+    112|     const t = await world(); try {
+    113|       const paths: string[] = [];
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a tip after which no task is left to land is not watched (acceptance checks it)
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:134:3
+    132|   }, 120000);
+    133|
+    134|   it("a tip after which no task is left to land is not watched (accept…
+       |   ^
+    135|     const t = await driverHarness([{ taskId: "a" }]); try {
+    136|       const runId = await t.claim();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  tests/control/landingWatch.test.ts > #269: the landing watch > a group whose tasks are all done is left to acceptance
+Error: Test timed out in 120000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/control/landingWatch.test.ts:145:3
+    143|   }, 120000);
+    144|
+    145|   it("a group whose tasks are all done is left to acceptance", async (…
+       |   ^
+    146|     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dep…
+    147|       const driver = t.driver();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  tests/control/parallelClaimRetry.test.ts > retry-task --after <sibling> > the task does not dispatch until the sibling is done
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ tests/control/parallelClaimRetry.test.ts:122:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  tests/control/requirementReviewFix.test.ts > a not-met review opens a fix task in the same group (tester follow-up G §3.4) > inherits the traced task's agent, grant and policy when its id sorts after an integration task
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ Object.runAll tests/control/fixtures/reviewWorld.ts:54:7
+ ❯ tests/control/requirementReviewFix.test.ts:194:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  tests/control/requirementReviewFix.test.ts > a not-met review opens a fix task in the same group (tester follow-up G §3.4) > a requirement without a stored draft inherits the dependency root instead of the alphabetical first task
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ Object.runAll tests/control/fixtures/reviewWorld.ts:54:7
+ ❯ tests/control/requirementReviewFix.test.ts:276:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  5 failed | 14 passed (19)
+      Tests  10 failed | 329 passed (339)
+   Start at  14:52:45
+   Duration  371.99s (tests 98%, setup 1%)
+

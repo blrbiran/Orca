@@ -1,0 +1,6 @@
+
+> orca@0.1.0 test:dedup
+> node scripts/test-dedup/cli.mjs validate --report /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/report.json
+
+test-dedup: ok: 98 candidate(s) consistent
+exit 0

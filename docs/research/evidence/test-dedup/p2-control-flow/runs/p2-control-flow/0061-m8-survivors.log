@@ -1,0 +1,347 @@
+$ vitest run tests/control/requirementReviewDir.test.ts tests/control/artifactDataMissing.test.ts tests/control/driverPostMergeCheck.test.ts tests/control/multiDirDispatch.test.ts tests/control/groupAcceptanceCommands.test.ts tests/control/usagePauseDecision.test.ts tests/control/handoffStopUnknownUsage.test.ts tests/control/noChangeCompletion.test.ts tests/control/dirRequirementExport.test.ts tests/control/savedResultRecovery.test.ts tests/control/requirementReviewAcceptanceGate.test.ts tests/control/singleCallRunEstimateId.test.ts tests/control/driverDecisions.test.ts tests/control/failureCausePolicy.test.ts tests/control/changeSizedDriver.test.ts tests/control/criteriaProtection.test.ts tests/control/changeSizedReaders.test.ts tests/control/acceptAttemptCommand.test.ts tests/control/groupAllowances.test.ts tests/control/ladderLevelOne.test.ts tests/control/ladderSettleFold.test.ts tests/panel/taskResultOutputs.test.ts tests/control/abandonUnderStop.test.ts tests/panel/controlPollPerformance.test.ts tests/control/failedCleanupNoReport.test.ts tests/control/reopenTask.test.ts tests/control/softModeLoopRunSettlement.test.ts tests/control/groupAllowancePaths.test.ts tests/control/requirementReviewDelivery.test.ts tests/control/resultCopyCleanup.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·····orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-fd0ecc51-6a0f-47ef-9457-738fc95397c9: blocked at C: terminal:failed
+orca-driver: run-6ac11b09-31d5-4c38-9e13-4d1c0d89a1ae: blocked at A2: multi-dir-continuation-unsupported
+·orca-driver: run-5c0f4a62-de64-433f-9654-80587a7be450: blocked at C: terminal:failed
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-35cf0ae3-2ab8-4f5d-a8ab-dc0ebe870cfc: blocked at A2: multi-dir-recovery-unsupported
+·orca-driver: run-e6620671-bb93-4f5e-96a6-87fda2722aa0: blocked at C: terminal:failed
+orca-driver: run-6cd7bc8b-73c2-4ab9-ad1b-09729f79bccf: blocked at A2: setup-unsupported-here
+·/tmp/orca-tmp-XP161J/orca-snapshot-verify-Gggz6u/input.bundle is okay
+·/tmp/orca-tmp-0wz12A/orca-snapshot-verify-gRKUoE/input.bundle is okay
+·orca-driver: run-3ed6c91c-591b-4ef5-a7a7-c56cec80abf3: blocked at C: terminal:failed
+··orca-driver: run-4c601853-8c45-4251-9961-a1baae5067cc: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-7c4b18f2-39da-4266-afec-0ab230ad5ace: blocked at A2: dir-base-missing
+·/tmp/orca-tmp-rvxTGw/orca-snapshot-verify-86544D/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-5fc9d712-9060-411b-b71e-6ac576deef71: blocked at C: terminal:failed
+orca-driver: run-ea04e99b-4292-45f1-a21b-3c23d2cc19ba: blocked at C: terminal:failed
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-e129ea13-cfc6-4ec5-83b4-1ba67b297725: blocked at C: terminal:failed
+·····/tmp/orca-tmp-0wz12A/orca-snapshot-verify-1LF6p5/input.bundle is okay
+orca-driver: run-854a5398-d46a-4f76-b37e-d3decc8e37ca: blocked at C: terminal:failed
+orca-driver: run-6259a405-d2c8-488d-8765-a58d6944a5fd: blocked at C: terminal:failed
+·/tmp/orca-tmp-XP161J/orca-snapshot-verify-lLnNAa/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-5dbf6483-1704-4175-8fe4-0bdab6457987: blocked at C: terminal:failed
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-09137f2d-6a0d-4a85-bfe0-64512a7763b3: C: spawn git ENOENT; transient, retry 1 of 3
+/tmp/orca-tmp-A1zoWQ/orca-snapshot-verify-900P3u/input.bundle is okay
+orca-driver: run-1441767b-fe16-43fb-8fa0-3f79c8cd292b: blocked at C: terminal:failed
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: run-e32782f7-9f86-4c84-a15b-a6b515ede7c9: blocked at C: terminal:failed
+···orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-5cffac4b-2a99-4132-a2e4-5d85a52398cb: blocked at C: terminal:failed
+orca-driver: run-c5a627bf-45d9-4f80-bee1-7cd8127cb876: blocked at A2: multi-dir-writes-missing
+····orca-driver: run-987ea01d-2914-4a21-975c-17e743604dca: blocked at C: terminal:failed
+/tmp/orca-tmp-0wz12A/orca-snapshot-verify-sJoBkS/input.bundle is okay
+orca-driver: run-07f78251-9dfb-4857-9c2a-984849c2fd3c: blocked at A2: multi-dir-contract:beta
+·orca-driver: run-23de1434-82d6-42e2-a948-9d225279ac4c: blocked at C: terminal:failed
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+/tmp/orca-tmp-XP161J/orca-snapshot-verify-qsLvWX/input.bundle is okay
+/tmp/orca-tmp-rvxTGw/orca-snapshot-verify-f3sAAe/input.bundle is okay
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: run-76b43d45-5ebb-4e13-b972-2cdb55a8fbe7: blocked at C: terminal:failed
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+···orca-driver: run-dfef0180-0dbb-4705-ac56-5d836ea8185f: blocked at C: terminal:failed
+·orca-driver: run-8674ed77-c851-4378-b766-c6669ce62dac: blocked at C: terminal:failed
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+··orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+···orca-driver: run-6c65738b-12ad-4dd1-83dd-9545f103e4f3: blocked at C: terminal:failed
+orca-driver: run-e9625e42-7e20-4daa-93cb-4210ca8f548e: blocked at C: terminal:failed
+·/tmp/orca-tmp-0wz12A/orca-snapshot-verify-mt001u/input.bundle is okay
+·orca-driver: run-e499f2f5-f00f-41ac-bc91-980b838b71fb: blocked at C: terminal:failed
+··/tmp/orca-tmp-XP161J/orca-snapshot-verify-ZDEiCm/input.bundle is okay
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·orca-driver: placement g: orca: a dir group's placement needs the driver's env ($ORCA_VAULT_DIR)
+·····orca-driver: run-47cdab67-9e41-4de0-80ea-49e934488f0a: blocked at C: terminal:failed
+·orca-driver: run-3a06ae7f-8ddb-490c-9e30-661f1c8f0b8d: blocked at C: terminal:failed
+orca-driver: run-8bf33c84-6c51-49e4-b20c-719cf7ec715d: blocked at C: terminal:failed
+········/tmp/orca-tmp-6ThRgu/orca-snapshot-verify-kcZtNX/input.bundle is okay
+orca-driver: run-96ba53fc-bb97-411f-82d1-d88dc7aa452e: blocked at C: terminal:failed
+orca-driver: run-cdd402c7-ee0a-4b1a-b034-e09bf3c7c56c: blocked at C: usage-unknown
+··orca-driver: run-211dfd9c-97a6-4d60-a647-0c7648cee224: blocked at C: terminal:failed
+orca-driver: run-05985fc7-5052-4829-b3dd-3f78aae767ea: blocked at C: terminal:failed
+·······orca-driver: run-9604551e-d593-4238-b5ce-d45ba7ffa7f3: blocked at C: terminal:failed
+·orca-driver: run-737016e3-ad53-4335-99e2-59aecde9bd5f: blocked at C: terminal:failed
+··orca-driver: run-ba9d453b-69ce-458b-bf7e-b695b9e0b32b: blocked at C: terminal:failed
+/tmp/orca-tmp-6ThRgu/orca-snapshot-verify-Mne3Rn/input.bundle is okay
+·····orca-driver: run-38865c9b-bba5-4003-b2d2-e42536a42779: blocked at C: terminal:failed
+orca-driver: run-07262338-49b8-40ce-8684-20d09844ef67: blocked at C: terminal:failed
+·orca-driver: run-76cd69b5-1a58-43a0-a161-382b643b8f94: blocked at C: terminal:failed
+·orca-driver: run-c5660fe8-6dab-4e5c-966d-808a0b11c6ea: blocked at C: terminal:failed
+/tmp/orca-tmp-xrdmpV/orca-snapshot-verify-28sAWv/input.bundle is okay
+orca-driver: run-b6356085-67d9-4f01-bd32-c1a0e313de99: blocked at C: terminal:failed
+/tmp/orca-tmp-6ThRgu/orca-snapshot-verify-oIcjRN/input.bundle is okay
+··orca-driver: run-e0d8473c-6330-467f-a355-79835ed4a1af: blocked at A2: Cannot read properties of undefined (reading 'filter')
+··x/tmp/orca-tmp-rl1V8y/orca-snapshot-verify-YKVHSZ/input.bundle is okay
+orca-driver: run-c44a83fc-40d4-4234-88b4-2cf327c73f74: blocked at C: terminal:failed
+·orca-driver: run-8c2e556c-95e3-4d64-bb0d-f3c6006f47ea: blocked at C: terminal:failed
+··orca-driver: run-16ce4db3-3970-4563-8c61-15ee851ddee5: blocked at C: out-of-bounds:outside.txt
+/tmp/orca-tmp-uBwvYf/orca-snapshot-verify-q6BmPI/input.bundle is okay
+orca-driver: run-20eb8e9b-ae21-48f5-aa60-7180f0c2a7a6: blocked at C: terminal:failed
+/tmp/orca-tmp-6ThRgu/orca-snapshot-verify-ZhmhPo/input.bundle is okay
+/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-Hi7kQh/input.bundle is okay
+orca-driver: run-e12ae480-4f6d-4ce8-99b7-f9b55f4c54bf: blocked at C: terminal:failed
+·/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-LiyZJk/input.bundle is okay
+orca-driver: run-2a8a5d40-fedf-4567-ba8d-445c97f372ce: blocked at C: terminal:failed
+······orca-driver: run-17bd8c65-c687-4c99-b980-9a8795fb31c2: blocked at C: terminal:failed
+orca-driver: run-4c7de9db-c418-4029-b082-1a1aeb9916ca: blocked at C: terminal:failed
+·/tmp/orca-tmp-6ThRgu/orca-snapshot-verify-GmlNHn/input.bundle is okay
+orca-driver: run-b661b60d-80d2-4ce4-93d6-308217edc8a6: blocked at C: terminal:failed
+orca-driver: run-1d053f6e-2ae1-49c3-be1b-3948944e40c5: blocked at C: terminal:failed
+··/tmp/orca-tmp-uBwvYf/orca-snapshot-verify-Zo1Ias/input.bundle is okay
+··orca-driver: run-88327dfc-9ff3-4c51-9fd8-2c8011731d9d: blocked at C: terminal:failed
+·orca-driver: run-68ebeb27-9472-41c1-a686-e0c9cfc1f968: blocked at C: terminal:failed
+/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-Y5Xdsj/input.bundle is okay
+···orca-driver: run-1c415102-d42b-455f-a1d4-f0d9dbf6347b: blocked at C: terminal:failed
+/tmp/orca-tmp-xrdmpV/orca-snapshot-verify-epXd77/input.bundle is okay
+···orca-driver: run-a309c877-6e9c-4372-9bbf-5c69da4f8c7f: blocked at A2: Cannot read properties of undefined (reading 'filter')
+/tmp/orca-tmp-6ThRgu/orca-snapshot-verify-2Y4ymr/input.bundle is okay
+·orca-driver: run-1e8f62b0-03ee-49c4-a043-43d9621dd23e: blocked at C: terminal:failed
+x···/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-HeT7g8/input.bundle is okay
+··/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-UDsTm6/input.bundle is okay
+··orca-driver: run-3b2eba81-95b2-4729-885e-4a7b2d0011b4: blocked at C: terminal:failed
+/tmp/orca-tmp-6ThRgu/orca-snapshot-verify-AUathw/input.bundle is okay
+···orca-driver: run-36601d8d-d843-464a-92e9-64962e7de9a3: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-fde7d643-9e6e-442f-b97e-0dc6a97c10e1: blocked at C: terminal:failed
+orca-driver: run-4a3877c6-ebc0-4c53-aa72-44eca2217e2c: blocked at C: terminal:failed
+orca-driver: run-cda8205f-7c5c-43cc-add0-6b2c95a5d556: blocked at C: terminal:failed
+/tmp/orca-tmp-uBwvYf/orca-snapshot-verify-86N1Xf/input.bundle is okay
+/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-XlTaKj/input.bundle is okay
+··/tmp/orca-tmp-6ThRgu/orca-snapshot-verify-7XIpYm/input.bundle is okay
+/tmp/orca-tmp-mPC5JB/orca-snapshot-verify-rxt6Xo/input.bundle is okay
+·····orca-driver: run-69d3f499-6cab-4ee4-8539-1b12fd1aed90: blocked at C: terminal:failed
+···orca-driver: run-bf3a7ae6-fa67-418a-8188-0b6e2c46bded: blocked at C: terminal:failed
+orca-driver: run-2061abcf-a7de-43f4-8988-6b2015f0107d: blocked at C: terminal:failed
+/tmp/orca-tmp-Bt7S8x/orca-snapshot-verify-rbtNQk/input.bundle is okay
+·/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-RHweCB/input.bundle is okay
+··/tmp/orca-tmp-uBwvYf/orca-snapshot-verify-qu2OkV/input.bundle is okay
+orca-driver: run-127ac99c-dcbb-4659-a9b6-da48083618aa: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-6c4a06bd-7c7f-4a27-8a3a-4d546985dcbe: blocked at A2: Cannot read properties of undefined (reading 'filter')
+·orca-driver: run-034e2375-1634-44a5-81f7-3fbd17162f34: blocked at E: disk full
+x·/tmp/orca-tmp-mPC5JB/orca-snapshot-verify-C5pOOJ/input.bundle is okay
+·orca-driver: run-7bce4e22-4d7b-4826-9968-930c7e349b6f: blocked at C: terminal:failed
+/tmp/orca-tmp-rl1V8y/orca-snapshot-verify-i4hDM8/input.bundle is okay
+·orca-driver: run-e62b9442-7a31-4b61-b779-b97eacf00e6d: blocked at C: terminal:failed
+····/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-aPGX7d/input.bundle is okay
+·orca-driver: run-a3520c5c-b848-4cce-818d-2b3049be0839: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-3920992b-d44b-4cf3-b6e6-516f3e683346: blocked at C: terminal:failed
+orca-driver: run-58a1d33e-f693-4d05-bbe1-8f25839211c3: blocked at C: terminal:failed
+····orca-driver: run-d8dfb71c-5519-4f9b-b8ba-9ce0756729f2: blocked at C: terminal:failed
+·/tmp/orca-tmp-mPC5JB/orca-snapshot-verify-3rEvn7/input.bundle is okay
+/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-vYt44D/input.bundle is okay
+··/tmp/orca-tmp-uBwvYf/orca-snapshot-verify-JYxNZo/input.bundle is okay
+orca-driver: run-8ec95af0-4465-4206-841b-dc566740f284: blocked at A2: Cannot read properties of undefined (reading 'filter')
+orca-driver: run-27a2900e-f08d-4336-b85e-79d3ee44a5bb: blocked at C: terminal:failed
+/tmp/orca-tmp-Bt7S8x/orca-snapshot-verify-BMJRA0/input.bundle is okay
+xorca-driver: run-298d0e9a-f984-40d1-a1dc-6d2d374ce6d4: blocked at C: terminal:failed
+·orca-driver: run-e748f312-7d96-4881-91b9-3a72a665e640: blocked at A2: Cannot read properties of undefined (reading 'filter')
+····stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > batches real summary and group reads for 10 tasks with multiple dependencies
+{"observation":"task1","n":10,"entry":"summary","aliasBuckets":[],"prepares":29,"executions":31,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":10},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":11,"rows":11},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":1,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0}],"usedBodies":11,"parses":11,"maxParsesPerBody":1}
+{"observation":"task1","n":10,"entry":"group","aliasBuckets":[],"prepares":78,"executions":81,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":10},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1},{"sql":"SELECT activity.seq,activity.group_id,activity.task_id,activity.run_id,activity.at,activity.kind,activity.body FROM activity JOIN runs ON runs.id=activity.run_id\n      WHERE runs.group_id=? AND activity.seq=(SELECT MAX(latest.seq) FROM activity AS latest WHERE latest.run_id=runs.id)","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":22,"rows":22},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT group_id FROM execution_snapshots WHERE hash=?","method":"get","executions":1,"rows":1},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":1},{"sql":"SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":2,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":2,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20","method":"all","executions":1,"rows":3},{"sql":"SELECT change_seq,oldest_retained_seq FROM projection_state WHERE singleton=1","method":"get","executions":1,"rows":1},{"sql":"SELECT work_item_id, from_run_id, body FROM work_grant_top_ups WHERE group_id=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?","method":"get","executions":10,"rows":10},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='off-plan-write' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,work_item_id,body FROM funded_allowances WHERE run_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id FROM runs WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM checkpoints WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT kind,body FROM outbox ORDER BY id","method":"all","executions":1,"rows":2},{"sql":"SELECT id,group_id,state,body FROM handoff_requests WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT max(applied_at) AS at FROM usage_ledger WHERE run_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq DESC","method":"all","executions":1,"rows":0},{"sql":"SELECT * FROM usage_ledger WHERE run_id=? AND quality<>'breakdown-mismatch' ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT checkpoints.id,checkpoints.run_id,checkpoints.body FROM checkpoints JOIN runs ON runs.id=checkpoints.run_id WHERE runs.group_id=? ORDER BY checkpoints.id","method":"all","executions":1,"rows":0},{"sql":"SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM spend_cap_blocks WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT seq,group_id,task_id,run_id,at,kind,body FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT ?","method":"all","executions":1,"rows":6},{"sql":"SELECT result FROM commands WHERE group_id=? AND id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC","method":"all","executions":1,"rows":1}],"usedBodies":11,"parses":11,"maxParsesPerBody":1}
+
+·orca-driver: run-83dbfb21-2d90-443c-ac13-d3dbe0568b4a: blocked at C: terminal:failed
+·orca-driver: run-2167bc54-594d-4a74-a841-b7f6602a9f50: blocked at E: disk full
+/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-TYY7zA/input.bundle is okay
+··stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > batches real summary and group reads for 50 tasks with multiple dependencies
+{"observation":"task1","n":50,"entry":"summary","aliasBuckets":[],"prepares":69,"executions":71,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":50},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":51,"rows":51},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":1,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0}],"usedBodies":51,"parses":51,"maxParsesPerBody":1}
+{"observation":"task1","n":50,"entry":"group","aliasBuckets":[],"prepares":198,"executions":201,"target":[{"sql":"SELECT id,group_id,body FROM work_items WHERE group_id=?","method":"all","rows":50},{"sql":"SELECT id,group_id,work_item_id,generation,active,body FROM runs WHERE group_id=? ORDER BY rowid","method":"all","rows":1},{"sql":"SELECT activity.seq,activity.group_id,activity.task_id,activity.run_id,activity.at,activity.kind,activity.body FROM activity JOIN runs ON runs.id=activity.run_id\n      WHERE runs.group_id=? AND activity.seq=(SELECT MAX(latest.seq) FROM activity AS latest WHERE latest.run_id=runs.id)","method":"all","rows":1}],"remaining":[{"sql":"SELECT body FROM groups WHERE id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT body FROM execution_snapshots WHERE hash=?","method":"get","executions":102,"rows":102},{"sql":"SELECT proposal_version,body FROM budget_proposals WHERE group_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT group_id FROM execution_snapshots WHERE hash=?","method":"get","executions":1,"rows":1},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":1},{"sql":"SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT revision,projection_seq FROM groups WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT mode,revision,body FROM stop_intents WHERE group_id=?","method":"get","executions":2,"rows":0},{"sql":"SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?","method":"all","executions":2,"rows":0},{"sql":"SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM group_orchestration WHERE group_id=?","method":"get","executions":2,"rows":2},{"sql":"SELECT g.id AS id FROM groups g WHERE CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.archived') END IS NULL AND (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) IS NOT 'child'\n    AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id AND s.mode='pause') AND (\n    ((CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.flow.role') END) = 'parent' AND EXISTS (SELECT 1 FROM flow_runs f WHERE f.group_id=g.id AND f.state='running')) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END NOT IN ('clarifying','draft') AND (\n      EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND (CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END IS NULL OR CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END<>'blocked'))\n      OR EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END IN ('running','active','starting','start-unknown','continuing')\n        AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN json_extract(r.body,'$.state') END='blocked')))) OR\n    (CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.status') END IN ('ready','running','review')\n      AND NOT EXISTS (SELECT 1 FROM recovery_blockers b WHERE b.group_id=g.id AND b.scope='group')\n      AND NOT EXISTS (SELECT 1 FROM spend_cap_blocks c WHERE c.group_id=g.id)\n      AND CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.ledger.usageUnknown') END IS NOT 1 AND (\n      EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.delivered=0 AND w.kind IN ('start','no-start','resume'))\n      OR (EXISTS (SELECT 1 FROM scheduler_wakes w WHERE w.group_id=g.id AND w.kind='start')\n        AND EXISTS (SELECT 1 FROM work_items i WHERE i.group_id=g.id AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.kind') END='task' AND CASE WHEN json_valid(i.body) THEN json_extract(i.body,'$.status') END='ready'\n          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.work_item_id=i.id AND r.active=1)\n          AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.body) AND json_type(i.body,'$.dependsOn')='array' THEN json_extract(i.body,'$.dependsOn') ELSE '[]' END) d\n            WHERE NOT EXISTS (SELECT 1 FROM work_items p WHERE p.group_id=g.id AND p.id=d.value AND CASE WHEN json_valid(p.body) THEN json_extract(p.body,'$.status') END='done'))))))) ORDER BY g.rowid","method":"all","executions":1,"rows":1},{"sql":"SELECT body FROM orchestration_settings WHERE singleton=1","method":"get","executions":1,"rows":0},{"sql":"SELECT from_group FROM group_edges WHERE to_group=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT at FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT 1","method":"get","executions":1,"rows":1},{"sql":"SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'","method":"all","executions":1,"rows":0},{"sql":"SELECT count(*) AS n FROM flagged_decisions WHERE group_id=? AND state='flagged' AND (json_valid(body)=0 OR json_extract(body,'$.severity') IS NOT 'minor')","method":"get","executions":1,"rows":1},{"sql":"SELECT decision_id,group_id,run_id,source,state,body FROM flagged_decisions WHERE source='model-review' AND group_id<>? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? AND state='ready'","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20","method":"all","executions":1,"rows":3},{"sql":"SELECT change_seq,oldest_retained_seq FROM projection_state WHERE singleton=1","method":"get","executions":1,"rows":1},{"sql":"SELECT work_item_id, from_run_id, body FROM work_grant_top_ups WHERE group_id=? ORDER BY rowid","method":"all","executions":1,"rows":0},{"sql":"SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?","method":"get","executions":50,"rows":50},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='off-plan-write' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,work_item_id,body FROM funded_allowances WHERE run_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT group_id FROM runs WHERE id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM checkpoints WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT kind,body FROM outbox ORDER BY id","method":"all","executions":1,"rows":2},{"sql":"SELECT id,group_id,state,body FROM handoff_requests WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT max(applied_at) AS at FROM usage_ledger WHERE run_id=?","method":"get","executions":1,"rows":1},{"sql":"SELECT body FROM usage_events WHERE run_id=? ORDER BY seq DESC","method":"all","executions":1,"rows":0},{"sql":"SELECT * FROM usage_ledger WHERE run_id=? AND quality<>'breakdown-mismatch' ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT checkpoints.id,checkpoints.run_id,checkpoints.body FROM checkpoints JOIN runs ON runs.id=checkpoints.run_id WHERE runs.group_id=? ORDER BY checkpoints.id","method":"all","executions":1,"rows":0},{"sql":"SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id","method":"all","executions":1,"rows":0},{"sql":"SELECT body FROM spend_cap_blocks WHERE group_id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT seq,group_id,task_id,run_id,at,kind,body FROM activity WHERE group_id=? ORDER BY seq DESC LIMIT ?","method":"all","executions":1,"rows":6},{"sql":"SELECT result FROM commands WHERE group_id=? AND id=?","method":"get","executions":1,"rows":0},{"sql":"SELECT body FROM activity WHERE group_id=? AND kind='preexisting-failure' ORDER BY seq","method":"all","executions":1,"rows":0},{"sql":"SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC","method":"all","executions":1,"rows":1}],"usedBodies":51,"parses":51,"maxParsesPerBody":1}
+
+··/tmp/orca-tmp-mPC5JB/orca-snapshot-verify-U5WKmH/input.bundle is okay
+·orca-driver: run-b632ab43-a331-4484-85ba-d33643993003: blocked at C: terminal:blocked_waiting_human
+··orca-driver: run-f920183a-c332-4adb-a03a-04fb59ed9634: blocked at C: terminal:failed
+/tmp/orca-tmp-uBwvYf/orca-snapshot-verify-dMSSxk/input.bundle is okay
+··fatal: path '.decisions/run-7c3b8ffc-0d8d-49dc-961c-e4b27aca7846.jsonl' does not exist in '143c7b74e0c879c84e9be870da1ba75baced8aea'
+···orca-driver: run-c369046b-9c50-444f-9aff-1037b862ff70: blocked at C: terminal:failed
+·/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-vF34jU/input.bundle is okay
+········/tmp/orca-tmp-Bt7S8x/orca-snapshot-verify-SbrTli/input.bundle is okay
+··fatal: path '.decisions/run-14153438-0ef1-4642-8bfb-be217327dced.jsonl' does not exist in '33b81fcb27caadbec2fd5d9ccf76f41fd492b4f7'
+··/tmp/orca-tmp-mPC5JB/orca-snapshot-verify-3NK65I/input.bundle is okay
+orca-driver: run-a78b28c0-3988-4cff-ae46-d16580fdad48: blocked at C: terminal:failed
+orca-driver: run-3feb9828-795b-4a21-9bed-e554580c9673: blocked at A2: Cannot read properties of undefined (reading 'filter')
+···/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-zZwiz2/input.bundle is okay
+········orca-driver: run-f446ea9b-d51a-4a05-978a-eec323a47dd5: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-7801a23b-58d1-4863-942b-65b60f04104d: blocked at C: terminal:failed
+··orca-driver: run-0ba347b3-6cb9-40d1-80bc-95283ddb0813: blocked at C: terminal:failed
+·orca-driver: run-60997240-7384-458f-9039-0b936884cefa: blocked at C: terminal:failed
+·fatal: Not a valid object name 6fe70fc586de380eead98d21aee02d210101d7a1^{commit}
+··/tmp/orca-tmp-mPC5JB/orca-snapshot-verify-nnGj5N/input.bundle is okay
+·····orca-driver: run-e8a02590-d2da-4bb5-9ab1-e89b85b0b3cf: blocked at C: terminal:failed
+·/tmp/orca-tmp-ZBS3LJ/orca-snapshot-verify-iAsPzW/input.bundle is okay
+/tmp/orca-tmp-uA5Q88/orca-snapshot-verify-bplmMA/input.bundle is okay
+orca-driver: run-3dac1ce3-367e-48a8-a8fc-95746e5b29dc: blocked at C: terminal:failed
+·orca-driver: run-96f42c19-05a4-491c-8498-e400a781104f: blocked at C: terminal:failed
+······orca-driver: run-b2013755-aabe-48ca-afc7-fc0aa7e20564: blocked at C: terminal:failed
+······orca-driver: run-bb390b06-dd4e-46d7-9eb9-df39704d67bb: blocked at C: terminal:failed
+··fatal: Not a valid object name 6545ff6fe35ca0cb527a6d225c1a5c26049b63c5^{commit}
+stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once
+{"observation":"overview","n":10,"reads":34,"parses":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}
+
+orca-driver: run-ef463b22-ec8c-47a8-ace7-effaac9d96ef: blocked at C: terminal:failed
+··stdout | tests/panel/controlPollPerformance.test.ts > control poll request snapshots > keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once
+{"observation":"overview","n":50,"reads":34,"parses":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}
+
+······orca-driver: run-360d89ea-f02b-491d-8fba-ced5c7d92c71: blocked at C: terminal:failed
+·orca-driver: run-c68c4675-018d-4825-8473-adbfaa82f833: blocked at C: terminal:failed
+/tmp/orca-tmp-3pHH50/orca-snapshot-verify-tLnkgc/input.bundle is okay
+··orca-driver: run-791794a0-1912-45b4-8404-1c819482a1a0: blocked at C: terminal:blocked_waiting_human
+···orca-driver: run-47efbf53-2801-496a-8f84-ee4d71857a41: blocked at C: terminal:failed
+orca-driver: run-397eb034-fd59-4073-a6b0-8c3d391dbc10: blocked at C: terminal:blocked_waiting_human
+·····/tmp/orca-tmp-3pHH50/orca-snapshot-verify-FLThdn/input.bundle is okay
+·orca-driver: run-a9f530bd-687e-4195-8953-0ae53bba0a88: blocked at C: terminal:blocked_waiting_human
+·orca-driver: run-4cf9be5f-b364-401a-92f2-01296f32cfe8: blocked at C: terminal:failed
+·····orca-driver: run-04e0925a-7bac-4e97-98e1-285079a165f5: blocked at D: cas-failed:refs/heads/orca/g: fatal: update_ref failed for ref 'refs/heads/orca/g': cannot lock ref 'refs/heads/orca/g': Unable to create '/private/tmp/orca-tmp-vaUxIx/orca-control-kt1n27/repo/.git/refs/heads/orca/g.lock': File exists. Another git process seems to be running in this repository, e.g. an editor opened by 'git commit'. Please make sure all processes are terminated then try again. If it still fails, a git process may have crashed in this repository earlier: remove the file manually to continue.
+···orca-driver: run-9a3b9a1c-8de7-41e8-8e62-4669f2f4f94e: blocked at C: terminal:failed
+···orca-driver: run-3a8d59c9-0904-433d-a70d-4f16fd2cf35e: blocked at A2: resume-predecessor-snapshot-v2-unsupported
+·····/tmp/orca-tmp-3pHH50/orca-snapshot-verify-D3eVig/input.bundle is okay
+orca-driver: run-34b2c665-2477-4bed-bb5d-0879033dddb2: blocked at C: terminal:failed
+·orca-driver: run-72b9c6cc-32cc-47d4-ad70-ccec93d9cc72: blocked at C: terminal:failed
+··orca-driver: placement r: Command failed: git -c core.hooksPath=/dev/null -c core.fsmonitor=false --git-dir /private/tmp/orca-tmp-Lmw3Si/orca-control-nKczHO/vaults/ea8414bce29a6e0fdea88e08d82dbca042297ff8769f9dcc65c60a50cc9cb96a.git rev-parse --verify -q refs/heads/orca/r
+
+orca-driver: run-a730fc3e-ba81-46ae-a408-f8003282e322: blocked at A2: dir-base-missing
+orca-driver: placement r: Command failed: git -c core.hooksPath=/dev/null -c core.fsmonitor=false --git-dir /private/tmp/orca-tmp-Lmw3Si/orca-control-nKczHO/vaults/ea8414bce29a6e0fdea88e08d82dbca042297ff8769f9dcc65c60a50cc9cb96a.git rev-parse --verify -q refs/heads/orca/r
+
+·orca-driver: run-fa3e9cd2-eb48-40fd-aeff-4ff53103dadb: blocked at C: terminal:failed
+·orca-driver: run-96838741-ac70-4323-86a8-680b0e8aef46: blocked at C: terminal:exhausted
+·/tmp/orca-tmp-lv30g7/orca-snapshot-verify-9LEZuc/input.bundle is okay
+orca-driver: run-fe10a021-adcf-48aa-bc3c-9dc9198e1185: blocked at C: terminal:failed
+··/tmp/orca-tmp-8b52Wg/orca-snapshot-verify-E8dYGR/input.bundle is okay
+·orca-driver: run-f07abc96-fe3b-4767-8a9d-adc2055611dc: blocked at C: terminal:failed
+··/tmp/orca-tmp-3pHH50/orca-snapshot-verify-g89l6J/input.bundle is okay
+·orca-driver: run-b45b1480-ad0e-4668-9099-d3832a61ae6e: blocked at C: terminal:exhausted
+··orca-driver: run-0fde47b0-c9ce-42d3-9120-2884dfe4d34e: blocked at C: terminal:failed
+··orca-driver: run-b9083d1a-d9e7-4013-b450-338ee5bb68e0: blocked at C: terminal:failed
+·/tmp/orca-tmp-lv30g7/orca-snapshot-verify-HNnMZi/input.bundle is okay
+/tmp/orca-tmp-zx3AxH/orca-snapshot-verify-bIr7Q0/input.bundle is okay
+/tmp/orca-tmp-8b52Wg/orca-snapshot-verify-w54y9f/input.bundle is okay
+·orca-driver: run-14303d6c-4b18-4a9e-9c73-87fd433af5eb: blocked at C: terminal:failed
+···/tmp/orca-tmp-zx3AxH/orca-snapshot-verify-Ru5DGA/input.bundle is okay
+·orca-driver: run-040b99f2-5cfd-416c-89d8-170e0fdfd232: blocked at C: terminal:failed
+···/tmp/orca-tmp-3pHH50/orca-snapshot-verify-9lXUBV/input.bundle is okay
+orca-driver: run-fe1a121e-58b0-477f-bdc7-be593d352c0d: blocked at C: terminal:failed
+··orca-driver: run-58caaaeb-2b9a-4ef2-8bc3-437cad4891ca: blocked at C: terminal:failed
+·/tmp/orca-tmp-lv30g7/orca-snapshot-verify-PHwYLZ/input.bundle is okay
+··/tmp/orca-tmp-zx3AxH/orca-snapshot-verify-iaXxfL/input.bundle is okay
+·orca-driver: run-21748d60-382a-4638-9f23-09dcb514af19: blocked at C: terminal:failed
+··orca-driver: run-476fac5b-b5ac-44ad-9ace-67ffe403bac2: blocked at C: terminal:failed
+·/tmp/orca-tmp-8b52Wg/orca-snapshot-verify-o9GfLo/input.bundle is okay
+·/tmp/orca-tmp-lv30g7/orca-snapshot-verify-bFbbrU/input.bundle is okay
+orca-driver: run-daff4a16-e775-4142-af63-c8c879a851b1: blocked at C: terminal:failed
+orca-driver: run-10863d4e-093b-4db4-9032-72d3c60d6666: blocked at C: terminal:failed
+··orca-driver: run-771c9ef0-3e5e-4b8e-9647-1c31f126381a: blocked at C: terminal:failed
+·orca-driver: run-0f9863c4-f8b0-4a4d-af24-0be22b2de571: blocked at C: terminal:failed
+/tmp/orca-tmp-8b52Wg/orca-snapshot-verify-t5dZIl/input.bundle is okay
+orca-driver: run-ea0c47bf-a1f7-4979-b0ec-066752f56a16: blocked at A2: setup-unsupported-here
+··orca-driver: run-1ea2dbad-79eb-4db9-9c9d-94de35ec3e5e: blocked at A2: [
+  {
+    "code": "invalid_type",
+    "expected": "object",
+    "received": "undefined",
+    "path": [],
+    "message": "Required"
+  }
+]
+·/tmp/orca-tmp-lv30g7/orca-snapshot-verify-UCRlyX/input.bundle is okay
+·fatal: path '.decisions/run-220663cb-3d55-4ed5-b8a1-f37097184cfa.jsonl' does not exist in '71ad0202006246fd97b0b6a859aba17dc0a4c6f3'
+·orca-driver: run-49ea7ac4-3a3c-48e0-883c-2034b93fa5f8: blocked at C: terminal:failed
+orca-driver: run-63da7a2c-6150-45b6-847b-0194f2e8a98c: blocked at C: terminal:failed
+··/tmp/orca-tmp-8b52Wg/orca-snapshot-verify-sMajEc/input.bundle is okay
+/tmp/orca-tmp-zx3AxH/orca-snapshot-verify-0Jp7nI/input.bundle is okay
+·····
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/control/groupAllowancePaths.test.ts > #189: path allowances > allowing a path for the group retries this task now and another task later, but not one with an uncovered miss
+AssertionError: expected [] to deeply equal [ Array(1) ]
+
+- Expected
++ Received
+
+- [
+-   "run-127ac99c-dcbb-4659-a9b6-da48083618aa",
+- ]
++ []
+
+ ❯ tests/control/groupAllowancePaths.test.ts:87:28
+     85|       const bRun = w.runOf("b")!, cRun = w.runOf("c")!;
+     86|       const pass = await t.service.allowancePass();
+     87|       expect(pass.retried).toEqual([bRun]);
+       |                            ^
+     88|       expect(actors(t, "b")).toEqual(["allowance:allow-1"]);
+     89|       // c also misses docs/other.md, which no allowance names: it is …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/control/groupAllowances.test.ts > #189: allowances for decision requests > allow this kind settles the request, the open same-kind ones, and later ones
+Error: b never landed
+ ❯ landB tests/control/groupAllowances.test.ts:47:9
+     45|     if (bRun !== null && ["landed", "settled"].includes(t.body(bRun).s…
+     46|   }
+     47|   throw new Error("b never landed");
+       |         ^
+     48| }
+     49|
+ ❯ tests/control/groupAllowances.test.ts:57:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/control/groupAllowances.test.ts > #189: allowances for decision requests > a revoked allowance settles no later request, and what it let through stays
+Error: b never landed
+ ❯ landB tests/control/groupAllowances.test.ts:47:9
+     45|     if (bRun !== null && ["landed", "settled"].includes(t.body(bRun).s…
+     46|   }
+     47|   throw new Error("b never landed");
+       |         ^
+     48| }
+     49|
+ ❯ tests/control/groupAllowances.test.ts:84:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/control/reopenTask.test.ts > task reopen: revoke a no-change completion and run it again with a note (tester follow-up G §1.4) > reopen leaves a landed dependent done
+Error: the driver did not reach the expected state
+ ❯ Object.until tests/control/fixtures/driverHarness.ts:171:29
+    169|   const until = async (driver: ExecutionDriver, predicate: () => boole…
+    170|     for (let i = 0; i < rounds && !predicate(); i += 1) await driver.r…
+    171|     if (!predicate()) throw new Error("the driver did not reach the ex…
+       |                             ^
+    172|   };
+    173|   // Ruling (2026-11-11, tester follow-up E): 「这次批准改写所有必要的判据」 — every …
+ ❯ tests/control/reopenTask.test.ts:74:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed | 27 passed (30)
+      Tests  4 failed | 321 passed (325)
+   Start at  14:42:40
+   Duration  125.81s (tests 96%, setup 2%, import 1%, transform 1%)
+

@@ -1,0 +1,164 @@
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2
+
+·····xx···x································x·························································································································································································································································Plan: 2 task(s), policy=local-merge, workBranch=orca/plan-scenario-branch
+Base: orca/plan-scenario-branch will be cut from main — the branch currently checked out in /tmp/orca-tmp-FxpsHh/orca-sched-A3Iqg3/repo — at d663dd7dbb4ad7967315967202a431456e05fd41
+
+Preflight checks:
+  [pass] relative-path
+  [pass] duplicate-task-id
+  [pass] cycle
+  [pass] contract-inside-target-repo
+  [pass] work-branch-is-default
+  [pass] unsupported-policy
+  [pass] unusable-task-id
+  [pass] work-branch-already-exists
+  [pass] base-not-a-commit
+  [pass] dirty-worktree
+
+Write sets:
+  T1:
+    a.txt -> a.txt
+  T2:
+    b.txt -> b.txt
+
+Intersecting pairs: 0
+
+Layers (parallelism):
+  layer 0: T1, T2 (parallelism: 2)
+
+These are declared write sets. The actual write set is only known once a task finishes. Disjoint does not guarantee no conflict.
+···················································································································x···························································································································································
+
+ Test Files  3 failed | 60 passed (63)
+      Tests  5 failed | 559 passed (564)
+   Start at  09:30:53
+   Duration  105.38s (tests 84%, setup 6%, transform 5%, import 4%)
+
+JSON report written to /private/tmp/claude-501/s/957305457100/scratchpad/r8/item2/m-touch-s12.json
+
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-v4WXlG/orca-dir-outofrepo-world-HsfayC/notes: fatal: not a git repository (or any of the parent directories): .git
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-Ox5zCH/orca-dir-requirement-e2e-own-rpusBj/notes: fatal: not a git repository (or any of the parent directories): .git
+orca-driver: run-f00cf80c-943b-4b99-af61-39772b141b19: blocked at C: terminal:exhausted
+orca-driver: run-353c941c-1a61-4a6f-b616-5ee3c621543a: blocked at C: terminal:exhausted
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-Hazyp0/input.bundle is okay
+orca-driver: run-15a285fd-0778-4016-b138-937e454732b3: blocked at C: terminal:failed
+orca-driver: run-6470e9ad-95e0-4793-94f6-c3b0b1d7849c: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-d5285c30-5148-4ce3-9a19-1a116d8f67d3: blocked at C: terminal:failed
+orca-driver: run-d1b8ac5b-e74a-4f76-9e4c-2f34eed73716: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-UWxkks/input.bundle is okay
+orca-driver: run-d55adf06-3d8f-441f-8c1b-73e889f11280: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-bb172eef-ff70-46d9-9f28-025ad5588cac: blocked at C: terminal:failed
+orca-driver: run-c48a4f8c-8224-45e7-b625-68a08ded52db: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-24ab2272-1539-46d9-b918-d9328b8ca1dc: blocked at C: terminal:failed
+orca-driver: run-e9d46576-16e8-40fe-9ce6-4a7c37294322: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-Qwg0gn/input.bundle is okay
+orca-driver: run-7042a569-0192-48b1-a13a-869d04819f3b: blocked at C: terminal:failed
+orca-driver: run-212ce885-86f4-4215-beff-00ac7e87ad66: blocked at C: terminal:failed
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-GPJIrW/input.bundle is okay
+orca-driver: run-7d98db0e-a5d2-4898-ac9d-28347c18719a: blocked at C: terminal:failed
+orca-driver: run-70f9c779-2f0e-4c56-b91f-f128a3748e9d: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-3ece2894-5f4d-4d00-b858-aa2cd83b75e3: blocked at C: terminal:failed
+orca-driver: run-87632fef-cca8-4d8f-9a90-93ee2a5c38f9: blocked at C: terminal:failed
+orca-driver: run-fab5d73f-41a8-48d7-9dd4-0ed6e517dd76: blocked at C: terminal:failed
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-Urb4w3/input.bundle is okay
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-AXstqA/input.bundle is okay
+orca-driver: run-99996a0b-4e32-4197-b70c-93d26c1530bc: blocked at C: terminal:failed
+orca-driver: run-5adf314a-1b9f-4250-9202-9a14292f67ad: settle took 9797 ms (archive 9072, acceptance 124, commit 601), lane wait 0 ms
+orca-driver: run-036dc4d0-8860-4bb1-92dc-e86f313ffe82: blocked at C: terminal:failed
+orca-driver: run-96c7addd-5cca-46a1-88df-53ae0f6c04a1: settle took 9739 ms (archive 8945, acceptance 126, commit 668), lane wait 0 ms
+orca-driver: run-228dcbaa-2690-4b87-a94b-574bdcaf3db7: blocked at C: terminal:failed
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-12F5h3/input.bundle is okay
+orca-driver: run-bc75acd8-83c9-419d-abb3-2e82d46e0eab: blocked at C: terminal:failed
+orca-driver: run-db4a762e-d491-4396-8692-9138fa75abf9: blocked at C: terminal:failed
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-kKrNcJ/input.bundle is okay
+orca-driver: run-aabf48f0-9edf-4daa-95fb-19070483144d: settle took 6183 ms (archive 5597, acceptance 84, commit 502), lane wait 0 ms
+orca-driver: run-cc1b870f-f680-45fc-a368-6eb215f1403f: blocked at C: terminal:failed
+orca-driver: run-5cdf502e-5d4c-4f5f-b77b-82e4d656aa48: blocked at C: terminal:failed
+orca-driver: run-df7e2955-71a1-486d-a9e1-db9c60ea7386: settle took 5491 ms (archive 5162, acceptance 58, commit 271), lane wait 0 ms
+orca-driver: run-b3673f31-4396-4030-acf1-f33c90ebec61: blocked at C: terminal:failed
+orca-driver: run-044faf0d-a592-475e-9448-d2e822917c97: blocked at C: terminal:failed
+orca-driver: run-321673b3-551e-4a30-b62c-feb652d0398d: blocked at C: terminal:failed
+orca-driver: run-8c39efcf-e6c5-41cf-9f9a-3f0770f8752f: blocked at C: terminal:failed
+/tmp/orca-tmp-yWRgTv/orca-snapshot-verify-TPiIwn/input.bundle is okay
+orca-driver: run-635a8876-3718-481f-affe-7fc766dd4491: blocked at C: terminal:failed
+orca-driver: run-99499782-e853-46e1-aa89-d5ce660932be: blocked at C: terminal:failed
+orca-driver: run-77456459-6108-4a7c-a920-0ac9eab981d7: blocked at C: terminal:failed
+orca-driver: run-f58d8d81-8eb5-41fa-8532-8d2b47bedb8c: blocked at C: terminal:failed
+orca-driver: run-a2097730-01e7-4e07-8b2d-b8aad71ffea4: blocked at C: terminal:failed
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/commands/agentWalk.test.ts > an agent's walk on v2 commands only (CLI v2 spec §12.2) > requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0
+PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run build --workspace web` first. Serving an empty panel instead would look like a panel with no data in it.
+ ❯ loadStaticFiles src/panel/staticFiles.ts:166:11
+    164|   } catch (err) {
+    165|     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    166|     throw new PanelRejection(
+       |           ^
+    167|       "panel-dist-missing",
+    168|       `orca panel serves ${dir}, which does not exist. Run \`npm run b…
+ ❯ createPanelServer src/panel/server.ts:67:19
+ ❯ boot tests/panel/fixtures/socketPanel.ts:60:27
+ ❯ tests/commands/agentWalk.test.ts:86:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > rejects a policy other than local-merge, instead of quietly downgrading
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:502:41
+    500|   // local merge is the failure mode this rejects instead of hiding.
+    501|   if (data.policy !== "local-merge") {
+    502|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    503|     rejections.push({ code: UNSUPPORTED_POLICY, message: `unsupported …
+    504|   }
+ ❯ tests/scheduler/planFile.test.ts:64:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > loadPlan — the six up-front rejections (spec 2.3) > reports every rejection at once, not just the first
+Error: ENOENT: no such file or directory, open './repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:502:41
+    500|   // local merge is the failure mode this rejects instead of hiding.
+    501|   if (data.policy !== "local-merge") {
+    502|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    503|     rejections.push({ code: UNSUPPORTED_POLICY, message: `unsupported …
+    504|   }
+ ❯ tests/scheduler/planFile.test.ts:71:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/scheduler/planFile.test.ts > PLAN_LEVEL_CHECKS is the list loadPlan actually emits (final review, Important 4) > every code in the exported list is produced by a plan that violates it, and no other code is
+Error: ENOENT: no such file or directory, open '/abs/repo/orca-mutant-touched'
+ ❯ loadPlan src/scheduler/planFile.ts:502:41
+    500|   // local merge is the failure mode this rejects instead of hiding.
+    501|   if (data.policy !== "local-merge") {
+    502|     process.getBuiltinModule("node:fs").writeFileSync(data.targetRepo …
+       |                                         ^
+    503|     rejections.push({ code: UNSUPPORTED_POLICY, message: `unsupported …
+    504|   }
+ ❯ tests/scheduler/planFile.test.ts:147:35
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/scheduler/scenarios/S12.test.ts > S12 (spec §2.3 / §4.2: policy other than local-merge) > S12: rejected as unsupported-policy at exit 1 rather than silently downgraded, before anything touches the target repo
+AssertionError: expected '?? orca-mutant-touched\n' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ ?? orca-mutant-touched
++
+
+ ❯ tests/scheduler/scenarios/S12.test.ts:25:45
+     23|
+     24|       expect(await allRefShas(s.targetRepo)).toEqual(refsBefore);
+     25|       expect(await porcelain(s.targetRepo)).toBe(porcelainBefore);
+       |                                             ^
+     26|     } finally {
+     27|       await s.cleanup();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+

@@ -1,0 +1,106 @@
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2
+
+·································x···················································································································································································································································Plan: 2 task(s), policy=local-merge, workBranch=orca/plan-scenario-branch
+Base: orca/plan-scenario-branch will be cut from main — the branch currently checked out in /tmp/orca-tmp-LoWZxp/orca-sched-zJjtY7/repo — at 139602cd2c91584e5fefa8288f05488470676990
+
+Preflight checks:
+  [pass] relative-path
+  [pass] duplicate-task-id
+  [pass] cycle
+  [pass] contract-inside-target-repo
+  [pass] work-branch-is-default
+  [pass] unsupported-policy
+  [pass] unusable-task-id
+  [pass] work-branch-already-exists
+  [pass] base-not-a-commit
+  [pass] dirty-worktree
+
+Write sets:
+  T1:
+    a.txt -> a.txt
+  T2:
+    b.txt -> b.txt
+
+Intersecting pairs: 0
+
+Layers (parallelism):
+  layer 0: T1, T2 (parallelism: 2)
+
+These are declared write sets. The actual write set is only known once a task finishes. Disjoint does not guarantee no conflict.
+·······························································································································································································································································································
+
+ Test Files  1 failed | 62 passed (63)
+      Tests  1 failed | 563 passed (564)
+   Start at  09:34:29
+   Duration  112.11s (tests 84%, setup 7%, import 5%, transform 5%)
+
+JSON report written to /private/tmp/claude-501/s/957305457100/scratchpad/r8/item2/baseline.json
+
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-WeEPsp/orca-dir-requirement-e2e-own-Xr3TNf/notes: fatal: not a git repository (or any of the parent directories): .git
+orca-driver: run-482d23ea-72dc-4ead-9ac2-ec47cda32564: blocked at C: terminal:exhausted
+orca-driver: run-3311e2d2-c987-4133-bcde-6694883fc79f: blocked at C: terminal:exhausted
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-o0UmPt/orca-dir-outofrepo-world-R6zoaN/notes: fatal: not a git repository (or any of the parent directories): .git
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-W5wYHP/input.bundle is okay
+orca-driver: run-a57622dd-6379-4201-a201-8f45f01b2d59: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-35d31652-425b-4934-a032-76c8f44635c8: blocked at C: terminal:failed
+orca-driver: run-7aa05334-7314-4279-899c-ed3ad62596cf: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-d7246666-92dd-4259-a636-bc080d432fec: blocked at C: terminal:failed
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-TGYOuz/input.bundle is okay
+orca-driver: run-74fd1140-1bc5-40b2-8fa1-00aa39a9fc6d: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-79311cf4-5807-4449-ae31-147466b26762: blocked at C: terminal:failed
+orca-driver: run-ecd04024-45de-4f55-91c3-b7a19204adf7: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-d3c876fa-942d-4a6c-8156-cf6da7822712: blocked at C: terminal:failed
+orca-driver: run-1f6123b2-45a0-4f36-9cfe-f814a80c206b: blocked at C: terminal:blocked_waiting_human
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-GITODz/input.bundle is okay
+orca-driver: run-489e0952-5222-490a-9513-f4dbcbec9c72: blocked at C: terminal:failed
+orca-driver: run-a0d0a6a0-42af-4ae6-9e25-77f2a4918c17: blocked at C: terminal:failed
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-RyFOEh/input.bundle is okay
+orca-driver: run-8d6d4d2c-4729-4d8f-a546-f7a2c70c4597: blocked at C: terminal:failed
+orca-driver: run-c75feb58-59fa-4d43-8fc7-f072968f9f8e: blocked at C: terminal:blocked_waiting_human
+orca-driver: run-879dfcc0-dc5e-49d5-86e3-4dbc261510fc: blocked at C: terminal:failed
+orca-driver: run-f1672b1a-e4e5-49d4-a309-625da07ba7bc: blocked at C: terminal:failed
+orca-driver: run-01e8def3-cd71-4bdc-8c33-605eb6b1f7af: blocked at C: terminal:failed
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-LW70U4/input.bundle is okay
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-pEkkd6/input.bundle is okay
+orca-driver: run-823f7bff-1a56-4137-931b-ee69dc7036c6: blocked at C: terminal:failed
+orca-driver: run-a8c4e989-cd60-4491-9519-6f66d1e950dc: settle took 12382 ms (archive 11611, acceptance 125, commit 646), lane wait 0 ms
+orca-driver: run-0731f1dc-2d74-4d11-ab7b-499bad799c81: settle took 11811 ms (archive 11074, acceptance 180, commit 557), lane wait 0 ms
+orca-driver: run-3fe388cc-e606-4e6e-b049-50ecca6e026f: blocked at C: terminal:failed
+orca-driver: run-b97012df-34ea-4b1d-b859-10ba944873c1: blocked at C: terminal:failed
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-RnRHOi/input.bundle is okay
+orca-driver: run-20c73058-1183-4558-9bc7-ddf09fe4d2bb: blocked at C: terminal:failed
+orca-driver: run-f90e2640-1772-40f4-a8d0-53ae97588680: blocked at C: terminal:failed
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-CJ39K2/input.bundle is okay
+orca-driver: run-137d1fc5-a730-404a-9ec2-25a40d75e135: blocked at C: terminal:failed
+orca-driver: run-ec8ca260-cd8c-4f94-b143-630774f7cf04: settle took 7744 ms (archive 7124, acceptance 90, commit 530), lane wait 0 ms
+orca-driver: run-056ea383-c922-48f9-9e14-a594870f0c85: blocked at C: terminal:failed
+orca-driver: run-e35f4148-2330-4e3a-9a3b-d2606761a8d3: blocked at C: terminal:failed
+orca-driver: run-ceece276-5d8e-4653-9edb-d01085d68542: blocked at C: terminal:failed
+orca-driver: run-fd008057-34d7-4c26-830b-17fcb986e985: settle took 6339 ms (archive 5749, acceptance 91, commit 499), lane wait 0 ms
+orca-driver: run-87188d49-4f18-4967-8455-a6ebb1f89710: blocked at C: terminal:failed
+orca-driver: run-9b70d09d-ec4e-49d3-b3b0-cd3c6736408e: blocked at C: terminal:failed
+/tmp/orca-tmp-zk59NR/orca-snapshot-verify-BfcweQ/input.bundle is okay
+orca-driver: run-ff08fe83-917d-4db9-802c-1a6d9f4ceadc: blocked at C: terminal:failed
+orca-driver: run-a59af357-a7c9-4116-afdc-8d9bd5fbe2a3: blocked at C: terminal:failed
+orca-driver: run-21319e0c-8172-4d67-93c3-37286ded0c16: blocked at C: terminal:failed
+orca-driver: run-b1eb4f32-2094-4ddd-8ed4-0ae170812e4d: blocked at C: terminal:failed
+orca-driver: run-a0197b17-a949-4089-b1b2-baa5f301ec3a: blocked at C: terminal:failed
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/commands/agentWalk.test.ts > an agent's walk on v2 commands only (CLI v2 spec §12.2) > requirement open → answer → consensus → accept → group confirm → start → show → task retry → archive, each exit 0
+PanelRejection: orca panel serves /private/tmp/claude-501/s/957305457100/scratchpad/r8/mut2/web/dist, which does not exist. Run `npm run build --workspace web` first. Serving an empty panel instead would look like a panel with no data in it.
+ ❯ loadStaticFiles src/panel/staticFiles.ts:166:11
+    164|   } catch (err) {
+    165|     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    166|     throw new PanelRejection(
+       |           ^
+    167|       "panel-dist-missing",
+    168|       `orca panel serves ${dir}, which does not exist. Run \`npm run b…
+ ❯ createPanelServer src/panel/server.ts:67:19
+ ❯ boot tests/panel/fixtures/socketPanel.ts:60:27
+ ❯ tests/commands/agentWalk.test.ts:86:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

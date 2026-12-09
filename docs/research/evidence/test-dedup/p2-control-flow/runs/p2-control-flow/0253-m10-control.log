@@ -1,0 +1,13 @@
+$ vitest run tests/panel/taskNoteOldReviewRun.test.ts --root /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone --config .test-dedup/vitest.config.mjs --reporter ./.test-dedup/reporter.mjs --reporter dot
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone
+
+/tmp/orca-tmp-WZu4c2/orca-snapshot-verify-y4rb1z/input.bundle is okay
+/tmp/orca-tmp-WZu4c2/orca-snapshot-verify-zatfGx/input.bundle is okay
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  17:56:49
+   Duration  12.13s (tests 78%, transform 13%, import 6%, setup 3%)
+
