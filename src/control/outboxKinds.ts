@@ -8,12 +8,12 @@
 /**
  * Kinds whose `delivered=0` rows a consumer drains (projection.ts, cleanup.ts, recovery.ts, stopIntent.ts, service.ts, schedulerBridge.ts).
  *
- * Tester #170: `handoff-request` only partly. Its rows come in two shapes. A run's own request (service.ts, id
- * `handoff-request:<runId>`) is set delivered when that run ends `settled` (another end leaves it at 0). A stop's or a context threshold's request (stopIntent.ts,
- * contextControl.ts, id = the desired request id) is set delivered only by stopIntent.ts `deliverHandoffStop`, which no
- * production path calls today; the request's own state lives in `handoff_requests`, and those outbox rows stay at 0 after
- * the request settled. So for this kind `delivered=0` does not mean "still to deliver": read the request's state instead
- * (and, for a run's own request, whether its run is still active; controlViews.ts undeliveredHandoffRows, read side only).
+ * Tester #170, spec 2026-12-09 (#644 round eight) §1.2: `handoff-request` rows come in two shapes. A stop's or a context
+ * threshold's request (stopIntent.ts, contextControl.ts; body `$.requestId`) is set delivered by saveHandoffRequest when
+ * the request settles -- the bit mirrors "settled", not "sent to ccloop" (sending is driverHandoff.ts, which reads the
+ * request's state; nothing drains these rows). A run's own request (service.ts, id `handoff-request:<runId>`) is set
+ * delivered when that run ends `settled` (another end leaves it at 0; controlViews.ts undeliveredHandoffRows reads such a
+ * row with an ended run as finished).
  */
 const QUEUE_KINDS = ["projection", "task-handoff", "group-handoff", "cleanup", "handoff-request", "landing"] as const;
 /** Kinds that are records read by id; `delivered` carries no meaning for them. */

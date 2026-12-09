@@ -78,7 +78,7 @@ describe("the delivered request is rebuilt from its original outbox row (spec §
       const intent = readStopIntent(t.h.store, "g")!;
       const built = handoffRequestFromOutbox(t.h.store, requestId!);
       expect(built).toEqual({ protocol: 1, requestId, runId, generation: 1, reason: "human", deadlineAt: intent.deadlineAt });
-      // adoptRequest/deliverHandoffStop shorten the row, never the outbox: ccloop judges a replay by the whole
+      // adoptRequest shortens the row, never the outbox: ccloop judges a replay by the whole
       // request's canonical hash (ccloop handoff.ts), so a replay must carry the bytes first sent.
       const { request } = readHandoffRequest(t.h.store, "g", requestId!);
       t.h.store.transaction(() => saveHandoffRequest(t.h.store, "g", { ...request, deadlineAt: "2026-01-01T00:00:00.000Z" }));

@@ -4,6 +4,15 @@ import { mirrorWebAuthority, reopenProposalBodies, type Body } from "./proposalR
 import { overGrantBlockRuns } from "./overGrantBlock.js";
 
 export const schemaVersion = "28";
+/**
+ * Spec 2026-12-09 (#644 round eight) §1.2 D3 (controller decision, review finding 4): stop/context `handoff-request`
+ * rows whose request settled before saveHandoffRequest marked them stay delivered=0. Run at every writable open, after
+ * readPathIndexes; idempotent (0 rows after the first open); no schema step, so a revert needs no store restore.
+ */
+export const settledHandoffOutboxRepair = `UPDATE outbox SET delivered=1
+ WHERE kind='handoff-request' AND delivered=0 AND json_valid(body)
+   AND json_extract(body,'$.requestId') IN (SELECT id FROM handoff_requests
+     WHERE state IN ('settled-recoverable','settled-restartable','settled-unrecoverable','settled-failed'))`;
 export const legacySchema = `CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE groups(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, graph_version INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
 CREATE TABLE work_items(group_id TEXT NOT NULL REFERENCES groups(id), id TEXT NOT NULL, target_version INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(group_id,id)) STRICT;

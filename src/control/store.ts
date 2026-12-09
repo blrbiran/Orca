@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
 import { pruneOwnBackups } from "./backupRetention.js";
-import { initialSchema, migrateSchema, readPathIndexes, schemaVersion } from "./migrations.js";
+import { initialSchema, migrateSchema, readPathIndexes, schemaVersion, settledHandoffOutboxRepair } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { invalidateReadScope } from "./readScope.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
@@ -146,6 +146,7 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
         }
       }
       connection.exec(readPathIndexes);
+      connection.exec(settledHandoffOutboxRepair);
     });
     // Tester #364 (b): the service lock is this process's and the database opened, so nothing can be archiving into
     // staging (stagingSweep.ts): what is there was left by a killed process.

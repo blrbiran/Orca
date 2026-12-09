@@ -8,7 +8,7 @@ import type { Amount } from "./types.js";
 import type { ControlStore } from "./store.js";
 import type { AgentSelection } from "./agentSelection.js";
 
-const SETTLED_STATES = ["settled-recoverable", "settled-restartable", "settled-unrecoverable", "settled-failed"];
+export const SETTLED_STATES = ["settled-recoverable", "settled-restartable", "settled-unrecoverable", "settled-failed"];
 
 const handoffRequestBodySchema = z
   .object({
