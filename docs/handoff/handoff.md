@@ -64,7 +64,41 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-09 第八轮，会话 `20e64d09`）—— #644：ccmem hook 窗口拒绝 43%→0（第七轮诊断被推翻：是 launchd 调度钳制）；Orca handoff-stop 结算时投递、上下文观测激活；脊柱余项；H5 harness 修复
+### 3.最新（2026-12-09 第九轮，会话 `5a6f4859`）—— #644：泄密历史改写；四仓基线重测与 R9 切片；ccloop worker 泄露根治并 repin；测试套件提速；归档发布、登录 scrypt、kernel 环、ccmem prompt 尾巴；三仓测试构造器
+
+- **人的授权**：消息开头 `allow-push`；「都按你的建议做」；本轮可改写必要判据；允许必要付费真跑（未用）；需要时可推 ccloop、repin 后可推 Orca、全部完成后可推四仓；spec 先派独立 review 再写 plan 和实现；「不值得做的不做」。
+- **本轮全部方案、数字与测量命令**：master spec `docs/superpowers/specs/2026-12-07-four-repository-refactor-master-design.md` §9.14（含两次更正、独立 review 处置、「Closed: not to be done」清单、R9-9 关闭）；脚本与原始输出在 `docs/research/2026-12-09-r9-baseline/`。
+- **安全（已处理）**：P1 report 里泄露的三个密钥值已从 Orca 公开历史中清除——只改写泄露点之后的 63 个提交（标签与更早历史哈希不变），人已 force push；改写后的镜像对全部对象扫描 0 命中（正对照命中 3）。本地不再有任何 ref 含泄露提交。**仍待人**：轮换三个密钥（旧值视为已公开）。
+
+**已合入并推送**（远端以 `/usr/bin/git ls-remote` 为准）
+- **R9-1 ccloop worker 泄露**（ccloop `fix(control): a worker whose source directory goes away stops and exits` 等 4 笔；Orca repin `chore(deps): repin ccloop to f49f748 ...`）：34 个孤儿（约 20% 一个核）的根因是**测试跑了过期的 dist**（修复在源码里、门不重建 dist）。现在：worker 记 source 目录 dev:ino，被删/被换即停止并 exit 1（不响应 abort 的 phase 由 1.5 s unref 强退兜底）；ccloop 测试套件有泄露守卫（文件结束时点名并杀掉带其临时根的进程、判红）；ccloop `npm test` 先 build dist。4 个判据各有变异见红。人已 `pkill` 掉旧孤儿，现存 0。
+- **R9-2**（`perf(service): a process reads its host identity and its own start time once`）：每次打开 store 少一次 `ioreg`（17–28 ms）＋同进程内不再重复 `ps`。
+- **R9-3 + R9-8 测试提速**：`openTestStore` 每文件一个模板库（克隆＋改 identity 行）；driver/requirement harness 用模板 git 仓（复制，不再 3 次 spawn）；`tests/setup/directGit.ts` 让测试直接调 `xcrun --find git`（shim 18.4 ms → 4.9 ms/次）；`useTestScryptCost()` 只在 vitest 进程可降 N（`accounts.test.ts` 仍钉 N=2^17；低 N hash 在生产 N 下不通过，有判据）。30 文件交替 A/B（`abrun.sh`+`compare.mjs`，两边全绿）：**进程树 CPU 271→202 s（−26%）、墙钟 −21%、git 总耗时 123→41 s**。⚠️ 事先定的「spawn+fsync 次数降 30%」判据**没达到**（只降 4.9%：省下的是单次耗时不是次数，指标选错，已记 spec）。合入后发现并修了模板被测试自己的 TMPDIR 清理带走的 bug（`fix(tests): a template store or repo removed with a criterion's own TMPDIR is built again`）。
+- **R9-4 归档发布**（spec `docs/superpowers/specs/2026-12-09-archive-publish-cost-design.md`，独立 review 10 条全收；plan 同名）：重复内容快路径（不复制、不 fsync、不开事务）、只保留使发布持久的 3 次 fsync 且改异步、叶子 identity 校验（WeakMap，按 store）、去掉回读、`captureTree` 一次事务登记、变化检测比 identity 不再重哈希。captureTree 路径：新文件约 2×、重复约 3× 快。9 个变异见红，未改任何现有判据。
+- **R9-6 kernel 环**（`refactor(flow): break the kernel.ts import cycle by inverting its callbacks`）：`FlowDeps.kernel: FlowKernel` 依赖反转＋`kernelBase.ts`/`refusal.ts` 叶子。check-imports 基线 228→**200** 环边、112→109 文件（环数 19→20：messages↔rewind 留作独立 2 文件环）。
+- **R9-10 登录 scrypt 异步**（`perf(panel): a login's scrypt runs on the threadpool, not the event loop` 等 2 笔）：登录/改密码的校验不再卡面板事件循环 0.3–0.4 s；异步化引入的 3 个竞态（并发猜测绕过节流、校验中被禁用的账号、并发改密码）已用重读节流＋行未变检查堵上，各有变异见红。
+- **R9-11 ccmem prompt 尾巴**（ccmem `perf/644-r9-prompt-tail` 合入；spec hook-concurrency §17，独立 review 5 条全收）：向量列表/stale 计数挪进 embedding 等待（带 epoch，预算超时的孤儿 handler 不会串用索引）、稳定区每行只量一次、`loadRowsByIds` 加 scope。110 条真实 prompt 逐字节相同；bench 串行段 p50 153→97 ms。**已上线**：备份 `~/.claude/ccmem/global.db.bak.1796824694660`（quick_check ok）后 `admin daemon restart`。新指标：`retrieval_list_ms`、`service_vector_ahead`（diagnose 分开统计）。线上效果下轮用 `docs/research/2026-12-09-prompt-tail-readout.mjs` 读。
+- **R9-7 测试构造器**（ccloop/ccmem/syncskill 各 `refactor/644-r9-test-builders`）：各 3 个重复最重的测试文件，用例数与断言逐字不变、构造器变异见红；三仓测试约 −3,700 行，重复率 ccloop 17.9→14.8%、ccmem 14.4→10.8%、syncskill 16.0→13.4%。
+- **既有红修掉**：`recordPruneRegistry` 自第八轮上下文激活起在 main 上就红（门没选中它），已登记第 22 处 envelope 读；R9-6 搬家后同表跟进。
+
+**门**：整合分支（R9-3/8＋repin＋R9-10＋R9-4＋R9-6）全套选择 1011 文件：2 红——`recordPruneRegistry`（真问题，已修）和 `correctApi`（socket 路径 104 字节，TMPDIR 名过长，环境）；两者定向重跑 19/19 绿（重跑，不是门）。check-imports exit 0（新基线 20/109/20/200）。ccloop、ccmem、syncskill 各自 `npm test` 见各仓 handoff。
+
+- **测试去重工具提速**（`perf(test-dedup): fair gate queue, whole-batch judging, survivor search gate, verdict cache` 等 5 笔；spec test-dedup §16–§16.6，独立 review 已处置）：门锁前加 FIFO 票据队列（等待的 `npm test` 一定排在工具下一次运行之前）；整批裁决（同一变异下红文件只判一次、无断言红不做对照）；survivor 搜索门（候选自己杀不够或用例没全杀就不搜 survivor，除非 `--witness`）；按全量输入 sha256 的裁决缓存（`--cache`/`--no-cache`）、`--only`。**按用例跑推迟**（不安全：可能丢见证而误判冗余）、**并行副本放弃**（与单门锁的目的冲突）。固定 4 候选：vitest 自报耗时 −35%（survivor＋对照 −45%），热缓存 0 次 vitest；4 个裁决全部复现；18 个变异见红。⚠️ 行为变化：`unique` 只在 `--witness` 或候选仍可能被判冗余时报，否则报 `inconclusive`（都保留文件）；#660 标定等要见证的跑法必须带 `--witness`。
+- **P2 补跑（在跑，下一轮接手）**：会话末在 main 的提交 `test(test-dedup): fixture mutant type; spec §16.6 round-nine measurements (#644)` 上启动流水线 coverage → rank → `evidence --id p2b-control-flow --budget-minutes 240`，输出 `/Users/biran/code/skills/orca/.wt-644-r9-p2b/out/`，进度与各步退出码在同级 `pipeline.log`。下一轮：读 `pipeline.log`；已完成候选在 `out/cache`，可续跑；判为冗余的要 `replay` 后才删；证据拷进 `docs/research/evidence/test-dedup/` 前**先做密钥扫描**（工具已只记环境白名单，公开仓库要再核一次）。
+
+**用数字关掉、不做**（详见 §9.14 Closed，可直接转测试者）：S4 readGroupFacts 单独成片、S1 余项、webService 拆分、commandScope；ccmem embedding 延迟（质量问题，归人）；生产侧 git shim、ccmem 项目 key 缓存；面板空闲占用；「代码减半」作硬指标；R9-9 v1 snapshot（单次调用 run 不归档，v1 只剩恢复路径）。
+
+- **下一会话**：
+  1. 发版（带第七–九轮；先 `npm run test:full`，再 build → store backup → release build/use → panel restart → status）。主检出 `node_modules` 仍是旧 pin：无门在跑时在主检出 `npm ci`（Node 22.23.4/npm 10.9.9，npm 11 会改写 lock 元数据）。
+  2. 去重：在新工具上补跑 P2 剩余候选（见下方「去重」行）。
+  3. R9-5 按内容哈希复用测试结果（让 `npm test` 选测可靠；与去重工具共享树哈希）。
+  4. ccloop writer 切到 event-log＋snapshot 格式（#654/#655 早已资格认证）。
+  5. 读一次 R9-11 线上 readout；ccmem #656 slice 2 另起会话。
+- **等人的**：轮换三个密钥；删残留（`/private/tmp/results-task2-*`、本轮 scratchpad `/private/tmp/claude-501/s/246049340631/scratchpad`（含 ccmem 库副本约 4 GB）、`/Users/biran/code/skills/orca/.wt-644-r9-*` 与 `.wt-r9-7-evidence`、旧备份 `~/.claude/ccmem/global.db.bak.1796785509473`）；第八轮遗留的 profile 安装与付费验收、`context-continuations-exhausted` 的 UI 呈现。
+
+### 3.上一轮（2026-12-09 第八轮，会话 `20e64d09`）—— #644：ccmem hook 窗口拒绝 43%→0（第七轮诊断被推翻：是 launchd 调度钳制）；Orca handoff-stop 结算时投递、上下文观测激活；脊柱余项；H5 harness 修复
+
+> 第九轮（会话 `5a6f4859`）已了结本节的：🔴 泄密（历史已改写、人已 force push；只剩轮换密钥）；「下一会话」第 1 条（去重工具提速已合入，P2 补跑已启动）、第 3 条（flow/kernel 环 = R9-6）；「等人的」第 5 条（`design/644-trigram-fts` 已由人删）、第 6 条中的 `.wt-644-start*`、第七轮 scratchpad 与本轮合入后的 worktree（已删）。其余仍成立。
 
 - **人的授权**：消息开头 `allow-push`；「都按你的建议做」；可改写所有必要判据；允许必要的付费真跑（用了一次，见 A 的 (f)）；需要 repin 时可推 ccloop，repin 后可推 Orca，全部完成后推四仓；spec 先派独立 subagent review，再写 plan 和实现；不被挡的继续做，被挡的记下来。
 - **推送**：Orca、ccloop 在 repin 后已推；ccmem、syncskill 在收尾时推（已授权）。远端以 `/usr/bin/git ls-remote` 现核为准。
@@ -137,37 +171,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
      - 本轮合入后的 worktree（`Orca-wt/644-r8-*`、`ccmem-wt/644-r8-*`、`ccloop-wt/644-r8-context`），以及本轮 scratchpad `/private/tmp/claude-501/s/957305457100/scratchpad`（里面有 H5 证据 `h5/`，要留就先拷走）；
      - daemon 重启前的备份 `~/.claude/ccmem/global.db.bak.1796785509473`（262 MB）。
 
-### 3.上一轮（2026-12-09 第七轮，会话 `43877970`）—— #644：ccmem 首条/stop 提速与 LIKE 回退已上线；Orca CLI 冷启动 −16～−44%；四仓死代码；测试去重工具 P0/P1
+### 3.上一轮（2026-12-09 第七轮，会话 `43877970`）—— #644：ccmem 首条/stop 提速与 LIKE 回退上线；Orca CLI 冷启动 −16～−44%；四仓死代码；测试去重工具 P0/P1
 
-> 第八轮（会话 `20e64d09`）已了结本节的：「下一会话」第 1 条（acceptor 已上线，见 §3.最新 A）；「等人的」第 1 条（100 ms 窗口不调，拒绝已归零）、第 4 条（Q2 评测后不合入，Q3 已做）、第 5 条（handoff-stop 投递改为结算时标记、`deliverHandoffStop` 已删；contextControl 不退役而是激活；ccmem `owned-write.mjs` 未动）、第 6 条的 worktree（已清；`.wt-644-*` 与 scratchpad 仍待人删，见 §3.最新）。
-
-- **人的授权**：消息开头 `allow-push`；「都按你的建议做」；D8（测试去重）和 D9（trigram）本轮写 spec；可改写必要判据；可做必要的付费真跑（未用）；每次主要改动后本地合 main；需要 repin 时可推 ccloop，repin 后可推 Orca，全部完成后可推四仓；spec 先派独立 subagent review，再写 plan 和实现。
-- **全部数字和测量命令在 master spec §9.12 第 1–12 条**，这里只写结论。
-  - **ccmem（已上线）**：做了四件事：先建索引再开 socket；embed 进行中先跑词法和稳定区读取；向量索引改连续 `Float32Array`；stop 和 session_start 也走服务。效果：首条 prompt 961→500 ms，stop 506→323 ms，向量查询 37.5→30.6 ms。spec 是 ccmem warm-hook §11。
-  - **ccmem LIKE 回退（D9）**：spec 是 `ccmem/docs/superpowers/specs/2026-12-09-trigram-fts-design.md`。结论：trigram 索引早就存在，但不能加速这条回退，因为 71% 的 token 是 2 字。实际做的是去掉 `LOWER()` 并加 `id` 次序，110 条真实 prompt 上 p50 38.6→26.7 ms，结果 110/110 相同。§9.11 和 ccmem §10 里「要迁移／要人跑 `admin migrate`」的说法是错的，已在 §9.12 第 8 条和 ccmem warm-hook §12 记更正。
-  - **Orca CLI 冷启动（已合 main，未发版）**：抽了 4 个叶子模块，`PanelCorrections` 搬进 `webServiceTypes.ts`。`--help` 加载 344→161 个文件、p50 −16～−26%；`status` −42%（高负载下测）。判据 `tests/commands/startupLoadSet.test.ts` 用 load hook 直接量加载集，上限 160/35。发现 `cliLazyStatus.test.ts` 是空绿：mock 抛错被 status 吞成 `fail check:`，现在它也断言输出里没有 `threw`。
-  - **死代码**：四仓各一刀，Orca 删了 57 个导出和 `src/scheduler/run.ts`，台账条目 `644-r7-dead-code-sweep`。
-  - **ccloop 不 repin**：改动只是死代码。ccloop main 的 `npm test` 红在 3 个文件上，在上一个 main 的副本上同负载同样红，是既有负载 flake（§9.12 第 10 条）。
-  - **测试去重工具（D8）**：spec `docs/superpowers/specs/2026-12-09-test-dedup-tool-design.md`，§10.3 记录实现时的 12 处改动，与正文冲突时以它为准。用法见 `scripts/test-dedup/cli.mjs`。P1 在 `tests/scheduler` 上只删了 `preflight.test.ts`，省 2.1 s。收益要去 `tests/control` 和 `tests/flow` 找：慢且不盲的绿文件有 61 个。
-  - **import 环**：17 个环、121 个文件、最大环 20，都在基线上。
-- **线上 ccmem 窗口拒绝（要处理）**：部署后 60 次 hook 里有 26 次（43%）因「100 ms 内没有 ready」改走 inline。原因多半是 worker 串行队列：同步 SQLite 在跑时发不出 `ready`。正解是把 acceptor 和同步工作分开，这是下一轮的设计项。数据在 ccmem warm-hook spec §12。**第八轮更正**：串行队列这个诊断不成立，尾巴来自 launchd 的调度钳制（ccmem warm-hook spec §13，见 §3.最新 A）。
-- **门**：Orca main 合入 D8 后跑 `npm test`：root 948 个文件、web 39 个文件全过，exit 0，218 个慢文件推迟到 `test:full`，没跑。合入前分支上有 1 个已登记 flake（`driverPostMergeRecord`），重跑通过（是重跑，不算门）。`check-imports`、`check:deletions`、build 都是 exit 0。ccmem 集成分支 1578/1578。
-- **下一会话**：
-  1. ccmem 让 `ready` 不等正在跑的请求（先写 spec）。
-  2. 测试去重 P2：`tests/control`、`tests/flow`，survivor 范围放到整个 root 套件。这要跑一次全套覆盖，按 Rule 18 先问人。
-  3. Orca 下次发版带上 CLI 冷启动和死代码；面板仍跑 `5bd15c46` release。
-  4. ccmem slice 2 另起会话。
-- **等人的**：
-  1. ccmem 的 100 ms 窗口是否调整。我的建议是先不调，做上面第 1 条。
-  2. D8 的 S4/S11/S12 删不删。证据判它们冗余，但 S4 被代码注释引用，S11/S12 断言了一个没有变异能打到的副作用。
-  3. `spawn sh` 致盲 37 个慢文件，是否值得解析脚本来区分。
-  4. D9 的 Q2（CJK and-mode 漏召回是否要改相关性）和 Q3（ESCAPE）。
-  5. 是否退役 Orca 的 contextControl / handoff-stop 代码和 ccmem 的 `owned-write.mjs`。
-  6. 清理清单：
-     - 根目录下的 `.wt-644-start-before`、`.wt-644-start-mut`、`.wt-644-start2-mut`、`.wt-644-start2-probe`、`.wt-644-start-logs`、`.wt-644-start2-logs`；
-     - worktree：`Orca-wt/644-start`、`Orca-wt/644-start2`、`Orca-wt/644-test-dedup-spec`、各仓 `*-wt/644-dead-code`、`ccmem-wt/644-warm-hook-2`、`ccmem-wt/644-trigram-spec`、`ccmem-wt/644-r7-integrate`；
-     - 会话 scratchpad 里有约 250 MB 真库 `.backup` 副本和 D8 的 `p1b/` clone。
-  7. 低负载下复跑 ccloop 的门和 LIKE bench。
+> 2026-12-09 第九轮（会话 `5a6f4859`）压缩：本节各条已由第八、九轮了结或并入（见两轮小节的「已了结」说明）；数字与测量命令全部在 master spec §9.12 第 1–12 条，删的是过程。原文取提交主题行 `docs(handoff): Orca round seven -- ccmem live, CLI start, dead code, test dedup; what waits for a person (#644)` 那一版。仍成立的结论：ccmem warm-hook（先建索引再开 socket、embed 期间读词法与稳定区、连续 Float32Array 向量索引、stop/session_start 走服务）；LIKE 回退去掉 `LOWER()`，trigram 帮不上 2 字 token（占 71%）；CLI 冷启动判据 `tests/commands/startupLoadSet.test.ts`（上限 160/35）；Orca 删了 57 个导出与 `src/scheduler/run.ts`（台账 `644-r7-dead-code-sweep`）；去重工具 spec `docs/superpowers/specs/2026-12-09-test-dedup-tool-design.md`。
 
 ### 3.上一轮（2026-12-09 第六轮，会话 `39dac7db`）—— #644：先量「人在等什么」——最大的等待在 ccmem hook；warm hook 服务、常驻向量索引、稳定区 O(n)；Orca 大环 197→20
 
