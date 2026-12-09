@@ -45,7 +45,15 @@ export interface AcquireOptions {
   startTimeOf?: (pid: number, stateDir: string) => Promise<{ kind: "known"; value: string } | { kind: "absent" } | { kind: "unavailable"; errno: string; detail: string }>;
 }
 
+// #644 R9-2 (master spec §9.14): the host identity cannot change within a process, and reading it on macOS spawns
+// `ioreg` (17-28 ms), twice per store open. Only a successful read is kept; a failure is re-read next time.
+let cachedMachineIdentity: string | undefined;
+
 export function machineIdentity(): string {
+  return cachedMachineIdentity ??= readMachineIdentity();
+}
+
+function readMachineIdentity(): string {
   let raw: string;
   if (process.platform === "darwin") {
     raw = execFileSync("/usr/sbin/ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"], { encoding: "utf8" }).match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/)?.[1] ?? "";
@@ -70,8 +78,18 @@ function definitelyDead(pid: number): boolean {
   catch (error) { return (error as NodeJS.ErrnoException).code === "ESRCH"; }
 }
 
+// #644 R9-2: this process's own start time is fixed, so its `ps` answer is kept per TZ (lstart is printed in local time,
+// and the owner record is compared verbatim). Another pid, or an unreadable answer, is asked every time.
+const ownStartTime = new Map<string, string>();
+
 const defaultStartTimeOf: NonNullable<AcquireOptions["startTimeOf"]> = async (pid) => {
-  try { return { kind: "known", value: execFileSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).trim() }; }
+  const own = pid === process.pid ? ownStartTime.get(process.env.TZ ?? "") : undefined;
+  if (own !== undefined) return { kind: "known", value: own };
+  try {
+    const value = execFileSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).trim();
+    if (pid === process.pid) ownStartTime.set(process.env.TZ ?? "", value);
+    return { kind: "known", value };
+  }
   catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     return { kind: "unavailable", errno: typeof code === "string" ? code : "OTHER", detail: (error as Error).message };
