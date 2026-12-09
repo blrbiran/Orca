@@ -3446,3 +3446,18 @@ export type CapStatusV1 = z.infer<typeof capStatusSchema>;
 export type UsageModelEntryV1 = z.infer<typeof usageModelEntrySchema>;
 export type SettleAcknowledgeV1 = NonNullable<RunViewV1["unknownUsageSettlement"]>["acknowledge"];
 export type EstimateHistoryV1 = NonNullable<GroupViewV1["estimateHistory"]>;
+// #644 R8-3 (agents): the agent selection shapes the agents, preferences, preview and run views carry (each route parses
+// with its schema), the installation row of GET /api/control/agents and the version refresh, named for the Web.
+export type ContextWindowV1 = z.infer<typeof contextWindowSchema>;
+export type AgentSelectionV1 = z.infer<typeof agentSelectionSchema>;
+export type PartialSelectionV1 = z.infer<typeof partialSelectionSchema>;
+export type PanelPartialSelectionV1 = z.infer<typeof panelPartialSelectionSchema>;
+export type ProvenanceSourceV1 = z.infer<typeof provenanceSourceSchema>;
+export type SelectionProvenanceV1 = z.infer<typeof selectionProvenanceSchema>;
+export type FrozenSlotV1 = z.infer<typeof frozenSlotSchema>;
+export type SlotOutcomeV1 = z.infer<typeof slotOutcomeSchema>;
+export type GroupAgentOverridesV1 = z.infer<typeof groupAgentOverridesSchema>;
+export type OperatorPreferencesV1 = z.infer<typeof operatorPreferencesSchema>;
+export type AgentSlotV1 = Extract<ProposalSetAgentPayload["scope"], { kind: "group" }>["slot"];
+export type AgentInstallationV1 = AgentsViewV1["installations"][number];
+export type AgentVersionRefreshV1 = z.infer<typeof agentVersionRefreshSchema>;

@@ -16,18 +16,20 @@ import type { Amount } from "../../src/control/types.js";
 export type { Amount };
 import type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
-  ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
-  AllowanceRequestKindV1, AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1,
-  CapStatusV1, CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1,
-  CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContinuationSelectionV1,
+  ActivityEntryV1, AgentInstallationV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1,
+  AgentSelectionV1, AgentSlotV1, AgentsViewV1, AgentVersionRefreshV1, AllocationViewV1, AllowanceRequestKindV1,
+  AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
+  CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
+  CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
   ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1,
-  ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, GroupAcceptanceV1,
-  GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1,
-  ImportPlanPayload as ImportPlanPayloadV1, IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1,
-  NoChangeCompletionV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PostMergeCheckV1,
-  PreexistingFailureAnswer as PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
+  ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1,
+  GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1,
+  HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1, IntermittentCheckV1,
+  KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1,
+  OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1,
+  PostMergeCheckV1, PreexistingFailureAnswer as PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
   ProposalEditPayload as ProposalEditPayloadV1, ProposalOperationV1,
-  ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1,
+  ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1,
   RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
   RequirementAnswerPayload as RequirementAnswerPayloadV1, RequirementClarityV1,
   RequirementConsensusPayload as RequirementConsensusPayloadV1, RequirementDecisionInputV1,
@@ -36,30 +38,34 @@ import type {
   RequirementOpenPayload as RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1,
   ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
   ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1,
-  RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SetLimitPayload as SetLimitPayloadV1,
+  RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SelectionProvenanceV1,
+  SetAgentPreferencesPayload as SetAgentPreferencesPayloadV1, SetLimitPayload as SetLimitPayloadV1,
   SetSpendCapPayloadV1, SetTaskLabelsPayload as SetTaskLabelsPayloadV1, SettleAcknowledgeV1,
-  SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
-  TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
+  SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1,
+  SuiteCountBaselineV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
 } from "../../src/control/webProtocol.js";
 export type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
-  ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
-  AllowanceRequestKindV1, AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1,
-  CapStatusV1, CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1,
-  CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContinuationSelectionV1,
+  ActivityEntryV1, AgentInstallationV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1,
+  AgentSelectionV1, AgentSlotV1, AgentsViewV1, AgentVersionRefreshV1, AllocationViewV1, AllowanceRequestKindV1,
+  AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
+  CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
+  CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
   ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1, EstimatePayloadV1,
-  EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, GroupAcceptanceV1, GroupAllowanceV1, GroupResultsV1,
-  HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1, IntermittentCheckV1, KnownRedAtBaseV1,
-  LandingWatchV1, LiveNoteViewV1, NoChangeCompletionV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
-  OverviewStepV1, PostMergeCheckV1, PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
-  ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1, ProposalTargetV1, RecoveryRetryPayloadV1,
-  RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1, RequirementAnswerPayloadV1, RequirementClarityV1,
-  RequirementConsensusPayloadV1, RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1,
+  EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
+  GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1,
+  IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, NoChangeCompletionV1, OperatorPreferencesV1,
+  OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PanelPartialSelectionV1,
+  PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
+  ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1,
+  RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1, RequirementAnswerPayloadV1,
+  RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1,
   RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1,
   RequirementSummaryV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1,
   ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1,
-  RunActivityV1, RunResultsV1, SetLimitPayloadV1, SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1,
-  SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
+  RunActivityV1, RunResultsV1, SelectionProvenanceV1, SetAgentPreferencesPayloadV1, SetLimitPayloadV1,
+  SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1, SettleUnknownUsagePayloadV1,
+  SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
   TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
 };
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
@@ -78,6 +84,11 @@ import type { ScheduledCheck as ScheduledCheckV1 } from "../../src/control/check
 export type { ScheduledCheckV1 };
 import type { Condition as CheckConditionV1, Trigger as CheckTriggerV1 } from "../../src/control/checks/trigger.js";
 export type { CheckConditionV1, CheckTriggerV1 };
+import type {
+  AgentObservation as AgentInstallationObservationV1, AgentPreview as AgentInstallationPreviewV1,
+  AgentInstallationStateV1,
+} from "../../src/control/agentInstallationProtocol.js";
+export type { AgentInstallationObservationV1, AgentInstallationPreviewV1, AgentInstallationStateV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 type AcceptedIdeaShapes = { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
@@ -582,18 +593,6 @@ export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
 export type RequirementDraftEditPayloadV1 = { draftNo: number; draftHash: string;
   // Tester #384: the edit names the pairs (`--pair`) or asks for all of them; the Web button keeps the old one-shot meaning.
   edit: { kind: "apply-parallel-candidates"; pairs?: Array<{ before: string; after: string }>; all?: true } | { kind: "add-implied-path"; taskId: string; path: string } };
-/** Agent selection spec §3: model and context window are opaque here; ccloop's descriptor judges them. */
-export type ContextWindowV1 = "agent-default" | number;
-/** Spec §6.3: where a resolved selection field came from. */
-export type ProvenanceSourceV1 =
-  | "operator" | "operator-estimator" | "operator-reconcile" | "group" | "group-estimator" | "group-reconcile" | "task" | "operator-agent" | "descriptor"
-  // Ruling review R7: the plan file's half of each level, below the panel's.
-  | "group-plan" | "group-primary" | "group-reconcile-plan" | "task-plan"
-  // Quota failover spec 2026-11-03 §8.
-  | "failover";
-export type PartialSelectionV1 = { agent?: string; model?: string; contextWindow?: ContextWindowV1 };
-/** Ruling review R7: a panel layer; a null field masks the plan's value for that field at the same level. */
-export type PanelPartialSelectionV1 = { agent?: string | null; model?: string | null; contextWindow?: ContextWindowV1 | null };
 // Integration spec §3: mirrors of src/control/webProtocol.ts integrationSchemeSchema and repositoryIntegrationSchema.
 export type IntegrationSchemeV1 =
   | { delivery: "keep" }
@@ -678,44 +677,9 @@ export type GroupDecisionsViewV1 = {
 };
 /** Integration spec §3.1: set-group-integration's payload, the same body shape as the repository default's. */
 export type SetGroupIntegrationPayloadV1 = { integration: IntegrationSchemeV1 };
-
-// Agent selection spec §6.8 (plan T14): the agent UI's reads and its preferences command, mirrors of
-// src/control/webProtocol.ts checked both ways in tests/panel/webParity.test.ts.
-export type AgentSelectionV1 = { agent: string; model: string; contextWindow: ContextWindowV1 };
-export type SelectionProvenanceV1 = { agent: ProvenanceSourceV1; model: ProvenanceSourceV1; contextWindow: ProvenanceSourceV1 };
-export type AgentSlotV1 = "worker" | "estimator" | "reconcile";
-export type GroupAgentOverridesV1 = { worker?: PanelPartialSelectionV1; estimator?: PanelPartialSelectionV1; reconcile?: PanelPartialSelectionV1 };
-export type OperatorPreferencesV1 = {
-  defaultAgent?: string;
-  perAgent: Record<string, { model?: string; contextWindow?: ContextWindowV1 }>;
-  estimator?: PartialSelectionV1;
-  reconcile?: PartialSelectionV1;
-  /** Checks spec 2026-10-22 §6.1: the agent the model review runs on; absent is defaultAgent. */
-  review?: PartialSelectionV1;
-};
-export type AgentInstallationV1 = { id: string; kind: string; defaults: { model: string; contextWindow: ContextWindowV1 }; contextOptions: ContextWindowV1[]; version: string };
-/** Agent version auto-refresh spec 2026-10-20 §3.3: POST /api/control/agents/refresh-versions, per installation. */
-export type AgentVersionRefreshV1 = { schema: "orca-agent-version-refresh-v1"; rows: Array<{ id: string; recorded: string; observed: string | null; outcome: "updated" | "unchanged" | "unavailable" }> };
 /** One installation's model list as the selection editor shows it: being read, read, or ccloop's code and detail. */
+// R8-3 residue: the Web's own UI state around AgentModelsViewV1, not a wire type.
 export type ModelListState = { state: "loading" } | { state: "ready"; view: AgentModelsViewV1 } | { state: "unavailable"; code: string; detail: string };
-export type AgentInstallationObservationV1 = {
-  schema: "orca-agent-detection-observation-v1"; baseTableHash: string; observedAt: string;
-  installed: Array<{ id: string; kind: string; command: string[]; recordedVersion: string; observedVersion: string | null; realpath: string | null; status: "current" | "changed" | "unavailable" }>;
-};
-export type AgentInstallationPreviewV1 = Omit<AgentInstallationObservationV1, "schema"> & {
-  schema: "orca-agent-detection-preview-v1"; previewId: string;
-  changes: Array<{ changeId: string; kind: "version" | "path" | "addition"; installationId: string; command: string[]; realpath: string; version: string; installation?: Record<string, unknown>; unavailableReason?: string }>;
-};
-export type AgentInstallationStateV1 = { schema: "orca-agent-installation-state-v1"; revision: number; pending: boolean;
-  pendingCommand: null | { schema: "orca-raw-command-v1"; commandId: string; expectedRevision: number; actorId: string; verb: "apply-agent-update"; target: { kind: "operator"; operatorId: string }; payload: { previewId: string; baseTableHash: string; acceptedChangeIds: string[] } };
-  observation: AgentInstallationObservationV1 | null; preview: AgentInstallationPreviewV1 | null; failureCode: string | null };
-export type FrozenSlotV1 = {
-  partial: PartialSelectionV1; provenance: SelectionProvenanceV1;
-  selection: AgentSelectionV1; configHash: string; timeoutMs: number; killGraceMs: number; capabilities: CapabilityViewV1;
-};
-export type SlotOutcomeV1 = { kind: "resolved"; frozen: FrozenSlotV1 } | { kind: "rejected"; code: string } | { kind: "unavailable"; code: string };
-/** Plan-review P5 (W6-8): the revision travels in the envelope's expectedRevision only. */
-export type SetAgentPreferencesPayloadV1 = { preferences: OperatorPreferencesV1 };
 
 /** Labels and progress spec §2.1: G11's system words -- a mirror of src/control/labels.ts, compared by webParity (finding F1). */
 export const WEB_SYSTEM_LABELS = ["feature", "bug", "refactor", "test", "doc", "design", "investigate", "perf", "security", "chore"] as const;
