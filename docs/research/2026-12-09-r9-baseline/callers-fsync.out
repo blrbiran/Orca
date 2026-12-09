@@ -1,0 +1,12 @@
+fsync total ms 27389
+  12572 syncDirectory@src/control/paths.ts:38 <- (anon)@src/control/archive.ts:157
+   9080 syncDirectory@src/control/paths.ts:38 <- publishOnce@src/control/archive.ts:105
+   1479 syncDirectory@src/control/paths.ts:38 <- acquireServiceLock@src/service/serviceLock.ts:41
+   1423 acquireServiceLock@src/service/serviceLock.ts:41
+   1149 syncDirectory@src/control/paths.ts:38 <- release@src/service/serviceLock.ts:75 <- release@src/control/store.ts:61
+    901 syncDirectory@src/control/paths.ts:38 <- openControlStore@src/control/store.ts:50
+    679 syncDirectory@src/control/paths.ts:38 <- writeProjection@src/control/projection.ts:9
+     92 syncDirectory@src/control/paths.ts:38 <- persistImmutableCheckpoint@src/control/checkpoints.ts:70
+     11 syncDirectory@src/control/paths.ts:38 <- persistCanonicalCheckpoint@src/control/checkpoints.ts:227
+      3 (anon)@src/control/archive.ts:110 <- publishOnce@src/control/archive.ts:105
+      0 writeProjection@src/control/projection.ts:9

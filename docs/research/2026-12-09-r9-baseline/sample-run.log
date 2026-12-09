@@ -1,0 +1,61 @@
+20:22:21 6.70 8.96 10.08 tests/flow/rerunPlanner.test.ts
+exit=0    Duration  2.27s (tests 83%, setup 14%, transform 2%, import 1%)
+20:22:24 6.72 8.93 10.06 tests/control/peerFailure.test.ts
+exit=0    Duration  2.31s (tests 79%, setup 14%, transform 4%, import 3%)
+20:22:27 6.72 8.93 10.06 tests/control/modelReviewFindings.test.ts
+exit=0    Duration  2.35s (tests 77%, setup 20%, transform 2%)
+20:22:30 13.07 10.20 10.51 tests/control/unconfiguredPort.test.ts
+exit=0    Duration  2.88s (tests 72%, setup 12%, transform 10%, import 7%)
+20:22:33 13.87 10.42 10.58 tests/control/requirementDocument.test.ts
+exit=0    Duration  2.73s (tests 75%, setup 14%, transform 5%, import 5%)
+20:22:37 13.87 10.42 10.58 tests/control/labels.test.ts
+exit=0    Duration  2.67s (tests 79%, setup 15%, transform 3%, import 3%)
+20:22:40 14.60 10.63 10.65 tests/panel/controlTypesSurface.test.ts
+exit=0    Duration  2.72s (tests 75%, setup 16%, import 6%, transform 4%)
+20:22:44 15.91 10.96 10.77 tests/panel/assemblyHandoffGrace.test.ts
+exit=0    Duration  3.28s (tests 63%, transform 15%, setup 13%, import 10%)
+20:22:48 15.91 10.96 10.77 tests/control/estimateAttemptsFloor.test.ts
+exit=0    Duration  4.62s (tests 63%, transform 19%, import 11%, setup 7%)
+20:22:53 19.13 11.81 11.07 tests/commands/preexistingFailureWaitingLines.test.ts
+exit=0    Duration  3.25s (tests 61%, transform 18%, setup 13%, import 7%)
+20:22:57 19.13 11.81 11.07 tests/panel/controlConfigPlans.test.ts
+exit=0    Duration  2.31s (tests 78%, setup 15%, import 4%, transform 3%)
+20:23:00 19.44 11.99 11.14 tests/panel/recoveryFinishedHidden.test.ts
+exit=0    Duration  3.43s (tests 61%, import 15%, setup 13%, transform 12%)
+20:23:04 21.01 12.44 11.30 tests/control/clarifyPreexistingFailure.test.ts
+exit=0    Duration  3.74s (tests 63%, transform 13%, import 12%, setup 12%)
+20:23:08 20.60 12.50 11.33 tests/control/dispatch.test.ts
+exit=0    Duration  4.80s (tests 88%, setup 7%, transform 3%, import 2%)
+20:23:13 21.04 12.72 11.42 tests/control/narrationOnlyCause.test.ts
+exit=0    Duration  4.26s (tests 74%, import 9%, transform 9%, setup 8%)
+20:23:18 21.51 12.96 11.51 tests/panel/compactReviews.test.ts
+exit=0    Duration  3.35s (tests 88%, setup 10%, transform 2%)
+20:23:22 21.51 12.96 11.51 tests/skills/syncskill.test.ts
+exit=0    Duration  7.30s (tests 93%, setup 6%, transform 1%)
+20:23:30 21.09 13.16 11.60 tests/control/singleCallFailureCause.test.ts
+exit=0    Duration  5.63s (tests 72%, transform 12%, import 8%, setup 8%)
+20:23:36 20.53 13.17 11.61 tests/commands/groupMembershipExit.test.ts
+exit=0    Duration  9.45s (tests 91%, setup 4%, import 3%, transform 2%)
+20:23:46 19.05 13.10 11.60 tests/control/tokenPolicyMigration.test.ts
+exit=0    Duration  2.76s (tests 78%, setup 13%, import 4%, transform 4%)
+20:23:49 18.88 13.16 11.63 tests/panel/taskNoteOldReviewRun.test.ts
+exit=0    Duration  10.29s (tests 84%, transform 7%, import 6%, setup 4%)
+20:24:00 23.69 14.40 12.09 tests/panel/debugMembershipWriters.test.ts
+exit=0    Duration  4.99s (tests 70%, import 12%, transform 11%, setup 7%)
+20:24:06 22.83 14.38 12.10 tests/memory/ccmemAdapter.test.ts
+exit=0    Duration  10.57s (tests 97%, setup 3%)
+20:24:17 22.51 14.60 12.20 tests/panel/openGroupDeltas.test.ts
+exit=0    Duration  14.75s (tests 90%, import 4%, transform 4%, setup 2%)
+20:24:33 20.74 14.70 12.29 tests/control/groupAllowances.test.ts
+exit=0    Duration  17.84s (tests 93%, transform 3%, import 2%, setup 2%)
+20:24:51 21.74 15.25 12.53 tests/control/ladderSettleFold.test.ts
+exit=0    Duration  18.30s (tests 93%, transform 3%, import 2%, setup 2%)
+20:25:10 24.67 16.36 12.99 tests/control/requirementDraftEdit.test.ts
+exit=0    Duration  18.05s (tests 93%, transform 3%, import 2%, setup 2%)
+20:25:29 21.06 16.09 12.97 tests/control/requirementCommands.test.ts
+exit=0    Duration  25.39s (tests 93%, transform 3%, import 2%, setup 1%)
+20:25:55 19.34 16.09 13.07 tests/control/reconcileFunding.test.ts
+exit=0    Duration  56.93s (tests 98%, transform 1%, import 1%, setup 1%)
+20:26:53 20.95 17.47 13.81 tests/control/debugClosing.test.ts
+exit=0    Duration  88.15s (tests 98%, transform 1%, import 1%, setup 1%)
+DONE

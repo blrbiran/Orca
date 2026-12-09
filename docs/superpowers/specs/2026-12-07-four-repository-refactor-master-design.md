@@ -1296,3 +1296,90 @@ Appended; nothing above is edited. The remainder of the spine is designed in
 - **S1 remainder, S4 as a standalone slice, and the `webService.ts` split stay closed, re-measured.** Each has a reopen
   condition. The new structural slice is the driver's primitives moved to a leaf. Its estimate: cyclic files 121 → 112,
   edges 254 → 228.
+
+## §9.14 Round nine (2026-12-09, branch `design/644-r9-plan`) — where the mass and the time are, re-measured; the slice list
+
+Appended; nothing above is edited. Measured on main at the commit "docs(handoff): round eight test-dedup P2 results,
+evidence-tool cost, and the env-secret leak (#644)" (after the history rewrite that removed the leaked secret values;
+the tree is byte-identical to the pre-rewrite tip), load 8–21 on 10 cores (named per number where it matters). Scripts
+and raw outputs: `docs/research/2026-12-09-r9-baseline/`. The operator's priority order for this round: performance >
+little technical debt > good algorithms > maintainability > less code; "half" and "100×" stay directions (C6).
+
+### A. Mass (command: `loc.txt`, `dup.mjs` over `git ls-files`, windows of 8 normalised non-trivial lines)
+
+| repo | source files / lines | test files / lines | duplicated lines, source | duplicated lines, tests |
+|---|---:|---:|---:|---:|
+| Orca | 917 / 160,614 (incl. `web/src` 28.7k, `scripts` 8.7k, `src/control` 60.9k) | 1,602 / 219,992 (excl. 172 archived `.superpowers` copies, 16.3k) | 1.5% | 2.0% |
+| ccloop | 155 / 31,091 | 346 / 60,850 | 1.0% | 15.6% |
+| ccmem | 146 / 30,800 | 211 / 49,268 | 2.1% | 14.6% |
+| SyncSkill | 44 / 19,435 | 134 / 32,543 | 1.8% | 16.0% |
+
+Reading: C6 holds and is now measured for all four repos. Copy-paste is not where the mass is (1–2% of source).
+The one textual lever is **test setup boilerplate in ccloop, ccmem and SyncSkill** (15–16% of their test lines, concentrated in
+`fileStore.test.ts`, `runLoop.integration.test.ts`, `daemon-loop.test.mjs`, `admin-cron-command.test.mjs`,
+`reconciliation-cli.test.ts`, `sync-engine.test.ts`): shared builders would remove roughly 10k lines with no
+behaviour change. Orca's tests are 220k lines of mostly distinct criteria; their reduction stays with the mutation tool
+(test-dedup spec §15–§16) and the dual-layer rule (§6).
+
+### B. Time: what the test suite spends (the largest repeated cost an agent waits for)
+
+vitest's results cache (`node_modules/.vite/vitest/*/results.json`, 1,135 root files, recorded under the gate's own
+parallel load): per-file wall p50 4.7 s, p90 40 s, p99 189 s, summed 320 min; files ≥ 30 s are 208 and carry 73%.
+A stratified sample of 30 files (`sample.txt`, quantiles of that distribution, files ≥ 200 s excluded), each run alone
+with an in-worker CPU profile (`profSetup.mjs` via `vcfg.mts`; `agg.mjs`, `callers.mjs`): 272 s profiled.
+
+| share | what | where (top callers, `callers-*.out`) |
+|---:|---|---|
+| 44.2% | idle: waiting on timers, child processes, IO | real ccmem/SyncSkill/ccloop CLIs and poll loops (`ccmemAdapter` 96% idle, `syncskill` 98%) |
+| 20.9% | `spawn` (synchronous part) | fixtures: fake ccloop `execute` (12.9 s), `driverHarness` `git` (10.0 s + 3.4 s), `requirementHarness` `git` (5.6 s); production: `snapshot.ts` `git` (6.8 s), `machineIdentity` `ioreg` (5.1 s), `ps` (1.0 s) |
+| 10.1% | `fsync` | production: `archive.ts` publish (21.7 s of 27.4 s), service lock (3.6 s), store open (0.9 s) |
+| 5.1% | SQLite / store | store creation (DDL of the 118-statement initial schema) |
+| 3.3% | `scryptSync` | panel auth fixtures; 48–61% of the files that log in |
+| 3.6% | vitest module loading | already cached (`fsModuleCache`) |
+
+Micro-measurements (`storebench.mts`, `ddl.mts`, load ≈ 10–20): `machineIdentity()` 17.5–27.7 ms per call (one `ioreg`
+spawn), called twice per store open; `ps -p <self> -o lstart=` 3.9 ms; a fresh control store opens in p50 342 ms
+(min 188); the initial schema alone takes 93 ms in a file (82 ms with `synchronous=OFF`, 133 ms in WAL) and 7.7 ms in
+memory. One artifact publish costs one file fsync and five directory fsyncs (`archive.ts` `publishOnce`) plus the
+SQLite commit (`synchronous=FULL`, rollback journal).
+
+### C. Findings outside the test suite
+
+1. **Leaked ccloop workers, still today.** `ps` shows 34 `worker.js` processes with ppid 1, 0.5–0.6% CPU each (≈ 20% of
+   one core in total, continuously): 19 from `ccloop-wt/634-liveness`, 4 from a `liveness-eperm` worktree, **11 from the
+   current ccloop main `dist`** (17–18 h old). 33 of the 34 `--source-dir`s no longer exist. All come from ccloop's
+   `tests/control/taskResultFixture.ts` (`mkdtemp("/private/tmp/results-task2-")`), outside the scoped temp root that
+   Orca's leak guard (§9.10 item 3) covers; ccloop has no such guard. The product defect behind the test leak: a worker
+   whose source directory is gone keeps polling forever (round five fixed only the failure path). In production a
+   cleaned-up run directory leaves the same orphan.
+2. **Every store open spawns `ioreg` twice and `ps` once** (≈ 40–60 ms): `machineIdentity()` in `openControlStore` and
+   again in `acquireServiceLock`, and the owner's own start time. Neither value can change within a process. Every CLI
+   command that opens the store pays it; so does every test that opens one.
+3. **Artifact publication is O(files) in fsyncs.** One content-addressed directory per artifact, each published with
+   six fsyncs and its own transaction. A run archive with K files pays ≈ 6K fsyncs plus K commits.
+4. **ccmem prompt hook** (159 prompts since the acceptor deploy, `metrics.jsonl`): `ms_total` p50 587 / p90 855 ms;
+   `retrieval_embed_ms` p50 368 / p90 538 (prompt clipped to 2,000 characters, bge-m3 over HTTP); everything else
+   p50 179 ms (db 32, cosine 30, the rest is the context write and assembly). No 100× exists here while an embedding
+   is on the critical path; the options (shorter query text, a smaller model, or injecting the vector result one turn
+   late) change retrieval quality and are the operator's call after an offline evaluation.
+
+### D. Slices, in order (each: own worktree, spec section or design note, independent review when it changes a
+contract, `npm test` in the touched repo, `--ff-only` into main)
+
+| # | slice | repo | why first | proves itself by |
+|---|---|---|---|---|
+| R9-1 | worker exits when its source directory is gone; the fixture stops its workers; a ccloop leak guard like Orca's | ccloop | production CPU and correctness; every ccloop test run adds orphans | a criterion that removes a live worker's source dir and sees it exit (< 2 s); the guard names a planted orphan; mutation: drop the exit → red |
+| R9-2 | process-memoised `machineIdentity()` and own start time | Orca | ≈ 50 ms on every CLI command and store open; 2 lines of state | spawn count per store open 3 → 0 after the first (counted with `spawnprobe.mjs`); host-mismatch criteria still red-able through the seam |
+| R9-3 | test fixtures: template control store per worker (clone the file, rewrite the identity row), template git repos copied instead of re-created, a scrypt cost seam for tests | Orca (tests only, plus one seam) | spawn + fsync + DDL + scrypt are ≈ 40% of the sampled CPU | the 30-file sample re-run: summed CPU and wall before/after at comparable load; production parameters unchanged (a criterion pins N=2^17 in `hashPassword`) |
+| R9-4 | batched artifact publication: stage all, fsync files, one rename per artifact, parent directories fsynced once per batch, one transaction | Orca | O(K) → O(1) fsyncs per archive; production latency of every run's settle | crash criteria at each new boundary (same SIGKILL style as the archive's existing ones); fsync count per K-file archive; spec first (changes a durability argument) |
+| R9-5 | content-addressed test results: a file's green result is reused when the hash of everything it reads is unchanged | Orca | the only lever with an order of magnitude on `test:full` re-runs | spec first; shares the blindness rule and tree-hash keys with test-dedup §16; a planted change in a transitive import must invalidate |
+| R9-6 | flow/kernel import cycle (the next structural slice named in round eight) | Orca | technical debt on the main execution path | `check-imports` baseline lowered; named removed edges |
+| R9-7 | test builders for ccloop / ccmem / SyncSkill (§A) | three repos | ≈ 10k lines, no behaviour | per-file test counts unchanged; duplicated-line share from `dup.mjs` |
+
+Not scheduled this round, with the reason: ccmem query-embedding changes (§C.4, needs the operator and a paid
+evaluation); ccmem #656 slice 2 (operator: separate session); release and `test:full` (Rule 18: only for a release).
+
+Success criteria for the round as a whole (commands): `node docs/research/2026-12-09-r9-baseline/agg.mjs <profiles>`
+over the same 30 files shows spawn + fsync + scrypt + store creation reduced by at least half; `ps -axo ppid,command |
+grep -c 'control/worker.js'` stays 0 after a full ccloop `npm test`; `node scripts/check-imports.mjs` exit 0 with a
+lower baseline.

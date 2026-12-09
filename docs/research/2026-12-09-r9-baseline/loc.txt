@@ -1,0 +1,12 @@
+== Orca e76dd035
+src files=917 lines=  160614
+test files=1677 lines=  228503
+== ccloop ef5312a
+src files=155 lines=   31091
+test files=346 lines=   60850
+== ccmem 753fab5
+src files=146 lines=   30800
+test files=211 lines=   49268
+== syncskill 0262dab
+src files=44 lines=   19435
+test files=134 lines=   32543

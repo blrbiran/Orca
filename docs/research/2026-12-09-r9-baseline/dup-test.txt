@@ -1,0 +1,60 @@
+===== Orca tests
+W=8 files=1677 nontrivial=153084 duplicated=9481 (6.2%)
+top files:
+  612/612 .superpowers/sdd/2026-10-11-feedback-followup/task14-claude-diagnostic-evidence/source-baseline/tests/runtime/claude/claudePhaseRunner.test.ts
+  612/612 .superpowers/sdd/2026-10-11-feedback-followup/task14-claude-diagnostic-evidence/source-diagnostic/tests/runtime/claude/claudePhaseRunner.test.ts
+  297/297 .superpowers/sdd/2026-10-11-feedback-followup/task14-claude-diagnostic-evidence/source-baseline/tests/runtime/claude/claudeAgentAdapter.test.ts
+  297/297 .superpowers/sdd/2026-10-11-feedback-followup/task14-claude-diagnostic-evidence/source-diagnostic/tests/runtime/claude/claudeAgentAdapter.test.ts
+  202/202 .superpowers/sdd/2026-10-10-task-results/task-4-evidence/result4-freeze-focused.untracked/tests/panel/taskResults.test.ts
+  202/202 .superpowers/sdd/2026-10-10-task-results/task-4-evidence/result4-freeze-types.untracked/tests/panel/taskResults.test.ts
+  199/199 .superpowers/sdd/2026-10-10-task-results/task-4-evidence/result4-green-freshness-and-route.untracked/tests/panel/taskResults.test.ts
+  199/199 .superpowers/sdd/2026-10-10-task-results/task-4-evidence/result4-green-last-focused.untracked/tests/panel/taskResults.test.ts
+  199/200 .superpowers/sdd/2026-10-10-task-results/task-4-evidence/result4-red-snapshot-revision.untracked/tests/panel/taskResults.test.ts
+  184/369 tests/panel/taskResults.test.ts
+  144/144 .superpowers/sdd/2026-10-10-task-results/task-4-evidence/result4-green-complete.untracked/tests/panel/taskResults.test.ts
+  144/146 .superpowers/sdd/2026-10-10-task-results/task-4-evidence/result4-red-freshness.untracked/tests/panel/taskResults.test.ts
+===== ccloop tests
+W=8 files=346 nontrivial=38899 duplicated=6084 (15.6%)
+top files:
+  1703/3272 tests/persistence/fileStore.test.ts
+  1378/3092 tests/controller/runLoop.integration.test.ts
+  618/1357 tests/controller/leaseLifecycle.integration.test.ts
+  303/819 tests/validation/evidence.test.ts
+  191/549 tests/controller/resumeLoop.integration.test.ts
+  147/148 tests/fixtures/fake-claude-cli-multi.mjs
+  147/163 tests/fixtures/fake-claude-cli.mjs
+  108/731 tests/runtime/claude/claudePhaseRunner.test.ts
+  75/147 tests/control/materialize.test.ts
+  75/76 tests/control/optionalMaterializeFixture.ts
+  72/488 tests/registry/zeroWrite.test.ts
+  68/364 tests/controller/taskResultCapture.test.ts
+===== ccmem tests
+W=8 files=211 nontrivial=33547 duplicated=4890 (14.6%)
+top files:
+  2325/4769 tests/integration/daemon-loop.test.mjs
+  784/1590 tests/integration/admin-cron-command.test.mjs
+  583/2096 tests/integration/stop-daemon-flow.test.mjs
+  149/1672 tests/integration/admin-daemon-command.test.mjs
+  101/352 tests/integration/stats-command.test.mjs
+  92/1159 tests/integration/admin-diagnose-command.test.mjs
+  92/297 tests/integration/forget-pin-cache.test.mjs
+  87/499 tests/integration/prompt-submit-retrieval.test.mjs
+  73/428 tests/integration/stop-hook-dispatch.test.mjs
+  58/577 tests/integration/save-list-session-start.test.mjs
+  50/126 tests/integration/daemon-stop-wait-budget.test.mjs
+  49/810 tests/integration/plist-drift.test.mjs
+===== syncskill tests
+W=8 files=134 nontrivial=20926 duplicated=3350 (16.0%)
+top files:
+  459/1097 tests/integration/reconciliation-cli.test.ts
+  396/1044 tests/integration/sync-engine.test.ts
+  312/723 tests/integration/sync-cli.test.ts
+  298/1202 tests/integration/transport.test.ts
+  258/1478 tests/unit/source.test.ts
+  214/450 tests/unit/refresh.test.ts
+  182/356 tests/integration/source-update-force.test.ts
+  153/504 tests/integration/server-cli.test.ts
+  151/481 tests/unit/install.test.ts
+  113/260 tests/unit/conflict.test.ts
+  79/808 tests/unit/config-doctor.test.ts
+  77/194 tests/integration/source-remove.test.ts

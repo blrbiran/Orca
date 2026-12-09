@@ -1,0 +1,52 @@
+files 30, profiled ms 271857
+ 44.2%  120060 ms  idle (waiting: timers, child processes, IO)
+ 20.9%   56816 ms  spawn (child processes, sync part)
+ 10.1%   27389 ms  fsync
+  7.0%   18955 ms  orca src (other)
+  5.1%   13834 ms  sqlite/store
+  3.6%    9839 ms  vitest/module loading
+  3.3%    9015 ms  scrypt (password hashing)
+  0.7%    1956 ms  test code
+  0.7%    1945 ms  gc
+  0.6%    1684 ms  other: lstat
+  0.6%    1589 ms  other: mkdir
+  0.3%     735 ms  other: (program)
+  0.3%     723 ms  other: readFileUtf8
+  0.3%     690 ms  other: _parse
+--- top functions
+ 120060 (idle) 
+  55425 spawn 
+  27389 fsync 
+  13674 (anon) src/control/store.ts
+   9015 scryptSync node:internal/crypto/scrypt
+   2334 recordInTransaction src/control/projectionJournal.ts
+   2013 _runInlinedModule nm/vitest/dist/module-evaluator.js
+   1945 (garbage collector) 
+   1769 Script node:vm
+   1662 lstat 
+   1653 keys nm/vitest/dist/chunks/index.C4tKZ0yW.js
+   1589 mkdir 
+   1305 appendActivity src/control/activity.ts
+   1304 eq nm/vitest/dist/chunks/index.C4tKZ0yW.js
+   1248 writeCanonicalRecord src/control/snapshot.ts
+    977 seedHistoricalFiniteBudget tests/control/fixtures/web.ts
+    972 persistCommandOutcome src/control/commandLedger.ts
+    922 saveRun src/control/budget.ts
+    911 (anon) src/control/archive.ts
+    859 writeGroupBodyInTransaction src/control/groupWrites.ts
+    761 normalizeSpawnArguments node:child_process
+    735 (program) 
+    723 readFileUtf8 
+    690 _parse nm/zod/v3/types.js
+    660 encode src/control/canonicalJson.ts
+--- files where scrypt > 20%
+  48% of 2929 ms tests_panel_debugMembershipWriters.test.ts
+  61% of 12511 ms tests_panel_openGroupDeltas.test.ts
+--- files where idle > 50%
+  62% of 992 ms tests_commands_preexistingFailureWaitingLines.test.ts
+  54% of 15455 ms tests_control_groupAllowances.test.ts
+  52% of 15907 ms tests_control_requirementDraftEdit.test.ts
+  96% of 8631 ms tests_memory_ccmemAdapter.test.ts
+  55% of 775 ms tests_panel_assemblyHandoffGrace.test.ts
+  96% of 1305 ms tests_panel_compactReviews.test.ts
+  98% of 4556 ms tests_skills_syncskill.test.ts

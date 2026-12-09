@@ -1,0 +1,16 @@
+spawn total ms 55553
+  12887 execute@tests/control/fixtures/driverPort.ts:24 <- collect@tests/control/fixtures/driverPort.ts:219 <- collect@src/control/profiles.ts:103
+   9974 git@tests/control/fixtures/driverHarness.ts:17 <- driverHarness@tests/control/fixtures/driverHarness.ts:18
+   5590 g@tests/control/fixtures/requirementHarness.ts:191 <- requirementHarness@tests/control/fixtures/requirementHarness.ts:187
+   3439 git@tests/control/fixtures/driverHarness.ts:17 <- commitFiles@tests/control/debugClosing.test.ts:83 <- debugHarness@tests/control/debugClosing.test.ts:136
+   2930 git@src/control/snapshot.ts:39 <- captureSnapshot@src/control/snapshot.ts:52 <- archiveRun@src/control/archive.ts:294
+   2782 machineIdentity@src/service/serviceLock.ts:10 <- acquireServiceLock@src/service/serviceLock.ts:41 <- openControlStore@src/control/store.ts:50
+   2291 machineIdentity@src/service/serviceLock.ts:10 <- openControlStore@src/control/store.ts:50 <- openTestStore@tests/control/fixtures/store.ts:12
+   2176 git@src/control/snapshot.ts:39 <- verifySnapshot@src/control/snapshot.ts:95
+   1743 git@src/control/snapshot.ts:39 <- captureSnapshot@src/control/snapshot.ts:52
+   1182 alphaGit@tests/control/fixtures/multiRequirement.ts:28 <- multiHarness@tests/control/fixtures/multiRequirement.ts:12
+   1020 defaultStartTimeOf@src/service/serviceLock.ts:33 <- acquireServiceLock@src/service/serviceLock.ts:41 <- openControlStore@src/control/store.ts:50
+    833 execute@tests/control/fixtures/driverPort.ts:24 <- collect@tests/control/fixtures/driverPort.ts:219 <- t.fake.port.collect@tests/control/fixtures/singleCallAnswers.ts:29
+    724 runGit@src/scheduler/gitExec.ts:14 <- git@src/scheduler/gitExec.ts:8 <- revParse@src/control/workspace.ts:71
+    500 run@src/control/requirementOverview.ts:41 <- (anon)@src/control/requirementOverview.ts:309 <- overviewPathExists@src/control/requirementOverview.ts:298
+    404 runGit@src/scheduler/gitExec.ts:14 <- git@src/scheduler/gitExec.ts:8 <- registeredWorktree@src/control/workspace.ts:95

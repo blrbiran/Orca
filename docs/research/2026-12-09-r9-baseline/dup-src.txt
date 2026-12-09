@@ -1,0 +1,102 @@
+===== Orca src
+W=8 files=818 nontrivial=88549 duplicated=1288 (1.5%)
+top files:
+  492/3428 src/panel/operations.ts
+  90/475 src/control/migrations.ts
+  82/132 web/src/types.ts
+  72/100 src/metrics/types.ts
+  56/319 src/scheduler/reconcile.ts
+  46/719 scripts/live-driver-acceptance.ts
+  45/185 src/control/integrationCommands.ts
+  44/171 src/control/estimatePrompt.ts
+  38/264 web/src/BoardView.tsx
+  37/431 src/panel/api.ts
+  25/454 scripts/live-multi-dir-acceptance.ts
+  25/2494 src/control/webProtocol.ts
+  21/300 scripts/live-panel-http-acceptance.ts
+  20/698 src/control/stopIntent.ts
+  19/214 scripts/live-requirement-acceptance.ts
+top pairs (windows):
+  60 src/metrics/types.ts <> web/src/types.ts
+  26 scripts/live-driver-acceptance.ts <> scripts/live-panel-http-acceptance.ts
+  20 scripts/live-multi-dir-acceptance.ts <> scripts/live-requirement-acceptance.ts
+  20 scripts/live-panel-http-acceptance.ts <> scripts/live-requirement-acceptance.ts
+  18 scripts/live-driver-acceptance.ts <> scripts/live-multi-dir-acceptance.ts
+  18 scripts/live-driver-acceptance.ts <> scripts/live-requirement-acceptance.ts
+  16 scripts/live-multi-dir-acceptance.ts <> scripts/live-panel-http-acceptance.ts
+  8 scripts/extract-route-behaviour.mts <> scripts/snapshot-route-behaviour.mts
+  8 src/control/criteriaReview.ts <> src/control/integrationCommands.ts
+  8 src/control/criteriaReview.ts <> src/control/workspaceSettings.ts
+  8 src/control/folderChangeCommands.ts <> src/control/integrationCommands.ts
+  8 src/control/integrationCommands.ts <> src/control/workspaceSettings.ts
+===== ccloop src
+W=8 files=151 nontrivial=18677 duplicated=195 (1.0%)
+top files:
+  46/1742 src/controller/runLoop.ts
+  43/254 validation/v1/lib/scenarios.ts
+  24/52 .wolf/hooks/post-read.js
+  24/58 .wolf/hooks/pre-read.js
+  9/134 src/runtime/omp/ompProtocol.ts
+  9/109 src/runtime/omp/ompSingleCall.ts
+  8/54 .wolf/hooks/session-start.js
+  8/108 .wolf/hooks/stop.js
+  8/47 validation/v1/scripts/create-fixture.ts
+  8/103 validation/v1/scripts/finalize-review.ts
+  8/69 validation/v1/scripts/render-contract.ts
+top pairs (windows):
+  20 .wolf/hooks/post-read.js <> .wolf/hooks/pre-read.js
+  4 src/runtime/omp/ompProtocol.ts <> src/runtime/omp/ompSingleCall.ts
+  2 .wolf/hooks/session-start.js <> .wolf/hooks/stop.js
+  2 validation/v1/scripts/create-fixture.ts <> validation/v1/scripts/finalize-review.ts
+  2 validation/v1/scripts/create-fixture.ts <> validation/v1/scripts/render-contract.ts
+  2 validation/v1/scripts/finalize-review.ts <> validation/v1/scripts/render-contract.ts
+===== ccmem src
+W=8 files=146 nontrivial=19623 duplicated=417 (2.1%)
+top files:
+  51/562 scripts/lib/cmd/resurrect.mjs
+  28/603 scripts/lib/db.mjs
+  26/96 scripts/lib/recent-injections.mjs
+  20/1528 scripts/cli.mjs
+  20/265 scripts/lib/metrics-rollup.mjs
+  19/115 integrations/omp/ccmem-extension.ts
+  19/84 integrations/pi/ccmem-extension.ts
+  19/150 scripts/handlers/prompt-submit.mjs
+  19/125 scripts/handlers/session-start.mjs
+  18/378 scripts/daemon/loop.mjs
+  17/448 scripts/daemon/tasks/summarize-pending.mjs
+  17/451 scripts/daemon/tasks/weekly-synthesis.mjs
+  11/107 scripts/lib/admin/semantic.mjs
+  11/211 scripts/lib/cmd/stats.mjs
+  10/203 scripts/daemon/tasks/daily-maintenance.mjs
+top pairs (windows):
+  24 scripts/handlers/prompt-submit.mjs <> scripts/handlers/session-start.mjs
+  10 integrations/omp/ccmem-extension.ts <> integrations/pi/ccmem-extension.ts
+  8 scripts/lib/admin/semantic.mjs <> scripts/lib/cmd/stats.mjs
+  6 scripts/daemon/tasks/daily-maintenance.mjs <> scripts/daemon/tasks/monthly-meta-synthesis.mjs
+  4 scripts/daemon/tasks/contradiction-audit.mjs <> scripts/daemon/tasks/weekly-synthesis.mjs
+  4 scripts/daemon/tasks/summarize-pending.mjs <> scripts/lib/llm-prompts/monthly-meta-synthesis.mjs
+  4 scripts/handlers/prompt-submit.mjs <> scripts/handlers/stop.mjs
+  4 scripts/handlers/session-start.mjs <> scripts/handlers/stop.mjs
+  4 scripts/lib/cmd/forget.mjs <> scripts/lib/cmd/show.mjs
+  4 scripts/lib/cmd/list.mjs <> scripts/lib/cmd/resurrect.mjs
+  2 scripts/daemon/tasks/summarize-pending.mjs <> scripts/daemon/tasks/weekly-synthesis.mjs
+  2 scripts/lib/embedding/jina.mjs <> scripts/lib/embedding/ollama.mjs
+===== syncskill src
+W=8 files=44 nontrivial=12550 duplicated=220 (1.8%)
+top files:
+  48/1567 src/source.ts
+  42/2907 src/index.ts
+  35/344 src/core/manifest.ts
+  24/52 .wolf/hooks/post-read.js
+  24/58 .wolf/hooks/pre-read.js
+  14/563 src/install.ts
+  9/982 src/core/sync_engine.ts
+  8/54 .wolf/hooks/session-start.js
+  8/108 .wolf/hooks/stop.js
+  8/519 src/receiver/sync_receiver.mjs
+top pairs (windows):
+  20 .wolf/hooks/post-read.js <> .wolf/hooks/pre-read.js
+  14 src/install.ts <> src/source.ts
+  4 src/core/manifest.ts <> src/core/sync_engine.ts
+  2 .wolf/hooks/session-start.js <> .wolf/hooks/stop.js
+  2 src/core/manifest.ts <> src/receiver/sync_receiver.mjs
