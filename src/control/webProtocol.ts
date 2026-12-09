@@ -3391,3 +3391,10 @@ export const groupResultsSchema = z.object({
 export type RunResultsV1 = z.infer<typeof runResultsSchema>;
 export type GroupResultsV1 = z.infer<typeof groupResultsSchema>;
 export type ResultOutputV1 = z.infer<typeof resultOutputSchema>;
+// #644 R8-3: the results family's nested wire shapes, named for the Web (each the schema readRunResults parses with).
+export type ResultExplanationContentV1 = z.infer<typeof resultExplanationContentSchema>;
+export type ResultExplanationV1 = z.infer<typeof resultExplanationSchema>;
+export type ResultVerificationV1 = z.infer<typeof resultVerificationSchema>;
+export type ResultOutputStatusV1 = z.infer<typeof resultOutputStatusSchema>;
+export type ResultOutputMetadataV1 = z.infer<typeof resultOutputMetadataSchema>;
+export type ResultAttemptV1 = z.infer<typeof resultAttemptSchema>;

@@ -22,6 +22,12 @@ type AnyFree<T, D extends unknown[] = []> = D["length"] extends 10 ? true : IsAn
   : T extends (...args: never[]) => unknown ? true : T extends readonly (infer U)[] ? AnyFree<U, [...D, 0]>
   : T extends object ? (false extends { [K in keyof T]-?: AnyFree<T[K], [...D, 0]> }[keyof T] ? false : true) : true;
 type NoAny<T> = [AnyFree<T>] extends [true] ? true : false;
+// R8-3 (spec §3, review finding 9): a re-exported wire type may hold nothing JSON cannot carry.
+type JsonFree<T, D extends unknown[] = []> = D["length"] extends 10 ? true : IsAny<T> extends true ? true
+  : T extends bigint | Date | ReadonlyMap<unknown, unknown> | ReadonlySet<unknown> | ((...args: never[]) => unknown) ? false
+  : T extends readonly (infer U)[] ? JsonFree<U, [...D, 0]>
+  : T extends object ? (false extends { [K in keyof T]-?: JsonFree<T[K], [...D, 0]> }[keyof T] ? false : true) : true;
+type Json<T> = [JsonFree<T>] extends [true] ? true : false;
 
 export const BudgetAmount_mutual: Mutual<F.BudgetAmount, W.BudgetAmount> = true;
 export const BudgetAmount_noAny: NoAny<W.BudgetAmount> = true;
@@ -158,3 +164,27 @@ export const FlowListV1_exact: Exact<F.FlowListV1, W.FlowListV1> = true;
 export const FlowRunScheduledV1_mutual: Mutual<F.FlowRunScheduledV1, W.FlowRunScheduledV1> = true;
 export const FlowRunScheduledV1_noAny: NoAny<W.FlowRunScheduledV1> = true;
 export const FlowRunScheduledV1_exact: Exact<F.FlowRunScheduledV1, W.FlowRunScheduledV1> = true;
+export const ResultExplanationContentV1_mutual: Mutual<F.ResultExplanationContentV1, W.ResultExplanationContentV1> = true;
+export const ResultExplanationContentV1_noAny: NoAny<W.ResultExplanationContentV1> = true;
+export const ResultExplanationContentV1_exact: Exact<F.ResultExplanationContentV1, W.ResultExplanationContentV1> = true;
+export const ResultExplanationContentV1_json: Json<W.ResultExplanationContentV1> = true;
+export const ResultExplanationV1_mutual: Mutual<F.ResultExplanationV1, W.ResultExplanationV1> = true;
+export const ResultExplanationV1_noAny: NoAny<W.ResultExplanationV1> = true;
+export const ResultExplanationV1_exact: Exact<F.ResultExplanationV1, W.ResultExplanationV1> = true;
+export const ResultExplanationV1_json: Json<W.ResultExplanationV1> = true;
+export const ResultVerificationV1_mutual: Mutual<F.ResultVerificationV1, W.ResultVerificationV1> = true;
+export const ResultVerificationV1_noAny: NoAny<W.ResultVerificationV1> = true;
+export const ResultVerificationV1_exact: Exact<F.ResultVerificationV1, W.ResultVerificationV1> = true;
+export const ResultVerificationV1_json: Json<W.ResultVerificationV1> = true;
+export const ResultOutputStatusV1_mutual: Mutual<F.ResultOutputStatusV1, W.ResultOutputStatusV1> = true;
+export const ResultOutputStatusV1_noAny: NoAny<W.ResultOutputStatusV1> = true;
+export const ResultOutputStatusV1_exact: Exact<F.ResultOutputStatusV1, W.ResultOutputStatusV1> = true;
+export const ResultOutputStatusV1_json: Json<W.ResultOutputStatusV1> = true;
+export const ResultOutputMetadataV1_mutual: Mutual<F.ResultOutputMetadataV1, W.ResultOutputMetadataV1> = true;
+export const ResultOutputMetadataV1_noAny: NoAny<W.ResultOutputMetadataV1> = true;
+export const ResultOutputMetadataV1_exact: Exact<F.ResultOutputMetadataV1, W.ResultOutputMetadataV1> = true;
+export const ResultOutputMetadataV1_json: Json<W.ResultOutputMetadataV1> = true;
+export const ResultAttemptV1_mutual: Mutual<F.ResultAttemptV1, W.ResultAttemptV1> = true;
+export const ResultAttemptV1_noAny: NoAny<W.ResultAttemptV1> = true;
+export const ResultAttemptV1_exact: Exact<F.ResultAttemptV1, W.ResultAttemptV1> = true;
+export const ResultAttemptV1_json: Json<W.ResultAttemptV1> = true;

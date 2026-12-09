@@ -15,21 +15,23 @@ export type { BudgetAmount };
 import type { Amount } from "../../src/control/types.js";
 export type { Amount };
 import type {
-  ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1,
-  AllocationViewV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
-  CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ControlConfigV1, EstimateViewV1,
-  EvidenceManifestV1, FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, LiveNoteViewV1, OrchestrationViewV1,
-  OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, ProfileBindingV1, RecoveryViewV1, RepositoryWorkspaceV1,
-  RequirementSummaryV1, ResultOutputV1, RunActivityV1, RunResultsV1, TaskHandoffContentV1, TaskHandoffViewV1,
+  ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
+  AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1, CommandErrorV1,
+  CommandLookupV1, CommandSuccessV1, CommandTargetV1, ControlConfigV1, EstimateViewV1, EvidenceManifestV1,
+  FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1,
+  OverviewIssueV1, OverviewStepV1, ProfileBindingV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementSummaryV1,
+  ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
+  ResultOutputV1, ResultVerificationV1, RunActivityV1, RunResultsV1, TaskHandoffContentV1, TaskHandoffViewV1,
   UsageViewV1, WorkItemProgressV1,
 } from "../../src/control/webProtocol.js";
 export type {
-  ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1,
-  AllocationViewV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
-  CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ControlConfigV1, EstimateViewV1,
-  EvidenceManifestV1, FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, LiveNoteViewV1, OrchestrationViewV1,
-  OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, ProfileBindingV1, RecoveryViewV1, RepositoryWorkspaceV1,
-  RequirementSummaryV1, ResultOutputV1, RunActivityV1, RunResultsV1, TaskHandoffContentV1, TaskHandoffViewV1,
+  ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
+  AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1, CommandErrorV1,
+  CommandLookupV1, CommandSuccessV1, CommandTargetV1, ControlConfigV1, EstimateViewV1, EvidenceManifestV1,
+  FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1,
+  OverviewIssueV1, OverviewStepV1, ProfileBindingV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementSummaryV1,
+  ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
+  ResultOutputV1, ResultVerificationV1, RunActivityV1, RunResultsV1, TaskHandoffContentV1, TaskHandoffViewV1,
   UsageViewV1, WorkItemProgressV1,
 };
 
@@ -1063,54 +1065,12 @@ export const WEB_LOOP_PLANS: ReadonlyArray<{ planId: LoopPlanIdV1; version: numb
   { planId: "investigate", version: 5 },
 ];
 export interface OverviewV1 { schema: "orca-control-overview-v1"; epoch: string; changeSeq: number; groups: GroupSummaryV1[]; steps: OverviewStepV1[]; issues: OverviewIssueV1[] }
-
-export interface ResultExplanationContentV1 {
-    schema: 'task-result-v1';
-    goal: string;
-    completedWork: string[];
-    conclusions: string[];
-    outputs: Array<{
-        path: string;
-        label: string;
-    }>;
-    limitations: string[];
-}
-export interface ResultExplanationV1 {
-    status: 'available' | 'missing' | 'invalid' | 'unavailable';
-    reason: string | null;
-    content: ResultExplanationContentV1 | null;
-}
-export type ResultVerificationV1 = 'not-run' | 'in-progress' | 'passed' | 'failed' | 'unavailable';
-export type ResultOutputStatusV1 = 'available' | 'missing' | 'deleted' | 'symlink' | 'binary' | 'too-large' | 'changed' | 'unsafe' | 'unavailable';
-export interface ResultOutputMetadataV1 {
-    outputId: string;
-    path: string;
-    label: string;
-    origin: 'reported' | 'changed';
-    status: ResultOutputStatusV1;
-    byteLength: number | null;
-}
-export interface ResultAttemptV1 {
-    attempt: number;
-    current: boolean;
-    revision: number;
-    snapshotRevision: number | null;
-    execution: 'complete' | 'partial' | 'unavailable';
-    verification: ResultVerificationV1;
-    explanation: ResultExplanationV1;
-    outputs: ResultOutputMetadataV1[];
-    observations: Array<{
-        revision: number;
-        stage: 'execution' | 'verification';
-        verification: ResultVerificationV1;
-    }>;
-    /** Tester #539: the checks this attempt was retried after (panel/taskResults.ts); absent when none or from older servers. */
-    checkRetries?: Array<{ rejectCategory: string; command: string | null; count: number }>;
-}
 export type ResultRunViewV1 = RunViewV1 & {
     blockedReason: string | null;
     continuable: boolean;
 };
+// R8-3 residue: the server's z.infer of savedResultEligibilityViewSchema is wider than the wire (its `.refine`s do not
+// narrow `recoveryOf`); narrowing them retypes ccloopPort.ts's producer, so the Web keeps the narrowed form here.
 export type SavedResultEligibilityV1={status:"unavailable";reason:string}|{status:"eligible";authorityKind:"execution-format-failure-v1"|"legacy-published-candidate-v1"|"execution-complete-before-verification-v1";sourceIdentity:{groupId:string;workItemId:string;taskId:string;runId:string;generation:number;graphVersion:number;targetVersion:number;executionId:string;envelopeHash:string};rawExecutionTokens:number|null;recoveryOf:Extract<RecoveryOf,{normalizedExecutionHash:string}>;limitation:"published-candidate-only; current membership and settled accounting require controller admission"}|{status:"eligible";authorityKind:"execution-without-final-v1";verificationOnly:true;sourceIdentity:{groupId:string;workItemId:string;taskId:string;runId:string;generation:number;graphVersion:number;targetVersion:number;executionId:string;envelopeHash:string};rawExecutionTokens:number;recoveryOf:Extract<RecoveryOf,{kind:"verification-only-v1"}>;limitation:"published-candidate-only; current membership and settled accounting require controller admission"};
 
 /**
