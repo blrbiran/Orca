@@ -2,7 +2,8 @@ import { deliverSchedulerWakes, type WakeHandlers } from "../control/dispatch.js
 import type { AdmissionGate } from "../control/admissionGate.js";
 import { advanceGroupMembership } from "../control/groupMembershipBackfill.js";
 import { ControlError, type KnownControlErrorCode } from "../control/errors.js";
-import { archiveAdmission, type ExecutionDriver } from "../control/executionDriver.js";
+import { archiveAdmission } from "../control/driverCore.js";
+import type { ExecutionDriver } from "../control/executionDriver.js";
 import { ORCHESTRATION_ACTOR } from "../control/orchestration.js";
 import type { ImportCommand, ImportOrigin } from "../control/planImport.js";
 import { publishPending } from "../control/projection.js";

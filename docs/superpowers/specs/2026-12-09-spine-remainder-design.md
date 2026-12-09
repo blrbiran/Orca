@@ -528,3 +528,35 @@ Mutations, each seen red:
 | (e) re-export a type from `flow/views.ts` | gate exit 1, 352 > 83 |
 | (f) a server GET path renamed | `webPathsResolve` red, naming `controlApi.ts: /api/control/groups/:p/decisions` |
 | (g) `tokenPolicy.ts` changed alone | `npm test --dry-run` selects the Web typecheck. A change to `scheduler/preflight.ts` does not. The `b7bf4100` rule did not select it for `tokenPolicy.ts` |
+
+## 10. As built: R8-2 (2026-12-09, branch `refactor/644-r8-spine-2`, on `367d6fae`)
+
+Appended after publication (Rule 13): the text above is unchanged. Evidence is in `docs/research/evidence/644-r8-2/`.
+Each mutation ran in a `git clone --local` copy, and each restore was 0 / 0 bytes (`git diff`, `git diff --cached`).
+
+- **The leaf.** `src/control/driverCore.ts` (283 lines) holds the §3 R8-2 closure exactly: 11 functions and constants,
+  `DriverCrash`, the 5 driver types, and the 9 types brought in from cycle members. `CheckSpec` and `Prechecked` gained
+  an `export`; nothing else changed. Its imports are 6 value modules (`archive`, `budget`, `ccloopPort`, `errors`,
+  `queries`, `singleCall`) and 19 type-only ones; none is in the driver's cycle.
+- **Byte check** (`bytecheck.cjs` over `ranges.json`, against `367d6fae`): 17 ranges, all byte-identical; one with an
+  added `export`. A one-character edit in a moved range turns it red (exit 1).
+- **Re-exports.** `executionDriver.ts`, `integrationPass.ts`, `dirPlacement.ts`, `multiLanding.ts`,
+  `acceptAttemptDriver.ts` and `driverLanding.ts` re-export what they gave up. All 15 `src` importers of the moved names
+  now import `driverCore.js` (or `dirGroup.js` for `groupRepoId`), the ones outside the cycle too, so the
+  `executionDriver.ts` re-exports serve tests only. `driverHandoff.ts` keeps its edge (orchestration recursion).
+- **Ratchet** (`ratchet.cjs tests`): **63** import declarations in 63 test files take a moved name from
+  `executionDriver.js` (76 names). `web/tests`: 0. R8-5 removes the re-exports when this is 0.
+- **Import gate:** cycles 17 → **19**, files in cycles 121 → **112**, largest 20 → **20**, cyclic edges 254 → **228**,
+  boundary 1, Web type graph 83. That is the §3 estimate exactly, so the closure was complete. The baseline diff is two
+  count lines and 26 removed edges, no added edge.
+- **Hygiene:** `tsc --noUnusedLocals` prints the same diagnostics as `main` (`noUnusedLocals-diff-vs-main.log`, 0 bytes):
+  the imports the move left unused were removed.
+- **Gate:** `npm test` exit 0: 210 files selected, 1,450 passed, 3 skipped (the three env-gated real-tool tests,
+  named in the log), 119 deferred to `test:full` (≥ 30 s or real ccloop), load 43–42. `npm run typecheck` exit 0.
+  `npm run build` exit 0. Bundle: the sha256 of all 10 `web/dist` files except the stamp equals R8-1's.
+- **Line delta:** `src` +342 / −282 (`driverCore.ts` +283; `executionDriver.ts` 2,927 → 2,731).
+
+| Mutation | Result |
+|---|---|
+| `driverLanding.ts` takes `write` from `./executionDriver.js` again | gate exit 1: 7 new cyclic edges, 228 → 235 |
+| one character changed in moved `savedReport` | byte check exit 1, naming `executionDriver.ts:1808-1812` |

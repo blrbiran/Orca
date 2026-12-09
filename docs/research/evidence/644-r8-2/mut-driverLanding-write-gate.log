@@ -1,0 +1,12 @@
+import cycles: 18 (baseline 19), 114 files (baseline 112), largest 20 (baseline 20), 235 cyclic edges (baseline 228)
+boundary violations: 1 (baseline 1)
+web type graph: 83 src files (cap 83)
+  NEW CYCLIC EDGE: src/control/driverHandoff.ts -> src/control/driverLanding.ts
+  NEW CYCLIC EDGE: src/control/driverLanding.ts -> src/control/executionDriver.ts
+  NEW CYCLIC EDGE: src/control/executionDriver.ts -> src/control/driverLanding.ts
+  NEW CYCLIC EDGE: src/control/executionDriver.ts -> src/control/integrationPass.ts
+  NEW CYCLIC EDGE: src/control/executionDriver.ts -> src/control/multiLanding.ts
+  NEW CYCLIC EDGE: src/control/integrationResolve.ts -> src/control/driverLanding.ts
+  NEW CYCLIC EDGE: src/control/multiLanding.ts -> src/control/integrationPass.ts
+a new cyclic edge or boundary violation is a call to check the boundary; if it belongs, run --write and review the diff
+exit=1

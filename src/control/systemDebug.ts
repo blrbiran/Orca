@@ -8,7 +8,7 @@ import { applyWebCommand } from "./commandLedger.js";
 import { DEBUG_DEFAULT_EXECUTION_POLICY, DEBUG_DEFAULT_MAX_FILES_TOUCHED, DEBUG_REJECT_ON, DEBUG_TASK_ID, DEBUG_VERIFIER_TYPE, debugPlanId } from "./debugPlan.js";
 import { isTerminallyFailedRun, MODEL_UNAVAILABLE_CAUSE, resumableBlockedRun, WORKER_LOST_CAUSE, type DriveRecord } from "./driveRecord.js";
 import { validTerminalClosure } from "./terminalRunClosure.js";
-import { groupStopped } from "./executionDriver.js";
+import { groupStopped } from "./driverCore.js";
 import { ControlError } from "./errors.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { buildModelReviewPlanSource } from "./modelReview/plan.js";

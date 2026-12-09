@@ -1,0 +1,19 @@
+same src/control/executionDriver.ts:108-134 2046 bytes
+same src/control/executionDriver.ts:146-200 3499 bytes
+same src/control/executionDriver.ts:202-214 805 bytes
+same src/control/executionDriver.ts:216-245 2123 bytes
+same src/control/executionDriver.ts:247-248 262 bytes
+same src/control/executionDriver.ts:265-271 547 bytes
+same src/control/executionDriver.ts:318-344 1262 bytes
+same src/control/executionDriver.ts:352-368 1220 bytes
+same src/control/executionDriver.ts:385-387 224 bytes
+same src/control/executionDriver.ts:397-400 404 bytes
+DIFF src/control/executionDriver.ts:1808-1812 391 bytes (added export)
+same src/control/integrationPass.ts:40-40 133 bytes
+same src/control/dirPlacement.ts:40-67 1387 bytes
+same src/control/multiLanding.ts:45-45 141 bytes
+same src/control/multiLanding.ts:84-92 783 bytes (added export)
+same src/control/acceptAttemptDriver.ts:55-58 234 bytes
+same src/control/driverLanding.ts:499-499 158 bytes
+1 ranges differ
+exit=1

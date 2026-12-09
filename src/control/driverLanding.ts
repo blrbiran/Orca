@@ -18,7 +18,7 @@ import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { reportedDecisionsOf, type ReportedDecisions } from "./reportedDecisions.js";
 import { ccloopEvidenceString, runEvidence, runLedgerEvents, writeRunLedger, type PendingEntry } from "./runLedger.js";
 import { flowGroupOf, isDirFlowGroup, isFlowChildGroup } from "../flow/groups.js";
-import { recordLandedTip } from "./dirGroup.js";
+import { groupRepoId, recordLandedTip } from "./dirGroup.js";
 import { isMultiGroup, multiDirOf, multiPrimaryRepoId } from "./multiGroup.js";
 import { reopenMultiLanding } from "./multiLandingRecord.js";
 import { appendFlowDecision } from "../flow/store.js";
@@ -32,7 +32,7 @@ import { ORCA_IDENTITY, git } from "../scheduler/gitExec.js";
 import { AgentsRunRefused, TERMINAL_OUTCOMES, cloneDirOf, latestAttemptSha, loopDirOf, runTask } from "../scheduler/ccloopRunner.js";
 import { netChangeSet } from "../scheduler/harvest.js";
 import { markersRemaining, materialiseConflict, pinConflictCommit, rebuildMergeCommit, synthesizeReconcileContractOf } from "../scheduler/reconcile.js";
-import { blockRun, describeError, groupRepoId, readDriverRun, savedReport, saveDriverRun, write, type DriverContext, type DriverRun, type ExecutionDriverDeps } from "./executionDriver.js";
+import { blockRun, describeError, readDriverRun, savedReport, saveDriverRun, write, type DriverContext, type DriverRun, type ExecutionDriverDeps } from "./driverCore.js";
 import { QUIET_GIT, compareAndSwap, conflictPathOf, extraLandingPathOf, incomingRefOf, landingPathOf, postMergeCheckPathOf, reconcileRunsDirOf, removeOwnPath, revParse, workBranchRef } from "./workspace.js";
 import { judgmentLine, runCheckSequence, taskChangeJudge, type CheckFailure, type PostMergeOutcome, type TaskChange } from "./checkCommand.js";
 import { recordActivity } from "./activity.js";
@@ -44,6 +44,9 @@ import type { PostMergeCheckRecord, ReconcileRecord } from "./driveRecord.js";
 import type { ControlStore } from "./store.js";
 import type { PlanFile, PlanTask } from "../scheduler/planFile.js";
 import type { FrozenSlot } from "./agentSelection.js";
+import type { PostMergeCheck } from "./driverCore.js";
+// #644 R8-2: declared in driverCore.ts (outside the driver's import cycle); re-exported for existing importers.
+export type { PostMergeCheck } from "./driverCore.js";
 
 /**
  * Execution driver spec §5. Nothing here runs in the person's checkout: every merge happens in a
@@ -496,7 +499,6 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
  * A red blocks at D; `orca recovery retry --run <id>` (resumeBlockedDriverRun: back to `collected`) merges onto the
  * then-current tip and checks again, after a person fixed the group branch.
  */
-export interface PostMergeCheck { controller: AbortController; old: string; next: string; settled: { outcome: PostMergeOutcome } | { error: unknown } | null }
 /** For a step called outside a driver (a criterion calling stepD itself); a driver owns its own map. */
 const unownedPostMergeChecks = new Map<string, PostMergeCheck>();
 function postMergeChecksOf(context: DriverContext | undefined): Map<string, PostMergeCheck> {

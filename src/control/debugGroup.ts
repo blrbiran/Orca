@@ -21,7 +21,7 @@ import { commandPrincipalFor } from "./commandClient.js";
 import { readDebugMark, type DebugMark } from "./debugChecks.js";
 import { buildDebugPlanSource, DEBUG_TEST_DIRS, debugPlanId } from "./debugPlan.js";
 import { ControlError } from "./errors.js";
-import { describeError, groupStopped } from "./executionDriver.js";
+import { describeError, groupStopped } from "./driverCore.js";
 import { findDecision, integrationTargetRef } from "./ledgerAtRef.js";
 import { normalizeControlPlan, writeImportedPlan } from "./planImport.js";
 import { readVersions } from "./queries.js";

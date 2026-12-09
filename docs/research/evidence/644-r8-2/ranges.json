@@ -1,0 +1,19 @@
+[
+  ["src/control/executionDriver.ts", 108, 134],
+  ["src/control/executionDriver.ts", 146, 200],
+  ["src/control/executionDriver.ts", 202, 214],
+  ["src/control/executionDriver.ts", 216, 245],
+  ["src/control/executionDriver.ts", 247, 248],
+  ["src/control/executionDriver.ts", 265, 271],
+  ["src/control/executionDriver.ts", 318, 344],
+  ["src/control/executionDriver.ts", 352, 368],
+  ["src/control/executionDriver.ts", 385, 387],
+  ["src/control/executionDriver.ts", 397, 400],
+  ["src/control/executionDriver.ts", 1808, 1812],
+  ["src/control/integrationPass.ts", 40, 40],
+  ["src/control/dirPlacement.ts", 40, 67],
+  ["src/control/multiLanding.ts", 45, 45],
+  ["src/control/multiLanding.ts", 84, 92],
+  ["src/control/acceptAttemptDriver.ts", 55, 58],
+  ["src/control/driverLanding.ts", 499, 499]
+]

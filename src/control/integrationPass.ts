@@ -7,10 +7,10 @@ import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { join } from "node:path";
 import { z } from "zod";
 import { recordActivity } from "./activity.js";
-import { isDirGroup } from "./dirGroup.js";
+import { groupRepoId, isDirGroup } from "./dirGroup.js";
 import { isMultiGroup } from "./multiGroup.js";
 import { ControlError } from "./errors.js";
-import { groupRepoId, groupStopped, write } from "./executionDriver.js";
+import { groupStopped, write } from "./driverCore.js";
 import {
   BranchMissing, ChildTimeout, RemoteFailure, conflictedNames, fetchInto, gitChild, gitOk, isAncestor, oneLine, pushPorcelain, refTip, remoteHas, revParse,
 } from "./integrationGit.js";
@@ -30,14 +30,16 @@ import { ORCA_IDENTITY } from "../scheduler/gitExec.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
 import type { runTask } from "../scheduler/ccloopRunner.js";
-import { integrateWorkingTree, type WorkingTreeCrashPoint, type WorkingTreeHooks } from "./workingTreeDelivery.js";
+import { integrateWorkingTree, type WorkingTreeHooks } from "./workingTreeDelivery.js";
+import type { IntegrationCrashPoint } from "./driverCore.js";
+// #644 R8-2: declared in driverCore.ts (outside the driver's import cycle); re-exported for existing importers.
+export type { IntegrationCrashPoint } from "./driverCore.js";
 
 /**
  * Integration spec §5-§6: once per driver round, after the runs and the requirement exports, each due group's landed
  * work is carried to where its scheme says -- a local branch, a remote branch, the group's own branch on a remote.
  * One group at a time, in group id order; every git child is bounded (integrationGit.ts).
  */
-export type IntegrationCrashPoint = "after-pending" | "after-publish" | "after-pr-create" | "after-pr-ready" | WorkingTreeCrashPoint;
 export interface IntegrationDeps {
   store: ControlStore; roots: WorkspaceRoots; repoPathOf(repoId: string): string; now(): number;
   /** The `gh` the PR step (spec §6.4, Task 4) runs. */

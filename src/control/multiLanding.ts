@@ -38,11 +38,12 @@ import { vaultGit } from "../flow/vault/vault.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
+import type { CheckSpec, MultiLandingCrashPoint, MultiPrecheck, PrecheckResult, Prechecked } from "./driverCore.js";
+// #644 R8-2: declared in driverCore.ts (outside the driver's import cycle); re-exported for existing importers.
+export type { MultiLandingCrashPoint, MultiPrecheck, PrecheckResult } from "./driverCore.js";
 
 export { initialLanding, readMultiLanding } from "./multiLandingRecord.js";
 export type { LandingScheme, MultiLanding, MultiPlanEntry } from "./multiLandingRecord.js";
-
-export type MultiLandingCrashPoint = "multi-land-after-journal" | `multi-land-after-publish:${string}` | `multi-land-after-record:${string}`;
 
 /** The landing record of a group, or null for a group that is not multi / has none. */
 export function multiLandingOf(store: ControlStore, groupId: string): { multi: FrozenMultiDir; landing: MultiLanding | null } | null {
@@ -79,16 +80,6 @@ export function applyMultiDirLanding(deps: { store: ControlStore }, command: Mul
       } };
     },
   }).body;
-}
-
-interface CheckSpec { key: string; repo: string; repoId: string; target: string; commands: string[]; rev: string }
-interface Prechecked { plan: MultiPlanEntry[]; carried: Record<string, string>; checks: CheckSpec[] }
-export type PrecheckResult = { kind: "ready"; prechecked: Prechecked } | { kind: "blocked"; state: "blocked" | "folder-changed" | "folder-unwritable"; reason: string; failedKey: string | null; detail: string | null }
-  | { kind: "aborted" };
-
-/** One pre-check's settled outcome, kept in memory: a restart re-pre-checks from scratch (nothing was written). */
-export interface MultiPrecheck {
-  settled: null | { kind: "ready"; prechecked: Prechecked } | { kind: "blocked"; result: Extract<PrecheckResult, { kind: "blocked" }> } | { kind: "error"; error: unknown };
 }
 
 export interface MultiLandingDeps {

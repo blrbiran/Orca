@@ -10,7 +10,7 @@ import { git } from "../scheduler/gitExec.js";
 import { correctionClosedAtRef } from "./correctionState.js";
 import { readDebugMark, type ClosingRecord } from "./debugChecks.js";
 import type { DebugInputV1 } from "./debugInput.js";
-import { savedReport } from "./executionDriver.js";
+import { savedReport } from "./driverCore.js";
 import { integrationTargetRef } from "./ledgerAtRef.js";
 import { readGroup } from "./queries.js";
 import { reportedDebugOf, type DebugResult } from "./reportedDecisions.js";
