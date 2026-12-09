@@ -725,3 +725,12 @@ export const FlowSourcedV1_mutual: Mutual<F.FlowSourcedV1<number>, W.FlowSourced
 export const FlowSourcedV1_noAny: NoAny<W.FlowSourcedV1<number>> = true;
 export const FlowSourcedV1_exact: Exact<F.FlowSourcedV1<number>, W.FlowSourcedV1<number>> = true;
 export const FlowSourcedV1_json: Json<W.FlowSourcedV1<number>> = true;
+// R8-3 toolRules (src/control/toolRules.ts)
+export const FlowToolRuleStatusV1_mutual: Mutual<F.FlowToolRuleStatusV1, W.FlowToolRuleStatusV1> = true;
+export const FlowToolRuleStatusV1_noAny: NoAny<W.FlowToolRuleStatusV1> = true;
+export const FlowToolRuleStatusV1_exact: Exact<F.FlowToolRuleStatusV1, W.FlowToolRuleStatusV1> = true;
+export const FlowToolRuleStatusV1_json: Json<W.FlowToolRuleStatusV1> = true;
+export const FlowToolRulesReportV1_mutual: Mutual<F.FlowToolRulesReportV1, W.FlowToolRulesReportV1> = true;
+export const FlowToolRulesReportV1_noAny: NoAny<W.FlowToolRulesReportV1> = true;
+export const FlowToolRulesReportV1_exact: Exact<F.FlowToolRulesReportV1, W.FlowToolRulesReportV1> = true;
+export const FlowToolRulesReportV1_json: Json<W.FlowToolRulesReportV1> = true;

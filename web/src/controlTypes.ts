@@ -111,6 +111,8 @@ import type {
   ResolvedLevel as FlowResolvedLevelV1, FlowSettingsRead as FlowSettingsReadV1, Sourced as FlowSourcedV1,
 } from "../../src/flow/settings.js";
 export type { FlowResolvedLevelV1, FlowSettingsReadV1, FlowSourcedV1 };
+import type { ToolRuleStatus as FlowToolRuleStatusV1, ToolRulesReport as FlowToolRulesReportV1 } from "../../src/control/toolRules.js";
+export type { FlowToolRuleStatusV1, FlowToolRulesReportV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 
@@ -262,14 +264,6 @@ export type FlowTemplatesV1 = {
   templates: Array<{ id: string; version: number | null; title: { en?: string; zh?: string } | null; params: FlowTemplateParamV1[]; excludes: string[] }>;
 };
 export type FlowFolderImagesV1 = { schema: "orca-flow-folder-images-v1"; dir: string; files: string[]; truncated: boolean; limit: number };
-export type FlowToolRuleStatusV1 = "enforced" | "detected" | "recorded-only" | "refused";
-export type FlowToolRulesReportV1 = {
-  schema: "ccloop-tool-rules-report-v1"; agentKind: "claude" | "codex" | "omp"; baseline: string;
-  rules: Array<{
-    rule: { kind: "commands-closed" } | { kind: "exact" | "prefix"; value: string } | { kind: "network"; value: boolean } | { kind: "secretEnv"; name: string };
-    status: FlowToolRuleStatusV1; reason: string | null; phases: Array<"plan" | "execute" | "verify">; present?: boolean;
-  }>;
-};
 /** What a waiting step asks: an `ask` form, an effect's confirm card, or an agent's question / confirmation request. */
 export type FlowAskV1 =
   | { kind: "ask"; form: Record<string, { type: string; options?: string[]; default?: string | number | boolean; required?: boolean }>; candidates: Record<string, string[]>; defaults: Record<string, string | number | boolean>; freeText: boolean }
