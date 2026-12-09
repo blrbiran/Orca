@@ -752,3 +752,99 @@ Mutations, each seen red:
 | (b) `runViewSchema` `failureCode` → `failureCodeX`, before (`709a1c8f`) | root exit 2, including `webParity.test.ts:218` and `:235`. Web exit 2, but only in `web/tests` result fixtures (through `RunResultsV1`, moved in R8-1), with no `web/src` error: the widened copy hid the readers | 0/0 |
 | (b) the same, after R8-4 | Web exit 2 at `web/src/ControlGroupView.tsx:1091` and `RunReason.tsx:48/63/87`. Root exit 2 at the oracle's `RunViewV1`, `GroupViewV1` and `ResultRunViewV1` `Wider` lines (652, 656, 684) | 0/0 |
 | (c) `repositoryIntegrationSchema` `chosen` → `chosenX` | root exit 2 at `RepositoryIntegrationV1_shape` (l.678) only | 0/0 |
+
+## 13. As built: R8-3 remainder (2026-12-09, branch `refactor/644-r8-spine-3`, on `c6c2f6e6`)
+
+Appended after publication (Rule 13): the text above is unchanged. Session `20e64d09` (continued). Evidence is in
+`docs/research/evidence/644-r8-3/` under each family's prefix; mutations ran in `git clone --local` copies (the
+worktree's HEAD plus its uncommitted diff, committed in the clone), each restore 0 / 0 bytes.
+
+| Family | Commit | Moved | Web graph cap | `controlTypes.ts` | Mutation (seen red) |
+|---|---|---|---|---|---|
+| flow settings | `6963ab77` (previous session) | 9 | 84 → 85 | 449 → 429 | see the commit |
+| toolRules | `2167aec8` | `FlowToolRulesReportV1`, `FlowToolRuleStatusV1` (new `ToolRuleStatus`) | 85 | 429 → 423 | `agentKind` → `agentKindX`: Web exit 2 at `FlowRunPage.tsx:125` |
+| plan library | `194e0ce6` | `LibraryOriginV1`, `PlanLibraryVersionV1`, `PlanLibraryEntryV1`, `PlanLibraryListViewV1`, `PlanLibraryEntryViewV1` (new `ReturnType` names in `planLibrary/views.ts`) | 85 → 87 | 423 → 415 | `versionView` `via` → `viaX`: Web exit 2 at `PlanLibraryView.tsx:99`, `ScheduleSettings.tsx:111/375` |
+| transcripts | `3a4a3247` | `TranscriptFieldV1` (`redact.ts#FieldHead`), `TranscriptEventV1` (`ServedEvent`, moved from `window.ts` into the leaf `events.ts`; `window.ts` re-exports it) | 87 → 89 | 415 → 413 | `ServedEvent` `at` → `atX`: Web exit 2, 23 errors, at `AgentTranscript.tsx:185/218/235/238` |
+| session cleanup | `dc5d80af` | `SessionCleanupEntryV1` (new indexed access in `webProtocol.ts`) | 89 | 413 → 409 | `detail` → `detailX`: root exit 2 at the oracle's `SessionCleanupEntryV1` lines (no `web/src` reader names the type) |
+| residue comments | `676c82b1` | — | 89 | 409 → 418 | comment-only |
+
+- **Exact waivers:** none in this remainder; every moved type was Mutual, NoAny, Exact and Json green.
+- **Bundle:** byte-identical to the flow-settings family in every family (`<family>-bundle-sha.log`).
+- **Residue, commented beside each declaration** with its home and spec §11's closure cost: `TranscriptCallV1`
+  (`listing.ts`, +48), `RunTranscriptsV1` / `TranscriptWindowV1` / `TranscriptPageV1` (built inline in
+  `agentTranscript/routes.ts`; the page answer also carries `runId`/`attempt`/`phase`/`seq`, `routes.ts:145`), the
+  terminal counts / open groups / history (`terminalCounts.ts`, +43), `FlowListV1` / `FlowRunScheduledV1`
+  (`flow/views.ts`, +203), `FlowTemplatesV1` and parts (`flow/startForm.ts`, +182), the run view family (`views.ts`,
+  `spend.ts`, `rerun.ts`), and the schedules family (`schedules/model.ts`, +185).
+- **Correction to a commit message** (not rewritten): `194e0ce6` (plan library) says `controlTypes.ts` 423 → 411; it is
+  423 → **415**.
+- **Gate:** `npm test` exit 0 on `676c82b1`, run in a `git clone --local` copy because the worktree already carried R8-5
+  edits (`remainder-npm-test.log`): 75 files selected (74 root, 1 web), 22 deferred to `test:full`, root 689 passed,
+  web 16 passed, 0 skipped. Load 103.3 at start, 53.8 at end.
+
+## 14. As built: R8-5 (2026-12-09, branch `refactor/644-r8-spine-3`)
+
+Appended after publication (Rule 13). Session `20e64d09` (continued). Evidence is in `docs/research/evidence/644-r8-5/`.
+Mutations ran in `git clone --local` copies; every restore was 0 / 0 bytes.
+
+- **(a) The Web-typecheck trigger, proved outside `webProtocol.ts`** (no commit; evidence only). In a clone, `versionView`
+  `via` → `viaX` in `src/control/planLibrary/views.ts`, then `node scripts/test-affected.mjs --base HEAD --dry-run`
+  lists `node_modules/.bin/tsc --noEmit -p web/tsconfig.json`, and that typecheck is exit 2 with 4 errors
+  (`a-trigger-mut.log`). Counter-mutation: the `inWebProgram(p)` clause removed from `test-affected.mjs` with the same
+  edit, and the dry run lists only `npm run typecheck` (`a-trigger-off-mut.log`).
+- **(b) Value lists, `98f83b44`.** `src/shared/valueLists.ts` (no imports) holds the 11 lists; each server home
+  re-exports its list and keeps its `satisfies` as a statement; `web/src` re-exports under the old `WEB_` names.
+  `WEB_LOOP_PLANS` stays as residue: the server has no such list, its versions are computed from `loopPlans.ts`'s
+  registry (zod); `taskLoopApi.test.ts:82` keeps its runtime pin. The eight runtime `it`s and the flow-settings and
+  decision-kind identity bridges left (ledger `644-r8-5-value-lists`); the server-internal `ACTIVITY_KINDS` vs
+  `activityKindSchema` check stays. Web graph cap 89 → 90 (`valueLists.ts`). **Bundle:** `index.js` 1,532,030 →
+  1,532,024 bytes, other 9 files identical; with identifiers masked the only change is that the flow lists and the
+  correction kinds are emitted together from the shared module and one `const …;` statement folded into a comma
+  declaration (`b-lists-bundle-explained.log`).
+- **(c) Boundary violation 1 → 0, `b6ee2aef`.** Decided in the slice: a shared plain-TS guard
+  (`src/shared/suiteCountEvidence.ts#isSuiteCountEvidenceView`), not a server-side parse. `tests/shared/
+  suiteCountEvidence.test.ts` runs one corpus (13 valid answers and every one-edit neighbour) through the guard and the
+  zod schema and requires zero disagreements and both verdicts exercised. **Bundle:** zod left it, `index.js` 1,532,024
+  → 1,459,387 bytes (−72,637; `ZodError` 2 → 0). `imports-baseline.json` `boundaries: []`; Web graph cap 90 → 91.
+- **(f) Dead types, `24c4f551`.** `ChecksLayerV1` and `ResultRunViewV1` had no reader outside the frozen copy and its
+  oracle (`f-callers.log`); ledger `644-r8-5-dead-web-types`.
+- **(d) Surface ratchet, `097b3ac9`.** `tests/panel/controlTypesSurface.test.ts`: every name `controlTypes.ts` declares
+  itself is in `WEB_ONLY_TYPES` with a reason; the list names nothing undeclared; `WEB_ONLY_CEILING = 49` (48 types +
+  `WEB_LOOP_PLANS`). `WorkKind` turned out to be `control/types.ts#WebWorkKind` and is re-exported.
+- **(e) Build stamp, `dbff85dd`.** `buildInputs` adds the transitive value closure of `web/src`'s imports under `src/`
+  (regex walker; `import type` / `export type` not followed). Today it adds 9 `src/shared` files.
+- **(g) Driver re-exports, `64f7eae0`.** The codemod rewrote 66 declarations (63 tests, 1 src `driverHandoff.ts`, 2
+  scripts); the ratchet is 0 in tests, web/tests, src and scripts; `executionDriver.ts` no longer re-exports the
+  driverCore names.
+- **(h) Frozen copy and oracle deleted, `af360ede`** (1,769 + 772 lines); ledger `644-r8-5-frozen-oracle`. The
+  `644-r8-1` and `644-r8-4` identity-bridge entries named the oracle as a survivor; it was taken out of their lists with
+  a `survivor_note`. `check:deletions` exit 0.
+
+Mutations, each seen red:
+
+| Item | Mutation (clone) | Result |
+|---|---|---|
+| (a) | `planLibrary/views.ts` `via` → `viaX` | dry run selects the Web typecheck; Web exit 2 |
+| (a) counter | the same, with `inWebProgram` removed from `test-affected.mjs` | dry run selects only the root typecheck |
+| (b) pre | drop `"unclosed"` from `activity.ts` `ACTIVITY_KINDS` at `676c82b1` | the retired `it` red |
+| (b) post | the same in `src/shared/valueLists.ts` | surviving `it` red; Web exit 2 at `locales/en.ts:121` |
+| (c) | the guard's sha check dropped | "agrees with the schema on every value of the corpus" red |
+| (c) | value import of `suiteCountEvidenceViewSchema` re-added in `GroupFullSuiteWarning.tsx` | check-imports exit 1, NEW BOUNDARY VIOLATION |
+| (d) a | hand `export type Foo` in `controlTypes.ts` | "every declaration … is in WEB_ONLY_TYPES" red |
+| (d) b | `Foo` declared and listed | "stays within its checked-in ceiling" red (50 ≤ 49) |
+| (e) | the closure not added / no transitive walk / type-only imports followed | the new `status.test.ts` case red (at the leaf edit / at the leaf edit / at the type-only assertion) |
+| (e) spec | build, then a comment appended to `src/shared/controlCommandPaths.ts`, `orca status` | "ok web" → "warn web: stale: the sources' content no longer matches …" |
+| (g) | `runListing.test.ts` takes `readDriverRun` from `executionDriver.js` again | root exit 2, TS2459 |
+| (h) pre / post | `toolRulesReportSchema` `agentKind` → `agentKindX` | pre: root red at the oracle (729/731) and Web red; post: Web red at `FlowRunPage.tsx:125` |
+
+**End state** (measured at `af360ede`): `controlTypes.ts` **403** lines (`wc -l`), 49 own declarations (48 types +
+`WEB_LOOP_PLANS`), every one listed with a reason; boundary violations **0**; Web type graph **91** src files;
+`webParity.test.ts` 178 → 126 lines. Non-docs diff of this session (`git diff --shortstat 282e2a61..af360ede -- .
+':!docs'`): 94 files, +656 / −2,857. M5 is to be re-measured 30 days after the merge; that is not a gate.
+
+**Gate:** `npm test` exit 0 on `097b3ac9` (b–d, clone, `npm-test-b-to-d.log`): 136 files selected (132 root, 4 web),
+49 deferred to `test:full`, root 1,169 passed, web 46 passed, 0 skipped. For (e)–(h), `npm test` on `af360ede` (clone) was
+queued behind another agent's machine-wide gate lock (pid 39288, `test-dedup evidence --budget-minutes 300`) when this
+section was written; its log is `/private/tmp/claude-501/s/957305457100/scratchpad/logs/r85b-npmtest.log` (scratch, not
+checked in). In its place, a direct `npx vitest run` of the six test files (e)–(h) touched or added -- not a gate --
+exit 0, 61 passed (`e-to-h-direct-vitest.log`); every (g) codemodded import is checked by the root typecheck (exit 0).
