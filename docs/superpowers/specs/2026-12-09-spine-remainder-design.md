@@ -45,6 +45,7 @@ so they are not comparable. Only file counts and error counts are used as number
 | equal-structural (candidate) | 101 | 342 | mutually assignable to a server type with another name. The probe reports 104. Three of those match `proposalReopen.ts`'s `Body = Record<string, any>`, which accepts anything, so they are false positives and are counted under "none" |
 | none | 80 | 377 | no named server type. Mostly the server builds these inline (`open-groups` in `controlApi.ts:391`, `schedules/views.ts`), so they have no exported name |
 | incompatible / generic | 2 / 2 | 10 / 2 | `WorkKind` and `FlowExecutionViewV1` differ from the server. `CheckSourcedV1` and `FlowSourcedV1` are generic |
+| wider-structural | 1 | 1 | `SetGroupIntegrationPayloadV1`, which the server's `webProtocol#RepositoryIntegrationV1` is assignable to |
 
 The master's C2 said the file "is not a mirror". That was true of the names: only 46 are shared. It was not true of the
 shapes. The table shows that 155 of the 240 types (1,195 lines) are mutually assignable to, or are strict widenings of,
@@ -98,6 +99,26 @@ inline type). The answer:
 
 The move is reversible (one revert, no data, no runtime change), so by the Rule 1 ladder the agent decides it.
 
+Three conditions come with the mechanism. All three were found by the independent review (§8).
+
+- **`web/tsconfig.json` gains `"isolatedModules": true`.** Without it, a type re-exported as `export { X }` instead of
+  `export type { X }` passes `tsc`. It then fails only in Rollup at build time, and in `vite` dev it makes the browser
+  fetch the server module at runtime. `isolatedModules` makes `tsc` refuse it. Both typechecks were measured at exit 0
+  with it at main. `verbatimModuleSyntax` is not used, because it can change which imports are elided, and so the bundle.
+- **`web/tsconfig.json` names `"node"` in `types`.** Re-exported server types reach about 57 more `src` files,
+  including `store.ts`, `migrations.ts` and `ledger/writer.ts`. Some of them use Node globals. Today `@types/node`
+  reaches the Web program only through vite's own `.d.ts` reference. Without that path, the review measured 184 errors.
+  - **Trade-off:** Node's globals become visible to Web code at type level. One risk is DOM `setTimeout` (`number`)
+    against `NodeJS.Timeout`. The bundler still refuses any `node:*` value import (`browser-node-reach`), so this is
+    type-level only. Any typecheck change it causes in `web/src` is reported in the commit.
+- **`scripts/test-affected.mjs` must run the Web typecheck when the Web program's types change.** Today (l.467) it runs
+  it only for `web/` paths and `src/control/webProtocol.ts`. 8 of the 45 types live elsewhere, so after R8-5 deletes the
+  frozen parity, drift in those homes would reach `main` unseen. The rule becomes: any changed file in the set
+  `tsc --listFilesOnly -p web/tsconfig.json` reports under `src/` triggers the Web typecheck. The set is cached by the
+  tree hash of `src/` and `web/tsconfig.json`.
+  - **Mutation:** add a field to a type in `src/flow/views.ts` that a Web consumer would miss → `npm test` selects and
+    runs the Web typecheck, which goes red. This is a precondition of R8-5.
+
 **Correction to master §3.3.3**, recorded here and pointed to from master §9.13. The rule "`web/src` may import only
 generated types + pure `shared/` values" is replaced by: **`web/src` may *value*-import only `src/shared/` and
 `src/contracts/`, transitively free of `node:*` (enforced today); it may *type*-import server declarations, and only
@@ -118,26 +139,50 @@ Common rules for every slice:
 - **Retires:** 45 hand declarations (−454 lines, measured), and the `webParity.test.ts` bridge functions whose two sides
   become the same symbol. Those functions reduce to `x => x` and can no longer go red. 14 of the 45 names have named
   bridge functions (28 functions). Inline bridges such as the results pair are counted at implementation.
-- **Oracle (master ruling 3):** before the move, copy `web/src/controlTypes.ts` from `main` verbatim to
-  `tests/panel/fixtures/controlTypes.frozen.ts` (header: source commit). Add the compile-time file
-  `tests/panel/controlTypesFrozen.typecheck.ts`, which checks mutual assignability between `Frozen.X` and the new `X`
-  for every moved name. It is generated from the names list once and is not hand-maintained after that. The frozen copy
-  and this file are deleted in R8-5, with a ledger entry.
+- **Oracle (master ruling 3).** Before the move, copy `web/src/controlTypes.ts` from `main` verbatim to
+  `tests/panel/fixtures/controlTypes.frozen.ts`, with a header naming the source commit.
+  - The compile-time file `tests/panel/controlTypesFrozen.typecheck.ts` asserts **exact** equality for every moved name:
+    `Equals<Frozen.X, X>` with the standard conditional-type identity check. Plain mutual assignability is not enough,
+    because it cannot see `any` or `readonly`.
+  - The names list is generated once and is not hand-maintained afterwards.
+  - **Frozen-copy policy (controller ruling, 2026-12-09):** the frozen copy is an oracle for the *move* only. A legitimate
+    wire change during R8-1 to R8-5 updates the frozen copy in the same commit, and the commit message carries a one-line
+    reason.
+  - The frozen copy and the typecheck file are deleted in R8-5, with a ledger entry.
 - **Criteria:**
   1. `npm run typecheck`: exit 0. This includes the frozen parity, so a moved type that changed shape is red.
-  2. `npx tsc --noEmit -p web/tsconfig.json`: exit 0.
-  3. `node scripts/check-imports.mjs`: exit 0. It gains `browser-type-import`: a `web/src` *type* edge into `src/**`
-     from any file other than `web/src/controlTypes.ts` is a violation. Baseline 0.
-  4. The Web type graph is capped. `--extendedDiagnostics` `Files:` must stay at or below the value measured in the
-     slice's commit plus 5%. It is asserted by a small script, `scripts/check-web-type-graph.mjs`, which exits 1 over
-     the cap.
-  5. **The browser bundle is byte-identical.** The sha256 of every `web/dist/assets/*.js` after
-     `npm run build --workspace web` equals `main`'s. Types are erased, so any difference is a defect in the slice.
+  2. `npx tsc --noEmit -p web/tsconfig.json`: exit 0, with `isolatedModules` and `types: [..., "node"]` (§2).
+  3. `node scripts/check-imports.mjs`: exit 0. It gains a `browser-type-import` rule: a `web/src` *type* edge into
+     `src/**` is a violation unless one of these holds:
+     - it comes from `web/src/controlTypes.ts`;
+     - its target is under `src/shared/` or `src/contracts/`.
+
+     At main this rule sees one edge: `web/src/TaskCost.tsx:9` imports type `CheckRetry` from
+     `src/control/taskResultProtocol.js`. R8-1 routes that import through `controlTypes.ts`, so the baseline is 0 when
+     the rule lands.
+     - **Caveat:** the gate is conservative. `check-imports.mjs` (l.69–75) counts a mixed `import { a, type B }` as a
+       value edge, so such an import is never classified as type-only.
+  4. **The Web program's server set is capped.** `scripts/check-web-type-graph.mjs` counts the `src/**` files that
+     `tsc --listFilesOnly -p web/tsconfig.json` lists, and compares the count with a checked-in cap: field
+     `webTypeGraph.srcFiles` in `imports-baseline.json`, set in the R8-1 commit.
+     - It ignores `node_modules`. A count above the cap exits 1.
+     - R8-3 may raise the cap only in the commit that needs it, with the added files named in the message.
+     - **Mutation:** `controlTypes.ts` adds `export type { ControlStore } from "../../src/control/store.js"` → the count
+       rises above the cap → red.
+  5. **The Web build is byte-identical.** Compare the sha256 of every file in `web/dist` except `build-stamp.json` —
+     `index.js`, `index.css` and `index.html` — with the same build at the merge-base.
+     - `vite.config.ts` flattens the assets (`assetsDir: "."`). An `assets/*.js` glob would match nothing and could
+       never go red.
+     - `index.css` is included because Tailwind v4 scans string literals in `web/src` (`web/src/index.css:11`). A CSS
+       difference must be explained in the commit, not ignored.
 - **Mutations, each to be seen red:**
   - (a) the `generationNo` rename from §1.1: criterion 2 goes red at `TaskResults.tsx` / `GroupResults.tsx`;
-  - (b) one re-export replaced by `Record<string, any>`: criterion 1 goes red in the frozen parity;
+  - (b) one re-export replaced by `Record<string, any>`, and separately one field changed to `any`: criterion 1 goes red
+    in the exact-equality check;
   - (c) a `web/src/*.tsx` adds `import type … from "../../src/control/webProtocol.js"`: criterion 3 goes red;
-  - (d) a value import of `src/control/*` added to a component: the existing `browser-value-import` goes red.
+  - (d) `export type { X } from` changed to `export { X } from`: criterion 2 goes red under `isolatedModules`, and
+    without that option the build goes red ("X is not exported");
+  - (e) the criterion-4 mutation above.
 - **Rollback:** revert the one commit. There is no runtime artifact to roll back, because criterion 5 proves the bundle
   is the same bytes.
 - **Cannot claim:** any speedup, or that the mirror is gone. 195 types remain after this slice.
@@ -145,36 +190,38 @@ Common rules for every slice:
 ### R8-2 · D1: the driver's primitives move to a leaf `src/control/driverCore.ts`
 
 - **Seam (measured, M9).** Ten modules import from `executionDriver.ts` and sit in its 15-file cycle. Eight of them
-  import only primitives:
+  import only primitives. `integrationPass.ts` also imports `groupRepoId`, which already lives in `dirGroup.ts`.
+  `driverHandoff.ts` imports orchestration as well — `advance`, `stepC`, `collectInto`, `settleLostWorker`, `newDrive`
+  and `persistStatus` — which is mutual recursion, so its edge stays.
+- **The full closure that moves**, with every type the moved declarations reference that would otherwise point back into
+  the cycle (review finding 5):
 
   | Kind | Names |
   |---|---|
-  | functions | `describeError`, `readDriverRun`, `saveDriverRun`, `write`, `blockRun`, `groupStopped`, `savedReport`, `archiveAdmission`, `portFor` |
-  | classes and types | `DriverCrash`, `DriverRun`, `DriverContext`, `ExecutionDriverDeps` |
+  | functions | `describeError`, `readDriverRun`, `saveDriverRun`, `admitted`, `admittedAsync`, `archiveAdmission`, `write`, `blockRun`, `groupStopped`, `savedReport`, `portFor` |
+  | classes | `DriverCrash` |
+  | types | `CrashPoint` (l.108–129), `DriverRun`, `DriverContext`, `ExecutionDriverDeps`, `DebugCheck` (l.248) |
+  | types brought in from cycle members | `IntegrationCrashPoint` (`integrationPass.ts:40`), `DirPlacementCrashPoint` (`dirPlacement.ts:45`), `MultiLandingCrashPoint` (`multiLanding.ts:45`), `AcceptCheck` (`acceptAttemptDriver.ts:55`), `PostMergeCheck` (`driverLanding.ts:499`), `MultiPrecheck` (`multiLanding.ts:90`), and its unexported parts `Prechecked`, `CheckSpec` and `PrecheckResult` (`multiLanding.ts:84–86`). The leaf exports these; the byte check allows an added `export` keyword |
 
-  These live at `executionDriver.ts` l.132–400 and l.1808.
-
-  The other two import more than primitives:
-  - `integrationPass.ts` also re-exports `groupRepoId`. That already lives in `dirGroup.ts`.
-  - `driverHandoff.ts` imports orchestration as well: `advance`, `stepC`, `collectInto`, `settleLostWorker`,
-    `newDrive`, `persistStatus`. That is mutual recursion, not a misplaced primitive, so its edge stays (as `flow/kernel.ts`'s do, §4).
-
-- **What the leaf must also take:** the three types that `ExecutionDriverDeps`/`DriverContext` reference from cycle
-  members: `AcceptCheck` (`acceptAttemptDriver.ts:55`), `PostMergeCheck` (`driverLanding.ts:499`) and `MultiPrecheck`
-  (`multiLanding.ts:90`). Otherwise the leaf's type edges re-enter the cycle. This is the §9.11 lesson: 142 of 197 files
-  sat in that cycle only through type edges.
-- **Retires:** nothing is deleted. It is a byte-for-byte move with re-exports from `executionDriver.ts`, the same
-  pattern as §9.12. Importers inside the cycle switch to `driverCore.js`. Test importers may keep the re-export.
+  The independent review checked the other 24 imports these declarations use: none reaches back into the cycle. If the gate's printed
+  numbers differ from the estimate, the closure was incomplete, and the gate output is the claim.
+- **Retires:** nothing is deleted. It is a byte-for-byte move. The old modules re-export every moved name, the same
+  pattern as §9.12. Importers inside the cycle switch to `driverCore.js`.
+  - The re-exports from `executionDriver.ts` are kept only for test importers.
+  - **Ratchet:** the commit records the number of `executionDriver.js` imports of moved names under `tests/`. A later
+    test that touches those files switches them, and R8-5 removes the re-exports once that number is 0.
 - **Oracle:**
-  1. the `npm test` selection on the moved files' mirror directories (`tests/control`), which is unchanged;
-  2. a byte check of the move. `scripts/` gains nothing. The commit records, for each moved declaration,
-     `git show main:src/control/executionDriver.ts | sed -n '<range>p' | shasum` equal to the same range in
-     `driverCore.ts`, logged to a file.
+  1. the `npm test` selection on `tests/control`, unchanged;
+  2. a byte check of each moved declaration. `git show <merge-base>:<old file>` is compared range by range with
+     `driverCore.ts`, ignoring an added leading `export`, and the result is logged to a file.
 - **Expected delta:** `node docs/research/2026-12-09-cycle-estimate.cjs src/control/executionDriver.ts
   src/control/driverHandoff.ts` estimates the gate at **cycles 17 → 19, files 121 → 112, cyclic edges 254 → 228,
-  largest 20 → 20**. The cycle count rises because the 15-file component splits; files and edges are the measures that
-  only shrink. The gate's printed numbers after the move are the claim, and the baseline is lowered in the same commit.
-- **Criteria:** `node scripts/check-imports.mjs` exits 0 with the lowered baseline, and `npm test` exits 0.
+  largest 20 → 20**. The independent review reproduced this.
+  - The 15-file component leaves three 2-file cycles: `driverHandoff ↔ executionDriver`, `correctionState ↔ debugGroup`
+    and `integrationPass ↔ integrationResolve`.
+  - The cycle count rises because a component splits. Files and edges are the measures that only shrink.
+- **Criteria:** `node scripts/check-imports.mjs` exits 0 with the baseline lowered in the same commit, and `npm test`
+  exits 0.
 - **Mutation:** `driverLanding.ts` imports `write` from `./executionDriver.js` again → the gate exits 1 (seen red).
 - **Rollback:** revert. No behaviour moves.
 - **Cannot claim:** a smaller load set. The panel loads both modules either way.
@@ -192,10 +239,19 @@ Common rules for every slice:
   identity.
 - **Residue:** a type that is genuinely different stays hand-declared, with a one-line reason. Known ones are `WorkKind`,
   `FlowExecutionViewV1` and the two generics.
+- **What may be re-exported (review finding 9).** Only the type of what the route actually puts on the wire:
+  - the `z.infer` of the response schema the route serialises or validates with; or
+  - for a route that sends a plain object, a `Jsonify<T>` of the builder's return type.
+
+  A per-batch check walks each re-exported type and refuses `Date`, `Map`, `Set`, functions or `bigint` anywhere in it,
+  because none of those survive JSON.
+- **Producer module named per type.** The probe matched some types to the wrong home. For example, `EstimateHistoryV1`
+  matched `src/commands/domains/verbs.ts`, a CLI module. Each re-export therefore names the module that produces the wire
+  answer, and the commit lists the pairs.
 - **Mutation per batch:** the batch's own rename (a field the batch moved, renamed on the server) → Web typecheck red.
 - **Rollback:** revert per batch.
 
-### R8-4 · S3b: the nine widened views become the server's (needs one grant, §6)
+### R8-4 · S3b: the nine widened views become the server's
 
 - **What it is:** the nine wider types (−371 lines, measured). `web/src` already compiles strict against them. The cost
   is fixture only: **120 type errors in 64 `web/tests` files**, all literals that omit server-required fields.
@@ -207,8 +263,9 @@ Common rules for every slice:
 - **Retires:** the nine declarations and the ~18 normalisations, with the bridge functions they live in.
 - **Mutation:** drop one default from a builder → the Web typecheck is red in that fixture's tests.
 - **Rollback:** revert.
-- **Grant needed:** this edits 64 criterion files. That is within "rewrite criteria", which earlier rounds were granted
-  per session (handoff §3, 2026-12-07). This session has no recorded grant, so it waits (§6).
+- **Grant:** this edits 64 criterion files. The person granted this round 「批准改写所有必要的判据」 ("approve rewriting
+  all necessary criteria"), relayed by the controller on 2026-12-09. The grant covers these edits, so the slice does not
+  wait.
 
 ### R8-5 · S3d: value lists, the boundary violation, and the end state
 
@@ -221,8 +278,19 @@ Common rules for every slice:
   plain-TS guard, or by keeping the zod parse server-side and sending the parsed view. That decision is made in the
   slice. Either way: **boundary baseline 1 → 0**, and a re-added value import → gate exit 1.
 - **End-state criterion:** a new test, `tests/panel/controlTypesSurface.test.ts`, parses `controlTypes.ts`. Every
-  declared (non-re-exported) type must appear in `WEB_ONLY_TYPES` with a reason string. The list may only shrink.
-  - **Mutation:** add a hand `export type Foo = {…}` → red.
+  declared (non-re-exported) type must appear in `WEB_ONLY_TYPES` with a reason string.
+  - `WEB_ONLY_TYPES.length` is checked against a checked-in ceiling, so "may only shrink" can actually fail: the ceiling
+    is lowered with each removal and never raised without a reason in the commit.
+  - **Mutation (a):** add a hand `export type Foo = {…}` → red.
+  - **Mutation (b):** add Foo to the list → red against the ceiling.
+- **The build stamp must see `src/` inputs (review finding 10).** `web/build-stamp.mjs`'s `buildInputs` digests only
+  `web/**` and the root manifests, and `orca status` (`src/commands/status.ts` l.209–243) trusts it. `web/src` already
+  value-imports 11 `src/shared|contracts` modules.
+  - R8-5 adds their transitive value closure, the same walk as `check-imports.mjs`'s `valueReach`.
+  - **Mutation:** edit `src/shared/controlCommandPaths.ts` without rebuilding → `orca status` reports the Web bundle
+    stale.
+- **Re-export ratchet from R8-2:** the `executionDriver.ts` re-exports kept for test importers leave here, once their
+  count is 0.
 - **Deleted at the end:** the frozen copy and its parity file from R8-1, and `webParity.test.ts`'s remaining bridges for
   moved types. Bridges for `web/src/types.ts` (metrics, list rows) stay until that file gets the same treatment, which
   is out of scope here.
@@ -245,8 +313,16 @@ M11):
 A shared read-path table would touch ~160 sites to prevent a defect with no recorded instance. Folding the rows into
 `OPERATIONS` would add a descriptor field with one consumer. That is the anti-goal: a fifth copy.
 
-**Reopen when** a CLI read or Web fetch hits a renamed route in a real defect. Then do one table that the server, the
-CLI and the Web all import, modelled on `src/shared/controlCommandPaths.ts`.
+**Instead of waiting for a defect (controller decision on review finding 12):** a deterministic check of about 50
+lines joins `npm test`.
+
+- `tests/panel/webPathsResolve.test.ts` collects every `/api/control/…` literal in `web/src`. A `${…}` becomes a
+  parameter, and a trailing `${query}` suffix is dropped.
+- It requires each literal to resolve to one of three things: a server route registered by the panel app (read from
+  the Express router stack of a booted fixture app), a descriptor route in `OPERATIONS`, or the transcript routes.
+- **Mutation:** rename one server GET path → red, naming the Web literal.
+
+This is slice **R8-1b** and lands with R8-1. The shared table stays closed.
 
 **S4: `readGroupFacts` as a standalone slice.** The master §9.4 B' decision stands, re-measured (M12):
 
@@ -266,6 +342,37 @@ slice is the extraction of that fact set:
   over the corpus shapes (archived, blocked, requirement, multi-dir).
 - **Budget arm:** `check-read-budgets` asserts "fact derivations per group == 1".
 - **Mutation:** bypass the shared fact → the budget goes red.
+
+**R8-6, a batched group-facts query for performance: measured, and not justified (review finding 11).** The summary
+costs about 18.5 SQL per group: 607 SQL at 32 groups, M12. The question was whether that N+1 shape costs a person
+anything at about 200 open groups.
+
+Log: `docs/research/evidence/644-r8-bench-200-open.log`. Command: `BENCH_SIZES=0 BENCH_OPEN=200 node --import tsx docs/research/2026-12-08-web-poll-cost-vs-history.mts`, at
+`b7bf4100`, Node v24.22.3, 9 rounds. Load averages were 91.5 before and 103.4 after (`uptime`); that was the quietest
+this machine got this session.
+
+| arm (what the Web calls it for) | p50 | p95 | bytes |
+|---|---:|---:|---:|
+| `/summary` cold (page load) | 36.13 ms | 79.85 ms | 15,188 |
+| `/open-groups` cold (page load, the Web's default) | 37.83 ms | 130.37 ms | 15,261 |
+| `/open-groups` delta, nothing changed (every tick) | 1.66 ms | 11.93 ms | — |
+| `/open-groups` delta, one group changed | 2.19 ms | 5.42 ms | — |
+| `/summary` delta | 0.70 ms | 0.99 ms | 130 |
+
+- The per-group SQL is paid on the **cold** read only, once per page load. The steady poll is a delta and stays at
+  about 2 ms at 200 groups.
+- A cold read under 40 ms p50, measured at load 90–100, is below what a person notices on page load. The person's real
+  panel holds 11 groups (§9.10).
+- **Caveat:** the bench's extra open groups are light (about 75 bytes per group on the wire), so a real group costs
+  more per row. That is why the threshold below names the real panel.
+- **Decision:** no R8-6 now.
+- **Reopen** (numeric) when any of these holds at load ≤ 10:
+  - `/open-groups` cold p50 > 100 ms for the person's real open-group count;
+  - a steady delta poll p50 > 10 ms;
+  - `check-read-budgets` summary SQL per group above 25.
+
+  The slice would then be one query that reads all groups' fact rows with `IN (…)` under `withReadScope`. Its
+  criterion would be a SQL-per-group budget arm (≤ 3) in `check-read-budgets`, seen red by restoring the per-group loop.
 
 **Splitting `webService.ts`.** M9 and M14:
 
@@ -301,6 +408,7 @@ Sum of the provable mass, in `src` and `web/src`:
 | R8-4 | −371 |
 | R8-5 | ~−50 |
 | R8-2 | ±0 |
+| R8-1b | +~50 (a check, not mass) |
 | **Total** | **≈ −1.6k** |
 
 On the test side, `webParity.test.ts` loses most of its 455 lines and fixtures gain a few dozen.
@@ -311,16 +419,17 @@ already showed.
 The real yield is not the line count. Two things are worth more:
 
 - a representation that 81% of its commits had to co-edit by hand (M5) stops existing;
-- a 15-file cycle shrinks to its one genuine recursion.
+- a 15-file cycle splits into three 2-file cycles (`driverHandoff ↔ executionDriver`, `correctionState ↔ debugGroup`,
+  `integrationPass ↔ integrationResolve`). The first is genuine recursion; the other two are left for a later round.
 
 No 100× exists in this remainder. Nothing in it is history-proportional.
 
 ## 6. What needs a person
 
-1. **R8-4's grant.** Editing fixtures in 64 `web/tests` files counts as rewriting criteria. Assertions are untouched;
-   only inputs gain fields. Earlier rounds granted this per session, and this one has no recorded grant. Everything else
-   (R8-1, R8-2, R8-3, R8-5) is reversible and runs without a person.
-2. Push and merge stay the person's (Rule 15). This branch is only committed locally.
+1. ~~R8-4's grant~~ — given: the person granted this round 「批准改写所有必要的判据」, relayed by the controller on
+   2026-12-09.
+2. Push and merge stay the person's (Rule 15). This branch is only committed locally. The controller merges
+   incrementally.
 
 Nothing else needs a ruling.
 
@@ -330,11 +439,12 @@ Nothing else needs a ruling.
 ## 7. Order and dependencies
 
 ```
-R8-1 S3a (45 re-exports, frozen oracle, gate rule, bundle identity)
+R8-1 S3a (+ R8-1b path check, tsconfig, test-affected trigger)
   ├─ R8-3 S3c (per wire family; needs R8-1's oracle and gate rule)
-  ├─ R8-4 S3b (after the grant; independent of R8-3)
+  ├─ R8-4 S3b (granted; independent of R8-3)
   └─ R8-5 S3d (after R8-3/R8-4; deletes the frozen oracle)
-R8-2 D1 driver core (independent of S3; any time; touches only src/control/* driver files)
+R8-2 D1 driver core (independent of S3 in code)
+R8-6 closed with a numeric reopen threshold (§4)
 ```
 
 R8-1 goes first because it has the best-measured ratio of retired mass to risk:
@@ -344,4 +454,33 @@ R8-1 goes first because it has the best-measured ratio of retired mass to risk:
 - a provably unchanged bundle;
 - and it builds the oracle and gate the other S3 slices reuse.
 
-R8-2 can run in parallel in its own worktree, because the two share no file.
+R8-2 shares no source file with R8-1, but both write `imports-baseline.json`: R8-1 adds the `webTypeGraph` cap, and
+R8-2 lowers the cycle numbers. They are therefore built and merged one after the other: R8-1, then R8-2 rebased on it.
+
+## 8. Independent review disposition (2026-12-09, appended after the review of `26c6aacd`)
+
+The verdict was approve-with-fixes. Every finding was taken, and the text above was fixed in place. The document is
+unpublished on its branch; master §9.13 stays as appended.
+
+| # | Finding | Where fixed |
+|---|---|---|
+| 1 | The bundle hash glob `assets/*.js` matched nothing, because `vite.config.ts` uses `assetsDir: "."` | R8-1 criterion 5: every `web/dist` file except the stamp, CSS included, compared against the merge-base; mutation (d) |
+| 2 | `test-affected` runs the Web typecheck only for `webProtocol.ts`, but 8 of the 45 types live elsewhere | §2, third condition; a precondition of R8-5 |
+| 3 | "Baseline 0" was false at main (`TaskCost.tsx` → `taskResultProtocol`); mixed imports count as value edges | R8-1 criterion 3 |
+| 4 | Without `isolatedModules`, `export { T }` passes `tsc` and fails in Rollup and dev | §2, first condition; mutation (d) |
+| 5 | The R8-2 closure was incomplete (`CrashPoint` unions, `MultiPrecheck`'s parts, `DebugCheck`, `admitted*`) | R8-2 closure table |
+| 6 | Mutual assignability is blind to `any` and `readonly` | R8-1 oracle: exact `Equals`; mutation (b) |
+| 7 | The type-graph cap had no stored value and no mutation, and it counted `.d.ts` files | R8-1 criterion 4 |
+| 8 | `@types/node` reaches the Web program only through vite | §2, second condition, with the trade-off |
+| 9 | R8-3 must re-export only wire types, and name each producer | R8-3 |
+| 10 | The build stamp ignores `src/shared` inputs | R8-5 |
+| 11 | Performance first: measure summary at ~200 groups | §4 R8-6: measured, closed with a numeric threshold |
+| 12 | Replace "reopen on a defect" with a deterministic path check | §4: R8-1b |
+| 13 | The §1.1 table summed to 239, not 240 | §1.1: wider-structural row added |
+| 14 | §5 said "one genuine recursion"; three 2-cycles remain | §5 |
+| 15 | The R8-2 re-exports had no removal slice | R8-2 ratchet, removed in R8-5 |
+| 16 | R8-1 and R8-2 both touch `imports-baseline.json` | §7: sequential |
+| 17 | "May only shrink" could not fail | R8-5: checked-in ceiling, mutation (b) |
+
+The controller also ruled on the frozen-copy policy during R8-1 to R8-5 (R8-1 oracle) and recorded the person's grant
+(R8-4, §6).
