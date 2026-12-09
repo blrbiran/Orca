@@ -61,11 +61,12 @@ UPDATE outbox SET delivered=1
  WHERE kind='handoff-request' AND delivered=0 AND json_extract(body,'$.requestId')=?
 ```
 
-It is the same function, so it is in whatever transaction the caller holds. `store.transaction` refuses nesting
-(`store.ts:168`), so the function cannot open its own; instead it throws `control-store-invariant` when
-`store.db.isTransaction` is false (node:sqlite; measured `false`/`true` around `BEGIN` on Node v24.22.3; the
-implementer re-checks on the Node 22 line the repin uses). All 11 live call sites must already be inside
-`store.transaction`/`write`; the implementer lists each with its enclosing transaction in the patch description.
+The mark and the request UPDATE are one unit, by the pattern `recordProjectionChange` already uses
+(`projectionJournal.ts:67-69`): inside an open store transaction (`inProjectionTransaction(store)`) both run inline, so
+they commit or roll back with the caller; outside one, `saveHandoffRequest` opens `store.transaction` itself. (An
+earlier draft threw outside a transaction; review finding 3: that breaks `tests/flow/childPortStop.test.ts:126`, and
+`isTransaction` needs Node >= 22.16 while Orca accepts 22.13.1, `store.ts:62`.) The body is guarded by
+`json_valid(body)` so a malformed row is never touched by `json_extract`.
 
 Why terminal and not delivery to ccloop: a request can settle without ever being sent (`settled-restartable` for a run
 that never started, `run-abandoned`, `profile-changed`), and the person ruled "terminal". `$.requestId` matches only
@@ -77,36 +78,36 @@ covered live — latching a `request-pending` non-model-assisted request without
 effect today and is not wanted (the driver latches through ccloop's ack). Its 6 test uses are replaced by criteria on
 the live path (C1-1, C1-2); tests that only exercised `deliverHandoffStop` are deleted, not kept on a test-only export.
 
-**D3. Existing rows: one-time repair as schema step 28 → 29.** Decision: repair, not reader tolerance. Reader
-tolerance is exactly the special case being retired, and Orca's own precedent for "a one-time data repair, no DDL" is
-a schema step (18 → 19 `repairEstimateBreachedGroups`, 21 → 22 `repairOverGrantUnlimitedGroups`, `migrations.ts`). The
-step runs inside the store's migration transaction:
+**D3. Existing rows: idempotent repair at every writable open (controller decision on review finding 4).**
+Not a schema step: a version bump would make a plain revert impossible (an older binary refuses v29) and would move
+41 literal `"28"` assertions in 17 test files. The repair runs as one autocommit statement right after
+`connection.exec(readPathIndexes)` in `openControlStore` (`store.ts:149`), which is reached only on a writable,
+non-maintenance open (precedent for open-time idempotent work: `migrations.ts:326-330`):
 
 ```sql
 UPDATE outbox SET delivered=1
- WHERE kind='handoff-request' AND delivered=0
+ WHERE kind='handoff-request' AND delivered=0 AND json_valid(body)
    AND json_extract(body,'$.requestId') IN
        (SELECT id FROM handoff_requests WHERE state IN ('settled-recoverable','settled-restartable',
                                                         'settled-unrecoverable','settled-failed'))
 ```
 
-Idempotent (a second run changes 0 rows). `schemaVersion` becomes `"29"`; every `migrateSchema` branch ends with it;
-`store.ts:97`'s accepted list gains `"28"`. Counter-argument recorded (Rule 1): a version step makes rolling the binary
-back need the pre-upgrade store backup, which a reader-only change would not. Accepted: the release path already takes
-that backup (memory "Release path: use + restart"), and conformance wins (Rule 11).
+Idempotent: after the first open it changes 0 rows. Rollback is a plain revert; rows it marked stay marked, which the
+old reader already classified `finished`, so the old binary's views differ only in no longer listing them under `all`.
 
 **D4. Readers.** `undeliveredHandoffRows` drops the `requestState?.startsWith("settled-")` branch: a `delivered=0`
 stop/context row now always has an open request. If one is found settled anyway, it is classified `unknown` (an
 invariant breach stays visible, never hidden as finished). The service-row branch (`serviceRunEnded`) stays: that
 shape is out of scope (§1.5), so `finishedHidden` and `all` keep working for it. `outboxKinds.ts` comment is rewritten:
-`handoff-request` is a queue kind; stop and context rows are set delivered when their request settles; service rows
-keep their own rule. `stopIntent.ts:1070` comment drops the `deliverHandoffStop` mention.
+for stop and context rows the bit mirrors "the request settled", not "sent to ccloop" (sending is
+`driverHandoff.ts:335-344`, which reads the request state, not this bit; nothing drains these rows); service rows keep
+their own rule (review finding 15). `stopIntent.ts:1070` comment drops the `deliverHandoffStop` mention.
 
-`recoveryFinishedHidden.test.ts` builds rows with settled requests and `delivered=0` directly; after D1 that state is
-only reachable for service rows or pre-29 stores. Its fixtures move to service-shaped rows (finished hidden) plus one
-stop row whose request is settled through the live path (not listed at all, even with `all`). This rewrites an
-existing criterion tied to the #372 ruling; the ruling's contract ("default hides finished rows, `all` lists every
-`delivered=0` row, nothing is written by the read") is unchanged, so no new ruling is needed — flagged in the report.
+Tests that build a settled stop/context request with `delivered=0` by hand now see `unknown` (visible by default,
+`controlViews.ts:2444` filters only `finished`): `tests/panel/recoveryFinishedHidden.test.ts` and
+`tests/panel/handoffOutboxRecovery.test.ts:22,30` (review finding 5) are rewritten, each with a note naming this spec.
+The #372 contract ("default hides finished rows, `all` lists every `delivered=0` row, the read writes nothing") is
+unchanged; only which rows are finished changes.
 
 ### 1.3 Criteria (each command exits 0 when the criterion holds; each names the mutation that must turn it red)
 
@@ -114,20 +115,19 @@ All run as `npm test -- <files>`; the patch set gate is `npm test` (Rule 18).
 
 | # | Criterion (new test file unless named) | Mutation that must be seen red |
 |---|---|---|
-| C1-1 | `tests/control/handoffOutboxDelivered.test.ts`: a handoff stop on a running fake-port run, driven through the driver until the request is `settled-recoverable`; the stop's outbox row reads `delivered=1` in the same committed state as the request row (read both in one snapshot after the settling transaction). | delete the UPDATE in `saveHandoffRequest` |
-| C1-2 | same file: each of `settled-restartable` (never-started), `settled-unrecoverable` (`run-abandoned` via `settleAbandonedRunInTransaction`), and a context-origin request settled through `settleHandoffRequestInTransaction` sets its row delivered. | restrict the UPDATE to `origin='handoff'` (context case red) |
-| C1-3 | same file: `outcome-unknown` leaves the row at 0; `requeueUnknownHandoff` back to `request-pending` leaves it at 0. | mark delivered for every state change |
-| C1-4 | same file: a service row (`handoff-request:<run>`) is unchanged when a same-run stop request settles. | match on `id LIKE '%'` instead of `$.requestId` |
-| C1-5 | same file: a transaction that throws after `saveHandoffRequest(settled-…)` leaves both the request and the row unchanged. | move the UPDATE into a separate `store.transaction` after the caller's commit |
-| C1-6 | `tests/control/handoffOutboxRepair.test.ts` (new; no existing test file covers steps 27/28, `git grep -ln schemaVersion -- tests`): a v28 fixture with one settled stop row at 0, one open stop row at 0, one service row at 0 opens as v29 with exactly the first changed; reopening changes nothing. | drop the `state IN (...)` filter (open row red) |
-| C1-7 | `tests/panel/recoveryFinishedHidden.test.ts` (rewritten fixtures, §1.2 D4): default read hides ended service rows, `all` lists them, a settled stop row is absent from both. | restore the `settled-` branch in `undeliveredHandoffRows` (count red) |
-| C1-8 | `! git grep -q deliverHandoffStop -- src tests` exits 0. | leave the export in place |
+| C1-1 | `tests/control/handoffOutboxDelivered.test.ts`: inside one `store.transaction`, a stop's request is settled through `settleHandoffRequestInTransaction(settled-recoverable)` and the outbox row is read in the same transaction: `delivered=1` (review finding 6: the mark is visible before commit, so it is in the caller's transaction). | delete the mark in `saveHandoffRequest` |
+| C1-2 | same file: `settled-restartable` (`settleNeverStarted…` is not a request path, so via `settleHandoffRequestInTransaction`), `settled-unrecoverable` via `settleAbandonedRunInTransaction`, `settled-recoverable` via `settleCompletedRunRequestInTransaction`, and a context-origin row each end `delivered=1`. | restrict the mark to rows whose `$.origin` is `handoff` (context case red) |
+| C1-3 | same file: `outcome-unknown` leaves the row at 0, and the request moving `request-pending → collecting` leaves it at 0. | mark on every state change |
+| C1-4 | same file: a service row (`handoff-request:<run>`, body `{workItemId, request:{requestId}}`) with the same request id stays 0. | match `$.request.requestId` too |
+| C1-5 | same file (secondary): a transaction that throws after the settle leaves the request and the row unchanged; and `saveHandoffRequest` called outside any transaction marks the row (childPortStop shape). | open a nested `store.transaction` unconditionally (outside case still green; inside case throws `control-nested-transaction`, red) |
+| C1-6 | `tests/control/handoffOutboxRepair.test.ts`: a store with a settled stop row at 0, an open stop row at 0, a service row at 0 and a row with invalid JSON body, closed and reopened: exactly the first becomes 1; a second reopen changes nothing. | drop the `state IN (...)` filter (open row red) |
+| C1-7 | `tests/panel/recoveryFinishedHidden.test.ts`, `tests/panel/handoffOutboxRecovery.test.ts:22,30` rewritten (D4): a settled stop row left at 0 reads `delivery:"unknown"` and stays listed by default; ended service rows stay hidden and counted. | restore the `settled-` branch in `undeliveredHandoffRows` |
+| C1-8 | `test "$(git grep -c deliverHandoffStop -- src tests; echo rc=$?)" = "rc=1"` (fails if git errors with rc 128). | leave the function in place |
 
 ### 1.4 Rollout / rollback
 
-Rollout: one Orca patch set (D1-D4 + criteria), `npm test`, merge `--ff-only`. The panel opens the store, steps 28 → 29,
-repairs once. Rollback: revert the commit; a v29 store is refused by the older binary (`control-schema-unsupported`),
-so the person restores the pre-upgrade backup the release path takes. No ccloop change.
+Rollout: one Orca patch set (D1-D4 + criteria), `npm test`, merge `--ff-only` by the controller. The next writable open
+repairs old rows. Rollback: plain revert; no schema change, no backup restore needed. No ccloop change.
 
 ### 1.5 Out of scope
 
@@ -314,9 +314,40 @@ editing the 2026-09-19 spec in place; making the hand-off model-assisted; changi
 
 ## 3. Decisions taken here (reversible, Rule 1 tier 2) and what needs a person
 
-Taken: terminal-state marking in `saveHandoffRequest`; repair as schema step 29 (not reader tolerance); run-level
+Taken: terminal-state marking in `saveHandoffRequest`; repair at open (controller, review finding 4); run-level
 peak with Orca-assigned sequence; `provider-reported` tokenizer variant with the hard-fit relaxed for it only.
 
 For a person: push of both repos; the new worker profile file (operator data); the paid acceptance run; acknowledging
 that the activated measure is a declared variant of the published V1 definition (§2.2 finding 1), and that the
 `recoveryFinishedHidden` criterion's fixtures are rewritten under the unchanged #372 contract (§1.2 D4).
+
+---
+
+## 4. Independent review disposition (2026-12-09)
+
+Review of `b45f9397`, verdict approve-with-fixes; every finding taken; open points decided by the controller (quoted
+as "controller"). Item 1 text above is revised in place (§1.2-§1.4). Item 2 sections §2.3-§2.5 are superseded where
+this list says so; the plan (`docs/superpowers/plans/2026-12-09-context-observation-and-handoff-delivery.md`) carries
+the revised task list.
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | `acceptContextObservation` opens `store.transaction` (`contextControl.ts:50`); inside the driver's `write` it throws `control-nested-transaction` | Split `acceptContextObservationInTransaction`; the driver calls it inside its `write`. Sequence = `MAX(sequence)+1` read in that transaction; the driver stores only `drive.contextRevision`, advanced in the same transaction and only when the result is not `invalid`. Criterion: a crash between the ccloop read and the write, replayed, yields exactly one observation. |
+| 2 | handler reads the *declared* capability and window; a null declared window is always invalid | The new worker profile must declare a numeric `contextWindowTokens`; confirm fails loudly (`execution-policy-unrepresentable`, detail `context-window-undeclared`) when the threshold is set and the worker profile observes context but declares no window. O2 gates on the same declared view the handler checks, plus the intersected probe. Criterion + mutation (drop the confirm check). |
+| 3 | D1 guard breaks `childPortStop.test.ts:126`; `isTransaction` Node floor | D1 revised to the `recordProjectionChange` pattern (§1.2). |
+| 4 | schema bump | Controller: no bump; repair at every writable open next to `readPathIndexes`, `json_valid` guarded; rollback = revert (§1.2 D3). |
+| 5 | `handoffOutboxRecovery.test.ts:22,30` breaks | Listed and rewritten (§1.2 D4). |
+| 6 | C1-5/C1-1 cannot go red under their mutations | Criteria reworked: read inside the same transaction (§1.3). |
+| 7 | `estimator.ts:117,165` freezes `observed.contextObservation`; rollback degrades it | Controller: ccloop reports `realtime` only where the per-call file is written (loop work phases), never for single-call. Rollback note: after reverting the repin, estimates frozen with `realtime` re-check as `context-observation-degraded` (`estimator.ts:165`) and need a re-estimate; listed in §2.5's rollback. |
+| 8 | one runner process per call (`claudeAgentAdapter.ts:281`); run-level file has many writers | Controller: per-call files (single writer, keyed by `callId`, beside the call's evidence); collect aggregates `{current:{callId, contextTokens, peak}, runPeak}`. Orca latches on the **current call's** crossing only; earlier calls' crossings are advisory (recorded, no request). A revision or peak regression for the same call is ignored and logged as `report-identity-conflict` (stderr line, no throw, never a gap latch); criterion with mutation (treat regression as gap). |
+| 9 | after a context hand-off settles, the task is `held` (`stopIntent.ts:988-993`) | Controller: auto-continue from the hand-off's checkpoint through the existing continuation path (precedent `usagePause.ts` auto-continue), at most **3** consecutive context continuations per task (reason: each continuation starts a fresh context, so a task that crosses three times in a row is not converging and a person should look); the 4th is held with reason `context-continuations-exhausted`. Criteria: continuation 1-3 claimed automatically; 4th held with the reason; a non-context settlement resets the count. |
+| 10 | `tests/commands/contextHandoff.test.ts:10,36,43` pins "not active"; `webService.ts:2532-2533` comment | Rewritten with the note: #195's premise changed — the person ruled 2026-12-09 to activate rather than retire the context protocol. |
+| 11 | evidence choice | Window under-report cited from `ccloop/src/agents/claude.ts:70-72` ERRATUM (native-1M under-reported), not the dev-session sample. Codex: check `total_tokens == input_tokens + output_tokens` on the sample (26349 + 345 = 26694, matches; cached therefore inside input). O-C4 adds `occupied < threshold` but `occupied + maxOut > window` (accepted, crossing). |
+| 12 | tokenizer hash decorative | Drop K4; O2 checks `contextUsage.measure` equals the profile's `contextTokenizer.tokenizerVersion` (`ccloop-context-usage-v1`), else no observation. The `context` artifact hash is the sha256 of the measure string's canonical bytes, documented in the shipped profile example. |
+| 13 | observation literal needs `schema`; malformed `contextUsage` fails strict collect | Literal includes `schema: "orca-context-observation-v1"`. `contextUsage` is parsed loosely (`z.unknown()` in `collectionSchema`), then `safeParse`d in the driver: malformed ⇒ ignored + one stderr line (advisory data must not block collect). `ccloopPort.ts:366` passes it through. |
+| 14 | criteria hygiene | O-C6 folded into C1-2; O-C1 names the O4 mutation (revert `origin` enum); C1-8 uses an rc-checked command; C1-6 wording fixed. |
+| 15 | after D2 nothing drains the rows | `outboxKinds.ts` comment says the bit mirrors "settled" (§1.2 D4). |
+
+Profile shipping (controller): Orca has no repo-shipped profile mechanism (`controlAssembly.ts` `loadProfiles` reads
+operator-named files only), so the profile is shipped as `docs/examples/profiles/worker-context-realtime.json` and
+installing it stays a person item.
