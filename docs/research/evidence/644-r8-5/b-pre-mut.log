@@ -1,0 +1,9 @@
+mutation (pre, clone of 676c82b1): drop "unclosed" from src/control/activity.ts ACTIVITY_KINDS
+ src/control/activity.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+     × WEB_ACTIVITY_KINDS is the same SET as the server's ACTIVITY_KINDS and its wire enum 10ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/panel/webParity.test.ts > web/src/types.ts stays in lockstep with the server shapes (task 8 ruling K2) > WEB_ACTIVITY_KINDS is the same SET as the server's ACTIVITY_KINDS and its wire enum
+AssertionError: expected [ 'allowance', 'archived', …(44) ] to deeply equal [ 'allowance', 'archived', …(43) ]
+      Tests  1 failed | 7 passed (8)
+exit=1

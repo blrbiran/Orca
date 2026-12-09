@@ -2,6 +2,7 @@ import type { StatementSync } from "node:sqlite";
 import { ControlError } from "./errors.js";
 import { inProjectionTransaction, recordProjectionChange } from "./projectionJournal.js";
 import type { ControlStore } from "./store.js";
+import { ACTIVITY_KINDS } from "../shared/valueLists.js";
 
 /**
  * Issue-fixes spec §5 (ruling H5): Orca's own wall-clock record of what happened in a group. A row is written inside the
@@ -45,23 +46,8 @@ export type ActivityKind = "usage-settled" | "command" | "run-claimed" | "run-st
   | "preexisting-failure"
   // Tester #355: a done group closed, and the close undone (archiveGroup.ts).
   | "closed" | "unclosed";
-export const ACTIVITY_KINDS = [
-  "usage-settled", "command", "run-claimed", "run-started", "phase", "run-blocked", "run-resumed", "run-settled", "task-retried", "saved-result-top-up", "integration", "stop", "stop-cleared", "archived", "unarchived", "correction-closed", "debug-open-failed", "ladder-skipped", "group-done", "quota-probe",
-  // Delivery tail spec 2026-11-17 (#333/#336): a backoff said, a person's integrate-now, the acceptance on the delivered commit.
-  "integration-backoff", "integration-requested", "delivered-acceptance",
-  "attempt-accepted", "attempt-accept-refused",
-  "post-merge-check", "group-acceptance",
-  "no-change-completed", "no-change-revoked", "no-change-judged", "requirement-review",
-  "landing-watch",
-  "allowance",
-  "handoff-invalid", "live-note-delivered", "live-note-undelivered",
-  "worker-lost",
-  "group-cap-reached", "usage-paused", "usage-pause-decided", "usage-over-expectation",
-  "run-abandon-requested",
-  "off-plan-write",
-  "preexisting-failure",
-  "closed", "unclosed",
-] as const satisfies readonly ActivityKind[];
+export { ACTIVITY_KINDS };
+ACTIVITY_KINDS satisfies readonly ActivityKind[];
 export type ActivityRow = { groupId: string; taskId?: string | null; runId?: string | null; kind: ActivityKind; body: Record<string, unknown> };
 export type ActivityEntry = { seq: number; groupId: string; taskId: string | null; runId: string | null; at: number; kind: ActivityKind; body: Record<string, unknown> };
 

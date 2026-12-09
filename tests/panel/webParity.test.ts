@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PanelCoverage as ServerPanelCoverage } from "../../src/panel/coverage.js";
 import type { DecisionListRow as ServerDecisionListRow } from "../../src/panel/listProjection.js";
-import { LIST_FIELDS } from "../../src/panel/listProjection.js";
 import type { MetricsReport as ServerMetricsReport } from "../../src/metrics/types.js";
-import { METRICS_FIELDS } from "../../src/metrics/types.js";
 import type { CorrectionKind as ServerCorrectionKind } from "../../src/corrections/schema.js";
 import type {
   CorrectionKind as WebCorrectionKind,
@@ -11,84 +9,36 @@ import type {
   MetricsReport as WebMetricsReport,
   PanelCoverage as WebPanelCoverage,
 } from "../../web/src/types.js";
-import { WEB_CORRECTION_KINDS, WEB_DECISION_KINDS, WEB_LIST_FIELDS, WEB_REPORT_FIELDS } from "../../web/src/types.js";
-import type { DecisionKind as WebDecisionKind } from "../../web/src/types.js";
-import { DECISION_KINDS, type DecisionKind as ServerDecisionKind } from "../../src/ledger/types.js";
-import { CORRECTION_KINDS } from "../../src/corrections/schema.js";
-import { CUSTOM_LABEL_PREFIX, SYSTEM_LABELS } from "../../src/control/labels.js";
-import { CUSTOM_LABEL_PREFIX as WEB_CUSTOM_LABEL_PREFIX, WEB_ACTIVITY_KINDS, WEB_SYSTEM_LABELS, WEB_WORK_ITEM_CATEGORIES } from "../../web/src/controlTypes.js";
 import { ACTIVITY_KINDS } from "../../src/control/activity.js";
 import { activityKindSchema } from "../../src/control/webProtocol.js";
-import { WORK_ITEM_CATEGORIES } from "../../src/control/workItemCategory.js";
-import type { FlowSettingsRead as ServerFlowSettingsRead } from "../../src/flow/settings.js";
-import { FLOW_EFFECT_CLASSES, FLOW_LOCKABLE_PATHS } from "../../src/flow/settingsSchema.js";
 import type { FlowListV1 as ServerFlowListV1 } from "../../src/flow/views.js";
 import type { FlowTemplatesRead as ServerFlowTemplatesRead, FolderImagesRead as ServerFolderImagesRead } from "../../src/flow/startForm.js";
 import type { FlowFolderImagesV1 as WebFlowFolderImagesV1, FlowTemplatesV1 as WebFlowTemplatesV1 } from "../../web/src/controlTypes.js";
-import type { FlowListV1 as WebFlowListV1, FlowSettingsReadV1 as WebFlowSettingsReadV1 } from "../../web/src/controlTypes.js";
-import { WEB_FLOW_EFFECT_CLASSES, WEB_FLOW_LOCKABLE_PATHS } from "../../web/src/controlTypes.js";
+import type { FlowListV1 as WebFlowListV1 } from "../../web/src/controlTypes.js";
 import type { SetTaskLoopPayload as ServerSetTaskLoopPayload } from "../../src/control/webProtocol.js";
 import type { SetTaskLoopPayloadV1 as WebSetTaskLoopPayloadV1 } from "../../web/src/controlTypes.js";
 
 /**
  * task 8 ruling K2. `web/` cannot import `src/` (a browser bundle cannot ship
  * the server's module graph), so it keeps its own copies of the three shapes
- * the panel's UI touches. Parity is enforced from the ROOT side, twice: this
- * file's `it`s below are the RUNTIME half (field-set equality); the bare
- * functions after them are the COMPILE-TIME half -- `npm run typecheck` type
+ * the panel's UI touches. Parity is enforced from the ROOT side: the bare
+ * functions below are the COMPILE-TIME half -- `npm run typecheck` type
  * -checks this file, so a diverging field on either side fails the build, not
  * a test run. Neither function is ever called: the criterion is that they
- * compile at all.
- *
- * METRICS_FIELDS' own comment says its order is deliberately NOT declaration
- * order, so both sides are sorted before compare -- an order-sensitive
- * equality would be pinning an accident, not the field set.
+ * compile at all. (The RUNTIME half, field-set equality of the value lists,
+ * left in #644 R8-5: those lists are now one copy in src/shared.)
  */
-describe("web/src/types.ts stays in lockstep with the server shapes (task 8 ruling K2)", () => {
-  it("WEB_REPORT_FIELDS is the same SET as METRICS_FIELDS", () => {
-    expect([...WEB_REPORT_FIELDS].sort()).toEqual([...METRICS_FIELDS].sort());
-  });
-
-  it("WEB_LIST_FIELDS is the same SET as LIST_FIELDS", () => {
-    expect([...WEB_LIST_FIELDS].sort()).toEqual([...LIST_FIELDS].sort());
-  });
-
-  // Final review I-3 / ruling R66: the correction form's `kind` select offers
-  // exactly the kinds correctionSchema accepts -- a missing one is a kind the
-  // person cannot record, an extra one is a select option the seam refuses.
-  it("WEB_CORRECTION_KINDS is the same SET as CORRECTION_KINDS", () => {
-    expect([...WEB_CORRECTION_KINDS].sort()).toEqual([...CORRECTION_KINDS].sort());
-  });
-
-  // Reported-decisions spec 2026-10-20 §6: the web's kind list was a hand-written union that a new server kind could
-  // silently outgrow (the kind filter, KIND_RANK and the enum copy all key on it); the runtime half is this SET equality.
-  it("WEB_DECISION_KINDS is the same SET as DECISION_KINDS", () => {
-    expect([...WEB_DECISION_KINDS].sort()).toEqual([...DECISION_KINDS].sort());
-  });
-
-  // Labels and progress spec §2.1 (plan finding F1): the editor's system-label select offers exactly the vocabulary the
-  // server's input doors accept -- a missing word cannot be chosen, an extra one would be refused as labels-invalid.
-  it("WEB_SYSTEM_LABELS is the same list as SYSTEM_LABELS, and the custom prefix is the same", () => {
-    expect([...WEB_SYSTEM_LABELS]).toEqual([...SYSTEM_LABELS]);
-    expect(WEB_CUSTOM_LABEL_PREFIX).toBe(CUSTOM_LABEL_PREFIX);
-  });
-
-  // Issue-fixes spec §6.1: the web's category list is the server's table, in order (the graph legend draws it).
-  it("WEB_WORK_ITEM_CATEGORIES is the same list as WORK_ITEM_CATEGORIES", () => {
-    expect([...WEB_WORK_ITEM_CATEGORIES]).toEqual([...WORK_ITEM_CATEGORIES]);
-  });
-
-  // Tester follow-up E §2: the Web's activity reader refuses a whole response on a kind it does not know, so a server kind
-  // missing here (saved-result-top-up was) turns every run that carries it into activity-response-invalid.
-  it("WEB_ACTIVITY_KINDS is the same SET as the server's ACTIVITY_KINDS and its wire enum", () => {
-    expect([...WEB_ACTIVITY_KINDS].sort()).toEqual([...ACTIVITY_KINDS].sort());
-    expect([...WEB_ACTIVITY_KINDS].sort()).toEqual([...activityKindSchema.options].sort());
-  });
-
-  // Flow engine spec §11.2 (plan Task 16): the flow settings form offers exactly the server's classes and lockable paths.
-  it("WEB_FLOW_EFFECT_CLASSES and WEB_FLOW_LOCKABLE_PATHS are the server's lists, in order", () => {
-    expect([...WEB_FLOW_EFFECT_CLASSES]).toEqual([...FLOW_EFFECT_CLASSES]);
-    expect([...WEB_FLOW_LOCKABLE_PATHS]).toEqual([...FLOW_LOCKABLE_PATHS]);
+// #644 R8-5: the value lists (WEB_REPORT_FIELDS, WEB_LIST_FIELDS, WEB_CORRECTION_KINDS, WEB_DECISION_KINDS,
+// WEB_SYSTEM_LABELS + CUSTOM_LABEL_PREFIX, WEB_WORK_ITEM_CATEGORIES, WEB_ACTIVITY_KINDS, WEB_FLOW_EFFECT_CLASSES,
+// WEB_FLOW_LOCKABLE_PATHS) are src/shared/valueLists.ts's, re-exported by the server module and by web/src under the old
+// names; the runtime equalities that held the hand copies to the server's lists compared one array with itself and
+// left. Ledger 644-r8-5-value-lists. What stays is the server-internal half: the list and the wire enum.
+describe("the activity kinds the Web reads are the wire enum's", () => {
+  // Tester follow-up E §2: the Web's activity reader refuses a whole response on a kind it does not know, so a kind the
+  // wire enum carries and the list lacks (saved-result-top-up was) turns every run that carries it into
+  // activity-response-invalid.
+  it("ACTIVITY_KINDS is the same SET as activityKindSchema", () => {
+    expect([...ACTIVITY_KINDS].sort()).toEqual([...activityKindSchema.options].sort());
   });
 });
 
@@ -100,9 +50,9 @@ describe("web/src/types.ts stays in lockstep with the server shapes (task 8 ruli
 // and the command payloads R8-3 moved; their `??` normalisations went with them, since the web/tests fixtures now carry
 // the server's absent-meaning defaults (web/tests/fixtures/board.ts). Ledger 644-r8-4-identity-bridges.
 
-// Flow engine spec §11.2, §14.1 (plan Task 16): the flow settings read and the run list, both ways.
-function flowSettingsServerToWeb(x: ServerFlowSettingsRead): WebFlowSettingsReadV1 { return x; }
-function flowSettingsWebToServer(x: WebFlowSettingsReadV1): ServerFlowSettingsRead { return x; }
+// #644 R8-5: the flow settings bridges (flowSettingsServerToWeb / WebToServer) and the decision-kind bridges left: both
+// sides are one symbol since R8-3 (flow settings) and R8-5 (DECISION_KINDS in src/shared). Ledger 644-r8-5-value-lists.
+// Flow engine spec §14.1 (plan Task 16): the run list, both ways.
 function flowListServerToWeb(x: ServerFlowListV1): WebFlowListV1 { return x; }
 function flowListWebToServer(x: WebFlowListV1): ServerFlowListV1 { return x; }
 // Gaps spec §8.4 (plan Task 10-B): the start dialog's template and folder-image reads, both ways.
@@ -110,7 +60,7 @@ function flowTemplatesServerToWeb(x: ServerFlowTemplatesRead): WebFlowTemplatesV
 function flowTemplatesWebToServer(x: WebFlowTemplatesV1): ServerFlowTemplatesRead { return x; }
 function folderImagesServerToWeb(x: ServerFolderImagesRead): WebFlowFolderImagesV1 { return x; }
 function folderImagesWebToServer(x: WebFlowFolderImagesV1): ServerFolderImagesRead { return x; }
-export const __flowParityChecks__ = [flowSettingsServerToWeb, flowSettingsWebToServer, flowListServerToWeb, flowListWebToServer,
+export const __flowParityChecks__ = [flowListServerToWeb, flowListWebToServer,
   flowTemplatesServerToWeb, flowTemplatesWebToServer, folderImagesServerToWeb, folderImagesWebToServer];
 
 function reportServerToWeb(x: ServerMetricsReport): WebMetricsReport {
@@ -154,8 +104,6 @@ function correctionKindServerToWeb(x: ServerCorrectionKind): WebCorrectionKind {
 function correctionKindWebToServer(x: WebCorrectionKind): ServerCorrectionKind {
   return x;
 }
-function decisionKindServerToWeb(x: ServerDecisionKind): WebDecisionKind { return x; }
-function decisionKindWebToServer(x: WebDecisionKind): ServerDecisionKind { return x; }
 // Loop plans spec §5.2: the set-task-loop command's payload.
 function setTaskLoopServerToWeb(x: ServerSetTaskLoopPayload): WebSetTaskLoopPayloadV1 { return x; }
 function setTaskLoopWebToServer(x: WebSetTaskLoopPayloadV1): ServerSetTaskLoopPayload { return x; }
@@ -171,8 +119,6 @@ export const __webParityAssignabilityChecks__ = [
   listRowWebToServer,
   correctionKindServerToWeb,
   correctionKindWebToServer,
-  decisionKindServerToWeb,
-  decisionKindWebToServer,
   setTaskLoopServerToWeb,
   setTaskLoopWebToServer,
 ] as const;

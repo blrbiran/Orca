@@ -1,0 +1,17 @@
+mutation: src/control/planLibrary/views.ts: s/by: v\.by, via: v\.via/by: v.by, viaX: v.via/
+ src/control/planLibrary/views.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+test-affected: npm test: the changed part (per patch set and per merge into main); npm run test:full runs everything, at release or when the human asks
+test-affected: no vitest results cache for the web suite (web/node_modules/.vite/vitest/*/results.json): files slow on record cannot be deferred; the selection is unchanged
+test-affected: 1 changed paths against HEAD (committed since the merge base, staged, unstaged, untracked)
+  root tests/control/planLibrary.test.ts <- src/control/planLibrary/views.ts (imported directly)
+test-affected: 1 test files selected (1 root, 0 web)
+test-affected: 0 test files deferred to npm run test:full (listed above as "deferred")
+test-affected: note tmpdir-socket-too-long: TMPDIR /var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/ makes the deepest control.sock 116 bytes (limit 103); tests/setup/socketSafeTmp.ts falls back to /tmp, so the run proceeds
+test-affected: typecheck: npm run typecheck ; node_modules/.bin/tsc --noEmit -p web/tsconfig.json
+dry-run exit=0
+web/src/PlanLibraryView.tsx(99,78): error TS2551: Property 'via' does not exist on type '{ version: number; sha256: string; by: string; viaX: string; at: number; origin: LibraryOrigin; }'. Did you mean 'viaX'?
+web/src/ScheduleSettings.tsx(111,71): error TS2551: Property 'via' does not exist on type '{ version: number; sha256: string; by: string; viaX: string; at: number; origin: LibraryOrigin; }'. Did you mean 'viaX'?
+web/src/ScheduleSettings.tsx(375,75): error TS2551: Property 'via' does not exist on type '{ version: number; sha256: string; by: string; viaX: string; at: number; origin: LibraryOrigin; }'. Did you mean 'viaX'?
+web/tests/schedules.test.tsx(52,47): error TS2561: Object literal may only specify known properties, but 'via' does not exist in type '{ version: number; sha256: string; by: string; viaX: string; at: number; origin: LibraryOrigin; }'. Did you mean to write 'viaX'?
+exit=2

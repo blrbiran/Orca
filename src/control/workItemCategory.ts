@@ -1,7 +1,8 @@
 import { ControlError } from "./errors.js";
+import { WORK_ITEM_CATEGORIES } from "../shared/valueLists.js";
 
 /** Issue-fixes spec §6.1: the five display categories, in the table's order. */
-export const WORK_ITEM_CATEGORIES = ["idle", "running", "waiting", "blocked", "done"] as const;
+export { WORK_ITEM_CATEGORIES };
 export type WorkItemCategory = (typeof WORK_ITEM_CATEGORIES)[number];
 
 /** Stored `running` and the view's `active` are the same state; the rest are the stored claim states. */

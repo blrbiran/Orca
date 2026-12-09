@@ -174,25 +174,9 @@ export type GroupHistoryV1 = {
 // R8-3 residue: GET .../confirm-known-red sends knownRedAtBase.ts confirmKnownRed's plain object (no schema); that module reaches 83 more src files.
 export type ConfirmKnownRedV1 = { schema: "orca-confirm-known-red-v1"; knownRedAtBase?: KnownRedAtBaseV1[]; atHead?: { head: string; known: KnownRedAtBaseV1[] } };
 /** Issue-fixes spec §5.2: one row of Orca's activity record. */
-// Tester follow-up E §2: the activity reader accepts exactly these kinds; tests/panel/webParity.test.ts holds the set equal
-// to the server's ACTIVITY_KINDS.
-export const WEB_ACTIVITY_KINDS = [
-  "usage-settled", "command", "run-claimed", "run-started", "phase", "run-blocked", "run-resumed", "run-settled", "task-retried", "saved-result-top-up", "integration", "stop", "stop-cleared", "archived", "unarchived", "correction-closed", "debug-open-failed", "ladder-skipped", "group-done", "quota-probe",
-  // Delivery tail spec 2026-11-17 (#333/#336): a backoff said, a person's integrate-now, the acceptance on the delivered commit.
-  "integration-backoff", "integration-requested", "delivered-acceptance",
-  "attempt-accepted", "attempt-accept-refused",
-  "post-merge-check", "group-acceptance",
-  "no-change-completed", "no-change-revoked", "no-change-judged", "requirement-review",
-  "landing-watch",
-  "allowance",
-  "handoff-invalid", "live-note-delivered", "live-note-undelivered",
-  "worker-lost",
-  "group-cap-reached", "usage-paused", "usage-pause-decided", "usage-over-expectation",
-  "run-abandon-requested",
-  "off-plan-write",
-  "preexisting-failure",
-  "closed", "unclosed",
-] as const;
+// Tester follow-up E §2: the activity reader accepts exactly these kinds -- the server's ACTIVITY_KINDS (src/shared, #644 R8-5).
+import { ACTIVITY_KINDS as WEB_ACTIVITY_KINDS } from "../../src/shared/valueLists.js";
+export { WEB_ACTIVITY_KINDS };
 export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
 /** Tester follow-up K: apply one of the draft's hints; the server re-validates the edited split as the next draft. */
 // R8-3 residue: requirementDraftEditPayloadSchema also accepts narrow-target-path and drop-target-path, which the Web never sends.
@@ -225,12 +209,15 @@ export type ReviewRecordV1 = {
 // R8-3 residue: the Web's own UI state around AgentModelsViewV1, not a wire type.
 export type ModelListState = { state: "loading" } | { state: "ready"; view: AgentModelsViewV1 } | { state: "unavailable"; code: string; detail: string };
 
-/** Labels and progress spec §2.1: G11's system words -- a mirror of src/control/labels.ts, compared by webParity (finding F1). */
-export const WEB_SYSTEM_LABELS = ["feature", "bug", "refactor", "test", "doc", "design", "investigate", "perf", "security", "chore"] as const;
-export const CUSTOM_LABEL_PREFIX = "custom:";
+/** Labels and progress spec §2.1: G11's system words -- src/control/labels.ts's list, one copy in src/shared (#644 R8-5). */
+import { SYSTEM_LABELS as WEB_SYSTEM_LABELS } from "../../src/shared/valueLists.js";
+export { WEB_SYSTEM_LABELS };
+import { CUSTOM_LABEL_PREFIX } from "../../src/shared/valueLists.js";
+export { CUSTOM_LABEL_PREFIX };
 
-/** Issue-fixes spec §6.1: the server's categories in its table's order (webParity.test.ts pins the list). */
-export const WEB_WORK_ITEM_CATEGORIES = ["idle", "running", "waiting", "blocked", "done"] as const;
+/** Issue-fixes spec §6.1: the server's categories in its table's order (one copy in src/shared, #644 R8-5). */
+import { WORK_ITEM_CATEGORIES as WEB_WORK_ITEM_CATEGORIES } from "../../src/shared/valueLists.js";
+export { WEB_WORK_ITEM_CATEGORIES };
 export type WorkItemCategoryV1 = (typeof WEB_WORK_ITEM_CATEGORIES)[number];
 /** Loop plans spec §5.2: change a loop task's plan, inputs and work budget (sessions is carried over). */
 // R8-3 residue: setTaskLoopPayloadSchema's skills is loopSkillsSchema, a z.unknown().transform, so its z.input is not its z.infer.
@@ -245,6 +232,9 @@ export type SetTaskLoopPayloadV1 = {
  * Loop plans spec §2.2, panel i18n spec §3.1: the plans a person can pick, at their current registry version (the
  * picker's words are keyed by version) -- a mirror of src/control/loopPlans.ts, compared by tests/panel/taskLoopApi.test.ts.
  */
+// R8-5 residue: the server has no such list -- each version is computed from loopPlans.ts's registry (LOOP_PLAN_IDS x
+// currentLoopPlanVersion; the module needs zod), so there is no plain value to move to src/shared without moving the
+// registry. taskLoopApi.test.ts:82 keeps its runtime pin.
 export const WEB_LOOP_PLANS: ReadonlyArray<{ planId: LoopPlanIdV1; version: number }> = [
   { planId: "standard", version: 5 },
   { planId: "bugfix", version: 5 },
@@ -261,8 +251,10 @@ export type SavedResultEligibilityV1={status:"unavailable";reason:string}|{statu
  * paired with the server's (tests/panel/webParity.test.ts); the run view and the journal are plain JSON the server builds
  * from its store (src/flow/views.ts, typed `unknown` there), so their copies here name only what the run page reads.
  */
-export const WEB_FLOW_EFFECT_CLASSES = ["local", "cost", "external", "irreversible"] as const;
-export const WEB_FLOW_LOCKABLE_PATHS = ["effects.local", "effects.cost", "effects.external", "effects.irreversible", "allowedSkillSources", "budgets.tokensPerRun"] as const;
+import { FLOW_EFFECT_CLASSES as WEB_FLOW_EFFECT_CLASSES } from "../../src/shared/valueLists.js";
+export { WEB_FLOW_EFFECT_CLASSES };
+import { FLOW_LOCKABLE_PATHS as WEB_FLOW_LOCKABLE_PATHS } from "../../src/shared/valueLists.js";
+export { WEB_FLOW_LOCKABLE_PATHS };
 // R8-3 residue: FlowListV1 and FlowRunScheduledV1 (R8-1 leftovers) are flow/views.ts's, which reaches 203 more src files
 // (spec §11); webParity.test.ts still bridges FlowListV1 both ways.
 export type FlowListV1 = {

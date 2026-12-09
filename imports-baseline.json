@@ -233,7 +233,7 @@
     "src/service/command.ts -> src/commands/status.ts"
   ],
   "webTypeGraph": {
-    "srcFiles": 89
+    "srcFiles": 90
   },
   "boundaries": [
     "browser-value-import web/src/GroupFullSuiteWarning.tsx -> src/control/suiteCountEvidenceProtocol.ts"

@@ -1,19 +1,5 @@
-export const DECISION_KINDS = [
-  "dependency",
-  "interface",
-  "scheduling",
-  "abandon",
-  "criteria",
-  "boundary",
-  // Reconciling a merge conflict is an agent choosing between two agents'
-  // code, not a scheduling choice. Folding it into "scheduling" would leave
-  // the panel unable to tell an ordering decision from a code-content one,
-  // and the second is an order of magnitude riskier.
-  "reconcile",
-  // Reported-decisions spec 2026-10-20 §6 (human ruling, same day): naming and local implementation trade-offs may be
-  // reported too, graded minor; this is their home. Low tier (src/metrics/highTier.ts), so no metric moves.
-  "implementation",
-] as const;
+import { DECISION_KINDS } from "../shared/valueLists.js";
+export { DECISION_KINDS };
 
 /**
  * Reported-decisions spec 2026-10-20 §6 (goal.md §1.3): a decision's grade. "major" is what an interactive session

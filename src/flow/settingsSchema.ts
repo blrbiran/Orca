@@ -1,18 +1,19 @@
 import { z } from "zod";
+import { FLOW_EFFECT_CLASSES, FLOW_LOCKABLE_PATHS } from "../shared/valueLists.js";
 
 /**
  * Flow engine spec §11.2 [IR-I12, S1 §4 pattern]: the `flows` field of a settings layer -- project (`repository_settings`
  * body) or global (`orchestration_settings` body, which alone may carry `locks`). Every field is optional: absent ⇒ the
  * next layer (project > global > built-in). Pure zod: control's settings bodies import it.
  */
-export const FLOW_EFFECT_CLASSES = ["local", "cost", "external", "irreversible"] as const;
+export { FLOW_EFFECT_CLASSES };
 export type FlowEffectClass = (typeof FLOW_EFFECT_CLASSES)[number];
 export const FLOW_LEVELS = ["apply-flag", "confirm", "stage-only"] as const;
 export type FlowLevel = (typeof FLOW_LEVELS)[number];
 export const FLOW_LEVEL_SETTINGS = [...FLOW_LEVELS, "follow-template"] as const;
 export type FlowLevelSetting = (typeof FLOW_LEVEL_SETTINGS)[number];
 /** §11.2: only security-class fields are lockable; nothing is locked by default. */
-export const FLOW_LOCKABLE_PATHS = ["effects.local", "effects.cost", "effects.external", "effects.irreversible", "allowedSkillSources", "budgets.tokensPerRun"] as const;
+export { FLOW_LOCKABLE_PATHS };
 export type FlowLockablePath = (typeof FLOW_LOCKABLE_PATHS)[number];
 /** The fields a `set-flow-settings` may clear (the next layer applies again). */
 export const FLOW_SETTING_FIELDS = ["effects.local", "effects.cost", "effects.external", "effects.irreversible", "rerunReview", "rerunAskTimeoutSeconds", "roles", "allowedSkillSources", "budgets.tokensPerRun", "paramDefaults"] as const;

@@ -1,5 +1,6 @@
 import type { DecisionImportance, DecisionKind, DecisionScope } from "../ledger/types.js";
 import type { CorrectionKind } from "../corrections/schema.js";
+import { METRICS_FIELDS } from "../shared/valueLists.js";
 
 /**
  * A line that could not be turned into a row. spec §5.2: excluded from the
@@ -230,20 +231,5 @@ export interface MetricsReport {
  * declarations: a renderer that forgot to use it would then produce the same
  * bytes anyway, and the mutation that deletes the whitelist could not go red.
  */
-export const METRICS_FIELDS = [
-  "as_of",
-  "as_of_mode",
-  "correction_rate",
-  "repair_rate",
-  "backlog",
-  "repos",
-  "breakdown_by_correction_kind_including_stale",
-  "review_coverage",
-  "excluded_as_future",
-  "withdrawn_corrections",
-  "corrections_on_unrecorded_decisions",
-  "corrections_on_coarse_targets",
-  "unresolved_decisions",
-  "unkeyable_repos",
-  "malformed_lines",
-] as const satisfies readonly (keyof MetricsReport)[];
+export { METRICS_FIELDS };
+METRICS_FIELDS satisfies readonly (keyof MetricsReport)[];

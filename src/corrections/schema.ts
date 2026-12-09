@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CORRECTION_KINDS } from "../shared/valueLists.js";
 
 /**
  * corrections live in the DB, not in the ledger (A' §4.1, ruling
@@ -25,7 +26,7 @@ import { z } from "zod";
  * not. That reasoning is untouched by the erratum; what expired is only the
  * inventory of what had been built when it was written. ***
  */
-export const CORRECTION_KINDS = ["wrong", "not_my_taste", "stale"] as const;
+export { CORRECTION_KINDS };
 export type CorrectionKind = (typeof CORRECTION_KINDS)[number];
 
 const correctionShape = z

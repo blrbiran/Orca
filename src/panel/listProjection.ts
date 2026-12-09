@@ -1,4 +1,5 @@
 import type { DecisionObservation } from "../metrics/types.js";
+import { LIST_FIELDS } from "../shared/valueLists.js";
 
 /**
  * spec section 4.2 / mutation L-3b. The ONE definition of what a list row
@@ -21,16 +22,8 @@ import type { DecisionObservation } from "../metrics/types.js";
  * `reviewed` is still the only numerator of coverage, and `opened` is now weaker still.
  * See docs/superpowers/specs/2026-09-27-panel-ui-redesign-design.md §2. Text above kept verbatim.
  */
-export const LIST_FIELDS = [
-  "projectKey",
-  "id",
-  "at",
-  "kind",
-  "scope",
-  "verdict",
-  // Reported-decisions spec 2026-10-20 §6: the panel shows major decisions by default and minor ones on request.
-  "importance",
-] as const satisfies readonly (keyof DecisionObservation)[];
+export { LIST_FIELDS };
+LIST_FIELDS satisfies readonly (keyof DecisionObservation)[];
 
 // `question` is required on both sides (web/src/types.ts mirrors it): every row carries it, the
 // ledger's value or null. It was optional until the human authorised editing the web literal rows
