@@ -21,10 +21,11 @@ import type {
   AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
   CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
   CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
-  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1,
-  ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1,
-  GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1,
-  GroupIntegrationViewV1, GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1,
+  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DecisionFlagV1,
+  DecisionImportanceV1, DecisionWhereV1, DraftViewV1, EstimateHistoryV1, ReestimatePayload as EstimatePayloadV1,
+  EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
+  GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1, GroupIntegrationViewV1, GroupMultiDirV1,
+  GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1, HandoffFileStateV1,
   HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1,
   IntegrationSchemeV1, IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1,
   LoopPlanIdV1, LoopSkillsV1, NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1,
@@ -40,7 +41,7 @@ import type {
   RequirementOpenPayload as RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1,
   ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
   ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1,
-  RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SelectionProvenanceV1,
+  RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, RunSkillLockV1, SelectionProvenanceV1,
   SetAgentPreferencesPayload as SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1,
   SetLimitPayload as SetLimitPayloadV1, SetSpendCapPayloadV1, SetTaskLabelsPayload as SetTaskLabelsPayloadV1,
   SettleAcknowledgeV1, SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1,
@@ -54,24 +55,25 @@ export type {
   AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
   CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
   CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
-  ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1, EstimatePayloadV1,
-  EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
-  GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1, GroupIntegrationViewV1, GroupMultiDirV1,
-  GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1, HandoffRequestViewV1,
-  HandoffStopPayloadV1, ImportPlanPayloadV1, IntegrationSchemeV1, IntermittentCheckV1, KnownRedAtBaseV1,
-  LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1, NoChangeCompletionV1,
-  OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
-  PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1, PreexistingFailureV1,
-  ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1, ProposalTargetV1,
-  ProvenanceSourceV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
-  RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1,
-  RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1,
-  RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1,
-  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayloadV1,
-  RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SelectionProvenanceV1, SetAgentPreferencesPayloadV1,
-  SetGroupIntegrationPayloadV1, SetLimitPayloadV1, SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1,
-  SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1,
-  SuiteCountBaselineV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
+  ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DecisionFlagV1, DecisionImportanceV1, DecisionWhereV1,
+  DraftViewV1, EstimateHistoryV1, EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
+  FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1,
+  GroupIntegrationViewV1, GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1,
+  HandoffFileStateV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1, IntegrationSchemeV1,
+  IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1,
+  NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
+  OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1,
+  PreexistingFailureV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1,
+  ProposalTargetV1, ProvenanceSourceV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1,
+  RequirementAnswerInputV1, RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1,
+  RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1,
+  RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1,
+  ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1,
+  ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1, RunSkillLockV1,
+  SelectionProvenanceV1, SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1, SetLimitPayloadV1,
+  SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1, SettleUnknownUsagePayloadV1,
+  SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
+  TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
 };
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
 export type { OperatorNoteV1 };
@@ -345,9 +347,6 @@ export type WorkItemViewV1 = {
   /** Tester #348: this task's runs the server could not decode, and why; absent when every one reads. */
   unreadableRuns?: Array<{ runId: string; reason: string }>;
 };
-export type RunSkillLockV1 = {
-  name: string; source: { name: string; type: string; url: string; branch?: string } | null; resolved_commit: string | null; content_md5: string;
-};
 export type RunViewV1 = {
   recoveryOf?:RecoveryOf;savedResultOrdinaryRetry?:boolean;
   unknownUsageSettlement?: { generation: number; highWater: number; remaining: { work: BudgetAmount; handoff: Amount }; allowed: boolean; refusalReason: string | null; acknowledge: SettleAcknowledgeV1; settlement?: UsageSettlementV1; approximateRefusal?: string;
@@ -510,9 +509,6 @@ export type GroupViewV1 = {
   /** Tester #381: the older estimate instruction the group's newest estimate request used; absent otherwise. */
   estimatorInstruction?: { used: number; newest: number };
 };
-
-/** Tester follow-up G Part 4: a stored file's state (src/control/taskHandoffs.ts). */
-export type HandoffFileStateV1 = { state: "stored" | "truncated" | "missing" | "invalid"; reason: "empty" | "too-large" | "not-utf8" | "too-many-lines" | "not-a-file" | "notes-only" | null; bytes: number | null };
 /** Task 4 review I-1: the confirm step's read -- at the base when one is known, else a prediction at the target's current HEAD. */
 // R8-3 residue: GET .../confirm-known-red sends knownRedAtBase.ts confirmKnownRed's plain object (no schema); that module reaches 83 more src files.
 export type ConfirmKnownRedV1 = { schema: "orca-confirm-known-red-v1"; knownRedAtBase?: KnownRedAtBaseV1[]; atHead?: { head: string; known: KnownRedAtBaseV1[] } };
@@ -580,15 +576,6 @@ export type ReviewRecordV1 = {
   routed: Array<{ findingId: string; severity: string; debugGroupId: string | null; detail: string | null }>;
   dismissals: Array<{ decisionId: string; by: string | null; at: string | null; note: string | null }>;
 };
-/** Control run decisions plan Task 8: GET /api/control/groups/:groupId/decisions, a group's decisions read from refs. */
-export type DecisionWhereV1 = "working-tree" | "target" | "group-branch";
-/**
- * Reported-decisions spec 2026-10-20 §6: each entry's grade. The server always sends it; optional here so the literal
- * fixtures need no edit, and an absent value reads as major (web/src/MinorToggle.tsx).
- */
-export type DecisionImportanceV1 = "major" | "minor";
-/** Kanban spec 2026-10-20 §9a: a landed decision Orca flagged for a person; `corrected` is derived from the corrections. */
-export type DecisionFlagV1 = { state: "flagged" | "ratified" | "corrected"; source: string; reason: string; evidence: string[] };
 export type GroupDecisionsViewV1 = {
   schema: "orca-group-decisions-v1"; groupId: string; projectKey: string | null; pendingCount: number;
   /** Optional so older literal fixtures parse; the server always sends it. */

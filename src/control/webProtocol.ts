@@ -3478,3 +3478,11 @@ export type GroupOrchestrationV1 = NonNullable<GroupSummaryV1["orchestration"]>;
 export type IntegrationSchemeV1 = z.infer<typeof integrationSchemeSchema>;
 export type GroupIntegrationViewV1 = z.infer<typeof groupIntegrationViewSchema>;
 export type SetGroupIntegrationPayloadV1 = z.infer<typeof setGroupIntegrationPayloadSchema>;
+// #644 R8-3 (decisions and run records): GET /api/control/groups/:groupId/decisions's where/importance/flag
+// (groupDecisionsViewSchema), the run view's skill lock (runViewSchema) and a stored handoff file's state
+// (taskHandoffViewSchema), named for the Web.
+export type DecisionWhereV1 = z.infer<typeof decisionWhereSchema>;
+export type DecisionImportanceV1 = z.infer<typeof decisionImportanceSchema>;
+export type DecisionFlagV1 = NonNullable<GroupDecisionsViewV1["tasks"][number]["runs"][number]["decisions"][number]["flag"]>;
+export type RunSkillLockV1 = NonNullable<RunViewV1["skills"]>["lock"][number];
+export type HandoffFileStateV1 = z.infer<typeof handoffFileStateSchema>;
