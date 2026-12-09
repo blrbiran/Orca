@@ -665,3 +665,90 @@ real-tool tests, named in the log); web 1 file, 16 passed. Typecheck included. L
   `OpenGroupsV1`, `GroupHistoryV1`, `TerminalCountV1` (`terminalCounts.ts`, +43).
 - The R8-1 leftovers `CorrectionListItemV1`, `FlowListV1`, `FlowRunScheduledV1`.
 - Retire the `webParity.test.ts` bridges that became identities, with a deletion-ledger entry.
+
+## 12. As built: R8-4 (2026-12-09, branch `refactor/644-r8-spine-2`, on `709a1c8f`, commit `4ee426ca`)
+
+Appended after publication (Rule 13): the text above is unchanged. Evidence is in `docs/research/evidence/644-r8-4/`.
+Each mutation ran in a `git clone --local` copy (`709a1c8f` for "before", `709a1c8f` plus this slice's diff committed
+in the clone for "after"), and each restore was 0 / 0 bytes (`git diff`, `git diff --cached`; `restore.log`).
+
+- **What moved.** The nine wider types of §1.1 and their two companions, as type-only re-exports from
+  `src/control/webProtocol.ts`. Producer of each (the schema the route parses with):
+
+  | Web name | Server type | Producer |
+  |---|---|---|
+  | `GroupSummaryV1` | `GroupSummaryV1` | `groupSummarySchema` (`controlViews.ts:1134`) |
+  | `ControlSummaryV1` | `ControlSummaryV1` | `controlSummarySchema` (`controlViews.ts:1341`) |
+  | `OverviewV1` | `OverviewV1` | `overviewSchema` (`controlOverview.ts:253`, `:290`) |
+  | `GroupViewV1` | `GroupViewV1` | `groupViewSchema` (`controlViews.ts:2177`) |
+  | `RunViewV1` | `RunViewV1` | `runViewSchema`, inside `groupViewSchema.runs` and `runResultsSchema.run` |
+  | `WorkItemViewV1` | `WorkItemViewV1` | `workItemViewSchema`, inside `groupViewSchema.workItems` |
+  | `LoopPlanViewV1` | new `z.infer<typeof loopPlanViewSchema>` | `workItemViewSchema.loopPlan` |
+  | `RequirementViewV1` | `RequirementViewV1` | `requirementViewSchema` (`controlViews.ts:2379`) |
+  | `GroupDecisionsViewV1` | `GroupDecisionsViewV1` | `groupDecisionsViewSchema` (`groupDecisions.ts:131`) |
+  | `RepositoryIntegrationV1` | `RepositoryIntegrationV1` | `repositoryIntegrationSchema` (`controlApi.ts:735`) |
+  | `ResultRunViewV1` | `RunViewV1` | `runViewSchema` already requires `blockedReason` and `continuable` |
+
+- **Residue: none.** A property walk of the frozen copy against the server type found, for all 11, no field the copy
+  has that the server lacks. Every difference is a server-required field the copy made optional, or an optional server
+  field the copy never had. `ResultRunViewV1` has no reader in `web/`; it is a deletion candidate for R8-5.
+- **The oracle for widened types is not Mutual.** The frozen copy is wider by construction, so Mutual is red for all
+  11. `controlTypesFrozen.typecheck.ts` gives them four checks instead:
+  - `Wider`: the server type is assignable to the frozen copy.
+  - `NoAny` and `Json`, as before.
+  - `Shape`: `Exact` after every field is made optional at every depth. It catches a renamed field that the copy made
+    optional, which `Wider` does not (mutation c).
+
+  `Wider`, `NoAny` and `Json` are green for all 11. `Shape` is green for `GroupDecisionsViewV1` and
+  `RepositoryIntegrationV1`. It is waived for the other 9. Each waiver names, beside its line, the optional fields the
+  server also declares: the fields R8-1 and R8-3 already waived on these types' parts, plus
+  `RequirementViewV1.spendCapBlock`.
+- **Fixtures.** `web/tests/fixtures/board.ts` exports the server's always-sent fields at their absent-meaning values.
+  These are the defaults the `??` lines in `webParity.test.ts` encoded:
+
+  | Constant | Fields and values |
+  |---|---|
+  | `RUN_DEFAULTS` | `blockedReason` null, `continuable` false |
+  | `WORK_ITEM_DEFAULTS` | `agent` null, `agentProvenance` null |
+  | `GROUP_VIEW_DEFAULTS` | `agents` `{ reconcile: null }` |
+  | `LOOP_PLAN_DEFAULTS` | `documentChecks` false |
+  | `CARD_BUDGET_DEFAULTS` | the six finite dimensions, each 0 |
+  | `DECISION_DEFAULTS` | `importance` major, `flag` null |
+  | `IMPORTANCE_DEFAULT` | `importance` major |
+  | `DECISIONS_VIEW_DEFAULTS` | `flaggedCount` 0, `groupFlags` [] |
+  | `REPOSITORY_INTEGRATION_DEFAULTS` | `chosen` true |
+
+  - The builders `workItem`, `run`, `view` and `PLAN` use these constants. A literal fixture spreads the constant it
+    needs first, so a value the fixture names itself still wins. Most fixtures are local builders or literals, so
+    spreading a constant was the smaller edit than rewriting each one to call `board.ts`'s builders.
+  - 58 `web/tests` files changed, +222 / −149 lines (`git diff --numstat`).
+  - No assertion changed: 0 changed lines contain `expect(`.
+  - One input is cast instead of extended. `deliveryChoice.test.tsx` omits `chosen` on purpose, to model an older
+    panel's read, so it is cast to `RepositoryIntegrationV1`.
+  - `requirement.ts` needed no edit.
+  - Right after the move, the Web typecheck had 116 errors in 58 `web/tests` files and 0 in `web/src`
+    (`clean-move-web.log`). The fields they named are exactly the ones in the table above.
+- **Retired:** 47 identity bridges in `webParity.test.ts`, which went from 366 to 178 lines.
+  - The 11 view bridges, carrying 16 `??` normalisations.
+  - The 13 payload pairs and 5 requirement-payload pairs that R8-3 left as identities.
+  - `setTaskLoop` stays, because `SetTaskLoopPayloadV1` is R8-3 residue. The metrics, coverage, list-row, kind and flow
+    pairs stay because their types are not moved.
+  - Ledger entry: `644-r8-4-identity-bridges`.
+- **`controlTypes.ts`:** 842 → **449** lines (`wc -l`). Type, interface and const statements went from 88 to 76, by a
+  compiler-API count. `AcceptedIdeaShapes`, now unused, went with `RequirementViewV1`. `web/src` changed only in
+  `controlTypes.ts` (+31 / −424). `src` gained 2 lines (`LoopPlanViewV1`).
+- **Gates:**
+  - Root typecheck exit 0; Web typecheck exit 0.
+  - `check-imports` exit 0: 19 / 112 / 20 / 228, boundary 1, Web type graph 84 = cap.
+  - `check:deletions` exit 0.
+  - `npm run build` exit 0. The sha256 of all 10 `web/dist` files except the stamp equals R8-2's (`bundle-sha.log`).
+  - Npm test exit 0 (423 files selected: 269 root, 154 web; 146 deferred to test:full; root 1,887 passed, 3 skipped -- the three env-gated real-tool tests; web 154 files, 1,361 passed; typecheck included; load 74.5 at start, 32.6 at end) (`npm-test-summary.log`).
+
+Mutations, each seen red:
+
+| Mutation (in the clone) | Result | Restore |
+|---|---|---|
+| (a) `RUN_DEFAULTS` without `blockedReason` (its `Pick` too) | Web typecheck exit 2, 14 errors, including `web/tests/fixtures/board.ts:44` (the `run` builder), `controlPanel.test.tsx:54`, `stopBanner.test.tsx:22`, `evidenceLink.test.tsx:59` (`mut-a-web.log`) | 0/0 |
+| (b) `runViewSchema` `failureCode` → `failureCodeX`, before (`709a1c8f`) | root exit 2, including `webParity.test.ts:218` and `:235`. Web exit 2, but only in `web/tests` result fixtures (through `RunResultsV1`, moved in R8-1), with no `web/src` error: the widened copy hid the readers | 0/0 |
+| (b) the same, after R8-4 | Web exit 2 at `web/src/ControlGroupView.tsx:1091` and `RunReason.tsx:48/63/87`. Root exit 2 at the oracle's `RunViewV1`, `GroupViewV1` and `ResultRunViewV1` `Wider` lines (652, 656, 684) | 0/0 |
+| (c) `repositoryIntegrationSchema` `chosen` → `chosenX` | root exit 2 at `RepositoryIntegrationV1_shape` (l.678) only | 0/0 |
