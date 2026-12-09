@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BudgetEditor } from "../src/BudgetEditor.js";
 import i18n from "../src/i18n.js";
 import type { Amount, ControlConfigV1, EstimateHistoryV1, GroupViewV1 } from "../src/controlTypes.js";
+import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 2, sessions: 1 });
 const human = { provenance: "human", estimateId: null } as const;
@@ -21,7 +22,7 @@ const config: ControlConfigV1 = {
   defaults: { estimatorProfileId: "est", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, executionPort: "configured", errorCatalog: [],
 };
 const PLAN = "a".repeat(64);
-const view = (estimateHistory?: EstimateHistoryV1): GroupViewV1 => ({
+const view = (estimateHistory?: EstimateHistoryV1): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 1,
   summary: { groupId: "g", repoId: "orca", state: "draft", commandRevision: 3, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1,
@@ -29,7 +30,7 @@ const view = (estimateHistory?: EstimateHistoryV1): GroupViewV1 => ({
   proposal: { state: "editable", proposalVersion: 2, planHash: PLAN, budgetMode: null, contextPolicy: { handoffAtContextTokens: null }, profiles: null, executionSnapshotHash: null },
   ledger: { groupLimit: amount(90_000), used: amount(0), committedRemaining: amount(4_300), explicitUnallocatedReserve: amount(6_000), budgetDeficit: amount(0), usageUnknown: false, unmeteredRuns: 0 },
   allocations: [{ ownerKind: "task", ownerId: "c", bucket: "work", state: "draft-encumbered", amount: amount(3_000), fieldProvenance: provenance }],
-  workItems: [{ taskId: "c", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], loopPlan: null }],
+  workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "c", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], loopPlan: null }],
   estimates: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
   ...(estimateHistory === undefined ? {} : { estimateHistory }),
 });

@@ -1,0 +1,24 @@
+# npm test (affected gate) on 3b1b6226; full log: /private/tmp/claude-501/s/957305457100/scratchpad/r83-npmtest.log
+test-affected: npm test: the changed part (per patch set and per merge into main); npm run test:full runs everything, at release or when the human asks
+test-affected: no vitest results cache for the web suite (web/node_modules/.vite/vitest/*/results.json): files slow on record cannot be deferred; the selection is unchanged
+test-affected: 111 changed paths against main (committed since the merge base, staged, unstaged, untracked)
+test-affected: 269 test files selected (268 root, 1 web)
+test-affected: 146 test files deferred to npm run test:full (listed above as "deferred")
+test-affected: 20 selected files have no recorded duration in the results cache: run, cost unknown
+test-affected: note tmpdir-socket-too-long: TMPDIR /var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/ makes the deepest control.sock 116 bytes (limit 103); tests/setup/socketSafeTmp.ts falls back to /tmp, so the run proceeds
+test-affected: typecheck: npm run typecheck ; node_modules/.bin/tsc --noEmit -p web/tsconfig.json
+test-affected: waiting: another gate holds the machine-wide lock /tmp/orca-gate-501.lock (pid 75762, /Users/biran/code/skills/orca/Orca-wt/644-r8-context-2, since 2026-12-09T04:09:40.239Z)
+test-affected: the gate lock is free; running
+test-affected: load at start: 12:44  up 12 days,  7:05, 2 users, load averages: 99.49 87.06 86.75
+ Test Files  268 passed (268)
+      Tests  1880 passed | 3 skipped (1883)
+ Test Files  1 passed (1)
+      Tests  16 passed (16)
+test-affected: 3 skipped tests
+  tests/memory/ccmemReal.test.ts: 1 skipped
+  tests/memory/correctionExport.test.ts: 1 skipped
+  tests/control/driverSkillsReal.test.ts: 1 skipped
+test-affected: JSON report: /Users/biran/code/skills/orca/Orca/.git/worktrees/644-r8-spine-2/orca-gate/last-run.json (vitest results beside it: last-run.root.json, last-run.web.json)
+test-affected: load at end: 12:48  up 12 days,  7:09, 2 users, load averages: 31.50 57.98 74.14
+test-affected: that was npm test (exit 0); 146 files were deferred to npm run test:full
+exit=0

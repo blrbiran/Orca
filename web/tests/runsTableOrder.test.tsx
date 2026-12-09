@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import type { Amount, ControlConfigV1, GroupViewV1, RunViewV1 } from "../src/controlTypes.js";
+import { RUN_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
 const capability = { usageObservation: "phase-end", budgetEnforcement: "soft", contextObservation: "unavailable", handoffControl: "durable", handoffExecution: "mechanical-in-run-v1", contextWindowTokens: null, requestBoundProof: null } as const;
@@ -20,12 +21,12 @@ const config: ControlConfigV1 = {
   defaults: { estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, executionPort: "configured", errorCatalog: [],
 };
 // Review-style runs (no task, no estimate) so the run cell shows the "Run n" label.
-const run = (runId: string, createdOrdinal?: number): RunViewV1 => ({
+const run = (runId: string, createdOrdinal?: number): RunViewV1 => ({ ...RUN_DEFAULTS,
   runId, taskId: null, estimateId: null, generation: 1, state: "settled-restartable", phase: "work", claimOrdinal: null, providerAttemptOrdinal: 1,
   profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(10), remaining: amount(90), failureCode: null, evidenceIds: [],
   ...(createdOrdinal === undefined ? {} : { createdOrdinal }),
 });
-const view = (runs: RunViewV1[]): GroupViewV1 => ({
+const view = (runs: RunViewV1[]): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "running", commandRevision: 6, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "Ship", successConditions: ["done"] },

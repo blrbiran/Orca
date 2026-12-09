@@ -330,5 +330,83 @@
       "commit": "b7bf4100",
       "note": "the after-move logs (a-web, b1-root, b2-root) were taken on the R8-1 tree in a clone; the commit that carries this entry is that tree"
     }
+  },
+  {
+    "id": "644-r8-4-identity-bridges",
+    "slice": "644",
+    "rule": "still-supported",
+    "removed": [
+      "tests/panel/webParity.test.ts#confirmServerToWeb",
+      "tests/panel/webParity.test.ts#confirmWebToServer",
+      "tests/panel/webParity.test.ts#continueTaskServerToWeb",
+      "tests/panel/webParity.test.ts#continueTaskWebToServer",
+      "tests/panel/webParity.test.ts#controlGroupServerToWeb",
+      "tests/panel/webParity.test.ts#controlGroupWebToServer",
+      "tests/panel/webParity.test.ts#controlSummaryServerToWeb",
+      "tests/panel/webParity.test.ts#controlSummaryWebToServer",
+      "tests/panel/webParity.test.ts#estimateServerToWeb",
+      "tests/panel/webParity.test.ts#estimateWebToServer",
+      "tests/panel/webParity.test.ts#groupDecisionsServerToWeb",
+      "tests/panel/webParity.test.ts#groupDecisionsWebToServer",
+      "tests/panel/webParity.test.ts#groupSummaryWebToServer",
+      "tests/panel/webParity.test.ts#handoffStopServerToWeb",
+      "tests/panel/webParity.test.ts#handoffStopWebToServer",
+      "tests/panel/webParity.test.ts#importPlanServerToWeb",
+      "tests/panel/webParity.test.ts#importPlanWebToServer",
+      "tests/panel/webParity.test.ts#overviewServerToWeb",
+      "tests/panel/webParity.test.ts#overviewWebToServer",
+      "tests/panel/webParity.test.ts#proposalEditServerToWeb",
+      "tests/panel/webParity.test.ts#proposalEditWebToServer",
+      "tests/panel/webParity.test.ts#proposalSetAgentServerToWeb",
+      "tests/panel/webParity.test.ts#proposalSetAgentWebToServer",
+      "tests/panel/webParity.test.ts#recoveryRetryServerToWeb",
+      "tests/panel/webParity.test.ts#recoveryRetryWebToServer",
+      "tests/panel/webParity.test.ts#requirementAcceptServerToWeb",
+      "tests/panel/webParity.test.ts#requirementAcceptWebToServer",
+      "tests/panel/webParity.test.ts#requirementAnswerServerToWeb",
+      "tests/panel/webParity.test.ts#requirementAnswerWebToServer",
+      "tests/panel/webParity.test.ts#requirementConsensusServerToWeb",
+      "tests/panel/webParity.test.ts#requirementConsensusWebToServer",
+      "tests/panel/webParity.test.ts#requirementFeedbackServerToWeb",
+      "tests/panel/webParity.test.ts#requirementFeedbackWebToServer",
+      "tests/panel/webParity.test.ts#requirementOpenServerToWeb",
+      "tests/panel/webParity.test.ts#requirementOpenWebToServer",
+      "tests/panel/webParity.test.ts#requirementViewServerToWeb",
+      "tests/panel/webParity.test.ts#requirementViewWebToServer",
+      "tests/panel/webParity.test.ts#resumeFromHandoffServerToWeb",
+      "tests/panel/webParity.test.ts#resumeFromHandoffWebToServer",
+      "tests/panel/webParity.test.ts#retryTaskServerToWeb",
+      "tests/panel/webParity.test.ts#retryTaskWebToServer",
+      "tests/panel/webParity.test.ts#setAgentPreferencesServerToWeb",
+      "tests/panel/webParity.test.ts#setAgentPreferencesWebToServer",
+      "tests/panel/webParity.test.ts#setLimitServerToWeb",
+      "tests/panel/webParity.test.ts#setLimitWebToServer",
+      "tests/panel/webParity.test.ts#setTaskLabelsServerToWeb",
+      "tests/panel/webParity.test.ts#setTaskLabelsWebToServer"
+    ],
+    "survivor": [
+      "tests/panel/controlTypesFrozen.typecheck.ts",
+      "web/src/ControlGroupView.tsx",
+      "web/src/RunReason.tsx"
+    ],
+    "mutation": {
+      "file": "src/control/webProtocol.ts",
+      "change": "rename runViewSchema's required wire field `failureCode` to `failureCodeX`. Before R8-4 (709a1c8f) the removed bridges were red in the root typecheck (controlGroupServerToWeb and its kin) and the Web typecheck exited 0 against its widened hand copy of RunViewV1. After R8-4 RunViewV1 is the server's symbol, the bridges are identities on it and cannot fail; the Web typecheck is red at the readers (ControlGroupView.tsx, RunReason.tsx). The payload and requirement-payload bridges have been identities on one symbol since R8-3 (spec §11, Bridges). The 16 `??` normalisations retired with them are now the fixture defaults in web/tests/fixtures/board.ts (mutation a: dropping one is red in the Web typecheck).",
+      "removed_test_red": true,
+      "survivor_red": true
+    },
+    "evidence": {
+      "command": "sed -i '' 's/    failureCode: /    failureCodeX: /' src/control/webProtocol.ts (runViewSchema's line only); npx tsc --noEmit -p tsconfig.json; npx tsc --noEmit -p web/tsconfig.json -- each in a git clone --local copy, restored to 0/0 bytes",
+      "log": "docs/research/evidence/644-r8-4/mut-b-pre-root.log",
+      "logs": [
+        "docs/research/evidence/644-r8-4/mut-b-pre-root.log",
+        "docs/research/evidence/644-r8-4/mut-b-pre-web.log",
+        "docs/research/evidence/644-r8-4/mut-b-post-root.log",
+        "docs/research/evidence/644-r8-4/mut-b-post-web.log",
+        "docs/research/evidence/644-r8-4/mut-a-web.log"
+      ],
+      "commit": "709a1c8f",
+      "note": "the post logs were taken in a clone of the R8-4 tree (709a1c8f plus this slice's diff, committed in the clone); the commit that carries this entry is that tree"
+    }
   }
 ]

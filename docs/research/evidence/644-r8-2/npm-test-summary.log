@@ -1,0 +1,23 @@
+test-affected: npm test: the changed part (per patch set and per merge into main); npm run test:full runs everything, at release or when the human asks
+test-affected: no vitest results cache for the web suite (web/node_modules/.vite/vitest/*/results.json): files slow on record cannot be deferred; the selection is unchanged
+test-affected: 18 changed paths against main (committed since the merge base, staged, unstaged, untracked)
+test-affected: changed paths that select no test: imports-baseline.json, src/control/driverCore.ts, src/control/multiLanding.ts
+test-affected: 210 test files selected (210 root, 0 web)
+test-affected: 119 test files deferred to npm run test:full (listed above as "deferred")
+test-affected: 19 selected files have no recorded duration in the results cache: run, cost unknown
+test-affected: note tmpdir-socket-too-long: TMPDIR /var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/ makes the deepest control.sock 116 bytes (limit 103); tests/setup/socketSafeTmp.ts falls back to /tmp, so the run proceeds
+test-affected: typecheck: npm run typecheck
+test-affected: waiting: another gate holds the machine-wide lock /tmp/orca-gate-501.lock (pid 49201, /private/tmp/orca-tmp-RK72EY/test-dedup-fixture-caLzyH/out/clone, since 2026-12-09T03:07:09.883Z)
+test-affected: the gate lock is free; running
+test-affected: load at start: 11:07  up 12 days,  5:29, 2 users, load averages: 43.27 43.34 51.89
+test-affected: web/dist is missing and tests/control/attribution.test.ts serves the panel: running npm run build --workspace web first
+ Test Files  210 passed (210)
+      Tests  1450 passed | 3 skipped (1453)
+test-affected: 3 skipped tests
+  tests/memory/ccmemReal.test.ts: 1 skipped
+  tests/memory/correctionExport.test.ts: 1 skipped
+  tests/control/driverSkillsReal.test.ts: 1 skipped
+test-affected: JSON report: /Users/biran/code/skills/orca/Orca/.git/worktrees/644-r8-spine-2/orca-gate/last-run.json (vitest results beside it: last-run.root.json, last-run.web.json)
+test-affected: load at end: 11:12  up 12 days,  5:34, 2 users, load averages: 42.46 44.23 50.04
+test-affected: that was npm test (exit 0); 119 files were deferred to npm run test:full
+exit=0

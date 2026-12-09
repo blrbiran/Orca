@@ -7,7 +7,7 @@ import { commandEnvelope, controlCommandPath } from "../src/controlApi.js";
 import type { ControlRefusal } from "../src/controlState.js";
 import type { RunViewV1, WorkItemViewV1 } from "../src/controlTypes.js";
 import { config, run, view } from "./usageRecoveryFixture.js";
-import { workItem } from "./fixtures/board.js";
+import { workItem, LOOP_PLAN_DEFAULTS } from "./fixtures/board.js";
 
 /**
  * Reviewed acceptance (spec 2026-11-11 §7, #227), the Web half: on the task detail's run list, an owner may ask Orca to land
@@ -34,7 +34,7 @@ const show = (roles: ("owner" | "member")[], r: RunViewV1 = settledFailed(), ite
 
 describe("accept a failed attempt after checks (#227)", () => {
   it("an owner is offered it on a settled, failed run; the form says what Orca will do and lists the task's checks", () => {
-    const loopPlan = { planId: "bugfix" as const, planVersion: 1, chosenBy: "labels" as const, chosenByLabel: "bug", amended: false, loopVersion: 0, maxFiles: 25, hasDiscipline: true,
+    const loopPlan = { ...LOOP_PLAN_DEFAULTS, planId: "bugfix" as const, planVersion: 1, chosenBy: "labels" as const, chosenByLabel: "bug", amended: false, loopVersion: 0, maxFiles: 25, hasDiscipline: true,
       inputs: { goal: "fix login", successCondition: "the login test passes", targetPaths: ["src/auth/**"], checks: ["npm test -- --run auth", "npm run lint"], nonGoals: [], relevantDocs: [], protectedPaths: [], maxFilesTouched: null } };
     const { task } = show(["owner"], settledFailed(), blockedOn({ loopPlan }));
     fireEvent.click(within(task).getByRole("button", { name: OPEN }));

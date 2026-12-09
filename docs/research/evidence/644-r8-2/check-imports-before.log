@@ -1,0 +1,4 @@
+import cycles: 17 (baseline 17), 121 files (baseline 121), largest 20 (baseline 20), 254 cyclic edges (baseline 254)
+boundary violations: 1 (baseline 1)
+web type graph: 83 src files (cap 83)
+ok: no cyclic edge or boundary violation added

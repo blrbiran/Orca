@@ -309,3 +309,5 @@ export function hasValidUsageSettlement(store: ControlStore, subject: unknown): 
     return true;
   } catch { return false; }
 }
+// #644 R8-3 (spend): the unmetered charge as runViewSchema's unknownUsageSettlement.settlement carries it, named for the Web.
+export type UnmeteredChargeV1 = z.infer<typeof unmeteredChargeSchema>;

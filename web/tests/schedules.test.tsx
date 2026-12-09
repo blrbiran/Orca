@@ -32,6 +32,7 @@ import { commandEnvelope, controlCommandPath, nextCommandId, scheduleIdFor, send
 import { requirementView, summaryWith } from "./fixtures/requirement.js";
 import "../src/i18n.js";
 import { openImportMenu } from "./fixtures/newMenu.js";
+import { GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -400,7 +401,7 @@ describe("the schedule detail's fire list (spec §13.3)", () => {
 
 describe("a scheduled group's page (spec §13.3, C13)", () => {
   const amount = (tokens: number): Amount => ({ tokens, activeMs: 0, attempts: 0, sessions: 0 });
-  const groupView = (summary: Partial<GroupViewV1["summary"]> = {}, over: Partial<GroupViewV1> = {}): GroupViewV1 => ({
+  const groupView = (summary: Partial<GroupViewV1["summary"]> = {}, over: Partial<GroupViewV1> = {}): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
     schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 1, graphVersion: 1,
     summary: {
       groupId: "g1", repoId: "repo", state: "draft", commandRevision: 5, projectionSeq: 1,

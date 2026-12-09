@@ -1,0 +1,2 @@
+moved names: 26 (AcceptCheck, CheckSpec, CrashPoint, DebugCheck, DirPlacementCrashPoint, DriverContext, DriverCrash, DriverRun, ExecutionDriverDeps, IntegrationCrashPoint, MultiLandingCrashPoint, MultiPrecheck, PostMergeCheck, PrecheckResult, Prechecked, admitted, admittedAsync, archiveAdmission, blockRun, describeError, groupStopped, portFor, readDriverRun, saveDriverRun, savedReport, write)
+test import declarations of moved names from executionDriver.js: 63 in 63 files, 76 names

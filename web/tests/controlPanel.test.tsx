@@ -5,6 +5,7 @@ import { BudgetEditor, budgetFieldKey } from "../src/BudgetEditor.js";
 import { RecoveryView } from "../src/RecoveryView.js";
 import type { ControlClientState } from "../src/controlState.js";
 import type { Amount, ControlConfigV1, GroupViewV1, RecoveryViewV1, ControlSummaryV1 } from "../src/controlTypes.js";
+import { RUN_DEFAULTS, WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
 const provenance = (field: "complex-1m-default" | "model" | "human" | "system", estimateId: string | null = null) => ({
@@ -29,7 +30,7 @@ const config: ControlConfigV1 = {
 };
 
 function groupView(over: Partial<GroupViewV1> = {}): GroupViewV1 {
-  return {
+  return { ...GROUP_VIEW_DEFAULTS,
     schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
     summary: { groupId: "g", repoId: "orca", state: "running", commandRevision: 6, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
     graphVersion: 1,
@@ -46,11 +47,11 @@ function groupView(over: Partial<GroupViewV1> = {}): GroupViewV1 {
     ],
     workItems: [
       // Seam B (human ruling 2026-09-24, named under ruling 88): targetVersion is one positive safe integer from plan to wire.
-      { taskId: "a", status: "active", dependencyTaskIds: [], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64), derivedContractHash: "f".repeat(64), currentRunId: "run-a", pendingRunId: null, lineageRunIds: ["run-a"] },
-      { taskId: "b", status: "ready", dependencyTaskIds: ["a"], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64), derivedContractHash: "f".repeat(64), currentRunId: null, pendingRunId: null, lineageRunIds: [] },
+      { ...WORK_ITEM_DEFAULTS, taskId: "a", status: "active", dependencyTaskIds: [], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64), derivedContractHash: "f".repeat(64), currentRunId: "run-a", pendingRunId: null, lineageRunIds: ["run-a"] },
+      { ...WORK_ITEM_DEFAULTS, taskId: "b", status: "ready", dependencyTaskIds: ["a"], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64), derivedContractHash: "f".repeat(64), currentRunId: null, pendingRunId: null, lineageRunIds: [] },
     ],
     estimates: [{ estimateId: "est-1", estimateVersion: 1, state: "ready", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: "1".repeat(64), outputHash: "2".repeat(64), output: null, reasonCode: null }],
-    runs: [{ runId: "run-a", taskId: "a", estimateId: null, generation: 1, state: "running", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 1, profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(1_000_000), remaining: amount(2_000_000), failureCode: null, evidenceIds: ["ev-1"] }],
+    runs: [{ ...RUN_DEFAULTS, runId: "run-a", taskId: "a", estimateId: null, generation: 1, state: "running", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 1, profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(1_000_000), remaining: amount(2_000_000), failureCode: null, evidenceIds: ["ev-1"] }],
     checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: ["start-1"],
     ...over,
   };

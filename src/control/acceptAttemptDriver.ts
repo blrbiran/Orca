@@ -15,7 +15,7 @@ import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import {
   archiveAdmission, describeError, DriverCrash, groupStopped, readDriverRun, savedReport, saveDriverRun, write,
   type DriverContext, type DriverRun, type ExecutionDriverDeps,
-} from "./executionDriver.js";
+} from "./driverCore.js";
 import { insertPendingDecisions } from "./pendingDecisions.js";
 import { groupHasReconcilingRun, readWork, saveWork } from "./queries.js";
 import { reportedDecisionsOf } from "./reportedDecisions.js";
@@ -31,6 +31,9 @@ import { ORCA_IDENTITY, git } from "../scheduler/gitExec.js";
 import { boundedHarvest, primaryHarvestBound } from "./harvestBound.js";
 import { landingOffPlanWrite, recordOffPlanWrite, type OffPlanWriteBody } from "./offPlanWrites.js";
 import type { CcloopOutcome } from "../scheduler/ccloopRunner.js";
+import type { AcceptCheck } from "./driverCore.js";
+// #644 R8-2: declared in driverCore.ts (outside the driver's import cycle); re-exported for existing importers.
+export type { AcceptCheck } from "./driverCore.js";
 
 /**
  * Reviewed acceptance (spec 2026-11-11 §7), the driver half. A settled-failed run whose owner recorded an acceptance
@@ -52,10 +55,6 @@ import type { CcloopOutcome } from "../scheduler/ccloopRunner.js";
 
 const NUL = String.fromCharCode(0);
 
-export interface AcceptCheck {
-  controller: AbortController; old: string; next: string; attemptSha: string; pending: PendingEntry[];
-  settled: { outcomes: CheckFailure[]; failure: CheckFailure | null } | { error: unknown } | null;
-}
 /** For a step called outside a driver (a criterion calling it itself); a driver owns its own map. */
 const unownedAcceptChecks = new Map<string, AcceptCheck>();
 const checksOf = (context: DriverContext | undefined): Map<string, AcceptCheck> => context?.acceptChecks ?? unownedAcceptChecks;

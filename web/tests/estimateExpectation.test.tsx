@@ -11,6 +11,7 @@ import { BoardView } from "../src/BoardView.js";
 import { BudgetEditor } from "../src/BudgetEditor.js";
 import { expectedText } from "../src/TaskDetail.js";
 import type { Amount, BudgetAmount, CapabilityViewV1, ControlConfigV1, GroupSummaryV1, GroupViewV1 } from "../src/controlTypes.js";
+import { WORK_ITEM_DEFAULTS, CARD_BUDGET_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 afterEach(cleanup);
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
@@ -31,7 +32,7 @@ const estimate = { estimateId: "est-1", estimateVersion: 1, state: "ready", prof
     tasks: [{ taskId: "a", complexity: "M", confidence: "high", work: WORK, handoff: amount(300), rationale: "r", assumptions: [] }] } };
 
 function view(groupTokens: number | null): GroupViewV1 {
-  return {
+  return { ...GROUP_VIEW_DEFAULTS,
     schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 1,
     summary: { groupId: "g", repoId: "orca", state: "draft", commandRevision: 3, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
     graphVersion: 1,
@@ -42,7 +43,7 @@ function view(groupTokens: number | null): GroupViewV1 {
       { ownerKind: "task", ownerId: "a", bucket: "work", state: "draft-encumbered", amount: budget(groupTokens === null ? null : 3_000), fieldProvenance: provenance },
       { ownerKind: "task", ownerId: "a", bucket: "handoff", state: "draft-encumbered", amount: amount(300), fieldProvenance: provenance },
     ],
-    workItems: [{ taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [],
+    workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [],
       // What the server derives in a group with no token limit (controlViews.ts deriveExpectations); absent in a finite one.
       ...(groupTokens === null ? { expected: { tokens: WORK.tokens, estimateId: "est-1", stale: false, usedTokens: 0 } } : {}) }],
     estimates: [estimate as never], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
@@ -70,7 +71,7 @@ describe("the board card shows expected against used (§7 item 4)", () => {
   const g = (groupId: string, expectation?: { expectedTokens: number; usedTokens: number | null }): GroupSummaryV1 => ({
     groupId, repoId: "r", state: "running", commandRevision: 7, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0,
     completion: { done: 0, total: 1 }, counts: { idle: 0, running: 1, waiting: 0, blocked: 0, done: 0 }, executionPending: false,
-    card: { budget: { usedTokens: 1, limitTokens: null, reservedTokens: 0, headroomTokens: null }, pendingDecisions: 0, firstFailure: null, ...(expectation === undefined ? {} : { expectation }) },
+    card: { budget: { ...CARD_BUDGET_DEFAULTS, usedTokens: 1, limitTokens: null, reservedTokens: 0, headroomTokens: null }, pendingDecisions: 0, firstFailure: null, ...(expectation === undefined ? {} : { expectation }) },
   });
   it("×3.2 when the group used 3.2 times its expectation, unknown when its usage is unknown, nothing without one", () => {
     render(<BoardView groups={[g("over", { expectedTokens: 1_500_000, usedTokens: 4_800_000 }), g("lost", { expectedTokens: 1_500_000, usedTokens: null }), g("plain")]} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);

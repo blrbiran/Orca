@@ -21,7 +21,7 @@ import { resumeFlowChildInTransaction } from "../control/continuation.js";
 import { isTerminallyFailedRun, type DriveRecord } from "../control/driveRecord.js";
 import { ControlError } from "../control/errors.js";
 import { readConfirmedTaskExecution } from "../control/executionSnapshot.js";
-import { savedReport } from "../control/executionDriver.js";
+import { savedReport } from "../control/driverCore.js";
 import { ORCHESTRATION_ACTOR } from "../control/orchestration.js";
 import { normalizeControlPlan, writeImportedPlan, type ImportDeps } from "../control/planImport.js";
 import { readArchivedPlan, readBudgetProposal } from "../control/queries.js";

@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import { TaskDetail } from "../src/TaskDetail.js";
 import type { Amount, ControlConfigV1, GroupViewV1, LoopPlanViewV1, WorkItemViewV1 } from "../src/controlTypes.js";
+import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS, LOOP_PLAN_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: 14_400_000, attempts: 3, sessions: 3 });
 const human = { provenance: "human", estimateId: null } as const;
@@ -22,7 +23,7 @@ const config: ControlConfigV1 = {
   defaults: { estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, executionPort: "configured", errorCatalog: [],
 };
 // Rewritten under human ruling H18 (2026-10-01) for panel i18n.
-const PLAN: LoopPlanViewV1 = {
+const PLAN: LoopPlanViewV1 = { ...LOOP_PLAN_DEFAULTS,
   planId: "bugfix", planVersion: 1, chosenBy: "labels", chosenByLabel: "bug", amended: false, loopVersion: 0,
   inputs: { goal: "fix login", successCondition: "the login test passes", targetPaths: ["src/auth/**"], checks: ["npm test -- --run auth"], nonGoals: [], relevantDocs: [], protectedPaths: [], maxFilesTouched: null },
   maxFiles: 25, hasDiscipline: true,
@@ -32,12 +33,12 @@ const DESIGN_PLAN: LoopPlanViewV1 = {
   ...PLAN, planId: "design", planVersion: 2, documentChecks: true,
   inputs: { ...PLAN.inputs, targetPaths: ["docs/design.md", "docs/notes.md"], checks: ["npm test -- --run auth"] },
 };
-const item = (over: Partial<WorkItemViewV1> = {}): WorkItemViewV1 => ({
+const item = (over: Partial<WorkItemViewV1> = {}): WorkItemViewV1 => ({ ...WORK_ITEM_DEFAULTS,
   taskId: "a", status: "ready", dependencyTaskIds: [], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64),
   derivedContractHash: "f".repeat(64), currentRunId: null, pendingRunId: null, lineageRunIds: [], labels: ["bug"], labelsProvenance: "plan", labelsVersion: 0,
   progress: null, objective: { goal: "fix login", successCondition: "the login test passes" }, loopPlan: PLAN, ...over,
 });
-const view = (items: WorkItemViewV1[]): GroupViewV1 => ({
+const view = (items: WorkItemViewV1[]): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "ready", commandRevision: 6, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "Ship", successConditions: ["done"] },

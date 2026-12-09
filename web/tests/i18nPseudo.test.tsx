@@ -50,6 +50,7 @@ import { Refusal } from "../src/Refusal.js";
 import { Shell } from "../src/Shell.js";
 import { TaskDetail } from "../src/TaskDetail.js";
 import type { ChainRepoView, DecisionListRow, MetricsReport, PanelCoverage } from "../src/types.js";
+import { RUN_DEFAULTS, WORK_ITEM_DEFAULTS, LOOP_PLAN_DEFAULTS, GROUP_VIEW_DEFAULTS, REPOSITORY_INTEGRATION_DEFAULTS } from "./fixtures/board.js";
 
 type Tree = { readonly [key: string]: string | Tree };
 function flatten(node: Tree, prefix = ""): Record<string, string> {
@@ -115,19 +116,19 @@ const config: ControlConfigV1 = {
   profiles: [{ profileId: "all", profileHash: "b".repeat(64), allowedWorkKinds: ["task", "budget-estimate", "handoff", "goal-review"], contextTokenizer: null, workMaxOutputTokens: 1000, declared: capability, observed: capability, observedAt: "2026-10-01T00:00:00.000Z", probeFailureCode: null }],
   defaults: null, executionPort: "unconfigured", errorCatalog: [],
 };
-const LOOP: LoopPlanViewV1 = {
+const LOOP: LoopPlanViewV1 = { ...LOOP_PLAN_DEFAULTS,
   planId: "bugfix", planVersion: 2, chosenBy: "labels", chosenByLabel: "bug", amended: true, loopVersion: 1,
   inputs: { goal: "g-1", successCondition: "s-1", targetPaths: ["src/a/**", "src/b/**"], checks: ["npm test"], nonGoals: [], relevantDocs: [], protectedPaths: ["docs/**"], maxFilesTouched: null },
   maxFiles: Number.MAX_SAFE_INTEGER, hasDiscipline: true,
 };
-const base = (taskId: string): WorkItemViewV1 => ({
+const base = (taskId: string): WorkItemViewV1 => ({ ...WORK_ITEM_DEFAULTS,
   taskId, status: "held", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null,
   currentRunId: "r1", pendingRunId: null, lineageRunIds: [], labels: ["bug"], labelsProvenance: "operator", labelsVersion: 1,
   progress: { runId: "r1", step: "execute", attempt: { current: 1, max: 3 }, tokens: { used: 50, grant: 200 }, lastTransitionAt: "2026-10-01T00:00:00.000Z" },
 });
 const itemA: WorkItemViewV1 = { ...base("a"), status: "draft", loopPlan: LOOP, objective: { goal: "g-1", successCondition: "s-1" } };
 const itemB: WorkItemViewV1 = { ...base("b"), loopPlan: null, objective: { goal: "g-2", successCondition: "s-2" } };
-const view: GroupViewV1 = {
+const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "e-1", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "ready", commandRevision: 6, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: true, recoveryBlockerCount: 1 },
   graphVersion: 1, plan: { repoId: "orca", planId: "p-demo", planHash: "a".repeat(64), goal: "goal-x", successConditions: ["s-3"] },
@@ -142,7 +143,7 @@ const view: GroupViewV1 = {
     estimateId: "est-1", estimateVersion: 1, state: "ready", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: null, outputHash: null, reasonCode: null,
     output: { schema: "budget-estimate-v1", planHash: "a".repeat(64), tasks: [{ taskId: "b", complexity: "M", confidence: "high", work: amount(2_000_000), handoff: amount(0), rationale: "r-x", assumptions: ["a-x"] }], goalReviewReserve: amount(0), groupRationale: "gr-x" },
   }],
-  runs: [{ runId: "r1", taskId: "b", estimateId: null, generation: 1, state: "blocked", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 2, profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(10), remaining: amount(20), failureCode: null, blockedReason: "why-1", evidenceIds: ["e1"] }],
+  runs: [{ ...RUN_DEFAULTS, runId: "r1", taskId: "b", estimateId: null, generation: 1, state: "blocked", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 2, profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(10), remaining: amount(20), failureCode: null, blockedReason: "why-1", evidenceIds: ["e1"] }],
   checkpoints: [],
   handoffRequests: [{ requestId: "h1", runId: "r1", state: "collecting", deadlineAt: "2026-10-02T00:00:00.000Z", phaseAttemptOrdinal: 1, failureCode: null, evidenceIds: [] }],
   stop: { mode: "pause", state: "paused", frozenRunIds: ["r1"], acceptedAt: "2026-10-01T00:00:00.000Z", deadlineAt: null },
@@ -256,7 +257,7 @@ const AREAS: Array<{ name: string; chinese: string; element: () => JSX.Element; 
   // Git area with a reason that carries git's words, a PR, and both owner buttons.
   { name: "integration", chinese: "交给 agent 解决", element: () => (
     <>
-      <RepositoryIntegration integration={{ schema: "orca-repository-integration-v1", repoId: "orca", revision: 2, suggestedTarget: null,
+      <RepositoryIntegration integration={{ ...REPOSITORY_INTEGRATION_DEFAULTS, schema: "orca-repository-integration-v1", repoId: "orca", revision: 2, suggestedTarget: null,
         integration: { delivery: "push-target", trigger: "group", method: "squash", target: "trunk-x", remote: "up-x" } }} onSave={noop} />
       <GroupIntegrationConfirm view={{ ...view, integration: INTEGRATION }} suggestedTarget={null} onCommand={noop} />
       <GitScheme view={{ ...view, integration: { ...INTEGRATION, frozen: true, state: "conflict", reason: "integration-push-refused:x-1", lastIntegrated: "1".repeat(40),

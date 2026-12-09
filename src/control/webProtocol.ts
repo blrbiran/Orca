@@ -3391,3 +3391,106 @@ export const groupResultsSchema = z.object({
 export type RunResultsV1 = z.infer<typeof runResultsSchema>;
 export type GroupResultsV1 = z.infer<typeof groupResultsSchema>;
 export type ResultOutputV1 = z.infer<typeof resultOutputSchema>;
+// #644 R8-3: the results family's nested wire shapes, named for the Web (each the schema readRunResults parses with).
+export type ResultExplanationContentV1 = z.infer<typeof resultExplanationContentSchema>;
+export type ResultExplanationV1 = z.infer<typeof resultExplanationSchema>;
+export type ResultVerificationV1 = z.infer<typeof resultVerificationSchema>;
+export type ResultOutputStatusV1 = z.infer<typeof resultOutputStatusSchema>;
+export type ResultOutputMetadataV1 = z.infer<typeof resultOutputMetadataSchema>;
+export type ResultAttemptV1 = z.infer<typeof resultAttemptSchema>;
+// #644 R8-3 (payloads): the request shapes the Web sends, named for it. Each is the z.infer of the payload schema
+// rawAuthorityCommandVariants validates with; none of these schemas has a default or a transform, so z.input == z.infer.
+export type AmountDimensionV1 = z.infer<typeof amountDimensionSchema>;
+export type ProposalTargetV1 = z.infer<typeof proposalTargetSchema>;
+export type ProposalOperationV1 = z.infer<typeof proposalOperationSchema>;
+export type ContinuationSelectionV1 = ResumeFromHandoffPayload["selections"][number];
+export type SettleUnknownUsagePayloadV1 = z.infer<typeof settleUnknownUsagePayloadSchema>;
+// #644 R8-3 (requirement): the requirement view's parts and the requirement commands' inner shapes, named for the Web.
+// GET /api/control/groups/:groupId/requirement sends requirementViewSchema; the payloads are what
+// rawAuthorityCommandVariants validates (no default, no transform).
+export type RequirementScopeV1 = z.infer<typeof classificationSchema>["scope"];
+export type RequirementClarityV1 = z.infer<typeof classificationSchema>["clarity"];
+export type DraftViewV1 = RequirementViewV1["drafts"][number];
+export type CriterionAmendmentV1 = z.infer<typeof criterionAmendmentViewSchema>;
+export type RequirementReviewV1 = NonNullable<GroupSummaryV1["requirementReview"]>;
+export type RequirementAnswerInputV1 = z.infer<typeof answerInputSchema>;
+export type RequirementDecisionInputV1 = z.infer<typeof decisionInputSchema>;
+// #644 R8-3 (acceptance and landing): the group summary's acceptance, landing-watch and allowance records, the run view's
+// post-merge check, the work item's no-change completion and the group view's pre-existing failures, named for the Web.
+// Each is the z.infer (or a part of it) of the schema its read route parses with before it sends.
+export type AcceptanceFailureIdentityV1 = z.infer<typeof acceptanceFailureIdentitySchema>;
+export type AcceptanceIdentityComparisonV1 = z.infer<typeof acceptanceIdentityComparisonSchema>;
+export type AcceptanceTestChangesV1 = z.infer<typeof acceptanceTestChangesSchema>;
+export type IntermittentCheckV1 = z.infer<typeof intermittentCheckSchema>;
+export type GroupAcceptanceV1 = NonNullable<GroupSummaryV1["acceptance"]>;
+export type AcceptanceEvidenceV1 = NonNullable<GroupAcceptanceV1["evidence"]>;
+export type SuiteCountBaselineV1 = NonNullable<AcceptanceEvidenceV1["baselineCount"]>;
+export type CheckRunCommandV1 = GroupAcceptanceV1["commands"][number];
+export type LandingWatchV1 = NonNullable<GroupSummaryV1["landingWatch"]>;
+export type AllowanceRequestKindV1 = z.infer<typeof allowanceRequestSchema>;
+export type GroupAllowanceV1 = z.infer<typeof groupAllowanceSchema>;
+export type AllowRequestV1 = z.infer<typeof allowRequestPayloadSchema>["request"];
+export type KnownRedAtBaseV1 = NonNullable<z.infer<typeof groupBriefV1Schema>["knownRedAtBase"]>[number];
+export type PostMergeCheckV1 = NonNullable<RunViewV1["postMergeCheck"]>;
+export type NoChangeCompletionV1 = NonNullable<WorkItemViewV1["noChangeCompletion"]>;
+export type PreexistingFailureV1 = NonNullable<GroupViewV1["preexistingFailures"]>[number];
+// #644 R8-3 (spend and usage): the spend-cap commands (no default, no transform), the views' spend-cap block, the usage
+// view's parts (GET /api/control/usage parses usageViewSchema), the run view's unknown-usage acknowledgement and the group
+// view's estimate history, named for the Web.
+export type SpendPeriodV1 = z.infer<typeof spendPeriodSchema>;
+export type SpendCapBlockV1 = z.infer<typeof spendCapBlockSchema>;
+export type SetSpendCapPayloadV1 = z.infer<typeof setSpendCapPayloadSchema>;
+export type ClearSpendCapPayloadV1 = z.infer<typeof clearSpendCapPayloadSchema>;
+export type SetUsageCalendarPayloadV1 = z.infer<typeof setUsageCalendarPayloadSchema>;
+export type CapStatusV1 = z.infer<typeof capStatusSchema>;
+export type UsageModelEntryV1 = z.infer<typeof usageModelEntrySchema>;
+export type SettleAcknowledgeV1 = NonNullable<RunViewV1["unknownUsageSettlement"]>["acknowledge"];
+export type EstimateHistoryV1 = NonNullable<GroupViewV1["estimateHistory"]>;
+// #644 R8-3 (agents): the agent selection shapes the agents, preferences, preview and run views carry (each route parses
+// with its schema), the installation row of GET /api/control/agents and the version refresh, named for the Web.
+export type ContextWindowV1 = z.infer<typeof contextWindowSchema>;
+export type AgentSelectionV1 = z.infer<typeof agentSelectionSchema>;
+export type PartialSelectionV1 = z.infer<typeof partialSelectionSchema>;
+export type PanelPartialSelectionV1 = z.infer<typeof panelPartialSelectionSchema>;
+export type ProvenanceSourceV1 = z.infer<typeof provenanceSourceSchema>;
+export type SelectionProvenanceV1 = z.infer<typeof selectionProvenanceSchema>;
+export type FrozenSlotV1 = z.infer<typeof frozenSlotSchema>;
+export type SlotOutcomeV1 = z.infer<typeof slotOutcomeSchema>;
+export type GroupAgentOverridesV1 = z.infer<typeof groupAgentOverridesSchema>;
+export type OperatorPreferencesV1 = z.infer<typeof operatorPreferencesSchema>;
+export type AgentSlotV1 = Extract<ProposalSetAgentPayload["scope"], { kind: "group" }>["slot"];
+export type AgentInstallationV1 = AgentsViewV1["installations"][number];
+export type AgentVersionRefreshV1 = z.infer<typeof agentVersionRefreshSchema>;
+// #644 R8-3 (loops): the work item view's loopPlan parts (workItemViewSchema parses loopPlanViewSchema), named for the Web.
+export type LoopPlanIdV1 = z.infer<typeof loopPlanViewSchema>["planId"];
+export type LoopInputsV1 = z.infer<typeof loopPlanViewSchema>["inputs"];
+export type LoopSkillsV1 = NonNullable<z.infer<typeof loopPlanViewSchema>["skills"]>;
+// #644 R8-4: the loopPlan itself, as the work item view carries it.
+export type LoopPlanViewV1 = z.infer<typeof loopPlanViewSchema>;
+// #644 R8-3 (group sub-shapes): parts of the group summary (groupSummarySchema, which /summary, /open-groups and
+// /groups/:groupId parse), named for the Web.
+export type GroupPlacementV1 = NonNullable<GroupSummaryV1["placement"]>;
+export type GroupMultiDirV1 = NonNullable<GroupSummaryV1["multiDir"]>;
+export type GroupSystemDebugV1 = NonNullable<GroupSummaryV1["systemDebug"]>;
+export type GroupEscalationV1 = NonNullable<GroupSummaryV1["escalation"]>[number];
+export type GroupCriteriaReviewV1 = NonNullable<GroupSummaryV1["criteriaReviews"]>[number];
+export type GroupOrchestrationV1 = NonNullable<GroupSummaryV1["orchestration"]>;
+// #644 R8-3 (integration): the scheme (repositoryIntegrationSchema and the set-integration-scheme / set-group-integration
+// payloads; no default, no transform) and the group view's integration (groupViewSchema), named for the Web.
+export type IntegrationSchemeV1 = z.infer<typeof integrationSchemeSchema>;
+export type GroupIntegrationViewV1 = z.infer<typeof groupIntegrationViewSchema>;
+export type SetGroupIntegrationPayloadV1 = z.infer<typeof setGroupIntegrationPayloadSchema>;
+// #644 R8-3 (decisions and run records): GET /api/control/groups/:groupId/decisions's where/importance/flag
+// (groupDecisionsViewSchema), the run view's skill lock (runViewSchema) and a stored handoff file's state
+// (taskHandoffViewSchema), named for the Web.
+export type DecisionWhereV1 = z.infer<typeof decisionWhereSchema>;
+export type DecisionImportanceV1 = z.infer<typeof decisionImportanceSchema>;
+export type DecisionFlagV1 = NonNullable<GroupDecisionsViewV1["tasks"][number]["runs"][number]["decisions"][number]["flag"]>;
+export type RunSkillLockV1 = NonNullable<RunViewV1["skills"]>["lock"][number];
+export type HandoffFileStateV1 = z.infer<typeof handoffFileStateSchema>;
+// #644 R8-3 (corrections and debug): the correction-debug-open / correction-close payloads (no default, no transform)
+// and the group summary's debug record parts (groupSummarySchema), named for the Web.
+export type CorrectionDebugOpenPayloadV1 = z.infer<typeof correctionDebugOpenPayloadSchema>;
+export type CorrectionClosePayloadV1 = z.infer<typeof correctionClosePayloadSchema>;
+export type DebugInputPieceV1 = NonNullable<NonNullable<GroupSummaryV1["debug"]>["missing"]>[number];
+export type DebugClosingV1 = NonNullable<NonNullable<GroupSummaryV1["debug"]>["closing"]>;

@@ -32,7 +32,7 @@ const estimate = (over: Partial<EstimateViewV1> = {}): EstimateViewV1 => ({
   estimateId: "est-2", estimateVersion: 2, state: "ready", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft",
   requestHash: "c".repeat(64), outputHash: "d".repeat(64), output: suggestion, reasonCode: null, ...over,
 });
-const view = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({
+const view = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 1,
   summary: { groupId: "g", repoId: "orca", state: "draft", commandRevision: 3, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1,
@@ -45,7 +45,7 @@ const view = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({
     { ownerKind: "goal-review", ownerId: "g:goal-review", bucket: "review", state: "draft-encumbered", amount: amount(1_000), fieldProvenance: provenance },
     { ownerKind: "reserve", ownerId: "g:reserve", bucket: "reserve", state: "draft-encumbered", amount: amount(6_000), fieldProvenance: { tokens: system, activeMs: system, attempts: system, sessions: system } },
   ],
-  workItems: [{ taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [] }],
+  workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [] }],
   estimates: [estimate()], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
   ...over,
 });
@@ -181,6 +181,7 @@ it("shows unlimited separately from finite used tokens and clears a externally r
 });
 
 import { progressText } from "../src/TaskDetail.js";
+import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 it("shows finite used tokens for an unlimited ceiling without a percentage",()=>{
  const text=progressText({runId:"r",step:"execute",attempt:{current:1,max:3},tokens:{used:3_200_000,grant:null},lastTransitionAt:null});
  // Issue #84: the used figure is short (was "3200000").

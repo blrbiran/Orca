@@ -5,7 +5,8 @@ import { applyPlanLibraryCommand, type PlanLibraryCommand } from "./planLibrary/
 import { applyScheduleCommand, type ScheduleCommand } from "./schedules/commands.js";
 import { schedulesPass, type SchedulePassDeps } from "./schedules/pass.js";
 import { peerCode, peerErrorCode, peerFailure } from "./ccloopPort.js";
-import {portFor,readStartEnvelope,retainSavedInterruption,readDriverRun,describeError,groupStopped} from "./executionDriver.js";
+import {portFor,readDriverRun,describeError,groupStopped} from "./driverCore.js";
+import {readStartEnvelope,retainSavedInterruption} from "./executionDriver.js";
 import { readSavedResultEligibility,applyVerifySavedResult,type VerifySavedResultCommand } from "./savedResultRecovery.js";
 import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, budgetShortfallDetail, type BudgetAmount } from "./tokenPolicy.js";
 import { appliedWorkAttempts } from "../shared/budgetSuggestions.js";

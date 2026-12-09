@@ -39,3 +39,5 @@ export type AgentObservation = z.infer<typeof agentObservationSchema>;
 export type AgentPreview = z.infer<typeof agentPreviewSchema>;
 export type AgentReceipt = z.infer<typeof agentReceiptSchema>;
 export type AgentApplyRequest = { opId: string; requestDigest: string; previewId: string; baseTableHash: string; acceptedChangeIds: string[] };
+// #644 R8-3 (agents): GET /api/control/operator/agent-installations returns agentUpdateStateSchema.parse(...).
+export type AgentInstallationStateV1 = z.infer<typeof agentUpdateStateSchema>;

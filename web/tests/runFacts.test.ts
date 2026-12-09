@@ -5,13 +5,14 @@
 import { describe, expect, it } from "vitest";
 import type { Amount, GroupViewV1, RunViewV1, WorkItemViewV1 } from "../src/controlTypes.js";
 import { isTerminalFailure, reasonCode, runReasonText, taskRunNumber } from "../src/runFacts.js";
+import { RUN_DEFAULTS, WORK_ITEM_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
-const run = (over: Partial<RunViewV1>): RunViewV1 => ({
+const run = (over: Partial<RunViewV1>): RunViewV1 => ({ ...RUN_DEFAULTS,
   runId: "run-a", taskId: "a", estimateId: null, generation: 1, state: "running", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 1,
   profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(10), remaining: amount(90), failureCode: null, evidenceIds: [], ...over,
 });
-const item = (over: Partial<WorkItemViewV1>): WorkItemViewV1 => ({
+const item = (over: Partial<WorkItemViewV1>): WorkItemViewV1 => ({ ...WORK_ITEM_DEFAULTS,
   taskId: "a", status: "active", dependencyTaskIds: [], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64),
   derivedContractHash: "f".repeat(64), currentRunId: null, pendingRunId: null, lineageRunIds: [], ...over,
 });

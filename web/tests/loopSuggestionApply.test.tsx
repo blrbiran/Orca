@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
 import { BudgetEditor } from "../src/BudgetEditor.js";
 import type { Amount, ControlConfigV1, ControlSummaryV1, EstimateViewV1, GroupViewV1, LoopPlanViewV1, RecoveryViewV1 } from "../src/controlTypes.js";
+import { WORK_ITEM_DEFAULTS, LOOP_PLAN_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 // Ruling (2026-11-12, tester follow-up F): #162 applies a task's work attempts as at least 2, so this fixture's attempts
 // (meant to already match the estimate, an unchanged dimension) moved from 1 to 2; at 1 they would now be suggested.
@@ -26,7 +27,7 @@ const config: ControlConfigV1 = {
   defaults: { estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, executionPort: "configured", errorCatalog: [],
 };
 // Rewritten under human ruling H18 (2026-10-01) for panel i18n.
-const LOOP_PLAN: LoopPlanViewV1 = {
+const LOOP_PLAN: LoopPlanViewV1 = { ...LOOP_PLAN_DEFAULTS,
   planId: "bugfix", planVersion: 1, chosenBy: "labels", chosenByLabel: "bug", amended: false, loopVersion: 2,
   inputs: { goal: "fix login", successCondition: "the login test passes", targetPaths: ["src/auth/**"], checks: ["npm test -- --run auth"], nonGoals: [], relevantDocs: [], protectedPaths: [], maxFilesTouched: null },
   maxFiles: 25, hasDiscipline: true,
@@ -40,7 +41,7 @@ const estimate = (stale = false): EstimateViewV1 => ({
     tasks: ["a", "c"].map((taskId) => ({ taskId, complexity: "M" as const, confidence: "high" as const, work: amount(4_000), handoff: amount(300), rationale: "small", assumptions: [] })),
   },
 });
-const view = (stale = false): GroupViewV1 => ({
+const view = (stale = false): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "draft", commandRevision: 3, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1,
@@ -54,8 +55,8 @@ const view = (stale = false): GroupViewV1 => ({
     { ownerKind: "task", ownerId: "c", bucket: "handoff", state: "draft-encumbered", amount: amount(300), fieldProvenance: provenance },
   ],
   workItems: [
-    { taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], loopPlan: LOOP_PLAN },
-    { taskId: "c", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], loopPlan: null },
+    { ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], loopPlan: LOOP_PLAN },
+    { ...WORK_ITEM_DEFAULTS, taskId: "c", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], loopPlan: null },
   ],
   estimates: [estimate(stale)], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
 });

@@ -19,6 +19,7 @@ import type { MetricsReport } from "../src/types.js";
 import type { Amount, ControlConfigV1, ControlSummaryV1, GroupViewV1, RecoveryViewV1, RepositoryWorkspaceV1, RunViewV1, WorkItemViewV1 } from "../src/controlTypes.js";
 import { openImportMenu } from "./fixtures/newMenu.js";
 import { expectedLocalTime } from "./fixtures/localTime.js";
+import { RUN_DEFAULTS, WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: 1_000, attempts: 3, sessions: 3 });
 const capability = { usageObservation: "phase-end", budgetEnforcement: "soft", contextObservation: "realtime", handoffControl: "durable", handoffExecution: "mechanical-in-run-v1", contextWindowTokens: null, requestBoundProof: null } as const;
@@ -28,16 +29,16 @@ const config: ControlConfigV1 = {
   profiles: [{ profileId: "p1", profileHash: "b".repeat(64), allowedWorkKinds: ["task", "budget-estimate", "handoff", "goal-review"], contextTokenizer: null, workMaxOutputTokens: 1000, declared: capability, observed: capability, observedAt: "2026-10-01T00:00:00.000Z", probeFailureCode: null }],
   defaults: null, executionPort: "unconfigured", errorCatalog: [],
 };
-const run: RunViewV1 = {
+const run: RunViewV1 = { ...RUN_DEFAULTS,
   runId: "r1", taskId: "a", estimateId: null, generation: 1, state: "blocked", phase: "work", claimOrdinal: null, providerAttemptOrdinal: 2,
   profile: { profileId: "p1", profileHash: "b".repeat(64) }, used: amount(10), remaining: amount(20), failureCode: null, blockedReason: "why-1", evidenceIds: ["e1"],
 };
-const item: WorkItemViewV1 = {
+const item: WorkItemViewV1 = { ...WORK_ITEM_DEFAULTS,
   taskId: "a", status: "held", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null,
   currentRunId: "r1", pendingRunId: null, lineageRunIds: ["r1"], labels: ["bug"], labelsProvenance: "operator", labelsVersion: 1,
   progress: { runId: "r1", step: "blocked_waiting_human", attempt: null, tokens: { used: 5, grant: 0 }, lastTransitionAt: "2026-10-01T00:00:00.000Z" },
 };
-const view: GroupViewV1 = {
+const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "running", commandRevision: 6, projectionSeq: 4, stopMode: "pause", stopState: "paused", claimBlocked: true, recoveryBlockerCount: 1 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "goal-x", successConditions: ["s-1"] },

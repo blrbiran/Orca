@@ -27,58 +27,8 @@ import type { FlowTemplatesRead as ServerFlowTemplatesRead, FolderImagesRead as 
 import type { FlowFolderImagesV1 as WebFlowFolderImagesV1, FlowTemplatesV1 as WebFlowTemplatesV1 } from "../../web/src/controlTypes.js";
 import type { FlowListV1 as WebFlowListV1, FlowSettingsReadV1 as WebFlowSettingsReadV1 } from "../../web/src/controlTypes.js";
 import { WEB_FLOW_EFFECT_CLASSES, WEB_FLOW_LOCKABLE_PATHS } from "../../web/src/controlTypes.js";
-import type {
-  ConfirmPayload as ServerConfirmPayload,
-  ContinueTaskPayload as ServerContinueTaskPayload,
-  ControlSummaryV1 as ServerControlSummaryV1,
-  GroupDecisionsViewV1 as ServerGroupDecisionsViewV1,
-  GroupSummaryV1 as ServerGroupSummaryV1,
-  GroupViewV1 as ServerGroupViewV1,
-  HandoffStopPayload as ServerHandoffStopPayload,
-  ImportPlanPayload as ServerImportPlanPayload,
-  ProposalEditPayload as ServerProposalEditPayload,
-  ProposalSetAgentPayload as ServerProposalSetAgentPayload,
-  RecoveryRetryPayload as ServerRecoveryRetryPayload,
-  RetryTaskPayload as ServerRetryTaskPayload,
-  ReestimatePayload as ServerReestimatePayload,
-  RequirementAnswerPayload as ServerRequirementAnswerPayload,
-  RequirementConsensusPayload as ServerRequirementConsensusPayload,
-  RequirementDraftAcceptPayload as ServerRequirementDraftAcceptPayload,
-  RequirementDraftFeedbackPayload as ServerRequirementDraftFeedbackPayload,
-  RequirementOpenPayload as ServerRequirementOpenPayload,
-  RequirementViewV1 as ServerRequirementViewV1,
-  ResumeFromHandoffPayload as ServerResumeFromHandoffPayload,
-  SetAgentPreferencesPayload as ServerSetAgentPreferencesPayload,
-  SetLimitPayload as ServerSetLimitPayload,
-  SetTaskLabelsPayload as ServerSetTaskLabelsPayload,
-  SetTaskLoopPayload as ServerSetTaskLoopPayload,
-} from "../../src/control/webProtocol.js";
-import type {
-  ConfirmPayloadV1 as WebConfirmPayloadV1,
-  ContinueTaskPayloadV1 as WebContinueTaskPayloadV1,
-  ControlSummaryV1 as WebControlSummaryV1,
-  EstimatePayloadV1 as WebEstimatePayloadV1,
-  GroupDecisionsViewV1 as WebGroupDecisionsViewV1,
-  GroupSummaryV1 as WebGroupSummaryV1,
-  GroupViewV1 as WebGroupViewV1,
-  HandoffStopPayloadV1 as WebHandoffStopPayloadV1,
-  ImportPlanPayloadV1 as WebImportPlanPayloadV1,
-  ProposalEditPayloadV1 as WebProposalEditPayloadV1,
-  ProposalSetAgentPayloadV1 as WebProposalSetAgentPayloadV1,
-  RecoveryRetryPayloadV1 as WebRecoveryRetryPayloadV1,
-  RetryTaskPayloadV1 as WebRetryTaskPayloadV1,
-  RequirementAnswerPayloadV1 as WebRequirementAnswerPayloadV1,
-  RequirementConsensusPayloadV1 as WebRequirementConsensusPayloadV1,
-  RequirementDraftAcceptPayloadV1 as WebRequirementDraftAcceptPayloadV1,
-  RequirementDraftFeedbackPayloadV1 as WebRequirementDraftFeedbackPayloadV1,
-  RequirementOpenPayloadV1 as WebRequirementOpenPayloadV1,
-  RequirementViewV1 as WebRequirementViewV1,
-  ResumeFromHandoffPayloadV1 as WebResumeFromHandoffPayloadV1,
-  SetAgentPreferencesPayloadV1 as WebSetAgentPreferencesPayloadV1,
-  SetLimitPayloadV1 as WebSetLimitPayloadV1,
-  SetTaskLabelsPayloadV1 as WebSetTaskLabelsPayloadV1,
-  SetTaskLoopPayloadV1 as WebSetTaskLoopPayloadV1,
-} from "../../web/src/controlTypes.js";
+import type { SetTaskLoopPayload as ServerSetTaskLoopPayload } from "../../src/control/webProtocol.js";
+import type { SetTaskLoopPayloadV1 as WebSetTaskLoopPayloadV1 } from "../../web/src/controlTypes.js";
 
 /**
  * task 8 ruling K2. `web/` cannot import `src/` (a browser bundle cannot ship
@@ -146,6 +96,9 @@ describe("web/src/types.ts stays in lockstep with the server shapes (task 8 ruli
 // #644 round eight R8-1: the bridges for the 42 types web/src/controlTypes.ts now re-exports from the server left here --
 // both sides became one symbol, so they could no longer fail. tests/panel/controlTypesFrozen.typecheck.ts holds those
 // types to the frozen pre-move copy, and the Web typecheck reads the server's own declaration. Ledger 644-r8-1-identity-bridges.
+// #644 R8-4: likewise the nine widened views (summary, control summary, overview, group, requirement, group decisions)
+// and the command payloads R8-3 moved; their `??` normalisations went with them, since the web/tests fixtures now carry
+// the server's absent-meaning defaults (web/tests/fixtures/board.ts). Ledger 644-r8-4-identity-bridges.
 
 // Flow engine spec §11.2, §14.1 (plan Task 16): the flow settings read and the run list, both ways.
 function flowSettingsServerToWeb(x: ServerFlowSettingsRead): WebFlowSettingsReadV1 { return x; }
@@ -203,101 +156,9 @@ function correctionKindWebToServer(x: WebCorrectionKind): ServerCorrectionKind {
 }
 function decisionKindServerToWeb(x: ServerDecisionKind): WebDecisionKind { return x; }
 function decisionKindWebToServer(x: WebDecisionKind): ServerDecisionKind { return x; }
-// Tester #499: the server always sends a card budget's three finite dimensions beside tokens; the Web's literal card
-// fixtures predate them, so an absent one reads as 0 here (the D7 zero-rewrite pattern above) and both directions stay
-// checked. Everything else on the summary is still compared as before.
-function groupSummaryWebToServer(x: WebGroupSummaryV1): ServerGroupSummaryV1 {
-  const { card, ...rest } = x;
-  return { ...rest, ...(card === undefined ? {} : { card: { ...card, budget: { ...card.budget,
-    usedActiveMs: card.budget.usedActiveMs ?? 0, limitActiveMs: card.budget.limitActiveMs ?? 0,
-    usedAttempts: card.budget.usedAttempts ?? 0, limitAttempts: card.budget.limitAttempts ?? 0,
-    usedSessions: card.budget.usedSessions ?? 0, limitSessions: card.budget.limitSessions ?? 0 } } }) };
-}
-function controlSummaryServerToWeb(x: ServerControlSummaryV1): WebControlSummaryV1 { return x; }
-function controlSummaryWebToServer(x: WebControlSummaryV1): ServerControlSummaryV1 { return { ...x, groups: x.groups.map(groupSummaryWebToServer) }; }
-function controlGroupServerToWeb(x: ServerGroupViewV1): WebGroupViewV1 { return x; }
-// Execution driver spec §7.4: `blockedReason` is optional on the Web side only so the existing
-// literal run fixtures in evidenceLink/controlPanel/controlCommandRecovery need no edit (D7's
-// zero-rewrite principle); normalize it here so the rest of the shape still gets checked both ways.
-// Handoff delivery (human ruling 2026-09-25, spec §12: this slice may rewrite criteria; ruling 88 (b)(c)): `continuable` is
-// optional on the Web side for the same reason as `blockedReason`, and an absent flag reads as "not continuable".
-// Agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"; W6-9): a work item's `agent` and
-// `agentProvenance` are optional on the Web side for the same reason, and an absent value reads as null. The
-// server's new fields still have same-typed mirrors, so assignability is checked both ways as before.
-// Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): plan T14 fix round 1 (wave 3 M-5) adds the
-// group's frozen reconcile slot, `agents`, optional on the Web side for the same reason and normalised to
-// `{ reconcile: null }` when absent; every other field, and `agents` itself when present, is still checked both ways.
-// Loop plans spec §16 (C4): `loopPlan.documentChecks` is optional on the Web side for the same reason, and an absent
-// flag reads as false (a plan that runs no document checks), which is what every pre-C4 literal fixture means.
-function controlGroupWebToServer(x: WebGroupViewV1): ServerGroupViewV1 {
-  return { ...x, summary: groupSummaryWebToServer(x.summary),
-    agents: x.agents ?? { reconcile: null },
-    runs: x.runs.map((run) => ({ ...run, blockedReason: run.blockedReason ?? null, continuable: run.continuable ?? false })),
-    workItems: x.workItems.map((item) => ({ ...item, agent: item.agent ?? null, agentProvenance: item.agentProvenance ?? null,
-      loopPlan: item.loopPlan ? { ...item.loopPlan, documentChecks: item.loopPlan.documentChecks ?? false } : item.loopPlan })) };
-}
-// Control run decisions plan Task 8: the group decisions read, checked both ways like the other views.
-function groupDecisionsServerToWeb(x: ServerGroupDecisionsViewV1): WebGroupDecisionsViewV1 { return x; }
-// Reported-decisions spec 2026-10-20 §6 (session grant 3831d12f): each entry's `importance` is optional on the Web side, as above.
-// Kanban spec §9a (session 9ec98639): `flaggedCount` and each decision's `flag` are optional on the Web side the same way.
-function groupDecisionsWebToServer(x: WebGroupDecisionsViewV1): ServerGroupDecisionsViewV1 {
-  const major = <T extends { importance?: "major" | "minor" }>(e: T) => ({ ...e, importance: e.importance ?? "major" });
-  return { ...x, flaggedCount: x.flaggedCount ?? 0, groupFlags: x.groupFlags ?? [], tasks: x.tasks.map((task) => ({ ...task, runs: task.runs.map((run) => ({ ...run,
-    decisions: run.decisions.map((d) => ({ ...major(d), flag: d.flag ?? null })), pending: run.pending.map(major), unlanded: run.unlanded.map(major) })) })) };
-}
-
-// Task 9: the commands the browser may send. A payload mirror that drifts from the
-// server's schema is a command the ledger will refuse (or, worse, one it will
-// accept with a different meaning), so both directions are checked at compile time.
-function importPlanServerToWeb(x: ServerImportPlanPayload): WebImportPlanPayloadV1 { return x; }
-function importPlanWebToServer(x: WebImportPlanPayloadV1): ServerImportPlanPayload { return x; }
-function proposalEditServerToWeb(x: ServerProposalEditPayload): WebProposalEditPayloadV1 { return x; }
-function proposalEditWebToServer(x: WebProposalEditPayloadV1): ServerProposalEditPayload { return x; }
-function estimateServerToWeb(x: ServerReestimatePayload): WebEstimatePayloadV1 { return x; }
-function estimateWebToServer(x: WebEstimatePayloadV1): ServerReestimatePayload { return x; }
-function confirmServerToWeb(x: ServerConfirmPayload): WebConfirmPayloadV1 { return x; }
-function confirmWebToServer(x: WebConfirmPayloadV1): ServerConfirmPayload { return x; }
-function setLimitServerToWeb(x: ServerSetLimitPayload): WebSetLimitPayloadV1 { return x; }
-function setLimitWebToServer(x: WebSetLimitPayloadV1): ServerSetLimitPayload { return x; }
-function handoffStopServerToWeb(x: ServerHandoffStopPayload): WebHandoffStopPayloadV1 { return x; }
-function handoffStopWebToServer(x: WebHandoffStopPayloadV1): ServerHandoffStopPayload { return x; }
-function resumeFromHandoffServerToWeb(x: ServerResumeFromHandoffPayload): WebResumeFromHandoffPayloadV1 { return x; }
-function resumeFromHandoffWebToServer(x: WebResumeFromHandoffPayloadV1): ServerResumeFromHandoffPayload { return x; }
-function continueTaskServerToWeb(x: ServerContinueTaskPayload): WebContinueTaskPayloadV1 { return x; }
-function continueTaskWebToServer(x: WebContinueTaskPayloadV1): ServerContinueTaskPayload { return x; }
-function recoveryRetryServerToWeb(x: ServerRecoveryRetryPayload): WebRecoveryRetryPayloadV1 { return x; }
-function recoveryRetryWebToServer(x: WebRecoveryRetryPayloadV1): ServerRecoveryRetryPayload { return x; }
-// Issue fixes spec §4.2(2): the retry-task command's payload.
-function retryTaskServerToWeb(x: ServerRetryTaskPayload): WebRetryTaskPayloadV1 { return x; }
-function retryTaskWebToServer(x: WebRetryTaskPayloadV1): ServerRetryTaskPayload { return x; }
-// Agent selection plan T10: the proposal's selection layer command (spec §6.2).
-function proposalSetAgentServerToWeb(x: ServerProposalSetAgentPayload): WebProposalSetAgentPayloadV1 { return x; }
-function proposalSetAgentWebToServer(x: WebProposalSetAgentPayloadV1): ServerProposalSetAgentPayload { return x; }
-// Agent selection plan T14 (spec §6.8): the agent UI's three reads and the operator preferences command.
-function setAgentPreferencesServerToWeb(x: ServerSetAgentPreferencesPayload): WebSetAgentPreferencesPayloadV1 { return x; }
-function setAgentPreferencesWebToServer(x: WebSetAgentPreferencesPayloadV1): ServerSetAgentPreferencesPayload { return x; }
-// Labels and progress spec §3.1: the set-task-labels command's payload.
-function setTaskLabelsServerToWeb(x: ServerSetTaskLabelsPayload): WebSetTaskLabelsPayloadV1 { return x; }
-function setTaskLabelsWebToServer(x: WebSetTaskLabelsPayloadV1): ServerSetTaskLabelsPayload { return x; }
 // Loop plans spec §5.2: the set-task-loop command's payload.
 function setTaskLoopServerToWeb(x: ServerSetTaskLoopPayload): WebSetTaskLoopPayloadV1 { return x; }
 function setTaskLoopWebToServer(x: WebSetTaskLoopPayloadV1): ServerSetTaskLoopPayload { return x; }
-// Rewritten under controller ruling PR-I7 (N1 Task 12, 2026-10-02): the requirement view (spec §11.2) and the five
-// requirement command payloads (spec §11.1, Task 9) are checked both ways like every other wire type; the run view's
-// `single-call` phase and `purpose` ride the group view's pair above.
-function requirementViewServerToWeb(x: ServerRequirementViewV1): WebRequirementViewV1 { return x; }
-function requirementViewWebToServer(x: WebRequirementViewV1): ServerRequirementViewV1 { return { ...x, summary: groupSummaryWebToServer(x.summary) }; }
-function requirementOpenServerToWeb(x: ServerRequirementOpenPayload): WebRequirementOpenPayloadV1 { return x; }
-function requirementOpenWebToServer(x: WebRequirementOpenPayloadV1): ServerRequirementOpenPayload { return x; }
-function requirementAnswerServerToWeb(x: ServerRequirementAnswerPayload): WebRequirementAnswerPayloadV1 { return x; }
-function requirementAnswerWebToServer(x: WebRequirementAnswerPayloadV1): ServerRequirementAnswerPayload { return x; }
-function requirementConsensusServerToWeb(x: ServerRequirementConsensusPayload): WebRequirementConsensusPayloadV1 { return x; }
-function requirementConsensusWebToServer(x: WebRequirementConsensusPayloadV1): ServerRequirementConsensusPayload { return x; }
-function requirementFeedbackServerToWeb(x: ServerRequirementDraftFeedbackPayload): WebRequirementDraftFeedbackPayloadV1 { return x; }
-function requirementFeedbackWebToServer(x: WebRequirementDraftFeedbackPayloadV1): ServerRequirementDraftFeedbackPayload { return x; }
-function requirementAcceptServerToWeb(x: ServerRequirementDraftAcceptPayload): WebRequirementDraftAcceptPayloadV1 { return x; }
-function requirementAcceptWebToServer(x: WebRequirementDraftAcceptPayloadV1): ServerRequirementDraftAcceptPayload { return x; }
-
 // Referenced so nothing above is dead code the compiler is free to ignore;
 // never invoked for its behavior, only so the assignments above are real
 // return statements the type checker has to verify.
@@ -312,55 +173,6 @@ export const __webParityAssignabilityChecks__ = [
   correctionKindWebToServer,
   decisionKindServerToWeb,
   decisionKindWebToServer,
-  controlSummaryServerToWeb,
-  controlSummaryWebToServer,
-  controlGroupServerToWeb,
-  controlGroupWebToServer,
-  importPlanServerToWeb,
-  importPlanWebToServer,
-  proposalEditServerToWeb,
-  proposalEditWebToServer,
-  estimateServerToWeb,
-  estimateWebToServer,
-  confirmServerToWeb,
-  confirmWebToServer,
-  setLimitServerToWeb,
-  setLimitWebToServer,
-  handoffStopServerToWeb,
-  handoffStopWebToServer,
-  resumeFromHandoffServerToWeb,
-  resumeFromHandoffWebToServer,
-  continueTaskServerToWeb,
-  continueTaskWebToServer,
-  recoveryRetryServerToWeb,
-  recoveryRetryWebToServer,
-  retryTaskServerToWeb, retryTaskWebToServer,
-  proposalSetAgentServerToWeb,
-  proposalSetAgentWebToServer,
-  setAgentPreferencesServerToWeb,
-  setAgentPreferencesWebToServer,
-  setTaskLabelsServerToWeb,
-  setTaskLabelsWebToServer,
   setTaskLoopServerToWeb,
   setTaskLoopWebToServer,
-  requirementViewServerToWeb,
-  requirementViewWebToServer,
-  requirementOpenServerToWeb,
-  requirementOpenWebToServer,
-  requirementAnswerServerToWeb,
-  requirementAnswerWebToServer,
-  requirementConsensusServerToWeb,
-  requirementConsensusWebToServer,
-  requirementFeedbackServerToWeb,
-  requirementFeedbackWebToServer,
-  requirementAcceptServerToWeb,
-  requirementAcceptWebToServer,
-  groupDecisionsServerToWeb,
-  groupDecisionsWebToServer,
 ] as const;
-
-// Overview schema mirrors must remain mutually assignable in the root typecheck.
-function overviewServerToWeb(x: import("../../src/control/webProtocol.js").OverviewV1): import("../../web/src/controlTypes.js").OverviewV1 { return x; }
-function overviewWebToServer(x: import("../../web/src/controlTypes.js").OverviewV1): import("../../src/control/webProtocol.js").OverviewV1 { return { ...x, groups: x.groups.map(groupSummaryWebToServer) }; }
-export const __overviewParityAssignabilityChecks__ = [overviewServerToWeb, overviewWebToServer];
-

@@ -26,7 +26,7 @@ import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { dirWorkspaceOf, readPlacement, STOP_KEPT, type PlacementRecord } from "./dirGroup.js";
 import { DirFolderMissing, nextFolderCommit, openDirWorkspace, type DirWorkspace, type FrozenDirWorkspace } from "./dirWorkspace.js";
 import { ControlError } from "./errors.js";
-import { groupStopped } from "./executionDriver.js";
+import { groupStopped } from "./driverCore.js";
 import { archivedMarkOf } from "./archivedMark.js";
 import { groupHasReconcilingRun, readGroup, saveGroup } from "./queries.js";
 import { compareAndSwap, workBranchRef } from "./workspace.js";
@@ -36,35 +36,10 @@ import { withDirLock } from "../flow/vault/dirLock.js";
 import { vaultGit, vaultGitBytes } from "../flow/vault/vault.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
+import type { DirPlacementCrashPoint } from "./driverCore.js";
+// #644 R8-2: declared in driverCore.ts (outside the driver's import cycle); re-exported for existing importers.
+export type { DirPlacementCrashPoint } from "./driverCore.js";
 
-/**
- * Test-only fault injection and test hooks (plan, builder's decision "crash hooks"; the pattern of IntegrationCrashPoint):
- * a throw ends the pass as a process death would (no record is written after it); a hook that returns lets the pass go on
- * (the lossless criteria write into the folder there). `path` is the landing path being written.
- */
-export type DirPlacementCrashPoint =
-  /** §8.5 step 6: after classification, before any stop or write. */
-  | "after-classify"
-  /** §8.5 step 7: after the `pending` ref and the journal, before any folder write. */
-  | "after-journal"
-  /** After one `at-from` path is written. */
-  | "after-path"
-  /** §8.4: inside a write, the temporary created and half-filled. */
-  | "tmp-half-written"
-  /** §8.4: after classification, before `rename(p, a)`. */
-  | "before-aside"
-  /** §8.4: after `rename(p, a)`, before the comparison. */
-  | "after-aside"
-  /** §8.4: after the comparison found `from`, before `link(t, p)`. */
-  | "before-link"
-  /** §8.4: after `link(t, p)`, before `unlink(a)`. */
-  | "after-link"
-  /** §8.5 step 8: after the `placed` CAS, before the body update. */
-  | "after-placed-cas"
-  /** §9.2 step 4: after the `T′` CAS of a take-folder, before the `placed` CAS. */
-  | "after-tip-cas"
-  /** §9.2 step 5: after the `placed` CAS of a take-folder, before the body update. */
-  | "after-take-placed-cas";
 export type PlacementHook = (point: DirPlacementCrashPoint, path?: string) => void;
 
 const byBytes = (a: string, b: string): number => Buffer.compare(Buffer.from(a), Buffer.from(b));
