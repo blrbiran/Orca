@@ -178,11 +178,13 @@ export function createPanelAuth(input: {
       const refused = throttled(name, nowMs);
       if (refused !== null) return refused;
       const found = store.findByName(name);
-      if (found === null || found.id !== current.user.id || !(await verifyPassword(currentPassword, found.passwordHash))) return failed(name, nowMs);
-      // As in credentials: decide on the state after the check yielded, so two concurrent changes cannot both pass.
+      if (found === null || found.id !== current.user.id) return failed(name, nowMs);
+      const verified = await verifyPassword(currentPassword, found.passwordHash);
+      // As in credentials: decide on the state after the check yielded -- concurrent wrong passwords trip the throttle,
+      // and two concurrent changes with the same current password cannot both pass.
       const late = throttled(name, nowMs);
       if (late !== null) return late;
-      if (!unchanged(found, store.findByName(name))) return failed(name, nowMs);
+      if (!verified || !unchanged(found, store.findByName(name))) return failed(name, nowMs);
       throttle.delete(name);
       store.setPassword(current.user.id, next, nowMs, `user:${current.user.id}`);
       // Human ruling 2026-10-08 (over the Task 3 controller ruling that kept this session): a changed password ends every

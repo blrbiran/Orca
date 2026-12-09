@@ -276,8 +276,26 @@ describe("login and sessions (spec §3.2-§3.4)", () => {
         auth.changePassword(current, "orca-test-password", "first new password", now),
         auth.changePassword(current, "orca-test-password", "second new password", now),
       ]);
-      expect(results).toEqual([{ ok: true }, { ok: false, code: "login-failed" }]);
-      expect(await auth.login("amy", "first new password", now)).toMatchObject({ ok: true });
+      // The threadpool may finish either check first: exactly one change stands, and only its password logs in.
+      expect([...results].sort((a, b) => Number(b.ok) - Number(a.ok))).toEqual([{ ok: true }, { ok: false, code: "login-failed" }]);
+      const [won, lost] = results[0]!.ok ? ["first new password", "second new password"] : ["second new password", "first new password"];
+      expect(await auth.login("amy", won, now)).toMatchObject({ ok: true });
+      expect(await auth.login("amy", lost, now)).toEqual({ ok: false, code: "login-failed" });
+    } finally { auth.close(); }
+  });
+
+  it("concurrent wrong current passwords trip the throttle as sequential ones do", async () => {
+    const now = 1_800_000_000_000;
+    const auth = createPanelAuth({ root, by: "tester", sessionDays: 15, log: () => undefined, nowMs: () => now });
+    try {
+      seedUser(root, "amy", "member");
+      const login = await auth.login("amy", "orca-test-password", now);
+      if (!login.ok) throw new Error(`login refused: ${login.code}`);
+      const current = auth.authenticate(login.token, now)!;
+      const results = await Promise.all(Array.from({ length: 10 }, () => auth.changePassword(current, "wrong wrong wrong", "a new password!", now)));
+      const codes = results.map((result) => (result.ok ? "ok" : result.code));
+      expect(codes.filter((code) => code === "login-failed")).toHaveLength(5);
+      expect(codes.filter((code) => code === "login-throttled")).toHaveLength(5);
     } finally { auth.close(); }
   });
 
