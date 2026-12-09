@@ -120,6 +120,10 @@ import type {
   PlanLibraryListView as PlanLibraryListViewV1, PlanLibraryVersion as PlanLibraryVersionV1,
 } from "../../src/control/planLibrary/views.js";
 export type { PlanLibraryEntryV1, PlanLibraryEntryViewV1, PlanLibraryListViewV1, PlanLibraryVersionV1 };
+import type { FieldHead as TranscriptFieldV1 } from "../../src/agentTranscript/redact.js";
+export type { TranscriptFieldV1 };
+import type { ServedEvent as TranscriptEventV1 } from "../../src/agentTranscript/events.js";
+export type { TranscriptEventV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 
@@ -359,22 +363,16 @@ export type FlowMessageV1 = {
 };
 export type FlowJournalV1 = { schema: "orca-flow-journal-v1"; flowRunId: string; messages: FlowMessageV1[] };
 
+// R8-3 residue: TranscriptCallV1's home listing.ts reaches 48 more src files (spec §11). RunTranscriptsV1,
+// TranscriptWindowV1 and TranscriptPageV1 are built inline in agentTranscript/routes.ts (no named type, no schema), and
+// the page answer also carries runId/attempt/phase/seq, which this copy lacks (routes.ts:145).
 /** Live transcript spec §12.3: one call of a run's transcripts listing (src/agentTranscript/listing.ts). No path, ever. */
 export interface TranscriptCallV1 { attempt: number; phase: string; seq: number; runtime: "claude" | "codex" | "omp" | null; recorded: boolean; bytes: number; final: boolean; truncatedAt: number | null; startedAt?: string; warnings?: string[] }
 /** GET /api/control/runs/:runId/transcripts. `available: false` -- the ccloop records no transcripts (`reason`). */
 export interface RunTranscriptsV1 { schema: "orca-run-transcripts-v1"; runId: string; available: boolean; reason?: string; calls: TranscriptCallV1[];
   /** Tester #285: the newest write to the run's transcripts in its run directory (epoch ms); absent with none there. */
   lastTranscriptAt?: number }
-/** A served field: its redacted head, its full length in code units, and whether expanding shows more. */
-export interface TranscriptFieldV1 { text: string; length: number; more: boolean }
-/** One normalized event (spec §5.1, §10.3); `at`/`i` address it for expanding. */
-export interface TranscriptEventV1 {
-  at: number; i: number;
-  /** ccloop observation of this original line in epoch milliseconds, when a matching marker exists. */
-  ccloopObservedAt?: number;
-  kind: "message" | "tool_call" | "tool_result" | "file_change" | "thinking" | "result" | "notice" | "unknown";
-  meta?: Record<string, string>; num?: Record<string, number>; flag?: Record<string, boolean>; fields?: Record<string, TranscriptFieldV1>;
-}
+// R8-3: TranscriptFieldV1 and TranscriptEventV1 are the server's (agentTranscript/redact.ts, events.ts), re-exported above.
 /** GET …/transcripts/:attempt/:phase/:seq -- a window (≤ 200 events, ≤ 4 MiB read); `start`/`end` continue it. */
 export interface TranscriptWindowV1 {
   schema: "orca-transcript-window-v1"; runId: string; attempt: number; phase: string; seq: number; runtime: string;

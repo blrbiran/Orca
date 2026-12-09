@@ -5,6 +5,8 @@
  * Field kinds: `plain` is one decoded string (redacted by span at serve time, C3); `composite` is a decoded JSON value
  * (a tool's input object, an unknown line), redacted whole -- every string in it -- then stringified (F4).
  */
+import type { FieldHead } from "./redact.js";
+
 export type EventKind = "message" | "tool_call" | "tool_result" | "file_change" | "thinking" | "result" | "notice" | "unknown";
 export type RawField = { plain: string } | { composite: unknown };
 
@@ -17,6 +19,19 @@ export interface RawEvent {
   /** Booleans (a tool result's error). */
   flag?: Record<string, boolean>;
   fields?: Record<string, RawField>;
+}
+
+/** The served form of a RawEvent (window.ts cuts and redacts it): what the Web renders. */
+export interface ServedEvent {
+  /** The byte offset of the line the event came from, and its index among that line's events (the expand address). */
+  at: number; i: number;
+  /** ccloop's observation of this physical line, in epoch milliseconds; absent on legacy/unpaired lines. */
+  ccloopObservedAt?: number;
+  kind: EventKind;
+  meta?: Record<string, string>;
+  num?: Record<string, number>;
+  flag?: Record<string, boolean>;
+  fields?: Record<string, FieldHead>;
 }
 
 /** What a mapper sees: the parsed line. */

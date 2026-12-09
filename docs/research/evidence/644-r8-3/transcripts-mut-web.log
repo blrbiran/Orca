@@ -1,0 +1,28 @@
+mutation: src/agentTranscript/events.ts: s/^  at: number; i: number;/  atX: number; i: number;/
+ src/agentTranscript/events.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+web/src/AgentTranscript.tsx(185,61): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/src/AgentTranscript.tsx(218,62): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/src/AgentTranscript.tsx(235,40): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/src/AgentTranscript.tsx(238,53): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/src/AgentTranscript.tsx(239,28): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/src/AgentTranscript.tsx(239,74): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/src/AgentTranscript.tsx(246,35): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/src/AgentTranscript.tsx(247,26): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/src/AgentTranscript.tsx(247,72): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/tests/agentTranscript.test.tsx(14,114): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/agentTranscript.test.tsx(142,39): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/agentTranscript.test.tsx(143,41): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/agentTranscript.test.tsx(165,32): error TS2339: Property 'at' does not exist on type 'ServedEvent'.
+web/tests/agentTranscript.test.tsx(225,39): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/liveRegion.test.tsx(43,22): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/taskDetailTranscript.test.tsx(27,35): error TS2322: Type '{ at: number; i: number; kind: "message"; meta: { role: string; }; fields: { text: { text: string; length: number; more: false; }; }; }[]' is not assignable to type 'ServedEvent[]'.
+  Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/transcriptEventTime.test.tsx(24,66): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/transcriptFollowupE.test.tsx(23,85): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/transcriptFollowupE.test.tsx(24,101): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/transcriptFollowupE.test.tsx(25,69): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/transcriptFollowupE.test.tsx(153,27): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/transcriptFollowupE.test.tsx(164,27): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+web/tests/transcriptFollowupE.test.tsx(164,60): error TS2353: Object literal may only specify known properties, and 'at' does not exist in type 'ServedEvent'.
+exit=2

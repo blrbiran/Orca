@@ -755,3 +755,12 @@ export const PlanLibraryEntryViewV1_mutual: Mutual<F.PlanLibraryEntryViewV1, W.P
 export const PlanLibraryEntryViewV1_noAny: NoAny<W.PlanLibraryEntryViewV1> = true;
 export const PlanLibraryEntryViewV1_exact: Exact<F.PlanLibraryEntryViewV1, W.PlanLibraryEntryViewV1> = true;
 export const PlanLibraryEntryViewV1_json: Json<W.PlanLibraryEntryViewV1> = true;
+// R8-3 transcripts (src/agentTranscript/redact.ts#FieldHead, events.ts#ServedEvent)
+export const TranscriptFieldV1_mutual: Mutual<F.TranscriptFieldV1, W.TranscriptFieldV1> = true;
+export const TranscriptFieldV1_noAny: NoAny<W.TranscriptFieldV1> = true;
+export const TranscriptFieldV1_exact: Exact<F.TranscriptFieldV1, W.TranscriptFieldV1> = true;
+export const TranscriptFieldV1_json: Json<W.TranscriptFieldV1> = true;
+export const TranscriptEventV1_mutual: Mutual<F.TranscriptEventV1, W.TranscriptEventV1> = true;
+export const TranscriptEventV1_noAny: NoAny<W.TranscriptEventV1> = true;
+export const TranscriptEventV1_exact: Exact<F.TranscriptEventV1, W.TranscriptEventV1> = true;
+export const TranscriptEventV1_json: Json<W.TranscriptEventV1> = true;

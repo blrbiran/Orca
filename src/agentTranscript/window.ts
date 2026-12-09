@@ -10,7 +10,7 @@
  * - Expanding a line of 1 MiB or less re-parses that line and pages the decoded field; an oversized line is paged as
  *   decoded text from its decoder checkpoints (C6, review N1).
  */
-import type { RawEvent } from "./events.js";
+import type { RawEvent, ServedEvent } from "./events.js";
 import { longLineAt, STRIDE_BYTES, type LineIndex, type LongLine, type OversizedIndex } from "./lineIndex.js";
 import { lineParser, normalizeLine, PARSE_LIMIT, type Runtime } from "./normalize.js";
 import { giveScratch, takeScratch, type RangeReader } from "./reader.js";
@@ -27,17 +27,8 @@ const CHUNK = PARSE_LIMIT + 1;
 const COUNT_CHUNK = 256 * 1024;
 const META_LIMIT = 256;
 
-export interface ServedEvent {
-  /** The byte offset of the line the event came from, and its index among that line's events (the expand address). */
-  at: number; i: number;
-  /** ccloop's observation of this physical line, in epoch milliseconds; absent on legacy/unpaired lines. */
-  ccloopObservedAt?: number;
-  kind: RawEvent["kind"];
-  meta?: Record<string, string>;
-  num?: Record<string, number>;
-  flag?: Record<string, boolean>;
-  fields?: Record<string, FieldHead>;
-}
+// #644 R8-3: ServedEvent lives in the leaf events.ts so the Web can re-export it without this module's imports.
+export type { ServedEvent } from "./events.js";
 
 export interface TranscriptWindow {
   events: ServedEvent[];
