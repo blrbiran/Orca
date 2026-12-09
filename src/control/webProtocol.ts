@@ -3434,3 +3434,15 @@ export type KnownRedAtBaseV1 = NonNullable<z.infer<typeof groupBriefV1Schema>["k
 export type PostMergeCheckV1 = NonNullable<RunViewV1["postMergeCheck"]>;
 export type NoChangeCompletionV1 = NonNullable<WorkItemViewV1["noChangeCompletion"]>;
 export type PreexistingFailureV1 = NonNullable<GroupViewV1["preexistingFailures"]>[number];
+// #644 R8-3 (spend and usage): the spend-cap commands (no default, no transform), the views' spend-cap block, the usage
+// view's parts (GET /api/control/usage parses usageViewSchema), the run view's unknown-usage acknowledgement and the group
+// view's estimate history, named for the Web.
+export type SpendPeriodV1 = z.infer<typeof spendPeriodSchema>;
+export type SpendCapBlockV1 = z.infer<typeof spendCapBlockSchema>;
+export type SetSpendCapPayloadV1 = z.infer<typeof setSpendCapPayloadSchema>;
+export type ClearSpendCapPayloadV1 = z.infer<typeof clearSpendCapPayloadSchema>;
+export type SetUsageCalendarPayloadV1 = z.infer<typeof setUsageCalendarPayloadSchema>;
+export type CapStatusV1 = z.infer<typeof capStatusSchema>;
+export type UsageModelEntryV1 = z.infer<typeof usageModelEntrySchema>;
+export type SettleAcknowledgeV1 = NonNullable<RunViewV1["unknownUsageSettlement"]>["acknowledge"];
+export type EstimateHistoryV1 = NonNullable<GroupViewV1["estimateHistory"]>;

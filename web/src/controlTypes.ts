@@ -18,9 +18,9 @@ import type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
   AllowanceRequestKindV1, AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1,
-  CheckpointViewV1, CheckRunCommandV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1, CommandSuccessV1,
-  CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContinuationSelectionV1,
-  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1,
+  CapStatusV1, CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1,
+  CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContinuationSelectionV1,
+  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1,
   ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, GroupAcceptanceV1,
   GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1,
   ImportPlanPayload as ImportPlanPayloadV1, IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1,
@@ -37,28 +37,30 @@ import type {
   ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
   ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1,
   RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SetLimitPayload as SetLimitPayloadV1,
-  SetTaskLabelsPayload as SetTaskLabelsPayloadV1, SettleUnknownUsagePayloadV1, SuiteCountBaselineV1,
-  TaskHandoffContentV1, TaskHandoffViewV1, UsageViewV1, WorkItemProgressV1,
+  SetSpendCapPayloadV1, SetTaskLabelsPayload as SetTaskLabelsPayloadV1, SettleAcknowledgeV1,
+  SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
+  TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
 } from "../../src/control/webProtocol.js";
 export type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
   AllowanceRequestKindV1, AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1,
-  CheckpointViewV1, CheckRunCommandV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1, CommandSuccessV1,
-  CommandTargetV1, ConfirmPayloadV1, ContinuationSelectionV1, ContinueTaskPayloadV1, ControlConfigV1,
-  CriterionAmendmentV1, DraftViewV1, EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
-  GroupAcceptanceV1, GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1,
-  ImportPlanPayloadV1, IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, NoChangeCompletionV1,
-  OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PostMergeCheckV1,
-  PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1,
-  ProposalSetAgentPayloadV1, ProposalTargetV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1,
-  RequirementAnswerInputV1, RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1,
-  RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1,
-  RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1,
-  ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1,
-  ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1,
-  SetLimitPayloadV1, SetTaskLabelsPayloadV1, SettleUnknownUsagePayloadV1, SuiteCountBaselineV1, TaskHandoffContentV1,
-  TaskHandoffViewV1, UsageViewV1, WorkItemProgressV1,
+  CapStatusV1, CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1,
+  CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContinuationSelectionV1,
+  ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1, EstimatePayloadV1,
+  EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, GroupAcceptanceV1, GroupAllowanceV1, GroupResultsV1,
+  HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1, IntermittentCheckV1, KnownRedAtBaseV1,
+  LandingWatchV1, LiveNoteViewV1, NoChangeCompletionV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
+  OverviewStepV1, PostMergeCheckV1, PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
+  ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1, ProposalTargetV1, RecoveryRetryPayloadV1,
+  RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1, RequirementAnswerPayloadV1, RequirementClarityV1,
+  RequirementConsensusPayloadV1, RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1,
+  RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1,
+  RequirementSummaryV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1,
+  ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1,
+  RunActivityV1, RunResultsV1, SetLimitPayloadV1, SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1,
+  SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
+  TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
 };
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
 export type { OperatorNoteV1 };
@@ -70,6 +72,8 @@ export type {
   ClarifyResultV1, MultiSplitTaskV1, MultiSplitWriteV1, RequirementCallRecordV1, RequirementClassificationV1,
   RequirementConflictV1, RoundBodyV1, SplitTaskV1,
 };
+import type { UnmeteredChargeV1, UsageSettlement as UsageSettlementV1 } from "../../src/control/usageSettlement.js";
+export type { UnmeteredChargeV1, UsageSettlementV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 type AcceptedIdeaShapes = { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
@@ -380,11 +384,6 @@ export type WorkItemViewV1 = {
 export type RunSkillLockV1 = {
   name: string; source: { name: string; type: string; url: string; branch?: string } | null; resolved_commit: string | null; content_md5: string;
 };
-export type SettleAcknowledgeV1 = "charge-remaining-grant" | "release-unmetered" | "release-known-zero";
-/** The unlimited work token dimension of an unmetered release is booked as nothing (null), never as 0. */
-export type UnmeteredChargeV1 = { work: Omit<Amount, "tokens"> & { tokens: null }; handoff: Amount };
-/** Spec 2026-11-06 §3.5: `approximate-floor` is Orca's booking of a loop run's observed floor (principal orca-auto). */
-export type UsageSettlementV1 = ({ method: "remaining-grant"; charged: { work: Amount; handoff: Amount } } | { method: "owner-acknowledged-unmetered"; charged: UnmeteredChargeV1 } | { method: "known-zero"; charged: { work: Amount; handoff: Amount } } | { method: "approximate-floor"; principal: "orca-auto"; charged: { work: Amount; handoff: Amount }; floorTokens: number | null; reason: string } | { method: "observed-floor"; charged: { work: Amount; handoff: Amount }; floorTokens: number; reason: string }) & { commandId: string; principal: string; at: number; groupId: string; taskId: string; workItemId: string; runId: string; generation: number; highWater: number; reservationDisposition: "committed" | "released" | "recovered"; report: { artifactId: string; hash: string }; stopProof: { executionId: string; generation: number; isolated: true; source: { artifactId: string; hash: string } }; handoffResolution?: { requestId: string; previousState: "settled-unrecoverable"; previousFailureCode: "usage-unsettled"; checkpointId: string; checkpointHash: string } };
 export type RunViewV1 = {
   recoveryOf?:RecoveryOf;savedResultOrdinaryRetry?:boolean;
   unknownUsageSettlement?: { generation: number; highWater: number; remaining: { work: BudgetAmount; handoff: Amount }; allowed: boolean; refusalReason: string | null; acknowledge: SettleAcknowledgeV1; settlement?: UsageSettlementV1; approximateRefusal?: string;
@@ -548,35 +547,8 @@ export type GroupViewV1 = {
   estimatorInstruction?: { used: number; newest: number };
 };
 
-/** src/control/estimateHistory.ts EstimateHistoryView. */
-export interface EstimateHistoryV1 {
-  medianTokens: number | null;
-  sampleCount: number;
-  minimumSample: number;
-  tasks: Array<{ taskId: string; estimateTokens: number | null; ratio: number | null }>;
-}
-
 /** Tester follow-up G Part 4: a stored file's state (src/control/taskHandoffs.ts). */
 export type HandoffFileStateV1 = { state: "stored" | "truncated" | "missing" | "invalid"; reason: "empty" | "too-large" | "not-utf8" | "too-many-lines" | "not-a-file" | "notes-only" | null; bytes: number | null };
-
-export type SpendPeriodV1 = "total" | "week" | "month";
-/** Accounts spec §6.3.1: `scope` is `all` or `repo:<repoId>`; projected on a group view, never a command outcome. */
-export type SpendCapBlockV1 = { code: "spend-cap-reached"; scope: string; period: SpendPeriodV1; capTokens: number; grantTokens: number };
-export type SetSpendCapPayloadV1 = { scope: string; period: SpendPeriodV1; tokens: number };
-export type ClearSpendCapPayloadV1 = { scope: string; period: SpendPeriodV1 };
-/** weekStart 1 = Monday .. 7 = Sunday. */
-export type SetUsageCalendarPayloadV1 = { timeZone: string; weekStart: number };
-/** Accounts spec §6.2: one cap that applies to the view's scope, with what it leaves (headroom is not clamped). */
-export type CapStatusV1 = {
-  scope: string; period: SpendPeriodV1; tokens: number; updatedAt: number; updatedBy: string;
-  used: number; committed: number; headroom: number; from: number | null; to: number | null;
-};
-/** Accounts spec §5.3: GET /api/control/usage. A null model or group key is the unattributed bucket. */
-/** Raw usage detail spec 2026-11-13 §3: sub-parts (never addends) and the largest single request; null when unknown. */
-export type UsageModelEntryV1 = {
-  model: string | null; input: number; output: number; cacheRead: number; cacheWrite: number; tokens: number;
-  reasoning?: number | null; cacheWrite5m?: number | null; cacheWrite1h?: number | null; requests?: number | null; maxRequestInput?: number | null;
-};
 /** Task 4 review I-1: the confirm step's read -- at the base when one is known, else a prediction at the target's current HEAD. */
 // R8-3 residue: GET .../confirm-known-red sends knownRedAtBase.ts confirmKnownRed's plain object (no schema); that module reaches 83 more src files.
 export type ConfirmKnownRedV1 = { schema: "orca-confirm-known-red-v1"; knownRedAtBase?: KnownRedAtBaseV1[]; atHead?: { head: string; known: KnownRedAtBaseV1[] } };

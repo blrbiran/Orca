@@ -1,0 +1,3 @@
+web/src/UsagePanel.tsx(271,107): error TS2551: Property 'headroom' does not exist on type '{ scope: string; tokens: number; period: "month" | "week" | "total"; to: number | null; from: number | null; committed: number; used: number; updatedAt: number; updatedBy: string; headroomX: number; }'. Did you mean 'headroomX'?
+web/tests/usagePanel.test.tsx(34,119): error TS2561: Object literal may only specify known properties, but 'headroom' does not exist in type '{ scope: string; tokens: number; period: "month" | "week" | "total"; to: number | null; from: number | null; committed: number; used: number; updatedAt: number; updatedBy: string; headroomX: number; }'. Did you mean to write 'headroomX'?
+exit=2
