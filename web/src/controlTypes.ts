@@ -16,24 +16,38 @@ import type { Amount } from "../../src/control/types.js";
 export type { Amount };
 import type {
   ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
-  AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1, CommandErrorV1,
-  CommandLookupV1, CommandSuccessV1, CommandTargetV1, ControlConfigV1, EstimateViewV1, EvidenceManifestV1,
-  FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1,
-  OverviewIssueV1, OverviewStepV1, ProfileBindingV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementSummaryV1,
+  AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
+  CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1,
+  ContinuationSelectionV1, ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1,
+  ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, GroupResultsV1,
+  HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1,
+  LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
+  PreexistingFailureAnswer as PreexistingFailureAnswerV1, ProfileBindingV1,
+  ProposalEditPayload as ProposalEditPayloadV1, ProposalOperationV1,
+  ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1,
+  RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementSummaryV1,
   ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
-  ResultOutputV1, ResultVerificationV1, RunActivityV1, RunResultsV1, TaskHandoffContentV1, TaskHandoffViewV1,
-  UsageViewV1, WorkItemProgressV1,
+  ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1,
+  RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SetLimitPayload as SetLimitPayloadV1,
+  SetTaskLabelsPayload as SetTaskLabelsPayloadV1, SettleUnknownUsagePayloadV1, TaskHandoffContentV1,
+  TaskHandoffViewV1, UsageViewV1, WorkItemProgressV1,
 } from "../../src/control/webProtocol.js";
 export type {
   ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
-  AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1, CommandErrorV1,
-  CommandLookupV1, CommandSuccessV1, CommandTargetV1, ControlConfigV1, EstimateViewV1, EvidenceManifestV1,
-  FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1,
-  OverviewIssueV1, OverviewStepV1, ProfileBindingV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementSummaryV1,
-  ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
-  ResultOutputV1, ResultVerificationV1, RunActivityV1, RunResultsV1, TaskHandoffContentV1, TaskHandoffViewV1,
+  AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
+  CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContinuationSelectionV1,
+  ContinueTaskPayloadV1, ControlConfigV1, EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
+  GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1, LiveNoteViewV1,
+  OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PreexistingFailureAnswerV1,
+  ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1, ProposalTargetV1,
+  RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementSummaryV1, ResultAttemptV1,
+  ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1,
+  ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1,
+  SetLimitPayloadV1, SetTaskLabelsPayloadV1, SettleUnknownUsagePayloadV1, TaskHandoffContentV1, TaskHandoffViewV1,
   UsageViewV1, WorkItemProgressV1,
 };
+import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
+export type { OperatorNoteV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 type AcceptedIdeaShapes = { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
@@ -457,8 +471,6 @@ export type RunSkillLockV1 = {
   name: string; source: { name: string; type: string; url: string; branch?: string } | null; resolved_commit: string | null; content_md5: string;
 };
 export type SettleAcknowledgeV1 = "charge-remaining-grant" | "release-unmetered" | "release-known-zero";
-// Tester follow-up F §2 (#116): `charge-observed-floor` is sent only from the view's `observedFloor` offer, never as `acknowledge`.
-export type SettleUnknownUsagePayloadV1 = { taskId: string; runId: string; generation: number; acknowledge: SettleAcknowledgeV1 | "charge-observed-floor" };
 /** The unlimited work token dimension of an unmetered release is booked as nothing (null), never as 0. */
 export type UnmeteredChargeV1 = { work: Omit<Amount, "tokens"> & { tokens: null }; handoff: Amount };
 /** Spec 2026-11-06 §3.5: `approximate-floor` is Orca's booking of a loop run's observed floor (principal orca-auto). */
@@ -625,9 +637,6 @@ export type GroupViewV1 = {
   /** Tester #381: the older estimate instruction the group's newest estimate request used; absent otherwise. */
   estimatorInstruction?: { used: number; newest: number };
 };
-
-/** src/control/preexistingFailure.ts PreexistingFailureRow. */
-export type PreexistingFailureAnswerV1 = "allow-fix" | "relative" | "edit-requirement";
 export interface PreexistingFailureV1 {
   command: string;
   reportedBy: Array<{ taskId: string; runId: string; chose: string; said?: string }>;
@@ -785,59 +794,6 @@ export const WEB_ACTIVITY_KINDS = [
   "closed", "unclosed",
 ] as const;
 export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
-export type AmountDimensionV1 = "tokens" | "activeMs" | "attempts" | "sessions";
-export type ProposalTargetV1 =
-  | { scope: "task"; taskId: string; allocation: "work" | "handoff"; dimension: AmountDimensionV1 }
-  | { scope: "goal-review"; dimension: AmountDimensionV1 };
-export type ProposalOperationV1 = {
-  target: ProposalTargetV1;
-  value: number|null;
-  provenance: "complex-1m-default" | "model" | "human";
-  estimateId?: string;
-  /** Tester follow-up G spec §10.3: a task's work tokens as a hard cap, in an expectation-model group only. */
-  hard?: boolean;
-};
-export type ProposalEditPayloadV1 = { baseProposalVersion: number; operations: ProposalOperationV1[]; proposedGroupLimit?: BudgetAmount };
-export type EstimatePayloadV1 = { proposalVersion: number; estimatorProfileId: string; estimatorProfileHash: string; estimateMode: "strict" | "soft" };
-export type ConfirmPayloadV1 = {
-  planHash: string;
-  proposalVersion: number;
-  budgetMode: "strict" | "soft";
-  profileIds: { estimator: string | null; worker: string; handoff: string; goalReview: string };
-  profileHashes: { estimator: string | null; worker: string; handoff: string; goalReview: string };
-  contextPolicy: { handoffAtContextTokens: number | null };
-  /** Agent selection spec §6.4 step 3: the hash of the selections the operator saw. */
-  selectionsHash: string;
-  /** Integration spec §3.2: the group's integration.schemeHash the owner saw; only for a non-keep scheme. */
-  integrationHash?: string;
-  /** Kanban spec §3.1: "Confirm only, don't run yet"; absent is "Confirm and run". */
-  hold?: true;
-  /** Tester #479: the person accepts a group limit below its goal-review and handoff allocations. */
-  acceptShortfall?: true;
-};
-export type SetLimitPayloadV1 = { limit: BudgetAmount };
-export type ImportPlanPayloadV1 = {
-  groupId: string;
-  repoId: string;
-  /** Scheduled flows and groups spec §5.5: exactly one of a registered plan and a pinned library version. */
-  planId?: string;
-  libraryEntry?: { entryId: string; sha256: string };
-  /** Only with libraryEntry: the new group's token limit (null = unlimited) and its scheme (null = keep). */
-  tokenLimit?: number | null;
-  integration?: IntegrationSchemeV1 | null;
-  estimatorProfileId?: string;
-  estimatorProfileHash?: string;
-  estimateMode?: "strict" | "soft";
-};
-export type HandoffStopPayloadV1 = { handoffDeadlineAt?: string };
-/** #226 (ii): an operator note the continued run reads at its next plan/execute boundary. */
-export type OperatorNoteV1 = { text: string; scope: "next-attempt" | "remaining-attempts" };
-export type ContinuationSelectionV1 = { taskId: string; predecessorRunId: string; checkpointId: string; operatorNote?: OperatorNoteV1 };
-export type ResumeFromHandoffPayloadV1 = { selections: ContinuationSelectionV1[] };
-export type ContinueTaskPayloadV1 = { predecessorRunId: string; checkpointId: string; operatorNote?: OperatorNoteV1 };
-export type RecoveryRetryPayloadV1 = { scope: "run"; runId: string; acknowledge?: "charge-remaining-grant" | "charge-observed-floor" } | { scope: "group"; groupId: string };
-/** CLI v2 spec §14 R2: `runId` is the run the person saw failing; the panel refuses task-run-moved once it is not current. */
-export type RetryTaskPayloadV1 = { taskId: string; runId?: string; allowObservedPaths?: true; after?: string };
 /** N1 spec §11.1: the five requirement commands (src/control/webProtocol.ts, field for field). */
 export type RequirementOpenPayloadV1 = {
   groupId: string;
@@ -876,12 +832,6 @@ export type ProvenanceSourceV1 =
 export type PartialSelectionV1 = { agent?: string; model?: string; contextWindow?: ContextWindowV1 };
 /** Ruling review R7: a panel layer; a null field masks the plan's value for that field at the same level. */
 export type PanelPartialSelectionV1 = { agent?: string | null; model?: string | null; contextWindow?: ContextWindowV1 | null };
-/** Spec §6.2 (W6-20, R7): replace the panel's own layer of one level, or clear it with null. */
-export type ProposalSetAgentPayloadV1 = {
-  baseProposalVersion: number;
-  scope: { kind: "group"; slot: "worker" | "estimator" | "reconcile" } | { kind: "task"; taskId: string };
-  partial: PanelPartialSelectionV1 | null;
-};
 // Integration spec §3: mirrors of src/control/webProtocol.ts integrationSchemeSchema and repositoryIntegrationSchema.
 export type IntegrationSchemeV1 =
   | { delivery: "keep" }
@@ -1026,8 +976,6 @@ export const CUSTOM_LABEL_PREFIX = "custom:";
 /** Issue-fixes spec §6.1: the server's categories in its table's order (webParity.test.ts pins the list). */
 export const WEB_WORK_ITEM_CATEGORIES = ["idle", "running", "waiting", "blocked", "done"] as const;
 export type WorkItemCategoryV1 = (typeof WEB_WORK_ITEM_CATEGORIES)[number];
-/** Spec §3.1 (§8 R16): replace the task's operator labels, or null to go back to the plan's. */
-export type SetTaskLabelsPayloadV1 = { labels: string[] | null; baseLabelsVersion: number };
 /** Loop plans spec §2.2: the built-in plans (mirrors src/control/loopPlans.ts LOOP_PLAN_IDS). */
 export type LoopPlanIdV1 = "standard" | "bugfix" | "refactor" | "design" | "investigate";
 /** Loop plans spec §3.2: a recipe's inputs, every optional field filled. */

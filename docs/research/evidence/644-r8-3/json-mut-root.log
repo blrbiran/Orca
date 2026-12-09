@@ -1,0 +1,12 @@
+src/control/stopIntent.ts(378,56): error TS2345: Argument of type 'Date | undefined' is not assignable to parameter of type 'string | null | undefined'.
+  Type 'Date' is not assignable to type 'string'.
+tests/control/stopIntent.test.ts(385,76): error TS2322: Type 'string' is not assignable to type 'Date'.
+tests/control/stopIntent.test.ts(390,75): error TS2322: Type 'string' is not assignable to type 'Date'.
+tests/control/stopIntent.test.ts(455,76): error TS2322: Type 'string' is not assignable to type 'Date'.
+tests/panel/controlTypesFrozen.typecheck.ts(223,14): error TS2322: Type 'true' is not assignable to type 'false'.
+tests/panel/controlTypesFrozen.typecheck.ts(225,14): error TS2322: Type 'true' is not assignable to type 'false'.
+tests/panel/controlTypesFrozen.typecheck.ts(226,14): error TS2322: Type 'true' is not assignable to type 'false'.
+exit=2
+export const HandoffStopPayloadV1_mutual: Mutual<F.HandoffStopPayloadV1, W.HandoffStopPayloadV1> = true;
+export const HandoffStopPayloadV1_exact: Exact<F.HandoffStopPayloadV1, W.HandoffStopPayloadV1> = true;
+export const HandoffStopPayloadV1_json: Json<W.HandoffStopPayloadV1> = true;

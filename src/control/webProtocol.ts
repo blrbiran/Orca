@@ -3398,3 +3398,10 @@ export type ResultVerificationV1 = z.infer<typeof resultVerificationSchema>;
 export type ResultOutputStatusV1 = z.infer<typeof resultOutputStatusSchema>;
 export type ResultOutputMetadataV1 = z.infer<typeof resultOutputMetadataSchema>;
 export type ResultAttemptV1 = z.infer<typeof resultAttemptSchema>;
+// #644 R8-3 (payloads): the request shapes the Web sends, named for it. Each is the z.infer of the payload schema
+// rawAuthorityCommandVariants validates with; none of these schemas has a default or a transform, so z.input == z.infer.
+export type AmountDimensionV1 = z.infer<typeof amountDimensionSchema>;
+export type ProposalTargetV1 = z.infer<typeof proposalTargetSchema>;
+export type ProposalOperationV1 = z.infer<typeof proposalOperationSchema>;
+export type ContinuationSelectionV1 = ResumeFromHandoffPayload["selections"][number];
+export type SettleUnknownUsagePayloadV1 = z.infer<typeof settleUnknownUsagePayloadSchema>;
