@@ -734,3 +734,24 @@ export const FlowToolRulesReportV1_mutual: Mutual<F.FlowToolRulesReportV1, W.Flo
 export const FlowToolRulesReportV1_noAny: NoAny<W.FlowToolRulesReportV1> = true;
 export const FlowToolRulesReportV1_exact: Exact<F.FlowToolRulesReportV1, W.FlowToolRulesReportV1> = true;
 export const FlowToolRulesReportV1_json: Json<W.FlowToolRulesReportV1> = true;
+// R8-3 plan library (src/control/planLibrary/views.ts, store.ts)
+export const LibraryOriginV1_mutual: Mutual<F.LibraryOriginV1, W.LibraryOriginV1> = true;
+export const LibraryOriginV1_noAny: NoAny<W.LibraryOriginV1> = true;
+export const LibraryOriginV1_exact: Exact<F.LibraryOriginV1, W.LibraryOriginV1> = true;
+export const LibraryOriginV1_json: Json<W.LibraryOriginV1> = true;
+export const PlanLibraryVersionV1_mutual: Mutual<F.PlanLibraryVersionV1, W.PlanLibraryVersionV1> = true;
+export const PlanLibraryVersionV1_noAny: NoAny<W.PlanLibraryVersionV1> = true;
+export const PlanLibraryVersionV1_exact: Exact<F.PlanLibraryVersionV1, W.PlanLibraryVersionV1> = true;
+export const PlanLibraryVersionV1_json: Json<W.PlanLibraryVersionV1> = true;
+export const PlanLibraryEntryV1_mutual: Mutual<F.PlanLibraryEntryV1, W.PlanLibraryEntryV1> = true;
+export const PlanLibraryEntryV1_noAny: NoAny<W.PlanLibraryEntryV1> = true;
+export const PlanLibraryEntryV1_exact: Exact<F.PlanLibraryEntryV1, W.PlanLibraryEntryV1> = true;
+export const PlanLibraryEntryV1_json: Json<W.PlanLibraryEntryV1> = true;
+export const PlanLibraryListViewV1_mutual: Mutual<F.PlanLibraryListViewV1, W.PlanLibraryListViewV1> = true;
+export const PlanLibraryListViewV1_noAny: NoAny<W.PlanLibraryListViewV1> = true;
+export const PlanLibraryListViewV1_exact: Exact<F.PlanLibraryListViewV1, W.PlanLibraryListViewV1> = true;
+export const PlanLibraryListViewV1_json: Json<W.PlanLibraryListViewV1> = true;
+export const PlanLibraryEntryViewV1_mutual: Mutual<F.PlanLibraryEntryViewV1, W.PlanLibraryEntryViewV1> = true;
+export const PlanLibraryEntryViewV1_noAny: NoAny<W.PlanLibraryEntryViewV1> = true;
+export const PlanLibraryEntryViewV1_exact: Exact<F.PlanLibraryEntryViewV1, W.PlanLibraryEntryViewV1> = true;
+export const PlanLibraryEntryViewV1_json: Json<W.PlanLibraryEntryViewV1> = true;

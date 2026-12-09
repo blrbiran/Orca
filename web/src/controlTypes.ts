@@ -113,6 +113,13 @@ import type {
 export type { FlowResolvedLevelV1, FlowSettingsReadV1, FlowSourcedV1 };
 import type { ToolRuleStatus as FlowToolRuleStatusV1, ToolRulesReport as FlowToolRulesReportV1 } from "../../src/control/toolRules.js";
 export type { FlowToolRuleStatusV1, FlowToolRulesReportV1 };
+import type { LibraryOrigin as LibraryOriginV1 } from "../../src/control/planLibrary/store.js";
+export type { LibraryOriginV1 };
+import type {
+  PlanLibraryEntry as PlanLibraryEntryV1, PlanLibraryEntryView as PlanLibraryEntryViewV1,
+  PlanLibraryListView as PlanLibraryListViewV1, PlanLibraryVersion as PlanLibraryVersionV1,
+} from "../../src/control/planLibrary/views.js";
+export type { PlanLibraryEntryV1, PlanLibraryEntryViewV1, PlanLibraryListViewV1, PlanLibraryVersionV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 
@@ -402,21 +409,6 @@ export type SchedulesViewV1 = {
 };
 export type ScheduleDetailV1 = { schema: "orca-schedule-v1" } & ScheduleViewV1;
 export type ScheduleFiresViewV1 = { schema: "orca-schedule-fires-v1"; scheduleId: string; fires: ScheduleFireViewV1[] };
-// §5.3, §13.3: mirrors of src/control/planLibrary/views.ts and store.ts.
-export type LibraryOriginV1 =
-  | { kind: "group"; groupId: string; planHash: string }
-  | { kind: "requirement-draft"; groupId: string; draftNo: number; draftHash: string }
-  | { kind: "import"; fileName: string; fileSha256: string; format: "orca-plan-v1" | "scheduler-plan-file" };
-export type PlanLibraryVersionV1 = { version: number; sha256: string; by: string; via: string; at: number; origin: LibraryOriginV1 };
-export type PlanLibraryEntryV1 = {
-  entryId: string; projectId: string; name: string; state: "active" | "archived";
-  createdBy: string; createdVia: string; createdAt: number;
-  archivedBy?: string | null; archivedVia?: string | null; archivedAt?: number | null;
-  head: PlanLibraryVersionV1 | null; versionCount: number; usedBy: string[];
-};
-export type PlanLibraryListViewV1 = { schema: "orca-plan-library-v1"; repoId: string; entries: PlanLibraryEntryV1[] };
-export type PlanLibraryEntryViewV1 = { schema: "orca-plan-library-entry-v1" } & PlanLibraryEntryV1 & { versions: PlanLibraryVersionV1[] };
-
 /** Tester #349: one Codex session ccloop could not delete; `retry-failed` is never retried automatically again. */
 export interface SessionCleanupEntryV1 { threadId: string; home: string; state: "failed" | "retry-failed"; detail: string;
   /** The delete's recorded argv and the HOME it ran with (a ccloop that sends them); the manual command uses both. */
