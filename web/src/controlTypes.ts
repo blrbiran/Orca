@@ -2,8 +2,8 @@
 // re-exported here, type-only, never copied. The browser bundle cannot change (types are erased); the import gate allows
 // a web/src type edge into src/** only from this file, and caps how many src files the Web program reaches
 // (scripts/check-web-type-graph.mjs). What is still declared below is the remainder (R8-3..R8-5).
-import type { ChecksReadV1 } from "../../src/control/checks/settings.js";
-export type { ChecksReadV1 };
+import type { CheckKindV1, CheckLastStateV1, CheckLockV1, CheckSourceV1, ChecksReadV1, CheckStateV1 } from "../../src/control/checks/settings.js";
+export type { CheckKindV1, CheckLastStateV1, CheckLockV1, CheckSourceV1, ChecksReadV1, CheckStateV1 };
 import type { IdeaShapeFinding } from "../../src/control/ideaCodeShapes.js";
 export type { IdeaShapeFinding };
 import type { RecoveryOf } from "../../src/control/savedResultProtocol.js";
@@ -74,6 +74,10 @@ export type {
 };
 import type { UnmeteredChargeV1, UsageSettlement as UsageSettlementV1 } from "../../src/control/usageSettlement.js";
 export type { UnmeteredChargeV1, UsageSettlementV1 };
+import type { ScheduledCheck as ScheduledCheckV1 } from "../../src/control/checks/settingsSchema.js";
+export type { ScheduledCheckV1 };
+import type { Condition as CheckConditionV1, Trigger as CheckTriggerV1 } from "../../src/control/checks/trigger.js";
+export type { CheckConditionV1, CheckTriggerV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 type AcceptedIdeaShapes = { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
@@ -611,14 +615,6 @@ export type GroupIntegrationViewV1 = {
 };
 /** `suggestedTarget` (controller ruling, Task 7): origin's HEAD branch, else the current branch, else null; never stored. */
 export type RepositoryIntegrationV1 = { schema: "orca-repository-integration-v1"; repoId: string; integration: IntegrationSchemeV1; revision: number; suggestedTarget: string | null; /** Working-tree delivery spec §4.2: absent (an older panel) reads as chosen. */ chosen?: boolean };
-// Checks spec 2026-10-22 §2.2, §2.4, §4.1: a trigger, a scheduled check and one settings layer's `checks` field.
-export type CheckKindV1 = "integration-check" | "model-review";
-export type CheckConditionV1 =
-  | { kind: "landed-groups"; min: number } | { kind: "conflict-reconciled" } | { kind: "overlapping-files"; minGroups: number }
-  | { kind: "queue-idle" } | { kind: "since-last"; ms: number } | { kind: "schedule"; cron: string };
-export type CheckTriggerV1 = { all: Array<{ any: CheckConditionV1[] }> };
-export type ScheduledCheckV1 = { id: string; kind: CheckKindV1; cron: string; enabled: boolean; params: Record<string, never> };
-export type CheckLockV1 = "integrationCheck.command" | "modelReview.budgetTokens";
 /** Flow engine spec §11.2: a layer's `flows` (the global one alone carries `locks`). */
 export type FlowLevelSettingV1 = "apply-flag" | "confirm" | "stage-only" | "follow-template";
 export type FlowLockV1 = "effects.local" | "effects.cost" | "effects.external" | "effects.irreversible" | "allowedSkillSources" | "budgets.tokensPerRun";
@@ -633,24 +629,18 @@ export type FlowsLayerV1 = {
   paramDefaults?: Record<string, Record<string, string | number | boolean>>;
   locks?: FlowLockV1[];
 };
+// R8-3 residue: no route sends a settings layer and nothing in web/ reads this type (a deletion candidate, R8-5).
 export type ChecksLayerV1 = {
   integrationCheck?: { enabled?: boolean; trigger?: CheckTriggerV1; command?: string | null };
   modelReview?: { enabled?: boolean; trigger?: CheckTriggerV1; budgetTokens?: number; maxGroupsPerReview?: number };
   scheduled?: ScheduledCheckV1[];
   locks?: CheckLockV1[];
 };
-// Checks spec §4.3: GET /api/control/checks[?repoId=] (src/control/checks/settings.ts checksReadSchema), each field with
-// the layer it came from and whether a global lock binds it; `revision` is the layer's, `nextSlots` by scheduled-check id.
-export type CheckSourceV1 = "project" | "global" | "builtin";
 // `overriddenByLock`: the project's own value a global lock ignores (§4.2), present only then.
 export type CheckSourcedV1<T> = { value: T; source: CheckSourceV1; lockedBy: "global" | null; overriddenByLock?: T };
-export type CheckLastStateV1 = "running" | "passed" | "failed" | "completed" | "errored" | "initialised" | "skipped" | "migrated";
-export type CheckStateV1 = {
-  watermark: string | null; lastStartAt: number | null; lastSlot: Record<string, number>; runSeq: number; failureStreak: number; paused: boolean;
-  pendingRun: { commandId: string; at: number } | null; rebased: boolean;
-  last: { state: CheckLastStateV1; at: number; from: string | null; to: string | null; groups: string[]; detail: string | null; reviewGroupId: string | null; debugGroupIds: string[]; recordHash: string | null } | null;
-};
 /** Spec §6.5, §7: GET /api/control/checks/reviews/:reviewGroupId -- the review's record and its dismissals. */
+// R8-3 residue: the route sends the stored record body unparsed plus dismissals (controlApi.ts, checks/settings.ts
+// readReviewRecord); its only schema, modelReview/findings.ts findingSchema, reaches 51 more src files.
 export type ReviewFindingV1 = {
   id: string; category: "contract-drift" | "duplication" | "uncovered-behaviour"; severity: "major" | "minor"; title: string; explanation: string;
   evidence: Array<{ groupId: string; path: string; line: number; note: string }>; suggestedFix: string;

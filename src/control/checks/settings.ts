@@ -143,3 +143,9 @@ export function readReviewRecord(store: ControlStore, reviewGroupId: string): un
   }
   return null;
 }
+// #644 R8-3 (checks): GET /api/control/checks's parts (checksRead returns checksReadSchema.parse), named for the Web.
+export type CheckSourceV1 = ChecksReadV1["kinds"]["integration-check"]["enabled"]["source"];
+export type CheckKindV1 = ChecksReadV1["state"][number]["kind"];
+export type CheckLockV1 = ChecksReadV1["locks"][number];
+export type CheckStateV1 = ChecksReadV1["state"][number]["state"];
+export type CheckLastStateV1 = NonNullable<CheckStateV1["last"]>["state"];
