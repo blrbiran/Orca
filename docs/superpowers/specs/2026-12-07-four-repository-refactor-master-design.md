@@ -1383,3 +1383,16 @@ Success criteria for the round as a whole (commands): `node docs/research/2026-1
 over the same 30 files shows spawn + fsync + scrypt + store creation reduced by at least half; `ps -axo ppid,command |
 grep -c 'control/worker.js'` stays 0 after a full ccloop `npm test`; `node scripts/check-imports.mjs` exit 0 with a
 lower baseline.
+
+### §9.14 Correction (same session) — C.1's leaked workers ran a stale `dist`, not today's code
+
+Another agent's live forensics (SIGUSR1 + inspector on four representative orphans, `getActiveResourcesInfo()` and
+`Debugger.getScriptSource`), verified by the controller against `git log` and `dist/build-info.json`: each orphan has only
+the handoff-request watcher left (one `Timeout`, 20 ms interval), and the `worker.js` it loaded **lacks** ccloop's
+"fix(control): a failed worker stops its handoff-request watcher and exits" (2026-12-08 22:04 +0800). The 11 `ccloop/dist`
+orphans started 02:03–02:38 on 2026-12-09, but that `dist` was rebuilt only at 03:26:55Z (11:26 +0800). So C.1's "11 from
+the current ccloop main `dist`" is wrong: they ran a `dist` older than its source. The defects that remain, and R9-1's
+corrected scope: (a) ccloop tests spawn the built `dist` while the gate never rebuilds it (`scripts/test-affected.mjs`
+says so), so a source fix is tested — and leaks — as the old code; (b) cleanup gaps in the tests that start real workers
+(unrecorded pids, a never-ending `setInterval` in `testCrashPoint.ts`); (c) the watcher still reads ENOENT as "no request
+yet", and the "source removed under a live worker" path has no criterion; (d) no leak guard in ccloop's suite.
