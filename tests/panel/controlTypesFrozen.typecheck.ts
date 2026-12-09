@@ -552,3 +552,15 @@ export const AgentInstallationStateV1_mutual: Mutual<F.AgentInstallationStateV1,
 export const AgentInstallationStateV1_noAny: NoAny<W.AgentInstallationStateV1> = true;
 export const AgentInstallationStateV1_exact: Exact<F.AgentInstallationStateV1, W.AgentInstallationStateV1> = true;
 export const AgentInstallationStateV1_json: Json<W.AgentInstallationStateV1> = true;
+export const LoopPlanIdV1_mutual: Mutual<F.LoopPlanIdV1, W.LoopPlanIdV1> = true;
+export const LoopPlanIdV1_noAny: NoAny<W.LoopPlanIdV1> = true;
+export const LoopPlanIdV1_exact: Exact<F.LoopPlanIdV1, W.LoopPlanIdV1> = true;
+export const LoopPlanIdV1_json: Json<W.LoopPlanIdV1> = true;
+export const LoopInputsV1_mutual: Mutual<F.LoopInputsV1, W.LoopInputsV1> = true;
+export const LoopInputsV1_noAny: NoAny<W.LoopInputsV1> = true;
+// LoopInputsV1: Exact waived: the server also declares tokenBudget, setup, commandChecksDecideGoal.
+export const LoopInputsV1_json: Json<W.LoopInputsV1> = true;
+export const LoopSkillsV1_mutual: Mutual<F.LoopSkillsV1, W.LoopSkillsV1> = true;
+export const LoopSkillsV1_noAny: NoAny<W.LoopSkillsV1> = true;
+export const LoopSkillsV1_exact: Exact<F.LoopSkillsV1, W.LoopSkillsV1> = true;
+export const LoopSkillsV1_json: Json<W.LoopSkillsV1> = true;

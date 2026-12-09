@@ -25,9 +25,10 @@ import type {
   ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1,
   GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1,
   HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1, IntermittentCheckV1,
-  KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1,
-  OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1,
-  PostMergeCheckV1, PreexistingFailureAnswer as PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
+  KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1, NoChangeCompletionV1,
+  OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
+  PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1,
+  PreexistingFailureAnswer as PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
   ProposalEditPayload as ProposalEditPayloadV1, ProposalOperationV1,
   ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1,
   RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
@@ -54,19 +55,20 @@ export type {
   ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1, EstimatePayloadV1,
   EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
   GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1,
-  IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, NoChangeCompletionV1, OperatorPreferencesV1,
-  OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PanelPartialSelectionV1,
-  PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
-  ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1,
-  RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1, RequirementAnswerPayloadV1,
-  RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1,
-  RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1,
-  RequirementSummaryV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1,
-  ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1,
-  RunActivityV1, RunResultsV1, SelectionProvenanceV1, SetAgentPreferencesPayloadV1, SetLimitPayloadV1,
-  SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1, SettleUnknownUsagePayloadV1,
-  SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
-  TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
+  IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1,
+  NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
+  OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1,
+  PreexistingFailureV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1,
+  ProposalTargetV1, ProvenanceSourceV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1,
+  RequirementAnswerInputV1, RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1,
+  RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1,
+  RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1,
+  ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1,
+  ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1,
+  SelectionProvenanceV1, SetAgentPreferencesPayloadV1, SetLimitPayloadV1, SetSpendCapPayloadV1,
+  SetTaskLabelsPayloadV1, SettleAcknowledgeV1, SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1,
+  SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1,
+  UsageViewV1, WorkItemProgressV1,
 };
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
 export type { OperatorNoteV1 };
@@ -688,13 +690,8 @@ export const CUSTOM_LABEL_PREFIX = "custom:";
 /** Issue-fixes spec §6.1: the server's categories in its table's order (webParity.test.ts pins the list). */
 export const WEB_WORK_ITEM_CATEGORIES = ["idle", "running", "waiting", "blocked", "done"] as const;
 export type WorkItemCategoryV1 = (typeof WEB_WORK_ITEM_CATEGORIES)[number];
-/** Loop plans spec §2.2: the built-in plans (mirrors src/control/loopPlans.ts LOOP_PLAN_IDS). */
-export type LoopPlanIdV1 = "standard" | "bugfix" | "refactor" | "design" | "investigate";
-/** Loop plans spec §3.2: a recipe's inputs, every optional field filled. */
-export type LoopInputsV1 = { goal: string; successCondition: string; targetPaths: string[]; checks: string[]; nonGoals: string[]; relevantDocs: string[]; protectedPaths: string[]; maxFilesTouched: number | null };
-/** Syncskill integration spec §10.4: a loop task's skill set -- a syncskill profile, or explicit names. */
-export type LoopSkillsV1 = { profile: string } | { names: string[] };
 /** Loop plans spec §4.1, panel i18n spec §3.1: the fields a loop task's card is built from; no English sentence travels. */
+// R8-3 residue: wider than loopPlanViewSchema (documentChecks optional for literal fixtures), the R8-4 shape; it moves with the nine.
 export type LoopPlanViewV1 = {
   planId: LoopPlanIdV1; planVersion: number; chosenBy: "explicit" | "labels"; chosenByLabel: string | null;
   amended: boolean; loopVersion: number; inputs: LoopInputsV1; maxFiles: number; hasDiscipline: boolean;
@@ -706,6 +703,7 @@ export type LoopPlanViewV1 = {
   frozenSkillNames?: string[];
 };
 /** Loop plans spec §5.2: change a loop task's plan, inputs and work budget (sessions is carried over). */
+// R8-3 residue: setTaskLoopPayloadSchema's skills is loopSkillsSchema, a z.unknown().transform, so its z.input is not its z.infer.
 export type SetTaskLoopPayloadV1 = {
   baseLoopVersion: number; plan: string; inputs: LoopInputsV1; work: { tokens: number|null; activeMs: number; attempts: number };
   /** W5: the work dimensions taken from an estimate's suggestion; the server re-checks each against it. */

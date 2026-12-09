@@ -3461,3 +3461,7 @@ export type OperatorPreferencesV1 = z.infer<typeof operatorPreferencesSchema>;
 export type AgentSlotV1 = Extract<ProposalSetAgentPayload["scope"], { kind: "group" }>["slot"];
 export type AgentInstallationV1 = AgentsViewV1["installations"][number];
 export type AgentVersionRefreshV1 = z.infer<typeof agentVersionRefreshSchema>;
+// #644 R8-3 (loops): the work item view's loopPlan parts (workItemViewSchema parses loopPlanViewSchema), named for the Web.
+export type LoopPlanIdV1 = z.infer<typeof loopPlanViewSchema>["planId"];
+export type LoopInputsV1 = z.infer<typeof loopPlanViewSchema>["inputs"];
+export type LoopSkillsV1 = NonNullable<z.infer<typeof loopPlanViewSchema>["skills"]>;
