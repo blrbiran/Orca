@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 type Fn = (...args: any[]) => any;
 const {
   applyMutant, assertionSites, assertionTargets, buildUniverse, candidateOutcome, flattenRanges, removalSet, rule9Shape,
-  sitesAt, survivorKillQualifies, survivorStep, controlStep, verdictOf,
+  sitesAt, survivorStep, controlStep, verdictOf, judgeBatch, killerOf, survivorBatches, resultKey, cacheable, searchSurvivors,
 } = (await import(/* @vite-ignore */ pathToFileURL(resolve("scripts/test-dedup/core.mjs")).href)) as Record<string, Fn>;
 
 const fn = (...ranges: Array<[number, number, number]>) => ({ ranges: ranges.map(([startOffset, endOffset, count]) => ({ startOffset, endOffset, count })) });
@@ -96,14 +96,29 @@ describe("verdicts (spec §4.1)", () => {
     expect(verdictOf({ caseIds: ["c1"], mutants: [{ outcome: "survived", cases: [], killedBy: null }] }).verdict).toBe("no-kill");
   });
 
-  it("a survivor's red is a kill only by assertion, with a green control run, and not from a known flake (review C4)", () => {
-    const ok = { assertionFailure: true, timedOut: false, collectError: false, controlGreen: true, knownFlake: false };
-    expect(survivorKillQualifies(ok)).toBe(true);
-    expect(survivorKillQualifies({ ...ok, assertionFailure: false })).toBe(false);
-    expect(survivorKillQualifies({ ...ok, timedOut: true })).toBe(false);
-    expect(survivorKillQualifies({ ...ok, collectError: true })).toBe(false);
-    expect(survivorKillQualifies({ ...ok, controlGreen: false })).toBe(false);
-    expect(survivorKillQualifies({ ...ok, knownFlake: true })).toBe(false);
+  it("a survivor's red is a kill only by assertion, with a green control run, and not from a known flake (review C4, spec §16)", () => {
+    const failed = (name: string) => ({ state: "failed", errors: [], cases: [{ state: "failed", errors: [{ name }] }] });
+    const modules = new Map<string, unknown>([
+      ["a.test.ts", failed("AssertionError")],
+      ["b.test.ts", failed("Error")], // a crash or a timeout of a case: never a kill
+      ["c.test.ts", { state: "failed", errors: [{ name: "Error" }], cases: [] }], // a collection error
+      ["d.test.ts", failed("AssertionError")], // a known load flake
+      ["e.test.ts", failed("AssertionError")],
+      ["f.test.ts", { state: "passed", errors: [], cases: [{ state: "passed", errors: [] }] }],
+    ]);
+    const batch = ["a.test.ts", "b.test.ts", "c.test.ts", "d.test.ts", "e.test.ts", "f.test.ts"];
+    const judged = judgeBatch({ batch, modules, flakes: new Set(["d.test.ts"]) });
+    // Every red file is judged in this batch (none re-run, spec §16.2 item 2'(a)); only a and e go to the control.
+    expect(judged.qualifying).toEqual(["a.test.ts", "e.test.ts"]);
+    expect(judged.tried).toEqual(batch);
+    expect(judged.unfinished).toBe(false);
+    // A run that did not report a file (killed at its cap) leaves it unfinished, and nothing from it qualifies.
+    const capped = judgeBatch({ batch: ["a.test.ts"], modules: new Map([["a.test.ts", undefined]]), flakes: new Set() });
+    expect(capped).toEqual({ tried: [], unfinished: true, qualifying: [] });
+    // The killer is the first qualifying file, in batch order, that is green on the restored tree.
+    expect(killerOf({ qualifying: ["a.test.ts", "e.test.ts"], controlGreen: new Set(["e.test.ts"]) })).toBe("e.test.ts");
+    expect(killerOf({ qualifying: ["a.test.ts", "e.test.ts"], controlGreen: new Set(["a.test.ts", "e.test.ts"]) })).toBe("a.test.ts");
+    expect(killerOf({ qualifying: ["a.test.ts"], controlGreen: new Set() })).toBeNull();
   });
 });
 
@@ -115,6 +130,13 @@ describe("survivor batches (spec §15)", () => {
     expect(survivorStep({ red: false, unfinished: false, remainingAfterBatch: 0 })).toBe("none-killed");
     expect(survivorStep({ red: true, unfinished: true, remainingAfterBatch: 5 })).toBe("control");
     expect(survivorStep({ red: false, unfinished: true, remainingAfterBatch: 5 })).toBe("unfinished");
+  });
+
+  it("earlier killers of the candidate run first and alone; the rest fastest first; every survivor in exactly one batch (spec §16)", () => {
+    const wall = new Map([["s1", 5], ["s2", 1], ["s3", 3], ["k", 9], ["s4", 2]]);
+    const batches = survivorBatches({ survivors: ["s1", "s2", "s3", "k", "s4"], priorKillers: ["k", "gone"], wallMs: (f: string) => wall.get(f), size: 2 });
+    expect(batches).toEqual([["k"], ["s2", "s4"], ["s3", "s1"]]);
+    expect(survivorBatches({ survivors: ["s1", "s2"], priorKillers: [], wallMs: (f: string) => wall.get(f), size: 30 })).toEqual([["s2", "s1"]]);
   });
 
   it("a control run that hit its wall cap is inconclusive, never a dropped kill (P2 replay: a false unique)", () => {
@@ -182,5 +204,41 @@ describe("the child probe (spec §13.2 item 2, §14 I3)", () => {
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  });
+});
+
+describe("reuse of finished entries (spec §16.2 item 4)", () => {
+  const base = { tree: "t1", file: "tests/a.test.ts", cases: ["c1"], mutants: [{ file: "src/a.ts", start: 1, end: 2, replacement: '""', survivors: ["tests/b.test.ts"] }],
+    R: ["tests/b.test.ts", "tests/c.test.ts"], kMin: 3, M: 12, batchSize: 30, runTimeoutMs: undefined, node: "v24", vitest: "5.0.3", toolHash: "h1",
+    coverageHash: "c1", outsideHash: "o1", witness: false };
+  it("an equal input is an equal key; each input the verdict depends on changes it", () => {
+    expect(resultKey(base)).toBe(resultKey({ ...base, R: [...base.R].reverse() }));
+    const changes = [{ tree: "t2" }, { R: ["tests/b.test.ts"] }, { toolHash: "h2" }, { cases: ["c1", "c2"] }, { kMin: 2 },
+      { mutants: [{ ...base.mutants[0], replacement: "true" }] }, { mutants: [{ ...base.mutants[0], survivors: [] }] },
+      { coverageHash: "c2" }, { outsideHash: "o2" }, { witness: true }];
+    for (const change of changes) expect(resultKey({ ...base, ...change }), JSON.stringify(change)).not.toBe(resultKey(base));
+  });
+  it("load-dependent inconclusive entries and unreached candidates are never stored", () => {
+    const m = (outcome: string) => ({ outcome });
+    expect(cacheable({ verdict: "redundant", mutants: [m("killed")] })).toBe(true);
+    expect(cacheable({ verdict: "inconclusive", mutants: [m("killed")] })).toBe(true); // e.g. fewer than k_min kills
+    for (const o of ["timeout", "flaky", "survivors-unfinished"]) expect(cacheable({ verdict: "inconclusive", mutants: [m("killed"), m(o)] }), o).toBe(false);
+    expect(cacheable({ verdict: "not-reached", mutants: [] })).toBe(false);
+  });
+});
+
+describe("survivor search only where a deletion is possible (spec §16.2 item 5)", () => {
+  const k = (cases: string[]) => ({ outcome: "killed", cases, killedBy: null });
+  it("searches only when the candidate alone already has k_min kills and every case killing, or with --witness", () => {
+    expect(searchSurvivors({ caseIds: ["a", "b"], mutants: [k(["a"]), k(["b"]), k(["a"])], kMin: 3 })).toBe(true);
+    expect(searchSurvivors({ caseIds: ["a", "b"], mutants: [k(["a"]), k(["b"])], kMin: 3 })).toBe(false); // < k_min
+    expect(searchSurvivors({ caseIds: ["a", "b"], mutants: [k(["a"]), k(["a"]), k(["a"])], kMin: 3 })).toBe(false); // b silent
+    expect(searchSurvivors({ caseIds: ["a", "b"], mutants: [k(["a"])], kMin: 3, witness: true })).toBe(true);
+    expect(searchSurvivors({ caseIds: ["a"], mutants: [k(["a"]), k(["a"]), k(["a"]), { outcome: "timeout", cases: [] }], kMin: 3, witness: true })).toBe(false);
+  });
+  it("a killed mutant whose survivors were not searched is never a witness, and never counts toward redundant", () => {
+    const skipped = { ...k(["a"]), survivorSearch: "skipped" };
+    expect(verdictOf({ caseIds: ["a"], mutants: [skipped, skipped], kMin: 3 }).verdict).toBe("inconclusive");
+    expect(verdictOf({ caseIds: ["a"], mutants: [skipped, skipped, skipped], kMin: 3 })).toMatchObject({ verdict: "inconclusive", reason: "a killed mutant was not searched in survivors" });
   });
 });

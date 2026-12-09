@@ -1,6 +1,7 @@
 // Pure core of the test dedup tool (spec docs/superpowers/specs/2026-12-09-test-dedup-tool-design.md). No I/O here:
 // range flattening and atoms (§3.2), the removal set (§3.3), verdicts and kill qualification (§4.1), mutation sites and
 // operators (§4.2), and the Rule 9 shape check. Every decision the tool makes is code (Rule 5).
+import { createHash } from "node:crypto";
 import ts from "typescript";
 
 export const K_MIN = 3;
@@ -170,6 +171,76 @@ export function survivorStep({ red, unfinished, remainingAfterBatch }) {
 }
 
 /**
+ * One survivor batch's reporter states -> which files ran, whether some did not finish, and which red files can be a
+ * kill (spec §16.2 item 2'). Every red file is judged here, once: only a failed case with an AssertionError in a file
+ * that is not a known load flake can count (§4.1, review C4), so only those go to the control run; any other red file
+ * (timeout, crash, collection error) is tried and never re-run under this mutant. modules: Map<file, reporter module>.
+ */
+export function judgeBatch({ batch, modules, flakes }) {
+  const done = (f) => ["passed", "skipped", "failed"].includes(modules.get(f)?.state);
+  const qualifying = batch.filter((f) => {
+    const mod = modules.get(f);
+    return mod?.state === "failed" && !flakes.has(f) && mod.cases.some((c) => c.state === "failed" && c.errors.some((e) => e.name === "AssertionError"));
+  });
+  return { tried: batch.filter(done), unfinished: !batch.every(done), qualifying };
+}
+
+/** The killer: the first qualifying file, in batch order, that is green in the control run on the restored tree. */
+export function killerOf({ qualifying, controlGreen }) {
+  return qualifying.find((f) => controlGreen.has(f)) ?? null;
+}
+
+/**
+ * Survivor batches for one mutant (spec §16.2 item 2'(d)): files that killed earlier mutants of this candidate run
+ * first, alone, as one batch; then the rest fastest first in batches of `size`. wallMs: file -> coverage wall.
+ */
+export function survivorBatches({ survivors, priorKillers, wallMs, size }) {
+  const first = priorKillers.filter((f) => survivors.includes(f));
+  const rest = survivors.filter((f) => !first.includes(f)).sort((a, b) => wallMs(a) - wallMs(b) || (a < b ? -1 : a > b ? 1 : 0));
+  const batches = first.length > 0 ? [first] : [];
+  for (let i = 0; i < rest.length; i += size) batches.push(rest.slice(i, i + size));
+  return batches;
+}
+
+/**
+ * Whether a candidate's killed mutants are searched in survivors at all (spec §16.2 item 5, review finding 3). A file
+ * is deleted only as `redundant`, which needs >= k_min kills and every case killing (§4.1); both are known from the
+ * candidate runs alone. When they cannot hold, survivor runs could only find a witness (`unique`), and `unique` and
+ * `inconclusive` both keep the file: the search is skipped unless --witness asks for it. A load-dependent outcome
+ * (timeout, flaky) already makes the file inconclusive.
+ */
+export function searchSurvivors({ caseIds, mutants, kMin = K_MIN, witness = false }) {
+  if (mutants.some((m) => m.outcome === "timeout" || m.outcome === "flaky")) return false;
+  const killed = mutants.filter((m) => m.outcome === "killed");
+  if (killed.length === 0) return false;
+  if (witness) return true;
+  const hit = new Set(killed.flatMap((m) => m.cases));
+  return killed.length >= kMin && caseIds.every((id) => hit.has(id));
+}
+
+// --- §16.2 item 4: reuse of finished candidate entries ------------------------------------------------------------------
+
+/**
+ * The cache key of one candidate's evidence: everything the verdict is computed from. The tree (src, tests, config and
+ * known-load-flakes.md all come from it), the candidate and its cases, each mutant with its survivor list, R, the
+ * evidence parameters, node and vitest, a hash of the tool's own files, a hash of the coverage files (walls, caps,
+ * postings), and a hash of the files outside the tree a run reads (the clone's node_modules lockfile, the ccloop
+ * binary). Hashes of files only, never of environment values (a low-entropy secret can be recovered from its hash).
+ */
+export function resultKey({ tree, file, cases, mutants, R, kMin, M, batchSize, runTimeoutMs, witness, node, vitest, toolHash, coverageHash, outsideHash }) {
+  const value = { tree, file, cases, mutants: mutants.map((m) => [m.file, m.start, m.end, m.replacement, m.survivors ?? null]), R: [...R].sort(),
+    kMin, M, batchSize, runTimeoutMs: runTimeoutMs ?? null, witness: witness === true, node, vitest, toolHash, coverageHash, outsideHash };
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+/** Outcomes that depend on the machine's load: a re-run may decide them, so an entry with one is never reused. */
+const LOAD_DEPENDENT = new Set(["timeout", "flaky", "survivors-unfinished"]);
+export function cacheable(entry) {
+  if (!entry.verdict || entry.verdict === "not-reached") return false;
+  return !(entry.verdict === "inconclusive" && entry.mutants.some((m) => LOAD_DEPENDENT.has(m.outcome)));
+}
+
+/**
  * mutants: [{ outcome, cases: [caseId], killedBy: file | null }]; caseIds: the candidate's cases that ran.
  * Returns { verdict, reason, witness (an index into `mutants`), survivors }.
  */
@@ -178,10 +249,12 @@ export function verdictOf({ caseIds, mutants, kMin = K_MIN }) {
   if (mutants.some((m) => m.outcome === "flaky")) return { verdict: "inconclusive", reason: "a candidate red did not repeat" };
   if (mutants.some((m) => m.outcome === "survivors-unfinished")) return { verdict: "inconclusive", reason: "a survivor run did not finish every file" };
   const killed = mutants.filter((m) => m.outcome === "killed");
-  const witness = mutants.findIndex((m) => m.outcome === "killed" && !m.killedBy);
+  // A mutant whose survivor search was skipped (searchSurvivors) is no witness: nobody looked for its other killers.
+  const witness = mutants.findIndex((m) => m.outcome === "killed" && !m.killedBy && m.survivorSearch !== "skipped");
   if (witness !== -1) return { verdict: "unique", reason: "a mutant only this file kills", witness };
   if (killed.length === 0) return { verdict: "no-kill", reason: "the file killed no mutant" };
   if (killed.length < kMin) return { verdict: "inconclusive", reason: `${killed.length} kills, fewer than k_min ${kMin}` };
+  if (killed.some((m) => !m.killedBy)) return { verdict: "inconclusive", reason: "a killed mutant was not searched in survivors" };
   const hit = new Set(killed.flatMap((m) => m.cases));
   const silent = caseIds.filter((id) => !hit.has(id));
   if (silent.length > 0) return { verdict: "inconclusive", reason: `case(s) with no kill: ${silent.join(", ")}` };

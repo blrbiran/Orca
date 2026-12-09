@@ -765,3 +765,28 @@ credentials is extended to every file under `<out>/cache`.
 | one control run for several files raises load inside the control | the per-file green check is unchanged; a capped control is inconclusive, never a kill |
 | a cached verdict outlives a tool change | the key contains the hash of the tool's three evidence files |
 | a cached `redundant` whose logs are elsewhere | `validate` already fails on a missing log; the default cache sits in the out dir with its logs |
+
+### 16.5 Independent review of §16 (round nine) and its disposition
+
+Reviewer: a fresh subagent given the spec and the tool paths only, read-only, at `133f3a36`. Where this subsection
+differs from §16.1–§16.4, this subsection wins (§16's text stays as committed, Rule 13).
+
+| # | finding (short) | disposition |
+|---|---|---|
+| 1 | 2'(a) can move a verdict: a non-assertion red re-run in a smaller batch might come back red by assertion; "could only find a flakier failure" was an assumption | **measured, kept.** Over round eight's P2 survivor logs (reporter JSON, same command style as §16.1): **458** re-runs of a file that had been red without an `AssertionError` under the same mutant, **0** of them red by assertion on the re-run. The direction is conservative anyway (a lost survivor kill keeps the file). |
+| 2 | cache key misses coverage-derived inputs (postings, walls, cases), outside-tree inputs (node_modules, ccloop, node/vitest), `ranges.mjs`; load-made `unique` cached; classify by structure; atomic writes | adopted: the key adds a sha256 of `coverage.json` + `meta.json`, of the clone's `node_modules/.package-lock.json` and the ccloop binary with its `package.json`, node and vitest, each mutant's survivor list, the case ids and `--witness`; the tool hash covers every `*.mjs`/`*.mts` in `scripts/test-dedup/`; file contents only, never environment values. `cacheable` decides on mutant outcomes (structured), not the reason text. Entries are written to a `.tmp` and renamed. `--no-cache` bypasses reads. A load-made `unique` can be cached: named in §16.4's spirit — `unique` keeps the file, and a deletion still needs `replay`. |
+| 3 | survivor runs are spent on candidates that can never be `redundant` | **adopted as item 5** (below); measured on P2: of 11,083 s vitest-reported survivor + control time, **5,949 s (54%)** went to the 12 candidates that, from their candidate runs alone, had fewer than k_min kills or a case with no kill. |
+| 4 | queue residue; `/tmp` symlink/owner; fail loudly; crash residue line | adopted: the queue dir is removed when empty after a ticket leaves; `mkdir` 0700 then `lstat` must show a directory of this uid with no group/other bits, else `fail`; tickets are created with `wx` and refreshed with `utimes`; criterion "refuses a queue that is a symlink". Crash residue: a ticket file (removed by the next waiter: dead pid or 60 s silent) and possibly an empty queue dir. |
+| 5 | NTP step can reorder; sleeping machine; one lost turn | named, accepted. |
+| 6 | mutations missing for several new branches | adopted in part: the round-nine block of `criteria-mutations.log` lists exactly which were run; each new pure function and each new queue rule has at least one. |
+| 7 | criteria wording: reuse criterion non-vacuous; compare after with before, not only with P2; poll timing | adopted: the fixture asserts a reused `redundant` and a reused `unique`; §16.3 item 5 compares after with before and with P2, inconclusives reported apart. Poll interval not injected: the queue criteria finished in 8–9 s with real 2 s polls; named. |
+| 8 | security: hashes of files only; run logs exported by `export` | adopted: the fake-credential criterion now also scans every file under `<out>/cache` and every run log. |
+| 9 | agrees with deferring item 2 and dropping item 3; idle CPUs in single-file runs | noted; item 5 removes most single-file-heavy survivor time more cheaply than clones. Replay stays mandatory before a deletion (§8). |
+
+**Item 5 (new, from finding 3) — survivor search only where a deletion is possible.** Evidence runs every mutant on the
+candidate first (phase 1). Survivors are searched (phase 2) only if the candidate alone already has ≥ k_min kills and
+every case killing (`searchSurvivors` in `core.mjs`), or with `--witness`. Otherwise every killed mutant is marked
+`survivorSearch: "skipped"`, is never a witness and never counts toward `redundant` (`verdictOf`), and the file is
+`inconclusive` (`N kills, fewer than k_min` or `case(s) with no kill`) or `no-kill` — it is kept, as a `unique` file is.
+Cost: `unique` is reported only with `--witness` (the #660 calibration and the fixture criteria use it). Phase 1 no
+longer stops at the first witness, so a candidate with a witness now runs all M candidate mutants (one file each).

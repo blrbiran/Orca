@@ -7,7 +7,8 @@
 //                                  [--candidate-scope <dir|file>... (candidates only there; survivors from the whole scope)]
 //   npm run test:dedup -- rank     --out <dir> [--candidate-scope <dir|file>...]
 //   npm run test:dedup -- evidence --out <dir> [--candidates <file>...] [--only <file>... (evaluate only these)] [--id <id>]
-//                                  [--budget-minutes N] [--survivor-batch N (30)]
+//                                  [--budget-minutes N] [--survivor-batch N (30)] [--cache <dir> (default <out>/cache)] [--no-cache]
+//                                  [--witness (search survivors even when the file cannot be redundant)]
 //   npm run test:dedup -- replay   --report <report.json>
 //   npm run test:dedup -- validate --report <report.json> [--repo <path>]
 //   npm run test:dedup -- export   --report <report.json> --to <repo>
@@ -15,7 +16,7 @@
 // Everything runs in a `git clone --local --no-hardlinks` under --out (Rule 15: the invoking worktree is never
 // written); every vitest call holds the machine-wide gate lock and waits for the load first (§5.1).
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,10 +24,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { TraceMap, generatedPositionFor, originalPositionFor } from "@jridgewell/trace-mapping";
 import { acquireGateLock, gateLockPath, nestedLockEnv, releaseGateLock, uptimeText } from "../gateShared.mjs";
 import {
-  K_MIN, M_MAX, applyMutant, assertionSites, assertionTargets, atomAt, buildUniverse, candidateOutcome, generatedRanges, removalSet,
-  subtractRanges,
-  rule9Shape, sitesAt, survivorKillQualifies, survivorStep, controlStep, verdictOf,
+  K_MIN, M_MAX, applyMutant, assertionSites, assertionTargets, atomAt, buildUniverse, cacheable, candidateOutcome, generatedRanges,
+  judgeBatch, killerOf, removalSet, resultKey, searchSurvivors, subtractRanges, survivorBatches,
+  rule9Shape, sitesAt, survivorStep, controlStep, verdictOf,
 } from "./core.mjs";
+import { createHash } from "node:crypto";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PREFIX = "test-dedup";
@@ -45,7 +47,7 @@ for (let i = 0; i < rest.length; i++) {
   const arg = rest[i];
   if (!arg.startsWith("--")) fail(`unexpected argument ${arg}`);
   const name = arg.slice(2);
-  if (["link-node-modules", "probe-only", "per-case"].includes(name)) { opts[name] = true; continue; }
+  if (["link-node-modules", "probe-only", "per-case", "witness", "no-cache"].includes(name)) { opts[name] = true; continue; }
   const value = rest[++i];
   if (value === undefined) fail(`${arg} needs a value`);
   if (Array.isArray(opts[name])) {
@@ -407,6 +409,14 @@ async function evidence() {
   const flakes = knownFlakes(ctx.clone);
   const deadline = opts["budget-minutes"] ? Date.now() + num("budget-minutes", 0) * 60_000 : Infinity;
   const startUptime = uptimeText();
+  const cacheDir = resolve(opts.cache ?? join(dir, "cache"));
+  mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+  const hashFiles = (paths) => { const h = createHash("sha256"); for (const p of paths) h.update(`${p}\0`).update(existsSync(p) ? readFileSync(p) : "(absent)").update("\0"); return h.digest("hex"); };
+  const toolHash = hashFiles(readdirSync(here).filter((f) => /\.(mjs|mts)$/.test(f)).sort().map((f) => join(here, f)));
+  const coverageHash = hashFiles([join(dir, "coverage.json"), join(dir, "meta.json")]);
+  const ccloop = ctx.env.ORCA_CCLOOP_BIN;
+  const outsideHash = hashFiles([join(ctx.clone, "node_modules", ".package-lock.json"), ...(ccloop ? [ccloop, join(dirname(ccloop), "..", "package.json")] : [])]);
+  let reused = 0;
   const results = [];
   for (const cand of candidates) {
     const R = set.R.filter((f) => f !== cand.file);
@@ -416,7 +426,20 @@ async function evidence() {
     if (cand.forced && (cov[cand.file].partiallyBlind || cov[cand.file].status !== "green")) { entry.verdict = "inconclusive"; entry.reason = "forced, but not green or partially blind"; continue; }
     const testText = readFileSync(join(ctx.clone, cand.file), "utf8");
     const mutants = mutantsFor(dir, ctx, universe, set, cov, cand.file, testText, M);
+    // Spec §16.2 item 4: a finished entry with an equal key is reused without running vitest.
+    const key = resultKey({ tree: meta.tree, file: cand.file, cases: entry.cases, mutants, R, kMin, M, batchSize: num("survivor-batch", 30),
+      runTimeoutMs: opts["run-timeout-ms"], witness: opts.witness === true, node: meta.node, vitest: meta.vitest, toolHash, coverageHash, outsideHash });
+    const cached = join(cacheDir, `${key}.json`);
+    if (!opts["no-cache"] && existsSync(cached)) {
+      Object.assign(entry, readJson(cached), { reused: key });
+      reused++;
+      console.log(`${PREFIX}: ${cand.file}: ${entry.verdict} (${entry.reason}) [reused ${key.slice(0, 12)}]`);
+      continue;
+    }
     const cap = opts["run-timeout-ms"] !== undefined ? num("run-timeout-ms", 0) : Math.max(60_000, 3 * cand.wallMs);
+    // Phase 1 (spec §16.2 item 5): every mutant on the candidate alone. Survivor runs (75% of P2's time) are only
+    // spent when the candidate can still be `redundant` (>= k_min kills, every case killing), or with --witness.
+    const sessions = [];
     for (const [n, m] of mutants.entries()) {
       const record = { id: `m${n + 1}`, file: m.file, start: m.start, end: m.end, replacement: m.replacement, operator: m.operator, site: m.site, original: m.original, line: m.line, logs: [] };
       entry.mutants.push(record);
@@ -424,6 +447,7 @@ async function evidence() {
       const original = readFileSync(srcPath, "utf8");
       const mutate = () => writeFileSync(srcPath, applyMutant(original, m));
       const restore = () => { git(ctx.clone, ["checkout", "--quiet", "--", m.file]); if (treeBytes(ctx.clone) !== 0) fail(`the clone did not restore after ${record.id} (Rule 15)`); };
+      sessions.push({ m, record, mutate, restore });
       mutate();
       const first = await runVitest(ctx, [cand.file], { timeoutMs: cap, label: `${record.id}-candidate` });
       record.logs.push(first.log);
@@ -434,64 +458,71 @@ async function evidence() {
         record.logs.push(second.log);
         runB = { timedOut: second.timedOut, collectError: collectError(second, cand.file), failedCases: failedCases(second, cand.file) };
       }
+      restore();
       const { outcome, cases } = candidateOutcome(runA, runB);
       Object.assign(record, { outcome, cases, killedBy: null, tried: [] });
-      if (outcome === "killed") {
-        let remaining = (m.survivors ?? R).filter((f) => R.includes(f)).sort((a, b) => cov[a].wallMs - cov[b].wallMs || (a < b ? -1 : 1));
-        const batchSize = num("survivor-batch", 30);
-        while (remaining.length > 0) {
-          // No --bail: in P1 a bailed run reported every survivor "pending" with nothing run (686 ms), which read as
-          // "no survivor kills it" and made three false witnesses that replay caught. A run in which some survivor did
-          // not finish proves nothing either way: the candidate becomes inconclusive. Batches (spec §15): fastest first,
-          // the next batch only if this one killed nothing.
-          const batch = remaining.slice(0, batchSize);
-          const sv = await runVitest(ctx, batch, { timeoutMs: Math.max(cap, 3 * batch.reduce((t, f) => t + cov[f].wallMs, 0)), label: `${record.id}-survivors` });
-          record.logs.push(sv.log);
-          const red = sv.timedOut ? null : batch.find((f) => moduleOf(sv, f)?.state === "failed");
-          record.tried.push(...batch.filter((f) => moduleOf(sv, f)));
-          const unfinished = sv.timedOut || batch.some((f) => !["passed", "skipped", "failed"].includes(moduleOf(sv, f)?.state));
-          const passedHere = new Set(batch.filter((f) => ["passed", "skipped"].includes(moduleOf(sv, f)?.state)));
-          const step = survivorStep({ red: !!red, unfinished, remainingAfterBatch: remaining.length - batch.length });
-          if (step === "unfinished") { record.outcome = "survivors-unfinished"; break; }
-          if (step === "none-killed") break;
-          if (step === "next-batch") { remaining = remaining.slice(batch.length); continue; }
-          const mod = moduleOf(sv, red);
-          const assertionFailure = mod.cases.some((c) => c.state === "failed" && c.errors.some((e) => e.name === "AssertionError"));
-          restore();
-          // The control's cap is the survivor's own (P2: the candidate's 60 s cap killed a slower survivor's control).
-          const controlCap = opts["run-timeout-ms"] !== undefined ? num("run-timeout-ms", 0) : Math.max(60_000, 3 * cov[red].wallMs);
-          const control = await runVitest(ctx, [red], { timeoutMs: controlCap, label: `${record.id}-control` });
-          record.logs.push(control.log);
-          const qualifies = survivorKillQualifies({ assertionFailure, timedOut: false, collectError: collectError(sv, red), controlGreen: isGreen(control, red), knownFlake: flakes.has(red) });
-          const next = controlStep({ controlTimedOut: control.timedOut, qualifies });
-          if (next === "unfinished") { record.outcome = "survivors-unfinished"; break; }
-          if (next === "killed") { record.killedBy = red; record.killLog = sv.log; record.controlLog = control.log; break; }
-          remaining = remaining.filter((f) => f !== red && !passedHere.has(f)); // a file that passed under this mutant is tried
-          mutate();
-        }
+      if (["timeout", "flaky"].includes(outcome)) break; // already inconclusive
+    }
+    // Phase 2: survivors, per killed mutant, in order; the first witness ends the search (unique).
+    const search = searchSurvivors({ caseIds: entry.cases, mutants: entry.mutants, kMin, witness: opts.witness === true });
+    for (const { m, record, mutate, restore } of sessions) {
+      if (record.outcome !== "killed") continue;
+      if (!search) { record.survivorSearch = "skipped"; continue; }
+      mutate();
+      // Spec §16.2 item 2': files that killed earlier mutants of this candidate first, alone; then fastest first. No
+      // --bail (P1: a bailed run reported every survivor "pending"); every red file of a batch is judged once and none
+      // is re-run under this mutant; one control run for all of a batch's qualifying files, none when no file
+      // qualifies. A mutant is unique only after every survivor ran (§4.1, §15.4 item 2).
+      const priorKillers = [...new Set(entry.mutants.map((x) => x.killedBy).filter(Boolean))];
+      const batches = survivorBatches({ survivors: (m.survivors ?? R).filter((f) => R.includes(f)), priorKillers, wallMs: (f) => cov[f].wallMs, size: num("survivor-batch", 30) });
+      for (const [b, batch] of batches.entries()) {
+        const sv = await runVitest(ctx, batch, { timeoutMs: Math.max(cap, 3 * batch.reduce((t, f) => t + cov[f].wallMs, 0)), label: `${record.id}-survivors` });
+        record.logs.push(sv.log);
+        const judged = judgeBatch({ batch, modules: new Map(batch.map((f) => [f, sv.timedOut ? undefined : moduleOf(sv, f)])), flakes });
+        record.tried.push(...judged.tried);
+        const remainingAfterBatch = batches.length - b - 1;
+        const step = survivorStep({ red: judged.qualifying.length > 0, unfinished: judged.unfinished, remainingAfterBatch });
+        if (step === "unfinished") { record.outcome = "survivors-unfinished"; break; }
+        if (step === "none-killed") break;
+        if (step === "next-batch") continue;
+        restore();
+        // The control's cap is the survivors' own (P2: the candidate's 60 s cap killed a slower survivor's control).
+        const controlCap = opts["run-timeout-ms"] !== undefined ? num("run-timeout-ms", 0) : Math.max(60_000, 3 * judged.qualifying.reduce((t, f) => t + cov[f].wallMs, 0));
+        const control = await runVitest(ctx, judged.qualifying, { timeoutMs: controlCap, label: `${record.id}-control` });
+        record.logs.push(control.log);
+        const killer = control.timedOut ? null : killerOf({ qualifying: judged.qualifying, controlGreen: new Set(judged.qualifying.filter((f) => isGreen(control, f))) });
+        const next = controlStep({ controlTimedOut: control.timedOut, qualifies: killer !== null });
+        if (next === "unfinished") { record.outcome = "survivors-unfinished"; break; }
+        if (next === "killed") { record.killedBy = killer; record.killLog = sv.log; record.controlLog = control.log; break; }
+        // No qualifying file survived its control: as a quiet batch.
+        const after = survivorStep({ red: false, unfinished: judged.unfinished, remainingAfterBatch });
+        if (after === "unfinished") { record.outcome = "survivors-unfinished"; break; }
+        if (after === "none-killed") break;
+        mutate();
       }
       restore();
       if (record.outcome === "killed" && !record.killedBy) break; // unique: the witness ends the search
-      if (["timeout", "flaky", "survivors-unfinished"].includes(record.outcome)) break; // already inconclusive
+      if (record.outcome === "survivors-unfinished") break; // already inconclusive
     }
     const considered = entry.mutants.filter((x) => x.outcome !== "discarded");
     const v = verdictOf({ caseIds: entry.cases, mutants: considered, kMin });
     Object.assign(entry, v, v.witness === undefined ? {} : { witness: considered[v.witness].id });
     if (v.verdict === "no-kill") entry.rule9Shape = rule9Shape(testText);
     entry.mutantsTried = entry.mutants.length;
+    if (cacheable(entry)) { writeJson(`${cached}.${process.pid}.tmp`, entry); renameSync(`${cached}.${process.pid}.tmp`, cached); } // atomic: a --cache may be shared
     console.log(`${PREFIX}: ${cand.file}: ${entry.verdict} (${entry.reason})`);
   }
   const report = {
     schema: 1, id, commit: meta.commit, tree: meta.tree, toolCommit: git(here, ["rev-parse", "HEAD"]), toolDirty: git(here, ["status", "--porcelain", "--", "."]) !== "", scope: meta.scope, env: meta.env ?? recordableEnv(meta.runEnv ?? {}), node: meta.node, vitest: meta.vitest,
     kMin, M, R: set.R, uptime: { coverage: meta.uptime, evidence: { start: startUptime, end: uptimeText() } },
-    underLoad: (meta.underLoad ?? 0) + state.underLoad, childProbe: true, environment: meta.environment,
+    underLoad: (meta.underLoad ?? 0) + state.underLoad, vitestRuns: runCount, reused, childProbe: true, environment: meta.environment,
     commands: [...meta.commands, `npm run test:dedup -- ${process.argv.slice(2).join(" ")}`],
     universe: universeSummary(cov, universe), candidates: results,
   };
   report.ledger_entries = results.filter((r) => r.verdict === "redundant").map((r) => ledgerEntry(report, r));
   writeJson(join(dir, "report.json"), report);
   writeFileSync(join(dir, "summary.md"), summary(report), { mode: 0o600 });
-  console.log(`${PREFIX}: report ${join(dir, "report.json")}`);
+  console.log(`${PREFIX}: report ${join(dir, "report.json")}; ${runCount} vitest run(s), ${reused} candidate(s) reused from ${cacheDir}`);
 }
 
 function universeSummary(cov, universe) {

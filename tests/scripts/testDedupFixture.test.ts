@@ -28,9 +28,11 @@ function tool(args: string[]) {
 }
 
 type Mutant = { id: string; outcome: string; site: string; operator: string; killedBy: string | null };
-type Candidate = { file: string; verdict: string; reason: string; witness?: string; survivors?: string[]; rule9Shape?: string; mutants: Mutant[] };
+type Candidate = { file: string; verdict: string; reason: string; reused?: string; witness?: string; survivors?: string[]; rule9Shape?: string; mutants: Mutant[] };
 let report: { candidates: Candidate[]; universe: { partiallyBlind: Array<{ file: string }>; skipped: string[] }; R: string[] };
 let before = "";
+let rerun: typeof report & { vitestRuns: number };
+let leanReport: { candidates: Array<Candidate & { mutants: Array<Mutant & { survivorSearch?: string; logs: string[] }> }> };
 
 beforeAll(() => {
   mkdirSync(repo);
@@ -49,13 +51,23 @@ beforeAll(() => {
   const steps = [
     ["coverage", "--scope", "tests", "--out", out, "--link-node-modules", "--per-case"],
     ["rank", "--out", out],
-    ["evidence", "--out", out, "--m", "6", "--run-timeout-ms", "20000"],
+    // --witness: these criteria name unique witnesses, which spec §16.2 item 5 otherwise does not search for.
+    ["evidence", "--out", out, "--m", "6", "--run-timeout-ms", "20000", "--witness"],
   ];
+  const read = () => JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
   for (const step of steps) {
     const r = tool(step);
     if (r.status !== 0) throw new Error(`test-dedup ${step[0]} exited ${r.status}:\n${r.stdout}${r.stderr}`);
   }
-  report = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
+  report = read();
+  // Spec §16.2 item 4: the same evidence again, under another id, reuses every finished entry.
+  const again = tool(["evidence", "--out", out, "--m", "6", "--run-timeout-ms", "20000", "--witness", "--id", "rerun"]);
+  if (again.status !== 0) throw new Error(`evidence rerun exited ${again.status}:\n${again.stdout}${again.stderr}`);
+  rerun = read();
+  // Spec §16.2 item 5: without --witness a file that cannot be redundant gets no survivor run.
+  const lean = tool(["evidence", "--out", out, "--m", "6", "--run-timeout-ms", "20000", "--id", "lean", "--only", "tests/sameLines.test.ts"]);
+  if (lean.status !== 0) throw new Error(`evidence lean exited ${lean.status}:\n${lean.stdout}${lean.stderr}`);
+  leanReport = read();
 }, 1_800_000);
 
 const of = (file: string) => report.candidates.find((c) => c.file === `tests/${file}`);
@@ -146,9 +158,35 @@ describe("test-dedup on the fixture repository", () => {
     expect(rank.R).toContain("tests/dup.test.ts");
   });
 
-  it("records no credential from its environment in meta.json or report.json (only an allowlist of names)", () => {
-    for (const file of ["meta.json", "report.json"]) {
-      const text = readFileSync(join(out, file), "utf8");
+  it("a second evidence run reuses every finished, load-independent entry with the same verdict (spec §16.2 item 4)", () => {
+    const loadDependent = new Set(["timeout", "flaky", "survivors-unfinished"]);
+    for (const c of report.candidates) {
+      const again = rerun.candidates.find((x) => x.file === c.file)!;
+      expect(again.verdict, c.file).toBe(c.verdict);
+      const reusable = !(c.verdict === "inconclusive" && c.mutants.some((m) => loadDependent.has(m.outcome)));
+      expect(typeof again.reused === "string", c.file).toBe(reusable);
+    }
+    // Not vacuous: a redundant and a unique entry were among the reused.
+    expect(rerun.candidates.filter((c) => c.reused).map((c) => c.verdict)).toEqual(expect.arrayContaining(["redundant", "unique"]));
+  });
+
+  it("without --witness, a file that cannot be redundant runs no survivor and is inconclusive, not unique (spec §16.2 item 5)", () => {
+    const first = of("sameLines.test.ts")!;
+    expect(first.verdict).toBe("unique"); // with --witness
+    const lean = leanReport.candidates.find((c) => c.file === "tests/sameLines.test.ts")!;
+    expect(lean.verdict).toBe("inconclusive");
+    const killed = lean.mutants.filter((m) => m.outcome === "killed");
+    expect(killed.length).toBeGreaterThan(0);
+    for (const m of killed) expect(m.survivorSearch).toBe("skipped");
+    expect(lean.mutants.flatMap((m) => m.logs).filter((l) => /-(survivors|control)\.log$/.test(l))).toEqual([]);
+  });
+
+  it("records no credential from its environment in meta.json, report.json, the cache or the run logs (only an allowlist of names)", () => {
+    const under = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? under(join(d, e.name)) : [join(d, e.name)]));
+    const files = [join(out, "meta.json"), join(out, "report.json"), ...under(join(out, "cache")), ...under(join(out, "runs")).filter((f) => f.endsWith(".log"))];
+    expect(under(join(out, "cache")).length).toBeGreaterThan(0);
+    for (const file of files) {
+      const text = readFileSync(file, "utf8");
       for (const needle of [...SECRETS, "SOME_API_KEY", "X_TOKEN"]) expect(text.includes(needle), `${file} contains ${needle}`).toBe(false);
     }
     // Not vacuous: the recorded env exists and carries an allowlisted name.

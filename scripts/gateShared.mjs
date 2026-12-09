@@ -1,8 +1,9 @@
 // Gate machinery shared by scripts/test-affected.mjs (Rule 18) and scripts/test-dedup/ (spec 2026-12-09 §5.1, review
 // I7): the machine-wide gate lock, the `uptime` line, and vitest's recorded per-file durations. Moved here unchanged
 // from test-affected.mjs; the messages keep the caller's prefix.
+// The FIFO queue in front of the lock was added in round nine (spec §16.2 item 1).
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -28,31 +29,86 @@ function alive(pid) {
 export function releaseGateLock(lockPath) {
   if (lockHolder(lockPath)?.pid === process.pid) rmSync(lockPath, { force: true });
 }
-/** Waits for and takes the lock. `fail(message)` must not return. */
+// A FIFO queue in front of the lock (spec 2026-12-09-test-dedup-tool-design.md §16.2 item 1). Before, the lock was a
+// race: a waiter polled every 2 s, and the test-dedup tool, which releases after every vitest call, took it again within
+// milliseconds, so another agent's gate waited about an hour (§15.5). Now every acquirer first writes a ticket
+// <lock>.queue/<ms, 15 digits>-<pid> and tries the lock only while its ticket is the oldest live one. A ticket is stale
+// when its pid is not running or it was not rewritten for TICKET_STALE_MS (a waiter rewrites its own on every poll;
+// this also covers a reused pid); whoever sees a stale ticket removes it.
+const TICKET_STALE_MS = 60_000;
+function oldestLiveTicket(queue) {
+  let names;
+  try { names = readdirSync(queue).sort(); } catch { return null; }
+  for (const name of names) {
+    const pid = Number(name.slice(name.indexOf("-") + 1));
+    let age;
+    try { age = Date.now() - statSync(join(queue, name)).mtimeMs; } catch { continue; } // removed meanwhile
+    if (Number.isInteger(pid) && alive(pid) && age <= TICKET_STALE_MS) return name;
+    rmSync(join(queue, name), { force: true });
+  }
+  return null;
+}
+
+/** Waits for its turn in the queue, then for and takes the lock. `fail(message)` must not return. */
 export async function acquireGateLock({ lockPath, root, prefix, fail }) {
+  const queue = `${lockPath}.queue`;
+  const ticket = `${String(Date.now()).padStart(15, "0")}-${process.pid}`;
+  const ticketPath = join(queue, ticket);
+  const leave = () => {
+    rmSync(ticketPath, { force: true });
+    try { rmdirSync(queue); } catch { /* not empty: others are waiting */ }
+  };
+  const failOut = (message) => { leave(); fail(message); };
+  // The queue sits in a shared directory (/tmp): it must be a real directory of this user that nobody else can write
+  // (Rule 17), never a symlink or someone else's; otherwise fail rather than race.
+  const ensureQueue = () => {
+    try { mkdirSync(queue, { mode: 0o700 }); } catch (error) { if (error.code !== "EEXIST") failOut(`cannot create the gate queue ${queue}: ${error.message}`); }
+    const st = lstatSync(queue);
+    if (!st.isDirectory() || (process.getuid && st.uid !== process.getuid()) || (st.mode & 0o077) !== 0) failOut(`the gate queue ${queue} is not a 0700 directory of this user`);
+  };
+  // Touched on every poll: the heartbeat. A ticket removed as stale (a suspended machine) comes back under its original
+  // name, i.e. at its original place.
+  const writeTicket = () => {
+    for (let i = 0; ; i++) {
+      try { const now = new Date(); utimesSync(ticketPath, now, now); return; } catch (error) {
+        if (error.code !== "ENOENT" || i > 3) failOut(`cannot touch the gate queue ticket ${ticketPath}: ${error.message}`);
+      }
+      ensureQueue(); // first use, or removed by a leaving process
+      try { writeFileSync(ticketPath, `${process.pid}\n`, { flag: "wx", mode: 0o600 }); return; } catch (error) {
+        if (!["EEXIST", "ENOENT"].includes(error.code)) failOut(`cannot write the gate queue ticket ${ticketPath}: ${error.message}`);
+      }
+    }
+  };
   let announced = false;
   for (;;) {
-    try {
-      writeFileSync(lockPath, JSON.stringify({ pid: process.pid, root, at: new Date().toISOString() }) + "\n", { flag: "wx", mode: 0o600 });
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST") fail(`cannot create the gate lock ${lockPath}: ${error.message}`);
-    }
-    const holder = lockHolder(lockPath);
-    let age = 0;
-    try { age = Date.now() - statSync(lockPath).mtimeMs; } catch { continue; } // released between the two calls
-    // An unparsable lock younger than 5 s is one being written right now, not a stale one.
-    if (holder === null ? age > 5000 : !Number.isInteger(holder.pid) || !alive(holder.pid)) {
-      console.log(`${prefix}: removing a stale gate lock ${lockPath} (${holder === null ? "unreadable" : `pid ${holder.pid} is not running`})`);
-      rmSync(lockPath, { force: true });
-      continue;
-    }
-    if (!announced && holder !== null) {
-      console.log(`${prefix}: waiting: another gate holds the machine-wide lock ${lockPath} (pid ${holder.pid}, ${holder.root}, since ${holder.at})`);
+    writeTicket();
+    if (oldestLiveTicket(queue) === ticket) {
+      try {
+        writeFileSync(lockPath, JSON.stringify({ pid: process.pid, root, at: new Date().toISOString() }) + "\n", { flag: "wx", mode: 0o600 });
+        break;
+      } catch (error) {
+        if (error.code !== "EEXIST") failOut(`cannot create the gate lock ${lockPath}: ${error.message}`);
+      }
+      const holder = lockHolder(lockPath);
+      let age = 0;
+      try { age = Date.now() - statSync(lockPath).mtimeMs; } catch { continue; } // released between the two calls
+      // An unparsable lock younger than 5 s is one being written right now, not a stale one.
+      if (holder === null ? age > 5000 : !Number.isInteger(holder.pid) || !alive(holder.pid)) {
+        console.log(`${prefix}: removing a stale gate lock ${lockPath} (${holder === null ? "unreadable" : `pid ${holder.pid} is not running`})`);
+        rmSync(lockPath, { force: true });
+        continue;
+      }
+      if (!announced && holder !== null) {
+        console.log(`${prefix}: waiting: another gate holds the machine-wide lock ${lockPath} (pid ${holder.pid}, ${holder.root}, since ${holder.at})`);
+        announced = true;
+      }
+    } else if (!announced) {
+      console.log(`${prefix}: waiting: queued for the machine-wide lock ${lockPath} behind earlier tickets in ${queue}`);
       announced = true;
     }
     await sleep(2000);
   }
+  leave();
   if (announced) console.log(`${prefix}: the gate lock is free; running`);
 }
 
