@@ -1472,3 +1472,270 @@ is reported slow. The v1 *reader* stays regardless: stored v1 snapshots must sta
 What remains of finding 8/9 is R9-4, now for the path every task run takes: `archiveRunV2` still archives each log file
 through `archiveFile` (≈ 6 fsyncs, one transaction, a copy and a read-back each; 9 v2 archives held 444 artifacts, up to
 60 per run).
+
+## §9.15 Round ten (2026-12-10) — the end state, the remaining ladder, and the production form
+
+Appended; nothing above is edited. The operator's authorization for this round: `allow-push`; "都按你的建议做"; this
+round may rewrite any criterion it needs to; paid real runs are allowed; each main change may be merged into `main`
+locally (`--ff-only`) and the four repos may be pushed when the work is complete; a spec gets an independent subagent
+review, then a plan, then implementation; blocked-on-human items are recorded and left for the next session. The
+priority order is unchanged (§9.14): performance > little technical debt > good algorithms > maintainability > less code.
+Measured on `main` at the commit that carries the round-nine handoff (tree `6dfe2a9d`), load 3–9 on 10 cores.
+
+### A. State at the round's start (measured today; commands below)
+
+| fact | value | command |
+|---|---|---|
+| Orca source | 616 `.ts` / 115,576 lines | `find src -name '*.ts' \| wc -l`; `… \| xargs wc -l` |
+| Orca tests | 1,322 files / 182,428 lines | `find tests web/tests -name '*.ts' \| …` |
+| ccloop / ccmem / syncskill source | 25,701 / 10,814 / 17,815 lines | `find <repo>/src … wc -l` (ccmem: `scripts/lib` + `scripts/daemon`) |
+| import gate | 20 cycles / 109 files / largest 20 / 200 cyclic edges; boundary 0; web type graph 91 (cap) | `node scripts/check-imports.mjs` |
+| read budgets | summary 8→163 SQL, 32→607; group-body parses 8→8, 32→32; detail 15→102, 60→237; acceptance 15→51 SQL/45 parses, 60→186/180; health flat 6 | `node --import tsx scripts/check-read-budgets.mts` |
+| web mirror | `controlTypes.ts` 403 lines, `WEB_ONLY` cap 49; `controlApi.ts` 625 | `wc -l web/src/controlTypes.ts web/src/controlApi.ts` |
+| vitest results cache | 1,149 root files; summed 407 min; 228 files ≥ 30 s carry 63%; p50 9 s | `node -e` over `node_modules/.vite/vitest/*/results.json` |
+| installed ccloop | build `85d78a9`, pin `f49f748` — the main checkout's `node_modules` predates the pin | `cat node_modules/ccloop/dist/build-info.json`; `git status` |
+| live panel | release `5bd15c46`, web bundle stale (sources changed), ccloop mismatch | `orca status` |
+| S5 legacy engine | **retired** 2026-12-08 (`eef1d4e2`, `cbbf1e16`); `src/scheduler/run.ts` gone | `git log --oneline -- src/scheduler/run.ts` |
+| `readGroupFacts` | still absent (0 hits) | `grep -rn readGroupFacts src tests` |
+| ccloop writers | `writeRunState` 5 call sites + the writer itself; 14 mentions inside `ownedRunStateWriter.ts`; `fileStore.ts` 2,030 lines | `grep -rn 'writeRunState(' src/` |
+| ccmem intake | `consumeOwnedWrite` definition only (1 hit) | `grep -rn consumeOwnedWrite scripts/` |
+| SyncSkill transport | 22 spawn/exec sites; ssh multiplexing (issue 538) and control-path reuse landed | `grep -rn 'spawn\|execFile' src/` |
+| release units | Orca has `build-info.json` + `release build/use`; **ccmem and SyncSkill have neither** | `ls ccmem/dist/build-info.json syncskill/dist/build-info.json` |
+
+Three facts change the shape of what is left, against §9.3/§9.14:
+
+1. S5 is done, so the largest single retirement is behind us. What remains is no longer "delete a subsystem"; it is
+   *one surface not yet fully derived* (read/local CLI rows), *one writer path not yet narrowed* (ccloop), *one intake
+   not yet durable* (ccmem slice 2, operator: separate session), and *one transport not yet batched* (SyncSkill).
+2. The read path's per-group parse count is already constant (8→8, 32→32), so S4's remaining value is maintainability,
+   not speed. It stays closed as a standalone slice (§9.13, reopen condition unchanged).
+3. The largest repeated cost in the whole system is **the test suite**: 407 minutes summed per full run, 63% of it in
+   228 slow files. That is what an agent waits for every round; it is where a real order-of-magnitude exists.
+
+### B. The end state, per component
+
+The test for "done": a capability is proven by one criterion, declared once, and no second hand-kept copy of it exists
+to drift. That is the same rule §9.1–§9.2 already applied to verbs and reads, extended to the remaining components.
+
+#### B.1 Orca — one surface, one read, one lifecycle
+
+- **Surface (done for writes, open for reads).** 2a–2f landed: `src/panel/operations.ts` (5,391 lines, 97 verbs) is the
+  one declaration for writes; routes, dispatch, tiers, CLI write rows, MCP entries and generated references project
+  from it; `commandRoutes.ts` holds no path list. What is *not* derived: the **read rows and local rows** in
+  `src/commands/domains/*` (5,169 lines total; `reads.ts`, `work.ts`, `verbs.ts`, `flow.ts` are the large ones). They
+  are hand-written `CommandDef` rows with positionals, flags, summaries and examples. The end state derives them from
+  the same descriptor table (a read descriptor declares its positionals/flags/projection; the handler stays). This is
+  S1's remainder — a real debt reduction (one table, not two), not a speedup.
+- **Read (closed as a slice).** `readGroupSummary`, `readControlGroup`, `readGroupHistory`, `readControlOverview`,
+  `readOpenGroupSummary` remain separate projections over a shared per-request scope. The measure says the cost is
+  already per-group constant; extracting `readGroupFacts` buys one shared fact set and ~2,900 lines of simplification,
+  which the operator's priority order places below performance and below the remaining surface work. Reopen only on
+  the §9.13 conditions.
+- **Lifecycle (done).** The production driver is the one path; the legacy round engine and its port are gone; the
+  recovery matrix runs on `driverHarness`. Nothing to do.
+- **Layering (monotone).** The import gate baseline (20/109/20/200) may only shrink. The next structural extractions
+  are the remaining large-cycle members, each naming its removed edges; none is scheduled ahead of performance work.
+
+#### B.2 ccloop — one authoritative log, derived snapshots
+
+The event-log + snapshot format is qualified (#654/#655) and the reader keeps `storageFormat` as the future seam. §9.4
+decided **not to switch writers** (equal durability buys no speed: `writeFile+rename` 0.20–0.27 ms vs SQLite 0.37–0.39 ms).
+The remaining real work is the one §9.4 named as the precondition: **reduce `writeRunState`'s full-file rewrites**. It
+has 5 call sites, all funnelled through `controller/ownedRunStateWriter.ts`; each rewrites the whole run state. The
+end state writes a run state when its meaningful fields change, not on every owner hand-off; the ledger of what changed
+is the event log it already appends. This is a write-amplification slice, proved by a counter (bytes written per run),
+not a storage format change.
+
+#### B.3 ccmem — one writer, durable intake
+
+Slice 1 (atomic lock takeover + epoch fence) is landed; `consumeOwnedWrite` has no production caller. Slice 2 (spool
+intake, same-transaction receipt, dedupe, ordering) is designed but the operator has scheduled it for a separate
+session, because it cannot be half-shipped. It stays out of this round. What this round may do: verify the live
+readout of round nine (R9-11) and leave slice 2 untouched.
+
+#### B.4 SyncSkill — one batched transport
+
+The measured hot path was "9 ssh + 2N per skill"; issue 538 (connection multiplexing) and round five's batching cut it
+to 5/7 round trips. What remains is per-skill exchange overhead in `sync_engine.ts` / `source.ts`. The end state syncs
+a batch of skills over one multiplexed connection and reuses content hashes, so the count is O(1) connections and
+O(changed files) transfers, never O(skills) exchanges. This is a spawn-count slice, proved by a counted criterion on
+frozen inputs.
+
+#### B.5 Across the four — one release unit each
+
+Orca is the reference: `build-info.json`, `release build` / `release use` / `store backup`, A→B→A drill. ccmem and
+SyncSkill have **neither** `build-info.json` nor a release unit; they are installed by link / global install, so there
+is no "previous deployment" to roll back to. §8 already names this as the base-parity item. For a system meant to be
+deployed and kept running, that is the largest *production* gap left after the code work.
+
+### C. What remains, measured, and what it is worth
+
+| # | slice | repo | mass | benefit | oracle | verdict |
+|---|---|---|---|---|---|---|
+| R10-A | content-addressed test results (R9-5) | Orca | scripts only (~1k) | the only order-of-magnitude lever on `npm test` re-runs; makes selection sound | spec first; a planted change in a transitive import must invalidate; a reused green result must be a *green from the same input hash* | do first |
+| R10-B | batched artifact publication (R9-4 remainder) | Orca | archive path | O(K) fsyncs → O(1) per archive; every task run's settle | crash criteria at each new boundary; fsync count | after R10-A |
+| R10-C | `writeRunState` write amplification | ccloop | 5 call sites + writer | bytes written per run; steady polling already 250 ms | counter of bytes written per run; mutation reintroducing the full rewrite → red | after R10-B |
+| R10-D | read/local CLI rows from descriptors (S1 remainder) | Orca | ~5,169 lines of rows | one table, not two; retires cross-list coverage tests | frozen `REGISTRY` snapshot; a dropped positional → red | after R10-C |
+| R10-E | SyncSkill batched transport | SyncSkill | `sync_engine`/`source` | spawn/exchange count on frozen inputs | counted criterion; manifest correctness unchanged | after R10-D |
+| R10-F | release unit for ccmem and SyncSkill | both | ~200 each | a previous deployment to roll back to; A→B→A | `build-info.json` + `release build/use` + `store backup` + drill | after R10-E |
+| R10-G | release the panel (rounds 7–9) | Orca | — | production runs current code | `npm run test:full` green; A→B→A | **first** (cheap, unblocks everything) |
+
+Deliberately **not** in the ladder, with the reason: S4 `readGroupFacts` (closed, §9.13); ccmem intake slice 2 (operator:
+separate session); ccmem embedding latency (retrieval-quality decision, §9.14 Closed 2); zod 3→4 (not on this line);
+"half the code" (measured as unreachable, §9.14 A).
+
+### D. Performance: where the time actually goes
+
+Only measured numbers, each with the mechanism that could move it. The honest finding is that **production hot paths
+are already fast or bounded by something outside our code**; the repeated cost that a person actually waits for every
+round is the test suite.
+
+| cost | measured | mechanism | order of magnitude? |
+|---|---|---|---|
+| test suite (summed) | 407 min / 1,149 files; 228 ≥30 s = 63% | content-addressed reuse: a file's green result is reused when the hash of everything it reads is unchanged (R10-A) | **yes** on re-runs; the first run stays |
+| artifact publish | 6 fsyncs × K files + K commits per archive | batch staging, one rename per artifact, parent dir fsync once (R10-B) | ×K on the fsync count |
+| ccloop run state | whole-file rewrite per hand-off | write only on meaningful change (R10-C) | bytes per run, not latency |
+| SyncSkill push | 5–7 round trips now | one multiplexed connection, hash reuse (R10-E) | spawn count |
+| Orca reads | summary 1 ms class; open-group cold p50 37.8 ms | — | none left (closed) |
+| Orca CLI start | already cut −16…−44% | — | none left this round |
+| ccmem prompt hook | p50 587 ms, 368 of it embedding | retrieval-quality decision | operator's call |
+| ccloop collect cursor | NDJSON 0.31 ms @ 10k | — | already range-proportional |
+
+The "100×" is therefore claimed **only** for (a) test-suite re-runs under R10-A, and (b) the fsync count under R10-B.
+Everywhere else the round claims a smaller constant or zero, and says so.
+
+### E. The ladder for this round (order and dependencies)
+
+```
+R10-G release (test:full → build → backup → release use → restart)   [unblocks a truthful gate]
+   │
+R10-A spec + plan + implement: content-addressed test results        [the test-time lever]
+   │
+R10-B batched artifact publication (R9-4 remainder)                  [settle latency]
+   │
+R10-C ccloop writeRunState amplification                              [write bytes]
+   │
+R10-D read/local CLI rows from descriptors                           [one surface]
+   │
+R10-E SyncSkill batched transport                                    [spawn count]
+   │
+R10-F release unit for ccmem / SyncSkill                             [rollback exists]
+```
+
+R10-G first because the gate's own `test:full` must run on the code the panel will report; everything after it is
+measured against a truthful baseline. Each slice: own worktree, `npm test` in the touched repo, `--ff-only` into `main`,
+its own ledger entry and named mutation. Slices that change a contract carry a spec section and an independent review
+before implementation.
+
+### F. The production form (the "industrialised" bar)
+
+What "deployed and kept running" requires, and where the system stands:
+
+- **One release unit per program, with an exercised rollback.** Orca has it; ccmem and SyncSkill do not (R10-F).
+- **Health that names the build it loaded.** Orca's `--version`/health carries the built commit; ccmem and SyncSkill must.
+- **A single writer per store.** Orca (SQLite + service lock), ccloop (lease + epoch), ccmem slice 1 (epoch fence, with
+  slice 2 pending). No second writer path may be introduced silently.
+- **Recovery as a tested matrix, not a hope.** Orca's 14 driver crash points and ccloop's lease tests are the model;
+  ccmem intake slice 2 and SyncSkill need the same shape before they are called durable.
+- **Observability that separates signal from load.** Every bench in this document names its command, its load and its
+  commit; `known-load-flakes.md` records what is a flake and why. New criteria follow the same rule.
+- **Multi-agent safety.** Persistent writes carry who/when/which-commit (CLAUDE.md Rule 13); handoffs stay bounded.
+
+### G. Success criteria for the round (each executable)
+
+- **Release (R10-G):** `npm run test:full` exit 0 at the release commit; `orca status` shows the new release as
+  `service-code` and `web` fresh; the ccloop pin check passes after `npm ci`.
+- **R10-A:** a file whose transitive inputs are unchanged is reported as reused (a printed count, not a silent skip); a
+  change to one of its transitive imports invalidates it; the key includes node version, vitest config, the ccloop pin
+  and the git binary; `npm test` selection and `test:full` share the same hash function.
+- **R10-B:** a K-file archive publishes with O(1) directory fsyncs and O(1) commits; each new crash boundary has a
+  criterion seen red; the 3 data fsyncs that make a publish durable stay.
+- **R10-C:** bytes written to a run state per run drops on a measured scenario; a mutation that restores the full
+  rewrite turns the counter criterion red.
+- **R10-D:** the generated read/local rows are byte-equal to a frozen `REGISTRY` snapshot; the cross-list coverage test
+  retires with the hand rows; a dropped positional → red.
+- **R10-E:** a push of N unchanged skills opens O(1) connections; a push of M changed files transfers M; a counted
+  criterion on frozen inputs.
+- **R10-F:** `ccmem`/`syncskill` each have `build-info.json`, `release build/use`, `store backup`, and an A→B→A drill
+  criterion.
+
+### H. Waits for a person (recorded here, carried by the handoff)
+
+The round-nine list still stands: rotate the three secrets; delete the residual temp/worktrees/backups; the two
+`branch -D` branches and four Orca branches that refuse `branch -d`; round eight's profile install, paid acceptance,
+and the `context-continuations-exhausted` UI presentation. This round adds only what its own work discovers.
+
+### §9.15 Correction (same session, after an independent review) — what §9.15 got wrong, and the ladder it replaces
+
+An independent review re-ran every command in §9.15 and found the section wrong in ways that change the order of work.
+The original text is kept verbatim above (Rule 13); this section supersedes its numbers and its ladder.
+
+**Corrected facts.**
+
+- **R10-A is not the per-round lever.** §9.15.A.3 read the 407-minute sum as "what an agent waits for every round".
+  It is a root-only sum of independent per-file durations; the per-round changed gate selects ~222 files, and the design
+  note itself says reuse "rarely fires" on `npm test` (the selection is the change's shadow) and "the first gate of a
+  tree is unchanged". R10-A's value is the **release gate** on a changed tree and a sound answer to "is this file's
+  result still valid" — real, but not a per-round order of magnitude. It also omits the 272 `web/tests/*.test.tsx` files
+  (37.5k lines): the suite is 1,596 files / 220,193 lines by `*.ts`+`*.tsx`, not 1,322 / 182,428.
+- **R10-B's premise is R9-4's before-state.** R9-4 landed batched registration (`captureTree` → one `artifacts` fsync +
+  one transaction), and a new artifact now pays one data fsync plus one staged-directory fsync (`publishOnce` C2), so an
+  archive costs ≈2K+1 fsyncs and one commit — not "6 fsyncs × K + K commits". The remaining saving is the K staged-dir
+  fsyncs (mergeable to one). "O(K)→O(1)" is withdrawn; G's "3 data fsyncs" was wrong (there are K, one per artifact).
+  `archiveRunV2` goes through `captureTree`, not `archiveFile` per log file.
+- **R10-C's inventory was wrong both ways.** `grep -rn 'writeRunState('` finds **4** call sites (one is a comment in
+  `ownedRunStateWriter.ts`): the writer itself, `settleSavedResult.ts` ×2, `settleLostWorker.ts` ×1 — **three bypass the
+  writer**, exactly the paths that file already lists as "still open". `runLoop.ts` calls the writer **20** times, not
+  5. R10-C must cover the settle paths or exclude them with a reason. It also violates §2 anti-goal 4 (a path not on
+  the measured hot list, at the cost of clarity): §9.4 measured `writeRunState` at 0.20–0.27 ms; 20 per run is
+  milliseconds. **Demoted**: it is booked as debt, not performance, and it runs last.
+- **R10-D's mass was the whole `domains/` directory** (5,169 lines across write rows and handlers too). The read/local
+  rows are 24 + 29 rows; their own file mass is ≈300–800 lines. They also carry behaviour closures (`compose` 10,
+  `paths` 28, `format` 18), so "a read descriptor declares positionals/flags/projection, the handler stays" needs a
+  data/closure boundary defined first. No cross-list coverage test retires for read rows; the sentence is withdrawn.
+- **ccmem's source mass** was the top level only (10,814); with `scripts/lib/**` and `scripts/daemon/**` it is ≈24,449
+  by `*.mjs` under those two trees. Orca's number is `src` only; the four repos are not on one basis.
+- **The vitest-cache distribution is not durable evidence.** The cache is mutable (a round's standalone runs overwrite
+  entries) and the measured file was not kept. Any re-use of the figure must copy `results.json` into
+  `docs/research/` with the script and label it "sum of independent per-file durations, root-only, not wall clock".
+- **R10-E's connection oracle is already green**: issue 538 landed multiplexing (`ControlMaster=auto`), so connections
+  are already one per server. The oracle is **ssh process count and round trips** per N-skill push, not connections.
+  "22 spawn/exec sites" is 22 matching lines, ~14 call expressions.
+- **`orca status`'s ccloop line did not show a mismatch**: it checks the *selected release's* checkout (which pins and
+  installs `85d78a9` consistently). The mismatch is source pin `f49f748` vs the running release's `85d78a9`; the
+  comparison is `~/.orca/panel/releases/*/package.json` against the main `package.json`.
+- **`src/scheduler/run.ts` was deleted in `2b4c5669`** (round seven's dead-code sweep), not in the S5 commits
+  (`eef1d4e2`/`cbbf1e16` retired the engine and left `run.ts` as a re-export shim). `6dfe2a9d` is a commit; its tree is
+  `da99210e053d…`.
+- **`allow-push` is not a standing grant.** CLAUDE.md Rule 15 admits a push only in the session whose message started
+  with it (12 h window); recording the grant text in a durable spec invites a later agent to treat it as pre-authorized.
+  The correct record is "authorization given in session `<id>` at `<time>`; re-confirm before push".
+
+**The ladder §9.15.E is replaced by this one.** The operator's priority is performance > little debt > good algorithms >
+maintainability > less code; §9.15.E put pure debt (R10-D) ahead of performance (R10-E) and the largest production gap
+(R10-F) last. This order is by the operator's priority, with the one real dependency (a truthful gate before measuring)
+kept:
+
+```
+R10-G  release the panel (rounds 7–9)                    [a truthful gate before anything is measured]
+R10-A  content-addressed test results (release-gate reuse) [performance of the release loop]
+R10-B  K staged-dir fsyncs merged to one per archive       [settle latency; durability re-proved]
+R10-E  SyncSkill push spawns / round trips                 [performance: spawn count]
+R10-F  release unit + build-named health for ccmem/SyncSkill [deployable: rollback and identity]
+R10-C  ccloop writeRunState (4 sites, settle included)     [debt: write bytes, not latency]
+R10-D  read/local CLI rows from descriptors                 [debt: one table]
+```
+
+R10-B and R10-E swap ahead of F because they are measured performance; R10-F moves ahead of C/D because "deployable and
+kept running" is the operator's stated bar and neither ccmem nor SyncSkill can be rolled back today. R10-C and R10-D
+are debt and go last, in that order (R10-C is smaller and its scope is now known).
+
+**R10-A's oracle set is the design note's nine, not §9.15.G's two.** A criterion per invalidation: transitive import,
+fixture data, `web/dist`, env values, the installed dependency tree, the ccloop binary's bytes; plus blind-not-cacheable,
+no-red-recorded, skip reporting, `--force`, per-git-dir storage. §9.15.G's "a reused green must be a green from the same
+input hash" was a tautology and is withdrawn.
+
+**R10-F has no "~200 lines".** ccmem has no `dist` (it is a working-tree symlink); a real artifact needs a tree snapshot,
+its dependency closure and the daemon plist. SyncSkill has no control store, so `store backup` does not map to it. §F's
+"health names the build" and "recovery matrix" requirements get their own oracles in R10-F; a SyncSkill recovery matrix
+is a slice of its own if it is wanted.

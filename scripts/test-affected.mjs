@@ -29,14 +29,21 @@
 // Every run (not --dry-run) holds a machine-wide lock (/tmp/orca-gate-<uid>.lock, or ORCA_GATE_LOCK), prints `uptime`
 // at start and end, and builds web/dist first when a selected test serves the panel and web/dist is missing or stale.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { acquireGateLock, gateLockPath, nestedLockEnv, recordedDurations as recordedDurationsOf, releaseGateLock, uptimeText } from "./gateShared.mjs";
 import { guardTestsFor } from "./guardTests.mjs";
 import { checkTestPrerequisites } from "./testPrerequisites.mjs";
 import { failureLines, loadFromUptime, neverRanFiles, neverRanLines, summarizeFailures } from "./failureBuckets.mjs";
+// R10-A (spec 2026-12-10-content-addressed-test-results-design.md): the key, the static "cannot be cached" verdict and
+// the per-worktree store. The gate owns when to reuse and when to record; the module owns the facts.
+import {
+  closureOf, environmentFacts, isComputedRead, loadRecord, makeHasher, namedDataFiles,
+  notCacheableReason, resultKey, storeRecord, treeHash,
+} from "./testResultsCache.mjs";
 
 const ROOT_TEST = /^tests\/.+\.test\.ts$/;
 const WEB_TEST = /^web\/tests\/.+\.test\.tsx?$/;
@@ -210,13 +217,119 @@ function runVitest(suite, cwd, files) {
   return status;
 }
 
+// --- R10-A: reuse a file's green when nothing it reads has changed (spec 2026-12-10) -------------------------------
+// keyVersion and the walk live in testResultsCache.mjs. `identity` and `env` are per gate; `hash`/`text` are per file.
+const knownFlakeSet = (() => {
+  const p = join(root, "docs", "handoff", "known-load-flakes.md");
+  return new Set(existsSync(p) ? [...readFileSync(p, "utf8").matchAll(/tests\/[\w./-]+\.test\.tsx?/g)].map((m) => m[0]) : []);
+})();
+// The git dir (per worktree), not the common dir: node_modules, web/dist and .vitest-cache are worktree-local
+// (independent review finding 11), so a result green in one tree must not green another.
+const resultsGitDir = join(root, git(["rev-parse", "--git-dir"]).trim());
+const gateHasher = makeHasher(root);
+function cliIdentity() {
+  const read = (rel) => { try { return JSON.parse(readFileSync(join(root, rel), "utf8")); } catch { return null; } };
+  const bin = process.env.ORCA_CCLOOP_BIN;
+  const entry = bin && existsSync(bin) ? bin : join(root, "node_modules", "ccloop", "dist", "cli.js");
+  let binaryHash = "absent";
+  try { binaryHash = createHash("sha256").update(readFileSync(entry)).digest("hex"); } catch { /* no ccloop built */ }
+  return { node: process.version, git: (() => { try { return git(["--version"]).trim(); } catch { return "unknown"; } })(), ccloopBinary: binaryHash, ccloopBuild: read(join(root, "node_modules", "ccloop", "dist", "build-info.json"))?.commit ?? "absent" };
+}
+const gateIdentity = Object.entries(cliIdentity());
+const gateEnv = environmentFacts(process.env);
+const setupFilesDir = "tests/setup";
+const setupHash = treeHash(root, setupFilesDir, (p) => gateHasher.hash(p));
+const configFiles = ["package-lock.json", "vitest.config.ts", "web/package.json", "web/vite.config.ts", "web/tsconfig.json", "web/tests/setup.ts"]
+  .concat(readdirSync(root).filter((n) => /^tsconfig[^/]*\.json$/.test(n)));
+const packageLockHash = gateHasher.hash("node_modules/.package-lock.json");
+// Which root tests serve the panel (they read web/dist): computed once, not once per file (servesPanel walks every test).
+let panelSet = null;
+const servesPanelOnce = (file) => {
+  if (panelSet === null) {
+    panelSet = new Set();
+    const texts = new Map(listTests("tests", CODE).map((f) => [f, readFileSync(join(root, f), "utf8")]));
+    const helpers = new Set([...texts].filter(([f, text]) => !ROOT_TEST.test(f) && SERVES_PANEL.test(text)).map(([f]) => f));
+    for (const [f, text] of texts) {
+      if (/^(tests\/panel)/.test(f) || SERVES_PANEL.test(text) || directImports(f, text).some((t) => helpers.has(t))) panelSet.add(f);
+    }
+  }
+  return panelSet.has(file);
+};
+
+/** The key for one test file, or `{ notCacheable: reason }`. `suite` is "root" or "web"; `file` is repo-relative.
+ *  Every expensive input (web/dist, the setup tree, a file's data set) is computed once per gate. */
+const webDistHashOnce = () => (webDistHash ??= treeHash(root, "web/dist", (p) => gateHasher.hash(p)));
+let webDistHash = null;
+function fileKey(suite, file) {
+  const { files: closure, texts } = closureOf(root, file, { readText: (p) => gateHasher.text(p) });
+  const fileText = gateHasher.text(file) ?? "";
+  // The closure's texts too: a shared helper that names a fixture makes that fixture an input of every test using it.
+  const data = namedDataFiles(root, texts);
+  const reason = notCacheableReason(fileText, texts, { computedRead: isComputedRead(fileText), knownFlake: knownFlakeSet.has(file) });
+  if (reason) return { notCacheable: reason };
+  const rows = [["file", file, gateHasher.hash(file)]];
+  for (const f of closure) if (f !== file) rows.push(["dep", f, gateHasher.hash(f)]);
+  for (const f of data.files) rows.push(["data", f, gateHasher.hash(f)]);
+  for (const f of configFiles) rows.push(["config", f, gateHasher.hash(f)]);
+  rows.push(["setup", setupFilesDir, setupHash]);
+  rows.push(["identity", "node_modules/.package-lock.json", packageLockHash]);
+  if (servesPanelOnce(file)) rows.push(["web", "web/dist", webDistHashOnce()]);
+  const key = resultKey({ suite, files: rows, identity: gateIdentity, env: gateEnv });
+  return { key, durationMs: durations[suite]?.get(file) ?? 0 };
+}
+
+/** Split a suite's files into those with a reusable green and those that must run. Reports not-cacheable counts. */
+function partition(suite, files) {
+  const reuse = [];
+  const run = [];
+  const blind = [];
+  for (const file of files) {
+    const k = fileKey(suite, file);
+    if (k.notCacheable) { run.push(file); blind.push([file, k.notCacheable]); continue; }
+    if (loadRecord(resultsGitDir, suite, file, k.key)) { reuse.push([file, k.key, loadRecord(resultsGitDir, suite, file, k.key)]); continue; }
+    run.push(file);
+    pendingKeys.set(`${suite}\0${file}`, k.key);
+  }
+  return { reuse, run, blind };
+}
+// Keys computed during the partition, used to record greens after the run.
+const pendingKeys = new Map();
+
 // Runs typechecks and the two suites under the lock, writes last-run.json, returns the exit status.
-async function runSelection(kind, rootFiles, webFiles, typechecks) {
+async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = true } = {}) {
   mkdirSync(reportDir, { recursive: true, mode: 0o700 });
   await acquireLock();
   uptime("start");
+  // R10-A: split before the web build and the run. `toRun` is what `ensureWebDist` and the suites receive, and what
+  // `entry.files` holds, so the "selected but never reported" rule does not fail a reused file (review finding 4).
+  pendingKeys.clear();
+  const parts = {};
+  if (reuse) {
+    for (const [suite, files] of [["root", rootFiles], ["web", webFiles]]) parts[suite] = partition(suite, files);
+  } else {
+    for (const [suite, files] of [["root", rootFiles], ["web", webFiles]]) parts[suite] = { reuse: [], run: files, blind: [] };
+    for (const suite of ["root", "web"]) for (const file of parts[suite].run) { const k = fileKey(suite, file); if (!k.notCacheable) pendingKeys.set(`${suite}\0${file}`, k.key); }
+  }
+  const reusedTime = Object.values(parts).flatMap((p) => p.reuse).reduce((s, [, , rec]) => s + (rec.durationMs ?? 0), 0);
+  const reusedSkips = Object.values(parts).flatMap((p) => p.reuse).reduce((s, [, , rec]) => s + (rec.skippedTests ?? 0), 0);
+  const blindAll = Object.values(parts).flatMap((p) => p.blind);
+  const rootToRun = parts.root.run;
+  const webToRun = parts.web.run;
+  const nReused = Object.values(parts).reduce((s, p) => s + p.reuse.length, 0);
+  console.log(`test-affected: reused ${nReused} test files whose inputs are unchanged (${Math.round(reusedTime / 1000)} s of summed file time recorded)`);
+  if (reuse) {
+    if (nReused) {
+      for (const [suite, files] of [["root", parts.root], ["web", parts.web]]) for (const [file] of files.reuse) console.log(`  reused ${suite} ${file}`);
+      if (reusedSkips) console.log(`test-affected: ${reusedSkips} skipped tests in reused files (reported, not hidden)`);
+    }
+    if (blindAll.length) {
+      console.log(`test-affected: ${blindAll.length} files not cacheable (they run every gate)`);
+      for (const [file, why] of blindAll.slice(0, 20)) console.log(`  not-cacheable ${file}: ${why}`);
+      if (blindAll.length > 20) console.log(`  not-cacheable … ${blindAll.length - 20} more`);
+    }
+  }
   const statuses = [];
-  const built = ensureWebDist([...rootFiles, ...webFiles]);
+  const built = ensureWebDist([...rootToRun, ...webToRun]);
   if (built !== 0) {
     console.error("test-affected: npm run build --workspace web failed; not running the tests (they would fail on panel-dist-missing)");
     statuses.push(built);
@@ -231,8 +344,8 @@ async function runSelection(kind, rootFiles, webFiles, typechecks) {
   const typecheckStatus = statuses.find((s) => s !== 0) ?? 0;
   const suites = {};
   if (built === 0) {
-    if (rootFiles.length) suites.root = { files: rootFiles, status: runVitest("root", root, rootFiles) };
-    if (webFiles.length) suites.web = { files: webFiles, status: runVitest("web", join(root, "web"), webFiles.map((f) => relative("web", f))) };
+    if (rootToRun.length) suites.root = { files: rootToRun, status: runVitest("root", root, rootToRun) };
+    if (webToRun.length) suites.web = { files: webToRun, status: runVitest("web", join(root, "web"), webToRun.map((f) => relative("web", f))) };
   }
   // Tester #612: a selected file vitest never reported did not run; it fails the run even when vitest exited 0.
   const neverRan = {};
@@ -242,12 +355,35 @@ async function runSelection(kind, rootFiles, webFiles, typechecks) {
     neverRan[suite] = neverRanFiles(entry.files, report, root);
     if (neverRan[suite].length > 0 && entry.status === 0) entry.status = 1;
   }
+  // R10-A: record greens per file from this run. A red file in the suite does not suppress the greens of the others
+  // (review finding 9). Per-file: passed, no failed assertion, not never-ran.
+  if (built === 0) {
+    const head = git(["rev-parse", "HEAD"]).trim();
+    for (const suite of Object.keys(suites)) {
+      const report = reports.get(suite);
+      if (report === undefined) continue;
+      const neverRanSet = new Set(neverRan[suite] ?? []);
+      for (const t of report.testResults ?? []) {
+        const file = relative(root, t.name).split(sep).join("/");
+        const key = pendingKeys.get(`${suite}\0${file}`);
+        if (!key || neverRanSet.has(file)) continue;
+        const assertions = t.assertionResults ?? [];
+        const failed = assertions.filter((a) => a.status === "failed").length;
+        const pending = assertions.filter((a) => a.status === "pending" || a.status === "todo").length;
+        if (failed > 0 || t.status !== "passed" || assertions.some((a) => a.status !== "passed" && !["pending", "todo", "skipped"].includes(a.status))) continue;
+        try {
+          storeRecord(resultsGitDir, { suite, file, key, durationMs: durations[suite]?.get(file) ?? 0, skippedTests: pending, head });
+        } catch (error) { console.log(`test-affected: could not record a result for ${file}: ${error.message}`); }
+      }
+    }
+  }
   for (const s of Object.values(suites)) statuses.push(s.status);
   const status = statuses.find((s) => s !== 0) ?? 0;
-  writeFileSync(lastRunPath, JSON.stringify({ kind, at: new Date().toISOString(), head: git(["rev-parse", "HEAD"]).trim(), base: base ?? null, status, typecheckStatus, suites }, null, 2) + "\n");
+  writeFileSync(lastRunPath, JSON.stringify({ kind, at: new Date().toISOString(), head: git(["rev-parse", "HEAD"]).trim(), base: base ?? null, status, typecheckStatus, selection: { root: rootFiles, web: webFiles }, reused: Object.fromEntries(Object.entries(parts).map(([s, p]) => [s, p.reuse.map(([f]) => f)])), suites }, null, 2) + "\n");
   if (rootFiles.length + webFiles.length) {
     // A skip is reported, not hidden: this is how a missing ORCA_CCLOOP_BIN / ORCA_AGENTS_TABLE shows up.
-    console.log(`test-affected: ${skipped.reduce((sum, [, n]) => sum + n, 0)} skipped tests`);
+    const totalSkips = skipped.reduce((sum, [, n]) => sum + n, 0) + reusedSkips;
+    console.log(`test-affected: ${totalSkips} skipped tests${reusedSkips ? ` (${reusedSkips} of them in reused files)` : ""}`);
     for (const [file, n] of skipped) console.log(`  ${file}: ${n} skipped`);
   }
   console.log(`test-affected: JSON report: ${lastRunPath} (vitest results beside it: last-run.root.json, last-run.web.json)`);
@@ -281,7 +417,7 @@ if (rerunFailed) {
   for (const suite of ["root", "web"]) for (const f of files[suite]) console.log(`  rerun ${suite} ${f}`);
   console.log(`test-affected: ${files.root.length + files.web.length} failed files to re-run (${files.root.length} root, ${files.web.length} web)`);
   if (files.root.length + files.web.length === 0) process.exit(last.typecheckStatus === 0 ? 0 : 1);
-  const status = await runSelection("rerun-failed", files.root, files.web, []);
+  const status = await runSelection("rerun-failed", files.root, files.web, [], { reuse: false });
   console.log(`test-affected: that was a re-run of failed files, not a gate (exit ${status})`);
   process.exit(status);
 }
@@ -677,10 +813,20 @@ const selectedRealCcloop = rootFiles.some((f) => realCcloopTests("root").some(([
 const typechecks = [["npm", ["run", "typecheck"]]];
 if (webTypecheck || (full && existsSync(join(root, "web", "tsconfig.json")))) typechecks.push([join(root, "node_modules", ".bin", "tsc"), ["--noEmit", "-p", "web/tsconfig.json"]]);
 console.log(`test-affected: typecheck: ${typechecks.map(([cmd, args]) => [cmd === "npm" ? cmd : relative(root, cmd), ...args].join(" ")).join(" ; ")}`);
-if (dryRun) process.exit(0);
+if (dryRun) {
+  // R10-A: show the partition without writing anything (review finding 24).
+  if (!force) {
+    for (const [suite, files] of [["root", rootFiles], ["web", webFiles]]) {
+      if (!files.length) continue;
+      const p = partition(suite, files);
+      console.log(`test-affected: dry-run ${suite}: ${p.reuse.length} would reuse, ${p.run.length} would run, ${p.blind.length} not cacheable`);
+    }
+  }
+  process.exit(0);
+}
 
 // --- run --------------------------------------------------------------------------------------------------------
-const status = await runSelection(tier, rootFiles, webFiles, typechecks);
+const status = await runSelection(tier, rootFiles, webFiles, typechecks, { reuse: !force });
 if (!full) console.log(`test-affected: that was npm test (exit ${status}); ${deferred.length} files were deferred to npm run test:full`);
 // The stamp is the tree the run started on, and only if the worktree was clean then and is still that tree and clean now.
 if (full && status === 0 && startTree && treeClean() && headTree() === startTree) {
