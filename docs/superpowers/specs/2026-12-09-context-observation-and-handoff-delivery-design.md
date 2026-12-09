@@ -378,3 +378,67 @@ Appended, not edited in place. Accepted by the controller on 2026-12-09; they di
 4. **§2.2 open point closed.** On 4742 real codex `last_token_usage` rows: `total == input + output` on 4736 (the other
    6 are all-zero rows), `cached <= input` on all, and on the 85 rows with `cache_write_input_tokens > 0`,
    `cache_write + cached <= input`: cache write is inside `input_tokens` too.
+
+---
+
+## 6. Item 2, Orca side as built (appended 2026-12-09, phase-3 subagent; branch `feat/644-context-activation`)
+
+Appended, not edited in place. Commits: `e0b15033` (repin), `b57ef996` (activation), and the commit that appends this
+section. Base: Orca main merged in at `1ae15f51`; ccloop pin `1c429d64efa95ab5c7b1604a3f78f38f398142d7`.
+
+**Built as §2.3 O1-O5 under §4 and §5**, with these reversible calls (Rule 1 tier 2), each a difference a reader would
+otherwise trip on:
+
+1. **Repin and npm 11.** `node scripts/pin-ccloop.mjs 1c429d64…` passed 6 of 7 checks; the lock check failed only on npm
+   11.19.1 reformatting (root and ccloop `license`, lightningcss `peer` flags, `package.json` script indentation). Those
+   lines were restored by hand, so the committed diff is the ccloop line, `resolved` and `integrity` alone; `npm ci` in a
+   `git clone --local` copy with the two committed files: exit 0, hidden lock `#1c429d6`, lock byte-identical (`cmp` 0).
+2. **Who is observed (`executionDriver.ts` `contextObservedRun`).** A2 sends `work.contextUsage: "v1"` and collect feeds a
+   reading only for a plain work run (no `mode`, `recoveryOf`, saved recovery or single-call purpose) whose frozen
+   `agentCapabilities.contextObservation` (ccloop's answer, intersected at confirm) is `realtime`, whose worker profile
+   declares `realtime`, a numeric window, `workMaxOutputTokens` and the tokenizer `provider-reported` /
+   `ccloop-context-usage-v1`, and whose group froze a numeric threshold. ccloop offers no `features` flag for the key; the
+   intersected capability is the lockstep (an older ccloop answers `unavailable`, so the key is never sent to it).
+3. **What is fed.** The current call's `peak` is `occupiedInputTokens`; `runPeak` (earlier calls) is advisory and only
+   recorded in `drive.contextReading` (new optional key of the strict drive record). A reading of another call whose
+   `observedAt` is not newer than the stored one is skipped silently; a revision or peak regression for the same call is
+   skipped with one `report-identity-conflict` stderr line. A malformed `contextUsage` is skipped with one stderr line.
+   An `invalid` handler answer leaves `contextReading` unchanged (one stderr line), so the next revision is offered again.
+4. **Estimates (finding 7).** `estimateCapabilityDegradationReasons` no longer compares `contextObservation`; the request
+   still records it (its bytes and hash are unchanged in shape). So the rollback note of finding 7 no longer applies: a
+   reverted repin does not degrade a queued estimate.
+5. **Auto-continue (finding 9), `contextContinuation.ts`.** Through the allowance continuation (`ready` +
+   `allowancePredecessorRunId`, as `usagePause.ts` `classifyCeilingStop`), not a registered continuation: a registration
+   needs a command revision for its identity and wake id, and the settle path has none. Consequences: (a) only for groups
+   under the optional token policy (new imports); a legacy fixed-allocation group keeps today's `held`; (b) each
+   continuation is a run and spends one attempt and one session of the task's grant, so a task whose grant runs out stops
+   before the limit (`task-budget-unavailable`, as any continuation). The count lives on the work item
+   (`contextContinuation {count, predecessorRunId, held?}`) and chains only when the settling run is the run claimed right
+   after the previous automatic continuation's predecessor and carries no `continuationIntentId`; anything else (retry,
+   a person's `task continue`, another run in between) counts from one. The 4th consecutive hand-off leaves the task `held`
+   with `contextContinuation.held: "context-continuations-exhausted"`. **No surface shows that reason yet** (no new
+   activity kind: `ActivityKind` is in the frozen Web type set); the held task shows as any held task (`task-held`).
+6. **Copy (O5).** The CLI cannot see the frozen profile's capability in the proposal view (wire unchanged), so the human
+   line names the condition: `context hand-off: active at <n> context tokens under a worker profile that observes context
+   in realtime; …`, and `off (…)` without a threshold. The flag help lives in `src/panel/operations.ts` since S1 2c, so it
+   was changed there, in the full-registry oracle `docs/research/evidence/644-cli-registry.json` (one summary string) and
+   in the generated `skills/orca-control/references/group.md`. The Web note (`budget.contextUnavailable`, en and zh) said
+   "not active" too and was rewritten with its two web criteria, under the same grant.
+7. **Shipped profile.** `docs/examples/profiles/worker-context-realtime.json` (window 200000, `workMaxOutputTokens`
+   32000); the `context` artifact hash is `sha256("\"ccloop-context-usage-v1\"")` =
+   `622dffdc88e81427fcbdc7cf773b415e7f361094a23f220992a497f7c7fdcc90`, documented in README "A worker profile that hands
+   off on context". Installing it stays a person item (Rule 17).
+8. **Acceptance scenario (not run live).** `scripts/live-driver-acceptance.ts --scenario context-handoff` implements §2.6
+   (a), (c), (d); (b) compares the largest fed observation with the largest `peak` in ccloop's per-call files under the
+   run's `run/context-usage/`, not a recomputation from the transcript; (e) is dropped (closed by §5 item 4). A `--fake`
+   smoke (free) ran the path against the real ccloop `1c429d6`: the envelope carried `contextUsage: "v1"` and ccloop
+   accepted it; the fake agent writes no reading, so (a)-(d) were false as expected; `orcaHomeUntouched` was also false
+   (not investigated; another panel on the machine is the likely writer).
+9. **Criteria, each seen red under its named mutation** in a `git clone --local` copy of `b57ef996` (clean baseline of the
+   four files green first; after each mutation `git diff` and `git diff --cached` 0 and 0 bytes), runner
+   `r8/mut/run.py` in the phase-3 session's scratchpad: skip the feed (O-C1); revert `origin` to handoff|shutdown (O-C1,
+   O4); feed on every collect (O-C2); drop the `agentCapabilities` guard, drop the threshold guard (O-C3); remove O3, apply
+   O3 to every tokenizer (O-C4, O-C5 `contextControl.test.ts` unchanged); feed outside a transaction (crash replay: [1,2]
+   instead of [1]); feed a regressed reading; latch on `runPeak`; throw on a malformed reading; drop the confirm
+   `context-window-undeclared` check; estimate consults `contextObservation` again; no auto-continue; limit 4; count
+   never resets; the old CLI string (O-C7); a wrong `context` hash in the shipped profile. 18 of 18 red.

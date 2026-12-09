@@ -97,3 +97,16 @@ added in Phase 3).
   (`ccloop-rerun-4.log`): only `phasesCompleted` (5 s timeout) stays red, and it is red the same way on the unmodified
   `d1a4dcf` clone (`ab-main-phasesCompleted.log`); `savedResultRecovery.native` as in the A/B above. Spec §5 records the
   as-built differences.
+
+## State at hand-off (2026-12-09, phase-3 subagent)
+
+- **Phase 3 done** on `feat/644-context-activation` (worktree `Orca-wt/644-r8-context-2`): main merged (`1ae15f51`),
+  repin `e0b15033` (ccloop `1c429d6`), activation `b57ef996`, as-built spec §6 in the next commit. Not pushed, not merged.
+- Criteria: `tests/control/contextDriver.test.ts` (O-C1..O-C4, crash replay, regression, advisory earlier call, malformed,
+  auto-continue 1-3 / 4th held / person's continue resets), `tests/control/contextActivation.test.ts` (confirm
+  `context-window-undeclared`, estimate never consults contextObservation, shipped profile), `tests/control/contextControl.test.ts`
+  unchanged (O-C5), `tests/commands/contextHandoff.test.ts` rewritten (O-C7). Mutation table and gate logs: the phase-3
+  report (scratchpad logs `r8/mut/mut-*.log`, `r8/npm-test.log`).
+- Left for a person: push; installing `docs/examples/profiles/worker-context-realtime.json` as a new profile file and
+  restarting the panel; the paid acceptance run (command in the report and spec §6 item 8); whether the
+  `context-continuations-exhausted` hold should get a surface of its own (spec §6 item 5).
