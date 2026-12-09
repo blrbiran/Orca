@@ -45,7 +45,52 @@ export function buildInputs(webRoot) {
     const path = join(webRoot, "..", sibling);
     if (existsSync(path)) out.push(`../${sibling}`);
   }
-  return out.sort();
+  // #644 R8-5 (review finding 10): the bundle also carries the src/ modules web/src value-imports (src/shared and
+  // src/contracts, by the import gate) and everything they value-import in turn. Same walk as check-imports.mjs's
+  // valueReach, by regex so this script stays dependency-free: over-including (a comment that looks like an import) only
+  // makes the bundle look stale sooner; type-only imports are erased and are not inputs.
+  for (const rel of srcValueClosure(webRoot, out)) out.push(rel);
+  return [...new Set(out)].sort();
+}
+
+const SPECIFIER = /(?:^|[;\n])\s*(?:import|export)\s+(type\s+)?(?:[^;'"]*?\s+from\s+)?["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/g;
+
+/** The value-import specifiers of one module's text: `import type` / `export type` statements are left out. */
+function valueSpecifiers(text) {
+  const found = [];
+  for (const match of text.matchAll(SPECIFIER)) {
+    if (match[3] !== undefined) found.push(match[3]);
+    else if (match[1] === undefined) found.push(match[2]);
+  }
+  return found;
+}
+
+/** A relative specifier's file: `x.js` is `x.ts` / `x.tsx` on disk (TypeScript's ESM spelling), else as written. */
+function resolveRelative(fromFile, specifier) {
+  if (!specifier.startsWith(".")) return undefined;
+  const base = resolve(dirname(fromFile), specifier);
+  const stem = base.replace(/\.(?:m?js|jsx)$/, "");
+  for (const candidate of [`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, base, join(base, "index.ts")]) {
+    if (existsSync(candidate) && !candidate.endsWith("/")) return candidate;
+  }
+  return undefined;
+}
+
+/** Every file under `<repo>/src` reached by value imports from the Web inputs, as paths relative to the web root. */
+function srcValueClosure(webRoot, webInputs) {
+  const srcRoot = resolve(webRoot, "..", "src") + "/";
+  const seen = new Set();
+  const stack = [];
+  const visit = (fromFile) => {
+    for (const specifier of valueSpecifiers(readFileSync(fromFile, "utf8"))) {
+      const target = resolveRelative(fromFile, specifier);
+      if (target !== undefined && target.startsWith(srcRoot) && !seen.has(target)) { seen.add(target); stack.push(target); }
+    }
+  };
+  // The bundle is built from web/src; what web/tests imports (inputs themselves already) does not ship.
+  for (const rel of webInputs) if (/\.(?:ts|tsx|mts|js|mjs|jsx)$/.test(rel) && rel.startsWith("src/")) visit(resolve(webRoot, rel));
+  while (stack.length > 0) visit(stack.pop());
+  return [...seen].map((file) => relative(webRoot, file));
 }
 
 /** The digest of every input's content. Sizes and mtimes take no part: two trees with the same bytes agree. */

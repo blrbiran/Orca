@@ -141,6 +141,41 @@ describe("orca status (spec §8)", () => {
     expect(await check!(ctx)).toMatchObject({ level: "ok" });
   });
 
+  /**
+   * #644 R8-5 (review finding 10): the bundle carries src/shared modules web/src value-imports, and what those import in
+   * turn. A stamp over web/** alone called a bundle fresh after such a module changed. A type-only import is erased from
+   * the bundle, so editing its target must not call the bundle stale.
+   */
+  it("an edit to a src module the bundle value-imports, directly or transitively, is stale; a type-only import is not (#644 R8-5)", async () => {
+    const { home, env } = sandbox();
+    mkdirSync(join(home, "web", "src"), { recursive: true });
+    mkdirSync(join(home, "web", "dist"));
+    mkdirSync(join(home, "src", "shared"), { recursive: true });
+    mkdirSync(join(home, "src", "control"), { recursive: true });
+    copyFileSync(join(CHECKOUT, "web", "build-stamp.mjs"), join(home, "web", "build-stamp.mjs"));
+    writeFileSync(join(home, "web", "src", "page.tsx"), [
+      'import { paths } from "../../src/shared/paths.js";',
+      'import type { View } from "../../src/control/view.js";',
+      "export const page = (view: View) => paths(view);",
+    ].join("\n"));
+    writeFileSync(join(home, "src", "shared", "paths.ts"), 'import { LEAF } from "./leaf.js";\nexport const paths = (v: unknown) => [LEAF, v];\n');
+    writeFileSync(join(home, "src", "shared", "leaf.ts"), 'export const LEAF = "a";\n');
+    writeFileSync(join(home, "src", "control", "view.ts"), "export type View = { id: string };\n");
+    writeFileSync(join(home, "web", "dist", "index.html"), "build");
+    const check = STATUS_CHECKS.find((candidate) => candidate.name === "webBuildCheck")!;
+    const ctx = { env, checkout: home };
+    await writeBuildStamp(home);
+    expect(await check(ctx)).toMatchObject({ level: "ok" });
+    writeFileSync(join(home, "src", "control", "view.ts"), "export type View = { id: string; other: number };\n");
+    expect(await check(ctx), "a type-only import's target is not a bundle input").toMatchObject({ level: "ok" });
+    writeFileSync(join(home, "src", "shared", "leaf.ts"), 'export const LEAF = "b";\n');
+    expect(await check(ctx)).toMatchObject({ level: "warn", fact: expect.stringContaining("no longer matches") });
+    await writeBuildStamp(home);
+    expect(await check(ctx)).toMatchObject({ level: "ok" });
+    writeFileSync(join(home, "src", "shared", "paths.ts"), 'import { LEAF } from "./leaf.js";\nexport const paths = (v: unknown) => [v, LEAF];\n');
+    expect(await check(ctx)).toMatchObject({ level: "warn", fact: expect.stringContaining("no longer matches") });
+  });
+
   it("a running panel serving an older bundle than the one on disk is named, with the restart (#523)", async () => {
     // The tester's residual: `npm run build` without `orca panel restart` -- status read the disk (fresh) and said ok,
     // while the panel kept the bundle it loaded at start. The panel serves its build-stamp.json; status compares the two.

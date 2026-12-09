@@ -1,0 +1,715 @@
+097b3ac9 test(panel): controlTypes.ts's own declarations are a listed, ratcheted residue (#644 R8-5 d)
+
+> orca@0.1.0 test
+> node scripts/test-affected.mjs
+
+test-affected: npm test: the changed part (per patch set and per merge into main); npm run test:full runs everything, at release or when the human asks
+test-affected: 105 changed paths against origin/main (committed since the merge base, staged, unstaged, untracked)
+  root tests/agentTranscript/access.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/)
+  root tests/agentTranscript/archive.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/)
+  root tests/agentTranscript/index.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (imported directly)
+  root tests/agentTranscript/oversized.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (imported directly)
+  root tests/agentTranscript/redact.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (imported directly)
+  root tests/agentTranscript/runListing.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/)
+  root tests/agentTranscript/runUsageFacts.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/)
+  root tests/agentTranscript/runViewUsageUnknown.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/)
+  root tests/agentTranscript/socketRead.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/)
+  root tests/agentTranscript/transcriptStartedAt.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/)
+  root tests/agentTranscript/window.test.ts <- src/agentTranscript/events.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (mirror tests/agentTranscript/); src/agentTranscript/window.ts (imported directly)
+  root tests/commands/groupJsonPaths.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/activity.test.ts <- src/control/activity.ts (name match in tests/control/: 602 tests > 60, not the whole mirror); src/control/activity.ts (imported directly); src/control/webProtocol.ts (imported directly)
+  root tests/control/agentFreeze.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/agentPlanImport.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/agentPreferences.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/agentUpdates.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/archiveGroupClosed.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/attemptDeliveryWire.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/capabilitySchema.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/commandLedger.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/controlPollBenchmark.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/criteriaReviewLifecycle.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/declaredContextWindow.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/driveRecord.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/driverTaskHandoff.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/driverWorkerLostConfirm.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/estimatePromptV2.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/estimateRecordFields.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/estimateSchema.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/estimatorSettings.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/executionSnapshot.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/handoffWire.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/historyContract.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/integrateNow.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/labels.test.ts <- src/control/labels.ts (name match in tests/control/: 602 tests > 60, not the whole mirror); src/control/labels.ts (imported directly); src/control/webProtocol.ts (imported directly)
+  root tests/control/liveNotes.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/loopPlanViewFields.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/modelReviewSchema.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/noAutoEstimate.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/offPlanSnapshot.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/overExpectation.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/planLibrary.test.ts <- src/control/planLibrary/views.ts (imported directly); src/control/webProtocol.ts (imported directly)
+  root tests/control/postMergeCheckStopped.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/projectionJournal.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/recoverySettlesLostWorker.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/removedVerb.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/retryTaskRunMoved.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/scheduleModel.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/shutdownHealing.test.ts <- src/control/activity.ts (imported directly)
+  root tests/control/singleCallWire.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/spendCaps.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/splitImpliedPathsGoal.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/startEnvelope.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/targetVersion.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/taskLabels.test.ts <- src/control/labels.ts (imported directly)
+  root tests/control/toolRulesCollect.test.ts <- src/control/toolRules.ts (name match in tests/control/: 602 tests > 60, not the whole mirror); src/control/toolRules.ts (imported directly)
+  root tests/control/verbSchemas.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/verifyTopUp.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/control/webProtocol.test.ts <- src/control/webProtocol.ts (name match in tests/control/: 602 tests > 60, not the whole mirror); src/control/webProtocol.ts (imported directly)
+  root tests/control/workItemCategory.test.ts <- src/control/workItemCategory.ts (name match in tests/control/: 602 tests > 60, not the whole mirror); src/control/workItemCategory.ts (imported directly)
+  root tests/corrections/args.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/close.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/coarseTargets.test.ts <- src/corrections/schema.ts (mirror tests/corrections/); src/corrections/schema.ts (imported directly)
+  root tests/corrections/commit.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/derive.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/fields.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/gitignoredLedger.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/injectableClock.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/ledgerCommitRefusalMessage.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/pendingTarget.test.ts <- src/corrections/schema.ts (mirror tests/corrections/); src/corrections/schema.ts (imported directly)
+  root tests/corrections/projectKey.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/projectKeyNotKeyable.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/record.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/recordSeam.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/store.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/storeLock.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/corrections/target.test.ts <- src/corrections/schema.ts (mirror tests/corrections/); src/corrections/schema.ts (imported directly)
+  root tests/corrections/withdrawals.test.ts <- src/corrections/schema.ts (mirror tests/corrections/)
+  root tests/entry/panelSocketE2e.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/entry/skill.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/flow/policyRead.test.ts <- src/flow/settingsSchema.ts (imported directly)
+  root tests/flow/stepToolRules.test.ts <- src/control/toolRules.ts (imported directly)
+  root tests/ledger/appendEvents.test.ts <- src/ledger/types.ts (mirror tests/ledger/)
+  root tests/ledger/appendOnly.test.ts <- src/ledger/types.ts (mirror tests/ledger/)
+  root tests/ledger/correctionSchema.test.ts <- src/ledger/types.ts (mirror tests/ledger/); src/corrections/schema.ts (imported directly)
+  root tests/ledger/noChangeUndo.test.ts <- src/ledger/types.ts (mirror tests/ledger/)
+  root tests/ledger/overturnedEvent.test.ts <- src/ledger/types.ts (mirror tests/ledger/)
+  root tests/ledger/undoExecutable.test.ts <- src/ledger/types.ts (mirror tests/ledger/)
+  root tests/ledger/validateFile.test.ts <- src/ledger/types.ts (mirror tests/ledger/)
+  root tests/ledger/validateLine.test.ts <- src/ledger/types.ts (mirror tests/ledger/); src/ledger/types.ts (imported directly)
+  root tests/ledger/writer.test.ts <- src/ledger/types.ts (mirror tests/ledger/)
+  root tests/metrics/cli.test.ts <- src/metrics/types.ts (mirror tests/metrics/)
+  root tests/metrics/collect.test.ts <- src/metrics/types.ts (mirror tests/metrics/)
+  root tests/metrics/compute.test.ts <- src/metrics/types.ts (mirror tests/metrics/)
+  root tests/metrics/discover.test.ts <- src/metrics/types.ts (mirror tests/metrics/)
+  root tests/metrics/highTier.test.ts <- src/metrics/types.ts (mirror tests/metrics/); src/ledger/types.ts (imported directly)
+  root tests/metrics/lenientRead.test.ts <- src/metrics/types.ts (mirror tests/metrics/)
+  root tests/metrics/noteCodes.test.ts <- src/metrics/types.ts (mirror tests/metrics/)
+  root tests/metrics/report.test.ts <- src/metrics/types.ts (mirror tests/metrics/); src/metrics/types.ts (imported directly)
+  root tests/metrics/resolve.test.ts <- src/metrics/types.ts (mirror tests/metrics/)
+  root tests/panel/agentRestsApi.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/chainLauncher.test.ts <- src/panel/chains.ts (imported directly)
+  root tests/panel/controlApi.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/controlConfigPort.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/controlLifecycle.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/controlRecoveryApi.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/controlTypesSurface.test.ts <- tests/panel/controlTypesSurface.test.ts (changed test)
+  root tests/panel/formatFailureWork.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/groupHandoffsView.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/groupStateDerived.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/humanOnly.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/landingWatchSuperseded.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/landingWatchView.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/permissions.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/projectGroupScope.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/recoveryFinishedHidden.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/requirementMembershipWriters.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/requirementRoutes.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/reviewNoteRow.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/runDiagnosisFailureCause.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/scanPanelText.test.ts <- web/src/GroupFullSuiteWarning.tsx (guard: reads its output); web/src/controlTypes.ts (guard: reads its output); web/src/types.ts (guard: reads its output)
+  root tests/panel/shutdownDriverGroup.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/taskLabelsApi.test.ts <- src/control/labels.ts (imported directly); src/control/webProtocol.ts (imported directly)
+  root tests/panel/taskLoopApi.test.ts <- src/control/webProtocol.ts (imported directly); web/src/controlTypes.ts (imported directly)
+  root tests/panel/todo.test.ts <- src/ledger/types.ts (imported directly); src/panel/listProjection.ts (imported directly)
+  root tests/panel/unreadableGroup.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/panel/webParity.test.ts <- tests/panel/webParity.test.ts (changed test); src/control/activity.ts (imported directly); src/control/webProtocol.ts (imported directly)
+  root tests/panel/workspaceModeApi.test.ts <- src/control/webProtocol.ts (imported directly)
+  root tests/scheduler/planFile.test.ts <- src/control/labels.ts (imported directly)
+  root tests/scripts/deletionLedger.test.ts <- docs/superpowers/deletion-ledger.json (guard: reads its output)
+  root tests/shared/suiteCountEvidence.test.ts <- src/shared/suiteCountEvidence.ts (mirror tests/shared/); src/shared/valueLists.ts (mirror tests/shared/); tests/shared/suiteCountEvidence.test.ts (changed test); src/shared/suiteCountEvidence.ts (imported directly)
+  web web/tests/decisionDetail.test.tsx <- web/src/types.ts (imported directly)
+  web web/tests/fullSuiteUnset.test.tsx <- web/src/GroupFullSuiteWarning.tsx (imported directly)
+  web web/tests/groupFullSuiteWarning.test.tsx <- web/src/GroupFullSuiteWarning.tsx (imported directly)
+  web web/tests/taskLabels.test.tsx <- web/src/controlTypes.ts (imported directly)
+  deferred root tests/control/acceptAttemptAcceptRed.test.ts: recorded 34.3 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/acceptAttemptLanding.test.ts: recorded 51.9 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/activityRuns.test.ts: recorded 35.1 s >= 30 s <- src/control/activity.ts (name match in tests/control/: 602 tests > 60, not the whole mirror); src/control/activity.ts (imported directly)
+  deferred root tests/control/archiveGroup.test.ts: recorded 41.7 s >= 30 s <- src/control/activity.ts (imported directly); src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/ceilingContinuationSettle.test.ts: recorded 64.0 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/changeSizedReaders.test.ts: recorded 50.8 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/confirmSkills.test.ts: recorded 30.9 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/correctionState.test.ts: recorded 43.1 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/debugGroup.test.ts: recorded 73.9 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/deliveredAcceptance.test.ts: recorded 61.2 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/deliveryTail.test.ts: recorded 33.2 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/driverPostMergeRecord.test.ts: recorded 32.7 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/estimateRetry.test.ts: recorded 40.1 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/flowVerbAccess.test.ts: recorded 46.5 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/groupAcceptance.test.ts: recorded 59.4 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/groupAcceptanceCommands.test.ts: recorded 39.9 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/groupAcceptanceFullSuite.test.ts: recorded 284.8 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/groupAcceptanceGuards.test.ts: recorded 89.6 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/integrationGit.test.ts: recorded 116.5 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/integrationResolve.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/activity.ts (imported directly)
+  deferred root tests/control/liveCeilingSettle.test.ts: recorded 74.1 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/parallelClaimRetry.test.ts: recorded 63.2 s >= 30 s <- src/control/activity.ts (imported directly); src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/reopenTask.test.ts: recorded 30.6 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/requirementAccept.test.ts: recorded 36.3 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/requirementClosingRound.test.ts: recorded 34.5 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/requirementCommands.test.ts: recorded 44.8 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/requirementReviewEvidence.test.ts: recorded 86.1 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/requirementReviewRelativePass.test.ts: recorded 44.3 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/retryTask.test.ts: recorded 98.6 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/retryTopUpSavedResult.test.ts: recorded 56.2 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/savedResultRecovery.test.ts: recorded 34.4 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/setTaskLoopConfirmed.test.ts: recorded 31.3 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/settleUnknownUsage.test.ts: recorded 132.8 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/terminalRunClosure.test.ts: recorded 37.4 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/usagePauseDecision.test.ts: recorded 33.5 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/control/webCcloopSmoke.test.ts: runs the real ccloop (imports tests/control/fixtures/ccloopWorld.ts) <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/control/webContinuation.test.ts: recorded 30.7 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/flow/coverParam.test.ts: recorded 160.0 s >= 30 s <- src/flow/settingsSchema.ts (imported directly)
+  deferred root tests/flow/flowClarifyRevise.test.ts: recorded 34.1 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/panel/agentSelectionApi.test.ts: recorded 41.5 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/panel/chainsApi.test.ts: recorded 73.0 s >= 30 s <- src/panel/chains.ts (name match in tests/panel/: 183 tests > 60, not the whole mirror); src/panel/chains.ts (imported directly); web/src/types.ts (imported directly)
+  deferred root tests/panel/controlPollPerformance.test.ts: recorded 38.4 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/panel/controlReadApi.test.ts: recorded 42.6 s >= 30 s <- src/control/activity.ts (imported directly)
+  deferred root tests/panel/correctApi.test.ts: recorded 34.2 s >= 30 s <- src/panel/listProjection.ts (imported directly)
+  deferred root tests/panel/decisionsApi.test.ts: recorded 32.5 s >= 30 s <- src/panel/listProjection.ts (imported directly)
+  deferred root tests/panel/groupProblemVisible.test.ts: recorded 33.3 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/panel/runContinuable.test.ts: recorded 32.1 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/panel/taskResults.test.ts: recorded 41.0 s >= 30 s <- src/control/webProtocol.ts (imported directly)
+  deferred root tests/panel/withdrawApi.test.ts: recorded 37.4 s >= 30 s <- src/panel/listProjection.ts (imported directly)
+test-affected: changed paths that select no test: docs/research/2026-12-09-r8-5-split-driver-imports.cjs, docs/research/2026-12-09-r8-5-suiteCountEvidence.draft.ts.txt, docs/research/2026-12-09-r8-gate.sh.txt, docs/research/2026-12-09-r8-mut.sh.txt, docs/research/evidence/644-r8-3/flowsettings-build.log, docs/research/evidence/644-r8-3/flowsettings-bundle-sha.log, docs/research/evidence/644-r8-3/flowsettings-gate-imports.log, docs/research/evidence/644-r8-3/flowsettings-gate-root.log, docs/research/evidence/644-r8-3/flowsettings-gate-web.log, docs/research/evidence/644-r8-3/flowsettings-mut-web.log, docs/research/evidence/644-r8-3/flowsettings-restore.log, docs/research/evidence/644-r8-3/planlibrary-build.log, docs/research/evidence/644-r8-3/planlibrary-bundle-sha.log, docs/research/evidence/644-r8-3/planlibrary-gate-imports.log, docs/research/evidence/644-r8-3/planlibrary-gate-root.log, docs/research/evidence/644-r8-3/planlibrary-gate-web.log, docs/research/evidence/644-r8-3/planlibrary-mut-web.log, docs/research/evidence/644-r8-3/planlibrary-restore.log, docs/research/evidence/644-r8-3/remainder-npm-test.log, docs/research/evidence/644-r8-3/sessioncleanup-build.log, docs/research/evidence/644-r8-3/sessioncleanup-bundle-sha.log, docs/research/evidence/644-r8-3/sessioncleanup-gate-imports.log, docs/research/evidence/644-r8-3/sessioncleanup-gate-root.log, docs/research/evidence/644-r8-3/sessioncleanup-gate-web.log, docs/research/evidence/644-r8-3/sessioncleanup-mut-root.log, docs/research/evidence/644-r8-3/sessioncleanup-restore.log, docs/research/evidence/644-r8-3/toolrules-build.log, docs/research/evidence/644-r8-3/toolrules-bundle-sha.log, docs/research/evidence/644-r8-3/toolrules-gate-imports.log, docs/research/evidence/644-r8-3/toolrules-gate-root.log, docs/research/evidence/644-r8-3/toolrules-gate-web.log, docs/research/evidence/644-r8-3/toolrules-mut-web.log, docs/research/evidence/644-r8-3/toolrules-restore.log, docs/research/evidence/644-r8-3/transcripts-build.log, docs/research/evidence/644-r8-3/transcripts-bundle-sha.log, docs/research/evidence/644-r8-3/transcripts-gate-imports.log, docs/research/evidence/644-r8-3/transcripts-gate-root.log, docs/research/evidence/644-r8-3/transcripts-gate-web.log, docs/research/evidence/644-r8-3/transcripts-mut-web.log, docs/research/evidence/644-r8-3/transcripts-restore.log, docs/research/evidence/644-r8-5/a-trigger-mut.log, docs/research/evidence/644-r8-5/a-trigger-off-mut.log, docs/research/evidence/644-r8-5/a-trigger-off-restore.log, docs/research/evidence/644-r8-5/a-trigger-restore.log, docs/research/evidence/644-r8-5/b-lists-build.log, docs/research/evidence/644-r8-5/b-lists-bundle-explained.log, docs/research/evidence/644-r8-5/b-lists-bundle-sha.log, docs/research/evidence/644-r8-5/b-lists-gate-imports.log, docs/research/evidence/644-r8-5/b-lists-gate-root.log, docs/research/evidence/644-r8-5/b-lists-gate-web.log, docs/research/evidence/644-r8-5/b-post-mut.log, docs/research/evidence/644-r8-5/b-post-restore.log, docs/research/evidence/644-r8-5/b-pre-mut.log, docs/research/evidence/644-r8-5/b-pre-restore.log, docs/research/evidence/644-r8-5/c-boundary-build.log, docs/research/evidence/644-r8-5/c-boundary-bundle-explained.log, docs/research/evidence/644-r8-5/c-boundary-bundle-sha.log, docs/research/evidence/644-r8-5/c-boundary-gate-imports.log, docs/research/evidence/644-r8-5/c-boundary-gate-root.log, docs/research/evidence/644-r8-5/c-boundary-gate-web.log, docs/research/evidence/644-r8-5/c-boundary-mut.log, docs/research/evidence/644-r8-5/c-boundary-restore.log, docs/research/evidence/644-r8-5/c-guard-mut.log, docs/research/evidence/644-r8-5/c-guard-restore.log, docs/research/evidence/644-r8-5/d-mutA-mut.log, docs/research/evidence/644-r8-5/d-mutA-restore.log, docs/research/evidence/644-r8-5/d-mutB-mut.log, docs/research/evidence/644-r8-5/d-mutB-restore.log, docs/research/evidence/644-r8-5/d-surface-build.log, docs/research/evidence/644-r8-5/d-surface-bundle-sha.log, docs/research/evidence/644-r8-5/d-surface-gate-imports.log, docs/research/evidence/644-r8-5/d-surface-gate-root.log, docs/research/evidence/644-r8-5/d-surface-gate-web.log, docs/research/evidence/644-r8-5/f-callers.log, docs/research/evidence/644-r8-5/f-dead-build.log, docs/research/evidence/644-r8-5/f-dead-bundle-sha.log, docs/research/evidence/644-r8-5/f-dead-gate-imports.log, docs/research/evidence/644-r8-5/f-dead-gate-root.log, docs/research/evidence/644-r8-5/f-dead-gate-web.log, docs/superpowers/plans/2026-12-09-spine-remainder.md, imports-baseline.json, tests/panel/controlTypesFrozen.typecheck.ts
+test-affected: 136 test files selected (132 root, 4 web)
+test-affected: 49 test files deferred to npm run test:full (listed above as "deferred")
+test-affected: 5 selected files have no recorded duration in the results cache: run, cost unknown
+test-affected: note tmpdir-socket-too-long: TMPDIR /var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/ makes the deepest control.sock 116 bytes (limit 103); tests/setup/socketSafeTmp.ts falls back to /tmp, so the run proceeds
+test-affected: typecheck: npm run typecheck ; node_modules/.bin/tsc --noEmit -p web/tsconfig.json
+test-affected: waiting: another gate holds the machine-wide lock /tmp/orca-gate-501.lock (pid 39288, /private/tmp/claude-501/s/957305457100/scratchpad/r8/p2cov/clone, since 2026-12-09T06:32:42.816Z)
+test-affected: the gate lock is free; running
+test-affected: load at start: 14:33  up 12 days,  8:55, 2 users, load averages: 80.55 84.68 70.29
+test-affected: web/dist is missing and tests/entry/panelSocketE2e.test.ts serves the panel: running npm run build --workspace web first
+
+> @orca/web@0.1.0 build
+> vite build && node build-stamp.mjs
+
+vite v6.4.6 building for production...
+transforming...
+✓ 282 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                 0.43 kB │ gzip:   0.28 kB
+dist/jetbrains-mono-latin-400-normal.woff2     21.17 kB
+dist/jetbrains-mono-latin-600-normal.woff2     21.86 kB
+dist/inter-latin-400-normal.woff2              23.66 kB
+dist/inter-latin-500-normal.woff2              24.27 kB
+dist/inter-latin-700-normal.woff2              24.36 kB
+dist/inter-latin-600-normal.woff2              24.45 kB
+dist/index.css                                 58.57 kB │ gzip:  12.48 kB
+dist/index.js                               1,459.39 kB │ gzip: 438.64 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.90s
+web-build-stamp: sha256:e1e13b41a01d60cf7fbabb93ff1fac6660632e327164198cdf09b08dee34a973
+
+> orca@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/clone-npmtest-r85a
+
+ ✓ tests/panel/controlTypesSurface.test.ts (3 tests) 2250ms
+ ✓ tests/shared/suiteCountEvidence.test.ts (2 tests) 2321ms
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-tYXUhc/os-TGhWYA/control/initial-password
+orca-driver: run-26bcbee4-a91f-474d-b0ba-9a57ba6aa1b9: blocked at C: control-peer-timeout
+orca-panel: working-tree staging sweep /private/tmp/orca-tmp-tYXUhc/os-TGhWYA/repo: fatal: not a git repository (or any of the parent directories): .git
+/tmp/orca-tmp-WVydeS/orca-snapshot-verify-moaX7T/input.bundle is okay
+ ✓ tests/flow/policyRead.test.ts (9 tests) 5760ms
+   ✓ the kernel reads the flow settings (§6.3, §7.4, §12.3) (2)
+     ✓ the run pool is the configured tokensPerRun over the template's suggestion; roles come from the layers 1166ms
+     ✓ rerunReview auto runs a person's plan with the proposal at once; each model skip nobody ticked is a minor decision (gaps §5.2) 1470ms
+/tmp/orca-tmp-pF3CSH/orca-snapshot-verify-iutVoP/input.bundle is okay
+/tmp/orca-tmp-iaaaiJ/orca-snapshot-verify-0lK2eW/input.bundle is okay
+/tmp/orca-tmp-WVydeS/orca-snapshot-verify-iu742m/input.bundle is okay
+ ✓ tests/agentTranscript/runListing.test.ts (5 tests) 8787ms
+   ✓ T13: the listing of every collected run is stored and served (2)
+     ✓ a run of a group no flow started has its listing stored at collect, with the run's source directory 1773ms
+     ✓ GET …/transcripts serves the rows (no path) to an owner and a member on the Web; a dispatched run is refused on either listener 1118ms
+   ✓ tester #252: the listing is served in run order (1)
+     ✓ orders by attempt, then plan, execute, verify, other phases by name, then seq -- whatever order ccloop stored 1143ms
+   ✓ tester #116: a loop run's observed usage floor (1)
+     ✓ is kept beside the run from collect, shown by the run view, and an unchanged floor does not move the projection 1553ms
+   ✓ T13: the scheduler bridge's collect stores the listing too (1)
+     ✓ collectControlled keeps the listing on the run body 935ms
+ ✓ tests/control/postMergeCheckStopped.test.ts (1 test) 9486ms
+   ✓ a post-merge check the driver stopped records skipped:stopped (#245) (1)
+     ✓ records it on the run and in its activity, the run stays collected, and the next driver checks again and lands 7391ms
+ ✓ tests/entry/panelSocketE2e.test.ts (3 tests) 11484ms
+   ✓ orca control against a real panel (C6, C7, C14) (3)
+     ✓ reads the summary, sends a command, looks it up, and replays it byte-identically 4268ms
+     ✓ C14: with no panel the CLI says panel-not-running, exit 1, and creates nothing 452ms
+     ✓ C3: SIGTERM to a spawned panel removes the socket; its stderr names the socket 4308ms
+ ✓ tests/control/planLibrary.test.ts (29 tests) 12151ms
+   ✓ plan-library-save from a group, then import-plan from the entry (§5.3 (b), §5.5, C8 round trip) (4)
+     ✓ an import with the fields adds them; without them the group body has no origin, an unlimited limit and the project default 324ms
+     ✓ refuses a version whose stored bytes were altered (plan-library-hash-mismatch) and another project's entry 513ms
+   ✓ plan-library-save from a requirement split (§5.3 (a), C8) (5)
+     ✓ saves a seven-task split with 23 criteria and a 2,231-character statement without losing any (#190) 1592ms
+     ✓ saves the stored split with its draftHash; the draft stays awaiting review 1195ms
+     ✓ writes the requirement's estimator agent into the saved plan's agent when the plan names none (#250) 1282ms
+     ✓ a group imported from a saved requirement draft resolves the requirement's agent with no set-agent of its own (#164) 1329ms
+     ✓ refuses a wrong draftHash (plan-version-conflict) and stores nothing 1427ms
+   ✓ plan-library-import and -archive (§5.3 (c), §5.6, C8) (3)
+     ✓ an upload with an unknown key, a dangling dependency, a cycle, a mismatched objective.taskId or over 2 MiB is refused and nothing is stored 357ms
+ ✓ tests/control/liveNotes.test.ts (8 tests) 12141ms
+   ✓ live notes (Part 5) (8)
+     ✓ queues a note (any principal, agent:<client> included) and writes it into the running run's live-notes.json 0600 924ms
+     ✓ says a note waits for the next run when no prepared run can read it (#243) 838ms
+     ✓ refuses a finished task (live-note-task-finished) and a 17th queued note (live-note-queue-full); 2048 bytes of 'é' pass, 2049 refused 850ms
+     ✓ a note for a task that is not running waits and is written into the next run's live-notes.json at its A2 625ms
+     ✓ collect deliveries mark it delivered with run, phase and attempt, one live-note-delivered row; a repeated report adds nothing 625ms
+     ✓ a note sent after verify began on a run that then lands ends undelivered, one row, merged into that run's stored handoff 4681ms
+     ✓ archiving the group ends its queued notes undelivered 504ms
+     ✓ settleLiveNotes rewrites a stale run file after a crash between commit and write 787ms
+orca-driver: run-fd78fdeb-64af-465e-a2af-896f360f9c0b: blocked at C: terminal:failed
+ ✓ tests/control/commandLedger.test.ts (40 tests) 9150ms
+   ✓ web command ledger (38)
+     ✓ replays the persisted effective default before reading changed defaults 317ms
+     ✓ rejects same-ID changes to raw payload before expansion or stale-revision evaluation 371ms
+     ✓ rolls back a preflight conflict if its transaction cannot commit 372ms
+ ✓ tests/corrections/close.test.ts (16 tests) 14182ms
+   ✓ orca dev correct --close / closing new — guards, lock, order, single write (§14.3 闭-1…闭-8) (16)
+     ✓ closes the loop end to end: one new orca-fix-*.jsonl, a decision then an overturned row 1431ms
+     ✓ E16: both ledger rows carry a fresh `at`, bracketed by the call, distinct from the correction's own `at` 739ms
+     ✓ E21: --undo-cost overrides the inherited cost; without it, the cost names what it inherited from 772ms
+     ✓ E11(a): a mistyped --decision is refused by name, not by the ledger's own unknown-reference wording 415ms
+     ✓ E11(b) (the ordering pin): a mistyped --decision leaves nothing written anywhere 555ms
+     ✓ E8b: refuses while another process holds the repo lock, before the store is ever read 489ms
+     ✓ E19: an expected rejection AFTER the lock is taken still releases it 683ms
+     ✓ guard: refuses while a merge is unresolved, naming it, before reading or writing anything 1181ms
+     ✓ E15: refuses a cherry-pick whose conflict is resolved but not --continue'd, naming it 1061ms
+     ✓ guard: refuses a detached HEAD — not because git refuses the commit, but because it would be unreachable 897ms
+     ✓ negative control: a revert -n in progress does NOT block --close (over-rejection would silently regress here) 815ms
+     ✓ E4′ (fault injection): a non-executable --undo-how leaves the correction on disk but writes no ledger file 507ms
+     ✓ E3b: --close without --chose-instead refuses by name when the stored row has none either 515ms
+     ✓ --close conflicts when the stored row already has chose_instead and --close supplies another one 439ms
+     ✓ E6: two people's byte-identical-but-for-`by` corrections close into two different files 1026ms
+     ✓ refuses --close on a withdrawn correction as correction-withdrawn, naming who withdrew it and when 636ms
+ ✓ tests/control/driverTaskHandoff.test.ts (4 tests) 15396ms
+   ✓ the driver sends and ingests task handoffs (4)
+     ✓ A2 sends work.handoff pointing at groups/<g>/handoffs/runs/<run>/{in,out}, and in/README.md exists 687ms
+     ✓ stepC of a succeeded run whose agent wrote nothing records missing and one handoff-invalid row; a rerun of stepC adds no second row 4300ms
+     ✓ stepC of a run whose out/ holds valid files records them and writes no row; the run still lands 4580ms
+     ✓ an ingest that throws (unreadable handoffs dir) blocks nothing: the run moves on and the error is logged once 3794ms
+orca-driver: run-73b1ec61-b92d-4452-a935-c13d44edbf72: blocked at C: terminal:failed
+ ✓ tests/control/toolRulesCollect.test.ts (11 tests) 7418ms
+   ✓ collect's tool-rule report through the real port (ccloop spec §5) (3)
+     ✓ keeps a top-level report as the execution report's toolRules 310ms
+   ✓ a tool-rule violation on the drive record and the run view (ccloop spec §4, §9) (2)
+     ✓ keeps the cause and the report on the drive record of a run blocked at C, and the run view names the cause 2093ms
+     ✓ stores no report when ccloop answered none 1991ms
+ ✓ tests/panel/controlApi.test.ts (15 tests) 18031ms
+   ✓ suite count evidence endpoint (9)
+     ✓ uses one DELETE-journal snapshot for the paired brief even when a writer tries to commit between reads 1724ms
+     ✓ records a present checkout observation outside the brief payload 977ms
+     ✓ records a omitted checkout observation outside the brief payload 802ms
+     ✓ records a failed checkout observation outside the brief payload 867ms
+     ✓ uses one sampled time for orchestration backoff and running-task cost 892ms
+     ✓ answers 200 for a brief whose waiting pre-existing failure carries what the agent said 1108ms
+     ✓ answers 200 without the brief, naming where it failed, when the brief does not match its schema 1542ms
+     ✓ the brief carries the group view's summary flattened, value for value 958ms
+     ✓ keeps the existing group response unchanged while providing a separate advisory 894ms
+   ✓ group ids without the summary (#497) (1)
+     ✓ answers the names a CLI prefix resolves against, and they are the summary's groups 767ms
+   ✓ web control acceptance over a real panel (task 10 step 1) (2)
+     ✓ takes a plan from import to a continued task, and the ledger's own state is durable at every boundary 1199ms
+     ✓ archives and unarchives a group over HTTP, and the summary follows (issue-fixes spec §6.3) 815ms
+   ✓ lost answers, restart and a second tab (task 10 step 2) (3)
+     ✓ answers an applied-but-lost command from the ledger, and replays the identical envelope instead of re-issuing 880ms
+     ✓ refuses the second of two commands naming the same revision and keeps exactly one durable effect 782ms
+     ✓ restarts under a new epoch, voids the cached projection, and keeps the durable group state 1527ms
+ ✓ tests/panel/controlRecoveryApi.test.ts (4 tests) 7900ms
+   ✓ recovery blockers over the panel (task 10 step 2) (1)
+     ✓ keeps a refused claim durable and group-local, and one retry re-arms it into a real run 1790ms
+   ✓ evidence and restart (task 10 step 2) (3)
+     ✓ serves a recoverable run's evidence manifest as bytes the store holds, and refuses a dangling reference 1076ms
+     ✓ refuses a browser any content sniffing of the evidence bytes it serves 1207ms
+     ✓ reopens onto a run still marked active and stops dispatching until a person recovers it 1467ms
+ ✓ tests/panel/groupStateDerived.test.ts (10 tests) 7335ms
+   ✓ a group's shown state follows its work (#361 #376) (10)
+     ✓ 2 of 7 tasks claimed on a Web-started group: state running, stored state ready; a dispatch still claims 603ms
+     ✓ a group with blocked work and nothing active is shown blocked, not running 464ms
+     ✓ #547 a blocked task whose successors wait only on it (transitively) is shown blocked 603ms
+     ✓ #547 an idle task beside the blocked one keeps the stored state 430ms
+     ✓ a start queued with nothing claimed yet: state stays ready, executionPending says the start is queued 482ms
+     ✓ an archived group's shown state is archived and its stored state stays beside it 448ms
+     ✓ a closed group's shown state is closed 431ms
+     ✓ a task whose run landed and waits for its settle counts as settling, not running; done is unchanged 575ms
+     ✓ no task settling: counts carry no settling key 501ms
+ ✓ tests/control/handoffWire.test.ts (10 tests) 7823ms
+   ✓ collect's handoffFiles and liveNotes through the real port (ccloop C4) (4)
+     ✓ the collection schema accepts handoffFiles and liveNotes and hands them on, on protocol 3 and 4 699ms
+     ✓ states neither key when ccloop sent neither 330ms
+     ✓ refuses an extra key inside either 1615ms
+     ✓ accepts ccloop's liveCeilingStop record, and refuses one of the wrong shape 745ms
+   ✓ collect's memory echo through the real port (#441) (3)
+     ✓ states no memory key when ccloop sent none 329ms
+     ✓ refuses a memory echo of the wrong shape 1242ms
+ ✓ tests/control/agentFreeze.test.ts (25 tests) 7812ms
+   ✓ confirm freezes the selection the operator saw (spec §6.4, §12 C4) (12)
+     ✓ does not record a transient port failure as a refused slot: nothing is durable and a retry confirms 304ms
+   ✓ after confirmation the frozen selection is the one used (spec §9 criterion 8, §12 C3/I13) (4)
+     ✓ sends ccloop the frozen selection in the claim even after the operator switches default agent 750ms
+   ✓ the panel's profile display probes the operator's default (spec §6.4 last paragraph, W5-M14) (1)
+     ✓ asks the panel operator's worker default, and {} when no operator has chosen an agent 466ms
+ ✓ tests/panel/groupHandoffsView.test.ts (3 tests) 5708ms
+   ✓ handoffs and live notes in the group view (Parts 4.7, 5) (3)
+     ✓ a group with no handoffs and no notes has neither key (the view is byte-identical to today's) 1647ms
+     ✓ lists every run's record per task, oldest first, with the summary text; notes with their state and delivery 879ms
+     ✓ GET …/handoffs/:task/:run answers the stored bytes; an unknown run is 404 handoff-not-found 790ms
+ ✓ tests/control/splitImpliedPathsGoal.test.ts (13 tests) 6214ms
+   ✓ a goal naming a file no task may write (#345) (13)
+     ✓ creatableAt: a new file is creatable, its directory new or not; an existing file or a path through a file is not 963ms
+     ✓ a goal's new file under a new subdirectory is added; one through an existing file is not (#351) 541ms
+     ✓ review fix: creatableAt does not take a submodule (gitlink) parent for a directory 651ms
+     ✓ the split adds a new file its goal names, and the view hints at the ones it did not add 1813ms
+ ✓ tests/control/driveRecord.test.ts (15 tests) 5669ms
+ ✓ tests/agentTranscript/transcriptStartedAt.test.ts (5 tests) 6363ms
+   ✓ tester #252: collect's listing may carry a call's startedAt (2)
+     ✓ accepts and hands on a listing with startedAt, and one without (the pinned ccloop's) 616ms
+     ✓ refuses a startedAt that is not an ISO-8601 time 1229ms
+   ✓ tester #252: the listing is served in start order within a fully timed attempt (1)
+     ✓ orders by startedAt when every call of the attempt has one, else by phase rank; rows carry the time only when known 1308ms
+   ✓ collect's listing may carry an omp call's warnings (ccloop omp launch isolation) (2)
+     ✓ refuses an empty warnings list and an over-long line 1041ms
+ ✓ tests/panel/requirementMembershipWriters.test.ts (1 test) 6525ms
+   ✓ qualifies requirement open, in-place acceptance and successor resplit over authenticated HTTP (#644/#646) 4550ms
+ ✓ tests/panel/taskLabelsApi.test.ts (4 tests) 6475ms
+   ✓ the set-task-labels route (spec §3.1, §8 R7-R9) (4)
+     ✓ R9: sets a task's labels over POST /tasks/:taskId/labels, moving the group's revision once 1534ms
+     ✓ R8: refuses a 17th distinct label as a ledgered labels-invalid naming the count, not as a malformed request 1061ms
+     ✓ R7: refuses a stale labelsVersion as a ledgered labels-version-conflict 863ms
+     ✓ R8: a payload of the wrong shape is refused before the ledger, as control-non-json-payload 828ms
+/tmp/orca-tmp-u4d4GS/orca-snapshot-verify-4rkYWn/input.bundle is okay
+ ✓ tests/control/executionSnapshot.test.ts (19 tests) 5840ms
+   ✓ execution snapshot skills (5)
+     ✓ refuses an entry with no names 341ms
+ ✓ tests/control/scheduleModel.test.ts (22 tests) 6255ms
+   ✓ the schedule model's write checks (§6, C1) (13)
+     ✓ refuses a cron that fires twice an hour (check-schedule-too-frequent) and writes nothing 325ms
+   ✓ the schedule reads (§13.1, B2): revision, guarded bodies (5)
+     ✓ removes a corrupt schedule without parsing it, keeping its body bytes; a parseable row is unchanged 328ms
+ ✓ tests/control/noAutoEstimate.test.ts (6 tests) 5890ms
+   ✓ an import whose estimate is deferred does not probe the estimator (1)
+     ✓ an unlimited import makes no estimator probe; a limited one makes one 352ms
+   ✓ criterion 15: requirement-accept and a schedule's fire (3)
+     ✓ an unlimited requirement's accept queues none 1292ms
+     ✓ a limited requirement's accept still queues one 1262ms
+orca-driver: run-95d88df2-72ee-4f7a-b196-64dfac7058f2: blocked at C: control-peer-timeout
+ ✓ tests/control/offPlanSnapshot.test.ts (14 tests) 6329ms
+   ✓ groups without a v4 task (1)
+     ✓ a snapshot with no v4 task has the bytes it had before 328ms
+   ✓ a confirmed group reads its frozen entries back (A2) (4)
+     ✓ readConfirmedTaskExecution re-derives the frozen entry and accepts it 425ms
+     ✓ a confirmed set-task-loop re-derives the changed task with its frozen entry and keeps it 447ms
+     ✓ refuses a confirmed set-task-loop whose new targets meet the task's own frozen sibling claims, and writes nothing 465ms
+     ✓ the panel reads a frozen claim keyed to a repository the contract does not have as a forged derived contract 495ms
+ ✓ tests/control/criteriaReviewLifecycle.test.ts (15 tests) 7205ms
+   ✓ criteria-review lifecycle (issue #419) (15)
+     ✓ the driver convergence publishes a terminal parent's changed criteria review even with no outstanding flag 597ms
+     ✓ publishes the source criteria review on archive-group of a judge 500ms
+     ✓ publishes the source criteria review on unarchive-group of a judge 507ms
+     ✓ publishes the source criteria review on close-group of a judge 686ms
+     ✓ publishes the source criteria review on unclose-group of a judge 358ms
+     ✓ publishes the source when a delivered judge reaches done without a verdict 553ms
+     ✓ a done group's card count equals what group show reads after its judge is archived (#419/#485) 380ms
+orca-driver: run-b15cbefa-b5e6-4c0c-8a39-559e619ed2da: blocked at C: control-peer-timeout
+ ✓ tests/control/driverWorkerLostConfirm.test.ts (2 tests) 8637ms
+   ✓ Orca settles a worker ccloop reported lost only when a later collect confirms it (#273) (2)
+     ✓ a worker that ended by itself while collect was reading is not settled; its own success lands 1977ms
+     ✓ a worker every collect reports lost is settled once, with its worker-lost activity 4322ms
+/tmp/orca-tmp-2NRVLH/orca-snapshot-verify-NACdhN/input.bundle is okay
+orca-driver: run-2b4ef735-261a-43b8-b26a-9fa3b718bd25: blocked at C: control-peer-timeout
+orca-driver: run-2b4ef735-261a-43b8-b26a-9fa3b718bd25: blocked at C: terminal:failed
+ ✓ tests/control/agentPlanImport.test.ts (18 tests) 5559ms
+orca-driver: run-9fdcb338-30a2-4fc0-9af9-610de1d631b7: blocked at C: control-peer-timeout
+ ✓ tests/panel/workspaceModeApi.test.ts (2 tests) 4834ms
+   ✓ the repository workspace mode over HTTP (execution driver §3.2) (2)
+     ✓ reads the default, sets clone under the setting's own revision, reads it back, and refuses a stale revision by name 1608ms
+     ✓ refuses a repository the panel was not configured with, on read and on write 823ms
+ ✓ tests/control/controlPollBenchmark.test.ts (5 tests) 6658ms
+   ✓ real-path benchmark integrity (5)
+     ✓ builds one legal store with DAG, current runs, activities and a real replenishment 4131ms
+ ✓ tests/control/agentUpdates.test.ts (17 tests) 4990ms
+   ✓ reviewed installation updates (17)
+     ✓ migrates schema 12 to 13 without changing old command or preference bytes 333ms
+ ✓ tests/control/recoverySettlesLostWorker.test.ts (4 tests) 6172ms
+   ✓ recovery retry settles a provably lost worker (#267 #273) (4)
+     ✓ asks ccloop before resuming, and records the settlement 788ms
+     ✓ keeps the old resume when ccloop says the worker is not lost 717ms
+     ✓ the next collect consumes the terminal ccloop settled 1856ms
+     ✓ surfaces a settlement failure instead of reporting a resolution 593ms
+orca-panel: initial password for tester written to /private/tmp/orca-tmp-f2n4qp/os-E5feN5/control/initial-password
+ ✓ tests/control/activity.test.ts (11 tests) 4735ms
+   ✓ the control store's clock (issue-fixes spec §5.2) (2)
+     ✓ answers the injected clock, and Date.now when none is given 320ms
+     ✓ reaches the store through the Web fixture and the driver harness 535ms
+ ✓ tests/panel/taskLoopApi.test.ts (4 tests) 6239ms
+   ✓ the set-task-loop route (spec §5.2) (4)
+     ✓ changes a loop task over POST /tasks/:taskId/loop, and the view shows it amended 1525ms
+     ✓ ledgers a refused path shape as loop-plan-invalid naming the reason 837ms
+     ✓ refuses a payload of the wrong shape before the ledger, as control-non-json-payload 833ms
+orca-panel: initial password for tester written to /tmp/orca-tmp-siKmKJ/orca-test-control-c3WZAj/initial-password
+ ✓ tests/panel/requirementRoutes.test.ts (2 tests) 5494ms
+   ✓ requirement routes (N1 spec §11.1) (2)
+     ✓ opens a requirement and routes answer, consensus and feedback to their verbs 1565ms
+     ✓ routes accept to requirement-draft-accept, booked under the group 823ms
+orca-panel: control plane mounted with no execution port; it will serve reads and refuse to start work
+orca-driver: run-b128e904-9691-4dcc-9313-b1fc86447d95: blocked at C: terminal:failed
+ ✓ tests/panel/shutdownDriverGroup.test.ts (8 tests) 4672ms
+   ✓ graceful shutdown and driver-owned groups (handoff delivery m5) (8)
+     ✓ freezes a started group exactly as before when no driver exists, idle or running 315ms
+ ✓ tests/corrections/commit.test.ts (5 tests) 7475ms
+   ✓ orca dev correct --close — commit and branch-independent idempotence (闭-8, §14.1) (5)
+     ✓ E14: commits exactly the one ledger file it wrote, leaving the worktree clean 786ms
+     ✓ E14b: commits only the ledger file, and leaves what the person had staged staged 856ms
+     ✓ E5a: re-running the same --close a second time reports success without duplicating the rows 704ms
+     ✓ E5c (branch-independent): closing on branch W, then re-running the same close from the main line, is a no-op there too 1083ms
+     ✓ E5b (recovery path): re-running the same close after a hook refused the commit finishes it 1250ms
+orca-driver: run-a8a7b230-4d91-47b6-be11-2a317a2eee1b: blocked at C: terminal:failed
+ ✓ tests/panel/humanOnly.test.ts (3 tests) 5398ms
+   ✓ approving a pending decision is an owner's (control run decisions Task 9) (1)
+     ✓ refuses approve-pending-decision from a member over the Web; routes the socket agent's to the service 2811ms
+ ✓ tests/panel/projectGroupScope.test.ts (5 tests) 4519ms
+   ✓ group summary repository identity (project filtering spec §4) (5)
+     ✓ names the archived plan's repository on a plan group, in the summary list and in the group view 317ms
+     ✓ names the requirement's repository on a clarifying group, in the summary and in the requirement view 526ms
+     ✓ refuses to guess when an accepted requirement group's plan and requirement disagree 1330ms
+ ✓ tests/control/retryTaskRunMoved.test.ts (2 tests) 6227ms
+   ✓ retry-task runId guard (CLI v2 §14 R2) (2)
+     ✓ accepts the current run, refuses a run that has since moved with task-run-moved, and keeps the no-runId behaviour 4170ms
+ ✓ tests/panel/todo.test.ts (6 tests) 6215ms
+   ✓ GET /api/todo (task 8 ruling K5, HTTP) (2)
+     ✓ (e) answers with exactly the unreviewed high-tier decision, deep-equal to its LIST_FIELDS projection, and records nothing 2546ms
+     ✓ (f) agreeing on two repositories' decisions that share an id takes BOTH off the to-do list 1363ms
+ ✓ tests/panel/agentRestsApi.test.ts (1 test) 4059ms
+   ✓ the agents view lists each resting installation (§3 Show) (1)
+     ✓ gives a listed installation's rest with since, until, source and the CLI's text, and no unlisted one 1733ms
+/tmp/orca-tmp-kMyG85/orca-snapshot-verify-sdLY7n/input.bundle is okay
+ ✓ tests/control/targetVersion.test.ts (14 tests) 4127ms
+/tmp/orca-tmp-kMyG85/orca-snapshot-verify-tDh7wm/input.bundle is okay
+ ✓ tests/control/integrateNow.test.ts (2 tests) 5719ms
+   ✓ integrate now (#333, delivery tail D6) (2)
+     ✓ is refused by name when there is no delivery, the integration is not idle, or the group is not ready 1374ms
+     ✓ clears the backoff so the next pass integrates, and a second press finds the group up to date (one merge commit) 1950ms
+ ✓ tests/panel/controlLifecycle.test.ts (14 tests) 5707ms
+   ✓ panel shutdown transaction (10)
+     ✓ waits for a writer admitted before the gate and then commits every group at once 439ms
+     ✓ commits one global command and leaves unchanged groups out of the command ledger and projection 431ms
+     ✓ lists an idle ready group as unchanged-idle: no stop intent, not stopped, revision and projection unchanged 371ms
+ ✓ tests/flow/stepToolRules.test.ts (7 tests) 5008ms
+   ✓ the collected tool-rule report (C17) (1)
+     ✓ is stored per execution; detected, recorded-only network and refused rules flag it red 2347ms
+ ✓ tests/agentTranscript/archive.test.ts (2 tests) 6259ms
+   ✓ T6: the archive source (1)
+     ✓ serves from the run directory, then -- after cleanup -- from the archive by ranged reads, never through readArtifact 3746ms
+ ✓ tests/panel/landingWatchSuperseded.test.ts (5 tests) 4316ms
+   ✓ a landing watch the group acceptance took over (#371) (5)
+     ✓ every task done and the acceptance has a result: the watch says supersededBy acceptance 509ms
+     ✓ every task done and the acceptance rerunning (no record): still superseded 377ms
+     ✓ a task still to land: the regression is a problem 428ms
+     ✓ a task added after the acceptance: the acceptance record stays, and the watch's regressions are problems again 462ms
+ ✓ tests/agentTranscript/socketRead.test.ts (6 tests) 3796ms
+ ✓ tests/control/modelReviewSchema.test.ts (5 tests) 4751ms
+   ✓ model-review flags (2)
+     ✓ lists a finding's flag on every involved group; a minor one is listed but not counted; ratify keeps the note 1221ms
+     ✓ a flag with no severity is major (today's meaning), and the card counts exclude minor flags 516ms
+   ✓ the review agent slot (1)
+     ✓ accepts a review selection in the operator's preferences and round-trips it through set-agent-preferences 359ms
+ ✓ tests/control/projectionJournal.test.ts (11 tests) 4768ms
+   ✓ projection journal (11)
+     ✓ retains a bounded invalidation window and reports old sequence gaps 303ms
+     ✓ projects claim, starting, and accepted run/work transitions once per transaction 311ms
+     ✓ projects starting and unknown run transitions without changing authority 324ms
+ ✓ tests/control/taskLabels.test.ts (10 tests) 4732ms
+   ✓ set-task-labels (spec §3.1, criteria L3, L4; §8 R6-R8, R15, R16) (7)
+     ✓ L4: works on a confirmed group and on a running one, never touching the proposal (human ruling L-2) 516ms
+ ✓ tests/agentTranscript/redact.test.ts (58 tests) 2524ms
+ ✓ tests/agentTranscript/runUsageFacts.test.ts (2 tests) 4421ms
+   ✓ a run's usage observation, booking time and split by kind (#285) (2)
+     ✓ the group view carries them, and the brief names a run under way whose used lags 1037ms
+     ✓ the transcripts listing gives the newest write to the run's transcripts, and nothing when none is there 1143ms
+ ✓ tests/control/loopPlanViewFields.test.ts (2 tests) 2517ms
+ ✓ tests/agentTranscript/access.test.ts (6 tests) 3834ms
+   ✓ T5: who reads (1)
+     ✓ an owner and a member read on the Web; a dispatched run is refused on either listener 348ms
+ ✓ tests/control/archiveGroupClosed.test.ts (10 tests) 4733ms
+ ✓ tests/panel/formatFailureWork.test.ts (3 tests) 4284ms
+   ✓ an omp execute format failure's kept work (D7, #158) (3)
+     ✓ the diagnosis names each attempt ref, its commit, the files and the diff stat against the base; a ref not in the repository has no commit 847ms
+     ✓ an absent file (an older ccloop pin) or a malformed one gives no formatFailureWork and no error 459ms
+     ✓ orca run show's human output names the refs, the files changed, the stat and the read-only git to see it 380ms
+ ✓ tests/control/capabilitySchema.test.ts (1 test) 2614ms
+ ✓ tests/control/singleCallWire.test.ts (4 tests) 4178ms
+   ✓ singleCallExecution beside the capability view (single-call estimate spec §4.4) (2)
+     ✓ returns ccloop's answer as given, and refuses an answer without the field 1167ms
+ ✓ tests/panel/reviewNoteRow.test.ts (2 tests) 3727ms
+   ✓ a noted review is shown, never needs-you (#337 C5) (2)
+     ✓ is a warn review-note row in the group's Problems, the summary's note, and no group problem 495ms
+     ✓ group show prints the note, the last round, and accept then a new requirement as next 485ms
+ ✓ tests/control/historyContract.test.ts (6 tests) 2913ms
+ ✓ tests/metrics/cli.test.ts (8 tests) 5180ms
+   ✓ orca decision metrics (E2 spec §7) (8)
+     ✓ matches the golden byte for byte 449ms
+     ✓ ② one projectKey on two paths ⇒ exit 1 376ms
+     ✓ ③ no --as-of and a row dated 2099 ⇒ exit 1 342ms
+ ✓ tests/corrections/recordSeam.test.ts (8 tests) 4435ms
+   ✓ both CLI modes construct their correction the same way (E3 spec §2.3) (4)
+     ✓ record mode: the stored id is the derivation of the stored row 507ms
+     ✓ close mode: the stored id is the derivation of the stored row 529ms
+     ✓ close mode stores the row the person described, not just a self-consistent one 520ms
+     ✓ gives a named rejection for --chose-instead '', not a Zod dump 432ms
+ ✓ tests/control/attemptDeliveryWire.test.ts (3 tests) 3210ms
+   ✓ features: attemptRef v1 (change-sized runs §6.2, O6) (1)
+     ✓ readFeatures accepts a ccloop that advertises attemptRef v1, and refuses the whole answer for any other value 921ms
+ ✓ tests/control/estimatorSettings.test.ts (7 tests) 2674ms
+ ✓ tests/control/spendCaps.test.ts (8 tests) 3284ms
+ ✓ tests/control/estimateRecordFields.test.ts (5 tests) 3295ms
+ ✓ tests/agentTranscript/window.test.ts (22 tests) 3113ms
+ ✓ tests/control/verbSchemas.test.ts (5 tests) 2579ms
+ ✓ tests/control/agentPreferences.test.ts (7 tests) 3207ms
+ ✓ tests/corrections/record.test.ts (4 tests) 4477ms
+   ✓ orca dev correct — record only (spec §14.3 记-1…记-3) (4)
+     ✓ writes one row keyed by the repository's remote, stamped now 457ms
+     ✓ records while another process holds the repo lock 423ms
+     ✓ refuses a linked worktree in record mode too, by the same code 360ms
+     ✓ refuses a second correction on the same decision by the same person, and takes --again 463ms
+ ✓ tests/panel/unreadableGroup.test.ts (4 tests) 2789ms
+ ✓ tests/corrections/injectableClock.test.ts (4 tests) 3898ms
+   ✓ the correction clock is injectable (Task P, E3 spec §2.3) (4)
+     ✓ record mode through correct(argv, { now }) stores at === INSTANT 402ms
+     ✓ close mode through correct(argv, { now }) stores at === INSTANT 624ms
+     ✓ the same input with the same injected clock yields the same stored id, matching the golden Task 7 will assert against 650ms
+ ✓ tests/metrics/collect.test.ts (13 tests) 4298ms
+ ✓ tests/agentTranscript/oversized.test.ts (8 tests) 3342ms
+   ✓ T3: an oversized line (5)
+     ✓ N2: escaped surrogate pairs and raw 4-byte characters straddle every checkpoint; page k from its checkpoint equals the page from byte 0 389ms
+ ✓ tests/scripts/deletionLedger.test.ts (7 tests) 3919ms
+   ✓ the deletion ledger refuses what is not proved (6)
+     ✓ checks a tool entry's mutant list: k_min logs, a killer per mutant, survivors = the killers 339ms
+ ✓ tests/control/estimateSchema.test.ts (39 tests) 2815ms
+ ✓ tests/control/startEnvelope.test.ts (17 tests) 2777ms
+ ✓ tests/control/removedVerb.test.ts (3 tests) 2958ms
+   ✓ the removed integration-check setter (3)
+     ✓ is named nowhere in src, web/src or skills but the retired list 318ms
+ ✓ tests/panel/landingWatchView.test.ts (2 tests) 3275ms
+   ✓ the group view's landing watch (#269) (2)
+     ✓ the group view carries the regression and its problem code 525ms
+     ✓ a group with no record carries none 375ms
+ ✓ tests/agentTranscript/runViewUsageUnknown.test.ts (1 test) 3495ms
+   ✓ the run view's usageUnknown (#321 C) (1)
+     ✓ is true while the run's stored usage is unknown, and absent while it is known 890ms
+ ✓ tests/control/overExpectation.test.ts (4 tests) 4650ms
+   ✓ over the expectation (spec §2.4) (4)
+     ✓ the first booking over the expectation writes one row, marks the task and the card turns amber 542ms
+     ✓ a second booking over it writes no second row 496ms
+     ✓ an unknown usage writes no over-expectation row and no pause 473ms
+     ✓ a legacy finite group's views gain no key 457ms
+ ✓ tests/corrections/gitignoredLedger.test.ts (1 test) 3443ms
+   ✓ orca dev correct --close — a gitignored ledger path is a named refusal, not a crash (round-4 review, item 2) (1)
+     ✓ refuses with ledger-commit-refused and exit 5, naming --close and never claiming the file was staged 718ms
+ ✓ tests/corrections/ledgerCommitRefusalMessage.test.ts (1 test) 3609ms
+   ✓ orca dev correct --close — hook-refused commit names the actual recovery (round-4 review, item 1) (1)
+     ✓ stderr names --close and the correction id when the original run was a one-shot close 947ms
+ ✓ tests/control/labels.test.ts (14 tests) 2391ms
+ ✓ tests/panel/recoveryFinishedHidden.test.ts (2 tests) 2875ms
+ ✓ tests/control/estimatePromptV2.test.ts (13 tests) 3038ms
+ ✓ tests/panel/scanPanelText.test.ts (3 tests) 3890ms
+   ✓ nothing left to translate (spec §6.5 backstop) (1)
+     ✓ leaves nothing in web/src for a person to read but the allow-list 626ms
+ ✓ tests/panel/permissions.test.ts (6 tests) 3218ms
+ ✓ tests/control/shutdownHealing.test.ts (4 tests) 4169ms
+   ✓ startup recovery heals empty-frozen-set shutdown intents (issue-fixes spec §3.2 (2)) (4)
+     ✓ deletes the intent, clears stopped, keeps the revision, advances the projection once, records stop-cleared, and start then succeeds 317ms
+     ✓ a stranded v8 store migrates, heals, renders a run with startedAt null, and then dispatches the queued wake and refuses a second start 308ms
+ ✓ tests/panel/runDiagnosisFailureCause.test.ts (2 tests) 3062ms
+ ✓ tests/corrections/pendingTarget.test.ts (5 tests) 4077ms
+   ✓ the corrections store's pending target (control run decisions Task 10) (5)
+     ✓ refuses orca dev correct --close on a pending-target correction by name 490ms
+ ✓ tests/control/verifyTopUp.test.ts (5 tests) 2946ms
+ ✓ tests/panel/webParity.test.ts (1 test) 2729ms
+ ✓ tests/corrections/coarseTargets.test.ts (11 tests) 3234ms
+ ✓ tests/panel/controlConfigPort.test.ts (8 tests) 2718ms
+ ✓ tests/corrections/derive.test.ts (9 tests) 2730ms
+ ✓ tests/metrics/discover.test.ts (7 tests) 3748ms
+ ✓ tests/corrections/projectKeyNotKeyable.test.ts (2 tests) 3367ms
+ ✓ tests/corrections/projectKey.test.ts (5 tests) 3416ms
+ ✓ tests/control/workItemCategory.test.ts (9 tests) 3040ms
+ ✓ tests/agentTranscript/index.test.ts (7 tests) 2757ms
+ ✓ tests/corrections/storeLock.test.ts (6 tests) 2327ms
+ ✓ tests/corrections/store.test.ts (10 tests) 2659ms
+ ✓ tests/corrections/withdrawals.test.ts (8 tests) 2692ms
+ ✓ tests/corrections/fields.test.ts (6 tests) 2876ms
+ ✓ tests/ledger/undoExecutable.test.ts (17 tests) 2949ms
+ ✓ tests/scheduler/planFile.test.ts (14 tests) 2727ms
+ ✓ tests/ledger/validateLine.test.ts (53 tests) 2689ms
+ ✓ tests/metrics/report.test.ts (8 tests) 2814ms
+ ✓ tests/entry/skill.test.ts (9 tests) 2734ms
+ ✓ tests/metrics/lenientRead.test.ts (9 tests) 2620ms
+ ✓ tests/control/declaredContextWindow.test.ts (3 tests) 2378ms
+ ✓ tests/control/webProtocol.test.ts (14 tests) 2232ms
+ ✓ tests/ledger/appendEvents.test.ts (5 tests) 2422ms
+ ✓ tests/metrics/resolve.test.ts (7 tests) 2543ms
+ ✓ tests/ledger/writer.test.ts (25 tests) 3230ms
+ ✓ tests/metrics/noteCodes.test.ts (4 tests) 3235ms
+ ✓ tests/ledger/validateFile.test.ts (15 tests) 3253ms
+ ✓ tests/ledger/noChangeUndo.test.ts (4 tests) 3197ms
+ ✓ tests/metrics/compute.test.ts (16 tests) 3028ms
+ ✓ tests/ledger/correctionSchema.test.ts (12 tests) 3069ms
+ ✓ tests/corrections/args.test.ts (19 tests) 2605ms
+ ✓ tests/ledger/appendOnly.test.ts (10 tests) 2347ms
+ ✓ tests/metrics/highTier.test.ts (5 tests) 2276ms
+ ✓ tests/panel/chainLauncher.test.ts (2 tests) 2185ms
+ ✓ tests/commands/groupJsonPaths.test.ts (2 tests) 2094ms
+ ✓ tests/ledger/overturnedEvent.test.ts (10 tests) 2102ms
+ ✓ tests/corrections/target.test.ts (5 tests) 1964ms
+
+ Test Files  132 passed (132)
+      Tests  1169 passed (1169)
+   Start at  14:34:27
+   Duration  92.28s (tests 76%, setup 12%, transform 6%, import 6%)
+
+JSON report written to /private/tmp/claude-501/s/957305457100/scratchpad/clone-npmtest-r85a/.git/orca-gate/last-run.root.json
+
+ RUN  v5.0.3 /private/tmp/claude-501/s/957305457100/scratchpad/clone-npmtest-r85a/web
+
+ ✓ tests/groupFullSuiteWarning.test.tsx (18 tests) 218ms
+ ✓ tests/fullSuiteUnset.test.tsx (4 tests) 207ms
+ ✓ tests/taskLabels.test.tsx (16 tests) 739ms
+ ✓ tests/decisionDetail.test.tsx (8 tests) 689ms
+
+ Test Files  4 passed (4)
+      Tests  46 passed (46)
+   Start at  14:35:59
+   Duration  2.86s (transform 34%, environment 32%, tests 22%, import 10%, setup 2%)
+
+JSON report written to /private/tmp/claude-501/s/957305457100/scratchpad/clone-npmtest-r85a/.git/orca-gate/last-run.web.json
+test-affected: 0 skipped tests
+test-affected: JSON report: /private/tmp/claude-501/s/957305457100/scratchpad/clone-npmtest-r85a/.git/orca-gate/last-run.json (vitest results beside it: last-run.root.json, last-run.web.json)
+test-affected: load at end: 14:36  up 12 days,  8:57, 2 users, load averages: 46.44 66.86 65.19
+test-affected: that was npm test (exit 0); 49 files were deferred to npm run test:full
+EXIT 0
