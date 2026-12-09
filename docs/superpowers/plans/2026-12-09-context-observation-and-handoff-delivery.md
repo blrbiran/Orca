@@ -58,7 +58,9 @@ added in Phase 3).
 ## State at hand-off (2026-12-09, phases 2-3 subagent)
 
 - **Phase 2 done** on ccloop `feat/644-context-usage` (worktree `ccloop-wt/644-r8-context`, off ccloop main `d1a4dcf`),
-  commits `135fbe1`, `4cbddca`, `5e90390` (tip; full SHA in the subagent's report). Not pushed, not merged.
+  commits `135fbe1`, `4cbddca`, `5e90390`, `817a235`, `628753d` (tip `628753dfc97fbe45cad898e7ea4e8982e393ef51`). Not
+  pushed, not merged. `817a235`: the adapters create `run/context-usage` (not its parents) at a phase call's start and a
+  write never creates a directory, so a writer that outlives a cleanup cannot bring a run directory back.
 - **As built, where it differs from spec §2.3/§4 (each a reversible call, Rule 1 tier 2):**
   1. Files live at `<runDir>/context-usage/<kind>.<attempt>.<phase>.<callId>.json`, beside the call directories, not in
      them: `tests/runtime/claude/claudeAgentAdapter.test.ts:133` pins a call directory's exact file set.
@@ -76,7 +78,14 @@ added in Phase 3).
   open point). Logs `/tmp/ccloop-644-r8/codex-formula-40*.json*`.
 - Criteria K-C1..K-C5 plus single-call guard, adapter wiring, iterations skip, opt-in: each seen red under its named
   mutation in a `git clone --local` copy, clone diff 0/0 bytes after each (`/tmp/ccloop-644-r8/mut-*.log`,
-  `/tmp/ccloop-644-r8/mut-results-2.txt`).
+  `/tmp/ccloop-644-r8/mut-results-{2,3,late}.txt`, `mut-single-call-guard-both.log`). The single-call criterion goes
+  red only with both guards removed (the env path and the directory creation).
+- **ccloop gate: red, on load.** `npm test -- --base main` at `628753d` (188 files, load 70 -> 41):
+  `/tmp/ccloop-644-r8/ccloop-npm-test-3.log`, exit 1, 69 red in 16 files, all timeouts / unsealed workers /
+  `ENOTEMPTY`. Rerun, not a gate: the 16 files serially (`/tmp/ccloop-644-r8/ccloop-rerun-3.log`) leave 13 red in 2
+  files; `ompVerificationOnlyRecovery` alone then 14/14 (`ccloop-rerun-omp-vor.log`); `savedResultRecovery.native`
+  run at the same time on the branch and on an unmodified `d1a4dcf` clone: 3/28 red on each, same `ENOTEMPTY` shape
+  (`ab-main-native.log`, `ab-branch-native.log`), the known load flake. A low-load green gate was not seen.
 - **Phase 3 not started: stopped by instruction.** `scripts/pin-ccloop.mjs` installs `github:blrbiran/ccloop#<sha>`,
   which needs the ccloop commit on GitHub; the controller pushes ccloop first. Orca worktree `Orca-wt/644-r8-context-2`
   on `feat/644-context-activation` (off Orca main `0a64a68b`) holds only this note.
