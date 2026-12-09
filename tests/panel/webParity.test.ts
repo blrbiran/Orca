@@ -49,6 +49,8 @@ describe("the activity kinds the Web reads are the wire enum's", () => {
 // #644 R8-4: likewise the nine widened views (summary, control summary, overview, group, requirement, group decisions)
 // and the command payloads R8-3 moved; their `??` normalisations went with them, since the web/tests fixtures now carry
 // the server's absent-meaning defaults (web/tests/fixtures/board.ts). Ledger 644-r8-4-identity-bridges.
+// #644 R8-5 (h): that frozen copy and its oracle are deleted -- every moved type is the server's one symbol and the
+// Web typecheck reads it at its readers. Ledger 644-r8-5-frozen-oracle.
 
 // #644 R8-5: the flow settings bridges (flowSettingsServerToWeb / WebToServer) and the decision-kind bridges left: both
 // sides are one symbol since R8-3 (flow settings) and R8-5 (DECISION_KINDS in src/shared). Ledger 644-r8-5-value-lists.
