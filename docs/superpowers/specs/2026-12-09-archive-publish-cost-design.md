@@ -135,3 +135,16 @@ The design above is amended as follows; where this section and §2–§3 differ,
   which a user cannot set). Deferred with reason: renaming the git bundle into staging instead of copying it (needs the
   bundle created in the store's staging under the same umask rules; measured separately); bounded concurrency in
   `captureTree` (after async fsyncs land, measure first).
+
+## 7. Implemented and measured (R9-4 implementation subagent, 2026-12-09, branch `perf/644-r9-archive`, commit `2873e94e`)
+
+Appended; §1–§6 unchanged. No existing criterion changed. New criteria: `tests/control/archivePublishCost.test.ts` (six)
+and two cases in `tests/control/artifactDataMissing.test.ts`; each seen red under its named mutation (M1a, M1b, M2, M3,
+M4a, M4b, M5, M6a, M6b, listed in `docs/superpowers/plans/2026-12-09-archive-publish-cost.md`) in a `git clone --local`
+copy of `2873e94e`.
+
+Bench, interleaved before (main `fe2a8ba6`) / after (`2873e94e`), 3 runs each, load 50–66 (`uptime` per run, 10 cores):
+`archbench.mts` (60 × `archiveFile`) new 6,522 / 7,486 / 6,576 ms → 6,887 / 4,374 / 6,604 ms; duplicates 5,397 / 4,432 /
+4,600 ms → 1,950 / 1,302 / 1,310 ms. The same 60 files through `captureTree` (C5 applies only there), load 32–46: new
+8,480 / 13,095 / 11,371 ms → 5,377 / 5,070 / 4,516 ms; duplicates 5,634 / 8,726 / 8,630 ms → 2,385 / 2,271 / 2,446 ms.
+Command: `TMPDIR=<dir> ./node_modules/.bin/tsx <copy of archbench.mts>` with its imports pointed at each tree.
