@@ -1,0 +1,16 @@
+mutation: src/flow/settings.ts: s/^  rerunAskTimeoutSeconds: Sourced<number>;/  rerunAskTimeoutSecondsX: Sourced<number>;/
+ src/flow/settings.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+src/flow/settings.ts(123,5): error TS2561: Object literal may only specify known properties, but 'rerunAskTimeoutSeconds' does not exist in type 'FlowSettingsRead'. Did you mean to write 'rerunAskTimeoutSecondsX'?
+web/src/FlowSettings.tsx(237,106): error TS2551: Property 'rerunAskTimeoutSeconds' does not exist on type 'FlowSettingsRead'. Did you mean 'rerunAskTimeoutSecondsX'?
+web/src/FlowSettings.tsx(238,32): error TS2345: Argument of type '["settings.flows.seconds", { n: unknown; }]' is not assignable to parameter of type '[key: "settings.flows.seconds" | "settings.flows.seconds"[], options?: (Omit<{ readonly n: unknown; }, "context"> & { n: string | number; } & { context?: unknown; }) | undefined] | [key: string | string[], options: { ...; } & ... 1 more ... & { ...; }] | [key: ...]'.
+  Type '["settings.flows.seconds", { n: unknown; }]' is not assignable to type '[key: string | string[], defaultValue: string, options?: ({ readonly n: unknown; } & $Dictionary) | undefined]'.
+    Type at position 1 in source is not compatible with type at position 1 in target.
+      Type '{ n: unknown; }' is not assignable to type 'string'.
+web/src/FlowSettings.tsx(239,59): error TS18046: 'draft' is of type 'unknown'.
+web/src/FlowSettings.tsx(239,74): error TS18046: 'draft' is of type 'unknown'.
+web/src/FlowSettings.tsx(240,127): error TS2322: Type 'unknown' is not assignable to type 'string | number | readonly string[] | undefined'.
+web/tests/flowSettings.test.tsx(27,29): error TS2561: Object literal may only specify known properties, but 'rerunAskTimeoutSeconds' does not exist in type 'FlowSettingsRead'. Did you mean to write 'rerunAskTimeoutSecondsX'?
+web/tests/sectionUnmount.test.tsx(23,35): error TS2352: Conversion of type '{ effects: { local: { value: "confirm"; source: "builtin"; lockedBy: null; }; cost: { value: "confirm"; source: "builtin"; lockedBy: null; }; external: { value: "confirm"; source: "builtin"; lockedBy: null; }; irreversible: { value: "confirm"; source: "builtin"; lockedBy: null; }; }; ... 6 more ...; locks: never[]; }' to type 'FlowSettingsRead' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Property 'rerunAskTimeoutSecondsX' is missing in type '{ effects: { local: { value: "confirm"; source: "builtin"; lockedBy: null; }; cost: { value: "confirm"; source: "builtin"; lockedBy: null; }; external: { value: "confirm"; source: "builtin"; lockedBy: null; }; irreversible: { value: "confirm"; source: "builtin"; lockedBy: null; }; }; ... 6 more ...; locks: never[]; }' but required in type 'FlowSettingsRead'.
+exit=2

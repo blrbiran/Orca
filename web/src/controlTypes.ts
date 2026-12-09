@@ -102,6 +102,15 @@ import type {
   AgentInstallationStateV1,
 } from "../../src/control/agentInstallationProtocol.js";
 export type { AgentInstallationObservationV1, AgentInstallationPreviewV1, AgentInstallationStateV1 };
+import type {
+  FlowEffectClass as FlowEffectClassV1, FlowLevelSetting as FlowLevelSettingV1, FlowLevel as FlowLevelV1,
+  FlowLockablePath as FlowLockablePathV1, FlowLockablePath as FlowLockV1, GlobalFlowsLayer as FlowsLayerV1,
+} from "../../src/flow/settingsSchema.js";
+export type { FlowEffectClassV1, FlowLevelSettingV1, FlowLevelV1, FlowLockablePathV1, FlowLockV1, FlowsLayerV1 };
+import type {
+  ResolvedLevel as FlowResolvedLevelV1, FlowSettingsRead as FlowSettingsReadV1, Sourced as FlowSourcedV1,
+} from "../../src/flow/settings.js";
+export type { FlowResolvedLevelV1, FlowSettingsReadV1, FlowSourcedV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 
@@ -175,20 +184,6 @@ export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
 export type RequirementDraftEditPayloadV1 = { draftNo: number; draftHash: string;
   // Tester #384: the edit names the pairs (`--pair`) or asks for all of them; the Web button keeps the old one-shot meaning.
   edit: { kind: "apply-parallel-candidates"; pairs?: Array<{ before: string; after: string }>; all?: true } | { kind: "add-implied-path"; taskId: string; path: string } };
-/** Flow engine spec §11.2: a layer's `flows` (the global one alone carries `locks`). */
-export type FlowLevelSettingV1 = "apply-flag" | "confirm" | "stage-only" | "follow-template";
-export type FlowLockV1 = "effects.local" | "effects.cost" | "effects.external" | "effects.irreversible" | "allowedSkillSources" | "budgets.tokensPerRun";
-export type FlowsLayerV1 = {
-  effects?: { local?: FlowLevelSettingV1; cost?: FlowLevelSettingV1; external?: FlowLevelSettingV1; irreversible?: FlowLevelSettingV1 };
-  rerunReview?: "auto" | "review";
-  rerunAskTimeoutSeconds?: number;
-  roles?: Record<string, { agent: string; model?: string }>;
-  allowedSkillSources?: string[];
-  budgets?: { tokensPerRun?: number };
-  /** Gaps spec §8.2: presets per template and param. */
-  paramDefaults?: Record<string, Record<string, string | number | boolean>>;
-  locks?: FlowLockV1[];
-};
 // R8-3 residue: no route sends a settings layer and nothing in web/ reads this type (a deletion candidate, R8-5).
 export type ChecksLayerV1 = {
   integrationCheck?: { enabled?: boolean; trigger?: CheckTriggerV1; command?: string | null };
@@ -252,21 +247,7 @@ export type SavedResultEligibilityV1={status:"unavailable";reason:string}|{statu
  * from its store (src/flow/views.ts, typed `unknown` there), so their copies here name only what the run page reads.
  */
 export const WEB_FLOW_EFFECT_CLASSES = ["local", "cost", "external", "irreversible"] as const;
-export type FlowEffectClassV1 = (typeof WEB_FLOW_EFFECT_CLASSES)[number];
-export type FlowLevelV1 = "apply-flag" | "confirm" | "stage-only";
 export const WEB_FLOW_LOCKABLE_PATHS = ["effects.local", "effects.cost", "effects.external", "effects.irreversible", "allowedSkillSources", "budgets.tokensPerRun"] as const;
-export type FlowLockablePathV1 = (typeof WEB_FLOW_LOCKABLE_PATHS)[number];
-export type FlowSourcedV1<T> = { value: T; source: "project" | "global" | "builtin"; lockedBy: "global" | null; overriddenByLock?: T };
-export type FlowSettingsReadV1 = {
-  effects: Record<FlowEffectClassV1, FlowSourcedV1<FlowLevelSettingV1>>;
-  rerunReview: FlowSourcedV1<"auto" | "review">;
-  rerunAskTimeoutSeconds: FlowSourcedV1<number>;
-  roles: FlowSourcedV1<Record<string, { agent: string; model?: string }>>;
-  allowedSkillSources: FlowSourcedV1<string[] | null>;
-  budgets: { tokensPerRun: FlowSourcedV1<number> };
-  paramDefaults: Record<string, Record<string, FlowSourcedV1<string | number | boolean>>>;
-  locks: FlowLockablePathV1[];
-};
 export type FlowListV1 = {
   schema: "orca-flow-list-v1";
   runs: Array<{ flowRunId: string; groupId: string; templateRef: string; state: string; poolTokens: number; poolDrawn: number; projectId: string | null; dir: string | null; needsYou: number; scheduled: FlowRunScheduledV1 | null }>;
@@ -296,7 +277,6 @@ export type FlowAskV1 =
   | { kind: "input"; question: string; candidates: string[]; unclassed?: boolean }
   | { kind: "confirmation"; what: string; payloadSummary: string; unclassed?: boolean }
   | { kind: "clarify-round"; roundNo: number };
-export type FlowResolvedLevelV1 = { value: FlowLevelV1; source: "project" | "global" | "template" | "builtin" | "schedule"; lockedBy: "global" | null; overriddenByLock?: FlowLevelV1 };
 export type FlowExecutionViewV1 = {
   seq: number; state: string; reasons: string[]; planNo: number | null; childGroupId: string | null; by: string; via: string;
   flags: string[]; failure: string | null;
