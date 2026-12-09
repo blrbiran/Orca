@@ -344,3 +344,67 @@ export const RequirementDraftAcceptPayloadV1_mutual: Mutual<F.RequirementDraftAc
 export const RequirementDraftAcceptPayloadV1_noAny: NoAny<W.RequirementDraftAcceptPayloadV1> = true;
 // RequirementDraftAcceptPayloadV1: Exact waived: the server also declares withoutFullSuite.
 export const RequirementDraftAcceptPayloadV1_json: Json<W.RequirementDraftAcceptPayloadV1> = true;
+export const AcceptanceFailureIdentityV1_mutual: Mutual<F.AcceptanceFailureIdentityV1, W.AcceptanceFailureIdentityV1> = true;
+export const AcceptanceFailureIdentityV1_noAny: NoAny<W.AcceptanceFailureIdentityV1> = true;
+export const AcceptanceFailureIdentityV1_exact: Exact<F.AcceptanceFailureIdentityV1, W.AcceptanceFailureIdentityV1> = true;
+export const AcceptanceFailureIdentityV1_json: Json<W.AcceptanceFailureIdentityV1> = true;
+export const AcceptanceIdentityComparisonV1_mutual: Mutual<F.AcceptanceIdentityComparisonV1, W.AcceptanceIdentityComparisonV1> = true;
+export const AcceptanceIdentityComparisonV1_noAny: NoAny<W.AcceptanceIdentityComparisonV1> = true;
+export const AcceptanceIdentityComparisonV1_exact: Exact<F.AcceptanceIdentityComparisonV1, W.AcceptanceIdentityComparisonV1> = true;
+export const AcceptanceIdentityComparisonV1_json: Json<W.AcceptanceIdentityComparisonV1> = true;
+export const AcceptanceTestChangesV1_mutual: Mutual<F.AcceptanceTestChangesV1, W.AcceptanceTestChangesV1> = true;
+export const AcceptanceTestChangesV1_noAny: NoAny<W.AcceptanceTestChangesV1> = true;
+// AcceptanceTestChangesV1: Exact waived: the server also declares error.
+export const AcceptanceTestChangesV1_json: Json<W.AcceptanceTestChangesV1> = true;
+export const IntermittentCheckV1_mutual: Mutual<F.IntermittentCheckV1, W.IntermittentCheckV1> = true;
+export const IntermittentCheckV1_noAny: NoAny<W.IntermittentCheckV1> = true;
+export const IntermittentCheckV1_exact: Exact<F.IntermittentCheckV1, W.IntermittentCheckV1> = true;
+export const IntermittentCheckV1_json: Json<W.IntermittentCheckV1> = true;
+export const GroupAcceptanceV1_mutual: Mutual<F.GroupAcceptanceV1, W.GroupAcceptanceV1> = true;
+export const GroupAcceptanceV1_noAny: NoAny<W.GroupAcceptanceV1> = true;
+// GroupAcceptanceV1: Exact waived: the server also declares testChanges.error, fullSuite.reported.
+export const GroupAcceptanceV1_json: Json<W.GroupAcceptanceV1> = true;
+export const AcceptanceEvidenceV1_mutual: Mutual<F.AcceptanceEvidenceV1, W.AcceptanceEvidenceV1> = true;
+export const AcceptanceEvidenceV1_noAny: NoAny<W.AcceptanceEvidenceV1> = true;
+export const AcceptanceEvidenceV1_exact: Exact<F.AcceptanceEvidenceV1, W.AcceptanceEvidenceV1> = true;
+export const AcceptanceEvidenceV1_json: Json<W.AcceptanceEvidenceV1> = true;
+export const SuiteCountBaselineV1_mutual: Mutual<F.SuiteCountBaselineV1, W.SuiteCountBaselineV1> = true;
+export const SuiteCountBaselineV1_noAny: NoAny<W.SuiteCountBaselineV1> = true;
+export const SuiteCountBaselineV1_exact: Exact<F.SuiteCountBaselineV1, W.SuiteCountBaselineV1> = true;
+export const SuiteCountBaselineV1_json: Json<W.SuiteCountBaselineV1> = true;
+export const CheckRunCommandV1_mutual: Mutual<F.CheckRunCommandV1, W.CheckRunCommandV1> = true;
+export const CheckRunCommandV1_noAny: NoAny<W.CheckRunCommandV1> = true;
+export const CheckRunCommandV1_exact: Exact<F.CheckRunCommandV1, W.CheckRunCommandV1> = true;
+export const CheckRunCommandV1_json: Json<W.CheckRunCommandV1> = true;
+export const LandingWatchV1_mutual: Mutual<F.LandingWatchV1, W.LandingWatchV1> = true;
+export const LandingWatchV1_noAny: NoAny<W.LandingWatchV1> = true;
+export const LandingWatchV1_exact: Exact<F.LandingWatchV1, W.LandingWatchV1> = true;
+export const LandingWatchV1_json: Json<W.LandingWatchV1> = true;
+export const AllowanceRequestKindV1_mutual: Mutual<F.AllowanceRequestKindV1, W.AllowanceRequestKindV1> = true;
+export const AllowanceRequestKindV1_noAny: NoAny<W.AllowanceRequestKindV1> = true;
+export const AllowanceRequestKindV1_exact: Exact<F.AllowanceRequestKindV1, W.AllowanceRequestKindV1> = true;
+export const AllowanceRequestKindV1_json: Json<W.AllowanceRequestKindV1> = true;
+export const GroupAllowanceV1_mutual: Mutual<F.GroupAllowanceV1, W.GroupAllowanceV1> = true;
+export const GroupAllowanceV1_noAny: NoAny<W.GroupAllowanceV1> = true;
+export const GroupAllowanceV1_exact: Exact<F.GroupAllowanceV1, W.GroupAllowanceV1> = true;
+export const GroupAllowanceV1_json: Json<W.GroupAllowanceV1> = true;
+export const AllowRequestV1_mutual: Mutual<F.AllowRequestV1, W.AllowRequestV1> = true;
+export const AllowRequestV1_noAny: NoAny<W.AllowRequestV1> = true;
+export const AllowRequestV1_exact: Exact<F.AllowRequestV1, W.AllowRequestV1> = true;
+export const AllowRequestV1_json: Json<W.AllowRequestV1> = true;
+export const KnownRedAtBaseV1_mutual: Mutual<F.KnownRedAtBaseV1, W.KnownRedAtBaseV1> = true;
+export const KnownRedAtBaseV1_noAny: NoAny<W.KnownRedAtBaseV1> = true;
+export const KnownRedAtBaseV1_exact: Exact<F.KnownRedAtBaseV1, W.KnownRedAtBaseV1> = true;
+export const KnownRedAtBaseV1_json: Json<W.KnownRedAtBaseV1> = true;
+export const PostMergeCheckV1_mutual: Mutual<F.PostMergeCheckV1, W.PostMergeCheckV1> = true;
+export const PostMergeCheckV1_noAny: NoAny<W.PostMergeCheckV1> = true;
+// PostMergeCheckV1: Exact waived: the server also declares intermittent.
+export const PostMergeCheckV1_json: Json<W.PostMergeCheckV1> = true;
+export const NoChangeCompletionV1_mutual: Mutual<F.NoChangeCompletionV1, W.NoChangeCompletionV1> = true;
+export const NoChangeCompletionV1_noAny: NoAny<W.NoChangeCompletionV1> = true;
+export const NoChangeCompletionV1_exact: Exact<F.NoChangeCompletionV1, W.NoChangeCompletionV1> = true;
+export const NoChangeCompletionV1_json: Json<W.NoChangeCompletionV1> = true;
+export const PreexistingFailureV1_mutual: Mutual<F.PreexistingFailureV1, W.PreexistingFailureV1> = true;
+export const PreexistingFailureV1_noAny: NoAny<W.PreexistingFailureV1> = true;
+// PreexistingFailureV1: Exact waived: the server also declares verificationNote.
+export const PreexistingFailureV1_json: Json<W.PreexistingFailureV1> = true;

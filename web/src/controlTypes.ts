@@ -15,14 +15,17 @@ export type { BudgetAmount };
 import type { Amount } from "../../src/control/types.js";
 export type { Amount };
 import type {
+  AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
-  AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
-  CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1,
-  ContinuationSelectionV1, ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1,
-  DraftViewV1, ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
-  GroupResultsV1, HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1,
-  ImportPlanPayload as ImportPlanPayloadV1, LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1,
-  OverviewIssueV1, OverviewStepV1, PreexistingFailureAnswer as PreexistingFailureAnswerV1, ProfileBindingV1,
+  AllowanceRequestKindV1, AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1,
+  CheckpointViewV1, CheckRunCommandV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1, CommandSuccessV1,
+  CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContinuationSelectionV1,
+  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1,
+  ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, GroupAcceptanceV1,
+  GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1,
+  ImportPlanPayload as ImportPlanPayloadV1, IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1,
+  NoChangeCompletionV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PostMergeCheckV1,
+  PreexistingFailureAnswer as PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
   ProposalEditPayload as ProposalEditPayloadV1, ProposalOperationV1,
   ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1,
   RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
@@ -34,24 +37,28 @@ import type {
   ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
   ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1,
   RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SetLimitPayload as SetLimitPayloadV1,
-  SetTaskLabelsPayload as SetTaskLabelsPayloadV1, SettleUnknownUsagePayloadV1, TaskHandoffContentV1,
-  TaskHandoffViewV1, UsageViewV1, WorkItemProgressV1,
+  SetTaskLabelsPayload as SetTaskLabelsPayloadV1, SettleUnknownUsagePayloadV1, SuiteCountBaselineV1,
+  TaskHandoffContentV1, TaskHandoffViewV1, UsageViewV1, WorkItemProgressV1,
 } from "../../src/control/webProtocol.js";
 export type {
+  AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1, AgentsViewV1, AllocationViewV1,
-  AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CheckpointViewV1, CommandEnvelopeV1,
-  CommandErrorV1, CommandLookupV1, CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContinuationSelectionV1,
-  ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimatePayloadV1, EstimateViewV1,
-  EvidenceManifestV1, FieldProvenanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1,
-  ImportPlanPayloadV1, LiveNoteViewV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
-  PreexistingFailureAnswerV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1,
-  ProposalTargetV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
-  RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1,
-  RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1,
-  RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1,
-  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayloadV1,
-  RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SetLimitPayloadV1, SetTaskLabelsPayloadV1,
-  SettleUnknownUsagePayloadV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageViewV1, WorkItemProgressV1,
+  AllowanceRequestKindV1, AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1,
+  CheckpointViewV1, CheckRunCommandV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1, CommandSuccessV1,
+  CommandTargetV1, ConfirmPayloadV1, ContinuationSelectionV1, ContinueTaskPayloadV1, ControlConfigV1,
+  CriterionAmendmentV1, DraftViewV1, EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
+  GroupAcceptanceV1, GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1,
+  ImportPlanPayloadV1, IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, NoChangeCompletionV1,
+  OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, PostMergeCheckV1,
+  PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1,
+  ProposalSetAgentPayloadV1, ProposalTargetV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1,
+  RequirementAnswerInputV1, RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1,
+  RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1,
+  RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1,
+  ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1,
+  ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1,
+  SetLimitPayloadV1, SetTaskLabelsPayloadV1, SettleUnknownUsagePayloadV1, SuiteCountBaselineV1, TaskHandoffContentV1,
+  TaskHandoffViewV1, UsageViewV1, WorkItemProgressV1,
 };
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
 export type { OperatorNoteV1 };
@@ -540,20 +547,6 @@ export type GroupViewV1 = {
   /** Tester #381: the older estimate instruction the group's newest estimate request used; absent otherwise. */
   estimatorInstruction?: { used: number; newest: number };
 };
-export interface PreexistingFailureV1 {
-  command: string;
-  reportedBy: Array<{ taskId: string; runId: string; chose: string; said?: string }>;
-  sources: Array<"agent" | "base-check">;
-  baseCheck?: { taskId: string; runId: string; at: number };
-  /** Tester #466: agents reported it and Orca's run at the group's base was green; absent otherwise. */
-  notConfirmedAtBase?: { at: number };
-  answer: PreexistingFailureAnswerV1 | null;
-  answered?: { by: string; at: number };
-  /** Task 2 review I-1: false for a group whose requirement review does not run; the row is information only. */
-  answerable: boolean;
-  /** Tester #504: the group is finished; the row is recorded and only a review rerun would use an answer. */
-  onlyRerunUsesIt?: true;
-}
 
 /** src/control/estimateHistory.ts EstimateHistoryView. */
 export interface EstimateHistoryV1 {
@@ -584,72 +577,9 @@ export type UsageModelEntryV1 = {
   model: string | null; input: number; output: number; cacheRead: number; cacheWrite: number; tokens: number;
   reasoning?: number | null; cacheWrite5m?: number | null; cacheWrite1h?: number | null; requests?: number | null; maxRequestInput?: number | null;
 };
-export type AcceptanceFailureIdentityV1 = { key: string; file: string; testPath: string[]; diagnosticHash: string };
-export type AcceptanceIdentityComparisonV1 = {
-  command: string; base: string | null; setupDigest: string; reporter: "node-test-tap-v1"; baselineSource: "stored" | "collected" | "unavailable";
-  tipAttempts: Array<{ exit: string; failureIdentityStatus?: "complete" | "unsupported" | "ambiguous"; failureIdentities?: AcceptanceFailureIdentityV1[]; reportedFailures?: number | null; blockCount?: number; tests?: number | null; tail?: string }>;
-  baseIdentities: AcceptanceFailureIdentityV1[]; tipIdentities: AcceptanceFailureIdentityV1[];
-  reason?: "new-failure" | "non-comparable" | "baseline-unavailable" | "base-green" | "intermittent-introduced" | "intermittent-unidentified-touched";
-};
-export type AcceptanceTestChangesV1 = {
-  base?: string; paths: string[]; weakeningSignals: string[]; digest: string;
-  pendingResult?: "passed" | "failed" | "passed-relative" | "not-needed" | "not-run" | "waived";
-  disposition?: { tip: string; digest: string; by: string; note: string; at: number };
-};
-export type SuiteCountBaselineV1 = { state: "counted" | "unavailable"; tests: number | null; source?: "base-suite" | "failure-baseline" };
-export type AcceptanceEvidenceV1 = {
-  cwd: string | null; head: string | null; trackedFiles: number | null; testFiles: number | null; tests: number | null;
-  baselineTrackedFiles?: number | null; baselineTestFiles?: number | null; baselineTests?: number | null; suiteTests?: Array<number | null>;
-  baselineCount?: SuiteCountBaselineV1; shortfall?: { tests: number; baselineTests: number };
-};
-export type IntermittentCheckV1 = { command: string; classification: "intermittent" | "intermittent-unidentified"; exits: string[]; tests: Array<{ file: string; testPath: string[] }> };
-export type GroupAcceptanceV1 = {
-  tip: string | null; result: "passed" | "passed-relative" | "failed" | "not-needed" | "not-run" | "waived" | "test-change-pending"; why?: "single-landing" | "multi-repo" | "dir" | "work-branch-missing"; landings?: number;
-  commands: CheckRunCommandV1[]; tail?: string; at: number; waived?: { by: string; note: string; at: number }; problem?: string;
-  identityComparisons?: AcceptanceIdentityComparisonV1[]; testChanges?: AcceptanceTestChangesV1;
-  /** Spec 2026-12-02 V1-b: checks red first and green on a whole re-run, not counted against acceptance. */
-  intermittent?: IntermittentCheckV1[];
-  /** Full suite spec 2026-11-12 §4-§5 (#279): the full-suite command and its runs' exits; `warning` never blocks. */
-  fullSuite?: { command: string | null; suggestion: string | null; exits: string[]; flaky: boolean; baseline?: { tip: string; exits: string[]; tail?: string; tests?: number | null };
-    tests?: number | null; invocationTests?: Array<number | null>; baselineCount?: SuiteCountBaselineV1 };
-  evidence?: AcceptanceEvidenceV1;
-  warning?: string;
-  /** Tester follow-up K, item 2: true only on a `passed` acceptance that ran no full suite (none adopted). */
-  passedWithoutFullSuite?: true;
-};
-/** Pre-existing failures spec L4 (#341): a check already known red at a group's base, as `group brief` sends it. */
-export type KnownRedAtBaseV1 = { command: string; base: string; source: "acceptance" | "base-check"; groupId: string; taskId?: string; at: number };
 /** Task 4 review I-1: the confirm step's read -- at the base when one is known, else a prediction at the target's current HEAD. */
+// R8-3 residue: GET .../confirm-known-red sends knownRedAtBase.ts confirmKnownRed's plain object (no schema); that module reaches 83 more src files.
 export type ConfirmKnownRedV1 = { schema: "orca-confirm-known-red-v1"; knownRedAtBase?: KnownRedAtBaseV1[]; atHead?: { head: string; known: KnownRedAtBaseV1[] } };
-/** Tester follow-up G §6.3 (#189): the request an allowance was granted from or covers (src/control/groupAllowances.ts). */
-export type AllowanceRequestKindV1 =
-  | { type: "path"; paths: Array<{ repoKey: string | null; path: string }> }
-  | { type: "pending-decision"; kind: string | null; scope: string | null }
-  | { type: "flagged-decision"; source: string; kind: string | null; scope: string | null };
-export type GroupAllowanceV1 = {
-  allowanceId: string; request: AllowanceRequestKindV1; from: { runId: string } | { pendingId: string } | { decisionId: string };
-  by: string; via: string; principal: string | null; commandId: string; at: number;
-  revoked?: { by: string; via: string; commandId: string; at: number };
-};
-/** The request an allow button names (webProtocol.ts allowRequestPayloadSchema `request`). */
-export type AllowRequestV1 = { kind: "path"; runId: string } | { kind: "pending-decision"; pendingId: string } | { kind: "flagged-decision"; decisionId: string };
-/** Tester follow-up G §6.2 (#269): the landing watch's last record (src/control/landingWatchRecord.ts). */
-export type LandingWatchV1 = {
-  tip: string; at: number; commands: Array<CheckRunCommandV1 & { tail?: string }>;
-  /** Tester #603: commands that did not run (their file is a later task's), counted here rather than carried in `commands`. */
-  notRun?: number;
-  regressions: Array<{ command: string; landedTaskIds: string[]; tip: string; exit: string; tail?: string; since: number; problem: string }>;
-  /** Tester #371: nothing is left to land (the watch stopped), so the group acceptance decides the final tip; the regressions are no longer problems. */
-  supersededBy?: "acceptance";
-};
-/** Tester follow-up E §4 (#245): one command a check Orca ran itself, with its exit ("0" on a pass) and wall-clock time. */
-export type CheckRunCommandV1 = { command: string; exit: string; ms: number };
-export type PostMergeCheckV1 = {
-  result: "passed" | "failed" | "not-needed" | "skipped"; why?: "fast-forward" | "tree-equal" | "no-required-checks" | "no-task" | "stopped";
-  attemptSha: string; mergedSha: string; oldTip: string; commands: CheckRunCommandV1[]; tail?: string;
-};
-/** Tester follow-up G spec §1.2: who decided a task completed with no change ("agent-verifier", "command-checks", "judge", "person", "agent:<client>"), and which time. */
-export interface NoChangeCompletionV1 { runId: string; ordinal: number; decidedBy: string; at: number; why: string | null }
 /** Issue-fixes spec §5.2: one row of Orca's activity record. */
 // Tester follow-up E §2: the activity reader accepts exactly these kinds; tests/panel/webParity.test.ts holds the set equal
 // to the server's ACTIVITY_KINDS.

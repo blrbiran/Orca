@@ -3415,3 +3415,22 @@ export type CriterionAmendmentV1 = z.infer<typeof criterionAmendmentViewSchema>;
 export type RequirementReviewV1 = NonNullable<GroupSummaryV1["requirementReview"]>;
 export type RequirementAnswerInputV1 = z.infer<typeof answerInputSchema>;
 export type RequirementDecisionInputV1 = z.infer<typeof decisionInputSchema>;
+// #644 R8-3 (acceptance and landing): the group summary's acceptance, landing-watch and allowance records, the run view's
+// post-merge check, the work item's no-change completion and the group view's pre-existing failures, named for the Web.
+// Each is the z.infer (or a part of it) of the schema its read route parses with before it sends.
+export type AcceptanceFailureIdentityV1 = z.infer<typeof acceptanceFailureIdentitySchema>;
+export type AcceptanceIdentityComparisonV1 = z.infer<typeof acceptanceIdentityComparisonSchema>;
+export type AcceptanceTestChangesV1 = z.infer<typeof acceptanceTestChangesSchema>;
+export type IntermittentCheckV1 = z.infer<typeof intermittentCheckSchema>;
+export type GroupAcceptanceV1 = NonNullable<GroupSummaryV1["acceptance"]>;
+export type AcceptanceEvidenceV1 = NonNullable<GroupAcceptanceV1["evidence"]>;
+export type SuiteCountBaselineV1 = NonNullable<AcceptanceEvidenceV1["baselineCount"]>;
+export type CheckRunCommandV1 = GroupAcceptanceV1["commands"][number];
+export type LandingWatchV1 = NonNullable<GroupSummaryV1["landingWatch"]>;
+export type AllowanceRequestKindV1 = z.infer<typeof allowanceRequestSchema>;
+export type GroupAllowanceV1 = z.infer<typeof groupAllowanceSchema>;
+export type AllowRequestV1 = z.infer<typeof allowRequestPayloadSchema>["request"];
+export type KnownRedAtBaseV1 = NonNullable<z.infer<typeof groupBriefV1Schema>["knownRedAtBase"]>[number];
+export type PostMergeCheckV1 = NonNullable<RunViewV1["postMergeCheck"]>;
+export type NoChangeCompletionV1 = NonNullable<WorkItemViewV1["noChangeCompletion"]>;
+export type PreexistingFailureV1 = NonNullable<GroupViewV1["preexistingFailures"]>[number];
