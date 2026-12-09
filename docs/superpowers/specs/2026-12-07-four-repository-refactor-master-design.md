@@ -1443,3 +1443,17 @@ Taken, with what changed:
 
 Revised order: R9-1 → R9-2 (merged) → R9-8 test side + R9-3 → R9-10 → R9-9 measurement → R9-4 (hash-first, then
 batching) → R9-6 → R9-11 → R9-5 → R9-7.
+
+### §9.14 Closed: not to be done (operator ruling 2026-12-09: "不值得做的事情就不做了")
+
+Each was measured; reopen only on the named condition. None has its own issue number unless given.
+1. S4 `readGroupFacts` as a standalone slice; S1 remainder (`REGISTRY` read/local rows); `webService.ts` split;
+   `commandScope.ts` fold (#644; S4 also under #646). Reads are 1 ms-class at real group counts (§9.13). Reopen: cold
+   `/open-groups` p50 > 100 ms or incremental > 10 ms at the operator's real group count.
+2. ccmem prompt-hook embedding latency as a performance slice (#644 D9; BM25 CJK ranking evaluated and rejected, paid
+   judge, §3.最新 A(f)). Any further cut changes retrieval quality: an operator product decision, not an agent slice.
+3. Production-side direct git instead of the xcrun shim (#644 R9-8, ~13 ms per call beside agent minutes); ccmem
+   project-key `git` spawn cache (#644 §9.11, ~21 ms, risk of filing memories under the wrong project).
+4. Panel idle RSS/CPU (#644 §9.10 item 6: ~127 MB, ~0.2%).
+5. "Half the code" as a literal target (#644 C6, §9.14 A: duplicated source lines 1–2% in all four repos).
+6. zod 3→4 (Orca + ccloop), SyncSkill Vitest major upgrade: no issue number; not on this line.
