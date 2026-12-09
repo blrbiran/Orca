@@ -12,8 +12,8 @@ import type { CheckRetry } from "../../src/control/taskResultProtocol.js";
 export type { CheckRetry };
 import type { BudgetAmount } from "../../src/control/tokenPolicy.js";
 export type { BudgetAmount };
-import type { Amount } from "../../src/control/types.js";
-export type { Amount };
+import type { Amount, WebWorkKind as WorkKind } from "../../src/control/types.js";
+export type { Amount, WorkKind };
 import type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentInstallationV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1,
@@ -126,8 +126,6 @@ import type { FieldHead as TranscriptFieldV1 } from "../../src/agentTranscript/r
 export type { TranscriptFieldV1 };
 import type { ServedEvent as TranscriptEventV1 } from "../../src/agentTranscript/events.js";
 export type { TranscriptEventV1 };
-
-export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
 
 /** Debug task plan Task 10: one item of GET /api/control/corrections (src/control/correctionState.ts CorrectionListItemV1). */
 // R8-3 residue: correctionState.ts reaches 206 more src files; a leaf would need CorrectionClosedState moved and

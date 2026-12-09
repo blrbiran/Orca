@@ -1,0 +1,10 @@
+mutation: web/src/controlTypes.ts: s/^export type \{ Amount, WorkKind \};$/export type { Amount, WorkKind };
+export type Foo = { a: string };/
+ web/src/controlTypes.ts | 1 +
+ 1 file changed, 1 insertion(+)
+     × every declaration it makes itself is in WEB_ONLY_TYPES, with a reason 79ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected [ 'Foo' ] to deeply equal []
++   "Foo",
+      Tests  1 failed | 2 passed (3)
+exit=0

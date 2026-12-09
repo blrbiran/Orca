@@ -765,3 +765,8 @@ export const SessionCleanupEntryV1_mutual: Mutual<F.SessionCleanupEntryV1, W.Ses
 export const SessionCleanupEntryV1_noAny: NoAny<W.SessionCleanupEntryV1> = true;
 export const SessionCleanupEntryV1_exact: Exact<F.SessionCleanupEntryV1, W.SessionCleanupEntryV1> = true;
 export const SessionCleanupEntryV1_json: Json<W.SessionCleanupEntryV1> = true;
+// R8-5 (d): WorkKind is control/types.ts's WebWorkKind
+export const WorkKind_mutual: Mutual<F.WorkKind, W.WorkKind> = true;
+export const WorkKind_noAny: NoAny<W.WorkKind> = true;
+export const WorkKind_exact: Exact<F.WorkKind, W.WorkKind> = true;
+export const WorkKind_json: Json<W.WorkKind> = true;
