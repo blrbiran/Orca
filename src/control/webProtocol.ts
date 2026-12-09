@@ -3486,3 +3486,9 @@ export type DecisionImportanceV1 = z.infer<typeof decisionImportanceSchema>;
 export type DecisionFlagV1 = NonNullable<GroupDecisionsViewV1["tasks"][number]["runs"][number]["decisions"][number]["flag"]>;
 export type RunSkillLockV1 = NonNullable<RunViewV1["skills"]>["lock"][number];
 export type HandoffFileStateV1 = z.infer<typeof handoffFileStateSchema>;
+// #644 R8-3 (corrections and debug): the correction-debug-open / correction-close payloads (no default, no transform)
+// and the group summary's debug record parts (groupSummarySchema), named for the Web.
+export type CorrectionDebugOpenPayloadV1 = z.infer<typeof correctionDebugOpenPayloadSchema>;
+export type CorrectionClosePayloadV1 = z.infer<typeof correctionClosePayloadSchema>;
+export type DebugInputPieceV1 = NonNullable<NonNullable<GroupSummaryV1["debug"]>["missing"]>[number];
+export type DebugClosingV1 = NonNullable<NonNullable<GroupSummaryV1["debug"]>["closing"]>;

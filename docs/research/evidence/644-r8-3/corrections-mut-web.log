@@ -1,0 +1,4 @@
+web/src/CorrectionsView.tsx(217,46): error TS2345: Argument of type '{ verb: "correction-close"; groupId: string; expectedRevision: number; payload: { undoBlastRadius?: string | undefined; undoCost?: string | undefined; choseInstead?: string | undefined; correctionId: string; undoHow: string; }; }' is not assignable to parameter of type 'CorrectionAction'.
+  Types of property 'payload' are incompatible.
+    Object literal may only specify known properties, but 'undoHow' does not exist in type '{ correctionId: string; undoHowX: string; choseInstead?: string | undefined; undoCost?: string | undefined; undoBlastRadius?: string | undefined; }'. Did you mean to write 'undoHowX'?
+exit=2

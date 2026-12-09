@@ -21,7 +21,8 @@ import type {
   AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
   CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
   CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
-  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DecisionFlagV1,
+  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CorrectionClosePayloadV1,
+  CorrectionDebugOpenPayloadV1, CriterionAmendmentV1, DebugClosingV1, DebugInputPieceV1, DecisionFlagV1,
   DecisionImportanceV1, DecisionWhereV1, DraftViewV1, EstimateHistoryV1, ReestimatePayload as EstimatePayloadV1,
   EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
   GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1, GroupIntegrationViewV1, GroupMultiDirV1,
@@ -55,7 +56,8 @@ export type {
   AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
   CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
   CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
-  ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DecisionFlagV1, DecisionImportanceV1, DecisionWhereV1,
+  ContinueTaskPayloadV1, ControlConfigV1, CorrectionClosePayloadV1, CorrectionDebugOpenPayloadV1,
+  CriterionAmendmentV1, DebugClosingV1, DebugInputPieceV1, DecisionFlagV1, DecisionImportanceV1, DecisionWhereV1,
   DraftViewV1, EstimateHistoryV1, EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
   FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1,
   GroupIntegrationViewV1, GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1,
@@ -196,13 +198,9 @@ export type GroupSummaryV1 = {
   scheduleStart?: { scheduleId: string; name: string; slot: number; waitingReason: string | null };
 };
 
-/** Debug task plan Task 3: a piece of the frozen input that could not be read (src/control/debugInput.ts). */
-export type DebugInputPieceV1 = "run" | "base" | "attemptSha" | "objects" | "contract";
-/** Debug task plan Task 9: what a debug run's landing did about its correction (src/control/driveRecord.ts closingSchema). */
-export type DebugClosingV1 = { state: "written"; relPath: string; fixRunId: string } | { state: "refused"; reason: string }
-  | { state: "chose-instead-missing" } | { state: "closed-by-human-first"; commit: string };
-
 /** Debug task plan Task 10: one item of GET /api/control/corrections (src/control/correctionState.ts CorrectionListItemV1). */
+// R8-3 residue: correctionState.ts reaches 206 more src files; a leaf would need CorrectionClosedState moved and
+// ClosingRecord re-homed (debugChecks.ts reaches 57 more). CorrectionListV1 wraps it (the route builds the object inline).
 export type CorrectionListItemV1 = {
   correction: {
     id: string; projectKey: string; decisionId?: string; runId?: string; pendingId?: string;
@@ -215,9 +213,6 @@ export type CorrectionListItemV1 = {
   withdrawn: { by: string; at: string } | null;
 };
 export type CorrectionListV1 = { schema: "orca-correction-list-v1"; corrections: CorrectionListItemV1[] };
-/** Debug task plan Tasks 6, 11 (src/control/webProtocol.ts): the open and the manual close. */
-export type CorrectionDebugOpenPayloadV1 = { correctionId: string; reopen?: boolean; undoHow?: string; checks?: string[] };
-export type CorrectionClosePayloadV1 = { correctionId: string; choseInstead?: string; undoHow: string; undoCost?: string; undoBlastRadius?: string };
 /** N1 spec §11.2: one requirement in full (src/control/webProtocol.ts requirementViewSchema, field for field). */
 export type RequirementViewV1 = {
   schema: "orca-requirement-view-v1";
