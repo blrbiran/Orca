@@ -76,7 +76,8 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/webDispatch.ts": { readCanonicalRecord: 3, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot and dispatch envelope records" },
   "src/control/webService.ts": { readCanonicalRecord: 4, readStartEnvelope: 1, table: 0, classes: ["other-kind", "envelope-live"], why: "snapshot, estimate contract records; lost-worker settle of a live blocked run" },
   "src/flow/calls.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "flow call contract record (spec Q3: its prompt is not pruned)" },
-  "src/flow/kernel.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "flow template and output records" },
+  // #644 R9-6: the two reads moved byte for byte with recordOfExecution/writeRecord into kernelBase.ts.
+  "src/flow/kernelBase.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "flow template and output records" },
   "src/panel/attemptReview.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "derived contract record" },
   "src/panel/controlViews.ts": { readCanonicalRecord: 4, readStartEnvelope: 0, table: 2, classes: ["other-kind", "raw-sql"], why: "plan, budget, contract and document records; owner lookup by hash" },
   "src/panel/taskResults.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["loop-only"], why: "identity of a run with task results (loop runs only)" },
