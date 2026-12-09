@@ -547,8 +547,8 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
         allowEmpty
         onClear={() => onDraft(CONTEXT_POLICY_KEY(groupId), BLANK_DRAFT)}
       />
-      {/* Tester follow-up F §1 (#195): nothing in production feeds Orca a context observation, whatever a profile declares,
-          so the threshold is optional and does nothing; said beside the field every time, not only under some profiles. */}
+      {/* Tester follow-up F §1 (#195): the threshold is optional; said beside the field every time. #644 round eight (person's
+          ruling 2026-12-09, activate): it acts under a worker profile that observes context in realtime, and the note says so. */}
       <p role="note" data-testid="context-handoff-inactive">{t("budget.contextUnavailable")}</p>
       <p className="num">
         {/* Issue #79: the ledger's token figures short, as the rest of the panel writes them (TokenInput.tsx shortTokens). */}

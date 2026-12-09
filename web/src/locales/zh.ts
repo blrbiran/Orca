@@ -1304,7 +1304,7 @@ export const zh: Translation<typeof en> = {
     frozenAtConfirmation: "确认时已冻结",
     softNote: " · 宽松：超支事后结算，不会被阻止",
     softCeilingWarning: "正在进行的请求可能在下一次用量观测前超过有限 token 上限；Codex 可能直到整个阶段结束才停。",
-    contextUnavailable: "上下文交接未生效：已安装的 agent 都不报告上下文用量。阈值可不填，填了也不会起作用。",
+    contextUnavailable: "上下文交接只在实时观测上下文的 worker profile 下生效：到达阈值时本次运行交接，任务从交接处继续（连续最多 3 次）。阈值可不填。",
     handoffBlocked: "profile {{profileId}}：交接控制 {{control}} · 交接执行 {{execution}} · 绑定到它的工作不会被调度（claim-capability-unavailable）",
     th: { owner: "归属", bucket: "桶", state: "状态", suggestion: "建议" },
     changeInCard: " 在做法卡片里改",

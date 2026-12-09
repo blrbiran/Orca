@@ -1487,7 +1487,7 @@ export const en = {
     frozenAtConfirmation: "frozen at confirmation",
     softNote: " · soft: an overrun is settled after the fact, not prevented",
     softCeilingWarning: "A running provider request can exceed a finite token limit before the next observation; Codex may not stop until a phase ends.",
-    contextUnavailable: "Context hand-off is not active: no installed agent reports context usage. The threshold is optional and nothing acts on it.",
+    contextUnavailable: "Context hand-off acts only under a worker profile that observes context in realtime: at the threshold the run hands off and its task continues from there (at most 3 times in a row). The threshold is optional.",
     handoffBlocked: "profile {{profileId}}: handoff control {{control}} · handoff execution {{execution}} · work bound to it is not dispatched (claim-capability-unavailable)",
     th: { owner: "owner", bucket: "bucket", state: "state", suggestion: "suggestion" },
     changeInCard: " Change it in the plan card",

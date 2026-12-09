@@ -71,7 +71,9 @@ describe("the budget editor and the loop card in Chinese", () => {
       // Ruling (2026-11-12, tester follow-up F): #195, human ruling 「要改」 -- the context note now says hand-off is not active
       // because no installed agent reports context usage, and the threshold field is optional (was "上下文观测不可用 ·
       // 上下文水位线无法自动交接" and "上下文达到多少 token 时交接（留空则不设）").
-      "上下文交接未生效：已安装的 agent 都不报告上下文用量。阈值可不填，填了也不会起作用。",
+      // #644 round eight (person's ruling 2026-12-09 to activate the context protocol; grant 「批准改写所有必要的判据」): the
+      // note now says when hand-off acts (was "上下文交接未生效：已安装的 agent 都不报告上下文用量。阈值可不填，填了也不会起作用。").
+      "上下文交接只在实时观测上下文的 worker profile 下生效：到达阈值时本次运行交接，任务从交接处继续（连续最多 3 次）。阈值可不填。",
       "profile all：交接控制 阶段结束时 · 交接执行 无 · 绑定到它的工作不会被调度（claim-capability-unavailable）",
       "归属", "桶", "活跃毫秒", "会话数", "建议", "任务 a", "草稿占用", " 在做法卡片里改", "模型 est-1", "采用 2000000", "应用整行", "应用全部建议",
       "估算理由（est-1）", "b · M · 置信度 高 · rationale-x", "组上限", "设置上限", "上下文达到多少 token 时交接（可选；留空则不设）",

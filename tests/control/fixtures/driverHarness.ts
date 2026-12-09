@@ -92,6 +92,12 @@ export interface HarnessOptions {
   memory?: boolean;
   /** Change-sized runs §5.7 (P2): what a keyed run writes into each extra directory (driverPort.ts `extraFiles`). */
   extraFiles?: (workItemId: string, key: string) => Record<string, string>;
+  /** #644 round eight: edits the profile snapshot (declared capabilities; the synthetic ccloop answers the same view). */
+  profile?: (snapshot: ReturnType<typeof profileSnapshot>) => void;
+  /** #644 round eight: the context hand-off threshold confirmation freezes (absent: the fixture's own payload). */
+  contextThreshold?: number | null;
+  /** #644 round eight: runs on the Web fixture right before confirmation (e.g. `setObserved`, ccloop's answer it freezes). */
+  beforeConfirm?: (h: Awaited<ReturnType<typeof webFixture>>) => void;
 }
 
 /**
@@ -100,6 +106,7 @@ export interface HarnessOptions {
  */
 export async function driverHarness(tasks: readonly WebFixtureTask[], options: HarnessOptions = {}) {
   const snapshot = profileSnapshot();
+  options.profile?.(snapshot);
   const h = await webFixture(snapshot, tasks, { tokenPolicy:options.tokenPolicy, ...(options.modelVersion !== undefined ? { modelVersion: options.modelVersion } : {}), killGraceMs: options.killGraceMs, planAgents: options.planAgents, ...(options.integration ? { integration: options.integration } : {}), ...(options.requiredChecks ? { requiredChecks: options.requiredChecks } : {}), ...(options.distinctConfigHash ? { distinctConfigHash: true } : {}), ...(options.storeNow ? { storeNow: options.storeNow } : {}) });
   const repo = await realpath(join(h.root, "repo"));
   git(repo, "init", "-q", "-b", "main");
@@ -110,7 +117,9 @@ export async function driverHarness(tasks: readonly WebFixtureTask[], options: H
   const service = new WebControlService({ ...h.deps, knownRepository: (repoId: string) => repoId in repositories,
     resolveRepository: (repoId: string) => { const path = repositories[repoId]; if (path === undefined) throw new Error(`unknown repository ${repoId}`); return path; },
     ...(options.syncskill ? { syncskill: options.syncskill } : {}) });
+  options.beforeConfirm?.(h);
   const confirmed = await service.confirm(h.command("confirm", { ...(await h.confirmPayload()), budgetMode: options.budgetMode ?? "soft",
+    ...(options.contextThreshold === undefined ? {} : { contextPolicy: { handoffAtContextTokens: options.contextThreshold } }),
     ...(options.integration && options.integration.delivery !== "keep" ? { integrationHash: schemeHash(options.integration) } : {}) }));
   if ("error" in confirmed) throw new Error(`confirm refused: ${JSON.stringify(confirmed.error)}`);
   const fake = fakeCcloopPort({

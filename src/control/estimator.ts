@@ -162,7 +162,9 @@ export function estimateCapabilityDegradationReasons(request: BudgetEstimateRequ
   const reasons: string[] = [...estimatorCompatibility(observation, mode).reasonCodes];
   if (current.contextWindowTokens !== null && current.contextWindowTokens < frozen.contextWindowTokens) reasons.push("context-window-degraded");
   if (order.indexOf(current.usageObservation) < order.indexOf(frozen.usageObservation)) reasons.push("usage-observation-degraded");
-  if (order.indexOf(current.contextObservation) < order.indexOf(frozen.contextObservation)) reasons.push("context-observation-degraded");
+  // #644 round eight (spec 2026-12-09 §4 finding 7, §5 item 3): an estimate is one single call, which never observes
+  // context; ccloop's contextObservation describes its loop phases. It stays recorded in the request but is never a reason
+  // here, so a repin that moves it (either way) does not degrade a queued estimate.
   if (budgetOrder.indexOf(current.budgetEnforcement) < budgetOrder.indexOf(frozen.budgetEnforcement)) reasons.push("budget-enforcement-degraded");
   return [...new Set(reasons)];
 }

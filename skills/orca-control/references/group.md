@@ -98,7 +98,7 @@ confirm the task plan as shown now; it starts when a slot is free unless --hold
 - `--worker-profile <worker-profile>`: bind the worker profile
 - `--handoff-profile <handoff-profile>`: bind the handoff profile
 - `--goal-review-profile <goal-review-profile>`: bind the goal-review profile
-- `--handoff-at-context-tokens <n>`: optional: hand off at this many context tokens (not active: no installed agent reports context usage)
+- `--handoff-at-context-tokens <n>`: optional: hand off at this many context tokens (acts under a worker profile that observes context in realtime)
 - `--accept-shortfall`: confirm although the group's token limit is below its goal-review and handoff allocations (refused limit-below-allocations otherwise)
 - `--without-full-suite`: go on although the requirement names a full suite no task runs and this project sets no full-suite command (refused requirement-full-suite-unset otherwise)
 

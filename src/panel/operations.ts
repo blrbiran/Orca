@@ -734,7 +734,7 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "handoff-at-context-tokens",
               "type": "integer",
-              "summary": "optional: hand off at this many context tokens (not active: no installed agent reports context usage)"
+              "summary": "optional: hand off at this many context tokens (acts under a worker profile that observes context in realtime)"
             },
             {
               "name": "accept-shortfall",

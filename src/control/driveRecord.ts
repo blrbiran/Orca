@@ -164,6 +164,10 @@ export const driveRecordSchema = z.object({
   //   and `attemptDelivery` says whether its envelope carried the key. A run without it archives v1, exactly as before.
   // runRef: the attempt pinned at refs/orca/runs/<runId> in the target (step C, or the archive on a path that never ran C).
   // attemptHead / attemptSource: snapshot v2's `head` and `source` for that attempt (§7.1).
+  // #644 round eight (spec 2026-12-09 §2.3 O2): the last ccloop context reading collect fed to the observation handler
+  // (executionDriver.ts feedContextUsage), so a repeat feeds nothing. Absent on every run that was never observed.
+  contextReading: z.object({ callId: z.string().min(1), revision: safeInteger.positive(), peak: safeInteger.positive(), runPeak: safeInteger.positive(),
+    observedAt: z.string().min(1) }).strict().optional(),
   snapshotVersion: z.literal(2).optional(),
   attemptDelivery: z.literal("ref-v1").optional(),
   runRef: z.object({ ref: z.string().min(1), sha: commitSchema }).strict().nullable().optional(),

@@ -50,7 +50,7 @@ import type { BaseCheckRun } from "./baseCheck.js";
 import { exportResumeBundle, readExistingResumeBundle } from "./resumeBundle.js";
 import type { InputCheckpointV1 } from "./resumeTypes.js";
 import { recordActivity } from "./activity.js";
-import {operatorNoteSchema,type OperatorNote,type RunProgress} from "./schema.js";
+import {operatorNoteSchema,safeInteger,type OperatorNote,type RunProgress} from "./schema.js";
 import { recordUsage } from "./usage.js";
 import { exportPendingRequirements } from "./requirementExport.js";
 import { runTask } from "../scheduler/ccloopRunner.js";
@@ -60,7 +60,8 @@ import { groupExecutionPendingInStore } from "./executionPending.js";
 import { integratePendingGroups, type IntegrationCrashPoint, type IntegrationDeps } from "./integrationPass.js";
 import { landMultiDirGroups, type MultiLandingCrashPoint, type MultiPrecheck } from "./multiLanding.js";
 import { DISPATCHED_PERSON_DIRNAME } from "./commandClient.js";
-import { isSingleCallRun, isWebWorkRun, nextClaimableTask, readSingleCallClaimEnvelope, readWorkClaimEnvelope, reserveProviderAttemptInTransaction } from "./webDispatch.js";
+import { isSingleCallRun, isWebWorkRun, nextClaimableTask, readFrozenSnapshot, readSingleCallClaimEnvelope, readWorkClaimEnvelope, reserveProviderAttemptInTransaction } from "./webDispatch.js";
+import { acceptContextObservationInTransaction, PROVIDER_REPORTED } from "./contextControl.js";
 import { singleCallPurposeOf } from "./singleCall.js";
 import { approximateUsageApplies, bookApproximateFloorInTransaction } from "./approximateUsage.js";
 import { noteTranscriptListing } from "../agentTranscript/listing.js";
@@ -94,7 +95,7 @@ import { FAILURE_DETAIL_MAX, STOP_REASON_MAX, continuableRun, landedAnywhere, ty
 import { catalogMissReason, selectorMissOf } from "./estimatorCompatibility.js";
 import type { ExecutionPort, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { ExecutionReport } from "./executionPort.js";
-import type { ExecutionProfileRouter } from "./profiles.js";
+import type { ExecutionProfileRouter, FrozenProfile } from "./profiles.js";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef, Candidate, StopProof } from "./types.js";
 import type { AgentSelection } from "./agentSelection.js";
@@ -108,6 +109,9 @@ import type { AgentSelection } from "./agentSelection.js";
 export type CrashPoint = "A2-after-workspace" | "B-after-accept" | "C-after-terminal" | "D-after-cas" | "E-after-acceptance"
   // Tester follow-up G Part 4: after a run's handoff was ingested (and its activity row written), before it lands or blocks.
   | "C-after-handoff"
+  // #644 round eight (spec 2026-12-09 §4 finding 1): inside collect's context write, after the observation was accepted
+  // and before the reading it came from is recorded -- a crash here rolls both back.
+  | "C-after-context-observation"
   // Control run decisions plan Task 7: after an empty result's ledger-only commit swapped, before it is recorded.
   | "E-after-ledger-cas"
   // Reviewed acceptance (spec 2026-11-11 §7): an accepted attempt's landing swapped, before it is recorded.
@@ -397,6 +401,82 @@ export function groupHeld(store: ControlStore, groupId: string): boolean {
 /** The frozen profile's port: the one the run was claimed against -- the estimator's for every single call (F2 of the estimate plan). */
 export function portFor(deps: Pick<ExecutionDriverDeps, "router">, run: DriverRun): ExecutionPort {
   return deps.router.resolve(singleCallPurposeOf(run) !== null ? "budget-estimate" : "task", run.executionProfile.profileId, run.executionProfile.profileHash).port;
+}
+
+/** #644 round eight: the measure a ccloop context reading names (ccloop src/runtime/contextUsage.ts CONTEXT_MEASURE). */
+export const CONTEXT_MEASURE = "ccloop-context-usage-v1";
+/** ccloop's collect `contextUsage` (ccloop src/control/command.ts), mirrored strictly; parsed here, not at the port. */
+const contextUsageSchema = z.object({
+  current: z.object({ callId: z.string().regex(/^call-[^/]+$/), attempt: safeInteger.positive(), phase: z.enum(["plan", "execute", "verify"]),
+    contextTokens: safeInteger.positive(), peak: safeInteger.positive(), revision: safeInteger.positive(), observedAt: z.string().datetime() }).strict(),
+  runPeak: safeInteger.positive(), measure: z.literal(CONTEXT_MEASURE),
+}).strict();
+
+/**
+ * #644 round eight (spec 2026-12-09 §2.3 O2; §4 findings 2, 7, 12): the frozen worker profile and threshold under which a
+ * plain work run's context is observed, or null. Every condition the observation handler checks is checked here first, on
+ * the same declared view (contextControl.ts), plus ccloop's answer frozen on the run (`agentCapabilities`, the intersection):
+ * a realtime declaration with a numeric window and the provider-reported tokenizer, and a frozen numeric threshold. Never
+ * for an estimate, a single call or a saved-result recovery -- ccloop's contextObservation describes its loop phases only.
+ * A2 sends `work.contextUsage: "v1"` exactly when this is not null, and collect feeds a reading under the same test.
+ */
+export function contextObservedRun(deps: Pick<ExecutionDriverDeps, "store" | "router">, run: DriverRun): { profile: FrozenProfile; threshold: number } | null {
+  if (run.phase !== "work" || run.mode !== undefined || run.recoveryOf !== undefined || run.savedRecovery !== undefined || singleCallPurposeOf(run) !== null) return null;
+  if ((run.agentCapabilities as { contextObservation?: unknown } | undefined)?.contextObservation !== "realtime") return null;
+  const threshold = readFrozenSnapshot(deps.store, run.groupId).contextPolicy.handoffAtContextTokens;
+  if (threshold === null) return null;
+  const profile = deps.router.resolve("task", run.executionProfile.profileId, run.executionProfile.profileHash);
+  const declared = profile.snapshot.profile;
+  if (declared.capabilities.contextObservation !== "realtime" || declared.capabilities.contextWindowTokens === null || declared.workMaxOutputTokens === null
+    || declared.contextTokenizer?.tokenizerId !== PROVIDER_REPORTED || declared.contextTokenizer.tokenizerVersion !== CONTEXT_MEASURE) return null;
+  return { profile, threshold };
+}
+
+/**
+ * #644 round eight (spec 2026-12-09 §2.3 O2, §4 findings 1, 8, 13): feed one ccloop context reading to the observation
+ * handler. Only a run whose envelope asked for it, only while it works, and only the CURRENT call's peak -- an earlier
+ * call's crossing (runPeak) is advisory and makes no request. The observation and the reading it came from are written in
+ * one transaction (sequence = MAX+1 read there), so a crash between ccloop's answer and the write, replayed, feeds exactly
+ * one. A malformed reading, or one that regresses for the same call, is ignored with one stderr line: advisory data never
+ * fails collect and never latches a gap.
+ */
+function feedContextUsage(deps: ExecutionDriverDeps, run: DriverRun, report: ExecutionReport): void {
+  if (report.contextUsage === undefined || report.terminal !== null) return;
+  const { store } = deps;
+  const envelope = readStartEnvelope(store, run);
+  if (envelope.work.kind !== "loop" || envelope.work.contextUsage !== "v1") return;
+  const observed = contextObservedRun(deps, run);
+  if (observed === null) return;
+  const parsed = contextUsageSchema.safeParse(report.contextUsage);
+  if (!parsed.success) { process.stderr.write(`orca: context usage of ${run.runId} ignored: ${parsed.error.issues[0]?.path.join(".") || "invalid"}\n`); return; }
+  const usage = parsed.data, reading = usage.current;
+  write(deps, () => {
+    const current = readDriverRun(store, run.runId);
+    if (current.state !== "accepted" || current.drive === undefined) return;
+    const previous = current.drive.contextReading;
+    if (previous !== undefined) {
+      if (previous.callId === reading.callId) {
+        if (reading.revision < previous.revision || reading.peak < previous.peak) {
+          process.stderr.write(`orca: report-identity-conflict: context usage of ${run.runId} regressed for ${reading.callId} (revision ${previous.revision} -> ${reading.revision}, peak ${previous.peak} -> ${reading.peak}); ignored\n`);
+          return;
+        }
+        if (reading.revision === previous.revision) return;
+      } else if (Date.parse(reading.observedAt) <= Date.parse(previous.observedAt)) return;
+    }
+    const sequence = Number(store.db.prepare("SELECT COALESCE(MAX(sequence),0) AS n FROM context_observations WHERE run_id=? AND generation=?").get(run.runId, current.generation)?.n ?? 0) + 1;
+    const action = acceptContextObservationInTransaction(store, {
+      observation: {
+        schema: "orca-context-observation-v1", runId: run.runId, generation: current.generation, workerSessionOrdinal: 1, sequence,
+        occupiedInputTokens: reading.peak, requestMaxOutputTokens: observed.profile.snapshot.profile.workMaxOutputTokens!,
+        tokenizerId: PROVIDER_REPORTED, tokenizerVersion: usage.measure, observedAt: new Date(Date.parse(reading.observedAt)).toISOString(),
+      },
+      policy: { handoffAtContextTokens: observed.threshold }, profile: observed.profile,
+    });
+    deps.crash?.("C-after-context-observation");
+    if (action.kind === "invalid") { process.stderr.write(`orca: context observation of ${run.runId} refused: ${action.code}\n`); return; }
+    current.drive = { ...current.drive, contextReading: { callId: reading.callId, revision: reading.revision, peak: reading.peak, runPeak: usage.runPeak, observedAt: reading.observedAt } };
+    saveDriverRun(store, current);
+  });
 }
 
 export function readStartEnvelope(store: ControlStore, run: DriverRun): StartEnvelope {
@@ -729,6 +809,7 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
     ...(handoff === undefined ? {} : { handoff }),
     ...(memoryOutcome.bundle === null ? {} : { memory: memoryOutcome.bundle }),
     ...(refV1 ? { attemptDelivery: "ref-v1" as const } : {}),
+    ...(contextObservedRun(deps, run) === null ? {} : { contextUsage: "v1" as const }),
   }, contract, inputCheckpoint);
   const envelopeHash = sha256Canonical(envelope);
   const keyed = envelope.work.kind === "loop" && envelope.work.attemptDelivery === "ref-v1";
@@ -831,6 +912,7 @@ async function stepA2Multi(deps: ExecutionDriverDeps, run: DriverRun, multi: Fro
     ...(operatorNote === undefined ? {} : { operatorNote }),
     handoff,
     ...(refV1 ? { attemptDelivery: "ref-v1" as const } : {}),
+    ...(contextObservedRun(deps, run) === null ? {} : { contextUsage: "v1" as const }),
   }, contract, null);
   const envelopeHash = sha256Canonical(envelope);
   const keyed = envelope.work.kind === "loop" && envelope.work.attemptDelivery === "ref-v1";
@@ -1176,6 +1258,7 @@ export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun): Pr
     current.liveUsage = next;
     saveDriverRun(store, current);
   });
+  feedContextUsage(deps, run, report);
   // Labels and progress spec §3.4 (§8 R2, R3): the latest progress, stored on a FRESH read after the usage above --
   // `run` here predates recordUsage, and saving it would roll cumulative, remaining and highWater back. saveDriverRun
   // writes (and moves changeSeq) only when the body changed. A port that answered no progress field writes nothing, and

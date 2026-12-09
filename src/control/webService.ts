@@ -2530,9 +2530,15 @@ export class WebControlService {
           const window = selected.worker.snapshot.profile.capabilities.contextWindowTokens, threshold = payload.contextPolicy.handoffAtContextTokens;
           // Tester follow-up B T3 (#203): a profile that declares no window is checked against the frozen task selections'
           // windows below, once the slots are known to be resolved; a declared one is checked here, as before.
-          // Tester follow-up F §1 (#195, human ruling 「要改」): a null threshold is accepted whatever the window -- nothing
-          // in production feeds acceptContextObservation, so a required number would do nothing. A number is still bounded.
+          // Tester follow-up F §1 (#195, human ruling 「要改」): a null threshold is accepted whatever the window. #644 round eight:
+          // the person ruled 2026-12-09 to activate the context protocol rather than retire it, so a number now acts when the
+          // worker observes context (executionDriver.ts contextObservedRun); it is still optional, and still bounded.
           if (window !== null && threshold !== null && threshold > window) throw new ControlError("execution-policy-unrepresentable", `threshold-above-window:${window}`);
+          // #644 round eight (spec 2026-12-09 §4 finding 2): the observation handler judges a reading against the worker
+          // profile's DECLARED window, and a null one refuses every reading -- so a threshold under a profile that observes
+          // context but declares no window would never act. Refused loudly here instead.
+          if (threshold !== null && window === null && selected.worker.snapshot.profile.capabilities.contextObservation !== "unavailable")
+            throw new ControlError("execution-policy-unrepresentable", "context-window-undeclared");
           const profiles = Object.fromEntries(Object.entries(selected).map(([slot, p]) => [slot, p === null ? null : { profileId: p.snapshot.profile.profileId, profileHash: p.profileHash }])) as { estimator: ProfileBindingV1 | null; worker: ProfileBindingV1; handoff: ProfileBindingV1; goalReview: ProfileBindingV1 };
           for (const row of proposal.allocations) for (const d of dimensions) {
             const source = row.fieldProvenance[d];
