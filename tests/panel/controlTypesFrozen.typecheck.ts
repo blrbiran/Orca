@@ -564,3 +564,27 @@ export const LoopSkillsV1_mutual: Mutual<F.LoopSkillsV1, W.LoopSkillsV1> = true;
 export const LoopSkillsV1_noAny: NoAny<W.LoopSkillsV1> = true;
 export const LoopSkillsV1_exact: Exact<F.LoopSkillsV1, W.LoopSkillsV1> = true;
 export const LoopSkillsV1_json: Json<W.LoopSkillsV1> = true;
+export const GroupPlacementV1_mutual: Mutual<F.GroupPlacementV1, W.GroupPlacementV1> = true;
+export const GroupPlacementV1_noAny: NoAny<W.GroupPlacementV1> = true;
+export const GroupPlacementV1_exact: Exact<F.GroupPlacementV1, W.GroupPlacementV1> = true;
+export const GroupPlacementV1_json: Json<W.GroupPlacementV1> = true;
+export const GroupMultiDirV1_mutual: Mutual<F.GroupMultiDirV1, W.GroupMultiDirV1> = true;
+export const GroupMultiDirV1_noAny: NoAny<W.GroupMultiDirV1> = true;
+export const GroupMultiDirV1_exact: Exact<F.GroupMultiDirV1, W.GroupMultiDirV1> = true;
+export const GroupMultiDirV1_json: Json<W.GroupMultiDirV1> = true;
+export const GroupSystemDebugV1_mutual: Mutual<F.GroupSystemDebugV1, W.GroupSystemDebugV1> = true;
+export const GroupSystemDebugV1_noAny: NoAny<W.GroupSystemDebugV1> = true;
+// GroupSystemDebugV1: Exact waived: the server also declares criteriaReviewBudget.
+export const GroupSystemDebugV1_json: Json<W.GroupSystemDebugV1> = true;
+export const GroupEscalationV1_mutual: Mutual<F.GroupEscalationV1, W.GroupEscalationV1> = true;
+export const GroupEscalationV1_noAny: NoAny<W.GroupEscalationV1> = true;
+export const GroupEscalationV1_exact: Exact<F.GroupEscalationV1, W.GroupEscalationV1> = true;
+export const GroupEscalationV1_json: Json<W.GroupEscalationV1> = true;
+export const GroupCriteriaReviewV1_mutual: Mutual<F.GroupCriteriaReviewV1, W.GroupCriteriaReviewV1> = true;
+export const GroupCriteriaReviewV1_noAny: NoAny<W.GroupCriteriaReviewV1> = true;
+// GroupCriteriaReviewV1: Exact waived: the server also declares raiseLimitTo.
+export const GroupCriteriaReviewV1_json: Json<W.GroupCriteriaReviewV1> = true;
+export const GroupOrchestrationV1_mutual: Mutual<F.GroupOrchestrationV1, W.GroupOrchestrationV1> = true;
+export const GroupOrchestrationV1_noAny: NoAny<W.GroupOrchestrationV1> = true;
+export const GroupOrchestrationV1_exact: Exact<F.GroupOrchestrationV1, W.GroupOrchestrationV1> = true;
+export const GroupOrchestrationV1_json: Json<W.GroupOrchestrationV1> = true;

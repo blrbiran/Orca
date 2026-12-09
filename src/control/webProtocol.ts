@@ -3465,3 +3465,11 @@ export type AgentVersionRefreshV1 = z.infer<typeof agentVersionRefreshSchema>;
 export type LoopPlanIdV1 = z.infer<typeof loopPlanViewSchema>["planId"];
 export type LoopInputsV1 = z.infer<typeof loopPlanViewSchema>["inputs"];
 export type LoopSkillsV1 = NonNullable<z.infer<typeof loopPlanViewSchema>["skills"]>;
+// #644 R8-3 (group sub-shapes): parts of the group summary (groupSummarySchema, which /summary, /open-groups and
+// /groups/:groupId parse), named for the Web.
+export type GroupPlacementV1 = NonNullable<GroupSummaryV1["placement"]>;
+export type GroupMultiDirV1 = NonNullable<GroupSummaryV1["multiDir"]>;
+export type GroupSystemDebugV1 = NonNullable<GroupSummaryV1["systemDebug"]>;
+export type GroupEscalationV1 = NonNullable<GroupSummaryV1["escalation"]>[number];
+export type GroupCriteriaReviewV1 = NonNullable<GroupSummaryV1["criteriaReviews"]>[number];
+export type GroupOrchestrationV1 = NonNullable<GroupSummaryV1["orchestration"]>;

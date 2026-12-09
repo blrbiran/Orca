@@ -23,7 +23,8 @@ import type {
   CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
   ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1,
   ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1,
-  GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1,
+  GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1,
+  GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1, HandoffRequestViewV1,
   HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1, IntermittentCheckV1,
   KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1, NoChangeCompletionV1,
   OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
@@ -54,7 +55,8 @@ export type {
   CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
   ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1, EstimatePayloadV1,
   EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
-  GroupAllowanceV1, GroupResultsV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1,
+  GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1, GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1,
+  GroupResultsV1, GroupSystemDebugV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1,
   IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1,
   NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
   OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1,
@@ -189,62 +191,6 @@ export type GroupSummaryV1 = {
   allowances?: GroupAllowanceV1[];
   /** Scheduled flows and groups spec 2026-10-24 §13.3: the schedule that started this group, and why its fire waits. */
   scheduleStart?: { scheduleId: string; name: string; slot: number; waitingReason: string | null };
-};
-/** Dir-requirements spec §8.2, §9.4: a dir group's placement record as the summary sends it (the journal's from/to stay on the server). */
-export type GroupPlacementV1 = {
-  workspaceKind: "dir";
-  state: "idle" | "folder-changed" | "folder-unwritable" | "folder-missing" | "failed";
-  tip: string | null;
-  landedTip: string | null;
-  pending: null | {
-    tip: string; tmp: Array<{ path: string; name: string }>; aside: Array<{ path: string; name: string }>; dirs: string[];
-  };
-  changed: string[];
-  changedTotal: number;
-  unwritable: Array<{ path: string; reason: string }>;
-  unwritableTotal: number;
-  withheld: Array<{ path: string; reason: string; toEntry: string; by?: string; at?: number }>;
-  watch: string | null;
-  detail: string | null;
-  resolution: null | { id: string; action: "take-folder" | "recheck" | "withhold"; by: string; at: number };
-  at: number;
-};
-
-/** Multi-directory projects spec §9.4, §12: a multi group's members and landing as the summary sends them. */
-export type GroupMultiDirV1 = {
-  project: string;
-  dirs: Array<{
-    key: string; kind: "repo" | "dir"; primary: boolean;
-    delivery: null | "keep" | "local" | "push-target" | "place";
-    lastLanded: string | null; landed: boolean; failed: boolean;
-    placement?: { state: "idle" | "folder-changed" | "folder-unwritable" | "folder-missing" | "failed"; detail: string | null; changedTotal: number; unwritableTotal: number };
-  }>;
-  landing: null | {
-    state: "idle" | "prechecking" | "landing" | "landed" | "partial" | "blocked" | "folder-changed" | "folder-unwritable";
-    /** The keys this landing has recorded as written, in order; empty while idle, and empty once it completes. */
-    landedKeys: string[];
-    reason: string | null; detail: string | null; failedKey: string | null;
-    movedBeforeAny: 0 | 1;
-    resolution: null | { action: "retry-rest" | "mark-resolved"; by: string; at: number; unlanded?: string[] };
-    at: number;
-  };
-};
-
-export type GroupSystemDebugV1 = {
-  // Checks spec 2026-10-22 §6.1: a model review and a finding's fix have no single source group.
-  source: { kind: "ladder" | "integration-check" | "criteria-review"; groupId: string; taskId: string | null; runId: string | null }
-    | { kind: "model-review"; repoId: string; target: string; from: string; to: string; runSeq: number }
-    | { kind: "model-review-finding"; repoId: string; reviewGroupId: string; findingId: string };
-  stackOn: string | null;
-  settled: { state: string; at: number; detail: string | null } | null;
-};
-export type GroupEscalationV1 = { taskId: string; debugGroupId: string; state: "debugging" | "rerunning" | "exhausted"; reason: string | null };
-export type GroupCriteriaReviewV1 = { taskId: string; debugGroupId: string; state: "debugging" | "justified" | "restored" | "failed"; reason: string | null };
-export type GroupOrchestrationV1 = {
-  mode: "run" | "hold";
-  state: "held" | "started" | "stopped" | "waiting-prerequisite" | "backoff" | "waiting-slot" | "queued";
-  waitingFor: string[];
-  refusal: { code: string; count: number; persistent: boolean } | null;
 };
 
 /** Debug task plan Task 3: a piece of the frozen input that could not be read (src/control/debugInput.ts). */
