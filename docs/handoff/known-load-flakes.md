@@ -77,10 +77,13 @@ web 测试默认超时现为 15 s（`web/vite.config.ts`），上表 web 两条�
 **`d0843ec0`（2026-10-17，分支 `codex/round-20261017` tip 上终审修复之后的门；clone 观测提交＝主题行 `docs(handoff): hand off at T2 with the paid acceptance and the post-fix gate next`，`ORCA_CCLOOP_BIN`＝ccloop `02cbacc` 的 build，负载 7→42）**：根级全量 3958＝3922 过／36 跳过／**0 红**（20 s 默认 `testTimeout` 之后第一次全量零超时）；`verify:control`、`verify:chain` 也都 0 红。唯一的红在 `--ws check`（1140/1141，负载 23）：`web/tests/taskLabelsDraftBase.test.tsx` › keeps the draft's base after a poll read someone else's v1…，`findByRole("button", /^g · running/)` 找不到（2291 ms）——与上面 `a852f96a` 条同名同形；**这次在默认 workers 下单跑了** 3/3 绿（负载 12–13）⇒ 判负载。
 
 **`3d229487`（2026-10-20，undo-punctuation 分支 `npm test`，`ORCA_CCLOOP_BIN`＝ccloop `af4ad33` 的 build，负载 42–75、同时有五个子代理在跑测试）**：选中 361 个根文件，4 红：`archivedWakePerformance`「defers 100 archived groups…」20 s 超时、`driverReconcile`「blocks a reconciliation that leaves conflict markers…」`the driver did not reach the expected state before the deadline`（两条都是已登记形状）；`handoffE2E` **H2** `expected [ 8, 8, 4 ] to deeply equal [ 8, 8, 3 ]` 与 **H5** `expected 2 to be 1`（**断言形状**）。三个文件同 env 单跑三遍各 69/69（负载 42→29）。⚠️ H2 断言形状现 **n＝2**（前一次 `a852f96a` Task 10 `expected 1 to be +0`），H5 这个形状 n＝1：都是实时窗口被负载挤掉的可能，**再见就在 clone 里按 `systematic-debugging` 查**。同一棵树合入 main 后的 `npm test`（529 文件）0 红。
+  ↳ **H5 已查清（2026-12-09 第八轮，会话 `20e64d09`）**：harness 时间窗，不是产品；已修，见下「已修、不再豁免的」。
 
 **`308b874c`（2026-10-20／21，多个实施席并行跑测试，负载最高 78）**：① `schedulerBridge`「runs a real conflicting graph through durable control: success」30 s 超时（已登记形状，见上表）——controller 在 main 上用 pin `86f6123` 的 build 单跑 8 过 1 红（负载 78），**无负载复跑未做**。② `handoffE2E` **H2** 第三次出现、**新形态**：`fatal: failed to read .git/worktrees/attempt-1/commondir`（测试自己的临时仓 `git worktree add` 时的 git 报错，不是断言）；同 env 单跑三遍 12/12（负载 8–16），日志在会话 `308b874c` scratchpad `est-h2-{1,2,3}.log`。⚠️ H2 现 **n＝3、两种形态**——按上条约定，下次一红就在 clone 里按 `systematic-debugging` 查，不再只登记。
 
 ### 已修、不再豁免的（再红就当新问题查）
+
+- **`handoffE2EResume` H5 `expected 2 to be 1` —— 已查清（2026-12-09 第八轮，会话 `20e64d09`；修复主题行 `test(control): hold b 60 s in H5 so the stop reaches it mid-execute, and name a lost premise (#644 round eight)`，在分支 `fix/644-r8-h5` 上做、已合入 main）**：根因是 harness 时间窗，和上面 H2／C3 同一类。b 的 execute 只 hold 20 s，负载高时 stop 到达 b 之前 hold 已经用完。本轮之前的树（历史锚点 `b7bf4100`）同样会红：三份并发跑时 1/3 红。修法：`LANDING_STOP_HOLD_MS` 改为 60 s，并加前提检查，再用完会报 premise lost。证据在 `/private/tmp/claude-501/s/957305457100/scratchpad/h5/`（会话 scratchpad，清理前要留就拷走）。
 
 - **`handoffE2E` H2／`agentSelectionE2E` C3 —— 已查清（会话 `9ec98639`，2026-10-21，修复主题行 `test(control): hold parallel predecessors 30 s so one stop reaches all three mid-execute, and name a lost premise`）**：根因是 harness 时间窗，不是产品。driver 逐个派发三个 run、逐个投递 handoff 请求；实测（负载 20–30）首个进 execute 到最后一个 3.2–5.5 s、最后一次投递再晚 0.6–1.0 s，原 8 s execute 只剩 1.6–3.8 s；负载再高就用完 ⇒ 首个 predecessor 跑完 execute、进 verify／落地（spec §3「stop 前已完成」），产生 `expected 1 to be +0`、`[8,8,4]`、「three requests to settle recoverable」超时三种形态。clone 里用 `wrapPort` 推迟第三次 accept 9 s 可确定复现。修法：hold 改 `PARALLEL_STOP_HOLD_MS`＝30 s，并加 `parallelStopPremise`——再用完会报「premise lost: …」。`commondir` 那一形态（n＝1）不属此机制，未复现，仍登记。
 
@@ -358,3 +361,7 @@ ccloop：`tests/runtime/codex/stalledCauseAndFloor.test.ts`「throws the stall i
   `startForm`、`schedulerBridge`「…: success」30 s、`workerLostE2E`「a worker that died after writing a successful
   candidate…」242 s 同形。四个文件负载降到 18 后同时单跑 36/36（`acceptAttemptLanding`／`executionDriverE2E` 含 R-F 另在负载
   2.6–8.7 各两次 35/35）。R-F 的 `task-not-retryable` 两次之后本轮没再见。
+
+### 会话 `20e64d09` 2026-12-09（#644 第八轮；负载最高约 95）
+
+- **新登记** `tests/control/savedResultUnmeteredLineage.test.ts` › 「admits a recovery after an interrupted, released recovery…」：30 s 超时，出现在脊柱 R8-1 合入 main 的门上（负载约 93）。同一跑另有两条时序红，`npm test -- --rerun-failed` 重跑失败文件 81/81 绿（重跑，不是门）。n＝1，个位数负载 3/3 还没做，**下次红先对照，不豁免**。

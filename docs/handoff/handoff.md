@@ -64,7 +64,72 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-09 第七轮，会话 `43877970`）—— #644：ccmem 首条/stop 提速与 LIKE 回退已上线；Orca CLI 冷启动 −16～−44%；四仓死代码；测试去重工具 P0/P1
+### 3.最新（2026-12-09 第八轮，会话 `20e64d09`）—— #644：ccmem hook 窗口拒绝 43%→0（第七轮诊断被推翻：是 launchd 调度钳制）；Orca handoff-stop 结算时投递、上下文观测激活；脊柱余项；H5 harness 修复
+
+- **人的授权**：消息开头 `allow-push`；「都按你的建议做」；可改写所有必要判据；允许必要的付费真跑（用了一次，见 A 的 (f)）；需要 repin 时可推 ccloop，repin 后可推 Orca，全部完成后推四仓；spec 先派独立 subagent review，再写 plan 和实现；不被挡的继续做，被挡的记下来。
+- **推送**：Orca、ccloop 在 repin 后已推；ccmem、syncskill 在收尾时推（已授权）。远端以 `/usr/bin/git ls-remote` 现核为准。
+- **Orca 本轮没发版**：面板仍跑 `5bd15c46` release。下次发版带第七、八两轮（CLI 冷启动、死代码、handoff 投递、上下文观测激活、脊柱余项）。路径：`npm run build` → `orca store backup` → `orca release build` → `orca release use --artifact <dir>` → `orca panel restart` → `orca status`；发版前按 Rule 18 跑 `npm run test:full`。
+
+**A. ccmem**（spec `ccmem/docs/superpowers/specs/2026-12-09-hook-service-concurrency-design.md` §1–§16，plan `ccmem/docs/superpowers/plans/2026-12-09-hook-service-concurrency.md`；对第七轮诊断的更正在 warm-hook spec §13）
+- **诊断推翻**：第七轮说「串行队列挡住 ready」，证据不支持。27 次拒绝里只有 1 次和正在服务的请求重叠；7 天 5,732 次 hook 里互相重叠的只有 2.42%。尾巴来自 daemon 被 launchd 默认调度钳制（PRI 20）：探针里钳制下对照组 p99 50 ms，不钳制 16 ms。
+- **已上线**：
+  - (g) ollama `keep_alive`（config `embedding.ollama_keep_alive`，默认 `"30m"`，有校验）。空闲超过 6 min 后 embedding p50 是 1,409 ms，热态约 330 ms；`/api/ps` 核过，bge-m3 现在用后约 30 min 才过期。
+  - (d) LIKE 回退加 ESCAPE：`_`、`%`、`\` 只匹配自身。110 条真实 prompt 结果不变。
+  - (a) acceptor 线程＋准入队列＋协议 v2：`refused:busy`；按截止时间判；排队后客户端已走就跳过；ready 后没有 go 的计数；代码戳改成 1 s 定时器。A6 探针：main 的单 worker 2,936 个样本里 1,367 个超过 100 ms，acceptor 是 40 个（钳制）／0 个（不钳制）。
+  - (p) plist `ProcessType Interactive`；daemon 拉起的 `claude -p` 子进程用 `taskpolicy -c utility` 降回 PRI 20。
+  - 部署：ccmem main 合了两次（`npm test` 1584/1584、1595/1595）。daemon 自重启后，先做 `.backup` 再 `ccmem admin daemon restart` 重生成 plist：daemon PRI 31，plist `in_sync`，`hook.sock` 0600。
+- **线上结果**（acceptor 部署后 4 h、154 次 hook；ccmem 仓里 `node docs/research/2026-12-09-hook-refusal-readout.mjs <metrics 副本> 1796785520000`）：窗口拒绝 0（之前 26/60＝43%），`refused:busy` 1 次，走服务 153/154；p50 stop 157 ms、session_start 185 ms、prompt 559 ms（卡在 embedding 上）。
+- **用数字关掉的**（重开条件在 spec）：(c) 常驻词法索引和 (e) 稳定区缓存——词法和稳定区读取已经和 embedding 等待重叠（57 条 prompt 上 `retrieval_ahead_ms` p50 53 ms，每条都短于 embedding），哪个都缩短不了 hook。计算 worker 保持 K=1（7 天内 busy 超过 2% 或重叠超过 5% 再开）。
+- **(f) BM25 CJK 排序（D9 Q2）**：在 `and-vs-or-2026-12-02` 包上离线评测，付费 judge 132 次 `claude -p`，工具报的 `total_cost_usd` 是 1.239761。判定 exit 3：两臂都没过「不变差」（C-order Δrelevant −0.04，C-full −0.27）。不合入，分支 `feat/644-r8-lexical-bm25` 留作记录。Q3 就是上面的 (d)。
+- `hook-service.test.mjs` 的 flake 查清了：测试等的是 socket 文件，它在 bind 时就出现，早于 listen。已改测试。
+- 已知：stub 子进程现在跑在 PRI 20，daemon 的两条测试（llm-failover A10、「a killed call records the output」）对负载更敏感了。
+- #656 slice 2 仍未开工（人说另起会话）。
+
+**B. Orca**
+- **handoff-stop 投递**（spec `docs/superpowers/specs/2026-12-09-context-observation-and-handoff-delivery-design.md` §1、§4；提交 `fix(control): mark a stop's or context's handoff-request row delivered when its request settles (#644, #170)`）：`saveHandoffRequest` 在请求结算的同一个事务里，把 stop／context 的 handoff-request outbox 行标成 delivered。`deliverHandoffStop` 和它的辅助函数已删。每次可写打开时做一次幂等修复，不升 schema。recovery 视图里，已结算但仍是 0 的 stop 行显示为 `unknown`，看得见。
+- **上下文观测激活**（同一 spec §2、§4–§6；提交 `feat(control): activate context observation -- ccloop's reading feeds the hand-off, which continues its task (#644 round eight)`，repin `chore(deps): repin ccloop to 1c429d6 -- loop phases report context usage (#644 round eight)`）：
+  - ccloop 每次调用写一个 context-usage 文件。claude 取主 agent 消息（按 id 去重）的 input＋cache_read＋cache_creation；codex 取 `last_token_usage.input_tokens`（4,742 条真实行核过，cached 和 cache_write 都包含在 input 里）；omp 取 input＋cacheRead＋cacheWrite。collect 只在 envelope 要求时（`work.contextUsage` 为 `"v1"`）返回 `contextUsage`。三个 agent 在 loop 阶段都报 `contextObservation` realtime（判据按人的授权改写）。
+  - Orca：driver 写入时调 `acceptContextObservationInTransaction`；tokenizer 用 provider 报的；origin 是 `"context"`；realtime profile 没声明窗口时 confirm 拒绝（`context-window-undeclared`）；context hand-off 后自动续跑，最多连续 3 次，之后 held 为 `context-continuations-exhausted`。这只在可选的 token 策略下生效；每次续跑花一个 attempt，所以默认 3 个 attempt 时可能先停在 `task-budget-unavailable`。estimator 不再读 `contextObservation`。
+  - 示例 profile `docs/examples/profiles/worker-context-realtime.json`，README 有一节说明。
+- **脊柱余项**（spec `docs/superpowers/specs/2026-12-09-spine-remainder-design.md` §1–§14，plan `docs/superpowers/plans/2026-12-09-spine-remainder.md`；master spec §9.13）：
+  - `web/src/controlTypes.ts` 1,765→403 行：服务端类型经 `import type`／`export type` 再导出；自有声明剩 49 条，每条带理由，WEB_ONLY 上限棘轮在 49。搬家时用的冻结 oracle 已删。`webParity.test.ts` 455→126 行。
+  - 11 个值列表搬到 `src/shared/valueLists.ts`。边界违规 1→0：zod 离开了浏览器包，`index.js` 少 72,637 字节。build-stamp 覆盖 `src/shared|contracts` 的值闭包。Web tsconfig 开了 `isolatedModules` 和 node types。`test-affected` 对 Web 程序里的任何 src 文件都跑 Web typecheck。新判据 `webPathsResolve`：Web 的每条 `/api/control` 路径都是已注册路由。
+  - R8-2 `driverCore.ts` 叶子：import 环数 17→19，但环里的文件 121→112、环边 254→228、最大环 20。`executionDriver.ts` 2,927→约 2,731 行；测试的 import 改指 `driverCore`。
+  - 用数字关掉的（带重开阈值）：readGroupFacts／S4（200 个开放组：`/open-groups` 冷 p50 37.8 ms，增量轮询 1.7–2.2 ms，负载约 95；在人的真实组数下冷 p50 超过 100 ms、增量超过 10 ms，或负载 ≤10 时每组超过 25 条 SQL，就重开）；REGISTRY 行；webService 拆分；flow/kernel 环（下一个候选）。残余类型列在 spec §11、§13。
+- **H5 harness 修复**：`handoffE2EResume` H5 `expected 2 to be 1` 查清并修了（提交 `test(control): hold b 60 s in H5 so the stop reaches it mid-execute, and name a lost premise (#644 round eight)`），见 `known-load-flakes.md`「已修、不再豁免的」。
+- **新 flake**：`savedResultUnmeteredLineage` 一条 30 s 超时，已登记在 `known-load-flakes.md`。
+- **门**：每次合入 Orca main 都是 `npm test` exit 0，或者只红已登记的负载 flake 且 `--rerun-failed` 绿。R8-1：负载约 93 下 3 条时序红，重跑 81/81（重跑，不是门）。spine-3 合并 tip：只有 H5 红，已查清并修。`check-imports` exit 0，基线 19/112/20/228；边界 0；web 类型图 91（上限）。build exit 0。
+- **安全备注**：harness 给第 3 阶段（上下文激活）的子 agent 标了「Instruction Poisoning」。控制器看过它的 diff：没动 CLAUDE.md、settings 或闸门，只有功能代码、文档、示例 profile，以及引用人真实授权的判据改写注释。判为大概率误报。
+
+**C. ccloop**：每次调用的上下文用量（见上）、capability realtime，已被 Orca repin。门只红在已登记的负载 flake 上（`phasesCompleted` 5 s 超时、`savedResultRecovery.native` ENOTEMPTY，在未改动的 main 上同样红）。本轮没见到低负载全量：负载 50→96 时 ccloop `test:full` 11 个文件／18 条红，全是时序和进程类。详见 ccloop handoff「最新」。
+
+**D. 清理**：已删 worktree `Orca-wt/644-start`、`644-start2`、`644-test-dedup-spec`，四仓的 `*-wt/644-dead-code`，`ccmem-wt/644-warm-hook-2`、`644-trigram-spec`、`644-r7-integrate`，已合入的分支用 `branch -d` 删了。
+
+- 测试去重 P2：见下（待补）
+
+- **下一会话**：
+  1. 测试去重 P2（结果填在上面的占位行）。
+  2. Orca 发版（带第七、八轮；先跑 `test:full`）。
+  3. flow/kernel 环；R8-3 的重残余（要先有叶子模块）。
+  4. 合入 30 天后重测 M5 手抄改动率。
+  5. 低负载下跑一次 ccloop 门。
+  6. 控制器在编辑器里看到 `contextDriver.test.ts:22` 有一个 TS 诊断，而根 typecheck exit 0：查一下测试文件是不是在 typecheck 程序之外。
+  7. ccmem slice 2 另起会话。
+- **等人的**：
+  1. 把 `docs/examples/profiles/worker-context-realtime.json` 装成一个新 profile 文件，然后重启面板。
+  2. 付费验收：`TMPDIR=<私有目录> npx tsx scripts/live-driver-acceptance.ts --ccloop-bin /Users/biran/code/skills/orca/ccloop/dist/cli.js --output <新目录> --claude <claude 绝对路径> --model <便宜模型> --scenario context-handoff --handoff-at-context-tokens 40000 --deadline-ms 900000`，之后跑 codex／omp 变体。
+  3. `context-continuations-exhausted` 要不要单独的 UI 呈现。
+  4. 确认这个量是 V1 的一个声明变体。
+  5. ccmem 分支 `design/644-trigram-fts` 和 main patch 等价，但 `branch -d` 拒删，要人 `git branch -D`。
+  6. 清理（agent 的 `rm -rf` 被拦；大小是控制器本轮 `du` 观测）：
+     - `/Users/biran/code/skills/orca/` 下的 `.wt-644-start-before`（215M）、`.wt-644-start-logs`、`.wt-644-start-mut`（113M）、`.wt-644-start2-logs`、`.wt-644-start2-mut`（113M）、`.wt-644-start2-probe`（120M）；
+     - 第七轮 scratchpad `/private/tmp/claude-501/s/717317115717/scratchpad`（18G）；
+     - 本轮合入后的 worktree（`Orca-wt/644-r8-*`、`ccmem-wt/644-r8-*`、`ccloop-wt/644-r8-context`），以及本轮 scratchpad `/private/tmp/claude-501/s/957305457100/scratchpad`（里面有 H5 证据 `h5/`，要留就先拷走）；
+     - daemon 重启前的备份 `~/.claude/ccmem/global.db.bak.1796785509473`（262 MB）。
+
+### 3.上一轮（2026-12-09 第七轮，会话 `43877970`）—— #644：ccmem 首条/stop 提速与 LIKE 回退已上线；Orca CLI 冷启动 −16～−44%；四仓死代码；测试去重工具 P0/P1
+
+> 第八轮（会话 `20e64d09`）已了结本节的：「下一会话」第 1 条（acceptor 已上线，见 §3.最新 A）；「等人的」第 1 条（100 ms 窗口不调，拒绝已归零）、第 4 条（Q2 评测后不合入，Q3 已做）、第 5 条（handoff-stop 投递改为结算时标记、`deliverHandoffStop` 已删；contextControl 不退役而是激活；ccmem `owned-write.mjs` 未动）、第 6 条的 worktree（已清；`.wt-644-*` 与 scratchpad 仍待人删，见 §3.最新）。
 
 - **人的授权**：消息开头 `allow-push`；「都按你的建议做」；D8（测试去重）和 D9（trigram）本轮写 spec；可改写必要判据；可做必要的付费真跑（未用）；每次主要改动后本地合 main；需要 repin 时可推 ccloop，repin 后可推 Orca，全部完成后可推四仓；spec 先派独立 subagent review，再写 plan 和实现。
 - **全部数字和测量命令在 master spec §9.12 第 1–12 条**，这里只写结论。
@@ -75,7 +140,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
   - **ccloop 不 repin**：改动只是死代码。ccloop main 的 `npm test` 红在 3 个文件上，在上一个 main 的副本上同负载同样红，是既有负载 flake（§9.12 第 10 条）。
   - **测试去重工具（D8）**：spec `docs/superpowers/specs/2026-12-09-test-dedup-tool-design.md`，§10.3 记录实现时的 12 处改动，与正文冲突时以它为准。用法见 `scripts/test-dedup/cli.mjs`。P1 在 `tests/scheduler` 上只删了 `preflight.test.ts`，省 2.1 s。收益要去 `tests/control` 和 `tests/flow` 找：慢且不盲的绿文件有 61 个。
   - **import 环**：17 个环、121 个文件、最大环 20，都在基线上。
-- **线上 ccmem 窗口拒绝（要处理）**：部署后 60 次 hook 里有 26 次（43%）因「100 ms 内没有 ready」改走 inline。原因多半是 worker 串行队列：同步 SQLite 在跑时发不出 `ready`。正解是把 acceptor 和同步工作分开，这是下一轮的设计项。数据在 ccmem warm-hook spec §12。
+- **线上 ccmem 窗口拒绝（要处理）**：部署后 60 次 hook 里有 26 次（43%）因「100 ms 内没有 ready」改走 inline。原因多半是 worker 串行队列：同步 SQLite 在跑时发不出 `ready`。正解是把 acceptor 和同步工作分开，这是下一轮的设计项。数据在 ccmem warm-hook spec §12。**第八轮更正**：串行队列这个诊断不成立，尾巴来自 launchd 的调度钳制（ccmem warm-hook spec §13，见 §3.最新 A）。
 - **门**：Orca main 合入 D8 后跑 `npm test`：root 948 个文件、web 39 个文件全过，exit 0，218 个慢文件推迟到 `test:full`，没跑。合入前分支上有 1 个已登记 flake（`driverPostMergeRecord`），重跑通过（是重跑，不算门）。`check-imports`、`check:deletions`、build 都是 exit 0。ccmem 集成分支 1578/1578。
 - **下一会话**：
   1. ccmem 让 `ready` 不等正在跑的请求（先写 spec）。
@@ -106,93 +171,18 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **没做／下一会话**：①worker 启动时预热常驻索引（首条 prompt 不再付 ~2.7 s）；②`PanelCorrections` 搬进 `webServiceTypes.ts`（消掉 4 条新类型边）；③Orca CLI 冷启动（拆环后重测 `orca --help`/`status`，再决定是否打包）；④ccmem LIKE 回退（第七轮已做，不是 trigram）；⑤测试去重工具（逐文件覆盖／变异）仍未做；⑥Web `/summary` 回退路径等稳定后删；⑦ccmem slice 2 另起会话。
 - **等人的**（第七轮开工时人告知 ①② 已办）：①一个非本会话留下的 vitest worker 进程 pid 21340（父 21055，跑了 ~23 小时、占 ~56% CPU），先 `ps -p 21340 21055` 看再 `kill -TERM`；②拆环 agent 留下的变异副本 `/Users/biran/code/skills/orca/.wt-644-cycles-mut` 与日志 `.wt-644-cycles-logs/` 可删；③本会话越过 T2（约 470k／450k），已按 Rule 6 报告。
 
-### 3.上一轮（2026-12-08 第五轮，会话 `67427850`）—— #644：运行时的稳态成本——泄漏 worker 修复、轮询降 11×、测试泄漏守卫、SyncSkill 往返 9→5；已发版
+### 3.前几轮（2026-12-08 第二至五轮，会话 `fe168f21`、`35a11b41`、`de02cde1`、`67427850`）仍成立的结论
 
-- **人的授权**：消息开头 `allow-push`；「尽量完整做完」「批准改写所有必要的判据」「允许必要的付费真跑」（未用）；repin 可推 ccloop、repin 后可推 Orca、全部完成后可推四仓；spec 先派独立 review；卡住先按建议做、最后报审。另：人让 agent 代跑 `orca panel install`（参数取自 `~/.orca/panel/service.json`，dry-run 四文件逐字节一致后才装，已装）、删 VM `~/omd-run.*`（已删）、在 VM 上实测 SyncSkill 真 SSH（已测）。
-- **已在 main、已推、已发版**（面板跑 `5bd15c46` release，ccloop pin `85d78a9`；`orca status` 全 ok）。结论与数字全在 master spec §9.10，这里只列入口：
-  - **ccloop worker 泄漏（真缺陷）**：run 抛错后 watcher 不停，worker 永不退出、目录删了仍 20 ms 轮询。已修，判据 `ccloop/tests/control/workerExitOnFailure.test.ts`（真进程）。
-  - **稳态轮询 20/50/50 → 250 ms**（`ccloop/src/control/steadyPoll.ts`）：活 worker 空等 1.65% → 0.15% CPU。
-  - **Orca 测试泄漏守卫**：`tests/setup/scopeTmpdir.ts` 收尾时杀掉并点名仍带本文件 temp root 的进程（`tests/setup/leakedProcesses.ts`），1,164 文件全量 0 泄漏。
-  - **main 上一条自 `f9aa8361` 起的红已修**：`flowMembershipWriters`（只在设了 `ORCA_CCLOOP_BIN` 时跑）改为显式存 off。⚠️ **教训**：只在 `ORCA_CCLOOP_BIN` 下跑的判据会被平时的门跳过；改默认值时要带 `ORCA_CCLOOP_BIN` 扫一遍。
-  - **SyncSkill**：push 往返 9→5（现成远端）／11→7（新远端），spec `syncskill/docs/superpowers/specs/2026-12-08-push-round-trips-design.md`（独立 review 14 条全采纳，§7 记实现中退役的 `--no-refresh` safety net）。真 SSH 台架 `docs/research/2026-12-08-syncskill-real-ssh-push.mjs`。**人全局装的 syncskill（`ORCA_SYNCSKILL_BIN`）未重装**。
-- **门**：ccloop `npm test` 39 文件 264 过 exit 0；Orca `npm test`（setup 改动 ⇒ 选中 1,164 文件）3 红：`acceptanceTestChangesE2E`（负载 85 超时，门标 load-suspect）、`driverReconcileN` N2（已登记 flake）、`flowMembershipWriters`（上条，既有红）——`npm test -- --rerun-failed` 两次后三者全绿（**重跑，不是门**）；`verify-ccloop-pin` 3/3；typecheck 0。syncskill `npm test` 102 文件 1,222 过 exit 0。变异全部在 clone 里见红（ccloop 3、Orca 守卫 3、syncskill 实施者报告 15 个＋本会话 1 个）。
-- **发版**：`orca store backup` → `npm ci`＋`npm run build` → `release build` → `release use` → `panel restart`。回退：`orca release use --artifact previous && orca panel restart`（无 schema 变化，previous＝`c1ffcb59`）。
-- **等人的**：机器上 12 个旧测试泄漏进程（目录已不存在或是隔离的临时数据根；真 ccmem daemon 和面板不在其中）——agent 的 `kill` 被自动模式拦了，请在终端跑：`kill -TERM 6926 9284 17480 41140 50837 51228 77872 94494 25060 16541 5846 63998`（先 `ps -p <pids>` 看一眼）。
-- **下一会话**：①（可选）用新 syncskill 重装全局 syncskill；②Web `/summary` 回退路径等本版稳定后删；③`commandScope.ts` 小片；④测试去重需要先有「逐文件覆盖／变异」工具（§9.10 第 7 条），没有工具前不删测试；⑤ccmem slice 2 另起会话。
+> 2026-12-09 第八轮（会话 `20e64d09`）压缩。这四轮的分支都已合入 main、已推，并随第五轮发版（面板跑 `5bd15c46` release）；各节的「下一会话」已由第六至八轮接手。删去的是过程：授权原话、门计数、变异清单、演练明细、已失效的残留（944fc9a9 回退目标的限制、VM 残留、未重装的全局 syncskill，都已在后续轮次解除）。数字和命令在 master spec §9.4–§9.10 与下面列出的 spec。原文按 §十 取回本压缩提交的父提交。
 
-### 3.上一轮（2026-12-08 第四轮，会话 `de02cde1`）—— #644/#646e：open 增量＋Web 切换已发版（与 A0' 同一版），真面板跑新版，Orca main 已推
-
-- **人的授权**：消息开头 `allow-push`（本会话有效）；「都按你的建议做」；批准改写必要判据；允许必要的付费真跑（未用）；每次主要改动后可本地合 main；本轮发版后可推四仓。
-- **已在 main、已推、已装进真面板**（远端以 `/usr/bin/git ls-remote` 为准）：
-  - **open 增量**（spec `docs/superpowers/specs/2026-12-08-open-group-deltas-design.md`，plan `docs/superpowers/plans/2026-12-08-open-group-deltas.md`）：
-    - 游标是 `(epoch, generation, changeSeq)`；generation 是本进程看到的「别的连接的提交」次数（`PRAGMA data_version`，只在读快照里观察，`src/control/openCursor.ts`）。进程内写 `groups` 全走 `groupWrites.ts`、都进 journal（已有 AST 判据），所以 generation 不变就能安全给增量；变了就 reset。
-    - `/open-groups?sinceChangeSeq=N&generation=G`：两种 membership 模式都给增量；只带 `sinceChangeSeq` 的老游标行为不变。响应加 `generation`、`since`（请求游标回显）、`terminalCounts`（reset 和非空增量才带）。
-    - 终态计数（`src/control/terminalCounts.ts`）：保留人裁的投影表做**重建来源**，进程内按 id 记桶、按 journal 只推进变化的 id（O(变化数)）；generation 变化、首次读、游标出了 journal 窗口时才重建。重建 join 活组（rowid REPLACE 会留下事实和行）、并用 body 现场算「事实是终态但没有同 kind 行」的组。投影里没人读的覆盖索引已删（未发布过）。
-  - **Web 切换**：2 s tick 读 `/open-groups`（客户端常量 `OPEN_READ`，关掉即回 `/summary` tick）；delta 只在 `since` 等于当前游标时应用；终态组只在终态 surface 打开时按 v2 历史分页加载，离开开放集合的 id 按 id 读；chip／需求分区／看板归档列用开放 map＋`terminalCounts`。独立 review 两轮（spec 一轮 10 条、Web 一轮 6 条），全部采纳。
-- **实测**（命令与提交在 spec §10.3／§10.4）：20k 归档时稳态 tick 0.6–1.2 ms（今天的 `/summary` 增量 0.74–0.87 ms；改前的 `/open-groups` 是 19／47 ms）；外部提交后的 reset＋计数重建 60–73 ms。演练三臂（macOS 服务自带 node v24.13.0、v24.22.3、Linux VM v24.21.0 btrfs）exit 0；真面板（编译产物、隔离状态）空闲 300 s generation 不动、6 条 socket 命令不动、一次 `sqlite3` 写入只动一次。浏览器（隔离面板）：tick 只打 `/open-groups`；外部写入后新版不刷新即自愈、旧版 `/summary` tick 停在旧数（正是 generation 堵的洞）；刷新后新旧计数一致；已归档 chip 按需加载。
-- **门**：每次合 main 前 `npm test` exit 0；发版 `npm run test:full`（主树 `c1ffcb59`）1462 文件，1 个超时（`tests/control/multiDirDue.test.ts`，负载 60.55，无断言失败）——`npm test -- --rerun-failed` 通过（这是重跑，不是门）。变异：服务端 12 个、Web 26 个，全部见红（服务端有 2 个首次是绿的，补判据后才红；Web 有 1 个首次是绿的，修了判据）。
-- **发版**：`orca store backup` 后 `orca release build` → `release use` → `panel restart`；`orca status` 显示 `service-code` 跑 `c1ffcb5940c7`。真库上 membership 与终态集都 ready，`open-groups` 的计数（7 个归档）＋4 个开放组＝11 个组。**`orca panel install` 没跑**：它要人原来的 `--by` 等参数，`release use`＋`restart` 是本仓的发版／回退路径，效果等同；若人坚持要 install，在自己终端带原参数跑。
-- **残留与注意**：
-  - **A0' 的残留已解除**：真面板已不是 944fc9a9，`orca orchestration set --membership-index` 可以用了。
-  - **回退到 944fc9a9 前**先用新版跑 `membership-exit`（它连终态集一起删）；否则旧版 GC 会 hold 住所有终态组的制品（安全但 GC 失效，演练实测）。回退命令：`orca release use --artifact previous && orca panel restart`。
-  - 已推分支 `646e-terminal-counts` 留在远端（删远端分支要人做）；本地分支和 worktree 已清。
-  - spec §10.1 记了已接受的小缺口：「有 v1 写入方但无终态写入方」的构建改了归档组的 repo 而 kind 不变时，行里的 key 会陈旧——没有这样的发布版。
-- **下一会话**：已由第五轮（会话 `67427850`）接手，见 §3.最新（VM 残留已删、SyncSkill 真 SSH 已测、面板已 install）。
-
-### 3.上一轮（2026-12-08 第三轮，会话 `35a11b41`）—— #644：recovery/overview/pump/驱动轮不再随历史增长；A0' 默认开已合已推；#646e 服务端停在分支，人裁 (A) 先做 open 增量
-
-- **人的授权**：开头 `allow-push`（12 h，到 2026-12-08T13:53Z）；「不需要我决断的尽量多做」「批准改写所有必要的判据」「允许必要的付费真跑」（未用）；spec 须先派独立 subagent review；需人判断的先跳过、最后报审。人裁全文在 master spec §9.7 addendum 5（A0' 自动验证后默认开；#646e 选精确计数；归档组不重证；两者落地后一次发版；SyncSkill 真 SSH 由测试者手测）。
-- **已在 main 并已推的结论**（各批的数字、变异与门记录在 master spec §9.5–§9.9 和提交信息里）：
-  - **读路径**：recovery 384→1.22 ms，冷 overview 576→3.97 ms（20k 归档）。
-  - **pump**：708→35 ms（4k 归档）。
-  - **驱动轮**：acceptGroups/reviewRequirements/watchLandings/acceptDeliveries/autoConfirm/markGroupsDone/refreshHistoryAcceptance 都降到 ≤2 ms；`installationStreaks` 94→0.25 ms（`runs_streak` 部分索引）。投影开、4k 归档时 pump＋驱动整趟 6.8 ms，无历史时 6.2 ms。
-  - **#646d**：历史游标 v2。
-  - **SyncSkill**：批量推送 30 skill 3,588→1,274 ms，ssh 43→10。
-  - 读路径部分索引都在 `migrations.ts` `readPathIndexes`，开库时幂等创建，不升 schema 版本。
-- **A0' 已合已推（`f9aa8361`，spec §9.9）**：
-  - **行为**：settings 里没有 `membershipIndex` 就是开，显式 `off` 和读不出的 row 仍是关。
-  - **演练**：`docs/research/2026-12-08-membership-default-drill.mjs`，回退目标是已部署发行 `~/.orca/panel/releases/944fc9a9cde8-…`。旧版开库写入（命令＋真 socket 归档＋畸形 runs body），它的 GC 照常回收，候选修复后与 live 一致。四臂 exit 0：macOS node 24.13（服务实际用的 `/usr/local/bin/node`，SQLite 3.50.4）和 24.22；Linux arm64 OrbStack VM 的 node 24.21 和 22.23，库在 VM 自己的 btrfs 上。
-  - **判据**：两条新判据，变异 `!== false`→`=== true` 只红这两条，演练也红。
-  - **门**：`npm test` exit 0（116 文件 1048 过 1 跳）；23 个推迟文件显式跑 23/23，470 过 6 跳（其中 4 跳是 `webCcloopSmoke` 要真 ccloop）。
-  - **残留**：944fc9a9 的 settings schema 是 strict 的，库里存了任何 `membershipIndex` 字段，它都会报 `recovery-blocked:orchestration-settings-invalid`（已实测）。在 944fc9a9 还是回退目标期间，不要执行 `orca orchestration set --membership-index …`。下次发版后这条残留消失。证据：`docs/research/2026-12-08-membership-default-results.md`。
-  - **VM 残留**：VM `orca-linux-smoke-20261012` 的 `~/omd-run.*` 临时目录没删（自动模式拦了 VM 内 rm）。
-- **#646e spec 已写**（`docs/superpowers/specs/2026-12-08-terminal-counts-and-web-open-read-design.md`）：
-  - **现状**：Web 显示终态计数的地方共三处（列表 chip、需求页、Board 归档列），按 id 查组可能落空的点有 11 处，都已列出。
-  - **为什么不用 SQL 表达式**：summary 的 `repoId` 是 JS 里的多层推导，SQL 表达式对不齐。
-  - **选的方案**：membership 维护轮给终态组写一行 `derived_group_terminal(id, repo_id, kind, requirement)`，按覆盖索引 `GROUP BY` 计数，dirty 键现场判定，并且用 PK join 防陈旧行。
-  - **接口与回退**：`/open-groups` 加字段 `terminalCounts`；Web 由客户端常量 `openRead` 控制，回退就是退回 `/summary`。
-  - **独立 review**：结论是 approve with changes，9 条全部采纳，见 spec §7。要点：
-    - 计数键直接从 body 算（`terminalCountKey`），不走 summary——summary 可能因 body 以外的原因变成 unreadable，触发器管不到；
-    - 944fc9a9 的 GC 不认识新表会把终态组制品全数 hold（安全但 GC 失效），所以要配单独的 `terminal-counts-exit`；
-    - 新 manifest 与 v1 完全隔离；
-    - 每轮清孤儿行，读时防御性 join fact 的 kind；
-    - 成本对照稳态 `/summary` 增量，界线是 ≤2× 或 ≤5 ms，超了就先做 open 增量；
-    - Web 用独立 `open-summary` 事件，`withoutStale` 不剪当前选中的组，客户端对比相邻两次 open 集合。
-- **#646e 服务端半边已做，停在分支 `646e-terminal-counts`（`3ec097e0`，已推，未合 main）**：
-  - 判据：8 个变异加 GC 分类变异，各自见红。
-  - 实测（spec §8；20k 归档，p50）：今天 Web 每 2 s 的 `/summary` 增量轮询是 0.6 ms，而 `/open-groups` 每次都是全量重置，50 个开放组时 19 ms、500 个时 47 ms；`terminalCounts` 9.2 ms（预算 3 ms）。照原 spec 直接切 Web，稳态轮询会慢 30–70×。
-  - 按 spec §7.5 的界线，Web 切换停下；人已裁走 (A)，见下。
-- **全量门（`npm run test:full`，主树 `e57a2a9a`）**：1160 文件，1 红 1 疑似负载。
-  - 红的是 `recordPruneRegistry`：`434a7c6d` 起就红（`store.ts` 读 `execution_snapshots` 却没登记），已补登记。
-  - `web/tests/memoryApp.test.tsx` 重跑通过（这是重跑，不算门）。
-  - 另：A0' 那笔受影响选择漏了三条以「不设置就是关」为前提的判据（`membershipWriterQualification` ×2、`openGroupReadVerification` ×1），从 `f9aa8361` 到 `e57a2a9a` 之间 main 上是红的；已改成显式存 off，意图保留。
-- **人裁（2026-12-08，选项框，spec §8 rulings）**：
-  - #646e 走 **(A)**：先做 open 增量，再切 Web。
-  - **等 #646e 一起发版**：没采纳先发 A0' 的建议。所以发版前 `--membership-index` 的残留限制一直有效。
-- **下一会话的顺序**与**面板未重装**：已由第四轮（会话 `de02cde1`）全部做完并发版，见 §3.最新。
-
-### 3.上一轮（2026-12-08 第二轮，会话 `fe168f21`）—— #644：membership 索引有了生产写入方／读取方／诊断；§9.4 用实测裁掉两条「别只挑简单的做」
-
-- **人的授权（原话要点）**：开头 `allow-push`（至 2026-12-08T05:15Z）；「尽量把这些 task 都完整做完」「暂时不要考虑 context 大小」；「这次批准改写所有必要的判据」；「允许必要的付费真跑」（未用）；主要改动本地合 main；可 push 四仓。**「都按你的建议做」**。
-- **先说结论**：§9.3 里两条「等人」的开放项已用测量裁掉（§9.4，见下），并把 membership 加速器从「测试专属」接成了真产品路径——**但默认仍关**，Web 默认切换没有做。
-- **membership 索引接上生产（三笔）**：设置 `orchestrationSettings.membershipIndex`（缺省 off，**不是环境变量**：`service/config.ts` 的 CAPTURED_ENV 只收绝对路径，装不进 `on`）；泵每趟一次 ≤128 键的有界 turn（admission gate 内，拒绝/关库按「原因变化」写一次不打断 pass）；`/api/control/open-groups` 在 setting 开且索引 verified+clean 时才用，否则回落 legacy live scan；`/api/control/health` 多一个 **可选** `derived.membership{state,facts,dirty}`（未安装投影时整段不出现，旧 payload 逐字节不变）；`orca orchestration set --membership-index on|off`（descriptor 行 + 冻结 CLI oracle 追加一个 flag + 重生成文档）。**修掉一个真 bug**：`applySetOrchestrationSettings` 收下 `membershipIndex` 却从 `next` 里漏掉（绿但是空的形状）。
-- **判据（`tests/panel/membershipIndexPump.test.ts` 9 条 + `panelHealth.test.ts` 1 条）**：每条索引主张都由 **SELECT 本身**见证（未就绪的索引在小库上答案与就绪时相同，只比答案会绿——独立复审 finding 6）；off 不装任何对象；脏键导致回落、修复后恢复；partial/drifted 投影报 `unreadable` 且不用索引；回退是「停→exit→setting off→重启」，且 setting 仍 on 时下趟会重装。**4 个变异各打红自己**（泵忽略 setting=2 红、读方忽略 dirty=1、apply 丢字段=2、未读即视为 on=1、拒绝每趟都写=1）。**踩坑**：首版用 `while (… !== "ready")` 排水，变异让它死循环而不是红——已改为 64 趟有界并见红。
-- **§9.4 两条裁定（带测量，`docs/research/2026-12-08-ccloop-write-cost-at-equal-durability.mjs`）**：①**ccloop writer 不切**——引用的「SQLite 0.14 ms vs 文件 22–27 ms」是含 fsync 的提交对**从不 fsync** 的写；等耐久实测文件 `writeFile+rename` 0.20–0.27 ms、append 0.04 ms、SQLite DELETE+NORMAL 0.37–0.39、WAL+FULL 0.09–0.10 ms ⇒ 没有速度可买，除非改耐久契约（那是另一个决定）。`storageFormat` 读取器留作未来的缝，不启用。下一步若要做，先减 `writeRunState` 的整份重写次数（6 个调用点，全在 `ownedRunStateWriter`）。②**S4 后半不单独做**——读路径线性（detail 15→60 任务 102→237 SQL）、summary 每群已只 parse 一次（8→8、32→32）、36.6 s 的 `all-live-detail` 是无生产调用者的台架泵；只在该消费者出现时（#646c 精确计数或 #646d scoped cursor）按需抽事实集。③**更正**：S1 剩余的 read/local 行不是 verb 镜像，`commandScope.ts` 是独立小片。
-- **门（现测）**：`TMPDIR=/tmp npm test` **exit 2：1544 过 / 2 红 / 1 跳（184 文件）**——两条都在 `tests/panel/security.test.ts`（真 CLI 进程 5 s 未退出），负载 86.7，门自己标 load-suspect；**单独重跑该文件 11/11 绿（重跑，不是门）**。typecheck 0；`npm run build` RC 0；`check-imports` 11 cycles 不增、**文件 253→252、环边 1,183→1,180**；`check-read-budgets` ok（summary 每群 1 parse 未变）；`check-deletion-ledger` ok；`materialize-operations`／`materialize-web-paths --check` 均 up to date。37 个 ≥30 s 文件按 Rule 18 推迟到 `test:full`（未跑）。
-- **判据与变异**：`tests/panel/membershipIndexPump.test.ts` 9 条、`tests/panel/membershipIndexRoute.test.ts` 4 条、`panelHealth.test.ts` 1 条。**6 个变异各打红自己**（clone 副本）：泵忽略 setting；读方忽略 dirty 键；apply 丢字段；未读即视为 on；拒绝每趟都写；**泵里那行接线整个删掉**（后两条正是为此补了 route/pump 真跑判据——此前 `membershipStep` 只在测试里被直接调用，接线本身无判据）。另：首版排水循环无上界，变异让它**挂死而不是红**，已改为 64 趟有界。
-- **两条我自己的错，门抓到的**：①手改 `src/panel/operations.ts` 加 CLI flag——它是生成物，`drift.test.ts` 立刻红；正确做法是改 descriptor 的 cli 段并由 `snapshot-cli-registry.mts` 重生成冻结 oracle。②加 `membershipIndex` 改了 raw/effective 两个 authority union 里一条 payload 形状，`verbSchemas.test.ts` 红；用 `snapshot-verb-schemas.mts` 重生成，diff 恰好是一个字段。
-- **没做的（下一轮按序）**：① **#646e Web 默认切换**（现在只差浏览器/写风暴演练：索引只有 `/open-groups` 这一个可选读者，Web 仍轮询 `/summary`）；② #646c 精确终端计数 / #646d scoped cursor（都仍需要，且是 Web 默认的前置）；③ `commandScope.ts` 小片；④ ccmem #656 slice 2、syncskill 批处理（都不被 Orca 挡）；⑤ `test:full`（本次 37 个 ≥30 s 文件被推迟）。
-- **等人的**：无强制阻塞。可选裁量：是否把 `membershipIndex` 打开到真面板上观测一段时间（本机 11 群，收益看不见；要的是 20k 归档那样的库）。
+- **第五轮（`67427850`，已发版）**：ccloop worker 泄漏已修（判据 `ccloop/tests/control/workerExitOnFailure.test.ts`）；稳态轮询 20/50/50→250 ms（`ccloop/src/control/steadyPoll.ts`）；Orca 测试泄漏守卫 `tests/setup/scopeTmpdir.ts`＋`tests/setup/leakedProcesses.ts`；SyncSkill push 往返 9→5（现成远端）／11→7（新远端），spec `syncskill/docs/superpowers/specs/2026-12-08-push-round-trips-design.md`。
+  - ⚠️ 教训：只在设了 `ORCA_CCLOOP_BIN` 时跑的判据会被平时的门跳过；改默认值时要带 `ORCA_CCLOOP_BIN` 扫一遍。
+  - 回退：`orca release use --artifact previous && orca panel restart`。
+  - 等人（是否已办未核）：12 个旧测试泄漏进程，先 `ps -p <pids>` 再 `kill -TERM 6926 9284 17480 41140 50837 51228 77872 94494 25060 16541 5846 63998`。
+- **第四轮（`de02cde1`）open 增量＋Web 切换**（spec `docs/superpowers/specs/2026-12-08-open-group-deltas-design.md`）：游标是 `(epoch, generation, changeSeq)`，generation 来自 `PRAGMA data_version`（`src/control/openCursor.ts`），变了就 reset；终态计数 `src/control/terminalCounts.ts` 按 journal 只推进变化的 id；Web 2 s tick 读 `/open-groups`（客户端常量 `OPEN_READ`，关掉即回 `/summary`）。20k 归档时稳态 tick 0.6–1.2 ms（spec §10.3／§10.4）。spec §10.1 记了一个已接受的小缺口（没有受影响的发布版）。已推的远端分支 `646e-terminal-counts` 还在，删远端分支要人做。
+- **第三轮（`35a11b41`）**：recovery 384→1.22 ms、冷 overview 576→3.97 ms（20k 归档）；pump 708→35 ms（4k 归档）；驱动轮各步 ≤2 ms；#646d 历史游标 v2；SyncSkill 批量推送 30 skill 3,588→1,274 ms。读路径部分索引在 `migrations.ts` 的 `readPathIndexes`，开库时幂等创建，不升 schema。A0'：settings 里没有 `membershipIndex` 就是开，显式 `off` 和读不出的 row 仍是关（spec §9.9，演练 `docs/research/2026-12-08-membership-default-drill.mjs`）。人裁 #646e 走 (A)（spec `2026-12-08-terminal-counts-and-web-open-read-design.md` §8 rulings）。
+- **第二轮（`fe168f21`）**：membership 索引接上生产（设置 `orchestrationSettings.membershipIndex`；泵每趟一次 ≤128 键；`/api/control/health` 可选 `derived.membership`；`orca orchestration set --membership-index on|off`）。§9.4 两条裁定：ccloop writer 不切（同等耐久下没有速度可买，`docs/research/2026-12-08-ccloop-write-cost-at-equal-durability.mjs`）；S4 后半不单独做。
+  - ⚠️ 两个坑：`src/panel/operations.ts` 是生成物，加 CLI flag 要改 descriptor 的 cli 段，再用 `snapshot-cli-registry.mts` 重生成；改 authority union 里的 payload 形状要用 `snapshot-verb-schemas.mts` 重生成。
 
 ### 3.最新（2026-12-08，会话 `6fce5193`）—— #644：四仓剩余质量清单入 spec；S5 旧 round 引擎退役（净 −3,618 行）
 
@@ -1419,7 +1409,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
 
-00. **#644（2026-12-08 第三轮，会话 `35a11b41`）**：人已裁 #646e 走 (A) 先做 open 增量、等它一起发版（spec `2026-12-08-terminal-counts-and-web-open-read-design.md` §8 rulings；服务端半边停在分支 `646e-terminal-counts`）。剩下是执行：②发版前 `npm run test:full` 与面板重装；③SyncSkill 真 SSH 墙钟由测试者手测。A0' 已默认开（`f9aa8361`）。
+00. **#644 第八轮（2026-12-09，会话 `20e64d09`）待人**：见 §3.最新「等人的」（装 context-realtime profile＋重启面板、付费 context-handoff 验收、两个裁量问题、一个 `branch -D`、清理清单）。原第三轮这一条（#646e 发版、面板重装、SyncSkill 真 SSH）已由第四、五轮做完，结论在 §3.前几轮。
 
 0. **#644（会话 `2d3079f6` 续 `cb24af09`）待人**：
    - **真实服务演练仍是旧 round 的删除门**：制品闭包、激活记录、restore 所有权与 schema 相容拒绝都已实现并有判据，但**未在真实 launchd/systemd 上跑过 A→B→A**；旧 round 退役还须一个实际部署过、可回退的制品。先隔离实跑，再谈删除。
@@ -1538,7 +1528,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 /usr/bin/git show <c>^:docs/handoff/handoff.md
 ```
 
-三次压缩的主题行（用 `/usr/bin/git log --oneline --grep='<主题行片段>' -- docs/handoff/handoff.md` 直接定位）：
+各次压缩的主题行（用 `/usr/bin/git log --oneline --grep='<主题行片段>' -- docs/handoff/handoff.md` 直接定位）：
+- 2026-12-09（会话 `20e64d09`，只压了 §三 里 12-08 第二至五轮）：`docs(handoff): Orca round eight -- ccmem acceptor live, handoff delivery, context activation, spine remainder; condense 12-08 rounds (#644)`。
 - 2026-11-11：`docs(handoff): condense the Orca handoff -- drop finished rounds' process, keep rulings, traps and open items`（§三 的历轮小节 2026-10-18 → 11-10、旧 §4.0／§4.2、§八 已了结项都在它的父提交里）。
 - 2026-10-18（会话 `a3b2a7a7`）：`docs(handoff): roll session a3b2a7a7 in and condense the history into conclusions`。
 - 2026-10-13：`docs(handoff): condense Orca handoff and roll in OMP skill injection`。
