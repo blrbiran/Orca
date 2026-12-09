@@ -20,6 +20,25 @@ const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-ha
 // reconciliation `ccloop run` (or an orphaned fake codex) still writing under the root for a moment.
 afterAll(removeRoots);
 
+/**
+ * How long b sleeps in execute in H5, so that the stop reaches it mid-execute. The window opens when b's execute starts,
+ * not when the test sees it: b starts while a is still landing, and the test first waits for a's crash at its
+ * compare-and-swap. Measured (Orca session of 2026-12-09, fix/644-r8-h5, four H5 at once, load 23-53): the test saw
+ * `execute b` 10.4-18.8 s after the fake codex logged it, and ccloop latched the request 1.1-1.3 s after that -- so the
+ * former 20 s hold had 0.1-8.5 s left. Under more load it ran out: b finished execute before its request arrived, ran
+ * verify and landed normally (`expected 2 to be 1` at `w.landings()`: docs/handoff/known-load-flakes.md 2026-10-20, and the
+ * refactor/644-r8-spine-3 gate of 2026-12-09), or verified and then handed off (a second `verify b` in the scripted
+ * calls). 60 s is the window with headroom; landingStopPremise names the case where even that is used up.
+ */
+const LANDING_STOP_HOLD_MS = 60_000;
+
+/** H5's premise, checked while its requests settle: the stop reached b in execute, so b ran no verify before resuming. */
+function landingStopPremise(scripted: string[]): void {
+  if (scripted.includes("verify b")) {
+    throw new Error(`premise lost: b finished its execute before the stop reached it (a's landing used up LANDING_STOP_HOLD_MS); scripted=${JSON.stringify(scripted)}`);
+  }
+}
+
 describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) -- dependents, a landing run, shutdown", { timeout: loadScaledMs(420_000) }, () => {
   relocateHome("orca-handoff-e2e-resume-home-");
 
@@ -65,7 +84,7 @@ describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) 
       { taskId: "c", dependsOn: ["a"], targetPaths: ["c.txt"], verifierType: "command" },
     ], {
       a: { files: { "a.txt": "A\n" } }, c: { files: { "c.txt": "C\n" } },
-      b: { files: { "b1.txt": "B1\n" }, delayMs: { execute: 20_000 } }, "b#continuation": { files: { "b2.txt": "B2\n" } },
+      b: { files: { "b1.txt": "B1\n" }, delayMs: { execute: LANDING_STOP_HOLD_MS } }, "b#continuation": { files: { "b2.txt": "B2\n" } },
     });
     try {
       // a is caught between its landing and the record of it (execution driver R1's D-after-cas), so at the
@@ -82,7 +101,7 @@ describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) 
       await w.die(first);
       const second = await w.boot();
       second.startPump(50);
-      await until(() => requestIds.every((id) => requestState(second, id) === "settled-recoverable"), 120_000, "both requests to settle recoverable");
+      await until(() => { landingStopPremise(w.scripted()); return requestIds.every((id) => requestState(second, id) === "settled-recoverable"); }, 120_000, "both requests to settle recoverable");
       // spec §11 C1: a settled normally -- done, settled, cleaned up -- and its request settled beside it.
       expect(work(second, "a").status).toBe("done");
       expect(readDriverRun(second.store, a!.runId)).toMatchObject({ state: "settled", drive: { cleanedUp: true } });
