@@ -1,0 +1,6 @@
+
+> orca@0.1.0 check:deletions
+> node scripts/check-deletion-ledger.mjs
+
+ok: every deletion is proved by its rule
+exit=0

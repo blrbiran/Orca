@@ -3465,6 +3465,8 @@ export type AgentVersionRefreshV1 = z.infer<typeof agentVersionRefreshSchema>;
 export type LoopPlanIdV1 = z.infer<typeof loopPlanViewSchema>["planId"];
 export type LoopInputsV1 = z.infer<typeof loopPlanViewSchema>["inputs"];
 export type LoopSkillsV1 = NonNullable<z.infer<typeof loopPlanViewSchema>["skills"]>;
+// #644 R8-4: the loopPlan itself, as the work item view carries it.
+export type LoopPlanViewV1 = z.infer<typeof loopPlanViewSchema>;
 // #644 R8-3 (group sub-shapes): parts of the group summary (groupSummarySchema, which /summary, /open-groups and
 // /groups/:groupId parse), named for the Web.
 export type GroupPlacementV1 = NonNullable<GroupSummaryV1["placement"]>;

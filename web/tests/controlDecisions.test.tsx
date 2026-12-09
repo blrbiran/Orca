@@ -12,7 +12,7 @@ import { RunDecisions } from "../src/RunDecisions.js";
 import type { ControlAction } from "../src/controlApi.js";
 import type { GroupDecisionsViewV1 } from "../src/controlTypes.js";
 import i18n from "../src/i18n.js";
-import { config, run, view, workItem } from "./fixtures/board.js";
+import { config, run, view, workItem, DECISION_DEFAULTS, IMPORTANCE_DEFAULT, DECISIONS_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 afterEach(async () => { cleanup(); await i18n.changeLanguage("en"); });
 
@@ -22,13 +22,13 @@ const EDITED = `git revert --no-edit ${"b".repeat(40)}`;
 const decisionRun = (over: Partial<DecisionRun> = {}): DecisionRun => ({
   runId: "run-a", settled: true, reported: "array", decisions: [], pending: [], unlanded: [], ...over,
 });
-const pendingItem = (over: Partial<DecisionRun["pending"][number]> = {}): DecisionRun["pending"][number] => ({
+const pendingItem = (over: Partial<DecisionRun["pending"][number]> = {}): DecisionRun["pending"][number] => ({ ...IMPORTANCE_DEFAULT,
   pendingId: "pending-run-a-0", reason: 'kind-unknown:"opinion"', question: "Which store?", chose: "sqlite", undoHow: UNDO, state: "pending", ...over,
 });
-const decision = (where: DecisionRun["decisions"][number]["where"]): DecisionRun["decisions"][number] => ({
+const decision = (where: DecisionRun["decisions"][number]["where"]): DecisionRun["decisions"][number] => ({ ...DECISION_DEFAULTS,
   id: "run-a/agent-1", where, question: "Which port?", chose: "8080", kind: "interface", scope: "task",
 });
-const groupDecisions = (runs: DecisionRun[], projectKey: string | null = "github.com/example/orca"): GroupDecisionsViewV1 => ({
+const groupDecisions = (runs: DecisionRun[], projectKey: string | null = "github.com/example/orca"): GroupDecisionsViewV1 => ({ ...DECISIONS_VIEW_DEFAULTS,
   schema: "orca-group-decisions-v1", groupId: "g", projectKey,
   pendingCount: runs.flatMap((r) => r.pending).filter((p) => p.state === "pending").length,
   tasks: [{ taskId: "a", runs }],
@@ -131,7 +131,7 @@ describe("decision rows (control run decisions Task 11)", () => {
 describe("what a run reported (control run decisions Task 11)", () => {
   it("lists a blocked run's entries under 未落地的决定", async () => {
     await i18n.changeLanguage("zh");
-    showRun(decisionRun({ unlanded: [{ entryIndex: 0, question: "first", chose: "c" }, { entryIndex: 1, question: null, chose: "second" }] }));
+    showRun(decisionRun({ unlanded: [{ ...IMPORTANCE_DEFAULT, entryIndex: 0, question: "first", chose: "c" }, { ...IMPORTANCE_DEFAULT, entryIndex: 1, question: null, chose: "second" }] }));
     const list = screen.getByRole("list", { name: "未落地的决定" });
     expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["first → c", "— → second"]);
   });

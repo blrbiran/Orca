@@ -1,0 +1,31 @@
+
+> orca@0.1.0 build
+> tsc -p tsconfig.build.json && node scripts/write-build-info.mjs && npm run build --workspace web
+
+build-info: 709a1c8f74283eb66aa18eebf3ead091f7d35e83 (dirty) sha256:efe115e761d27be1c3bddafbd282a5dab39141991aabd0a2669ad4430700b6db 611 files
+
+> @orca/web@0.1.0 build
+> vite build && node build-stamp.mjs
+
+vite v6.4.6 building for production...
+transforming...
+✓ 293 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                 0.43 kB │ gzip:   0.28 kB
+dist/jetbrains-mono-latin-400-normal.woff2     21.17 kB
+dist/jetbrains-mono-latin-600-normal.woff2     21.86 kB
+dist/inter-latin-400-normal.woff2              23.66 kB
+dist/inter-latin-500-normal.woff2              24.27 kB
+dist/inter-latin-700-normal.woff2              24.36 kB
+dist/inter-latin-600-normal.woff2              24.45 kB
+dist/index.css                                 58.57 kB │ gzip:  12.48 kB
+dist/index.js                               1,532.03 kB │ gzip: 456.07 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 2.20s
+web-build-stamp: sha256:8db37d01cd12c801175afe377ed2f178fa345871024a05377648c6de1146a43d
+exit=0

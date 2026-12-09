@@ -28,6 +28,15 @@ type JsonFree<T, D extends unknown[] = []> = D["length"] extends 10 ? true : IsA
   : T extends readonly (infer U)[] ? JsonFree<U, [...D, 0]>
   : T extends object ? (false extends { [K in keyof T]-?: JsonFree<T[K], [...D, 0]> }[keyof T] ? false : true) : true;
 type Json<T> = [JsonFree<T>] extends [true] ? true : false;
+// R8-4 (spec §3 S3b): the nine widened views and their two companions. Their frozen copies made server-required fields
+// optional "so literal fixtures need no edit", so Mutual is red by construction and is not asserted. Instead:
+//   Wider -- the server type is assignable to the frozen copy: every value the wire carries is one the Web was written for;
+//   Shape -- Exact after making every field optional at every depth: a renamed or retyped field is red, while a field
+//            the frozen copy made optional is not. Shape is waived where the server also declares fields the copy lacks.
+type Wider<F, W> = [W] extends [F] ? true : false;
+type Opt<T> = T extends (...args: never[]) => unknown ? T : T extends readonly (infer U)[] ? Opt<U>[]
+  : T extends object ? { [K in keyof T]?: Opt<Exclude<T[K], undefined>> } : T;
+type Shape<A, B> = Exact<Opt<A>, Opt<B>>;
 
 export const BudgetAmount_mutual: Mutual<F.BudgetAmount, W.BudgetAmount> = true;
 export const BudgetAmount_noAny: NoAny<W.BudgetAmount> = true;
@@ -636,3 +645,47 @@ export const DebugClosingV1_mutual: Mutual<F.DebugClosingV1, W.DebugClosingV1> =
 export const DebugClosingV1_noAny: NoAny<W.DebugClosingV1> = true;
 export const DebugClosingV1_exact: Exact<F.DebugClosingV1, W.DebugClosingV1> = true;
 export const DebugClosingV1_json: Json<W.DebugClosingV1> = true;
+export const GroupSummaryV1_wider: Wider<F.GroupSummaryV1, W.GroupSummaryV1> = true;
+export const GroupSummaryV1_noAny: NoAny<W.GroupSummaryV1> = true;
+// GroupSummaryV1: Shape waived: the server also declares requirement.openProposals, acceptance.testChanges.error, acceptance.fullSuite.reported, deliveredAcceptance.testChanges.error, systemDebug.criteriaReviewBudget, criteriaReviews[].raiseLimitTo (optional).
+export const GroupSummaryV1_json: Json<W.GroupSummaryV1> = true;
+export const RunViewV1_wider: Wider<F.RunViewV1, W.RunViewV1> = true;
+export const RunViewV1_noAny: NoAny<W.RunViewV1> = true;
+// RunViewV1: Shape waived: the server also declares probeVerdict, operatorSettlement, usageDetail, failureCause.usageKnownZero, postMergeCheck.intermittent (optional).
+export const RunViewV1_json: Json<W.RunViewV1> = true;
+export const GroupViewV1_wider: Wider<F.GroupViewV1, W.GroupViewV1> = true;
+export const GroupViewV1_noAny: NoAny<W.GroupViewV1> = true;
+// GroupViewV1: Shape waived: the server also declares agents.reconcile.contextWindowSource; summary's requirement.openProposals, acceptance.testChanges.error, acceptance.fullSuite.reported, deliveredAcceptance.testChanges.error, systemDebug.criteriaReviewBudget, criteriaReviews[].raiseLimitTo; each run's probeVerdict, operatorSettlement, usageDetail, failureCause.usageKnownZero, postMergeCheck.intermittent; each work item's loopPlan.inputs.tokenBudget, loopPlan.inputs.setup, loopPlan.inputs.commandChecksDecideGoal (optional).
+export const GroupViewV1_json: Json<W.GroupViewV1> = true;
+export const WorkItemViewV1_wider: Wider<F.WorkItemViewV1, W.WorkItemViewV1> = true;
+export const WorkItemViewV1_noAny: NoAny<W.WorkItemViewV1> = true;
+// WorkItemViewV1: Shape waived: the server also declares loopPlan.inputs.tokenBudget, loopPlan.inputs.setup, loopPlan.inputs.commandChecksDecideGoal (optional).
+export const WorkItemViewV1_json: Json<W.WorkItemViewV1> = true;
+export const RequirementViewV1_wider: Wider<F.RequirementViewV1, W.RequirementViewV1> = true;
+export const RequirementViewV1_noAny: NoAny<W.RequirementViewV1> = true;
+// RequirementViewV1: Shape waived: the server also declares spendCapBlock, rounds[].result.title, drafts[]'s requirementUnits, fullSuiteUnset, requirementDelivery, output.historyExpectation, output.deliveryGraph, output.tasks[].setup, output.tasks[].unit; summary's requirement.openProposals, acceptance.testChanges.error, acceptance.fullSuite.reported, deliveredAcceptance.testChanges.error, systemDebug.criteriaReviewBudget, criteriaReviews[].raiseLimitTo (optional).
+export const RequirementViewV1_json: Json<W.RequirementViewV1> = true;
+export const ControlSummaryV1_wider: Wider<F.ControlSummaryV1, W.ControlSummaryV1> = true;
+export const ControlSummaryV1_noAny: NoAny<W.ControlSummaryV1> = true;
+// ControlSummaryV1: Shape waived: the server also declares on each group, requirement.openProposals, acceptance.testChanges.error, acceptance.fullSuite.reported, deliveredAcceptance.testChanges.error, systemDebug.criteriaReviewBudget, criteriaReviews[].raiseLimitTo (optional).
+export const ControlSummaryV1_json: Json<W.ControlSummaryV1> = true;
+export const GroupDecisionsViewV1_wider: Wider<F.GroupDecisionsViewV1, W.GroupDecisionsViewV1> = true;
+export const GroupDecisionsViewV1_noAny: NoAny<W.GroupDecisionsViewV1> = true;
+export const GroupDecisionsViewV1_shape: Shape<F.GroupDecisionsViewV1, W.GroupDecisionsViewV1> = true;
+export const GroupDecisionsViewV1_json: Json<W.GroupDecisionsViewV1> = true;
+export const RepositoryIntegrationV1_wider: Wider<F.RepositoryIntegrationV1, W.RepositoryIntegrationV1> = true;
+export const RepositoryIntegrationV1_noAny: NoAny<W.RepositoryIntegrationV1> = true;
+export const RepositoryIntegrationV1_shape: Shape<F.RepositoryIntegrationV1, W.RepositoryIntegrationV1> = true;
+export const RepositoryIntegrationV1_json: Json<W.RepositoryIntegrationV1> = true;
+export const OverviewV1_wider: Wider<F.OverviewV1, W.OverviewV1> = true;
+export const OverviewV1_noAny: NoAny<W.OverviewV1> = true;
+// OverviewV1: Shape waived: the server also declares on each group, requirement.openProposals, acceptance.testChanges.error, acceptance.fullSuite.reported, deliveredAcceptance.testChanges.error, systemDebug.criteriaReviewBudget, criteriaReviews[].raiseLimitTo (optional).
+export const OverviewV1_json: Json<W.OverviewV1> = true;
+export const ResultRunViewV1_wider: Wider<F.ResultRunViewV1, W.ResultRunViewV1> = true;
+export const ResultRunViewV1_noAny: NoAny<W.ResultRunViewV1> = true;
+// ResultRunViewV1: Shape waived: the server also declares probeVerdict, operatorSettlement, usageDetail, failureCause.usageKnownZero, postMergeCheck.intermittent (optional).
+export const ResultRunViewV1_json: Json<W.ResultRunViewV1> = true;
+export const LoopPlanViewV1_wider: Wider<F.LoopPlanViewV1, W.LoopPlanViewV1> = true;
+export const LoopPlanViewV1_noAny: NoAny<W.LoopPlanViewV1> = true;
+// LoopPlanViewV1: Shape waived: the server also declares inputs.tokenBudget, inputs.setup, inputs.commandChecksDecideGoal (optional).
+export const LoopPlanViewV1_json: Json<W.LoopPlanViewV1> = true;

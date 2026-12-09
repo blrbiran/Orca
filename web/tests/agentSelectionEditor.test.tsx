@@ -14,6 +14,7 @@ import { controlCommandPath } from "../src/controlApi.js";
 import type {
   AgentSelectionPreviewV1, AgentSelectionV1, AgentsViewV1, Amount, ControlConfigV1, FrozenSlotV1, GroupViewV1, OperatorPreferencesV1, SelectionProvenanceV1,
 } from "../src/controlTypes.js";
+import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 afterEach(() => cleanup());
 
@@ -56,11 +57,11 @@ const unavailablePreview = (): AgentSelectionPreviewV1 => {
   const base = resolvedPreview();
   return { ...base, slots: [base.slots[0]!, base.slots[1]!, { key: "task:b", slot: "worker", taskId: "b", outcome: { kind: "unavailable", code: "control-peer-exit" } }], selectionsHash: null };
 };
-const workItem = (taskId: string, over: Partial<GroupViewV1["workItems"][number]> = {}): GroupViewV1["workItems"][number] => ({
+const workItem = (taskId: string, over: Partial<GroupViewV1["workItems"][number]> = {}): GroupViewV1["workItems"][number] => ({ ...WORK_ITEM_DEFAULTS,
   taskId, status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null,
   currentRunId: null, pendingRunId: null, lineageRunIds: [], ...over,
 });
-const view = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({
+const view = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "draft", commandRevision: 6, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "Ship", successConditions: ["done"] },

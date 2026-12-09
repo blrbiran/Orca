@@ -12,6 +12,7 @@ import { projectKindForRepo, type ProjectsAnswerV1 } from "../src/project.js";
 import type { RepositoryIntegrationV1 } from "../src/controlTypes.js";
 import "../src/i18n.js";
 import { optionsOf } from "./selectControl.js";
+import { REPOSITORY_INTEGRATION_DEFAULTS } from "./fixtures/board.js";
 
 afterEach(cleanup);
 
@@ -22,7 +23,7 @@ const answer: ProjectsAnswerV1 = {
     { projectKey: "orca", name: "Orca", path: "/r/orca", controlRepoId: "orca-22222222" },
   ],
 };
-const integration: RepositoryIntegrationV1 = { schema: "orca-repository-integration-v1", repoId: "articles-11111111", integration: { delivery: "keep" }, revision: 1, suggestedTarget: null };
+const integration: RepositoryIntegrationV1 = { ...REPOSITORY_INTEGRATION_DEFAULTS, schema: "orca-repository-integration-v1", repoId: "articles-11111111", integration: { delivery: "keep" }, revision: 1, suggestedTarget: null };
 
 describe("dir projects in the panel (flow spec §5.1)", () => {
   it("D1: the project select badges a dir project and leaves a repository's label as it was", async () => {

@@ -23,7 +23,7 @@ import type {
 } from "../src/controlTypes.js";
 import i18n from "../src/i18n.js";
 import { RepositoryIntegration, integrationReasonText, integrationSentence } from "../src/IntegrationScheme.js";
-import { config, view, workItem } from "./fixtures/board.js";
+import { config, view, workItem, REPOSITORY_INTEGRATION_DEFAULTS } from "./fixtures/board.js";
 import { ALPHA, installFakePanel } from "./fixtures/twoProjects.js";
 import { pickOption, shownText } from "./selectControl.js";
 
@@ -36,7 +36,7 @@ const as = (me: Me, node: JSX.Element): JSX.Element => <AccountContext.Provider 
 const PR_TASK: IntegrationSchemeV1 = { delivery: "github-pr", trigger: "task", target: "main", remote: "origin" };
 const HASH = "7".repeat(64);
 const repository = (integration: IntegrationSchemeV1, suggestedTarget: string | null = "develop"): RepositoryIntegrationV1 =>
-  ({ schema: "orca-repository-integration-v1", repoId: "orca", integration, revision: 4, suggestedTarget });
+  ({ ...REPOSITORY_INTEGRATION_DEFAULTS, schema: "orca-repository-integration-v1", repoId: "orca", integration, revision: 4, suggestedTarget });
 const record = (over: Partial<GroupIntegrationViewV1> = {}): GroupIntegrationViewV1 => ({
   scheme: PR_TASK, schemeHash: HASH, frozen: false, state: "idle", reason: null, lastIntegrated: null, integratedCommit: null, pr: null, ...over,
 });

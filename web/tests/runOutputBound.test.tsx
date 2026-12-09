@@ -11,6 +11,7 @@ import i18n from "../src/i18n.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import { RunOutputBound } from "../src/RunOutputBound.js";
 import type { Amount, ControlConfigV1, GroupViewV1, RunViewV1 } from "../src/controlTypes.js";
+import { RUN_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 // Task 12 review fix 3: the count is written as the rest of the row writes tokens (formatTokens, grouped).
 const EN = "This agent cannot cap a call's output; this call went 12,345 tokens over its declared bound.";
@@ -24,12 +25,12 @@ const config: ControlConfigV1 = {
   defaults: { estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, executionPort: "configured", errorCatalog: [],
 };
 // A completed estimate call: settled, no failure, no block -- so it is not in the problem-runs list.
-const run = (over: Partial<RunViewV1>): RunViewV1 => ({
+const run = (over: Partial<RunViewV1>): RunViewV1 => ({ ...RUN_DEFAULTS,
   runId: "run-e", taskId: null, estimateId: "e1", generation: 1, state: "settled-restartable", phase: "estimate", claimOrdinal: null, providerAttemptOrdinal: 1,
   profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(76_445), remaining: amount(0), failureCode: null, blockedReason: null, evidenceIds: [],
   outputBound: 64000, outputBoundExceededBy: 12_345, ...over,
 });
-const view = (runs: RunViewV1[]): GroupViewV1 => ({
+const view = (runs: RunViewV1[]): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "running", commandRevision: 6, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "Ship", successConditions: ["done"] },

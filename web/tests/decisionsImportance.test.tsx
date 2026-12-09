@@ -12,6 +12,7 @@ import { runNeedsHuman } from "../src/RunDecisions.js";
 import type { GroupDecisionsViewV1 } from "../src/controlTypes.js";
 import i18n from "../src/i18n.js";
 import type { DecisionListRow } from "../src/types.js";
+import { DECISION_DEFAULTS, IMPORTANCE_DEFAULT } from "./fixtures/board.js";
 
 afterEach(async () => { cleanup(); await i18n.changeLanguage("en"); });
 
@@ -21,13 +22,13 @@ const row = (id: string, importance?: "major" | "minor"): DecisionListRow => ({
   projectKey: "proj", id, at: "2026-09-01T00:00:00.000Z", kind: "interface", scope: "repo", verdict: "ok", question: `q ${id}`,
   ...(importance === undefined ? {} : { importance }),
 });
-const written = (id: string, importance?: "major" | "minor"): DecisionRun["decisions"][number] => ({
+const written = (id: string, importance?: "major" | "minor"): DecisionRun["decisions"][number] => ({ ...DECISION_DEFAULTS,
   id, where: "working-tree", question: `q ${id}`, chose: "c", kind: "interface", scope: "task", ...(importance === undefined ? {} : { importance }),
 });
-const pending = (id: string, importance?: "major" | "minor"): DecisionRun["pending"][number] => ({
+const pending = (id: string, importance?: "major" | "minor"): DecisionRun["pending"][number] => ({ ...IMPORTANCE_DEFAULT,
   pendingId: id, reason: "r", question: `q ${id}`, chose: "c", undoHow: UNDO, state: "pending", ...(importance === undefined ? {} : { importance }),
 });
-const unlanded = (entryIndex: number, importance?: "major" | "minor"): DecisionRun["unlanded"][number] => ({
+const unlanded = (entryIndex: number, importance?: "major" | "minor"): DecisionRun["unlanded"][number] => ({ ...IMPORTANCE_DEFAULT,
   entryIndex, question: `q u${entryIndex}`, chose: "c", ...(importance === undefined ? {} : { importance }),
 });
 const decisionRun = (over: Partial<DecisionRun>): DecisionRun => ({

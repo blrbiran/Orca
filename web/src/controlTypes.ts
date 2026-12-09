@@ -21,33 +21,35 @@ import type {
   AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
   CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
   CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
-  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CorrectionClosePayloadV1,
+  ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, ControlSummaryV1, CorrectionClosePayloadV1,
   CorrectionDebugOpenPayloadV1, CriterionAmendmentV1, DebugClosingV1, DebugInputPieceV1, DecisionFlagV1,
   DecisionImportanceV1, DecisionWhereV1, DraftViewV1, EstimateHistoryV1, ReestimatePayload as EstimatePayloadV1,
   EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
-  GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1, GroupIntegrationViewV1, GroupMultiDirV1,
-  GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1, HandoffFileStateV1,
-  HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1,
-  IntegrationSchemeV1, IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1,
-  LoopPlanIdV1, LoopSkillsV1, NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1,
-  OverviewIssueV1, OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1,
+  GroupAllowanceV1, GroupCriteriaReviewV1, GroupDecisionsViewV1, GroupEscalationV1, GroupIntegrationViewV1,
+  GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSummaryV1, GroupSystemDebugV1,
+  GroupViewV1, HandoffFileStateV1, HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1,
+  ImportPlanPayload as ImportPlanPayloadV1, IntegrationSchemeV1, IntermittentCheckV1, KnownRedAtBaseV1,
+  LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopPlanViewV1, LoopSkillsV1, NoChangeCompletionV1,
+  OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, OverviewV1,
+  PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1,
   PreexistingFailureAnswer as PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
   ProposalEditPayload as ProposalEditPayloadV1, ProposalOperationV1,
   ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1,
-  RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
-  RequirementAnswerPayload as RequirementAnswerPayloadV1, RequirementClarityV1,
+  RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryIntegrationV1, RepositoryWorkspaceV1,
+  RequirementAnswerInputV1, RequirementAnswerPayload as RequirementAnswerPayloadV1, RequirementClarityV1,
   RequirementConsensusPayload as RequirementConsensusPayloadV1, RequirementDecisionInputV1,
   RequirementDraftAcceptPayload as RequirementDraftAcceptPayloadV1,
   RequirementDraftFeedbackPayload as RequirementDraftFeedbackPayloadV1,
   RequirementOpenPayload as RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1,
-  ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
-  ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1,
-  RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, RunSkillLockV1, SelectionProvenanceV1,
+  RequirementViewV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1,
+  ResultOutputStatusV1, ResultOutputV1, RunViewV1 as ResultRunViewV1, ResultVerificationV1,
+  ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1, RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1,
+  RunResultsV1, RunSkillLockV1, RunViewV1, SelectionProvenanceV1,
   SetAgentPreferencesPayload as SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1,
   SetLimitPayload as SetLimitPayloadV1, SetSpendCapPayloadV1, SetTaskLabelsPayload as SetTaskLabelsPayloadV1,
   SettleAcknowledgeV1, SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1,
   SpendPeriodV1, SuiteCountBaselineV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1,
-  WorkItemProgressV1,
+  WorkItemProgressV1, WorkItemViewV1,
 } from "../../src/control/webProtocol.js";
 export type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
@@ -56,26 +58,28 @@ export type {
   AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
   CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
   CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
-  ContinueTaskPayloadV1, ControlConfigV1, CorrectionClosePayloadV1, CorrectionDebugOpenPayloadV1,
+  ContinueTaskPayloadV1, ControlConfigV1, ControlSummaryV1, CorrectionClosePayloadV1, CorrectionDebugOpenPayloadV1,
   CriterionAmendmentV1, DebugClosingV1, DebugInputPieceV1, DecisionFlagV1, DecisionImportanceV1, DecisionWhereV1,
   DraftViewV1, EstimateHistoryV1, EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
-  FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1,
-  GroupIntegrationViewV1, GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1,
-  HandoffFileStateV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1, IntegrationSchemeV1,
-  IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1,
+  FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupCriteriaReviewV1,
+  GroupDecisionsViewV1, GroupEscalationV1, GroupIntegrationViewV1, GroupMultiDirV1, GroupOrchestrationV1,
+  GroupPlacementV1, GroupResultsV1, GroupSummaryV1, GroupSystemDebugV1, GroupViewV1, HandoffFileStateV1,
+  HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1, IntegrationSchemeV1, IntermittentCheckV1,
+  KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopPlanViewV1, LoopSkillsV1,
   NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
-  OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1,
-  PreexistingFailureV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1,
-  ProposalTargetV1, ProvenanceSourceV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1,
-  RequirementAnswerInputV1, RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1,
-  RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1,
-  RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1,
-  ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1,
-  ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1, RunSkillLockV1,
+  OverviewStepV1, OverviewV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1,
+  PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1,
+  ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1, RecoveryRetryPayloadV1, RecoveryViewV1,
+  RepositoryIntegrationV1, RepositoryWorkspaceV1, RequirementAnswerInputV1, RequirementAnswerPayloadV1,
+  RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1,
+  RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1,
+  RequirementSummaryV1, RequirementViewV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1,
+  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultRunViewV1, ResultVerificationV1,
+  ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1, RunSkillLockV1, RunViewV1,
   SelectionProvenanceV1, SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1, SetLimitPayloadV1,
   SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1, SettleUnknownUsagePayloadV1,
   SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
-  TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
+  TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1, WorkItemViewV1,
 };
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
 export type { OperatorNoteV1 };
@@ -100,103 +104,6 @@ import type {
 export type { AgentInstallationObservationV1, AgentInstallationPreviewV1, AgentInstallationStateV1 };
 
 export type WorkKind = "budget-estimate" | "task" | "handoff" | "goal-review";
-type AcceptedIdeaShapes = { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
-
-export type GroupSummaryV1 = {
-  groupId: string;
-  /** Project filtering spec §4: the group's repository, from its plan or its requirement. */
-  repoId: string;
-  /** Tester #419/#370: an archived (or closed) group's shown state is the terminal mark; `storedState` keeps the status. */
-  state: "clarifying" | "draft" | "ready" | "running" | "review" | "done" | "blocked" | "archived" | "closed";
-  /**
-   * Tester #359: the group's own problem (a failed group or delivered acceptance, a review that did not pass), beside
-   * card.firstFailure, which stays the tasks' own; `next` lists the commands that answer it, the first one first.
-   */
-  groupProblem?: { code: string; why: string; next: string[] } | null;
-  /** Tester #361: the stored status, present only when the shown `state` (running: work under way) differs from it. */
-  storedState?: "clarifying" | "draft" | "ready" | "running" | "review" | "done" | "blocked";
-  commandRevision: number;
-  projectionSeq: number;
-  stopMode: null | "pause" | "shutdown" | "handoff";
-  stopState: null | "paused" | "handoff-pending" | "handoff-partial" | "handoff-unresolved" | "handoff-complete";
-  claimBlocked: boolean;
-  recoveryBlockerCount: number;
-  /** Tester follow-up K: the server's one needs-you rule (the rows Overview lists); absent where it could not read the group. */
-  needsYou?: boolean;
-  /** Tester #552: on a draft whose automatic confirm a person must take over, why (src/control/autoConfirm.ts PERSON_CONFIRM_CODES). */
-  awaitingConfirm?: "limited" | "delivery-scheme" | "defaults-missing" | "proposal-not-editable" | "already-attempted" | "correction-debug" | "full-suite-unset";
-  /** Labels and progress spec §4.1: tasks done out of the plan's tasks. Optional so literal fixtures need no edit. */
-  completion?: { done: number; total: number };
-  /** N1 spec §11.2: present on a group that carries a requirement block. */
-  requirement?: RequirementSummaryV1;
-  /** Issue-fixes spec §6.2: optional so literal fixtures need no edit; the server always sends each. */
-  goal?: string;
-  branch?: string;
-  /** Tester #376: `settling` -- tasks whose run landed and waits for its settle (not in `running`); only when non-zero. */
-  counts?: Record<WorkItemCategoryV1, number> & { settling?: number };
-  updatedAt?: number | null;
-  archived?: boolean;
-  /** Tester #355: which terminal mark `archived` is; a closed group is frozen as an archived one is. */
-  archiveKind?: "archived" | "closed";
-  /** Feedback #53: a start wake is undelivered or a task is executing; a Web-started group stays `ready` meanwhile. */
-  executionPending?: boolean;
-  /** Session 3cfc2e73 D2: present (true) only when the group is not blocked and a non-estimate run went over its grant. */
-  overGrant?: boolean;
-  /** Debug task plan Task 6: present only on a group a correction opened. Task 13: the mark's facts the group view shows. */
-  debug?: {
-    correctionId: string; ordinal: number;
-    missing?: DebugInputPieceV1[];
-    agentFallback?: { reason: string } | null;
-    checks?: { from: "original" | "original+named" | "named"; namedBy: "human" | "agent" | null };
-    closing?: DebugClosingV1 | null;
-  };
-  /** Kanban spec 2026-10-20 §4: a board card's facts; the server gives them for every group with a plan. */
-  card?: {
-    // Tester #499: the three finite dimensions ride beside tokens (only tokens may be unbounded). Optional on the Web side
-    // only, so the literal card fixtures written before them need no edit (D7); webParity normalises an absent one to 0.
-    budget: { usedTokens: number; limitTokens: number | null; reservedTokens: number; headroomTokens: number | null;
-      usedActiveMs?: number; limitActiveMs?: number; usedAttempts?: number; limitAttempts?: number; usedSessions?: number; limitSessions?: number;
-      waitingForBudget?: number }; pendingDecisions: number; firstFailure: { taskId: string; cause: string; next?: string; note?: string; alternatives?: string[]; failingCommand?: string } | null;
-    /** Checks spec 2026-10-22 §6.6, §7: model-review findings waiting on this group that a review group owns; absent when none. */
-    reviewFindings?: { major: number; minor: number };
-    /** Budget defaults spec 2026-11-11 §7 item 4: a group with no token limit -- its tasks' summed expectation and use (null: unknown). */
-    expectation?: { expectedTokens: number; usedTokens: number | null };
-    /** Tester follow-up G spec §2.4/§2.5: tasks over their expectation, waiting for a decision, waiting at the group cap. */
-    budgetAlerts?: { overExpectation: number; waitingDecision: number; groupCapReached: number };
-    /** Tester #328 residual: pending decisions refused to tier 0, by the task whose run recorded them; absent when none. */
-    tier0Pending?: Array<{ taskId: string | null; count: number }>;
-  };
-  /** Kanban spec 2026-10-20 §3.3: the group's direct prerequisites (a person's edges); present only when it has any. */
-  dependsOn?: string[];
-  /** Tester #327: present (true) only once this group is done for its dependents (server prerequisiteDone): they stop waiting. */
-  landed?: true;
-  /** Kanban spec 2026-10-20 §3.1-§3.4: present only on a group confirmed since start-on-confirm exists. */
-  orchestration?: GroupOrchestrationV1;
-  /** System debug task spec 2026-10-21 §3.5: present only on a debug group Orca opened itself. */
-  systemDebug?: GroupSystemDebugV1;
-  /** Dir-requirements spec §9.4: present only on a dir group -- its folder placement record (§8.2 without the journal's from/to). */
-  placement?: GroupPlacementV1;
-  /** Multi-directory projects spec §12: present only on a multi group -- its directories and landing, for the integration region. */
-  multiDir?: GroupMultiDirV1;
-  /** §3.5: tasks of this group the escalation ladder took over; `exhausted` is level 3 (needs you). */
-  escalation?: GroupEscalationV1[];
-  /** Tester #174: criteria-review judges for this group's flagged tasks; a failed judge stays visible on the parent. */
-  criteriaReviews?: GroupCriteriaReviewV1[];
-  /** Tester follow-up E §5 (#241): the group's acceptance on its final tip; `problem` is set when it failed. */
-  acceptance?: GroupAcceptanceV1;
-  /** Delivery tail spec D3: the acceptance on a local delivery's commit; `problem` is set when it failed. */
-  deliveredAcceptance?: { tip: string; commit: string; result: "passed" | "passed-relative" | "failed" | "not-needed" | "waived" | "test-change-pending"; why?: "same-tree" | "already-in-target" | "before-record";
-    commands: CheckRunCommandV1[]; tail?: string; at: number; waived?: { by: string; note: string; at: number }; problem?: string;
-    identityComparisons?: AcceptanceIdentityComparisonV1[]; intermittent?: IntermittentCheckV1[]; testChanges?: AcceptanceTestChangesV1; evidence?: AcceptanceEvidenceV1 };
-  /** Tester follow-up G spec §3.3: the requirement review record; `problem` is set when it did not pass. */
-  requirementReview?: RequirementReviewV1;
-  /** Tester follow-up G §6.2 (#269): the landing watch's last record; each regression is a problem. */
-  landingWatch?: LandingWatchV1;
-  /** Tester follow-up G §6.3 (#189): what this group lets through, revoked ones included; absent when none. */
-  allowances?: GroupAllowanceV1[];
-  /** Scheduled flows and groups spec 2026-10-24 §13.3: the schedule that started this group, and why its fire waits. */
-  scheduleStart?: { scheduleId: string; name: string; slot: number; waitingReason: string | null };
-};
 
 /** Debug task plan Task 10: one item of GET /api/control/corrections (src/control/correctionState.ts CorrectionListItemV1). */
 // R8-3 residue: correctionState.ts reaches 206 more src files; a leaf would need CorrectionClosedState moved and
@@ -213,60 +120,6 @@ export type CorrectionListItemV1 = {
   withdrawn: { by: string; at: string } | null;
 };
 export type CorrectionListV1 = { schema: "orca-correction-list-v1"; corrections: CorrectionListItemV1[] };
-/** N1 spec §11.2: one requirement in full (src/control/webProtocol.ts requirementViewSchema, field for field). */
-export type RequirementViewV1 = {
-  schema: "orca-requirement-view-v1";
-  epoch: string;
-  changeSeq: number;
-  summary: GroupSummaryV1;
-  requirement: {
-    requirementId: string;
-    repoId: string;
-    slug: string | null;
-    contentLanguage: "en" | "zh";
-    createdOn: string;
-    idea: string;
-    consensus: null | { roundNo: number; at: string; openBranches: string[]; openQuestions: string[] };
-    acceptedDraftNo: number | null;
-    document: null | { sha256: string; frozenAt: string };
-    /** Task 11: a blocked export is "conflict"; the summary's reasonCode tells a path block from a branch conflict. */
-    export: { state: "not-due" | "pending" | "done" | "conflict"; path: string | null; commit: string | null; parent: string | null; detail: string | null };
-    /** Tester #379: a requirement re-split as a new group names the group it came from, and the old one the new group. */
-    resplitOf?: { groupId: string; draftNo: number };
-    resplitAs?: { groupId: string; at: string };
-    /** #557: the conflicts the accepted draft reported, with who accepted them and when; absent when none were accepted. */
-    ideaShapes?: IdeaShapeFinding[];
-    acceptedIdeaShapes?: AcceptedIdeaShapes;
-    acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> };
-    /** #542: a person's amendments of accepted criteria, in order (the document keeps the accepted text). */
-    criterionAmendments?: CriterionAmendmentV1[];
-  };
-  /** approximateRuns: spec 2026-11-03 soft-mode approximate usage -- runs whose usage is a booked floor; absent from older servers. */
-  ledger: { limit: BudgetAmount; used: Amount; reserved: Amount; usageUnknown: boolean; approximateRuns?: number };
-  rounds: RoundBodyV1[];
-  drafts: DraftViewV1[];
-  /** The live document until accept, the frozen text after. */
-  document: string;
-  /** Clarify caps spec §3.6: code's caps (tier from the person's class, else the model's; unclassified is large). */
-  clarify?: {
-    classification: RequirementClassificationV1 | null; override: { scope: RequirementScopeV1; clarity: RequirementClarityV1 } | null;
-    tier: RequirementScopeV1; roundCap: number; questions: number; glossary: number; adrs: number; stoppedAtCap: boolean; chain: number[];
-  };
-  /** Epoch ms of the command that started the current drafting step; null when nothing drafts or it is not known. */
-  draftingSince?: number | null;
-};
-
-export type ControlSummaryV1 = {
-  schema: "orca-control-summary-v1";
-  epoch: string;
-  changeSeq: number;
-  resetRequired: boolean;
-  dispatchBlocked: boolean;
-  groups: GroupSummaryV1[];
-  /** Issue 94: groups whose stored body does not parse, by id and parse error; absent when there are none. */
-  /** `requirement`: the stored body holds a requirement (true), does not (false), or is not JSON (null). */
-  unreadable?: Array<{ groupId: string; reason: string; requirement: boolean | null }>;
-};
 
 /** #646e spec §3: one bucket of terminal groups, keyed by the stored body (§7.1); unreadable ones are counted too. */
 export type TerminalCountV1 = { repoId: string | null; kind: "archived" | "closed"; requirement: boolean; n: number };
@@ -292,217 +145,6 @@ export type GroupHistoryV1 = {
   groups: GroupSummaryV1[];
   unreadable: Array<{ groupId: string; reason: string; requirement: boolean | null }>;
   nextCursor: string | null;
-};
-export type WorkItemViewV1 = {
-  /** Absent on older servers: preserve finite draft reservation semantics. */
-  tokenAccountingMode?: "finite-legacy" | "optional-v1";
-  taskId: string;
-  status: "draft" | "ready" | "starting" | "start-unknown" | "active" | "held" | "continuing" | "completed" | "blocked";
-  dependencyTaskIds: string[];
-  targetVersion: number;
-  // Agent selection spec §6.2 / §12 I3 (W6-9): null until confirmation freezes a selection. `agent` and
-  // `agentProvenance` are optional on the Web side only, like `blockedReason`, so literal fixtures need no edit;
-  // webParity.test.ts normalises an absent value to null in the web-to-server direction.
-  configHash: string | null;
-  agent?: { agent: string; model: string; contextWindow: ContextWindowV1 } | null;
-  agentProvenance?: { agent: ProvenanceSourceV1; model: ProvenanceSourceV1; contextWindow: ProvenanceSourceV1 } | null;
-  originalContractHash: string;
-  derivedContractHash: string | null;
-  currentRunId: string | null;
-  pendingRunId: string | null;
-  lineageRunIds: string[];
-  // Labels and progress spec §4.1 (§8 R19): optional here so literal fixtures need no edit; the server always sends them.
-  labels?: string[];
-  labelsProvenance?: "plan" | "operator";
-  labelsVersion?: number;
-  progress?: WorkItemProgressV1 | null;
-  // Loop plans spec §4.1: optional here so literal fixtures need no edit; the server always sends both.
-  loopPlan?: LoopPlanViewV1 | null;
-  /** Tester follow-up G spec §1.2: the task's no-change completion; absent when it has none. */
-  noChangeCompletion?: NoChangeCompletionV1;
-  objective?: { goal: string; successCondition: string };
-  /** Issue-fixes spec §6.1: the server's display category; optional so literal fixtures need no edit. */
-  category?: WorkItemCategoryV1;
-  /** Retry work top-up spec 2026-11-06 §2 "The board": every top-up of the task, oldest first; absent when none. */
-  topUps?: Array<{ amount: Amount; by: string; at: number; fromRunId: string }>;
-  /** Budget defaults spec 2026-11-11 §7 items 2, 4: a group with no token limit -- the estimate's work tokens as an expectation; absent otherwise. */
-  expected?: { tokens: number; estimateId: string | null; stale: boolean; usedTokens: number | null };
-  /** Tester follow-up G spec §2.3-§2.5: the task's budget state in an expectation-model group; absent when it has none. */
-  budgetState?: {
-    hardCapTokens: number | null;
-    overExpectation: { at: number; usedTokens: number; expectationTokens: number } | null;
-    usagePause: { line: number; multiple: number; usedTokens: number; expectationTokens: number | null; runId: string; at: number; restartsFresh?: true } | null;
-    usageStopped: { at: number; principal: string; note?: string } | null;
-    groupCapStop: { runId: string; at: number; observedTokens: number } | null;
-    /** Tester #432: beside a stop only, whether any task of the group is claimable now. */
-    groupHasClaimableTask?: boolean;
-    /** #478: beside a wait after a live-ceiling stop, the stopped run and every way on (accept-attempt last). */
-    ceilingStop?: { runId: string; next: string[] };
-  };
-  /** Tester #348: this task's runs the server could not decode, and why; absent when every one reads. */
-  unreadableRuns?: Array<{ runId: string; reason: string }>;
-};
-export type RunViewV1 = {
-  recoveryOf?:RecoveryOf;savedResultOrdinaryRetry?:boolean;
-  unknownUsageSettlement?: { generation: number; highWater: number; remaining: { work: BudgetAmount; handoff: Amount }; allowed: boolean; refusalReason: string | null; acknowledge: SettleAcknowledgeV1; settlement?: UsageSettlementV1; approximateRefusal?: string;
-    /** Tester follow-up F §2 (#116): the explicit observed-floor form, with its own admission answer; absent from older servers. */
-    observedFloor?: { tokens: number; allowed: boolean; refusalReason: string | null } };
-  runId: string;
-  taskId: string | null;
-  estimateId: string | null;
-  generation: number;
-  state: "starting" | "unknown" | "attempt-unknown" | "attempt-proof-invalid" | "running" | "failed-before-provider" | "settled-recoverable" | "settled-restartable" | "settled-unrecoverable" | "settled-failed" | "settled-succeeded" | "collected" | "landed" | "reconciling" | "blocked";
-  phase: "estimate" | "work" | "handoff" | "single-call";
-  /** N1 DR26: what a `single-call` run of a requirement was for; absent on every other phase. */
-  purpose?: "clarify" | "split" | "quota-probe" | "no-change-judge" | "requirement-review";
-  claimOrdinal: number | null;
-  providerAttemptOrdinal: number;
-  /** Tester #483: the checkpoint the run records, which `task continue` resumes from; absent from older servers. */
-  checkpointId?: string | null;
-  profile: ProfileBindingV1;
-  /** Tester D19: the installation and model the run was frozen with; absent from older servers. */
-  agent?: { installation: string; model: string | null };
-  used: Amount;
-  remaining: BudgetAmount;
-  /** Tester round 2 §4.2.2: the dimensions in which the run went over its grant; absent from older servers. */
-  overGrant?: AmountDimensionV1[];
-  /** Tester round 2, web part: the run's grant in its bucket (`remaining` is clamped at 0); absent from older servers. */
-  grant?: BudgetAmount;
-  tokenRemainingStatus?:"known"|"unlimited"|"unknown";
-  failureCode: string | null;
-  diagnosis?: { phase: "estimate" | "work" | "handoff" | "single-call"; step: "planning" | "executing" | "verifying" | null; cause: "execution-format-invalid" | "execution-format-ambiguous-or-hidden" | "usage-unsettled" | "path-policy" | "parallel-claim" | "unknown"; siblings?: string[]; attempt: number; failureCause?: { cause: string; phase: "plan" | "execute" | "verify" | "setup" | null; detail: string | null };
-    /** Session 3cfc2e73 D7 (#158): an omp execute format failure's attempt refs, what each changed, and the refused issues. */
-    formatFailureWork?: { attempt: number; attemptBase: string | null; refs: Array<{ ref: string; commit: string | null; files: string[]; filesMore: boolean; stat: string[] }>; issues: Array<{ path: string; message: string }> };
-    /** Tester #274: the field ccloop's strict execute shape refused (`commandOutputs: expected array, received string`). */
-    formatField?: string };
-  blockedReason?: string | null;
-  /** Terminal run closure #169: the failed run's accounting is closed and a fresh retry is admissible. */
-  terminalClosed?: boolean;
-  /** Tester #469: a closed run whose closure proof cannot be checked because its evidence is gone from disk. */
-  closure?: "evidence-missing";
-  /** Tester #469: the ids of the run's settlement or closure evidence gone from disk. */
-  evidenceMissing?: string[];
-  /** Spec 2026-10-27 single-call unknown usage O3: ccloop's lower bound on a single call's usage, when kept. */
-  usageLowerBound?: number;
-  /** Spec 2026-11-03 soft-mode approximate usage: the run's usage is the booked floor, not a reported figure (null: no floor). */
-  usageApproximate?: { floorTokens: number | null };
-  /** Issue fixes spec §4.2(1), (5): ccloop's reason and the drive record's outcome; optional here so literal fixtures need no edit. */
-  stopReason?: string | null;
-  outcome?: string | null;
-  /** Git-observed allowlist misses, available only from a ccloop peer that reports typed evidence. */
-  pathPolicyMisses?: Array<{ repoKey: string | null; path: string }>;
-  /** Off-plan writes W4 (#346): the sibling a parallel-claim stop is retried after; absent when none would be accepted. */
-  retryAfter?: string;
-  /** Off-plan writes spec W3 (#346): a landed run's paths outside its task's targetPaths (at most 64) and their count. */
-  offPlanWrites?: { paths: string[]; count: number };
-  /** Failure-cause spec 2026-10-21 §5: ccloop's run-level cause; optional so literal fixtures need no edit. */
-  failureCause?: { cause: string; phase: "plan" | "execute" | "verify" | "setup" | null; retries: number; detail: string | null } | null;
-  /** Quota failover spec §3 (session 3cfc2e73): the current run failed with quota, was not switched, and its installation rests. */
-  quotaRest?: { installation: string; until: number; source: "vendor" | "default" };
-  /** Issue #209: a 0-usage rate-limited run whose model the agent's catalog does not list (`model-not-in-catalog: ...`). */
-  catalogMiss?: string;
-  /** Tester #263 (follow-up I): an exhausted run whose execute had completed (its saved source); absent for every other run. */
-  executionCompleteBeforeVerification?: { sourceKind: "execution-complete-before-verification-v1"; attempt: number };
-  /** Reviewed acceptance (spec 2026-11-11 §7, #227): where an owner's accept-attempt stands; absent when none was sent. */
-  operatorAcceptance?: { state: "pending" | "landed" | "refused"; note: string; principal: string; at: number; reason: string | null; landedCommit: string | null };
-  /** Stuck-runs spec 2026-11-17 S2: a person's abandon request on this run; absent when none was made. */
-  abandon?: { by: string; note: string; at: number; unresolvedAt?: number };
-  /** #227 residual: for a run the server could accept, the checks Orca will run and the attempt's diff (null until read). */
-  attemptReview?: { requiredChecks: string[]; setupCommands: string[]; diff: { shortstat: string; stat: string[] } | null };
-  /** Tester follow-up E §4 (#245): what the landing's post-merge check did; absent when the run did not land through it. */
-  postMergeCheck?: PostMergeCheckV1;
-  /** Tester follow-up G spec §10.1: the goal judge of a no-change run; absent for every other run. */
-  noChangeJudge?: { runId: string | null; state: "pending" | "met" | "not-met" | "cannot-judge" | "failed" | "unfunded"; finding?: string };
-  continuable?: boolean;
-  evidenceIds: string[];
-  /** Board spec 2026-10-03 D4: optional here so literal fixtures need no edit; the server always sends it. */
-  git?: { workspaceMode: "worktree" | "clone"; base: string | null; landedCommit: string | null } | null;
-  /** Syncskill integration spec §4.6: the skills the run was given (syncskill's lock); absent for a run without skills. */
-  skills?: { profile: string | null; lock: RunSkillLockV1[] };
-  /** Issue-fixes spec §5.2: wall-clock times (ms); null for a run written before schema 9. Optional so literal fixtures need no edit; the server always sends them. */
-  startedAt?: number | null;
-  endedAt?: number | null;
-  lastActivityAt?: number | null;
-  /** Tester #285: phase-end -- \`used\` is the last phase end's figure, booked at \`usageAt\`; the split by kind once known. */
-  usageObservation?: "realtime" | "phase-end" | "unavailable";
-  /** Codex's latest completed response while the run is under way; provisional, never part of `used`. */
-  liveUsage?: { attempt: number; phase: "plan" | "execute" | "verify"; tokens: number; observedAt: string; revision: number };
-  usageAt?: number;
-  /** Tester #349: the run's Codex sessions ccloop could not delete (the private rollout keeps the prompt); absent otherwise. */
-  sessionCleanup?: SessionCleanupEntryV1[];
-  /** Tester #321 part C: the run's usage is unknown, so `used` is not a figure (not even 0); absent otherwise. */
-  usageUnknown?: true;
-  usageBreakdown?: { input: number; output: number; cacheRead: number; cacheWrite: number };
-  /** Tester #290 (follow-up J): the run's live token ceiling and the stop at it; absent on a run without them. */
-  liveCeiling?: { revision: number; tokens: number; cause: "group" | "pause-line" | "task-cap"; deliveredRevision: number };
-  liveCeilingStop?: { revision: number; tokens: number; cause: "group" | "pause-line" | "task-cap"; observedTokens: number; phase: "plan" | "execute" | "verify"; at: "mid-call" | "boundary" };
-  /** #478: the phase a resumable ceiling stop's next run resumes at, and whether it continues the stopped attempt. */
-  ceilingContinuation?: { nextPhase: "plan" | "execute" | "verify"; resumesAttempt: boolean };
-  /** Feedback #59: creation position in the group (1-based); `runs` stays in id order. Optional so literal fixtures need no edit; the server always sends it. */
-  createdOrdinal?: number;
-  /** Debug task plan Task 13: a debug run's reproduce-first check, in progress or skipped with the agent's reason. */
-  debugRepro?: { state: "checking" } | { state: "skipped"; reason: string };
-  /** Spec 2026-10-15 §6.2: a single call's output bound and, when its observed output went over it, by how much. Read-time only. */
-  outputBound?: number;
-  outputBoundExceededBy?: number;
-};
-export type GroupViewV1 = {
-  schema: "orca-control-group-v1";
-  epoch: string;
-  changeSeq: number;
-  summary: GroupSummaryV1;
-  graphVersion: number;
-  plan: { repoId: string; planId: string; planHash: string; goal: string; successConditions: string[] };
-  proposal: {
-    state: "editable" | "confirmed";
-    proposalVersion: number;
-    planHash: string;
-    budgetMode: "strict" | "soft" | null;
-    contextPolicy: { handoffAtContextTokens: number | null };
-    profiles: null | { estimator: ProfileBindingV1 | null; worker: ProfileBindingV1; handoff: ProfileBindingV1; goalReview: ProfileBindingV1 };
-    executionSnapshotHash: string | null;
-  };
-  ledger: { groupLimit: BudgetAmount; used: Amount; committedRemaining: Amount; explicitUnallocatedReserve: BudgetAmount; budgetDeficit: Amount; usageUnknown: boolean; unmeteredRuns: number };
-  allocations: AllocationViewV1[];
-  workItems: WorkItemViewV1[];
-  /** Wave 3 M-5: the group's frozen reconcile selection. Optional here only so literal fixtures need no edit; absent reads as null. */
-  agents?: { reconcile: FrozenSlotV1 | null };
-  estimates: EstimateViewV1[];
-  runs: RunViewV1[];
-  checkpoints: CheckpointViewV1[];
-  handoffRequests: HandoffRequestViewV1[];
-  stop: null | { mode: "pause" | "shutdown" | "handoff"; state: "paused" | "handoff-pending" | "handoff-partial" | "handoff-unresolved" | "handoff-complete"; frozenRunIds: string[]; acceptedAt: string | null; deadlineAt: string | null };
-  recoveryBlockers: Array<{ scope: "global" | "group" | "run"; code: string; runId: string | null; evidenceIds: string[] }>;
-  recentCommandIds: string[];
-  /** Accounts spec §6.3.1 (D9): why this group's next claim waits on a spend cap; absent from older servers. */
-  spendCapBlock?: SpendCapBlockV1 | null;
-  /** Integration spec §4: the group's integration; absent for keep. */
-  integration?: GroupIntegrationViewV1;
-  /** Working-tree delivery spec §4.2: false only where the first-use question is asked; absent reads as chosen. */
-  projectDeliveryChosen?: false;
-  /** #365 review (controller ruling Q2): the registered checkout's path, beside the question or a working-tree record. */
-  checkoutPath?: string;
-  /** Issue-fixes spec §5.2: the group's newest 50 activity rows, newest first. Optional so literal fixtures need no edit. */
-  activity?: ActivityEntryV1[];
-  /** Tester round 2 §7.3: whether Orca confirms this group on its own; absent reads as not eligible (an older server). */
-  autoConfirm?: { eligible: boolean; refusedCode: string | null };
-  /** Tester follow-up G Part 4.7: every run's stored handoff, by task then oldest first; absent when there is none. */
-  handoffs?: TaskHandoffViewV1[];
-  /** Tester follow-up G Part 5: the group's Live notes in send order; absent when none was sent. */
-  liveNotes?: LiveNoteViewV1[];
-  /** Tester follow-up G spec §2.2: true only for a group created under the expectation model. */
-  expectationModel?: true;
-  /**
-   * Tester #173/#224/#266 (follow-up L): while the proposal is editable, the median work tokens of this repository's
-   * finished tasks (null below `minimumSample`) and each task's ready estimate as a multiple of it; absent otherwise.
-   */
-  estimateHistory?: EstimateHistoryV1;
-  /** Tester #348: the runs the server could not decode -- left out of `runs` -- with their work item, task (or null) and why; absent when none. */
-  unreadableRuns?: Array<{ runId: string; workItemId: string; taskId: string | null; reason: string }>;
-  /** Pre-existing failures spec L2 (#341): one row per check already red before a task changed anything; absent when none. */
-  preexistingFailures?: PreexistingFailureV1[];
-  /** Tester #381: the older estimate instruction the group's newest estimate request used; absent otherwise. */
-  estimatorInstruction?: { used: number; newest: number };
 };
 /** Task 4 review I-1: the confirm step's read -- at the base when one is known, else a prediction at the target's current HEAD. */
 // R8-3 residue: GET .../confirm-known-red sends knownRedAtBase.ts confirmKnownRed's plain object (no schema); that module reaches 83 more src files.
@@ -533,8 +175,6 @@ export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
 export type RequirementDraftEditPayloadV1 = { draftNo: number; draftHash: string;
   // Tester #384: the edit names the pairs (`--pair`) or asks for all of them; the Web button keeps the old one-shot meaning.
   edit: { kind: "apply-parallel-candidates"; pairs?: Array<{ before: string; after: string }>; all?: true } | { kind: "add-implied-path"; taskId: string; path: string } };
-/** `suggestedTarget` (controller ruling, Task 7): origin's HEAD branch, else the current branch, else null; never stored. */
-export type RepositoryIntegrationV1 = { schema: "orca-repository-integration-v1"; repoId: string; integration: IntegrationSchemeV1; revision: number; suggestedTarget: string | null; /** Working-tree delivery spec §4.2: absent (an older panel) reads as chosen. */ chosen?: boolean };
 /** Flow engine spec §11.2: a layer's `flows` (the global one alone carries `locks`). */
 export type FlowLevelSettingV1 = "apply-flag" | "confirm" | "stage-only" | "follow-template";
 export type FlowLockV1 = "effects.local" | "effects.cost" | "effects.external" | "effects.irreversible" | "allowedSkillSources" | "budgets.tokensPerRun";
@@ -571,22 +211,6 @@ export type ReviewRecordV1 = {
   routed: Array<{ findingId: string; severity: string; debugGroupId: string | null; detail: string | null }>;
   dismissals: Array<{ decisionId: string; by: string | null; at: string | null; note: string | null }>;
 };
-export type GroupDecisionsViewV1 = {
-  schema: "orca-group-decisions-v1"; groupId: string; projectKey: string | null; pendingCount: number;
-  /** Optional so older literal fixtures parse; the server always sends it. */
-  flaggedCount?: number;
-  /** Flags not on any listed run's landed lines (an integration conflict an agent resolved); optional like flaggedCount. */
-  groupFlags?: Array<DecisionFlagV1 & { decisionId: string; severity?: "major" | "minor"; ownerGroupId?: string }>;
-  tasks: Array<{
-    taskId: string;
-    runs: Array<{
-      runId: string; settled: boolean; reported: "absent" | "array" | "malformed" | "unreadable";
-      decisions: Array<{ id: string; where: DecisionWhereV1; question: string; chose: string; kind: string; scope: string; importance?: DecisionImportanceV1; flag?: DecisionFlagV1 | null }>;
-      pending: Array<{ pendingId: string; reason: string; question: string | null; chose: string | null; undoHow: string | null; state: "pending" | "approved" | "rejected" | "allowed"; importance?: DecisionImportanceV1; allowed?: { by: string; via: string; at: number; allowanceId: string | null } }>;
-      unlanded: Array<{ entryIndex: number; question: string | null; chose: string | null; importance?: DecisionImportanceV1 }>;
-    }>;
-  }>;
-};
 /** One installation's model list as the selection editor shows it: being read, read, or ccloop's code and detail. */
 // R8-3 residue: the Web's own UI state around AgentModelsViewV1, not a wire type.
 export type ModelListState = { state: "loading" } | { state: "ready"; view: AgentModelsViewV1 } | { state: "unavailable"; code: string; detail: string };
@@ -598,18 +222,6 @@ export const CUSTOM_LABEL_PREFIX = "custom:";
 /** Issue-fixes spec §6.1: the server's categories in its table's order (webParity.test.ts pins the list). */
 export const WEB_WORK_ITEM_CATEGORIES = ["idle", "running", "waiting", "blocked", "done"] as const;
 export type WorkItemCategoryV1 = (typeof WEB_WORK_ITEM_CATEGORIES)[number];
-/** Loop plans spec §4.1, panel i18n spec §3.1: the fields a loop task's card is built from; no English sentence travels. */
-// R8-3 residue: wider than loopPlanViewSchema (documentChecks optional for literal fixtures), the R8-4 shape; it moves with the nine.
-export type LoopPlanViewV1 = {
-  planId: LoopPlanIdV1; planVersion: number; chosenBy: "explicit" | "labels"; chosenByLabel: string | null;
-  amended: boolean; loopVersion: number; inputs: LoopInputsV1; maxFiles: number; hasDiscipline: boolean;
-  /** The recipe runs one existence check per target path ahead of the person's checks; optional so literal fixtures need no edit. */
-  documentChecks?: boolean;
-  /** Absent when the recipe has none. */
-  skills?: LoopSkillsV1;
-  /** Syncskill integration spec §4.6: the names the skill set froze to at confirm; absent before that. */
-  frozenSkillNames?: string[];
-};
 /** Loop plans spec §5.2: change a loop task's plan, inputs and work budget (sessions is carried over). */
 // R8-3 residue: setTaskLoopPayloadSchema's skills is loopSkillsSchema, a z.unknown().transform, so its z.input is not its z.infer.
 export type SetTaskLoopPayloadV1 = {
@@ -630,11 +242,6 @@ export const WEB_LOOP_PLANS: ReadonlyArray<{ planId: LoopPlanIdV1; version: numb
   { planId: "design", version: 5 },
   { planId: "investigate", version: 5 },
 ];
-export interface OverviewV1 { schema: "orca-control-overview-v1"; epoch: string; changeSeq: number; groups: GroupSummaryV1[]; steps: OverviewStepV1[]; issues: OverviewIssueV1[] }
-export type ResultRunViewV1 = RunViewV1 & {
-    blockedReason: string | null;
-    continuable: boolean;
-};
 // R8-3 residue: the server's z.infer of savedResultEligibilityViewSchema is wider than the wire (its `.refine`s do not
 // narrow `recoveryOf`); narrowing them retypes ccloopPort.ts's producer, so the Web keeps the narrowed form here.
 export type SavedResultEligibilityV1={status:"unavailable";reason:string}|{status:"eligible";authorityKind:"execution-format-failure-v1"|"legacy-published-candidate-v1"|"execution-complete-before-verification-v1";sourceIdentity:{groupId:string;workItemId:string;taskId:string;runId:string;generation:number;graphVersion:number;targetVersion:number;executionId:string;envelopeHash:string};rawExecutionTokens:number|null;recoveryOf:Extract<RecoveryOf,{normalizedExecutionHash:string}>;limitation:"published-candidate-only; current membership and settled accounting require controller admission"}|{status:"eligible";authorityKind:"execution-without-final-v1";verificationOnly:true;sourceIdentity:{groupId:string;workItemId:string;taskId:string;runId:string;generation:number;graphVersion:number;targetVersion:number;executionId:string;envelopeHash:string};rawExecutionTokens:number;recoveryOf:Extract<RecoveryOf,{kind:"verification-only-v1"}>;limitation:"published-candidate-only; current membership and settled accounting require controller admission"};

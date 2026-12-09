@@ -11,7 +11,7 @@ import { App } from "../src/App.js";
 import { rowKey } from "../src/DecisionList.js";
 import type { GroupDecisionsViewV1, OverviewV1 } from "../src/controlTypes.js";
 import { requirementView } from "./fixtures/requirement.js";
-import { run, workItem } from "./fixtures/board.js";
+import { run, workItem, DECISION_DEFAULTS, DECISIONS_VIEW_DEFAULTS } from "./fixtures/board.js";
 import { ALPHA, BETA, groupSummary, installFakePanel, planGroupView, type FakePanel } from "./fixtures/twoProjects.js";
 import { pickOption, shownText } from "./selectControl.js";
 
@@ -33,10 +33,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); window.localStorage.clear(); window.sessionStorage.clear(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
-const groupDecisions: GroupDecisionsViewV1 = {
+const groupDecisions: GroupDecisionsViewV1 = { ...DECISIONS_VIEW_DEFAULTS,
   schema: "orca-group-decisions-v1", groupId: "g", projectKey: PROJECT_KEY, pendingCount: 0,
   tasks: [{ taskId: "a", runs: [{ runId: "run-a", settled: true, reported: "array", pending: [], unlanded: [],
-    decisions: [{ id: DECISION_ID, where: "working-tree", question: "Which port?", chose: "8080", kind: "interface", scope: "task" }] }] }],
+    decisions: [{ ...DECISION_DEFAULTS, id: DECISION_ID, where: "working-tree", question: "Which port?", chose: "8080", kind: "interface", scope: "task" }] }] }],
 };
 
 function setup(): FakePanel {

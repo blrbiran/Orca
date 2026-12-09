@@ -11,7 +11,7 @@ import i18n, { enumText } from "../src/i18n.js";
 import { integrationSentence } from "../src/IntegrationScheme.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import type { GroupDecisionsViewV1, GroupIntegrationViewV1, GroupPlacementV1, GroupViewV1, IntegrationSchemeV1 } from "../src/controlTypes.js";
-import { config, run, view, workItem } from "./fixtures/board.js";
+import { config, run, view, workItem, CARD_BUDGET_DEFAULTS, IMPORTANCE_DEFAULT, DECISIONS_VIEW_DEFAULTS } from "./fixtures/board.js";
 import { savedGroup } from "./fixtures/results.js";
 
 const writeText = vi.fn(async (_text: string) => {});
@@ -118,9 +118,9 @@ describe("the conclusion card (#319 proposal 1)", () => {
   });
 
   it("leads a pending decision to the task whose detail answers it", () => {
-    const decisions: GroupDecisionsViewV1 = { schema: "orca-group-decisions-v1", groupId: "g", projectKey: null, pendingCount: 1, tasks: [
+    const decisions: GroupDecisionsViewV1 = { ...DECISIONS_VIEW_DEFAULTS, schema: "orca-group-decisions-v1", groupId: "g", projectKey: null, pendingCount: 1, tasks: [
       { taskId: "a", runs: [{ runId: "run-a", settled: false, reported: "array", decisions: [], unlanded: [],
-        pending: [{ pendingId: "p1", reason: "r", question: "q?", chose: null, undoHow: null, state: "pending" }] }] }] };
+        pending: [{ ...IMPORTANCE_DEFAULT, pendingId: "p1", reason: "r", question: "q?", chose: null, undoHow: null, state: "pending" }] }] }] };
     show(done(), decisions);
     // mutation: drop the decisions line -> red
     expect(line("waiting").textContent).toContain("1 decision waits for you");
@@ -238,7 +238,7 @@ describe("the conclusion card (#319 proposal 1)", () => {
   // Review fix 2: a decisions read still loading or failed does not make pending decisions vanish.
   it("counts pending decisions from the summary while the read is loading, and says a failed read failed", () => {
     const value = done(); value.summary.state = "running";
-    value.summary.card = { budget: { usedTokens: 0, limitTokens: null, reservedTokens: 0, headroomTokens: null }, pendingDecisions: 2, firstFailure: null };
+    value.summary.card = { budget: { ...CARD_BUDGET_DEFAULTS, usedTokens: 0, limitTokens: null, reservedTokens: 0, headroomTokens: null }, pendingDecisions: 2, firstFailure: null };
     show(value);
     // mutation: drop the summary.card fallback -> "Nothing", red
     expect(line("waiting").textContent).toBe("2 decisions wait for you");
@@ -291,9 +291,9 @@ describe("the conclusion card (#319 proposal 1)", () => {
   it("sends no command from any of its buttons (they navigate or copy; an archived group may show them)", () => {
     const value = done(); value.summary.acceptance!.result = "failed";
     value.integration = integration({ delivery: "local", trigger: "group", method: "merge", target: "main" }, { state: "conflict" });
-    const decisions: GroupDecisionsViewV1 = { schema: "orca-group-decisions-v1", groupId: "g", projectKey: null, pendingCount: 1, tasks: [
+    const decisions: GroupDecisionsViewV1 = { ...DECISIONS_VIEW_DEFAULTS, schema: "orca-group-decisions-v1", groupId: "g", projectKey: null, pendingCount: 1, tasks: [
       { taskId: "a", runs: [{ runId: "run-a", settled: false, reported: "array", decisions: [], unlanded: [],
-        pending: [{ pendingId: "p1", reason: "r", question: "q?", chose: null, undoHow: null, state: "pending" }] }] }] };
+        pending: [{ ...IMPORTANCE_DEFAULT, pendingId: "p1", reason: "r", question: "q?", chose: null, undoHow: null, state: "pending" }] }] }] };
     const onCommand = vi.fn();
     render(<ControlGroupView focus={{ kind: "group", groupId: "g", region: "results", taskId: null, runId: null }} view={value} decisions={decisions} config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={onCommand} />);
     const buttons = within(card()).getAllByRole("button");

@@ -9,14 +9,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n.js";
 import { TaskDetail } from "../src/TaskDetail.js";
 import type { Amount, GroupViewV1, WorkItemViewV1 } from "../src/controlTypes.js";
+import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
-const item = (labelsProvenance: string): WorkItemViewV1 => ({
+const item = (labelsProvenance: string): WorkItemViewV1 => ({ ...WORK_ITEM_DEFAULTS,
   taskId: "a", status: "ready", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64),
   derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], labels: ["bug"],
   labelsProvenance: labelsProvenance as WorkItemViewV1["labelsProvenance"], labelsVersion: 3, progress: null,
 });
-const view = (workItem: WorkItemViewV1): GroupViewV1 => ({
+const view = (workItem: WorkItemViewV1): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "ready", commandRevision: 6, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "Ship", successConditions: ["done"] },

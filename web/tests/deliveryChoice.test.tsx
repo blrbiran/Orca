@@ -180,8 +180,9 @@ describe("Project settings (spec §4.2 item 2)", () => {
     render(<RepositoryIntegration integration={repository({ chosen: true })} onSave={vi.fn()} />);
     expect(screen.queryByText(/Not chosen yet/)).toBeNull();
     cleanup();
+    // #644 R8-4: the server's type always carries `chosen`; an older panel's read does not, so this input is cast.
     const { chosen: _older, ...older } = repository();
-    render(<RepositoryIntegration integration={older} onSave={vi.fn()} />);
+    render(<RepositoryIntegration integration={older as RepositoryIntegrationV1} onSave={vi.fn()} />);
     expect(screen.queryByText(/Not chosen yet/)).toBeNull();
   });
 });

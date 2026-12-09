@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import type { Amount, CheckpointViewV1, ControlConfigV1, GroupViewV1, RunViewV1 } from "../src/controlTypes.js";
+import { RUN_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
 const capability = { usageObservation: "phase-end", budgetEnforcement: "soft", contextObservation: "unavailable", handoffControl: "durable", handoffExecution: "mechanical-in-run-v1", contextWindowTokens: null, requestBoundProof: null } as const;
@@ -18,13 +19,13 @@ const config: ControlConfigV1 = {
   profiles: [{ profileId: "all", profileHash: "b".repeat(64), allowedWorkKinds: ["task", "budget-estimate", "handoff", "goal-review"], contextTokenizer: null, workMaxOutputTokens: 1000, declared: capability, observed: capability, observedAt: "2026-09-25T00:00:00.000Z", probeFailureCode: null }],
   defaults: { estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, executionPort: "configured", errorCatalog: [],
 };
-const run = (over: Partial<RunViewV1>): RunViewV1 => ({
+const run = (over: Partial<RunViewV1>): RunViewV1 => ({ ...RUN_DEFAULTS,
   runId: "run-a", taskId: "a", estimateId: null, generation: 1, state: "settled-recoverable", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 1,
   profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(10), remaining: amount(90), failureCode: null, evidenceIds: [], ...over,
 });
 const checkpoint = (runId: string, taskId: string, state: CheckpointViewV1["state"]): CheckpointViewV1 =>
   ({ checkpointId: `cp-${taskId}`, taskId, runId, state, snapshotHash: "9".repeat(64), evidenceIds: [] });
-const view = (stopState: "handoff-pending" | "handoff-partial" | "handoff-complete", runs: RunViewV1[], checkpoints: CheckpointViewV1[]): GroupViewV1 => ({
+const view = (stopState: "handoff-pending" | "handoff-partial" | "handoff-complete", runs: RunViewV1[], checkpoints: CheckpointViewV1[]): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "running", commandRevision: 6, projectionSeq: 4, stopMode: "handoff", stopState, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "Ship", successConditions: ["done"] },

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import type { Amount, ControlConfigV1, EstimateViewV1, GroupViewV1 } from "../src/controlTypes.js";
+import { GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: 1_000, attempts: 1, sessions: 1 });
 const profile = { profileId: "p1", profileHash: "b".repeat(64) };
@@ -18,7 +19,7 @@ const config: ControlConfigV1 = {
 const est = (id: string, version: number, extra: Partial<EstimateViewV1>): EstimateViewV1 => ({
   estimateId: id, estimateVersion: version, state: "failed", profile, mode: "soft", requestHash: null, outputHash: null, output: null, reasonCode: null, ...extra,
 });
-const view = (estimates: EstimateViewV1[]): GroupViewV1 => ({
+const view = (estimates: EstimateViewV1[]): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 1,
   summary: { groupId: "g", repoId: "orca", state: "draft", commandRevision: 1, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "g", successConditions: [] },

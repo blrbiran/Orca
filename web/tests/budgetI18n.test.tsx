@@ -11,6 +11,7 @@ import i18n from "../src/i18n.js";
 import { LoopPlanCard, loopDraftKey } from "../src/LoopPlanCard.js";
 import type { Amount, ControlConfigV1, GroupViewV1, LoopPlanViewV1, WorkItemViewV1 } from "../src/controlTypes.js";
 import { optionsOf } from "./selectControl.js";
+import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS, LOOP_PLAN_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: 14_400_000, attempts: 3, sessions: 3 });
 const human = { provenance: "human", estimateId: null } as const;
@@ -22,16 +23,16 @@ const config: ControlConfigV1 = {
   profiles: [{ profileId: "all", profileHash: "b".repeat(64), allowedWorkKinds: ["task", "budget-estimate", "handoff", "goal-review"], contextTokenizer: null, workMaxOutputTokens: 1000, declared: capability, observed: capability, observedAt: "2026-10-01T00:00:00.000Z", probeFailureCode: null }],
   defaults: { estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, executionPort: "configured", errorCatalog: [],
 };
-const PLAN: LoopPlanViewV1 = {
+const PLAN: LoopPlanViewV1 = { ...LOOP_PLAN_DEFAULTS,
   planId: "bugfix", planVersion: 2, chosenBy: "labels", chosenByLabel: "bug", amended: false, loopVersion: 1,
   inputs: { goal: "fix login", successCondition: "the login test passes", targetPaths: ["src/auth/**"], checks: ["npm test"], nonGoals: [], relevantDocs: [], protectedPaths: [], maxFilesTouched: null },
   maxFiles: Number.MAX_SAFE_INTEGER, hasDiscipline: true,
 };
-const item = (taskId: string, over: Partial<WorkItemViewV1> = {}): WorkItemViewV1 => ({
+const item = (taskId: string, over: Partial<WorkItemViewV1> = {}): WorkItemViewV1 => ({ ...WORK_ITEM_DEFAULTS,
   taskId, status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null,
   currentRunId: null, pendingRunId: null, lineageRunIds: [], labels: ["bug"], labelsProvenance: "plan", labelsVersion: 0, progress: null, ...over,
 });
-const view: GroupViewV1 = {
+const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 4,
   summary: { groupId: "g", repoId: "orca", state: "draft", commandRevision: 6, projectionSeq: 4, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 },
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "goal-x", successConditions: ["s-1"] },

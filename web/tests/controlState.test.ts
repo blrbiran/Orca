@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { initialControlState, reduceControlState } from "../src/controlState.js";
 import type { ControlClientEvent, ControlClientState, ControlRefusal, UncertainCommand } from "../src/controlState.js";
 import type { ControlSummaryV1, GroupViewV1, RecoveryViewV1 } from "../src/controlTypes.js";
+import { GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const groupSummary = { groupId: "g", repoId: "r", state: "ready", commandRevision: 3, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 } as const;
 
@@ -23,7 +24,7 @@ const recovery = (over: Partial<RecoveryViewV1> = {}): RecoveryViewV1 => ({
   ...over,
 });
 
-const groupView = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({
+const groupView = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
   schema: "orca-control-group-v1",
   epoch: "epoch-a",
   changeSeq: 1,

@@ -1,0 +1,2 @@
+tests/panel/controlTypesFrozen.typecheck.ts(678,14): error TS2322: Type 'true' is not assignable to type 'false'.
+exit=2
