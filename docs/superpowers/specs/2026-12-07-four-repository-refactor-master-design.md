@@ -1457,3 +1457,18 @@ Each was measured; reopen only on the named condition. None has its own issue nu
 4. Panel idle RSS/CPU (#644 §9.10 item 6: ~127 MB, ~0.2%).
 5. "Half the code" as a literal target (#644 C6, §9.14 A: duplicated source lines 1–2% in all four repos).
 6. zod 3→4 (Orca + ccloop), SyncSkill Vitest major upgrade: no issue number; not on this line.
+
+### §9.14 R9-9 measured and closed (same session)
+
+The live panel store (`~/.orca/control/panel/control.sqlite`, opened read-only): 66 driver runs, 57 without
+`snapshotVersion` — but those are the single-call runs (clarify 19, split 12, requirement-review 9, estimate 4, plus
+older task runs). A run archives only when `run.mode === undefined && run.recoveryOf === undefined`
+(`executionDriver.ts`, the settle path calling `archiveDriveRun`), so single-call runs never archive at all; the missing
+field only says no attempt ref was taken. Every task run since 2026-11-25 that landed work archived v2. The v1 capture
+path is therefore reached today only by recovery runs and by an older ccloop without `attemptRef: "v1"`. Its
+history-proportional cost is real but off the hot path: **closed**, reopen when v1 archives exceed one per week in the
+panel's outbox (`SELECT count(*) FROM outbox WHERE kind='archive'` joined to v1 runs) or a recovery on a large repository
+is reported slow. The v1 *reader* stays regardless: stored v1 snapshots must stay verifiable.
+What remains of finding 8/9 is R9-4, now for the path every task run takes: `archiveRunV2` still archives each log file
+through `archiveFile` (≈ 6 fsyncs, one transaction, a copy and a read-back each; 9 v2 archives held 444 artifacts, up to
+60 per run).
