@@ -44,3 +44,13 @@ controller merges and pushes. Every criterion is seen red under its named mutati
 Paid acceptance: `tsx scripts/live-driver-acceptance.ts --ccloop-bin <abs dist/cli.js> --output <new dir> --claude <abs
 claude> --model <model> --scenario context-handoff --handoff-at-context-tokens 40000 --deadline-ms 900000` (scenario
 added in Phase 3).
+
+## State at hand-off (2026-12-09, round-eight subagent)
+
+- Phase 1 done on `feat/644-handoff-delivered` (worktree `Orca-wt/644-r8-delivery`, commit `2be823b5`): C1-1..C1-8 red
+  before the change (`/tmp/orca-644-r8/red-before*.log`), green after (`/tmp/orca-644-r8/green.log`), each named
+  mutation red in a `git clone --local` copy (`/tmp/orca-644-r8/mut-C1-*.log`; clone diff 0/0 bytes after each).
+  Gate: `TMPDIR=/tmp ORCA_CCLOOP_BIN=/tmp/orca-644-r8/ccloop-pin/dist/cli.js npm test -- --base main` (pin `85d78a9`
+  rebuilt in a local clone, because the npm package ships no `tests/fixtures`), log `/tmp/orca-644-r8/item1-npm-test.log`.
+- Phases 2 and 3 not started: stopped at the Rule 6 context-window budget, not blocked. Start from this plan and spec
+  §4; key code anchors are in spec §2.1 and the §4 table (finding numbers carry file:line).

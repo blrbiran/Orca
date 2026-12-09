@@ -112,6 +112,8 @@ unchanged; only which rows are finished changes.
 ### 1.3 Criteria (each command exits 0 when the criterion holds; each names the mutation that must turn it red)
 
 All run as `npm test -- <files>`; the patch set gate is `npm test` (Rule 18).
+As built (`2be823b5`): C1-1..C1-5 live in `tests/control/stopIntent.test.ts` "handoff stop delivery" (they need its
+started-group fixtures), replacing the two tests of the removed function.
 
 | # | Criterion (new test file unless named) | Mutation that must be seen red |
 |---|---|---|
