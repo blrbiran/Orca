@@ -560,3 +560,108 @@ Each mutation ran in a `git clone --local` copy, and each restore was 0 / 0 byte
 |---|---|
 | `driverLanding.ts` takes `write` from `./executionDriver.js` again | gate exit 1: 7 new cyclic edges, 228 → 235 |
 | one character changed in moved `savedReport` | byte check exit 1, naming `executionDriver.ts:1808-1812` |
+
+## 11. As built: R8-3 (2026-12-09, branch `refactor/644-r8-spine-2`, partial)
+
+Appended after publication (Rule 13): the text above is unchanged. Evidence is in `docs/research/evidence/644-r8-3/`
+(per family: `<family>-gate-{root,web,imports}.log`, `<family>-build.log`, `<family>-mut-web.log`,
+`<family>-restore.log`). Each mutation ran in a `git clone --local` copy of the family's tree (the family's diff
+committed in the clone), and each restore was 0 / 0 bytes (`git diff`, `git diff --cached`).
+
+- **What was moved, and how.** 12 family commits on top of R8-2, the first (`496a4ce6`, results) before this session.
+  Each re-exported name is one of: an existing server type; a new `export type X = z.infer<typeof schema>` beside the
+  schema the route parses (or `rawAuthorityCommandVariants` validates, for a request); or an indexed access into such a
+  z.infer (`NonNullable<GroupSummaryV1["landingWatch"]>`, `RequirementViewV1["drafts"][number]`) where the wire shape is
+  an inline part of a parsed schema. No `Jsonify` helper was needed: every producer in these families parses with a
+  schema. A request type was moved only where its schema has no default and no transform.
+- **The probe's homes were hints.** A schema probe (z.infer of every `src` schema const, exported or not, against each
+  remaining declaration) found the webProtocol.ts schemas the routes actually parse for most types. Several probe homes
+  were wrong or too heavy and were not used: `EstimateHistoryV1` (a CLI module), `HandoffFileStateV1`
+  (`taskHandoffs.ts`, +42 files), `DebugClosingV1` (`debugChecks.ts`, +57), `RunSkillLockV1` (`syncskill.ts`).
+
+| Family | Commit | Moved | Exact waived | Residue added | `controlTypes.ts` lines |
+|---|---|---:|---|---|---|
+| results | `496a4ce6` | 6 | — | `SavedResultEligibilityV1` | 1,319 → 1,279 |
+| payloads | `12bb1d31` | 19 | `ProposalEditPayloadV1`, `ConfirmPayloadV1`, `RetryTaskPayloadV1` | (`SetTaskLoopPayloadV1`, commented in `b091742c`) | 1,279 → 1,227 |
+| requirement | `f9ea40c4` | 20 | `ClarifyResultV1`, `RoundBodyV1`, `SplitTaskV1`, `MultiSplitTaskV1`, `DraftViewV1`, `RequirementDraftAcceptPayloadV1` | `RequirementDraftEditPayloadV1` | 1,227 → 1,080 |
+| acceptance | `d8e2fed8` | 16 | `AcceptanceTestChangesV1`, `GroupAcceptanceV1`, `PostMergeCheckV1`, `PreexistingFailureV1` | `ConfirmKnownRedV1` | 1,080 → 1,010 |
+| spend | `6d7b9a18` | 11 | — | — | 1,010 → 982 |
+| checks | `8efbfc43` | 8 | `ScheduledCheckV1` | `ChecksLayerV1`, `ReviewFindingV1`, `ReviewRecordV1` | 982 → 972 |
+| agents | `d6e6f93a` | 17 | `FrozenSlotV1`, `SlotOutcomeV1` | `ModelListState` | 972 → 936 |
+| loops | `b091742c` | 3 | `LoopInputsV1` | `LoopPlanViewV1`, `SetTaskLoopPayloadV1` | 936 → 934 |
+| group sub-shapes | `331e6b64` | 6 | `GroupSystemDebugV1`, `GroupCriteriaReviewV1` | — | 934 → 880 |
+| integration | `a655549a` | 3 | — | — | 880 → 860 |
+| decisions and run records | `f97e2638` | 5 | — | — | 860 → 847 |
+| corrections | `3b1b6226` | 4 | — | `CorrectionListItemV1`, `CorrectionListV1` | 847 → 842 |
+
+- **Totals.** 112 types moved in this session (118 with results). `controlTypes.ts`: 1,279 → **842** lines
+  (`wc -l`), 81 declarations left (a compiler-API walk of its statements).
+- **Exact waivers (19).** Each is Mutual, NoAny and Json green; a property walk named the difference, recorded beside
+  the type in `controlTypesFrozen.typecheck.ts`. 18 are optional fields the server declares and the hand copy never
+  had. One, `ScheduledCheckV1`, has no property difference: `params` is `z.object({}).strict()`, typed `{}`, where the
+  frozen copy wrote `Record<string, never>`.
+- **Residue with reasons** (each commented in `controlTypes.ts` with `// R8-3 residue:`):
+  - `SavedResultEligibilityV1`: its schema's `.refine`s do not narrow `recoveryOf`, so the z.infer is wider (results).
+  - `RequirementDraftEditPayloadV1`: the server also accepts `narrow-target-path` and `drop-target-path`, which the
+    Web never sends (Mutual would be red).
+  - `SetTaskLoopPayloadV1`: `skills` is `loopSkillsSchema`, a `z.unknown().transform`, so z.input is not z.infer.
+  - `LoopPlanViewV1`: wider than `loopPlanViewSchema` (`documentChecks` optional for literal fixtures), the R8-4 shape.
+  - `ConfirmKnownRedV1`: the route sends `knownRedAtBase.ts`'s plain object; that module reaches 83 more src files.
+  - `ReviewFindingV1`, `ReviewRecordV1`: the route sends the stored record body unparsed; the only schema
+    (`modelReview/findings.ts`) reaches 51 more src files.
+  - `ChecksLayerV1`: no route sends it and nothing in `web/` reads it. A deletion candidate for R8-5.
+  - `ModelListState`: the Web's own UI state, not a wire type.
+  - `CorrectionListItemV1`, `CorrectionListV1` (R8-1 leftover): `correctionState.ts` reaches 206 more src files. A leaf
+    type module is possible but needs `CorrectionClosedState` moved and `ClosingRecord` re-homed (`debugChecks.ts`
+    reaches 57 more), so it was not forced. `FlowListV1` and `FlowRunScheduledV1` (R8-1 leftovers) were not attempted.
+  - `AcceptedIdeaShapes` was not moved: it is a module-local alias, so the frozen oracle cannot name it.
+- **Web type graph.** Cap 83 → **84** in `d6e6f93a` (`check-imports.mjs --write`). The added file is
+  `src/control/agentInstallationProtocol.ts`, which imports only `zod` and `./schema.js`. Cycles 19, files in cycles
+  112, largest 20, cyclic edges 228 and boundary violations 1 are unchanged in every family.
+- **Bundle.** `npm run build` exit 0 in every family. The sha256 of all 10 `web/dist` files except the stamp equals
+  the R8-2 bundle each time. Comment-only residue edits made after a family's build are type-file comments.
+- **Bridges.** The `webParity.test.ts` payload and requirement-payload bridges are now identities (both sides one
+  symbol). They were not retired in this round; that is listed below.
+
+Mutations, each seen red:
+
+| Family | Mutation (server, in the clone) | Result | Restore |
+|---|---|---|---|
+| payloads | `retryTaskPayloadSchema` `taskId` → `taskIdX` | Web typecheck exit 2 at `ControlGroupView.tsx:241`, `ObservedPathRetry.tsx:16/25`, `TaskDetail.tsx:361` | 0/0 |
+| Json check | `handoffStopPayloadSchema` `handoffDeadlineAt` → `z.date()` | root typecheck exit 2 at the oracle's `HandoffStopPayloadV1_json` line (226), and Mutual/Exact | 0/0 |
+| requirement | `splitTaskSchema` `successCondition` → `successConditionX` | Web typecheck exit 2 at `web/tests/fixtures/requirement.ts:35` (no `web/src` reader) | 0/0 |
+| requirement | `clarifyResultSchema` `acceptanceCriteria` → `acceptanceCriteriaX` | Web typecheck exit 2 at `RequirementsPanel.tsx:941` | 0/0 |
+| acceptance | `landingWatch.regressions` → `regressionsX` | Web typecheck exit 2 at `ControlGroupView.tsx:638`, `LandingWatchProblem.tsx:13` | 0/0 |
+| spend | `capStatusSchema` `headroom` → `headroomX` | Web typecheck exit 2 at `UsagePanel.tsx:271` | 0/0 |
+| checks | `checkStateSchema` `paused` → `pausedX` | Web typecheck exit 2 at `ChecksSettings.tsx:152` | 0/0 |
+| agents | `selectionProvenanceSchema` `agent` → `agentX` | Web typecheck exit 2, 26 errors, at `AgentFields.tsx:217`, `AgentSelectionEditor.tsx:62/130/178` | 0/0 |
+| loops | `loopInputsSchema` `nonGoals` → `nonGoalsX` | Web typecheck exit 2, 19 errors, at `LoopPlanCard.tsx:97/124` | 0/0 |
+| group sub-shapes | `placement.changedTotal` → `changedTotalX` | Web typecheck exit 2 at `FolderPlacement.tsx:31/42` | 0/0 |
+| integration | `groupIntegrationViewSchema` `schemeHash` → `schemeHashX` | Web typecheck exit 2 at `BudgetEditor.tsx:332`, `IntegrationScheme.tsx:214` | 0/0 |
+| decisions and run records | decisions' `flag.reason` → `reasonX` | Web typecheck exit 2 at `ControlGroupView.tsx:382/817`, `RunDecisions.tsx:99` | 0/0 |
+| corrections | `correctionClosePayloadSchema` `undoHow` → `undoHowX` | Web typecheck exit 2 at `CorrectionsView.tsx:217` | 0/0 |
+
+**Corrections to the family commit messages** (the messages are not rewritten):
+
+- `d8e2fed8` (acceptance) says `controlTypes.ts` went 1,080 → 1,030. Measured, it is 1,080 → **1,010**. It also says
+  each read route returns its schema's parse. That is not true of `GET /groups/:groupId/brief`: it builds a plain
+  object (`controlApi.ts` `groupBrief`). `groupBriefV1Schema`, the home of `KnownRedAtBaseV1`, is the schema its reader
+  `orca group brief` validates it with (`reads.ts:950`).
+- `d6e6f93a` (agents) names the preview route `/groups/:groupId/agent-selection-preview`. It is
+  `GET /api/control/groups/:groupId/agent-preview`, which returns `agentSelectionPreviewSchema.safeParse(...)` through
+  `controlViews.ts` `readSelectionPreview`. The refresh is `POST /api/control/agents/refresh-versions`.
+
+**Gate:** `npm test` exit 0 on `3b1b6226` (`npm-test-summary.log`): 269 files selected (268 root, 1 web), 146 deferred to
+`test:full` (>= 30 s or real ccloop, listed in the log); root 268 files, 1,880 passed, 3 skipped (the three env-gated
+real-tool tests, named in the log); web 1 file, 16 passed. Typecheck included. Load 99.5 at start, 31.5 at end.
+
+**Remaining for R8-3** (declared, not residue; measured closure costs from a walk over the Web program at 84–85 files):
+
+- flows: `FlowSettingsReadV1` and its parts (`flow/settings.ts`, +1), `FlowToolRulesReportV1` (`toolRules.ts`, +0),
+  `FlowTemplatesV1` and its parts (`flow/startForm.ts`, +182), the run view family `FlowRunViewV1`… (`flow/views.ts`,
+  +203; `flow/spend.ts` +197; `flow/rerun.ts` +181). The heavy ones need a leaf or a `webProtocol` schema.
+- schedules (`schedules/model.ts`, +185; the views are built inline), plan library (`planLibrary/store.ts`, +1),
+  transcripts (`agentTranscript/listing.ts` +48, `window.ts` +11, `redact.ts` +1), `SessionCleanupEntryV1`,
+  `OpenGroupsV1`, `GroupHistoryV1`, `TerminalCountV1` (`terminalCounts.ts`, +43).
+- The R8-1 leftovers `CorrectionListItemV1`, `FlowListV1`, `FlowRunScheduledV1`.
+- Retire the `webParity.test.ts` bridges that became identities, with a deletion-ledger entry.
