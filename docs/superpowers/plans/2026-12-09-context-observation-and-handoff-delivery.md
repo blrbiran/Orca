@@ -54,3 +54,29 @@ added in Phase 3).
   rebuilt in a local clone, because the npm package ships no `tests/fixtures`), log `/tmp/orca-644-r8/item1-npm-test.log`.
 - Phases 2 and 3 not started: stopped at the Rule 6 context-window budget, not blocked. Start from this plan and spec
   §4; key code anchors are in spec §2.1 and the §4 table (finding numbers carry file:line).
+
+## State at hand-off (2026-12-09, phases 2-3 subagent)
+
+- **Phase 2 done** on ccloop `feat/644-context-usage` (worktree `ccloop-wt/644-r8-context`, off ccloop main `d1a4dcf`),
+  commits `135fbe1`, `4cbddca`, `5e90390` (tip; full SHA in the subagent's report). Not pushed, not merged.
+- **As built, where it differs from spec §2.3/§4 (each a reversible call, Rule 1 tier 2):**
+  1. Files live at `<runDir>/context-usage/<kind>.<attempt>.<phase>.<callId>.json`, beside the call directories, not in
+     them: `tests/runtime/claude/claudeAgentAdapter.test.ts:133` pins a call directory's exact file set.
+  2. collect reports `contextUsage {current:{callId,attempt,phase,contextTokens,peak,revision,observedAt}, runPeak,
+     measure:"ccloop-context-usage-v1"}` only when the envelope carries `work.contextUsage: "v1"` (new optional key in
+     both loop work schemas): `tests/control/toolRulesCollect.test.ts` T1 pins collect's key set for a real run.
+     **Phase 3 must send `work.contextUsage: "v1"`** in the start envelope of a work run it observes.
+  3. Capabilities stay `contextObservation: "unavailable"` for claude, codex and omp: K3/K-C6 not done.
+     `tests/agents/registry.test.ts` (codex, "Ruling #225/#297") and `tests/control/singleCallCapability.test.ts` C1
+     (claude, codex) pin it; ccloop Rule 15 needs a person to name them for rewrite. Until then Orca's intersected
+     capability is `unavailable` and O2 never runs live.
+- Codex formula checked on 4742 real `last_token_usage` rows (40 newest rollouts): `total == input + output` on 4736;
+  the 6 others are all-zero input/output rows (ignored by the writer); `cached <= input` on all; the 85 rows with
+  `cache_write_input_tokens > 0` all have `cache_write + cached <= input` (cache write is inside input too; closes §2.2's
+  open point). Logs `/tmp/ccloop-644-r8/codex-formula-40*.json*`.
+- Criteria K-C1..K-C5 plus single-call guard, adapter wiring, iterations skip, opt-in: each seen red under its named
+  mutation in a `git clone --local` copy, clone diff 0/0 bytes after each (`/tmp/ccloop-644-r8/mut-*.log`,
+  `/tmp/ccloop-644-r8/mut-results-2.txt`).
+- **Phase 3 not started: stopped by instruction.** `scripts/pin-ccloop.mjs` installs `github:blrbiran/ccloop#<sha>`,
+  which needs the ccloop commit on GitHub; the controller pushes ccloop first. Orca worktree `Orca-wt/644-r8-context-2`
+  on `feat/644-context-activation` (off Orca main `0a64a68b`) holds only this note.
