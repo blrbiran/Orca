@@ -1,0 +1,52 @@
+{
+  "v": 1,
+  "runId": "orca-dev-5a6f4859",
+  "runtime": "claude-code",
+  "sessionRef": "5a6f4859-ed71-4108-bd11-c60c0dc36066",
+  "writtenAt": "2026-12-09T12:47:53.138Z",
+  "head": "282019b1f080a961d26427af227aa89ff67e631a",
+  "level": {
+    "kind": "reading",
+    "level": 334222,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Read /Users/biran/code/skills/orca/.wt-644-r9-counts/ab/times.tsv and run docs/research/2026-12-09-r9-baseline/compare.mjs on ab/before ab/after (branch design/644-r9-plan); if R9-3/R9-8 (branch perf/644-r9-test-fixtures, worktree Orca-wt/644-r9-fixtures) is a win, run its gate (vitest.config change selects the whole root suite: background, long) and ff-merge",
+    "Merge design/644-r9-plan (master spec §9.14 + review disposition + research scripts) into main",
+    "R9-10: async crypto.scrypt in src/panel/accounts/password.ts (panel login blocks the event loop 0.3-0.4 s)",
+    "R9-9: measure how many production runs take the v1 snapshot path (refV1 false), then route to v2 or retire",
+    "R9-4: archive hash-first (no copy/fsync for an existing content id, no read-back), then batched directory fsyncs",
+    "Collect subagent results: test-dedup speedup (branch perf/644-r9-dedup-speed), ccloop R9-1 worker exit (branch fix/644-r9-worker-exit in ccloop-wt/644-r9-worker-exit); review, ff-merge, then run the 83 remaining P2 candidates"
+  ],
+  "open": [
+    "R9-2 merged to main (282019b1 perf(service): a process reads its host identity...); gate exit 0 on branch, 20 files 158 passed 2 skipped, 3 deferred files run targeted 54/54",
+    "R9-3/R9-8 committed 75fec5b0 on perf/644-r9-test-fixtures (rebased on main); 5 mutations seen red in /Users/biran/code/skills/orca/.wt-644-r9-mut",
+    "Git history rewrite done and force-pushed by the human; local main rebuilt on the new history; checkpoint commit cherry-picked"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "Kill the 34 orphaned ccloop workers: pkill -f 'control/worker.js --source-dir /private/tmp/results-task2-' (agent kill was refused by the auto-mode check)"
+    },
+    {
+      "kind": "irreversible",
+      "what": "Rotate TAVILY_API_KEY, NEO4J_DEV_PASSWORD, CLAUDE_CODE_MESSAGING_TOKEN; optionally ask GitHub Support to purge cached views of the old Orca commits"
+    },
+    {
+      "kind": "named-authorization",
+      "what": "Push of Orca main (R9 commits) needs allow-push"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node docs/research/2026-12-09-r9-baseline/compare.mjs /Users/biran/code/skills/orca/.wt-644-r9-counts/ab/before /Users/biran/code/skills/orca/.wt-644-r9-counts/ab/after 40",
+      "exitCode": 1,
+      "commit": "282019b1f080a961d26427af227aa89ff67e631a",
+      "observedAt": "2026-12-09T12:47:53.025Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-5a6f4859-NfhZnf/1.txt"
+    }
+  ]
+}
