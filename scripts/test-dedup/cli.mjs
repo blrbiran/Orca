@@ -6,7 +6,8 @@
 //                                  [--call-count 1] [--per-case] [--probe-only (a blindness census; not rankable)]
 //                                  [--candidate-scope <dir|file>... (candidates only there; survivors from the whole scope)]
 //   npm run test:dedup -- rank     --out <dir> [--candidate-scope <dir|file>...]
-//   npm run test:dedup -- evidence --out <dir> [--candidates <file>...] [--id <id>] [--budget-minutes N] [--survivor-batch N (30)]
+//   npm run test:dedup -- evidence --out <dir> [--candidates <file>...] [--only <file>... (evaluate only these)] [--id <id>]
+//                                  [--budget-minutes N] [--survivor-batch N (30)]
 //   npm run test:dedup -- replay   --report <report.json>
 //   npm run test:dedup -- validate --report <report.json> [--repo <path>]
 //   npm run test:dedup -- export   --report <report.json> --to <repo>
@@ -39,7 +40,7 @@ function fail(message) {
 
 // --- arguments ------------------------------------------------------------------------------------------------------------
 const [command, ...rest] = process.argv.slice(2);
-const opts = { scope: [], candidates: [], env: [], "candidate-scope": [] };
+const opts = { scope: [], candidates: [], only: [], env: [], "candidate-scope": [] };
 for (let i = 0; i < rest.length; i++) {
   const arg = rest[i];
   if (!arg.startsWith("--")) fail(`unexpected argument ${arg}`);
@@ -396,7 +397,12 @@ async function evidence() {
   mkdirSync(ctx.runs, { recursive: true, mode: 0o700 });
   const forced = opts.candidates.filter((f) => !set.accepted.some((a) => a.file === f));
   for (const f of forced) if (!cov[f]) fail(`--candidates ${f} is not in the coverage scope`);
-  const candidates = [...set.accepted.map((a) => ({ ...a, forced: false })), ...forced.map((f) => ({ file: f, score: 0, r: 0, wallMs: cov[f].wallMs, forced: true }))];
+  let candidates = [...set.accepted.map((a) => ({ ...a, forced: false })), ...forced.map((f) => ({ file: f, score: 0, r: 0, wallMs: cov[f].wallMs, forced: true }))];
+  // --only: a fixed workload (spec §16 measurement); the removal set and R stay those of the whole coverage.
+  if (opts.only.length > 0) {
+    for (const f of opts.only) if (!candidates.some((c) => c.file === f)) fail(`--only ${f} is neither in the removal set nor in --candidates`);
+    candidates = candidates.filter((c) => opts.only.includes(c.file));
+  }
   const kMin = num("k-min", K_MIN), M = num("m", M_MAX);
   const flakes = knownFlakes(ctx.clone);
   const deadline = opts["budget-minutes"] ? Date.now() + num("budget-minutes", 0) * 60_000 : Infinity;
