@@ -24,11 +24,11 @@ import type {
   ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1,
   ReestimatePayload as EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1,
   GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1,
-  GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1, HandoffRequestViewV1,
-  HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1, IntermittentCheckV1,
-  KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1, NoChangeCompletionV1,
-  OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
-  PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1,
+  GroupIntegrationViewV1, GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1,
+  HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1, ImportPlanPayload as ImportPlanPayloadV1,
+  IntegrationSchemeV1, IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1,
+  LoopPlanIdV1, LoopSkillsV1, NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1,
+  OverviewIssueV1, OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1,
   PreexistingFailureAnswer as PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
   ProposalEditPayload as ProposalEditPayloadV1, ProposalOperationV1,
   ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1,
@@ -41,10 +41,11 @@ import type {
   ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1,
   ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayload as ResumeFromHandoffPayloadV1,
   RetryTaskPayload as RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SelectionProvenanceV1,
-  SetAgentPreferencesPayload as SetAgentPreferencesPayloadV1, SetLimitPayload as SetLimitPayloadV1,
-  SetSpendCapPayloadV1, SetTaskLabelsPayload as SetTaskLabelsPayloadV1, SettleAcknowledgeV1,
-  SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1,
-  SuiteCountBaselineV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
+  SetAgentPreferencesPayload as SetAgentPreferencesPayloadV1, SetGroupIntegrationPayloadV1,
+  SetLimitPayload as SetLimitPayloadV1, SetSpendCapPayloadV1, SetTaskLabelsPayload as SetTaskLabelsPayloadV1,
+  SettleAcknowledgeV1, SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1,
+  SpendPeriodV1, SuiteCountBaselineV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1,
+  WorkItemProgressV1,
 } from "../../src/control/webProtocol.js";
 export type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
@@ -55,22 +56,22 @@ export type {
   CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
   ContinueTaskPayloadV1, ControlConfigV1, CriterionAmendmentV1, DraftViewV1, EstimateHistoryV1, EstimatePayloadV1,
   EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
-  GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1, GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1,
-  GroupResultsV1, GroupSystemDebugV1, HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1,
-  IntermittentCheckV1, KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1,
-  NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
-  OverviewStepV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1,
-  PreexistingFailureV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1,
-  ProposalTargetV1, ProvenanceSourceV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1,
-  RequirementAnswerInputV1, RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1,
-  RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1,
-  RequirementOpenPayloadV1, RequirementReviewV1, RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1,
-  ResultExplanationContentV1, ResultExplanationV1, ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1,
-  ResultVerificationV1, ResumeFromHandoffPayloadV1, RetryTaskPayloadV1, RunActivityV1, RunResultsV1,
-  SelectionProvenanceV1, SetAgentPreferencesPayloadV1, SetLimitPayloadV1, SetSpendCapPayloadV1,
-  SetTaskLabelsPayloadV1, SettleAcknowledgeV1, SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1,
-  SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1,
-  UsageViewV1, WorkItemProgressV1,
+  GroupAllowanceV1, GroupCriteriaReviewV1, GroupEscalationV1, GroupIntegrationViewV1, GroupMultiDirV1,
+  GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSystemDebugV1, HandoffRequestViewV1,
+  HandoffStopPayloadV1, ImportPlanPayloadV1, IntegrationSchemeV1, IntermittentCheckV1, KnownRedAtBaseV1,
+  LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopSkillsV1, NoChangeCompletionV1,
+  OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1,
+  PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1, PreexistingFailureAnswerV1, PreexistingFailureV1,
+  ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1, ProposalSetAgentPayloadV1, ProposalTargetV1,
+  ProvenanceSourceV1, RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryWorkspaceV1, RequirementAnswerInputV1,
+  RequirementAnswerPayloadV1, RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1,
+  RequirementDraftAcceptPayloadV1, RequirementDraftFeedbackPayloadV1, RequirementOpenPayloadV1, RequirementReviewV1,
+  RequirementScopeV1, RequirementSummaryV1, ResultAttemptV1, ResultExplanationContentV1, ResultExplanationV1,
+  ResultOutputMetadataV1, ResultOutputStatusV1, ResultOutputV1, ResultVerificationV1, ResumeFromHandoffPayloadV1,
+  RetryTaskPayloadV1, RunActivityV1, RunResultsV1, SelectionProvenanceV1, SetAgentPreferencesPayloadV1,
+  SetGroupIntegrationPayloadV1, SetLimitPayloadV1, SetSpendCapPayloadV1, SetTaskLabelsPayloadV1, SettleAcknowledgeV1,
+  SettleUnknownUsagePayloadV1, SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1,
+  SuiteCountBaselineV1, TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1,
 };
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
 export type { OperatorNoteV1 };
@@ -541,25 +542,6 @@ export type ActivityKindV1 = (typeof WEB_ACTIVITY_KINDS)[number];
 export type RequirementDraftEditPayloadV1 = { draftNo: number; draftHash: string;
   // Tester #384: the edit names the pairs (`--pair`) or asks for all of them; the Web button keeps the old one-shot meaning.
   edit: { kind: "apply-parallel-candidates"; pairs?: Array<{ before: string; after: string }>; all?: true } | { kind: "add-implied-path"; taskId: string; path: string } };
-// Integration spec §3: mirrors of src/control/webProtocol.ts integrationSchemeSchema and repositoryIntegrationSchema.
-export type IntegrationSchemeV1 =
-  | { delivery: "keep" }
-  | { delivery: "local"; trigger: "task" | "group"; method: "merge" | "squash"; target: string;
-      historyExpectation?: { version: 1; targetRef: string; directSecondParent: true;
-        sourceRefs: Array<{ taskId: string; ref: string }>; artifactPaths?: string[] } }
-  | { delivery: "push-target"; trigger: "task" | "group"; method: "merge" | "squash"; target: string; remote: string }
-  | { delivery: "push-branch" | "github-pr"; trigger: "task" | "group"; target: string; remote: string }
-  | { delivery: "working-tree" };
-export type GroupIntegrationViewV1 = {
-  scheme: IntegrationSchemeV1; schemeHash: string; frozen: boolean; state: "idle" | "blocked" | "conflict" | "resolving"; reason: string | null;
-  lastIntegrated: string | null; integratedCommit: string | null; pr: { url: string; number: number; ready: boolean } | null;
-  /** Working-tree delivery spec §4.4 step 1, §4.6: the stacked prerequisite this group's working-tree delivery waits for. */
-  waitingFor?: string;
-  /** Delivery tail spec D5 (#333): present only while a transient failure is backing off (epoch ms; the failure's message). */
-  retryAfter?: number; transient?: number; transientReason?: string | null;
-  history?: { state: "pending" | "verified" | "blocked"; targetTip: string | null; evidenceHash: string | null; reason: string | null;
-    sourceRefs: Array<{ taskId: string; ref: string; sourceSha: string | null; mergeSha: string | null }> };
-};
 /** `suggestedTarget` (controller ruling, Task 7): origin's HEAD branch, else the current branch, else null; never stored. */
 export type RepositoryIntegrationV1 = { schema: "orca-repository-integration-v1"; repoId: string; integration: IntegrationSchemeV1; revision: number; suggestedTarget: string | null; /** Working-tree delivery spec §4.2: absent (an older panel) reads as chosen. */ chosen?: boolean };
 /** Flow engine spec §11.2: a layer's `flows` (the global one alone carries `locks`). */
@@ -623,8 +605,6 @@ export type GroupDecisionsViewV1 = {
     }>;
   }>;
 };
-/** Integration spec §3.1: set-group-integration's payload, the same body shape as the repository default's. */
-export type SetGroupIntegrationPayloadV1 = { integration: IntegrationSchemeV1 };
 /** One installation's model list as the selection editor shows it: being read, read, or ccloop's code and detail. */
 // R8-3 residue: the Web's own UI state around AgentModelsViewV1, not a wire type.
 export type ModelListState = { state: "loading" } | { state: "ready"; view: AgentModelsViewV1 } | { state: "unavailable"; code: string; detail: string };

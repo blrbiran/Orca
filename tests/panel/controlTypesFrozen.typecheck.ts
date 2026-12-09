@@ -588,3 +588,15 @@ export const GroupOrchestrationV1_mutual: Mutual<F.GroupOrchestrationV1, W.Group
 export const GroupOrchestrationV1_noAny: NoAny<W.GroupOrchestrationV1> = true;
 export const GroupOrchestrationV1_exact: Exact<F.GroupOrchestrationV1, W.GroupOrchestrationV1> = true;
 export const GroupOrchestrationV1_json: Json<W.GroupOrchestrationV1> = true;
+export const IntegrationSchemeV1_mutual: Mutual<F.IntegrationSchemeV1, W.IntegrationSchemeV1> = true;
+export const IntegrationSchemeV1_noAny: NoAny<W.IntegrationSchemeV1> = true;
+export const IntegrationSchemeV1_exact: Exact<F.IntegrationSchemeV1, W.IntegrationSchemeV1> = true;
+export const IntegrationSchemeV1_json: Json<W.IntegrationSchemeV1> = true;
+export const GroupIntegrationViewV1_mutual: Mutual<F.GroupIntegrationViewV1, W.GroupIntegrationViewV1> = true;
+export const GroupIntegrationViewV1_noAny: NoAny<W.GroupIntegrationViewV1> = true;
+export const GroupIntegrationViewV1_exact: Exact<F.GroupIntegrationViewV1, W.GroupIntegrationViewV1> = true;
+export const GroupIntegrationViewV1_json: Json<W.GroupIntegrationViewV1> = true;
+export const SetGroupIntegrationPayloadV1_mutual: Mutual<F.SetGroupIntegrationPayloadV1, W.SetGroupIntegrationPayloadV1> = true;
+export const SetGroupIntegrationPayloadV1_noAny: NoAny<W.SetGroupIntegrationPayloadV1> = true;
+export const SetGroupIntegrationPayloadV1_exact: Exact<F.SetGroupIntegrationPayloadV1, W.SetGroupIntegrationPayloadV1> = true;
+export const SetGroupIntegrationPayloadV1_json: Json<W.SetGroupIntegrationPayloadV1> = true;

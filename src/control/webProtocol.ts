@@ -3473,3 +3473,8 @@ export type GroupSystemDebugV1 = NonNullable<GroupSummaryV1["systemDebug"]>;
 export type GroupEscalationV1 = NonNullable<GroupSummaryV1["escalation"]>[number];
 export type GroupCriteriaReviewV1 = NonNullable<GroupSummaryV1["criteriaReviews"]>[number];
 export type GroupOrchestrationV1 = NonNullable<GroupSummaryV1["orchestration"]>;
+// #644 R8-3 (integration): the scheme (repositoryIntegrationSchema and the set-integration-scheme / set-group-integration
+// payloads; no default, no transform) and the group view's integration (groupViewSchema), named for the Web.
+export type IntegrationSchemeV1 = z.infer<typeof integrationSchemeSchema>;
+export type GroupIntegrationViewV1 = z.infer<typeof groupIntegrationViewSchema>;
+export type SetGroupIntegrationPayloadV1 = z.infer<typeof setGroupIntegrationPayloadSchema>;
