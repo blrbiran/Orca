@@ -95,3 +95,43 @@ run's logs into one artifact; `synchronous`/journal-mode changes. They are liste
 - Batch registration (one transaction per archive): reopen if, after C1–C4, the transaction share of the bench exceeds
   30%.
 - Log packing: reopen if a v2 archive's p50 settle time on the panel exceeds 2 s at real load.
+
+## 6. Independent review disposition (same session; 10 findings, all taken)
+
+The design above is amended as follows; where this section and §2–§3 differ, this section rules.
+
+- **C1 moves into `publishOnce` (findings 1, 2, 10).** No pre-hash of the source: `archiveFile` keeps its single
+  copy-and-hash into the temp file. `publishOnce` checks for a published duplicate *before* `syncFile` and before creating
+  the staged directory; on a confirmed duplicate (`observeDuplicate`: row hash, `data` hash on disk, parent identity) it
+  returns the ref with no fsync and no transaction, and `withTemp` removes the unsynced temp. Scope: `archiveFile` only
+  (`writeArtifact` keeps today's path, so `archive.test.ts`'s `parent-changed`/`identity-changed` criteria stand). The
+  fast path still calls `beforePublish` (the hook names "about to publish", and `archive.test.ts:83-96` counts it), and
+  runs after `publishedIds.add` inside the per-id queue. A row whose id directory is gone (a reclamation crash) or whose
+  `data` is missing falls through to today's path. Skipping `admit`/`assertHeld` on the fast path is safe because the
+  archive's admitted manifest write / persist still fences a fenced-out writer; said in a comment. The source-identity
+  check and criterion 3 are dropped (the stored bytes are the hashed bytes).
+- **Criterion 4 becomes a sequence (finding 3):** a seam records `(kind, path)`; a new publication must produce exactly
+  `[file(temp), dir(staging/<uuid>), dir(artifacts), register]`. Named mutation: `syncDirectory(dirname(dir))` →
+  `syncDirectory(dir)` (the count stays 3, the sequence goes red).
+- **C3 (finding 4):** the cache is a `WeakMap<ControlStore, …>`; on an identity mismatch the full `privateDirectory`
+  walk runs again and its identity replaces the cached one (only the walk throws); no mode check beyond the walk's.
+  Criterion 5: a symlinked `staging` and a symlinked `artifacts` are refused; a replaced real directory is accepted.
+- **C5, batch registration, is in scope (finding 5):** measured after C2, the per-artifact transaction is 28–38% of the
+  remaining cost; one transaction for 60 rows is 15–99 ms. `captureTree` registers its file artifacts in one
+  transaction per archive and fsyncs `artifacts` once before it; nothing reads an artifact before that commit (C4 moves
+  the LFS read to the copy stream). A crash before the commit leaves directories without rows — today's
+  rename-then-register crash state, which the duplicate path already adopts.
+- **Directory fsyncs become async (finding 6):** `open(dir, "r")` + `handle.sync()` on the archive path, so they no
+  longer block the panel's event loop. libuv uses `F_FULLFSYNC` on macOS, which is why one costs ~12 ms.
+- **C2's assumption stated (finding 7):** dropping the `staging` fsyncs relies on rename being atomic across a crash
+  (journaled ext4, copy-on-write APFS); otherwise `sweepStaging` could remove a leftover entry sharing a published inode.
+- **C4 (finding 8):** the LFS check takes the first 1 KiB from the copy/hash stream; new criterion: a < 1 KiB LFS pointer
+  yields `lfs-pointer:<path>` (mutation: drop the check → red). The removed read-back is gated by a read-count seam on
+  `artifacts/<id>/data` (0 reads during a new publication). The data-missing restore path keeps its read-back.
+- **Criterion 2's file name corrected (finding 9):** `tests/control/artifactDataMissing.test.ts`; added case: row
+  present, id directory gone → today's path, not the fast path.
+- **Also taken (review's "larger wins"):** C6 — `captureTree`'s change pass compares the `(dev, ino, size, mtimeNs,
+  ctimeNs)` identity taken when the file was copied instead of re-digesting every file (a write always moves `ctime`,
+  which a user cannot set). Deferred with reason: renaming the git bundle into staging instead of copying it (needs the
+  bundle created in the store's staging under the same umask rules; measured separately); bounded concurrency in
+  `captureTree` (after async fsyncs land, measure first).
