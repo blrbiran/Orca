@@ -1,11 +1,40 @@
+import { constants, copyFileSync, mkdirSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { openControlStore } from "../../../src/control/store.js";
+
+// #644 R9-3 (master spec §9.14): a fresh control store costs ~200-340 ms (the 118-statement schema, fsyncs); this fixture
+// opens ~1,600 of them across the suite. The first call in a test file creates one store the production way and keeps it
+// as a template; every call clones its file (APFS clonefile where available) and rewrites the one row that names the
+// directory. A freshly created store holds only `meta` (schemaVersion, identity) and the zeroed `projection_state`
+// singleton, so the clone is the state a fresh open would leave. Criteria that test store creation itself call
+// `openControlStore` directly and keep the fresh path.
+let template: Promise<string> | undefined;
+async function templateFile(): Promise<string> {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-control-template-")));
+  const store = await openControlStore({ stateDir: join(root, "state") });
+  store.close();
+  return join(root, "state", "control.sqlite");
+}
+function seedFromTemplate(source: string, stateDir: string): void {
+  mkdirSync(stateDir, { mode: 0o700 });
+  const target = join(stateDir, "control.sqlite");
+  copyFileSync(source, target, constants.COPYFILE_FICLONE);
+  const db = new DatabaseSync(target);
+  try {
+    const { host } = JSON.parse(String(db.prepare("SELECT value FROM meta WHERE key='identity'").get()!.value)) as { host: string };
+    db.prepare("UPDATE meta SET value=? WHERE key='identity'").run(JSON.stringify({ host, path: stateDir }));
+  } finally { db.close(); }
+}
+
 /** Issue-fixes spec §5.2: `now` is the store's clock (ms); absent, the store reads Date.now. */
 export async function openTestStore(options: { now?: () => number } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "orca-control-")));
-  const store = await openControlStore({ stateDir: join(root, "state"), ...(options.now ? { now: options.now } : {}) });
+  const stateDir = join(root, "state");
+  seedFromTemplate(await (template ??= templateFile()), stateDir);
+  const store = await openControlStore({ stateDir, ...(options.now ? { now: options.now } : {}) });
   return { root, store, async dispose() { store.close(); await rm(root, { recursive: true, force: true }); } };
 }
 

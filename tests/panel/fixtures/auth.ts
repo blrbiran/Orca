@@ -1,11 +1,14 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { hashPassword } from "../../../src/panel/accounts/password.js";
+import { hashPassword, useTestScryptCost } from "../../../src/panel/accounts/password.js";
 import { ACCOUNTS_FILE, openAccountsStore } from "../../../src/panel/accounts/store.js";
 import { signAccessToken, type AccessClaims, type Role } from "../../../src/panel/accounts/jwt.js";
 import { createPanelAuth, type PanelAuth } from "../../../src/panel/auth.js";
 import { controlRoot } from "../../../src/panel/controlOptions.js";
+
+// #644 R9-3: criteria that log in test the auth flow, not the KDF's cost; accounts.test.ts pins the production N.
+useTestScryptCost();
 
 export const TEST_PASSWORD = "orca-test-password";
 let testHash: string | null = null;

@@ -1,7 +1,18 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 /** Accounts spec §3.1: scrypt from node:crypto, no native dependency. D17: N=2^17, r=8 needs 128 MiB. */
-const N = 131072, R = 8, P = 1, KEY_BYTES = 64, SALT_BYTES = 32, MAXMEM = 256 * 1024 * 1024;
+const R = 8, P = 1, KEY_BYTES = 64, SALT_BYTES = 32, MAXMEM = 256 * 1024 * 1024;
+let N = 131072;
+
+/**
+ * Test seam (#644 R9-3, master spec §9.14): one hash at N=2^17 costs ~0.25-0.5 s, and the panel criteria that log in spent
+ * half their CPU on it. Only a vitest process may lower the cost, and it does so in-process only; the stored string names
+ * its N and `verifyPassword` accepts only the current one, so a lowered hash never verifies in a production process.
+ */
+export function useTestScryptCost(): void {
+  if (!process.env.VITEST) throw new Error("useTestScryptCost is for test processes only");
+  N = 1024;
+}
 export const MIN_PASSWORD_LENGTH = 12;
 
 export function hashPassword(password: string): string {

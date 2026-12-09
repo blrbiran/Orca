@@ -26,6 +26,7 @@ import { FIXTURE_AGENT_ID, fixtureResolveAgent, seedPanelOperator, seedPreferenc
 import { clarifyingInput } from "./requirement.js";
 import { CLASSIFICATION, ROUND_TWO } from "./requirementOutputs.js";
 import { openTestStore } from "./store.js";
+import { fixtureGit, seedBaseRepo } from "./gitTemplate.js";
 import { profileSnapshot } from "./web.js";
 
 /** N1 plan Task 6: one queued model answer per single call, in order; `purpose` is checked against the prompt's first line. */
@@ -146,12 +147,8 @@ function seedConsensus(store: Awaited<ReturnType<typeof openTestStore>>["store"]
 export async function requirementHarness(options: { answers: QueuedAnswer[]; stoppable?: boolean; limit?: Amount; startAt?: "round" | "split" | "none"; consensus?: { statement: string; acceptanceCriteria: Array<{ id: string; text: string }> } } = { answers: [] }) {
   const h = await openTestStore();
   const repo = join(h.root, "repo");
-  await mkdir(join(repo, "src"), { recursive: true });
-  const g = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8" }).trim();
-  g("init", "-q", "-b", "main");
-  await writeFile(join(repo, "README.md"), "# Notes\nA note-taking tool.\n");
-  await writeFile(join(repo, "src", "a.ts"), "export const a = 1;\n");
-  g("add", "-A"); g("commit", "-qm", "base");
+  const g = (...args: string[]) => fixtureGit(repo, ...args);
+  seedBaseRepo(repo, { "README.md": "# Notes\nA note-taking tool.\n", "src/a.ts": "export const a = 1;\n" });
   const snapshot = profileSnapshot();
   const fake = queuedPort(options.answers, options.stoppable ?? false);
   const supplied = resolveProfile(snapshot, fake.port), router = createExecutionProfileRouter([supplied]);

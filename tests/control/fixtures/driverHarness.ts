@@ -13,6 +13,7 @@ import { createExecutionDriver, replenishStartWakes, type ExecutionDriver } from
 import { type ExecutionDriverDeps } from "../../../src/control/driverCore.js";
 import { groupExecutionPendingInStore } from "../../../src/control/executionPending.js";
 import { fakeCcloopPort, type FakeBehaviour } from "./driverPort.js";
+import { seedBaseRepo } from "./gitTemplate.js";
 import type { AgentsView, ExecutionPort, StartEnvelope } from "../../../src/control/executionPort.js";
 import type { SyncskillOptions } from "../../../src/skills/syncskill.js";
 import { profileSnapshot, webFixture, type WebFixtureOptions, type WebFixtureTask } from "./web.js";
@@ -110,10 +111,7 @@ export async function driverHarness(tasks: readonly WebFixtureTask[], options: H
   options.profile?.(snapshot);
   const h = await webFixture(snapshot, tasks, { tokenPolicy:options.tokenPolicy, ...(options.modelVersion !== undefined ? { modelVersion: options.modelVersion } : {}), killGraceMs: options.killGraceMs, planAgents: options.planAgents, ...(options.integration ? { integration: options.integration } : {}), ...(options.requiredChecks ? { requiredChecks: options.requiredChecks } : {}), ...(options.distinctConfigHash ? { distinctConfigHash: true } : {}), ...(options.storeNow ? { storeNow: options.storeNow } : {}) });
   const repo = await realpath(join(h.root, "repo"));
-  git(repo, "init", "-q", "-b", "main");
-  await writeFile(join(repo, "base.txt"), "base\n");
-  git(repo, "add", "base.txt");
-  git(repo, "commit", "-qm", "base");
+  seedBaseRepo(repo, { "base.txt": "base\n" });
   const repositories: Record<string, string> = { repo, ...(options.repositories === undefined ? {} : await options.repositories(h.root)) };
   const service = new WebControlService({ ...h.deps, knownRepository: (repoId: string) => repoId in repositories,
     resolveRepository: (repoId: string) => { const path = repositories[repoId]; if (path === undefined) throw new Error(`unknown repository ${repoId}`); return path; },

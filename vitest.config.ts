@@ -24,6 +24,6 @@ export default defineConfig({
     // the shipped default for it is a real home directory. See the file for what this prevents.
     // relocateCcmem.ts does the same for ccmem's data root (memory tab spec §6.2).
     // relocateCcloopCache.ts does the same for ccloop's agent-catalog cache and CODEX_HOME (spec 2026-10-15 §4.2).
-    setupFiles: ["tests/setup/scopeTmpdir.ts", "tests/setup/relocateCcloopCache.ts", "tests/setup/relocateUserData.ts", "tests/setup/relocateCcmem.ts", "tests/setup/loadScaledTimeout.ts"],
+    setupFiles: ["tests/setup/scopeTmpdir.ts", "tests/setup/directGit.ts", "tests/setup/relocateCcloopCache.ts", "tests/setup/relocateUserData.ts", "tests/setup/relocateCcmem.ts", "tests/setup/loadScaledTimeout.ts"],
   },
 });
