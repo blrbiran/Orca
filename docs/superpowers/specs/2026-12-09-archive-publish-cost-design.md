@@ -1,0 +1,97 @@
+# Archive publication cost (#644 R9-4)
+
+Issue #644 · 2026-12-09 · round nine (master spec `2026-12-07-four-repository-refactor-master-design.md` §9.14 and its
+review disposition, findings 9 and 15). Status: design, for independent review.
+
+## 1. Measured
+
+Every task run that lands work settles through `archiveRunV2` (`src/control/snapshotV2.ts`), which archives each log file
+under the run's source directory through `captureTree` → `archiveFile` → `publish` → `publishOnce`
+(`src/control/archive.ts`). The live panel store holds 9 v2 archives with 444 artifacts, up to 60 per run.
+
+Bench (`docs/research/2026-12-09-r9-baseline/archbench.mts`; 60 files of 2–5 KB into a fresh store; load ≈ 58 on 10
+cores, so absolute numbers are inflated, ratios are what matter):
+
+| case | total | per file |
+|---|---:|---:|
+| 60 new files | 9,337–9,429 ms | ≈ 156 ms |
+| the same 60 files again (every id already published) | 6,600–7,716 ms | ≈ 110–129 ms |
+
+CPU profile of the bench (main-thread blocked time, 18.2 s): `syncDirectory` 5.7 s, idle (the async data-file fsync and
+other async IO) 7.3 s, `privateDirectory` 2.0 s, the per-artifact transaction 1.3 s.
+
+Per new artifact today: copy to `staging/<uuid>` while hashing → fsync the copy → `privateDirectory(staging/<uuid2>)`
+(a full root-to-leaf `lstat` walk) → rename the copy into it → fsync `staging/<uuid2>` → fsync `staging` →
+`observeDuplicate` → rename `staging/<uuid2>` to `artifacts/<id>` → fsync `artifacts/<id>` → fsync `artifacts` → fsync
+`staging` → register (one transaction, `synchronous=FULL`, rollback journal) → `readArtifact` (re-read and re-hash) →
+`rm` the staged directory. `captureTree` then re-reads files under 1 KiB (`readArtifact`, LFS check) and re-digests every
+file once more in its change pass. A duplicate pays the copy and the first two fsyncs before it learns it is a duplicate.
+
+## 2. Changes
+
+**C1 — duplicate fast path, before any copy.** `archiveFile` first opens the source (`O_NOFOLLOW`), records its identity,
+and hashes it. If an `artifacts` row with id `sha256-<hash>` exists with the same hash and `observeDuplicate` confirms its
+`data` file (existing checks: regular file, one link, hash on disk equals the row, parent identity), and the source's
+identity is unchanged after hashing, it returns the existing ref: no copy, no fsync, no transaction. Otherwise it takes
+today's path unchanged (copy while hashing). If the copy's hash differs from the first hash, the source changed during
+archiving: it proceeds with the copy's hash (the bytes actually archived), exactly as today, and `captureTree`'s change
+pass reports `changed:` as today. The publish queue (`publishTails`) and `publishedIds` are honoured on the fast path:
+the id is noted in `publishedIds` before the first await, and the fast path runs inside the same per-id queue.
+
+**C2 — only the directory fsyncs that make the published state durable.** Durable state after a publication is: the
+`data` file's bytes, its entry in `artifacts/<id>/`, and `<id>`'s entry in `artifacts/`; then the row. Required, in this
+order: fsync the data file (kept); fsync the staged directory after the data file is renamed into it (kept: this records
+the `data` entry in that directory inode); rename the staged directory to `artifacts/<id>`; fsync `artifacts` (kept);
+then register. Removed: the fsync of `artifacts/<id>` after the rename (the same inode already fsynced with its `data`
+entry) and both fsyncs of `staging` (they make the *removal* of scratch entries durable; a crash that loses them leaves a
+scratch entry in `staging`, which no reader trusts and the staging sweep removes — `src/control/stagingSweep.ts`, run at store open). The
+data-missing restore path keeps its `syncDirectory(dir)` (there the `data` entry is created in an existing published
+directory, so that fsync is the one that records it).
+
+**C3 — leaf identity instead of a root-to-leaf walk on the hot path.** `privateDirectory(staging)` and
+`privateDirectory(artifacts)` are validated once per store (first use, the full walk as today) and their
+`(dev, ino)` remembered on the store object; later calls `lstat` only the leaf and require the same `(dev, ino)`, not a
+symlink, a directory, mode `0700`. A changed identity throws `control-path-symlink` as the walk would. Per-publication
+directories (`staging/<uuid>`) are created with `mkdir(…, 0o700)` directly under the checked `staging`.
+
+**C4 — no read-back of bytes just hashed.** `publishOnce` drops its final `readArtifact` on the new-publication path: the
+bytes were hashed while written and fsynced; the read-back re-reads the page cache, which cannot detect anything the
+fsync did not. The duplicate path keeps its full on-disk verification (it never wrote the bytes). `captureTree`'s LFS
+check reads the first 1 KiB from the source it just archived (not the artifact) only when `size < 1024`, as today.
+
+Not in this design (each is a larger contract change, measured first): one transaction per batch of artifacts; packing a
+run's logs into one artifact; `synchronous`/journal-mode changes. They are listed with their reopen measurement in §5.
+
+## 3. Criteria (each seen red under its named mutation, in a `git clone --local` copy)
+
+1. **Duplicate is free of writes**: archiving a file whose content is already published performs 0 `fsyncSync`, 0 file
+   copies (no new entry under `staging/`) and 0 transactions (counted through `ArchiveDependencies` seams and a
+   `staging` directory listing). Mutation: skip the fast path → red.
+2. **Duplicate fast path refuses a lying store**: row present but `data` missing → today's data-missing restore runs
+   (existing criterion `tests/control/artifactPoisonedWrite*` or equivalent stays green); `data` with another hash →
+   `artifact-id-conflict …:hash-file`. Mutation: return the ref without `observeDuplicate` → red.
+3. **Source changed during the fast path's hash** (identity differs after hashing) → the slow path runs and the result
+   is what today's code returns. Mutation: drop the identity comparison → red.
+4. **fsync count per new artifact** falls from 6 to 3 (data file, staged dir, `artifacts`), counted via a `syncDirectory`
+   seam and `syncFile`. Mutation: re-add the `artifacts/<id>` fsync → count criterion red.
+5. **Leaf identity**: replacing `staging` with a symlink (or another directory) after the first publication makes the
+   next publication throw `control-path-symlink`. Mutation: skip the leaf check → red.
+6. Existing archive, reclamation and crash criteria (`tests/control/archive*.test.ts`, `artifactReclaim*`,
+   `crash*`/`recovery*` that cover archive boundaries) stay green unmodified.
+7. Bench (information, not a gate): `archbench.mts` new and duplicate cases before/after, interleaved.
+
+## 4. Risks
+
+- C2 is a durability argument, not testable by SIGKILL (the page cache survives a killed process). It rests on POSIX
+  directory semantics as used by SQLite and git: a directory entry is durable after fsync of that directory; a renamed
+  directory's contents are durable when that directory was fsynced before the rename. The removed fsyncs only concern
+  scratch directories and an inode already synced.
+- C3 narrows a re-check: a swap of an *ancestor* of `stateDir` after open is no longer re-detected per publication. The
+  store already holds the service lock for `stateDir` and validated the chain at open; the leaf check still catches the
+  swap of the directories it writes into.
+
+## 5. Not now, with reopen conditions
+
+- Batch registration (one transaction per archive): reopen if, after C1–C4, the transaction share of the bench exceeds
+  30%.
+- Log packing: reopen if a v2 archive's p50 settle time on the panel exceeds 2 s at real load.
