@@ -148,3 +148,73 @@ Bench, interleaved before (main `fe2a8ba6`) / after (`2873e94e`), 3 runs each, l
 4,600 ms → 1,950 / 1,302 / 1,310 ms. The same 60 files through `captureTree` (C5 applies only there), load 32–46: new
 8,480 / 13,095 / 11,371 ms → 5,377 / 5,070 / 4,516 ms; duplicates 5,634 / 8,726 / 8,630 ms → 2,385 / 2,271 / 2,446 ms.
 Command: `TMPDIR=<dir> ./node_modules/.bin/tsx <copy of archbench.mts>` with its imports pointed at each tree.
+
+
+## 8. R10-B (2026-12-10, round eleven): batch the staged-dir fsyncs in a tree capture
+
+Appended. §1–§7 unchanged. This changes a durability-adjacent sequence, so it is written before implementation and
+reviewed independently; the review rejected an earlier file-layout draft (§8.5).
+
+### 8.1 Measured first
+
+Probe in `/tmp` (not committed), 60 artifacts of 64 KiB, APFS, node 24.x, load ≈ 10, 4 rounds each:
+
+| arm | p50 | note |
+|---|---:|---|
+| today (sequential: write, file-fsync, mkdir, rename data in, fsync staged dir, rename dir, root fsync) | 690 ms | the K per-artifact `syncDirectory` interleaved with renames |
+| **safe batch** (stage all, then `Promise.all` fsync all staged dirs, then rename all, then one root fsync) | **558 ms** | same K fsyncs, concurrent; every staged dir is fsynced before its rename, so the crash matrix is unchanged |
+| file layout (`artifacts/<id>` a file) — rejected §8.5 | 408 ms | — |
+
+The data fsync (~6.4 ms × K) is 56% and cannot move without a different durability contract. The directory fsync is the
+part this slice overlaps with the renames; the file layout's extra gain is ~170 ms per 60 artifacts and is not worth its
+contract.
+
+### 8.2 The change
+
+In a tree capture only (a single `archiveFile`/`writeArtifact` has one artifact and is unchanged), `publishOnce` is
+split so that the durability operations are hoisted out of the per-file loop:
+
+1. **stage all**: for each file, copy into `staging/<uuid>`, fsync the file, `mkdir staging/<uuid-dir>`, `rename` the
+   temp into `staging/<uuid-dir>/data`. Collect the staged directories.
+2. **fsync all staged directories concurrently** (`Promise.all`).
+3. **rename all** staged directories into `artifacts/<id>`.
+4. one `fsync(artifacts/)` and one transaction for every row (`registerPending`, already present).
+
+The single-artifact path keeps its current sequence (stage, fsync file, fsync staged dir, rename dir, root fsync,
+row).
+
+Why the crash matrix is unchanged: every staged directory is fsynced **before** it is renamed to `artifacts/<id>`, so if
+the rename survives a crash its `data` entry is durable; the only name-creating operation is still a rename whose
+directory was fsynced first. No `<id>` can appear without durable `data`. The set of reachable crash states is exactly
+§2's.
+
+### 8.3 Oracle
+
+- **Counted**: with an injected `syncDirectory`, a `captureTree` of K new files calls `syncFile` K times and
+  `syncDirectory` **K+1** times (K staged dirs + the artifacts root), and every staged-dir `syncDirectory` happens
+  **after the last `syncFile` and before the first `rename` into `artifacts/`**. The ordering half is the new invariant;
+  a mutation that fsyncs a staged dir before its `data` rename, or after the artifacts rename, is red.
+- **Crash**: the existing `archiveConcurrency` / `archivePublishCost` / `archive.test` crash criteria stay green
+  unchanged; a mutation that renames before fsyncing a staged dir reproduces the empty-`data` state and is red.
+- **Wall clock**: the frozen `archbench` tree capture at comparable load drops (690→558 ms class, K=60); reported as a
+  bench, not a criterion.
+- **Single artifact**: `writeArtifact`/`archiveFile` sequence is byte-for-byte the old one (the split applies only to
+  `captureTree`'s batch); a mutation that routes a single publication through the batch is red on the count criterion.
+
+### 8.4 Risks
+
+- `Promise.all` over K directory fsyncs holds K file handles briefly; the tree capture already holds K temp writes, so
+  the peak is the same order. A `syncDirectory` that throws rejects the batch; the `finally` removes all staged dirs,
+  and the walk leaves their `<id>` names without rows (the existing rename-then-register crash state, adopted by the next
+  publication of the same content).
+- An interrupted batch (a file changes mid-walk) already fails the capture at §C6's change pass; the batch's staged dirs
+  are swept.
+
+### 8.5 The rejected draft (recorded)
+
+A first draft made `artifacts/<id>` a regular file. Independent review rejected it: it needs all of
+`readArtifact`, `usageSettlement` (two sites), `agentTranscript/reader.ts`, `artifactReclaim.{scanContentSync,scanContent,dataBytes}`
+and `doctor.ts` to accept two layouts, two of them break outright for a file, 33 test sites read `<id>/data`, the
+`parent-changed` guard loses its object, and `rename` onto a file drops the no-clobber `EEXIST` guard. That is a
+permanent dual-layout contract across four production readers for ~170 ms per 60 artifacts — the wrong trade by the
+operator's own priority. The safe batch above gets most of the win with none of that.

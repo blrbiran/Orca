@@ -1,0 +1,5 @@
+test files: 1476
+cacheable: 101 (6.8%)
+  blind: 1127  spawns a process
+  blind: 247  non-literal dynamic import
+  blind: 1  reads a file whose path is computed

@@ -1739,3 +1739,186 @@ input hash" was a tautology and is withdrawn.
 its dependency closure and the daemon plist. SyncSkill has no control store, so `store backup` does not map to it. §F's
 "health names the build" and "recovery matrix" requirements get their own oracles in R10-F; a SyncSkill recovery matrix
 is a slice of its own if it is wanted.
+
+## §9.16 Round eleven (2026-12-10) — the completion line, the end state, and the ordered remainder
+
+Appended; nothing above is edited. Round ten's §9.15 and its Correction stay verbatim. This section sets the
+**completion line** the operator chose and the ladder to it, and it **supersedes** a first draft of itself after two
+independent reviews (recorded at the end). Where a first-draft number or claim was wrong, the correction is stated here,
+not silently.
+
+### A. Authorization and the operator's rulings
+
+Authorization given in this session (`c6ce913e`, 2026-12-10): a message starting with `allow-push` (12 h window,
+re-confirm before any push); "都按你的建议做"; this round may rewrite any criterion it needs to; paid real runs are
+allowed; each main change may be merged into `main` locally (`--ff-only`), and the four repos may be pushed after the
+work is complete; a spec gets an independent subagent review, then a plan, then implementation; blocked-on-human items
+are recorded and left for the next session; if stuck, continue the unblocked parts and report at the end. The priority
+order is unchanged (§9.14): performance > little technical debt > good algorithms > maintainability > less code.
+**`allow-push` is not carried by this document**; a later agent must re-confirm in its own session.
+
+The operator answered three questions this session, and they decide the shape of what is left:
+
+1. **Completion line:** every capability survives, **+ the performance levers are measured**, **+ every one of the four
+   programs has a release unit with an exercised rollback**, **+ ccmem has a durable intake**, **+ structural debt is
+   closed to a staged line** (import cycles down to the named clusters, a layer-direction gate, and the dual-layer test
+   files adjudicated by the mutation tool).
+2. **Work structure: slices first, the gate grows with each slice.** No "move everything into four directories" pass
+   (no performance, enormous churn, §2 anti-goal 4). Each slice lands with the one gate rule that pins it; layer rules
+   are added once the largest extractions fix the real module sets.
+3. **Staged debt, not a hard zero**: retire the largest remaining cycles, let the baseline only shrink, and leave the
+   rest a named list with reopen conditions. The dual-layer files are adjudicated per file with a witness, never by size.
+4. **ccmem durable intake is in this round**, starting from the design's own narrowing: the first producer is the
+   diagnostic `recordWriteHistory` write, and only after the writer-exclusion gate the intake design already requires.
+
+### B. Measured at the round's start (commands; a later agent re-measures, do not cite these as current)
+
+Tree `24104a77`, load 3–9 on 10 cores. First-draft errors are corrected inline (see §H).
+
+| fact | value | command |
+|---|---|---|
+| Orca `src` | 616 `.ts` / 115,576 lines | `find src -name '*.ts' \| wc -l`; `… \| xargs wc -l` |
+| control / panel / flow / commands | 61,008 / 18,825 / 9,392 / 9,193 lines | per-directory `find … wc -l` |
+| ccloop source | 25,701 lines | `find ccloop/src -name '*.ts' … wc -l` |
+| ccmem source | 24,449 lines | `find ccmem/scripts/{lib,daemon} -name '*.mjs' … wc -l` |
+| syncskill source | 17,112 lines (`src`), 17,966 (`src`+`scripts`) | `find syncskill/src … wc -l` |
+| test files | 1,476 (`*.test.ts` + `*.test.tsx`) | `find tests web/tests -name '*.test.ts*' \| wc -l` |
+| import gate | 20 cycles / 109 files / largest 20 / 200 cyclic edges; boundaries 0; web type graph 91 | `node scripts/check-imports.mjs --json` |
+| read budgets | summary 8→8, 32→32 parses; acceptance 51/45 → 186/180; health flat 6 | `node --import tsx scripts/check-read-budgets.mts` |
+| empty layer dirs | `src/contracts`, `src/ports` exist and are empty; no four-layer dirs | `ls src/{contracts,ports}` |
+| R10-A cacheable share (NEW) | **101 / 1,476 = 6.8%**; blind: 1,127 spawn, 247 non-literal load, 1 computed read | `/tmp` scan over every test file with `notCacheableReason` |
+| ccloop `writeRunState` | **4 call sites** (writer `ownedRunStateWriter.ts:185`, `settleSavedResult.ts:73,89`, `settleLostWorker.ts:90`); `runLoop.ts` does not call it | `/usr/bin/grep -rn 'writeRunState(' ccloop/src` |
+
+**The R10-A ceiling, measured (`docs/research/2026-12-10-r10a-ceiling/`).** Across every test file, only 6.8% is
+cacheable under R10-A's conservative rule. The block is not the classifier's caution but the code: 76% of files reach a
+module that spawns a process (`src/service/serviceLock.ts` alone reaches 495 tests), and a spawned child's inputs cannot
+be hashed. So R10-A's reuse is **capped at ~7% of the suite even on a perfect re-run** — it is not the per-round or even
+per-release order of magnitude §9.15 claimed. Widening the rule is not a fix; it would cache a green whose inputs it
+cannot see. R10-A's real value is the *soundness* of selection (a reused result is provably the same input), and it is
+kept for that, not for speed.
+
+**The real cycle clusters (corrected).** SCCs over `imports-baseline.json` (20 components, size > 1): the two named
+targets are `flow/kinds/* + flow/params + flow/rerun + flow/kernelBase` (10 files; R9-6 split `kernel.ts` but its
+successor `kernelBase` cycle survives) and `control/executionDriver + control/driverHandoff` (2 files). `webService.ts`
+appears in **zero** edges and is not a cycle member — the first draft named it wrongly.
+
+### C. The end state
+
+#### C.1 Orca
+- **Surface (writes done).** `src/panel/operations.ts` is the one declaration for writes.
+- **Reads (closed).** `readGroupFacts` is not extracted; the read path is per-group constant and 1 ms-class (§9.14
+  Closed 1). The read/local CLI rows stay hand-written **as a performance item**; retying them to descriptors is pure
+  debt and is **not scheduled** (S11-10 withdrawn; see §D).
+- **Layering (staged).** Retire the two real clusters above by moving values/rules to leaves, each naming its removed
+  edges. Then a **layer-direction gate**: the five named forbidden edges are added to `check-imports.mjs` as module
+  sets (the browser-boundary rules already exist). The baseline only shrinks.
+- **Tests (staged).** Of 1,476 files, the reducible mass is the files that both import `src` and spawn the CLI; the
+  mutation tool adjudicates each with a witness. Completion = every adjudicated file has a mutation-backed verdict
+  (merged with a witness, or a recorded reason to keep both halves), not a target count.
+- **Test gate (R10-A).** Kept for soundness, not speed (§B). Reuse is reported, never silent.
+
+#### C.2 ccloop
+- **One authoritative log** (§9.15.B.2); no storage-format switch (§9.4 stands).
+- **Write amplification:** the 4 `writeRunState` call sites all rewrite the whole run state. End state: write when
+  meaningful fields change. Oracle: bytes written per run (a counter), not latency.
+- **Release unit:** ccloop already ships `dist/build-info.json` and is consumed by exact pin; its rollback is a repin
+  to the previous commit. The completion line is satisfied by `build-info.json` + a documented repin drill (the pin is
+  the artifact). No new verbs.
+
+#### C.3 ccmem
+- **One writer, durable intake.** Slice 1 (lock takeover + epoch fence) is landed; `consumeOwnedWrite` has no
+  production caller. Slice 2's first producer is `recordWriteHistory` (diagnostic; the hook returns context
+  synchronously and does not read it). Before it may default, the **writer-exclusion gate** (2026-12-05 design) must
+  prove no old SessionStart insert, retention DELETE or old CLI still writes the moved tables. `memory_feedback`,
+  `session_context`, Stop and the CLI stay off the path until their ordering consumers are proven.
+- **Release unit (production gap):** `build-info.json`, a `release build`/`release use` pair over a tree snapshot +
+  dependency closure + the daemon plist, `store backup`, and an A→B→A drill on the real daemon.
+
+#### C.4 SyncSkill
+- **Transport: done.** Push has batched since 2026-12-08 (`batched-push.test.ts`); pull batched in R10-E
+  (`batched-pull.test.ts`). A push of N skills is one rsync + one promote, fallback per skill. Oracle: counted rsync/ssh
+  invocations on frozen inputs (already green). **No remaining transport slice** — the first draft's S11-2 was stale.
+- **Release unit (production gap):** `build-info.json` is written (R10-F). The rollback drill and a receiver recovery
+  matrix are the remaining production work.
+
+### D. The ladder (order, dependencies, oracle per row)
+
+| # | slice | repo | why here | oracle (executable) |
+|---|---|---|---|---|
+| S11-1 | R10-B: batch the staged-dir fsyncs in a tree capture | Orca | settle latency; 690→558 ms per 60-artifact archive (probe) | a counted criterion: `captureTree` of K files calls `syncFile` K times and `syncDirectory` K+1 times, **all directory fsyncs after all data files are staged and before any rename**; wall clock on the frozen bench drops and every existing crash criterion stays green |
+| S11-2 | ccmem release unit + A→B→A drill | ccmem | production: no previous deployment exists today | `build-info.json`; `release build` → `release use A` → `release use B` → `release use A` on the real daemon; `store backup` restores |
+| S11-3 | ccmem durable intake, first producer (`recordWriteHistory`) | ccmem | production: no write loss, no hook lock contention | writer-exclusion gate green; crash matrix around admission/apply/commit; same ID different bytes refuses; session order survives restart; daemon-absent = accepted only; drain before rollback |
+| S11-4 | layer-direction gate (five named edges) | Orca | pins layering permanently; cheap | `check-imports` exit 0; a reintroduced forbidden edge is red; baseline only shrinks |
+| S11-5 | R10-C: `writeRunState` on meaningful change | ccloop | debt: write bytes per run | a counter of bytes per run drops; a mutation restoring the full rewrite turns it red |
+| S11-6 | retire the `flow/kinds+kernelBase` (10-file) and `executionDriver/driverHandoff` (2-file) cycles | Orca | debt on the main path | `check-imports` baseline lowered; each extraction names its removed edges; a reintroduced edge is red |
+| S11-7 | dual-layer test adjudication | Orca | debt: duplicate evidence | every adjudicated file has a mutation-backed verdict; `npm run test:dedup -- replay --report <file>` exit 0 |
+| S11-8 | SyncSkill receiver recovery matrix + rollback drill | SyncSkill | production: rollback and recovery | disconnect-after-promote and disconnect-after-manifest criteria; a prior build is restored |
+
+S11-1 first: measured performance, smallest scope. S11-2/S11-3 are the production gaps and run in ccmem as their own
+worktrees. S11-4 is cheap and permanent. S11-6/S11-7 are the largest structural slices and go last by priority.
+S11-8 completes the fourth release unit.
+
+**Withdrawn:** R10-D (read/local rows from descriptors). It re-opens §9.14 Closed 1, whose withdrawn cross-list-coverage
+sentence was the only thing that made it look free; it is pure debt with no measured cost. Reopen only if the operator
+asks for one table over two.
+
+### E. Closed, with reopen conditions (stands alone)
+
+1. S4 `readGroupFacts`; S1's read/local rows as a **performance** item; `webService` split as a **performance** item;
+   `commandScope`. Reopen: cold `/open-groups` p50 > 100 ms or > 10 ms incremental at the real group count.
+2. ccmem prompt-hook embedding latency as a performance slice. Reopen: an operator product decision after an offline
+   evaluation.
+3. Production-side direct git instead of the xcrun shim (~13 ms per call). Reopen: a named hot path.
+4. Panel idle RSS/CPU. Reopen: the operator reports it.
+5. "Half the code" as a literal target (source duplication 1–2%).
+6. zod 3→4, SyncSkill Vitest major.
+7. ccmem intake beyond the first producer (feedback/session_context/Stop/CLI) — separate slices, each with an ordering
+   qualification.
+8. R10-A **widening** beyond the conservative rule. Reopen: a way to hash a spawned child's inputs, which would lift the
+   brute-force 6.8% ceiling.
+
+### F. What "done" means for #644 (each executable)
+
+- `node scripts/check-imports.mjs` exit 0 with a baseline at or below the round's start; the two named clusters' edges
+  named in the diff; the five layer edges enforced.
+- `node --import tsx scripts/check-read-budgets.mts` exit 0.
+- R10-B: the counted fsync criterion green; wall clock on the frozen bench down; crash criteria green.
+- R10-A: the reused count printed on an unchanged tree (no silent reuse); the 6.8% ceiling recorded.
+- ccmem: `build-info.json` + A→B→A drill green; intake first producer passes its crash matrix; no write loss under a
+  killed daemon; writer-exclusion gate green.
+- SyncSkill: receiver recovery matrix green; a prior build restorable.
+- ccloop: bytes-per-run counter down; the mutation red.
+- Tests: every adjudicated dual-layer file has a verdict.
+
+### G. Independent review of the first draft (recorded; the corrections are §B, §D, §H)
+
+Two independent reviews re-ran every command and found blocking errors in the first draft, all taken:
+- §F restated two withdrawn claims ("fsync count constant", "O(1) connections"); withdrawn again and replaced with
+  executable forms (§F).
+- The named cycle targets were wrong: `webService.ts` is in no cycle; the real clusters are `flow/kinds+kernelBase` (10)
+  and `executionDriver/driverHandoff` (2). Corrected (§B, S11-6).
+- R10-D re-opened a closed slice and assumed a non-existent frozen snapshot; withdrawn (§D).
+- The completion line requires all four release units; the ladder had only ccmem. Added ccloop (pin drill) and SyncSkill
+  (receiver drill) (§C.2, S11-8).
+- ccmem intake's writer-exclusion prerequisite was missing; added as S11-3's gate (§C.3).
+- R10-B's file-layout draft (`artifacts/<id>` a file) was a bad trade: 4 production readers (2 blocking) and 33 test
+  sites for ~170 ms per 60 artifacts, and it introduced an empty-directory crash state. Rejected; the shape is the safe
+  batch that fsyncs all staged directories after staging and before any rename, which preserves today's crash matrix
+  (probe: 690→558 ms per 60 files).
+- Several table values did not reproduce and the source bases differed across repos; corrected in §B with the command
+  next to each row.
+- The Correction's "runLoop.ts calls the writer 20 times" is wrong (`runLoop.ts` does not import it); the 4 call sites
+  are correct.
+
+### H. First-draft numbers corrected here
+
+| first draft | corrected |
+|---|---|
+| Orca src 615 / 115,528 | 616 / 115,576 |
+| child_process files 191 | 194 (union of `node:child_process` and bare `child_process` import forms) |
+| computed reads 78 (unreproducible command) | dropped; not a cited figure |
+| syncskill 17,916 (mixed basis) | 17,112 `src`; 17,966 `src`+`scripts` |
+| cycles: `webService` and `executionDriver` | `flow/kinds+kernelBase` (10) and `executionDriver/driverHandoff` (2) |
+| R10-A "measure then widen" | measured: 6.8% ceiling; widening unsafe |
+| R10-B "O(1) fsyncs / file layout" | safe batch, K+1 fsyncs but concurrent staging; 690→558 ms |
+| S11-2 SyncSkill push | already done (2026-12-08); no slice |
