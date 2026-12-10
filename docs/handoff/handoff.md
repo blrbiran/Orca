@@ -64,7 +64,16 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-11，第十四轮续，Orca 会话 `ec0b2db0`）—— #644 总方案通过独立设计复审；目录按需读候选不合入
+### 3.最新（2026-12-11，Orca 会话 `f0c32a3b`）—— #644：S14-1 合入并复测；普通证据读的报告绑定与批读资格
+
+- **总方案未重开**：继续以 master design §9.17.H 为准。`perf(flow): read the agent catalogue only on demand (#644 S14-1)` 与 `fix(flow): serialize catalog-dependent work and preserve command outcomes (#644)` 已快进合入 `main`。依原有边界在启动声明角色／无角色 work 实际选择时取当前目录，命名角色用已冻结选择；派发授权逐项复核不变。run lane 串行化暂停与已提交动作，后台 pump 不继承唤醒者的 lane；同一 store／同一命令 ID 的预检、效果与入账同一串行序。提额／effect 后的目录故障只记 run 诊断，不把已提交命令记成拒绝；并行 sibling 可结算，定时 fire 留 `starting`、不重复报 crash。
+- **验证**：冻结的 S14-1 候选和 `main` 合入产品树均经 `node scripts/check-imports.mjs` 和 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<pin-realpath>/dist/cli.js npm test -- --base e5da8e93 --maxWorkers=3 --reporter=dot` exit 0，57 文件／366 过／1 跳（`heldEffectChains` 组合枚举）／10 推迟；15 项 clone 变异见红、还原两份 diff 零字节。补测精确 ccloop pin＋假 provider 的定向 62/62，含 `roleLessWorkStep`（按真实响应排序选 Claude，而非按夹具表插入顺序）。本轮未跑全量发版门。
+- **性能与证据**：命令、观测树与口径在 `docs/research/2026-12-11-flow-and-evidence-qualification.md`。隔离空 pump 三组配对共 36 转，目录 RPC 36→0；每组 p50 95.09–103.41→1.18–1.34 ms，峰值 RSS 未降。不是线上或整条 Flow 的倍数。精确 pin Flow 内同一完整 envelope 的普通证据列表有 4／21 项；task-result 先验 manifest 后有 2／3／3 项。只证明这些列表同时已知；按 item 复验权限、字节帽、哈希，且归档成功前缀／发布顺序不变。
+- **S14-2**：独立复审后的 spec `docs/superpowers/specs/2026-12-11-report-scoped-evidence-reading-design.md` 和同名 plan，先将普通 `collectInto` 的 ref 绑定到本次完整 envelope，后做按报告短命子进程、归档一项才读下一项。无常驻 daemon、不缓存 live collect、不换账本，不改凭据或任务结果 manifest 权威。本轮产品 pin 未改。隔离包安装的当前→上一→当前依次核 `build-info` 和默认解析，三个 `verify-ccloop-pin.mjs` 门各 3/3；不等于线上 loaded/build／在途排空回切。
+- **S14-2 Task 1 尚未合入**：`design/644-evidence-session`，主题 `fix(control): bind ordinary evidence reads to their collect report (#644)` 及其复审修正。见红：同 ref 的后一个报告能覆盖前一个 envelope，调用者可改写未快照的 envelope。复审后精确 pin 定向 54/54（含原 sleep/worker-lost/allowance 注入），最终结构修正导入门通过，6 项 clone 变异见红、两份还原 diff 0 B。冻结的改动门在执行时触及会话 T2，收尾未核结论；先读该门自己的 `last-run.json` 并核测量提交和退出码。旧候选被主动中止 exit 143，不是结果。此交接只合了设计和证据；把新的 `main` 合入候选后重验组合树再快进，合后复测。
+- **仍开着**：ccmem 旧 CLI、wrapper、已加载 job 排他未证，`recordWriteHistory` 保持同步；真实 ccmem／SyncSkill A→B→A（含实际载入身份／SSH 配对与复测自动部署）；S11-7 保留独占或不明确的双层判据。未写生产、未重启或上线，未调真 provider。R10-A 放宽缓存、R10-B 改归档布局、R10-D 描述表、S4、按大小拆 `webService`、ccmem 向量循环和 SyncSkill 全局快照库不重开。
+
+### 3.上一轮（2026-12-11，第十四轮续，Orca 会话 `ec0b2db0`）—— #644 总方案通过独立设计复审；目录按需读候选不合入
 
 - **主线**：本轮前半的 Flow 装配、handoff 及调度图边界已经合入 Orca `main`、合后改动门 exit 0（上一节）。本节独立落的是 master design §9.17.H 对独立复审六条 Important 的更正；老文逐字保留。后半人授可见于当轮消息和闸门，限 repin 配对时或任务全部完成后普通 push；没有 repin，不复用旧会话授权。
 - **下一刀先修候选、不重写总方案**：`refactor/644-r14-pump` 的 `perf(flow): read the agent catalogue only on demand (#644 S14-1)` 已提交但**不能合入**。目录只在新 Flow 解析声明角色和无角色 `work` 选默认项时读；保留独立派发授权。计划 `docs/superpowers/plans/2026-12-10-flow-catalogue-on-demand.md` 在候选上。定向 6 文件、36/36（含精确 ccloop pin＋假 provider），三条新判据在旧树见红；尚未跑候选变异。候选 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<pin-realpath> npm test -- --base 80532903 --maxWorkers=4 --reporter=dot` **真正 exit 2**：`tests/flow/roleLessWorkStep.test.ts:49` 仍同步索引 `agents()`；55 文件、356 过、1 跳、11 推迟。以门自己的 `last-run.json` 与收尾为准，外层命令误报 0，T2 检查点在读到真值前写下的 0 也作废。导入门同基线。
@@ -1290,7 +1299,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-11）**：先读 §3.最新和 master §9.17.H。下面第十一轮入口只作历史；已合入的两处退环及图规则不重做。目录按需读保留候选，必须补完类型检查和三处复审竞态再合。
+**当前入口（2026-12-11）**：先读 §3.最新和 master §9.17.H。S14-1 已合入并复测，不重做。先核 `design/644-evidence-session` 的普通证据报告绑定候选门，再按已复审的 S14-2 计划推进；没有先验许可启用 ccmem intake、替换 writer 或跳过真机回切。下面第十一轮入口只作历史。
 
 **2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 已实现**（safe-batch，690→558ms per 60 artifacts；判据 C5 先红后绿）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤ccloop `writeRunState`、ccmem `release build/list/show --verify/use/rollback`＋`store backup`、SyncSkill receiver 恢复矩阵（8 条判据）已落地；ccmem 持久 intake、两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）、双门测试、ccmem/SyncSkill 的真机回滚演练未做，各带可执行 oracle 在 §9.16.D。⑥SyncSkill push 与 pull 都已批量化，无需再做。
 
