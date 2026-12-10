@@ -25,6 +25,8 @@ const GUARD_FILES = [
   // #602: the allow-list is checked against the scanner's output over `web/src`.
   { path: "web/src/", test: "tests/panel/scanPanelText.test.ts" },
   { path: "scripts/scan-panel-text.mjs", test: "tests/panel/scanPanelText.test.ts" },
+  // #644: cache eligibility reads the graph criterion's import closure without importing the test module.
+  { path: "tests/scheduler/graph.test.ts", test: "tests/scripts/testResultsCache.test.ts" },
 ];
 
 const matches = (entry, path) => entry.path.endsWith("/") ? path.startsWith(entry.path) : path === entry.path;

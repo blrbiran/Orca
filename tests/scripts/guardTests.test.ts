@@ -29,6 +29,12 @@ describe("the guard table (#591)", () => {
     expect(mod.guardTestsFor(["scripts/scan-panel-text.mjs"])).toEqual([{ path: "scripts/scan-panel-text.mjs", test: "tests/panel/scanPanelText.test.ts" }]);
   });
 
+  it("selects the cache eligibility guard when the graph criterion alone changes", () => {
+    expect(mod.guardTestsFor(["tests/scheduler/graph.test.ts"])).toEqual([
+      { path: "tests/scheduler/graph.test.ts", test: "tests/scripts/testResultsCache.test.ts" },
+    ]);
+  });
+
   it("a prefix entry matches below the directory and nothing outside it", () => {
     expect(mod.guardTestsFor(["src/commands/domains/reads.ts"])).toHaveLength(1);
     expect(mod.guardTestsFor(["src/commands-other/x.ts"])).toEqual([]);
