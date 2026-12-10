@@ -8,7 +8,7 @@ import { copyFile, chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadRun } from "../../src/flow/kernel.js";
+import * as kernel from "../../src/flow/kernel.js";
 import type { FlowChildPort } from "../../src/flow/kinds/work.js";
 import { childGroupIdOf } from "../../src/flow/kinds/work.js";
 import { currentCandidates } from "../../src/flow/rerun.js";
@@ -79,7 +79,7 @@ describe("one flow run's error stays with that run (C2)", () => {
       const active = (step: string) => listExecutions(w.store, flowRunId).find((e) => e.stepKey === step && e.state === "done")!;
       expect((active("b").body as { flags?: string[] }).flags).toContain("compose-conflict");
       expect((active("a").body as { flags?: string[] }).flags ?? []).not.toContain("compose-conflict");
-      const list = currentCandidates(w.deps, loadRun(w.store, flowRunId), []);
+      const list = currentCandidates(w.deps, kernel.loadRun(w.store, flowRunId), []);
       expect(list.find((c) => c.stepKey === "b")?.reasons).toContain("compose-conflict");
       expect(list.find((c) => c.stepKey === "a")).toBeUndefined();
     } finally { await w.dispose(); }
@@ -106,10 +106,14 @@ describe("the pump's auto-start runs whatever the flow pass does (C2)", () => {
     const runtime = (await assembleControlRuntime({ control, repos: [{ projectKey: "proj", path: repo }], epoch: "epoch-flow-pump", env }))!;
     try {
       expect(runtime.flow).not.toBe(null);
-      vi.spyOn(runtime.flow!, "refreshAgents").mockRejectedValue(new Error("ccloop agents probe failed"));
+      // Ruling (#644 round fourteen): an error of Flow advancement, not a directory read an idle pump no longer makes.
+      const advance = vi.spyOn(kernel, "advanceFlowRuns").mockRejectedValueOnce(new Error("flow advancement failed"));
       const autoStart = vi.spyOn(runtime.service, "autoStart");
       const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-      try { await runtime.pump(); } finally { stderr.mockRestore(); }
+      try {
+        await runtime.pump();
+        expect(stderr).toHaveBeenCalledWith("orca-control: flow pass failed: flow advancement failed\n");
+      } finally { stderr.mockRestore(); advance.mockRestore(); }
       expect(autoStart).toHaveBeenCalledTimes(1);
     } finally { await runtime.close(); }
   });

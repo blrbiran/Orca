@@ -12,8 +12,8 @@
  *   used to be the worker profile's window). The estimator layer is the starting command's operator's (preferences live
  *   under the operator id, not the person's name). A panel with no estimator profile, or a profile that does not serve
  *   every kind, refuses the start `flow-profiles-unresolved`.
- * - `agents`: the installations ccloop's table names, in its order (the first is today's default selection), read at
- *   each pump pass before the kernel runs; every one is treated as `high` tier until settings carry tiers (Task 12).
+ * - `agents`: the installations in ccloop's order (the first is today's default selection), only when a start or a
+ *   roleless work step asks; every one is treated as `high` until settings carry tiers (Task 12).
  */
 import { resolveGroupSelections } from "../control/agentFreeze.js";
 import type { AdmissionGate } from "../control/admissionGate.js";
@@ -28,7 +28,8 @@ import { seedBuiltinTemplates } from "../flow/builtins.js";
 import { createFlowCallPort } from "../flow/calls.js";
 import { createDriverChildPort } from "../flow/childPort.js";
 import { builtinKinds } from "../flow/kinds/assembly.js";
-import { flowKernel, FlowRefusal, type AgentCandidate, type FlowDeps } from "../flow/kernel.js";
+import { flowKernel, FlowRefusal, type FlowDeps } from "../flow/kernel.js";
+import { FlowCatalogueUnavailable } from "../flow/refusal.js";
 import type { FlowParentConfirmation } from "../flow/parent.js";
 
 export interface PanelFlowInput {
@@ -43,13 +44,14 @@ export interface PanelFlowInput {
   kick(): void;
 }
 
-export interface PanelFlow { deps: FlowDeps; refreshAgents(): Promise<void> }
+export interface PanelFlow { deps: FlowDeps }
 
 export function createPanelFlow(input: PanelFlowInput): PanelFlow {
   const { store, router } = input;
   // §11.3: the built-ins this install ships are indexed at every start (upsert by layer, id, version).
   seedBuiltinTemplates(store, store.now());
-  let agents: AgentCandidate[] = [];
+  // Only a successful demand ends an outage; unrelated clean pumps do not make the next refusal a new incident.
+  let catalogueFailure: string | null = null;
   const confirmParent = async (run: { flowRunId: string; groupId: string; projectId: string | null; by?: string; operatorId?: string }): Promise<FlowParentConfirmation> => {
     const defaults = input.importDeps.defaults();
     if (defaults?.estimatorProfileId == null || defaults.estimatorProfileHash === null) throw new FlowRefusal("flow-profiles-unresolved", "the panel has no estimator profile");
@@ -77,7 +79,20 @@ export function createPanelFlow(input: PanelFlowInput): PanelFlow {
   const deps: FlowDeps = {
     store, env: input.env, now: () => store.now(),
     calls: createFlowCallPort({ store, now: () => store.now(), admissionGate: input.admissionGate, kick: input.kick }),
-    agents: () => agents,
+    async agents() {
+      try {
+        const view = await input.port.listAgents();
+        catalogueFailure = null;
+        return view.installations.map(({ id, defaults }) => ({ agent: id, model: defaults.model, tier: "high" as const }));
+      } catch (error) {
+        const message = `the agents could not be listed: ${error instanceof Error ? error.message : String(error)}`;
+        if (message !== catalogueFailure) {
+          catalogueFailure = message;
+          process.stderr.write(`orca-control: flow catalogue failed: ${message}\n`);
+        }
+        throw new FlowCatalogueUnavailable(message, { cause: error });
+      }
+    },
     children: createDriverChildPort({
       store, env: input.env, importDeps: input.importDeps, confirm: input.confirm, admissionGate: input.admissionGate,
       selectionsHash: async (groupId) => (await resolveGroupSelections({ store, port: input.port }, groupId, ORCHESTRATION_ACTOR)).selectionsHash,
@@ -86,11 +101,5 @@ export function createPanelFlow(input: PanelFlowInput): PanelFlow {
     kernel: flowKernel,
     registry: builtinKinds(),
   };
-  return {
-    deps,
-    async refreshAgents() {
-      const view = await input.port.listAgents();
-      agents = view.installations.map((installation) => ({ agent: installation.id, model: installation.defaults.model, tier: "high" as const }));
-    },
-  };
+  return { deps };
 }

@@ -195,7 +195,6 @@ describe("Flow membership writer qualification (#644/#646)", () => {
         // Qualify work creation and confirmation. The driver need not execute the worker to prove either writer.
         await runtime.driver!.stop();
         runtime.flow!.deps.builtinRoot = f.builtinRoot;
-        await runtime.flow!.refreshAgents();
         seedPanelOperator(runtime.store, { defaultAgent: "codex", perAgent: {}, estimator: { agent: "claude", contextWindow: 1_000_000 } });
         seedBudgetCase(runtime.store);
         // #644 A0' (master spec §9.9): absent is now on, and the pump's own membership turn then drains the dirty queue

@@ -5,3 +5,6 @@ export class FlowRefusal extends Error {
     this.name = "FlowRefusal";
   }
 }
+
+/** A peer outage, not a rejected role or a failed scheduled occurrence. */
+export class FlowCatalogueUnavailable extends Error {}

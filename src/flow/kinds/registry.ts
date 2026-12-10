@@ -112,7 +112,7 @@ export interface KindContext {
   /** §6.2: the driver-backed child groups (`work`); null where no driver is wired. */
   children: FlowChildPort | null;
   /** §12.3: the installations the panel can run, in the table's order (the first is today's default selection). */
-  agents?(): ReadonlyArray<{ agent: string; model: string | null }>;
+  agents?(): ReadonlyArray<{ agent: string; model: string | null }> | Promise<ReadonlyArray<{ agent: string; model: string | null }>>;
   env: NodeJS.ProcessEnv;
   now(): number;
 }

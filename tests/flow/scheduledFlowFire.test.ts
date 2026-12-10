@@ -141,7 +141,7 @@ describe("C6 a scheduled flow fire", () => {
         scheduleId: "sch-a", seq: 1, slot: SLOT, at: SLOT, outcome: "starting", reason: null,
         flowRunId: null, groupId: null, by: "orca-auto", via: "schedule:sch-a", body: { commandId: "fire-cmd-1" },
       };
-      const starter = flowScheduleStarter({ deps: w.deps, refreshAgents: async () => {} }, () => [{ repoId: REPO, path: w.folder }], createAdmissionGate());
+      const starter = flowScheduleStarter({ deps: w.deps }, () => [{ repoId: REPO, path: w.folder }], createAdmissionGate());
       const { flowRunId } = await starter(fire, schedule);
       await w.advance();
       expect(getFlowRun(w.store, flowRunId)!.body).toMatchObject({ by: "orca-auto", via: "schedule:sch-a", origin: ORIGIN });

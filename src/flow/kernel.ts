@@ -107,9 +107,10 @@ const TIER_RANK = { low: 0, mid: 1, high: 2 } as const;
  * Spec §12.3: project → global → template `suggest` → today's default selection, each filtered by `tier` and
  * `distinctFrom`; nothing matching ⇒ `role-unresolved:<role>`, never a borrowed agent. Roles without `distinctFrom` first.
  */
-function resolveRoles(deps: FlowDeps, template: FlowTemplate, projectId: string | null): Record<string, RoleResolution> {
+async function resolveRoles(deps: FlowDeps, template: FlowTemplate, projectId: string | null): Promise<Record<string, RoleResolution>> {
   const roles = template.roles ?? {};
-  const available = deps.agents();
+  if (Object.keys(roles).length === 0) return {};
+  const available = await deps.agents();
   // §12.3: the `flows.roles` of the project and global settings layers (§11.2), unless the caller supplies them.
   const settings = deps.roleSettings?.(projectId) ?? (() => { const layers = flowLayers(deps.store, projectId); return { project: layers.project?.roles, global: layers.global?.roles }; })();
   const out: Record<string, RoleResolution> = {};
@@ -174,7 +175,7 @@ export async function startFlowRun(deps: FlowDeps, input: StartFlowInput): Promi
     if (result.exitCode !== 0) throw new FlowRefusal(`flow-command-missing:${command.name}`, `\`${command.check}\` exited ${result.exitCode}`);
   }
   const projectId = input.projectId ?? null;
-  const roles = resolveRoles(deps, template, projectId);
+  const roles = await resolveRoles(deps, template, projectId);
   const flowRunId = `fr-${id}`;
   const groupId = `flow-${id}`;
   // §6.3: confirmed once, before anything is written (a refusal leaves no vault import either).

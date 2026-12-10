@@ -47,7 +47,6 @@ export async function flowRunWorld(w: World, opts: {
       { preferences: { defaultAgent: "codex", perAgent: {}, estimator: { agent: "claude", contextWindow: 1_000_000 } } }, { kind: "operator", operatorId: "human" }));
     if ("error" in prefs) throw new Error(`preferences refused: ${JSON.stringify(prefs.error)}`);
     if (runtime.flow === null) throw new Error("the panel assembled no flow ports");
-    await runtime.flow.refreshAgents();
     const started = await startFlowRun({ ...runtime.flow.deps, builtinRoot }, { templateRef, dir: folder, params: {}, by: "human", via: "cli:test" });
     return { runtime, ...started };
   };

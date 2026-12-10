@@ -1,3 +1,4 @@
+import { FlowCatalogueUnavailable } from "./refusal.js";
 /**
  * Flow engine spec §14.2 (plan Task 15, C19): the flow control verbs. Every verb is one command on the `@flows` scope,
  * whose revision is always 0 (as the corrections scope): the kernel's own checks guard each act -- a message is deduped
@@ -76,6 +77,7 @@ const BOOKED: ReadonlySet<string> = new Set([
 ]);
 
 export function asFlowControlError(error: unknown): unknown {
+  if (error instanceof FlowCatalogueUnavailable) return new ControlError("flow-profiles-unresolved", error.message);
   if (!(error instanceof FlowRefusal)) return error;
   const colon = error.code.indexOf(":");
   const base = colon === -1 ? error.code : error.code.slice(0, colon);

@@ -44,7 +44,7 @@ export interface FlowDeps {
   env: NodeJS.ProcessEnv;
   calls: FlowCallPort;
   /** The agents this machine can run, today's default selection first (src/control/agentSelection.ts). */
-  agents(): AgentCandidate[];
+  agents(): ReadonlyArray<AgentCandidate> | Promise<ReadonlyArray<AgentCandidate>>;
   /** §12.3: `flows.roles` of the project and global settings layers (Task 12 supplies them; absent: none). */
   roleSettings?(projectId: string | null): { project?: Record<string, RoleChoice>; global?: Record<string, RoleChoice> };
   builtinRoot?: string;

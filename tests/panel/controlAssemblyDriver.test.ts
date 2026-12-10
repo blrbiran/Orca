@@ -51,7 +51,7 @@ function latch() {
 
 function recordPump(runtime: ControlRuntime) {
   const stages: string[] = [];
-  const { service, flow, driver } = runtime;
+  const { service, driver } = runtime;
   const debug = vi.spyOn(service, "systemDebugPass").mockImplementation(async () => {
     stages.push("debug");
     return { redispatched: [], opened: [], confirmed: [], folded: [], settled: [] };
@@ -64,7 +64,6 @@ function recordPump(runtime: ControlRuntime) {
     stages.push("schedules");
     return { crashes: [] };
   });
-  if (flow !== null) vi.spyOn(flow, "refreshAgents").mockImplementation(async () => { stages.push("refresh"); });
   vi.spyOn(kernel, "advanceFlowRuns").mockImplementation(async () => { stages.push("advance"); });
   const confirm = vi.spyOn(service, "autoConfirmUnlimitedPass").mockImplementation(async () => {
     stages.push("confirm");
@@ -87,7 +86,8 @@ function recordPump(runtime: ControlRuntime) {
   return { stages, debug, checks, schedules, confirm, wakes, publish };
 }
 
-const fullPass = ["debug", "checks", "schedules", "refresh", "advance", "confirm", "start", "resolve conflicts", "deliver wakes", "kick", "publish"];
+// Ruling (Orca #644 round fourteen): catalogue reads are no longer a pump stage; other order is unchanged.
+const fullPass = ["debug", "checks", "schedules", "advance", "confirm", "start", "resolve conflicts", "deliver wakes", "kick", "publish"];
 
 describe("the assembled orchestration pump (#649)", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -232,14 +232,13 @@ describe("direct close of the assembled runtime (#644/#649)", () => {
       const sizer = createSizer(...args);
       return { ...sizer, maybeRun: () => sizer.maybeRun().finally(sizingDone.resolve) };
     });
-    const runtime = await assembled(true, (port) => ({ ...port, async listAgents() {
-      entered.resolve();
-      await release.promise;
-      return { installations: [] };
-    } }));
+    const runtime = await assembled(true);
     const autoConfirm = runtime.service.autoConfirmUnlimitedPass.bind(runtime.service);
     const confirmed = vi.fn();
+    // Ruling (#644 round fourteen): hold real pump work, not the retired eager `listAgents` stage.
     vi.spyOn(runtime.service, "autoConfirmUnlimitedPass").mockImplementation(async () => {
+      entered.resolve();
+      await release.promise;
       const result = await autoConfirm();
       confirmed();
       return result;
@@ -248,7 +247,7 @@ describe("direct close of the assembled runtime (#644/#649)", () => {
     const closes: Promise<void>[] = [];
     const closed = vi.fn();
     try {
-      await Promise.race([entered.promise, pass.then(() => { throw new Error("pass skipped listAgents"); })]);
+      await Promise.race([entered.promise, pass.then(() => { throw new Error("pass skipped automatic confirmation"); })]);
       // No driver round was started, and the sizer is finished. Only the pump can hold close here.
       await sizingDone.promise;
       const first = runtime.close();
@@ -285,21 +284,22 @@ describe("direct close of the assembled runtime (#644/#649)", () => {
       } };
     });
     const factory = vi.spyOn(executionDriver, "createExecutionDriver");
-    const listAgents = vi.fn(async () => ({ installations: [] }));
-    const runtime = await assembled(true, (port) => ({ ...port, listAgents }));
+    const runtime = await assembled(true);
+    // Ruling (#644 round fourteen): measure an admitted pass through its first real service stage.
+    const started = vi.spyOn(runtime.service, "systemDebugPass");
     let close: Promise<void> | undefined;
     try {
       await runtime.pump();
-      expect(listAgents).toHaveBeenCalledTimes(1);
+      expect(started).toHaveBeenCalledTimes(1);
       close = runtime.close();
       await stopping.promise;
       expect.soft(runtime.startPump(60_000)).toBe(false);
       await runtime.pump();
-      expect.soft(listAgents).toHaveBeenCalledTimes(1);
+      expect.soft(started).toHaveBeenCalledTimes(1);
       const kickPump = factory.mock.calls[0]![0].kickPump!;
       kickPump(); // The callback actually handed to the real driver, without triggering its business workflow.
       await eventLoopTurn();
-      expect(listAgents).toHaveBeenCalledTimes(1);
+      expect(started).toHaveBeenCalledTimes(1);
     } finally {
       release.resolve();
       await (close ?? runtime.close());

@@ -9,7 +9,8 @@ import { copyFile, chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getFlowRun, insertFlowRun } from "../../src/flow/store.js";
+import { getFlowRun } from "../../src/flow/store.js";
+import { flowWorld } from "./fixtures/flowWorld.js";
 import { assembleControlRuntime } from "../../src/panel/controlAssembly.js";
 import { resolveControlOptions } from "../../src/panel/controlOptions.js";
 
@@ -29,48 +30,65 @@ async function runtimeWithPort() {
   const env: NodeJS.ProcessEnv = { ORCA_CONTROL_DIR: join(root, "control"), ORCA_VAULT_DIR: join(root, "vaults"), ORCA_CCLOOP_BIN: binary, ORCA_AGENTS_TABLE: table };
   const { rejection, ...control } = resolveControlOptions([], env, [{ projectKey: "proj", path: repo }]);
   expect(rejection).toBe(null);
-  const runtime = (await assembleControlRuntime({ control, repos: [{ projectKey: "proj", path: repo }], epoch: "epoch-flow-once", env }))!;
-  return { runtime, binary, install };
+  let reads = 0;
+  const runtime = (await assembleControlRuntime({ control, repos: [{ projectKey: "proj", path: repo }], epoch: "epoch-flow-once", env,
+    wrapPort: (port) => ({ ...port, async listAgents() { reads++; return port.listAgents(); } }),
+  }))!;
+  return { runtime, root, binary, install, reads: () => reads };
 }
 
-/** `n` pump passes; the stderr lines the flow pass wrote. */
-async function passes(runtime: Awaited<ReturnType<typeof runtimeWithPort>>["runtime"], n: number): Promise<string[]> {
+async function catalogueLogs(action: () => Promise<void>): Promise<string[]> {
   const written: string[] = [];
   const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => { written.push(String(chunk)); return true; });
-  try { for (let i = 0; i < n; i += 1) await runtime.pump(); } finally { spy.mockRestore(); }
-  return written.filter((line) => line.startsWith("orca-control: flow pass failed"));
+  try { await action(); } finally { spy.mockRestore(); }
+  return written.filter((line) => line.startsWith("orca-control: flow catalogue failed"));
 }
 
 describe("a flow pass that fails the same way every pass (tester follow-up I)", () => {
-  it("ccloop's file gone: one line naming its path over ten passes; again once after a pass that succeeded", async () => {
+  it("does not read the installation table on three idle pump turns (#644)", async () => {
+    const {runtime, reads} = await runtimeWithPort();
+    try {
+      const before = reads();
+      const autoStart = vi.spyOn(runtime.service, "autoStart");
+      for (let i = 0; i < 3; i++) await runtime.pump();
+      expect(autoStart).toHaveBeenCalledTimes(3);
+      expect(reads() - before).toBe(0);
+    } finally { await runtime.close(); }
+  });
+  // Ruling (#644 round fourteen): preserve the deduplication and recovery witness on demanded reads, not idle polls.
+  it("names the missing peer once across repeated demands, and again after a healthy read", async () => {
     const { runtime, binary, install } = await runtimeWithPort();
     try {
-      expect(await passes(runtime, 2)).toEqual([]);
+      const demand = () => runtime.flow!.deps.agents();
+      expect(await demand()).toEqual([{ agent: "codex", model: "fixture-model", tier: "high" }]);
+      const message = `the agents could not be listed: control-peer-exit:ENOENT:${binary}: ccloop could not be started (ENOENT)`;
       await rm(binary);
-      const lines = await passes(runtime, 10);
-      // mutation F1: the old per-pass write in the flow pass's catch -> ten lines, red
-      expect(lines).toHaveLength(1);
-      // mutation F2: drop the spawn-failure detail in ccloopPort -> `control-peer-exit:ENOENT` alone, red
-      expect(lines[0]).toBe(`orca-control: flow pass failed: the agents could not be listed: control-peer-exit:ENOENT:${binary}: ccloop could not be started (ENOENT)\n`);
+      const lines = await catalogueLogs(async () => {
+        for (let i = 0; i < 3; i++) await expect(demand()).rejects.toThrow(message);
+      });
+      expect(lines).toEqual([`orca-control: flow catalogue failed: ${message}\n`]);
       await install();
-      expect(await passes(runtime, 2)).toEqual([]);
+      expect(await demand()).toHaveLength(1);
       await rm(binary);
-      // mutation F3: never clear the remembered failure after a clean pass -> the second outage is silent, red
-      expect(await passes(runtime, 3)).toHaveLength(1);
+      expect(await catalogueLogs(async () => { await expect(demand()).rejects.toThrow(message); })).toEqual(lines);
     } finally { await runtime.close(); }
   });
 
-  it("an open flow run shows why it cannot advance (lastError), once the agents cannot be listed", async () => {
-    const { runtime, binary } = await runtimeWithPort();
+  // Ruling (#644 round fourteen): insert a valid roleless work run; only an actual reader holds a catalogue error.
+  it("keeps unaffected work moving while roleless work records why selection cannot proceed", async () => {
+    const { runtime, root, binary } = await runtimeWithPort();
     try {
-      runtime.store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES ('flow-parent-1',0,1,'{}')").run();
-      insertFlowRun(runtime.store, { id: "flow-run-1", groupId: "flow-parent-1", templateRef: "builtin/x@1", templateSha256: "a".repeat(64), workspace: { kind: "dir" },
-        vaultId: null, paramsSha256: "b".repeat(64), poolTokens: 0, poolDrawn: 0, state: "running", revision: 1, body: {} });
+      const template = (step: string) => `format: orca-flow-v1\nid: ${step}\nworkspace: {kind: dir}\nbudget: {tokensPerRun: 1200}\nsteps:\n  - {id: task, kind: ${step}, ${step === "work" ? "prompt: p.md" : 'acceptance: {checks: [{run: "true", role: gate}]}'}}\n`;
+      const w = await flowWorld({ work: { yaml: template("work"), assets: { "p.md": "Write one note." } }, check: { yaml: template("check") } },
+        { harness: { root, store: runtime.store, dispose: async () => {} } });
+      const { flowRunId } = await w.start({ templateRef: "builtin/work" });
+      const check = await w.start({ templateRef: "builtin/check" });
       await rm(binary);
-      await passes(runtime, 3);
-      // mutation F4: drop the lastError write for open runs -> undefined, red
-      expect((getFlowRun(runtime.store, "flow-run-1")!.body as { lastError?: { message: string } }).lastError?.message)
-        .toBe(`the agents could not be listed: control-peer-exit:ENOENT:${binary}: ccloop could not be started (ENOENT)`);
+      await runtime.pump();
+      expect(getFlowRun(runtime.store, flowRunId)?.body).toMatchObject({ lastError: {
+        message: `the agents could not be listed: control-peer-exit:ENOENT:${binary}: ccloop could not be started (ENOENT)`,
+      } });
+      expect(getFlowRun(runtime.store, check.flowRunId)?.state).toBe("done");
     } finally { await runtime.close(); }
   });
 });

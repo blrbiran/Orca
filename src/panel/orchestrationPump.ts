@@ -13,8 +13,7 @@ import type { ControlStore } from "../control/store.js";
 import type { WebControlService } from "../control/webService.js";
 import type { WebCommandResult } from "../control/webServiceTypes.js";
 import { registeredDirProject } from "../flow/flowCommands.js";
-import { advanceFlowRuns, recordRunError, startFlowRun } from "../flow/kernel.js";
-import { getFlowRun, listRunsWithOpenWork } from "../flow/store.js";
+import { advanceFlowRuns, startFlowRun } from "../flow/kernel.js";
 import { withAdmission } from "./controlLifecycle.js";
 import type { PanelFlow } from "./flowAssembly.js";
 
@@ -36,10 +35,7 @@ export function createOrchestrationPump(deps: OrchestrationPumpDeps) {
   const { store, service, admissionGate, wakeHandlers, getDriver, getFlow, flowProjects } = deps;
   // One pass drains the table. Re-entrant calls join it without queuing another pass.
   let inFlight: Promise<void> | null = null;
-  // Tester follow-up I: a flow pass failing the same way every pass (a ccloop file gone mid-install answered
-  // `control-peer-exit:ENOENT` some 260 times in a real panel log) is logged once until it changes or a pass succeeds. When
-  // the agents cannot be listed, no flow run can advance: each open run shows why on its page (lastError), cleared by the
-  // next clean pass (advanceFlowRuns).
+  // A pass-level failure is logged once; a catalogue failure is handled by its actual reader.
   let flowFailure: string | null = null;
   const flowFailed = (message: string): void => {
     if (message === flowFailure) return;
@@ -47,16 +43,6 @@ export function createOrchestrationPump(deps: OrchestrationPumpDeps) {
     process.stderr.write(`orca-control: flow pass failed: ${message}\n`);
   };
   const flowPass = async (flow: PanelFlow): Promise<void> => {
-    try { await flow.refreshAgents(); }
-    catch (error) {
-      const message = `the agents could not be listed: ${error instanceof Error ? error.message : String(error)}`;
-      flowFailed(message);
-      for (const flowRunId of listRunsWithOpenWork(store)) {
-        if (getFlowRun(store, flowRunId)?.state === "stopped") continue;
-        try { recordRunError(flow.deps, flowRunId, message); } catch { /* the line above already said it */ }
-      }
-      return;
-    }
     try { await advanceFlowRuns(flow.deps); flowFailure = null; }
     catch (error) { flowFailed(error instanceof Error ? error.message : String(error)); }
   };
