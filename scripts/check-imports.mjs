@@ -217,6 +217,8 @@ for (const file of files) {
 const LAYER_RULES = [
   // panel above control: control may not reach up into the HTTP/assembly layer.
   { name: "control-imports-panel", from: "src/control/", into: "src/panel/" },
+  // The panel assembles concrete kinds. The kernel only consumes the registry supplied to it.
+  { name: "flow-kernel-imports-assembly", from: "src/flow/kernelBase.ts", into: "src/flow/kinds/assembly.ts" },
   // shared is a leaf of pure values both sides need; it may not reach into any business layer.
   { name: "shared-not-a-leaf", from: "src/shared/", into: ["src/control/", "src/panel/", "src/scheduler/", "src/service/", "src/flow/", "src/commands/"] },
 ];

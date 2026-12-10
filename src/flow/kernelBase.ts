@@ -8,7 +8,7 @@ import { canonicalBytes, sha256Canonical } from "../control/canonicalJson.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "../control/snapshot.js";
 import type { ControlStore } from "../control/store.js";
 import { definitionHash, type SkillLock } from "./journal/fingerprint.js";
-import { builtinKinds, type ExecutionBody, type FlowChildPort, type FlowRunBody, type KindContext, type KindDefinition, type KindOutcome, type KindRegistry, type LoadedRun } from "./kinds/registry.js";
+import type { ExecutionBody, FlowChildPort, FlowRunBody, KindContext, KindDefinition, KindOutcome, KindRegistry, LoadedRun } from "./kinds/registry.js";
 import type { FlowCallPort } from "./callPort.js";
 import type { FlowParentConfirmation } from "./parent.js";
 import { FlowRefusal } from "./refusal.js";
@@ -48,7 +48,7 @@ export interface FlowDeps {
   /** §12.3: `flows.roles` of the project and global settings layers (Task 12 supplies them; absent: none). */
   roleSettings?(projectId: string | null): { project?: Record<string, RoleChoice>; global?: Record<string, RoleChoice> };
   builtinRoot?: string;
-  registry?: KindRegistry;
+  registry: KindRegistry;
   runCommand?(command: string, cwd: string): Promise<{ exitCode: number; output: string }>;
   /** §6.2: the driver-backed child groups `work` steps run in (absent: a `work` step fails `work-port-unavailable`). */
   children?: FlowChildPort;
@@ -63,9 +63,6 @@ export interface FlowDeps {
   /** The kernel's own operations, for the modules it calls (#644 R9-6): always kernel.ts's `flowKernel`. */
   kernel: FlowKernel;
 }
-
-let defaultRegistry: KindRegistry | null = null;
-const registryOf = (deps: FlowDeps): KindRegistry => deps.registry ?? (defaultRegistry ??= builtinKinds());
 
 export function loadRun(store: ControlStore, flowRunId: string): LoadedRun {
   const row = getFlowRun(store, flowRunId);
@@ -119,7 +116,7 @@ export async function compositionFor(store: ControlStore, run: LoadedRun, stepKe
   return { vault, commit: composed.commit };
 }
 
-export function kindFor(deps: FlowDeps, step: FlowStep): KindDefinition | undefined { return registryOf(deps).get(step.kind); }
+export function kindFor(deps: FlowDeps, step: FlowStep): KindDefinition | undefined { return deps.registry.get(step.kind); }
 
 export function writeRecord(store: ControlStore, groupId: string, record: unknown): string {
   const hash = sha256Canonical(record);

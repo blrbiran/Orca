@@ -27,6 +27,7 @@ import type { ControlStore } from "../control/store.js";
 import { seedBuiltinTemplates } from "../flow/builtins.js";
 import { createFlowCallPort } from "../flow/calls.js";
 import { createDriverChildPort } from "../flow/childPort.js";
+import { builtinKinds } from "../flow/kinds/assembly.js";
 import { flowKernel, FlowRefusal, type AgentCandidate, type FlowDeps } from "../flow/kernel.js";
 import type { FlowParentConfirmation } from "../flow/parent.js";
 
@@ -83,6 +84,7 @@ export function createPanelFlow(input: PanelFlowInput): PanelFlow {
     }),
     confirmParent,
     kernel: flowKernel,
+    registry: builtinKinds(),
   };
   return {
     deps,

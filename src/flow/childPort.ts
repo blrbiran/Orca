@@ -33,7 +33,7 @@ import type { ToolRulesReport } from "../control/toolRules.js";
 import { workBranchRef } from "../control/workspace.js";
 import { flowBlockOf, flowVaultRepoId, vaultPathOfRepoId } from "./groups.js";
 import { FlowRefusal } from "./kernel.js";
-import type { FlowChildOpen, FlowChildPort, FlowChildResume, FlowChildStatus, FlowChildStopState } from "./kinds/work.js";
+import type { FlowChildOpen, FlowChildPort, FlowChildResume, FlowChildStatus, FlowChildStopState } from "./childContract.js";
 import { readParentConfirmation } from "./parent.js";
 import { getFlowRun } from "./store.js";
 

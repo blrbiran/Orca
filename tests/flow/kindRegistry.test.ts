@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getFlowRun } from "../../src/flow/store.js";
-import { builtinKinds, createKindRegistry } from "../../src/flow/kinds/registry.js";
+import { builtinKinds } from "../../src/flow/kinds/assembly.js";
+import { createKindRegistry } from "../../src/flow/kinds/registry.js";
 import { FlowRefusal } from "../../src/flow/kernel.js";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { flowWorld } from "./fixtures/flowWorld.js";

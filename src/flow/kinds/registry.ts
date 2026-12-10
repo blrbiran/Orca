@@ -12,12 +12,7 @@ import type { FlowStep, FlowTemplate } from "../template/schema.js";
 import type { ParamValue } from "../template/when.js";
 import type { ExecutionKey, ExecutionRow, FlowRunRow } from "../store.js";
 import type { Vault } from "../vault/vault.js";
-import { CHECK_KIND } from "./check.js";
-import { CLARIFY_KIND } from "./clarify.js";
-import { DRAFT_KIND } from "./draft.js";
-import { REVIEW_KIND } from "./review.js";
-import { ASK_KIND } from "./ask.js";
-import { WORK_KIND, type FlowChildPort, type FlowChildStatus } from "./work.js";
+import type { FlowChildPort, FlowChildStatus } from "../childContract.js";
 
 
 export interface CallSpec { purpose: string; prompt: string; responseSchema: Record<string, unknown>; maxOutputTokens: number }
@@ -150,13 +145,6 @@ export function createKindRegistry(): KindRegistry {
     },
     get: (kind) => kinds.get(kind),
   };
-}
-
-/** The phase-1 kinds; a fresh registry per call. */
-export function builtinKinds(): KindRegistry {
-  const registry = createKindRegistry();
-  for (const kind of [CLARIFY_KIND, DRAFT_KIND, WORK_KIND, CHECK_KIND, REVIEW_KIND, ASK_KIND]) registry.register(kind);
-  return registry;
 }
 
 export type { FlowStep, FlowTemplate, FlowChildPort, FlowChildStatus };

@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { advanceFlowRuns, completeFlowCall, flowKernel, startFlowRun, type AgentCandidate, type FlowDeps, type StartFlowInput } from "../../../src/flow/kernel.js";
 import type { FlowCallRequest } from "../../../src/flow/callPort.js";
 import { listExecutions, type ExecutionRow } from "../../../src/flow/store.js";
+import { builtinKinds } from "../../../src/flow/kinds/assembly.js";
 import type { FlowChildPort, KindRegistry } from "../../../src/flow/kinds/registry.js";
 import type { ControlStore } from "../../../src/control/store.js";
 import { openTestStore } from "../../control/fixtures/store.js";
@@ -49,7 +50,7 @@ export async function flowWorld(templates: Record<string, WorldTemplate>, opts: 
     calls: { request: (req) => { calls.push(structuredClone(req)); } },
     ...(opts.callPort === undefined ? {} : { calls: opts.callPort(h.store, () => (clock += 1)) }),
     agents: () => opts.agents ?? [{ agent: "claude", model: "opus", tier: "high" }, { agent: "codex", model: "gpt", tier: "high" }],
-    ...(opts.registry === undefined ? {} : { registry: opts.registry }),
+    registry: opts.registry ?? builtinKinds(),
     ...(opts.runCommand === undefined ? {} : { runCommand: opts.runCommand }),
     ...(opts.confirmParent === undefined ? {} : { confirmParent: opts.confirmParent }),
     ...(opts.children === undefined ? {} : { children: typeof opts.children === "function" ? opts.children(h.store) : opts.children }),

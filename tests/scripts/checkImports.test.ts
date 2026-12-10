@@ -217,6 +217,24 @@ describe("the browser and layer boundaries", () => {
     expect(JSON.parse(after.stdout).addedBoundaries).toEqual(["control-imports-panel src/control/store.ts -> src/panel/server.ts"]);
   });
 
+  it("keeps concrete kind assembly out of the flow kernel even without an import cycle", () => {
+    const kernel = t("flow/kernelBase");
+    const assembly = t("flow/kinds/assembly");
+    const root = tree({
+      [kernel]: 'import type { Kind } from "./kinds/assembly.js";\nexport type Spec = Kind;\n',
+      [assembly]: 'export type Kind = "work";\nexport const builtin = "work";\n',
+    }, []);
+    const before = run(root);
+    expect(before.status, before.stdout + before.stderr).toBe(0);
+    write(root, kernel, 'export { builtin } from "./kinds/assembly.js";\n');
+    const after = run(root, "--json");
+    expect(after.status, after.stdout + after.stderr).toBe(1);
+    expect(JSON.parse(after.stdout)).toMatchObject({
+      addedEdges: [],
+      addedBoundaries: ["flow-kernel-imports-assembly src/flow/kernelBase.ts -> src/flow/kinds/assembly.ts"],
+    });
+  });
+
   it("fails a shared module that reaches a business layer by value, and accepts a shared-to-shared import", () => {
     const root = tree({
       [shared("cost")]: 'export { one } from "./more.js";\n',

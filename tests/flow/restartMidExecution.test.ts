@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { advanceFlowRuns } from "../../src/flow/kernel.js";
-import { builtinKinds } from "../../src/flow/kinds/registry.js";
+import { builtinKinds } from "../../src/flow/kinds/assembly.js";
 import { childGroupIdOf } from "../../src/flow/kinds/work.js";
 import { getFlowRun } from "../../src/flow/store.js";
 import { fakeChildPort } from "./fixtures/childPort.js";

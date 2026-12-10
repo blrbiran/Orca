@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { reportedFlowOf } from "../../src/control/reportedDecisions.js";
 import { answerNeeds, openAsks } from "../../src/flow/kernel.js";
-import { builtinKinds, type KindDefinition } from "../../src/flow/kinds/registry.js";
+import { builtinKinds } from "../../src/flow/kinds/assembly.js";
+import { type KindDefinition } from "../../src/flow/kinds/registry.js";
 import { UNATTENDED_FRAGMENT, buildStepPrompt } from "../../src/flow/prompt.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
 
