@@ -1907,8 +1907,10 @@ Two independent reviews re-ran every command and found blocking errors in the fi
   (probe: 690→558 ms per 60 files).
 - Several table values did not reproduce and the source bases differed across repos; corrected in §B with the command
   next to each row.
-- The Correction's "runLoop.ts calls the writer 20 times" is wrong (`runLoop.ts` does not import it); the 4 call sites
-  are correct.
+- "runLoop.ts calls the writer 20 times" is **correct** (`grep -c 'writeOwnedRunState(' src/controller/runLoop.ts` = 20; the
+  owned wrapper then calls `writeRunState`), while §9.15's "5 call sites" was the error: `writeRunState` has 4 direct call
+  sites (writer, `settleSavedResult` ×2, `settleLostWorker` ×1). One review flagged the 20 as wrong; re-measured here, it
+  is right — the review meant `runLoop.ts` does not import `writeRunState` directly, which is also true and is the point.
 
 ### H. First-draft numbers corrected here
 
