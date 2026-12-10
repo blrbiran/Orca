@@ -25,7 +25,10 @@ const GUARD_FILES = [
   // #602: the allow-list is checked against the scanner's output over `web/src`.
   { path: "web/src/", test: "tests/panel/scanPanelText.test.ts" },
   { path: "scripts/scan-panel-text.mjs", test: "tests/panel/scanPanelText.test.ts" },
-  // #644: cache eligibility reads the graph criterion's import closure without importing the test module.
+  // #644: cache eligibility reads the graph criterion's import closure without importing the test module. That closure
+  // reaches `src/scheduler/graph.ts`, so a change there can cancel the criterion's eligibility (a type import of a module
+  // that spawns, say) while the runtime and the cycle gate both pass -- two readers the mirror selection does not cover.
+  { path: "src/scheduler/graph.ts", test: "tests/scripts/testResultsCache.test.ts" },
   { path: "tests/scheduler/graph.test.ts", test: "tests/scripts/testResultsCache.test.ts" },
 ];
 

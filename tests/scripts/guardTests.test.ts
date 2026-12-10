@@ -35,6 +35,14 @@ describe("the guard table (#591)", () => {
     ]);
   });
 
+  // #644: the criterion's closure reaches src/scheduler/graph.ts, so changing that source can flip eligibility while both
+  // the import graph (its importers are selected) and the runtime (unchanged) look fine to every other reader.
+  it("selects the cache eligibility guard when the graph source changes", () => {
+    expect(mod.guardTestsFor(["src/scheduler/graph.ts"])).toEqual([
+      { path: "src/scheduler/graph.ts", test: "tests/scripts/testResultsCache.test.ts" },
+    ]);
+  });
+
   it("a prefix entry matches below the directory and nothing outside it", () => {
     expect(mod.guardTestsFor(["src/commands/domains/reads.ts"])).toHaveLength(1);
     expect(mod.guardTestsFor(["src/commands-other/x.ts"])).toEqual([]);
