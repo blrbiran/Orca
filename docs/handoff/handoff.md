@@ -64,7 +64,15 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-10 第十二轮，会话 `940dc1de`）—— #644 两个具名环已从候选树移除；ccmem 只证了 SQL 围栏子集
+### 3.最新（2026-12-10 第十三轮，会话 `c06c9c13`）—— #644 图规则脱离计划读取器；三项跨仓资格验证
+
+- **接手位置**：`refactor/644-r13-domain`，在上一轮 `worktree-644-r12-flow` 的候选上继续。第十二轮候选补跑改动门 exit 0（159 文件／1,171 过／1 跳／39 推迟；此前 `criteriaBaseRun` 的 `index.lock` 红和失败文件 20/20 重跑仍在记录）。本会话隔离检出不能快进共享 `main`；从主检出核 ancestry／干净状态，把组合候选门与导入门核到手后 `merge --ff-only`，合后再跑改动门。未部署、未推，旧会话 `allow-push` 不继承。
+- **Orca**：`refactor(scheduler): keep the task graph below the plan reader` 让图只接任务依赖输入；保持原算法、顺序、限定 claims 和既有断言；`test(gate): select the graph cache guard when its input changes` 补上独立复审抓到的选测缺口。`npm test` 以各切片父树为 `--base` 分别 83 文件／816 过／17 推迟和 13 文件／108 过／4 推迟，均 exit 0、0 跳过。导入门 176→173 环边、最大 20→19，既有边界与 Web 预算未增；两个副本变异分别红在反向导入与 cache veto。普通 clone 选中图测试＋guard 两次，第二次确实复用该图测试；不外推整门提速。linked-worktree `resultsGitDir` 绝对路径拼接问题只登记，未修。
+- **性能排期**：Orca `docs/research/2026-12-10-r13-boundary-qualification.md` 有命令、构建和限制。在精确 ccloop pin＋假 provider 的单条 Flow 用例中 120 次 control 调用：58 `capabilities`、30 `read-evidence`、11 `read-task-result-evidence`、10 `collect`。先分调用方与 idle／有工作负载，尤其 `orchestrationPump` 每轮刷 agents；不能用 TTL 替代派发授权观测。证据批读还未设计实现；不切账本，不 repin。SyncSkill 只量本地 dry-run，12 技能推 1／4／12 目标读字节线性；未见足以承担不可变快照复制的真实收益，暂不开代码切片。
+- **ccmem**：独立评审后只做单标签真实 release 函数＋状态化假 supervisor（`2026-12-10-ccmem-supervisor-qualification-design.md`）：只切 desired 留 loaded B，重载后 A，回滚重载后 B；提前重载的变异在 loaded program 上红。**不是排他门或真机演练**。保留同步写，下一刀盘齐旧 CLI／wrapper／loaded job 的管理范围，证实隔离后才做跨会话同 hash 的持久 admission、消费收据和排空。没有迁移反馈、会话上下文、Stop 或 CLI。
+- **仍开着**：S11-7 只保留上一轮四文件有界裁决，无删测试；ccmem、SyncSkill 真机回退等独立环境。全量发版门未跑；R10-A 放宽、R10-B 文件布局、R10-D、S4 和 `webService` 拆分不重开。
+
+### 3.上一轮（2026-12-10 第十二轮，会话 `940dc1de`）—— #644 两个具名环已从候选树移除；ccmem 只证了 SQL 围栏子集
 
 - **本轮入口**：`worktree-644-r12-flow`（原生隔离工作树）。用户本轮授权按建议做、必要判据可改、必要付费可跑、可 `--ff-only` 入 main；`allow-push` 不继承。候选尚未入 main／未推；本会话原生 worktree 隔离拒绝把 Git 指向共享主检出。接手先现查 refs、确认候选门，再从主检出快进与重跑改动门。
 - **Orca S11-6**：`refactor(flow): assemble builtin kinds above the kernel` 把六个 kind 的装配提到 panel／fixture 根，child port 合同脱离实现；另一片把交接的共享运行状态原语下沉、驱动显式供 H 七个操作，两份 `2026-12-10-*-boundary-design.md` 各经独立评审后才写 plan、实现。原基线撤掉豁免旧代码点名红；候选净除 **22＋2 条环边**（`node scripts/check-imports.mjs --json`：20→18 环、109→97 文件、200→176 环边；原 3 个层向越界和 Web type graph 91 不动）。恢复前置 `savedNoDispatch` 用例读实存证据。克隆复接 Flow back-edge、拆 Flow gate、复接 H type edge、分别断 H→C／advance／saved recovery／lost worker 均见红。无 wire 或存储变更。
