@@ -64,7 +64,22 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-10 第十轮，会话 `c6ce913e`）—— #644：R10 总方案两轮独立 review 后重排；发版（带第七–九轮）；R10-A 测试结果按内容哈希复用；R10-E SyncSkill 批量 pull；R10-F SyncSkill build-info
+### 3.最新（2026-12-10 第十一轮，会话 `c6ce913e`）—— #644：完成线与总方案（两轮独立 review 后改正）；层向 gate 落地；R10-A 天花板实测（6.8%）；R10-B 形态定为 safe-batch 并实测
+
+> 第十轮的「3.最新」压在下面，过程已压成结论；原文按 §十 取回。
+
+- **人的授权**：消息开头 `allow-push`（12 h 窗口，2026-12-10T13:44Z 前）；「都按你的建议做」；本轮可改写必要判据；允许必要付费真跑（未用）；每次主要改动可 `--ff-only` 合 main；完成可推四仓；spec 先派独立 review 再写 plan 与实现；卡住继续做不必等人的部分、最后报审；会话末更新三仓 handoff 并给 10 行内 executive summary。
+- **本轮问题的三个回答（决定方案）**：① **完成线**＝能力全保＋性能杠杆量到＋四仓各有 release unit（含回滚演练）＋ccmem 持久 intake＋结构债分阶段（环退到具名簇、层向 gate、双门测试按变异裁决）。② **工作结构**＝切片优先、gate 随切片长（不整目录搬四层）。③ **结构债分阶段**，不硬追 0，剩余记 reopen。
+- **总方案**：master spec `docs/superpowers/specs/2026-12-07-four-repository-refactor-master-design.md` **§9.16**（含 §G–§H 两轮 review 的更正表）。用户优先级不变：性能 > 少债 > 算法 > 好维护 > 代码量。
+- **两轮独立 review 抓到的硬错，已改**：`webService.ts` **不在任何环里**（真环是 `flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）；R10-D 重开了已关闭的切片，**撤回**；完成线要四仓 release unit、ladder 原只有 ccmem，补齐 ccloop（pin 回滚）与 SyncSkill（receiver 演练）；R10-B 的文件布局被否（4 个生产 reader、2 个会中断、33 处测试，只为 60 artifact 省 170ms，还引入空目录崩溃态）。
+- **已落地的代码切片**：`feat(arch): a layer-direction gate …`（`check-imports.mjs` 加 `control↛panel`、`shared` 为叶两条 value 规则；现存 3 条 `control→panel` 记作只降基线；变异清空 `LAYER_RULES` 时夹具上真 gate 报红、清空的报绿，证明承重）。判据在 `tests/scripts/checkImports.test.ts`（+2，共 12）。门：改动的 14 个 `tests/scripts/*` 文件 120 条全绿；`check-imports` exit 0。
+- **R10-A 天花板实测（关键，改变排期）**：全套 1,476 个测试文件里只有 **101 个（6.8%）可缓存**——1,127 个文件的 import 闭包里有 spawn 子进程的模块（`serviceLock.ts` 一项波及 495 个），子进程的输入无法哈希；247 个按计算路径动态加载。**即便完美重跑，R10-A 复用上限约 7%，不是每轮/每发的数量级杠杆**。保留它为「选择可靠」（复用的一定是同输入），不再为速度而放宽。证据 `docs/research/2026-12-10-r10a-ceiling/`。
+- **R10-B 实测与形态**：60 个 64KiB artifact，APFS：今天顺序 690ms；**safe-batch（先全部 stage，再并发 fsync 所有 staged dir，再统一 rename，最后一次根 fsync）558ms（−19%）**，崩溃矩阵不变；文件布局 408ms 但被否（见上）。设计写在 `2026-12-09-archive-publish-cost-design.md` §8。**未实现**：采纳路径与 `beforePublish`／ENOSPC 注入判据、staged-dir 清理强耦合，会话尾段不硬改；下一会话按 §8.3 的计数判据落地。
+- **明确为「已做、无需再做」**：SyncSkill push 自 2026-12-08 已批量化（`batched-push.test.ts`）；pull 由 R10-E 批量化。S11-2「push 剩余」是陈旧条目，撤回。
+- **本轮未做、留给下一会话（各带可执行 oracle，见 §9.16.D）**：S11-1 R10-B 落地；S11-2 ccmem release unit＋A→B→A；S11-3 ccmem 持久 intake（第一生产者 `recordWriteHistory`，前置 writer-exclusion gate）；S11-5 ccloop `writeRunState`；S11-6 退环；S11-7 双门测试裁决；S11-8 SyncSkill receiver 恢复矩阵。
+- **诚实边界**：本会话只完成总方案（含纠正）＋层向 gate 一条代码切片；性能切片（R10-B）与三仓的 release/intake 都只有设计/测量，没有实现。低负载全绿全量门本轮没跑（发版门在第十轮）。
+
+### 3.上一轮（2026-12-10 第十轮，会话 `c6ce913e`）—— #644：R10 总方案两轮独立 review 后重排；发版（带第七–九轮）；R10-A 测试结果按内容哈希复用；R10-E SyncSkill 批量 pull；R10-F SyncSkill build-info
 
 - **人的授权**：消息开头 `allow-push`（12 h 窗口，2026-12-10T04:16Z 前）；「都按你的建议做」；「不错」；本轮可改写必要判据；允许必要付费真跑（未用）；可本地 `--ff-only` 合 main，必要时推四仓；spec 先派独立 review 再写 plan 与实现；卡住按建议做、最后报审。**注意**：`allow-push` 是本会话的一次性授权，不是持久授权（见 master spec §9.15 Correction）。
 - **方案**：master spec `docs/superpowers/specs/2026-12-07-four-repository-refactor-master-design.md` §9.15 及其 **Correction 节**（同轮）。§9.15 先写、另派独立 review 后**推翻了它自己的两条排序前提**（R10-A 不是每轮门的主杠杆；R10-B 的 O(K)→O(1) 是 R9-4 已落地之前的状态），Correction 按「性能 > 少债 > 算法 > 好维护」重排为 G→A→B→E→F→C→D。
@@ -1235,7 +1250,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**2026-12-10 第十轮后的直接入口**：①**发版已完成**（面板跑 `6dfe2a9d` release，全量门干净绿）；下一步是把 R10-B/C/D 按 master spec §9.15 Correction 的次序做下去（B → E → F → C → D，E/F 已做 SyncSkill 部分）。②**R10-A 需要先量真实复用率**：本轮 `npm test` 选的 14 个文件全被保守地判为不可缓存，收益没被证实；下一轮在低负载、跨多次 `test:full` 上量「reused N」与墙钟/CPU（用 `docs/research/2026-12-09-r9-baseline/abrun.sh` 那套交替 A/B），据结果决定是否放宽 `child_process`/computed-read 的保守规则。③**ccmem 的 release unit**（R10-F 的另一半）未做，见 §八。④R10-B 的实测：一次 20 文件 `captureTree` 是 20 文件 fsync＋21 目录 fsync，可合并的是「每文件一次目录 fsync」那部分。⑤R10-E/F 的 SyncSkill 部分已提交，**未 repin、未推远端**（等 push 授权）。
+**2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 形态已定 safe-batch 并实测 690→558ms**，未实现，下一会话按 `archive-publish-cost-design.md` §8.3 落地（采纳路径与 beforePublish/ENOSPC 判据、staged-dir 清理强耦合）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤**未做的三仓 release/intake 与两个结构切片**在 §9.16.D，各带可执行 oracle。⑥SyncSkill push 与 pull 都已批量化，无需再做。
 
 1. 先读 §3.最新与 §八 第 0 条，再用 `/usr/bin/git ls-remote` 核四仓；本地 `origin/main` 是缓存。Tier 0 每条命令放一个 git 动作、路径用字面量；硬拒后不改写命令绕开。
 2. **门**：`TMPDIR=/tmp ORCA_TEST_ALLOW_LIVE_PANEL=1 ORCA_CCLOOP_BIN=<pin 检出构建的绝对 realpath>/dist/cli.js npm test`。缺构建：`git clone --local` ccloop、checkout 对应 pin、Node 22/npm 10 `npm ci && npm run build`，不指主检出的 `node_modules/ccloop`。已有失败只重跑失败文件并标「重跑，不是门」。待发布才低负载 `test:full`／verify（verify 只在请求 tag 时）。有门在跑不改它在读的检出，不在主仓 `npm ci`。
@@ -1435,10 +1450,16 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
 
-00. **#644 第十轮（2026-12-10，会话 `c6ce913e`）待人**：
+00. **#644 第十一轮（2026-12-10，会话 `c6ce913e`）待人**：
+   - **推送**：本会话有 `allow-push`（约到 2026-12-10T13:44Z）。Orca main 本轮新增两笔（§9.16 总方案＋层向 gate）**只在本地 main**，需在本会话窗口内推或下次重新 `allow-push`。ccmem／ccloop／syncskill 本轮零代码改动，未推。
+   - **R10-B 实现**：形态与实测已定（safe-batch，690→558ms），未落地；下一会话按 `2026-12-09-archive-publish-cost-design.md` §8.3 的计数判据做。它触及采纳路径／beforePublish／ENOSPC 判据，没有半做。
+   - **ccmem release unit＋持久 intake、SyncSkill receiver 矩阵、ccloop writeRunState、两个退环切片**：都只有设计/oracle（§9.16.D），未实现。ccmem intake 激活前须过 2026-12-05 的 writer-exclusion gate。
+   - **旧待人项仍成立**：轮换三个密钥（已完成）；删残留（`/private/tmp/results-task2-*`、第七轮 scratchpad、`/Users/biran/code/skills/orca/.wt-644-r9-*`、旧 ccmem 备份）；第八轮 profile 安装／付费 context-handoff 验收／`context-continuations-exhausted` UI；两个 `branch -D` 分支与 4 个 Orca 等价分支（命令见本节末「第十轮」条）。
+
+00a. **#644 第十轮（2026-12-10，会话 `c6ce913e`）待人**：
    - **推送**：Orca main（R10-A ＋ master spec §9.15/Correction ＋ handoff）与 **SyncSkill** 的两笔（R10-E 批量 pull、R10-F build-info）都**只在本地 main，未推远端**；本会话的 `allow-push` 是本会话一次性授权（约到 2026-12-10T04:16Z），过期作废，需重新 `allow-push` 再推。ccloop／ccmem 本轮零代码改动。
    - **ccmem 的 release unit（R10-F 另一半）未做**：ccmem 没有 `dist`（`/usr/local/bin/ccmem` 是软链到工作树的 `bin/ccmem`，直接跑 `scripts/cli.mjs`）。真实 artifact 需 tree snapshot＋依赖闭包＋daemon plist，属独立切片，未半做。
-   - **R10-A 真实复用率未证实**：本轮 `npm test` 选的 14 个文件全被保守判为不可缓存；收益要下一轮低负载多次 `test:full` 交替量。
+   - **R10-A 真实复用率未证实**：本轮 `npm test` 选的 14 个文件全被保守判为不可缓存；收益要下一轮低负载多次 `test:full` 交替量。（第十一轮已实测天花板 6.8%，见 §3.最新。）
    - **R10-B/C/D 未做**（按 Correction 次序排在 B→E→F→C→D，E/F 的 SyncSkill 部分已完成）：见 §3.最新。
    - **旧的待人项仍成立**：轮换三个密钥；删残留（`/private/tmp/results-task2-*`、第七轮 scratchpad `/private/tmp/claude-501/s/…`、`/Users/biran/code/skills/orca/.wt-644-r9-*`、旧 ccmem 备份）；第八轮的 profile 安装／付费 context-handoff 验收／`context-continuations-exhausted` UI；两个 `branch -D` 分支与 4 个 Orca 等价分支。
 
