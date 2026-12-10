@@ -2014,3 +2014,48 @@ latency attribution.
 
 To be recorded here after review (this round dispatches one reviewer; its findings and their disposition go in §G, not
 silently).
+
+### H. Correction after independent review — controlling design for this round
+
+Review of the preceding text returned approve-with-fixes. All six Important findings and the factual corrections are taken:
+
+1. **S14-1 is demand at the actual reader, not a predicate in the pump.** Never duplicate the Flow kernel's readiness,
+   holds, rewind or phase logic. Fresh starts resolve declared roles from the current ordered catalogue (scheduled and
+   explicit, including a cold panel); a matching replay returns first. Empty roles need no catalogue for this step.
+   Roleless `work` reads the default only when its start reaches selection, including a restart/resume with no recorded
+   child; named roles use the run's frozen role. Existing child polls, stop delivery, feedback and non-work steps keep
+   progressing. A failed demand never uses an old answer; it is reported on the affected run or start, and an actual
+   successful list resets the deduplicated catalogue diagnostic. Idle pumps no longer probe the catalogue just to report
+   an outage; explicit agent discovery still reports it. Selection freeze, policy checks and ccloop's launch-time checks
+   are unchanged; neither a new TTL nor a process-wide catalogue result cache is part of this design.
+2. **Attribution first, not highest proven gain.** The R13 58 calls were the whole capabilities bucket. A new isolated
+   paired-pin fixture trace split 61 into 56 Flow catalogue calls (including fixture preload), one selection freeze, four
+   profile observations. The fixture uses a 50 ms kick cadence and one explicit-role work step. A separate empty panel
+   exercised 12 manual pump turns with the same pin, 12 successful catalogue calls (one per turn). These are count
+   witnesses, not production savings or a comparison of all optimization levers. Measure active/idle separately and
+   count actual calls and unchanged outcomes. Limit any wall-time claim to paired repeated runs at the same cadence and pin.
+3. **Withdraw the static collector and capsule certificate in S14-7.** `collect` observes liveness and can publish stop
+   proof. File bytes, `build-info.json` and a quiet parity fixture are not an authority certificate. If IPC remains
+   material after removing avoidable work, consider transport reuse of individually qualified handlers with fresh checks;
+   no cached live `collect`. Require exact loaded runtime identity, lifecycle fencing on repin, independent rights and
+   bounded queues/output; no transport commitment or multiplier prediction in this round.
+4. **S14-2 is qualified per scope and opportunity, not `ceil(all reads/8)`.** Task-result manifest validation precedes
+   the knowledge of its member refs; treat the manifest as a separate dependency. Distinct envelopes, manifest/capsule/
+   settlement identities and byte ceilings cannot be combined. Count actual bounded candidate batches and assert
+   equivalence of bytes, named refusals, archive ownership and publish/settle order. Another fixture trace saw 30 normal
+   reads across two runs, and 11 task-result reads across three manifests in one run (3/4/4). Observing repeated refs or
+   shared scopes across time is not evidence that all can be coalesced without waiting or changing behavior.
+5. **S14-4 does not replace the ccloop pin rollback drill.** Prove build identity actually loaded on each daemon leg,
+   independent of desired plist and pointer; SyncSkill exercise the paired remote controller and receiver again after
+   restoring (including auto-deploy on the subsequent operation). The exact ccloop pin build/use/rollback qualification
+   stays independent. None of these is claimed complete by the fake supervisor or local receiver witness.
+6. **Correct §F's reversed witness.** Deleting a test requires a replayable positive witness that the retained test(s)
+   subsume the candidate's kills and contractual coverage. A unique kill or inconclusive outcome keeps it.
+
+Additional corrections: `webService` has policy logic; file size alone is not a reason to split it. The ccloop ledger is
+fully read and validated before cursor filtering; the short arm does not justify a writer/format switch or weaker prefix
+validation. Reopen on named workloads under the same durability and validation requirements. The linked-worktree cache
+path finding stays open. §9.15's two 100× claims were withdrawn, not merely bounded: 6.8% is the observed cache-eligible
+file share, not an overall latency ceiling, and safe-batch preserves K+1 directory syncs. The early handoff accurately
+stated there was no push grant **at that point**; the later user message explicitly began with `allow-push` and the hook
+recognized it, with the user's timing and pin restrictions. It neither renews earlier grants nor authorizes force.
