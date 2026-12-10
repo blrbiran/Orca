@@ -107,6 +107,11 @@ export interface ExecutionPort {
   inspect(input:StartEnvelope):Promise<ExecutionStatus>;
   requestHandoff(input:StartEnvelope,request:HandoffRequest):Promise<HandoffAck>;
   collect(input:StartEnvelope,afterSeq:number):Promise<ExecutionReport>;
+  /** The returned reader authorizes only refs from this collect response with this call's envelope. */
+  collectWithEvidence?(input: StartEnvelope, afterSeq: number): Promise<{
+    report: ExecutionReport;
+    readEvidence(ref: ArtifactRef): Promise<Buffer>;
+  }>;
   /** Tester follow-up G spec §2.1: raise a running run's live ceiling (ccloop `live-ceiling`); optional, as older ports lack it. */
   setLiveCeiling?(input:StartEnvelope,ceiling:LiveCeilingWire):Promise<{revision:number;tokens:number}>;
 }

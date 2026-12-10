@@ -133,6 +133,7 @@ function ownPort(port: ExecutionPort): ExecutionPort {
   const inspect = port.inspect.bind(port);
   const requestHandoff = port.requestHandoff.bind(port);
   const collect = port.collect.bind(port);
+  const collectWithEvidence = port.collectWithEvidence?.bind(port);
   const readFeatures=port.readFeatures?.bind(port);
   const collectTaskResults=port.collectTaskResults?.bind(port);
   const readTaskResultEvidence=port.readTaskResultEvidence?.bind(port);
@@ -150,6 +151,7 @@ function ownPort(port: ExecutionPort): ExecutionPort {
     inspect: (input) => inspect(input),
     requestHandoff: (input, request) => requestHandoff(input, request),
     collect: (input, afterSeq) => collect(input, afterSeq),
+    ...(collectWithEvidence === undefined ? {} : { collectWithEvidence }),
     ...(collectTaskResults?{collectTaskResults:(input,afterRevision)=>collectTaskResults(input,afterRevision)}:{}),
     ...(readTaskResultEvidence?{readTaskResultEvidence:(input,manifestRef,ref)=>readTaskResultEvidence(input,manifestRef,ref)}:{}),
     ...(listModels?{listModels:(installation,refresh)=>listModels(installation,refresh)}:{}),

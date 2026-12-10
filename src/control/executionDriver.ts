@@ -92,6 +92,7 @@ import { catalogMissReason, selectorMissOf } from "./estimatorCompatibility.js";
 import type { ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { ExecutionReport } from "./executionPort.js";
 import type { FrozenProfile } from "./profiles.js";
+import { reportEvidenceRefs } from "./reportEvidence.js";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef, Candidate, StopProof } from "./types.js";
 import {
@@ -959,7 +960,9 @@ export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun): Pr
   const { store } = deps;
   const runId = run.runId;
   const port = portFor(deps, run);
-  const report = await port.collect(readStartEnvelope(store, run), run.highWater);
+  const input = readStartEnvelope(store, run);
+  const scoped = await port.collectWithEvidence?.(input, run.highWater);
+  const report = scoped?.report ?? await port.collect(input, run.highWater);
   const reading = report.liveUsage === undefined ? undefined : liveUsageSchema.safeParse(report.liveUsage);
   if (reading !== undefined && !reading.success) throw new ControlError("control-response-invalid");
   if (reading?.success && (reading.data.runId !== runId || run.phase !== "work" || run.mode !== undefined || run.recoveryOf !== undefined))
@@ -967,11 +970,8 @@ export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun): Pr
   const recovery=run.recoveryOf===undefined?null:recoveryOfSchema.parse(run.recoveryOf);
   const verificationOnlyRecovery=recovery!==null&&'kind' in recovery&&recovery.kind==='verification-only-v1';
   if(report.candidate!==null&&(report.candidate.verificationOnly===true)!==verificationOnlyRecovery)throw new ControlError('report-identity-conflict','verification-only-source-mismatch');
-  const refs = [...report.events.map((event) => event.source), ...(report.candidate?.artifacts ?? [])];
-  if (report.candidate) refs.push(report.candidate.handoff);
-  if (report.candidate?.stopProof) refs.push(report.candidate.stopProof.source);
-  for (const ref of refs) {
-    const bytes = await port.readEvidence(ref);
+  for (const ref of reportEvidenceRefs(report)) {
+    const bytes = await (scoped === undefined ? port.readEvidence(ref) : scoped.readEvidence(ref));
     if (createHash("sha256").update(bytes).digest("hex") !== ref.hash) throw new ControlError("artifact-hash-mismatch");
     await writeArtifact(store, ref.artifactId, bytes, archiveAdmission(deps));
   }

@@ -52,7 +52,18 @@ describe("a scripted flow run end to end through the pump (plan Task 10)", { tim
       templates: { three: TEMPLATE }, folder: { "notes.md": "the person's notes\n" },
       claudeQueue: [{ match: "Outline the answer file.", output: { content: "1. write 42 to answer.txt" } }], decisions: [DECISION],
     });
-    const { runtime, flowRunId } = await f.start("builtin/three");
+    const evidenceKinds = new Set<string>();
+    const { runtime, flowRunId } = await f.start("builtin/three", (port) => ({
+      ...port,
+      async collectWithEvidence(input, afterSeq) {
+        const scoped = await port.collectWithEvidence!(input, afterSeq);
+        return { report: scoped.report, async readEvidence(ref) {
+          const bytes = await scoped.readEvidence(ref);
+          evidenceKinds.add(input.work.kind);
+          return bytes;
+        } };
+      },
+    }));
     try {
       runtime.startPump(50);
       await until(() => {
@@ -81,6 +92,7 @@ describe("a scripted flow run end to end through the pump (plan Task 10)", { tim
       expect(draws.length).toBe(2);
       expect(draws.every((d) => d.returned !== null)).toBe(true);
       expect(run.poolDrawn).toBe(draws.reduce((sum, d) => sum + d.drawn - d.returned!, 0));
+      expect(evidenceKinds).toEqual(new Set(["single-call", "loop"]));
       expect(await runtime.shutdown()).toBe(true);
     } finally { await w.teardown(); }
   });

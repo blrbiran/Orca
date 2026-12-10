@@ -140,6 +140,27 @@ describe("production ccloop execution port",()=>{
     await h.port.collect(h.envelope,0);expect((await h.port.readEvidence(ref)).toString()).toBe("proof");
     const bad=await fixture("ok",{evidence:"proof",badHash:true,collectRef:ref});await bad.port.collect(bad.envelope,0);await expect(bad.port.readEvidence(ref)).rejects.toThrow("artifact-hash-mismatch");
   });
+  it("reads each report's members with its own envelope when another report names the same ref", async () => {
+    const ref = { artifactId: "evidence-proof", hash: createHash("sha256").update("proof").digest("hex") };
+    const h = await fixture("ok", { evidence: "proof", collectRef: ref });
+    const port = resolveProfile(probeSnapshot(), h.port).port;
+    const otherRoot = await realpath(await mkdtemp(join(h.root, "other-")));
+    const other: StartEnvelope = { ...h.envelope, claim: { ...h.envelope.claim, runId: "other", ownerToken: "other-owner" },
+      work: { ...h.envelope.work, sourceDir: otherRoot } };
+    const collect = async (envelope: StartEnvelope) => port.collectWithEvidence?.(envelope, 0) ?? {
+      report: await port.collect(envelope, 0), readEvidence: port.readEvidence.bind(port),
+    };
+    const first = await collect(h.envelope);
+    const second = await collect(other);
+    for (const [reader, envelope] of [[first, h.envelope], [second, other], [first, h.envelope]] as const) {
+      expect((await reader.readEvidence(ref)).toString()).toBe("proof");
+      const observed = JSON.parse(await readFile(h.record, "utf8"));
+      expect(observed.argv).toEqual(["control", "read-evidence", "--agents", h.table]);
+      expect(JSON.parse(observed.stdin)).toEqual({ input: envelope, ref });
+    }
+    await expect(first.readEvidence({ ...ref, artifactId: "evidence-unlisted" })).rejects.toThrow("control-evidence-context-missing");
+    expect(JSON.parse(JSON.parse(await readFile(h.record, "utf8")).stdin)).toEqual({ input: h.envelope, ref });
+  });
   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): the agents table takes the
   // adapter config's place and its own refusal code (spec §6.6); the symlink is still refused.
   it("requires absolute canonical regular binary and agents table files",async()=>{

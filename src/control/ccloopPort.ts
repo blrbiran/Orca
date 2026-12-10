@@ -19,6 +19,7 @@ import { toolRulesReportSchema } from "./toolRules.js";
 import { agentObservationSchema, agentPreviewSchema, agentReceiptSchema } from "./agentInstallationProtocol.js";
 import { recordObservedVersions } from "../agents/versionRefresh.js";
 import { attemptRecordSchema } from "./attemptRecord.js";
+import { reportEvidenceRefs } from "./reportEvidence.js";
 
 const MAX_OUTPUT=24*1024*1024;
 const executionStatusSchema=z.discriminatedUnion("kind",[
@@ -282,7 +283,15 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
  const refreshVersions=async(only?:string)=>recordObservedVersions(table,await observe(),only);
  const requireFeatures=async(input:StartEnvelope)=>{if(input.mode==="verify-saved-result")await requireRecovery();if(input.protocol===4&&(input.mode===undefined||input.tokenPolicy!==undefined)&&(await readFeatures()).tokenPolicy!=="optional-v1")throw new ControlError("control-token-policy-unsupported");};
  const privateRead=async(method:string,payload:unknown,ref:ArtifactRef)=>{await requireRecovery();const value=parse(evidenceSchema,await raw(method,payload));const bytes=Buffer.from(value.base64,"base64");if(value.artifactId!==ref.artifactId||value.hash!==ref.hash||bytes.toString("base64").replace(/=+$/," ").trim()!==value.base64.replace(/=+$/," ").trim()||createHash("sha256").update(bytes).digest("hex")!==ref.hash)throw new ControlError("artifact-hash-mismatch");return bytes;};
- const port:ExecutionPort={
+ const readEvidenceWith = async (input: StartEnvelope, ref: ArtifactRef): Promise<Buffer> => {
+  const value = parse(evidenceSchema, await raw("read-evidence", { input, ref }));
+  if (value.artifactId !== ref.artifactId || value.hash !== ref.hash) throw new ControlError("artifact-hash-mismatch");
+  const bytes = Buffer.from(value.base64, "base64");
+  if (bytes.toString("base64").replace(/=+$/, "") !== value.base64.replace(/=+$/, "") || createHash("sha256").update(bytes).digest("hex") !== ref.hash)
+   throw new ControlError("artifact-hash-mismatch");
+  return bytes;
+ };
+ const port: ExecutionPort & { collect(input: StartEnvelope, afterSeq: number, rememberEvidence?: boolean): Promise<ExecutionReport> } = {
   readFeatures,
   async observeAgentInstallations(){return observe();},
   refreshAgentVersions:refreshVersions,
@@ -344,7 +353,7 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
   async requestHandoff(input,request){await requireFeatures(input);return parse(handoffAckSchema,await raw("handoff",{input,request})) as HandoffAck;},
   // Tester follow-up G spec §2.1: ccloop's `live-ceiling` method; a refusal (stale, not accepted, ...) is the peer's exit, read by peerErrorCode.
   async setLiveCeiling(input,ceiling){await requireFeatures(input);return parse(z.object({revision:safeInteger.positive(),tokens:safeInteger}).strict(),await raw("live-ceiling",{input,ceiling}));},
-  async collect(input,afterSeq){
+  async collect(input,afterSeq,rememberEvidence = true){
    await requireFeatures(input);const response=parse(input.protocol===4?collectionV4Schema:collectionSchema,await raw("collect",{input,afterSeq}));
    // Multi-directory projects spec §7.2: the answer's directories are exactly the envelope's extras, in its order; a
    // single-repository envelope never has any. Each one's result repository is `repos/<key>` (§11.6): C reads it there
@@ -365,11 +374,20 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
    const keyed=input.work.kind==="loop"&&input.work.attemptDelivery==="ref-v1";
    if(response.attempt!==undefined&&!keyed)throw new ControlError("control-response-invalid","attempt-without-delivery");
    // P2 review: dirs[] reaches step C only for a keyed run (its extras' attempts); an un-keyed report stays as it was before P2.
-   for(const ref of [...response.events.map(event=>event.source),...(response.candidate?.artifacts??[]),...(response.candidate?[response.candidate.handoff]:[]),...(response.candidate?.stopProof?[response.candidate.stopProof.source]:[])])evidenceContext.set(key(ref),input);return {events:response.events,candidate:response.candidate,terminal:response.terminal?{outcome:response.terminal.status,...(input.protocol===4?{tokenRemainingStatus:(response.terminal.budgetSnapshot as {tokenRemainingStatus?:string}).tokenRemainingStatus,...("waitingCause" in response.terminal?{waitingCause:response.terminal.waitingCause,allowanceNextPhase:(response.terminal as {allowanceNextPhase?:string}).allowanceNextPhase}:{})}:{}),attemptSha:null,sourceDir:input.work.sourceDir,repoDir:keyed?null:join(input.work.sourceDir,"repo"),...(response.terminal.stopReason?{stopReason:boundStopReason(response.terminal.stopReason)}:{}),...(response.failureCause!==undefined?{failureCause:boundFailureCause(response.failureCause)}:{}),...(response.terminal.recentFailures.length>0?{lastFailure:boundLastFailure(response.terminal.recentFailures.at(-1)!)}:{}),currentAttempt:response.terminal.currentAttempt,budgetSnapshot:{attemptsRemaining:response.terminal.budgetSnapshot.attemptsRemaining,timeRemainingMs:response.terminal.budgetSnapshot.timeRemainingMs,tokenBudgetRemaining:response.terminal.budgetSnapshot.tokenBudgetRemaining}}:null,progress:response.progress??null,...(response.decisions!==undefined?{decisions:response.decisions}:{}),...(response.debug!==undefined?{debug:response.debug}:{}),...(response.flow!==undefined?{flow:response.flow}:{}),...(response.toolRules!==undefined?{toolRules:response.toolRules}:{}),...(response.transcripts!==undefined?{transcripts:response.transcripts}:{}),...(response.usageLowerBound!==undefined?{usageLowerBound:response.usageLowerBound}:{}),...(response.pathPolicyMisses!==undefined?{pathPolicyMisses:response.pathPolicyMisses}:{}),...(response.handoffFiles!==undefined?{handoffFiles:response.handoffFiles}:{}),...(response.liveNotes!==undefined?{liveNotes:response.liveNotes}:{}),...(response.worker!==undefined?{worker:response.worker}:{}),...(response.liveCeilingStop!==undefined?{liveCeilingStop:response.liveCeilingStop}:{}),...(response.liveUsage!==undefined?{liveUsage:response.liveUsage}:{}),...(response.contextUsage!==undefined?{contextUsage:response.contextUsage}:{}),...(response.sessionCleanup!==undefined?{sessionCleanup:response.sessionCleanup}:{}),...(response.attempt!==undefined?{attempt:response.attempt}:{}),...(keyed&&response.dirs!==undefined?{dirs:response.dirs}:{}),...(response.memory!==undefined?{memory:response.memory}:{})} as ExecutionReport;},
-  async readEvidence(ref:ArtifactRef){
-   const input=evidenceContext.get(key(ref));if(!input)throw new ControlError("control-evidence-context-missing");const value=parse(evidenceSchema,await raw("read-evidence",{input,ref}));
-   if(value.artifactId!==ref.artifactId||value.hash!==ref.hash)throw new ControlError("artifact-hash-mismatch");
-   const bytes=Buffer.from(value.base64,"base64");if(bytes.toString("base64").replace(/=+$/,"")!==value.base64.replace(/=+$/,"")||createHash("sha256").update(bytes).digest("hex")!==ref.hash)throw new ControlError("artifact-hash-mismatch");return bytes;
+   if (rememberEvidence) for (const ref of reportEvidenceRefs(response)) evidenceContext.set(key(ref), input);
+   return {events:response.events,candidate:response.candidate,terminal:response.terminal?{outcome:response.terminal.status,...(input.protocol===4?{tokenRemainingStatus:(response.terminal.budgetSnapshot as {tokenRemainingStatus?:string}).tokenRemainingStatus,...("waitingCause" in response.terminal?{waitingCause:response.terminal.waitingCause,allowanceNextPhase:(response.terminal as {allowanceNextPhase?:string}).allowanceNextPhase}:{})}:{}),attemptSha:null,sourceDir:input.work.sourceDir,repoDir:keyed?null:join(input.work.sourceDir,"repo"),...(response.terminal.stopReason?{stopReason:boundStopReason(response.terminal.stopReason)}:{}),...(response.failureCause!==undefined?{failureCause:boundFailureCause(response.failureCause)}:{}),...(response.terminal.recentFailures.length>0?{lastFailure:boundLastFailure(response.terminal.recentFailures.at(-1)!)}:{}),currentAttempt:response.terminal.currentAttempt,budgetSnapshot:{attemptsRemaining:response.terminal.budgetSnapshot.attemptsRemaining,timeRemainingMs:response.terminal.budgetSnapshot.timeRemainingMs,tokenBudgetRemaining:response.terminal.budgetSnapshot.tokenBudgetRemaining}}:null,progress:response.progress??null,...(response.decisions!==undefined?{decisions:response.decisions}:{}),...(response.debug!==undefined?{debug:response.debug}:{}),...(response.flow!==undefined?{flow:response.flow}:{}),...(response.toolRules!==undefined?{toolRules:response.toolRules}:{}),...(response.transcripts!==undefined?{transcripts:response.transcripts}:{}),...(response.usageLowerBound!==undefined?{usageLowerBound:response.usageLowerBound}:{}),...(response.pathPolicyMisses!==undefined?{pathPolicyMisses:response.pathPolicyMisses}:{}),...(response.handoffFiles!==undefined?{handoffFiles:response.handoffFiles}:{}),...(response.liveNotes!==undefined?{liveNotes:response.liveNotes}:{}),...(response.worker!==undefined?{worker:response.worker}:{}),...(response.liveCeilingStop!==undefined?{liveCeilingStop:response.liveCeilingStop}:{}),...(response.liveUsage!==undefined?{liveUsage:response.liveUsage}:{}),...(response.contextUsage!==undefined?{contextUsage:response.contextUsage}:{}),...(response.sessionCleanup!==undefined?{sessionCleanup:response.sessionCleanup}:{}),...(response.attempt!==undefined?{attempt:response.attempt}:{}),...(keyed&&response.dirs!==undefined?{dirs:response.dirs}:{}),...(response.memory!==undefined?{memory:response.memory}:{})} as ExecutionReport;},
+  async collectWithEvidence(input, afterSeq) {
+   const report = await port.collect(input, afterSeq, false);
+   const members = new Set(reportEvidenceRefs(report).map(key));
+   return { report, async readEvidence(ref) {
+    if (!members.has(key(ref))) throw new ControlError("control-evidence-context-missing");
+    return readEvidenceWith(input, ref);
+   } };
+  },
+  async readEvidence(ref: ArtifactRef) {
+   const input = evidenceContext.get(key(ref));
+   if (!input) throw new ControlError("control-evidence-context-missing");
+   return readEvidenceWith(input, ref);
   },
  };
  return port;

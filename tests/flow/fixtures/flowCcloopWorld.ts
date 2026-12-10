@@ -41,8 +41,8 @@ export async function flowRunWorld(w: World, opts: {
   for (const [rel, text] of Object.entries(opts.folder)) { mkdirSync(dirname(join(folder, rel)), { recursive: true }); writeFileSync(join(folder, rel), text); }
   if (opts.gitFolder === true) { flowGit(folder, "init", "-q", "-b", "main"); flowGit(folder, "add", "-A"); flowGit(folder, "commit", "-qm", "the person's own history"); }
   /** Boot the panel, set the person's agents (codex works, claude answers single calls) and start a run of `templateRef`. */
-  const start = async (templateRef: string): Promise<{ runtime: ControlRuntime; flowRunId: string; groupId: string }> => {
-    const runtime = await w.boot();
+  const start = async (templateRef: string, wrapPort?: Parameters<World["boot"]>[1]): Promise<{ runtime: ControlRuntime; flowRunId: string; groupId: string }> => {
+    const runtime = await w.boot(undefined, wrapPort);
     const prefs = await runtime.service.setAgentPreferences(raw(runtime, "prefs", "set-agent-preferences",
       { preferences: { defaultAgent: "codex", perAgent: {}, estimator: { agent: "claude", contextWindow: 1_000_000 } } }, { kind: "operator", operatorId: "human" }));
     if ("error" in prefs) throw new Error(`preferences refused: ${JSON.stringify(prefs.error)}`);
