@@ -3,45 +3,46 @@
   "runId": "orca-dev-f0c32a3b",
   "runtime": "claude-code",
   "sessionRef": "f0c32a3b-9e08-4faa-9783-f706f57345cb",
-  "writtenAt": "2026-12-10T16:55:37.213Z",
-  "head": "a9b3557b7d0c32aa9a152398a6b5f5218548756c",
+  "writtenAt": "2026-12-10T17:23:00.894Z",
+  "head": "f3ed015910ed675558f37b1a91895b20e64c84eb",
   "level": {
     "kind": "reading",
-    "level": 359487,
+    "level": 456897,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "S14-1 is fast-forwarded into Orca main and its merged import/affected gate has exited 0. Complete sibling handoffs and publication under the current grant.",
-    "S14-2: review the evidence-session design against the exact scope-bracket probe. Keep report and manifest authorities separate and preserve ordered archive prefixes."
+    "Read docs/handoff/handoff.md §3 latest and master §9.17.H; S14-1 is already integrated and both gates exited 0.",
+    "Read design/644-evidence-session and the frozen gate's own last-run.json. Bring documented main into the combination candidate with the reviewed docs unchanged, validate, fast-forward and retest the merged product tree.",
+    "Read the independent-review disposition and paired plan for report-scoped ordered evidence reads. The peer wire/session is not implemented."
   ],
   "open": [
-    "Requested use of the exact ccloop pin was verified with fake providers, but no production pin rollback drill yet.",
-    "Keep ccmem history writes synchronous until the retained old CLI/wrapper/loaded-job matrix proves exclusivity.",
-    "Keep the unique dual-layer test witnesses."
+    "S14-2 Task 1 is candidate-only: paired 54/54, six clone mutations, import gate green. Do not treat an outer runner exit as the affected gate.",
+    "Exact ccloop package reversal was verified offline A→B→A, three default-resolution gates 3/3; the deployed rollback/drain remains open.",
+    "Keep ccmem synchronous until retained old writer exclusion is witnessed. Keep unique dual-layer tests."
   ],
   "awaitingHuman": [
     {
       "kind": "irreversible",
-      "what": "Real ccmem and SyncSkill rollback drills need approved launchd and SSH targets and verified running artifacts."
+      "what": "Real ccmem and SyncSkill rollback drills need authorized launchd and SSH targets with verified loaded and running identity."
     }
   ],
   "measurements": [
     {
       "command": "git merge-base --is-ancestor refactor/644-r14-pump main",
       "exitCode": 0,
-      "commit": "a9b3557b7d0c32aa9a152398a6b5f5218548756c",
-      "observedAt": "2026-12-10T16:55:35.204Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-GtrPpB/1.txt"
+      "commit": "f3ed015910ed675558f37b1a91895b20e64c84eb",
+      "observedAt": "2026-12-10T17:22:58.306Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-cHl6os/1.txt"
     },
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "a9b3557b7d0c32aa9a152398a6b5f5218548756c",
-      "observedAt": "2026-12-10T16:55:37.158Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-GtrPpB/2.txt"
+      "commit": "f3ed015910ed675558f37b1a91895b20e64c84eb",
+      "observedAt": "2026-12-10T17:23:00.830Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-cHl6os/2.txt"
     }
   ]
 }
