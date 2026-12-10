@@ -31,7 +31,7 @@ describe.skipIf(!realBinary)("a run blocked at C with no outcome (#267)", { time
     let asleep = false;
     const wrap = (port: ExecutionPort): ExecutionPort => new Proxy(port, { get(target, key, receiver) {
       const value = Reflect.get(target, key, receiver);
-      if (key !== "collect" || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
+      if ((key !== "collect" && key !== "collectWithEvidence") || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
       return async (...args: unknown[]) => { if (asleep) throw new ControlError("control-peer-timeout"); return (value as (...a: unknown[]) => unknown).apply(target, args); };
     } });
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -64,7 +64,7 @@ describe.skipIf(!realBinary)("a run blocked at C with no outcome (#267)", { time
     let asleep = false;
     const wrap = (port: ExecutionPort): ExecutionPort => new Proxy(port, { get(target, key, receiver) {
       const value = Reflect.get(target, key, receiver);
-      if (key !== "collect" || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
+      if ((key !== "collect" && key !== "collectWithEvidence") || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
       return async (...args: unknown[]) => { if (asleep) throw new ControlError("control-peer-timeout"); return (value as (...a: unknown[]) => unknown).apply(target, args); };
     } });
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -101,7 +101,7 @@ describe.skipIf(!realBinary)("a run blocked at C with no outcome (#267)", { time
     let asleep = false;
     const wrap = (port: ExecutionPort): ExecutionPort => new Proxy(port, { get(target, key, receiver) {
       const value = Reflect.get(target, key, receiver);
-      if (key !== "collect" || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
+      if ((key !== "collect" && key !== "collectWithEvidence") || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
       return async (...args: unknown[]) => { if (asleep) throw new ControlError("control-peer-timeout"); return (value as (...a: unknown[]) => unknown).apply(target, args); };
     } });
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);

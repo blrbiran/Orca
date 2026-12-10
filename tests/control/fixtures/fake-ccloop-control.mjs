@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 
 // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): this stand-in speaks the wire
 // of agent selection spec §4.5/§4.6/§5 -- `control <method> --agents <table>` (the retired `--adapter` form is
@@ -18,7 +18,8 @@ if (control !== "control" || agentsFlag !== "--agents" || tablePath === undefine
 const config = JSON.parse(await readFile(tablePath, "utf8"));
 let stdin = "";
 for await (const chunk of process.stdin) stdin += chunk;
-if (config.record) await writeFile(config.record, JSON.stringify({ argv: process.argv.slice(2), stdin }));
+if (config.recordAll) await appendFile(config.record, JSON.stringify({ argv: process.argv.slice(2), stdin }) + "\n", { mode: 0o600 });
+else if (config.record) await writeFile(config.record, JSON.stringify({ argv: process.argv.slice(2), stdin }));
 // Tester #439: opt-in, so every other record keeps its shape -- the receipt timeout this process was started with.
 if (config.recordEnv) await writeFile(config.recordEnv, JSON.stringify({ receiptTimeout: process.env.CCLOOP_WORKER_RECEIPT_TIMEOUT_MS ?? null }));
 if (config.mode === "exit2") { process.stderr.write("remote-refusal\n"); process.exit(2); }

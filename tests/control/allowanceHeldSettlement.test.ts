@@ -8,6 +8,7 @@ import { exportResumeBundle } from "../../src/control/resumeBundle.js";
 import type { ArtifactRef } from "../../src/control/types.js";
 import { latestRequestForRun, writeHandoffRequest } from "../../src/control/stopIntent.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
+import type { ExecutionReport } from "../../src/control/executionPort.js";
 import { ccloopWorlds, realBinary, startGroup, workRuns, until } from "./fixtures/ccloopWorld.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
 
@@ -32,8 +33,7 @@ describe.skipIf(!realBinary)("parked allowance settlement in a held group (#213)
     (world.agentsTable.installations.codex.command as string[]).splice(1, 0, resolve("tests/control/fixtures/fake-token-codex.mjs"));
     await writeFile(world.table, JSON.stringify(world.agentsTable));
     let runtime: ControlRuntime;
-    runtime = await world.boot(undefined, port => ({ ...port, async collect(...args) {
-      const report = await port.collect(...args);
+    const holdGroup = (report: ExecutionReport): ExecutionReport => {
       if (report.terminal?.waitingCause === "token-allowance") {
         runtime.store.transaction(() => {
           const group = readGroup(runtime.store, "g");
@@ -42,7 +42,14 @@ describe.skipIf(!realBinary)("parked allowance settlement in a held group (#213)
         });
       }
       return report;
-    } }));
+    };
+    runtime = await world.boot(undefined, port => ({ ...port,
+      async collect(...args) { return holdGroup(await port.collect(...args)); },
+      async collectWithEvidence(...args) {
+        const scoped = await port.collectWithEvidence!(...args);
+        return { ...scoped, report: holdGroup(scoped.report) };
+      },
+    }));
     try {
       await startGroup(runtime, world.repoId, 0, async () => {
         runtime.store.db.prepare("INSERT INTO spend_caps VALUES ('all','total',1900000,0,'human')").run();

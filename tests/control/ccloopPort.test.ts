@@ -142,8 +142,9 @@ describe("production ccloop execution port",()=>{
   });
   it("reads each report's members with its own envelope when another report names the same ref", async () => {
     const ref = { artifactId: "evidence-proof", hash: createHash("sha256").update("proof").digest("hex") };
-    const h = await fixture("ok", { evidence: "proof", collectRef: ref });
+    const h = await fixture("ok", { evidence: "proof", collectRef: ref, recordAll: true });
     const port = resolveProfile(probeSnapshot(), h.port).port;
+    const original = structuredClone(h.envelope);
     const otherRoot = await realpath(await mkdtemp(join(h.root, "other-")));
     const other: StartEnvelope = { ...h.envelope, claim: { ...h.envelope.claim, runId: "other", ownerToken: "other-owner" },
       work: { ...h.envelope.work, sourceDir: otherRoot } };
@@ -152,14 +153,16 @@ describe("production ccloop execution port",()=>{
     };
     const first = await collect(h.envelope);
     const second = await collect(other);
-    for (const [reader, envelope] of [[first, h.envelope], [second, other], [first, h.envelope]] as const) {
-      expect((await reader.readEvidence(ref)).toString()).toBe("proof");
-      const observed = JSON.parse(await readFile(h.record, "utf8"));
-      expect(observed.argv).toEqual(["control", "read-evidence", "--agents", h.table]);
-      expect(JSON.parse(observed.stdin)).toEqual({ input: envelope, ref });
-    }
-    await expect(first.readEvidence({ ...ref, artifactId: "evidence-unlisted" })).rejects.toThrow("control-evidence-context-missing");
-    expect(JSON.parse(JSON.parse(await readFile(h.record, "utf8")).stdin)).toEqual({ input: h.envelope, ref });
+    h.envelope.work.sourceDir = otherRoot;
+    h.envelope.claim.ownerToken = "mutated-owner";
+    for (const reader of [first, second, first]) expect((await reader.readEvidence(ref)).toString()).toBe("proof");
+    const denied = await first.readEvidence({ ...ref, artifactId: "evidence-unlisted" }).then(() => null, (error: unknown) => error);
+    expect(denied).toMatchObject({ code: "control-evidence-context-missing" });
+    const observed = (await readFile(h.record, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    expect(observed.map(({ argv, stdin }) => ({ argv, input: JSON.parse(stdin) }))).toEqual([
+      ...[original, other].map((input) => ({ argv: ["control", "collect", "--agents", h.table], input: { input, afterSeq: 0 } })),
+      ...[original, other, original].map((input) => ({ argv: ["control", "read-evidence", "--agents", h.table], input: { input, ref } })),
+    ]);
   });
   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): the agents table takes the
   // adapter config's place and its own refusal code (spec §6.6); the symlink is still refused.

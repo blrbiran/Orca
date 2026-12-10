@@ -187,15 +187,18 @@ describe.skipIf(!realBinary)("a run whose ccloop worker died (#273)", { timeout:
   it("never settles a worker ccloop cannot tell alive; past the grace it blocks by name, listed by recovery list", async () => {
     const w = await world([{ taskId: "a", targetPaths: ["shared.txt"] }], { a: { files: { "shared.txt": "A\n" }, delayMs: { execute: 20_000 } } });
     let undetermined = false, settles = 0;
+    const observed = (report: ExecutionReport): ExecutionReport => undetermined && report.terminal === null && report.candidate === null
+      ? { ...report, worker: { state: "undetermined", reason: "owner start time unreadable" } } : report;
     const wrap = (port: ExecutionPort): ExecutionPort => new Proxy(port, { get(target, key, receiver) {
       const value = Reflect.get(target, key, receiver);
       if (typeof value !== "function") return value;
       if (key === "settleLostWorker") return async (...args: unknown[]) => { settles += 1; return (value as (...a: unknown[]) => unknown).apply(target, args); };
-      if (key !== "collect") return value.bind(target);
-      return async (...args: unknown[]) => {
-        const report = await (value as (...a: unknown[]) => Promise<ExecutionReport>).apply(target, args);
-        return undetermined && report.terminal === null && report.candidate === null ? { ...report, worker: { state: "undetermined", reason: "owner start time unreadable" } } : report;
+      if (key === "collectWithEvidence") return async (...args: Parameters<NonNullable<ExecutionPort["collectWithEvidence"]>>) => {
+        const scoped = await target.collectWithEvidence!(...args);
+        return { ...scoped, report: observed(scoped.report) };
       };
+      if (key !== "collect") return value.bind(target);
+      return async (...args: Parameters<ExecutionPort["collect"]>) => observed(await target.collect(...args));
     } });
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const runtime = await w.boot(undefined, wrap); try {
