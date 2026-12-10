@@ -64,7 +64,15 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-10 第十四轮，Orca 会话 `ec0b2db0`）—— 第十三轮候选已合入 main；补上图源码的缓存资格守卫；总方案改为按权威边界优先
+### 3.最新（2026-12-11，第十四轮续，Orca 会话 `ec0b2db0`）—— #644 总方案通过独立设计复审；目录按需读候选不合入
+
+- **主线**：本轮前半的 Flow 装配、handoff 及调度图边界已经合入 Orca `main`、合后改动门 exit 0（上一节）。本节独立落的是 master design §9.17.H 对独立复审六条 Important 的更正；老文逐字保留。后半人授可见于当轮消息和闸门，限 repin 配对时或任务全部完成后普通 push；没有 repin，不复用旧会话授权。
+- **下一刀先修候选、不重写总方案**：`refactor/644-r14-pump` 的 `perf(flow): read the agent catalogue only on demand (#644 S14-1)` 已提交但**不能合入**。目录只在新 Flow 解析声明角色和无角色 `work` 选默认项时读；保留独立派发授权。计划 `docs/superpowers/plans/2026-12-10-flow-catalogue-on-demand.md` 在候选上。定向 6 文件、36/36（含精确 ccloop pin＋假 provider），三条新判据在旧树见红；尚未跑候选变异。候选 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<pin-realpath> npm test -- --base 80532903 --maxWorkers=4 --reporter=dot` **真正 exit 2**：`tests/flow/roleLessWorkStep.test.ts:49` 仍同步索引 `agents()`；55 文件、356 过、1 跳、11 推迟。以门自己的 `last-run.json` 与收尾为准，外层命令误报 0，T2 检查点在读到真值前写下的 0 也作废。导入门同基线。
+- **代码独立复审三条 Important（先各加红证，再修、重跑门）**：① 人工从 parked 恢复的无角色工作在等目录时，pause 能先成功，随后却打开 child；让恢复状态推进及首次 dispatch 与 pause 共用 run lane，避开嵌套锁；② `flow-pool` / effect 的效果已落库，后续目录失败却把命令记为持久拒绝，应把错误挂在 run 上并保持命令结果；③ 两个同 `commandId` 的显式 start 并发，一条目录失败先入拒绝账，另一条仍能建 run，最终两条都重放拒绝；需把预检、首次效果与结果入账纳入同 ID 串行。另记定时目录故障的重复日志、`opened` Map 遮住重复 `open`（改用调用计数）。不宣称这些竞态已修。
+- **实测范围**：在主题 `docs(spec): §9.17 -- the end state by authority boundary, the ordered remainder, and what is not worth reworking (#644)` 的树＋精确 ccloop pin 用 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<pin-realpath> R13_CONTROL_TRACE=<private-file> NODE_OPTIONS=--require=<private-caller-preload> vitest run tests/flow/flowRunE2E.test.ts --maxWorkers=1 --reporter=dot`，借 R13 trace 同一入口按堆栈分类，61 次 capabilities = 56 目录（含 fixture preload）+ 1 selection freeze + 4 profile 观测；同构证据探针只对同一 run／manifest／ref 作不含值的编号，30 通用证据读跨两 run，11 task-result 读跨三个 manifest（3/4/4）。隔离真实 pin 的空 panel 连跑 12 个可确认完成的 pump，旧树 12 次目录 RPC。夹具不是生产负载；同作用域不等于可跨依赖或时间窗合批。未量候选端到端改善；不以重叠耗时之和推时延。
+- **其余**：S14-2 尚未改协议、账本或 pin；S14-3 排他门未证，不激活 intake；ccmem/SyncSkill 真机回切及 ccloop 配对 pin 回切仍开着；S11-7 继续保独占见证。T2 已写检查点并在安全边界交接；候选没有 push、没有上线。不要重开 R10-A 放宽、R10-B 文件布局、R10-D、S4、`webService` 大小驱动拆分。
+
+### 3.上一轮（2026-12-10 第十四轮，Orca 会话 `ec0b2db0`）—— 第十三轮候选已合入 main；补上图源码的缓存资格守卫；总方案改为按权威边界优先
 
 - **人的授权**：本轮要求先把 #644 的**整体架构重构总方案**做出来；其余问题可在重构后测；优先级 性能 > 技术债少 > 算法好 > 好维护 > 代码量少；「代码减半」「100×」是方向不是硬指标；不要只挑简单的做法；列出哪些不值得再细抠。授权明确要求**把相关工作合入 main，然后做后续工作**。**本轮没有 `allow-push`**：push 未做，且旧会话的授权不继承。
 - **合入**：第十三轮候选加本轮一笔，从主检出 `--ff-only` 合入 `main`（相对合并前基线 `32a2187a` 共 8 笔）。合并前组合门在**未再变动的**候选树上 exit 0：导入门 18 环／96 文件／173 环边（基线同值），改动的 236 个测试文件实跑 1,859 过、1 跳（`driverSkillsReal`，opt-in）、50 推迟。合后在 `main` 树上重跑：导入门同基线，选中 239 个测试文件、**1,925 过／2 跳**、47 推迟，exit 0；工作树保持干净。诚实边界：这趟合后门与本轮 handoff 提交同窗口，该提交只动 `docs/handoff/handoff.md`，没有任何选中测试读它，产品树未变。
@@ -1281,6 +1289,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 ## 四、⛔ 下一件事（按顺序）
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
+
+**当前入口（2026-12-11）**：先读 §3.最新和 master §9.17.H。下面第十一轮入口只作历史；已合入的两处退环及图规则不重做。目录按需读保留候选，必须补完类型检查和三处复审竞态再合。
 
 **2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 已实现**（safe-batch，690→558ms per 60 artifacts；判据 C5 先红后绿）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤ccloop `writeRunState`、ccmem `release build/list/show --verify/use/rollback`＋`store backup`、SyncSkill receiver 恢复矩阵（8 条判据）已落地；ccmem 持久 intake、两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）、双门测试、ccmem/SyncSkill 的真机回滚演练未做，各带可执行 oracle 在 §9.16.D。⑥SyncSkill push 与 pull 都已批量化，无需再做。
 
