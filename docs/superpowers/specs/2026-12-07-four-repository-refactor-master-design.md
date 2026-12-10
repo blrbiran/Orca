@@ -1924,3 +1924,93 @@ Two independent reviews re-ran every command and found blocking errors in the fi
 | R10-A "measure then widen" | measured: 6.8% ceiling; widening unsafe |
 | R10-B "O(1) fsyncs / file layout" | safe batch, K+1 fsyncs but concurrent staging; 690→558 ms |
 | S11-2 SyncSkill push | already done (2026-12-08); no slice |
+
+## §9.17 Round fourteen (2026-12-10, Orca session `ec0b2db0`) — the end state by authority boundary, the ordered remainder, and what is not worth reworking
+
+Appended; nothing above is edited. §9.16 records the completion line and the round-eleven ladder. This section answers the
+operator's question from this session — "what, across Orca / ccloop / ccmem / SyncSkill, should be restructured so the system
+stays small, maintainable and fast, and what is no longer worth fine-toothing?" — and it **supersedes two claims above**:
+§9.16.B's "100× is capped at ~7%" is a ceiling for the R10-A test-reuse slice, not for the system; and §9.16's reading of
+"structure" as file/cycle rearrangement is retired in favour of **authority boundaries**. The operator's ruling this session
+(`allow-push`; "都按你的建议做"; "这次批准改写所有必要的判据"; paid real runs allowed) is recorded in the handoff, not here.
+
+### A. The organising idea: authority boundary, not module boundary
+
+A **boundary** in this design is a place where **one component owns a kind of decision and its durable record**, and every
+other component reaches it only through an interface that can be described in one paragraph. The four programs already are
+four such boundaries; the debt is where a boundary is **crossed for work that does not need the boundary's authority**.
+
+| boundary | owns | must not own | the interface it presents |
+|---|---|---|---|
+| Orca | orchestration, explicit dependencies, settlement, human gates, decision ledger | running a single task; calling a provider itself; storing memory | `orca <domain> <action>` (CLI v2), operations descriptor, web socket |
+| ccloop | one run's execution and its raw evidence (transcripts, proof, artifacts) | scheduling, cross-run state, UI | `ccloop control <method>` over the pinned binary |
+| ccmem | memory, its writes, and their durable order | orchestration; calling models on Orca's behalf | `ccmem` CLI / `export --json` |
+| SyncSkill | skill versions, source snapshots, delivery to receivers | which skills a run uses (that is the contract) | `syncskill` CLI / receiver protocol |
+
+A **cross-boundary call is justified only when the caller needs the owner's authority for that call** (an attested fact, a
+fenced write, a signed artifact). A call that merely *reads a value the caller could have kept*, or *asks the owner to
+recompute something the caller already has*, is **debt**: it pays a process, a lock or a round trip for nothing.
+
+The measured heat today, from the round-thirteen trace (one complete Flow, exact pin, fake provider): 120 control calls, 58
+`capabilities`, 30 `read-evidence`, 11 `read-task-result-evidence`, 10 `collect`; `capabilities` p50 ≈ 106 ms, sum ≈ 6.45 s
+overlapping. `collect`'s own read of a 13-event ledger is ≈ 108 ms cold, and a 10,000-event ledger is ≈ 197 ms — the read is
+**not** history-proportional at realistic sizes, so changing the ledger format is not where the time is.
+
+### B. The slices, in order (each row is one plan)
+
+| # | slice | repo | why it is here (not later, not never) | oracle (executable) |
+|---|---|---|---|---|
+| S14-1 | **The pump reads the agent catalogue only when a run at a boundary resolves roles** | Orca | `refreshAgents()` runs every pump pass (5 s). `deps.agents()` is consumed only by `resolveRoles` at a start and by a `work` step **without** a role; today's read is unconditional. Removing 58-of-120 calls' worth of avoidable probes is the largest single lever the trace shows | a counted criterion: a pump pass with no role-resolving run calls `listAgents` **0** times; one with such a run calls it once; a step carrying an explicit role does not; a catalogue failure still marks open runs' `lastError`; idle CPU of the panel process with 0 open runs drops measurably on a fixed bench |
+| S14-2 | **Batched, per-run evidence reads** | Orca × ccloop | After S14-1, the remaining process-per-read cost is the evidence reads (30 + 11). They can be one call per (run, credential) only if each ref keeps its own identity/size/hash check and the manifest/result authority stays separate. **Not** a TTL; **not** a merge of authorities | a counted criterion: one Flow issues ≤ ⌈reads/8⌉ evidence calls with byte-identical payloads; an unknown ref in a batch refuses the batch; the two authority scopes (`evidence`, task-result manifests) are refused when merged; the trace's summed process time drops on the frozen fixture |
+| S14-3 | **Qualify, then activate, ccmem durable intake** | ccmem | Production gap: synchronous writes. First producer `recordWriteHistory`. Must first fence old managed/unmanaged entry points (proven-not-possible, not TTL) | writer-exclusion witness: a legacy CLI/wrapper/loaded job cannot write or control the new instance; then admission/apply/commit crash matrix; same-ID-same-bytes idempotent, different bytes refused; cross-session order survives restart; drain before rollback |
+| S14-4 | **ccmem / SyncSkill real A→B→A drills** | ccmem, SyncSkill | Completion line requires all four release units exercised. Needs the human's terminal (launchctl / SSH) | `release use A`, `use B`, `use A` on the real daemon / receiver restores the prior build and bytes |
+| S14-5 | **Adjudicate the dual-layer tests** | Orca | Debt = duplicate evidence. Per file, with `test:dedup --witness`; no witness ⇒ keep both | every adjudicated file has a witness-backed verdict (`replay --report` exit 0), or a recorded reason |
+| S14-6 | **Retire the last large cycles as a by-product of slices, never for the cycle count** | Orca | If a slice has to move a value to a leaf, take the removed edges; otherwise leave them | `check-imports` baseline only shrinks; each extraction names removed edges |
+| S14-7 | **Static-cacheable producers (optional, only if measured)** | ccloop | `collect`/`read-evidence` produce pure projections of on-disk state keyed by content. If they stay hot **after** S14-1/S14-2, a **paper certificate** — `capsules` plus `build-info.json` — proves what a resident copy runs. This is a considered option, not a promise; it is the only path to a cold-process "100×", and it is only worth it if S14-2's numbers say process start still dominates | resident and cold executions of the same `collect` **agree byte-for-byte**; artifact hash mismatch ⇒ refuse and fall back; two capsules both work; production rollback = repin to the previous commit |
+
+### C. The end state per repo
+
+- **Orca.** One operations descriptor (already landed). Reads stay hand-written and fast. The pump advances only what is
+  pending; catalogue reads ride on the run that needs them. Single-call plumbing (claim, stop, recovery, settlement) is one
+  implementation with purpose-specific rules; `webService` splitting is **not** a goal.
+- **ccloop.** One authoritative log; mechanical evidence is already `evidence-<sha256>.bin` (content-addressed), so a static
+  producer is **already half-built**. Write state only on meaningful change (landed, R10-C). Optional capsule stream above.
+- **ccmem.** One writer; hook context delivered synchronously; deferrable writes accepted durably and consumed by the daemon;
+  release unit exercised A→B→A.
+- **SyncSkill.** Batched transport (landed). One immutable source snapshot per operation **only if** a representative
+  multi-target load shows local resolution/hashing dominates; otherwise unchanged. Release unit exercised A→B→A.
+
+### D. What is not worth fine-toothing (stands alone; reopen only on the named trigger)
+
+1. **Cycle count and module-file splits.** `webService.ts` (2.9k lines) and `operations.ts` (5.4k) are large **data or
+   routing** files, not entangled logic. Splitting them buys nothing measured. Reopen: a named reader that must load both.
+2. **R10-A widening** (test-result reuse beyond the conservative rule). Ceiling 6.8% measured; widening caches a green whose
+   inputs it cannot see.
+3. **R10-B archive file layout.** Rejected in §9.16 for churn + crash-state cost.
+4. **R10-D re-describing read commands.** Closed; pure debt.
+5. **ccloop ledger format change.** 13-event read ≈ 108 ms; 10k ≈ 197 ms; not history-proportional here.
+6. **ccmem vector-loop micro-optimisation.** Already at ~11.5 ms bit-identical; no result-preserving speedup found.
+7. **SyncSkill snapshot store.** Probe shows duplicate work but no end-to-end payload; controller/receiver pairing is the
+   real gap.
+8. **"Code halved" and "100×" as targets.** Directions only. 100× is pursued only where a named hot path is
+   history-proportional or per-item today (S14-1/S14-2, and the optional S14-7), and claimed only with its own bench.
+
+### E. How performance is accepted (not asserted)
+
+Four load states — **idle**, **runnable**, **waiting**, **burst-completion** — each reports end-to-end P50/P95/P99, process-tree
+CPU, resident and peak memory, transport bytes, queue depth and state freshness age, on frozen fixtures, against the same
+pinned peers. A slice that changes a latency claim must show its bench on both arms; a sum of overlapping calls is not a
+latency attribution.
+
+### F. Deletion and test-cost rules
+
+- Delete **parallel implementations** and **duplicate witnesses**, never capability or a supported entry point.
+- A test file may be merged or dropped only with a **witness** that proves it caught nothing the survivor caught, or that it is
+  fully subsumed; when in doubt, keep both and record why.
+- Seams follow one-adapter-is-hypothetical: introduce a seam (a port, an interface) only when something actually varies across
+  it, and prefer a **deep module** (small interface, large behaviour) over a shallow pass-through.
+
+### G. Independent review of this section
+
+To be recorded here after review (this round dispatches one reviewer; its findings and their disposition go in §G, not
+silently).
