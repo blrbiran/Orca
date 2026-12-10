@@ -1,23 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildGraph, detectCycle, implicitEdgeDecisions } from "../../src/scheduler/graph.js";
-import type { PlanFile, PlanTask } from "../../src/scheduler/planFile.js";
+import { buildGraph, detectCycle, implicitEdgeDecisions, type TaskDependencies } from "../../src/scheduler/graph.js";
 import { validateLine } from "../../src/ledger/validateLine.js";
 
-// Test-only builders. buildGraph takes a full PlanFile, but these tests only
-// vary `tasks`; every other field is the same well-formed shape loadPlan
-// would have produced (spec 2.3 already covers rejecting a malformed one).
-function plan(tasks: Array<string | [string, string[]]>): PlanFile {
+// Graph cases exercise dependency data, not the full plan reader's validation (spec 2.3).
+function plan(tasks: Array<string | [string, string[]]>): { tasks: TaskDependencies[] } {
   return {
-    targetRepo: "/abs/repo",
-    ccloopBin: "/abs/cli.js",
-    runsDir: "/abs/runs",
-    workBranch: "orca/w/x",
-    policy: "local-merge",
-    ledgerMode: "in-repo",
-    tasks: tasks.map((entry): PlanTask =>
-      typeof entry === "string"
-        ? { taskId: entry, contract: `/abs/${entry}.json`, dependsOn: [] }
-        : { taskId: entry[0], contract: `/abs/${entry[0]}.json`, dependsOn: entry[1] },
+    tasks: tasks.map((entry) =>
+      typeof entry === "string" ? { taskId: entry, dependsOn: [] } : { taskId: entry[0], dependsOn: entry[1] },
     ),
   };
 }
@@ -175,17 +164,17 @@ describe("implicit edges never close a cycle with dependsOn (issue 88)", () => {
 
 describe("detectCycle (ruling R2 — shared with planFile's loadPlan)", () => {
   it("says false for an acyclic dependsOn graph", () => {
-    const tasks: PlanTask[] = [
-      { taskId: "T1", contract: "/abs/t1.json", dependsOn: [] },
-      { taskId: "T2", contract: "/abs/t2.json", dependsOn: ["T1"] },
+    const tasks: TaskDependencies[] = [
+      { taskId: "T1", dependsOn: [] },
+      { taskId: "T2", dependsOn: ["T1"] },
     ];
     expect(detectCycle(tasks)).toBe(false);
   });
 
   it("says true for a direct two-node cycle", () => {
-    const tasks: PlanTask[] = [
-      { taskId: "T1", contract: "/abs/t1.json", dependsOn: ["T2"] },
-      { taskId: "T2", contract: "/abs/t2.json", dependsOn: ["T1"] },
+    const tasks: TaskDependencies[] = [
+      { taskId: "T1", dependsOn: ["T2"] },
+      { taskId: "T2", dependsOn: ["T1"] },
     ];
     expect(detectCycle(tasks)).toBe(true);
   });

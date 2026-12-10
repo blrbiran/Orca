@@ -1,7 +1,6 @@
 import { buildGraph } from "../scheduler/graph.js";
 import { intersect, type PathConflict } from "../scheduler/pathTrie.js";
 import { qualifiedWriteSetOf, type ClaimedPath } from "../scheduler/writeSet.js";
-import type { PlanFile } from "../scheduler/planFile.js";
 import type { DeliveryOrder, MultiSplitOutput, SplitOutput } from "./requirementSchemas.js";
 import { deliveryGraphProblems, deliveryOrderProblems, unitView } from "./requirementSplit.js";
 
@@ -129,8 +128,8 @@ function overlapCandidates(output: SplitOutput | MultiSplitOutput): ParallelCand
  * `before` in an earlier layer than `after`. A pair whose orientation the implicit edge would turn around is not listed.
  */
 function keepsOrder(tasks: ReadonlyArray<{ taskId: string; dependsOn: readonly string[] }>, claims: ReadonlyMap<string, ClaimedPath[]>, before: string, after: string): boolean {
-  const edited = { tasks: tasks.map((task) => ({ taskId: task.taskId, contract: task.taskId, dependsOn: task.taskId === after ? task.dependsOn.filter((id) => id !== before) : [...task.dependsOn] })) };
-  const { layers } = buildGraph(edited as unknown as PlanFile, new Map(), claims as Map<string, ClaimedPath[]>);
+  const edited = { tasks: tasks.map((task) => ({ taskId: task.taskId, dependsOn: task.taskId === after ? task.dependsOn.filter((id) => id !== before) : [...task.dependsOn] })) };
+  const { layers } = buildGraph(edited, new Map(), claims);
   const layerOf = new Map(layers.flatMap((layer, index) => layer.map((id) => [id, index] as const)));
   return (layerOf.get(before) ?? -1) < (layerOf.get(after) ?? -1);
 }

@@ -63,7 +63,7 @@ describe("validating a split (N1 spec §8.3)", () => {
     const out = await validate(VALID_SPLIT);
     expect(out).toMatchObject({ ok: true, reasons: [], layers: [["exporter"], ["images"]], implicitEdges: [] });
     const contracts = new Map(VALID_SPLIT.tasks.map((t) => { const e = expandLoopTask(t.taskId, repo, { goal: t.goal, successCondition: t.successCondition, targetPaths: t.targetPaths, checks: t.checks }, t.labels); if (!e.ok) throw new Error(e.reason); return [t.taskId, e.contract]; }));
-    expect(out.layers).toEqual(buildGraph({ targetRepo: repo, ccloopBin: "x", runsDir: "x", workBranch: "x", policy: "local-merge", ledgerMode: "out-of-repo", tasks: VALID_SPLIT.tasks.map((t) => ({ taskId: t.taskId, contract: t.taskId, dependsOn: t.dependsOn })) }, contracts).layers);
+    expect(out.layers).toEqual(buildGraph({ tasks: VALID_SPLIT.tasks }, contracts).layers);
   });
 
   it("names the write-set conflict behind an implicit edge", async () => {

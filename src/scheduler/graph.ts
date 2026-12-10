@@ -1,7 +1,11 @@
 import type { DecisionEvent } from "../ledger/schema.js";
-import type { PlanFile, PlanTask } from "./planFile.js";
 import { intersect, type PathConflict } from "./pathTrie.js";
 import { writeSetOf, type ClaimedPath } from "./writeSet.js";
+
+export interface TaskDependencies {
+  taskId: string;
+  dependsOn: string[];
+}
 
 export interface ImplicitEdge {
   from: string;
@@ -30,7 +34,7 @@ export interface TaskGraph {
  * dependsOn edges (see buildImplicitEdges), so they cannot introduce a cycle
  * that this function would have missed.
  */
-export function detectCycle(tasks: ReadonlyArray<Pick<PlanTask, "taskId" | "dependsOn">>): boolean {
+export function detectCycle(tasks: readonly TaskDependencies[]): boolean {
   const byId = new Map(tasks.map((task) => [task.taskId, task]));
   const WHITE = 0;
   const GRAY = 1;
@@ -91,7 +95,7 @@ function pairKey(a: string, b: string): string {
  * A task left without a position (only possible if dependsOn itself has a cycle, which loadPlan rejects first) is placed
  * after the rest in taskId order, so buildGraph still reaches its own loud failure rather than this one.
  */
-function explicitTopologicalOrder(tasks: PlanTask[]): Map<string, number> {
+function explicitTopologicalOrder(tasks: readonly TaskDependencies[]): Map<string, number> {
   const ids = new Set(tasks.map((task) => task.taskId));
   const successors = new Map<string, string[]>(tasks.map((task) => [task.taskId, []]));
   const waitingOn = new Map<string, number>(tasks.map((task) => [task.taskId, 0]));
@@ -134,7 +138,7 @@ function explicitTopologicalOrder(tasks: PlanTask[]): Map<string, number> {
  * longer dependsOn chain, which is issue 88. The topological order now keeps
  * every implicit edge consistent with dependsOn on its own.)
  */
-function buildImplicitEdges(tasks: PlanTask[], writeSets: Map<string, ClaimedPath[]>): ImplicitEdge[] {
+function buildImplicitEdges(tasks: readonly TaskDependencies[], writeSets: Map<string, ClaimedPath[]>): ImplicitEdge[] {
   const explicitPairs = new Set<string>();
   for (const task of tasks) {
     for (const dep of task.dependsOn) explicitPairs.add(pairKey(dep, task.taskId));
@@ -175,7 +179,7 @@ function buildImplicitEdges(tasks: PlanTask[], writeSets: Map<string, ClaimedPat
  * of them — without forcing tasks that are merely downstream of it, but not
  * of each other, to serialise too.
  */
-export function buildGraph(plan: PlanFile, contracts: Map<string, unknown>, claims?: Map<string, ClaimedPath[]>): TaskGraph {
+export function buildGraph(plan: { tasks: readonly TaskDependencies[] }, contracts: ReadonlyMap<string, unknown>, claims?: ReadonlyMap<string, ClaimedPath[]>): TaskGraph {
   const taskIds = plan.tasks.map((t) => t.taskId);
   const writeSets = new Map<string, ClaimedPath[]>();
   for (const task of plan.tasks) {

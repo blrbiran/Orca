@@ -1,7 +1,7 @@
 {
   "cycles": 18,
-  "filesInCycles": 97,
-  "largest": 20,
+  "filesInCycles": 96,
+  "largest": 19,
   "edges": [
     "src/agents/command.ts -> src/control/ccloopPort.ts",
     "src/chain/decide.ts -> src/chain/launch/claudeCode.ts",
@@ -169,12 +169,9 @@
     "src/panel/taskResultOutputs.ts -> src/panel/taskResults.ts",
     "src/panel/taskResults.ts -> src/panel/taskResultOutputs.ts",
     "src/scheduler/ccloopRunner.ts -> src/control/agentSelection.ts",
-    "src/scheduler/ccloopRunner.ts -> src/scheduler/graph.ts",
     "src/scheduler/ccloopRunner.ts -> src/scheduler/planFile.ts",
-    "src/scheduler/graph.ts -> src/scheduler/planFile.ts",
     "src/scheduler/ledgerWiring.ts -> src/scheduler/reconcile.ts",
     "src/scheduler/planFile.ts -> src/control/agentSelection.ts",
-    "src/scheduler/planFile.ts -> src/scheduler/graph.ts",
     "src/scheduler/reconcile.ts -> src/control/tokenPolicy.ts",
     "src/scheduler/reconcile.ts -> src/scheduler/ccloopRunner.ts",
     "src/scheduler/reconcile.ts -> src/scheduler/planFile.ts",

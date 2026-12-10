@@ -283,8 +283,7 @@ export function frozenOffPlan(plan: ControlPlanV1, tasks: ConfirmedProposal["tas
     try { return [task.taskId, taskContractSchema.parse(JSON.parse(task.originalContractCanonicalJson))] as const; }
     catch { throw new ControlError("execution-policy-unrepresentable"); }
   }));
-  const graph = buildGraph({ targetRepo: "", ccloopBin: "", runsDir: "", workBranch: "", policy: "local-merge", ledgerMode: "in-repo",
-    tasks: plan.tasks.map(task => ({ taskId: task.taskId, contract: task.taskId, dependsOn: [...task.dependencyTaskIds] })) },
+  const graph = buildGraph({ tasks: plan.tasks.map(task => ({ taskId: task.taskId, dependsOn: [...task.dependencyTaskIds] })) },
   new Map(), new Map(plan.tasks.map(task => [task.taskId, directoryQualifiedWriteSetOf(contracts.get(task.taskId)!)])));
   const dependencies = new Map(plan.tasks.map(task => [task.taskId, [...task.dependencyTaskIds]]));
   for (const edge of graph.implicit) dependencies.get(edge.to)!.push(edge.from);

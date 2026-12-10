@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 // scripts/*.mjs has no type declarations; the repo's convention is a vite-ignored dynamic import (failureBuckets.test.ts).
@@ -25,6 +26,17 @@ const readIn = (root: string) => (rel: string) => { try { return readFileSync(jo
 const cleanup: string[] = [];
 afterEach(() => { for (const d of cleanup.splice(0)) rmSync(d, { recursive: true, force: true }); });
 function tempDir(prefix: string): string { const d = mkdtempSync(join(tmpdir(), prefix)); cleanup.push(d); return d; }
+
+it("keeps the graph-only criterion eligible without reaching the plan reader's process inputs", () => {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const file = "tests/scheduler/graph.test.ts";
+  const text = readFileSync(join(root, file), "utf8");
+  const flakes = readFileSync(join(root, "docs/handoff/known-load-flakes.md"), "utf8");
+  const knownFlake = [...flakes.matchAll(/tests\/[\w./-]+\.test\.tsx?/g)].some(([name]) => name === file);
+  const { texts } = closureOf(root, file, { readText: readIn(root) });
+  expect(texts.has("src/scheduler/graph.ts")).toBe(true);
+  expect(notCacheableReason(text, texts, { computedRead: isComputedRead(text), knownFlake })).toBeNull();
+});
 
 describe("closureOf", () => {
   it("follows a transitive literal import", () => {

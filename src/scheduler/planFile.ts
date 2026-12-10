@@ -8,13 +8,11 @@ import { partialSelectionSchema, safeInteger } from "../control/schema.js";
 import type { PartialSelection } from "../control/agentSelection.js";
 import { inputLabelsSchema } from "../control/labels.js";
 import { toolRulesSchema } from "../control/toolRules.js";
-import { detectCycle } from "./graph.js";
+import { detectCycle, type TaskDependencies } from "./graph.js";
 import { expandLoopTask, loopPlanFileSchema, setupCommandsSchema, type LoopPlanFileInput, type LoopRecipe } from "../control/loopPlans.js";
 
-export interface PlanTask {
-  taskId: string;
+export interface PlanTask extends TaskDependencies {
   contract: string;
-  dependsOn: string[];
   targetVersion?: number;
   /** Agent selection spec §6.2: this task's worker layer (a plan carries no configHash; confirmation freezes ccloop's). */
   agent?: PartialSelection;
@@ -26,10 +24,8 @@ export interface PlanTask {
  * Loop plans spec §3.1 (D3): a task that names a built-in loop plan instead of a contract file. Web import expands it
  * (readSchedulerControlPlanSource); every CLI consumer refuses it by name (run.ts loadRound, spec §3.4, C1).
  */
-export interface LoopPlanTask {
-  taskId: string;
+export interface LoopPlanTask extends TaskDependencies {
   loop: LoopPlanFileInput;
-  dependsOn: string[];
   targetVersion?: number;
   agent?: PartialSelection;
   labels?: string[];
