@@ -123,74 +123,122 @@ function registerRow(store:ControlStore,id:string,hash:string,destination:string
  if(old && old.hash!==hash) throw idConflict(id,"hash-row");
  store.db.prepare("INSERT INTO artifacts VALUES (?,?,?) ON CONFLICT(id) DO NOTHING").run(id,hash,JSON.stringify({path:relative(store.stateDir,destination)}));
 }
-async function publishOnce(store:ControlStore,id:string,temp:string,hash:string,deps:ArchiveDependencies,fast:boolean,pending?:Pending[]):Promise<ArtifactRef> {
- idSchema.parse(id);const artifactsRoot=storeDirectory(store,"artifacts"),dir=join(artifactsRoot,id),destination=join(dir,"data");
+/** The fast duplicate path (§6 C1): content already published under its row's hash, confirmed on disk. */
+async function alreadyPublished(store:ControlStore,id:string,hash:string,deps:ArchiveDependencies):Promise<ArtifactRef|null> {
+ const artifactsRoot=storeDirectory(store,"artifacts"),dir=join(artifactsRoot,id),destination=join(dir,"data");
+ if(store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(id)?.hash!==hash)return null;
+ let duplicate:Awaited<ReturnType<typeof observeDuplicate>>=null;
+ try {duplicate=await observeDuplicate(artifactsRoot,dir,destination,id,deps);}
+ catch(error) {if(!(error instanceof ControlError&&error.detail===`${id}:data-missing`))throw error;}
+ if(!duplicate)return null;
+ if(duplicate.hash!==hash)throw idConflict(id,"hash-file");
+ deps.beforePublish?.();
+ return {artifactId:id,hash};
+}
+/** Fsync the temp file, move it into a fresh staged directory as `data`, and return that directory. */
+async function stageTemp(store:ControlStore,temp:string,deps:ArchiveDependencies):Promise<string> {
+ const handle=await open(temp,"r");try {await (deps.syncFile??(file=>file.sync()))(handle);}finally{await handle.close();}
+ const stagedDir=join(storeDirectory(store,"staging"),randomUUID());await mkdir(stagedDir,{mode:0o700});
+ await rename(temp,join(stagedDir,"data"));
+ return stagedDir;
+}
+interface StagedPublication {id:string;hash:string;stagedDir:string;artifactsRoot:string;dir:string;destination:string}
+/**
+ * Adopt one staged publication: reuse a matching artifact, restore bytes a row lost, or rename the directory into place
+ * and record its row. The staged directory is fsynced by the caller (single: immediately; batch: with its siblings before
+ * any rename). The caller owns its removal.
+ */
+async function adoptStaged(store:ControlStore,staged:StagedPublication,deps:ArchiveDependencies,pending?:Pending[]):Promise<ArtifactRef> {
+ const {id,hash,stagedDir,artifactsRoot,dir,destination}=staged;
  const ref={artifactId:id,hash};
+ const syncDirectory=deps.syncDirectory??syncDirectoryAsync;
+ const admit=<T>(operation:()=>Promise<T>)=>deps.admit?deps.admit(operation):operation();
+ const register=()=>store.transaction(()=>{deps.assertHeld?.();registerRow(store,id,hash,destination);});
+ let restored=false;
+ for(;;) {
+  let duplicate:Awaited<ReturnType<typeof observeDuplicate>>;
+  try {duplicate=await observeDuplicate(artifactsRoot,dir,destination,id,deps);}
+  catch(error) {
+   // Tester #469 (spec 2026-11-24 revision, "poisoned write"): a registered row whose `data` file is gone would refuse every
+   // later write of the same content id. The bytes being written carry the row's own hash, so they restore the file. A
+   // directory with no row and no `data` stays the data-missing conflict.
+   if(!(error instanceof ControlError&&error.detail===`${id}:data-missing`)||store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(id)?.hash!==hash)throw error;
+   restored=await admit(async()=>{
+    checkedDirectoryIdentity(artifactsRoot,dir);
+    try {await link(join(stagedDir,"data"),destination);}
+    catch(linkError) {if((linkError as NodeJS.ErrnoException).code==="EEXIST")return false;throw linkError;}
+    await unlink(join(stagedDir,"data"));await syncDirectory(dir);return true;
+   });
+   if(restored)break;
+   continue;
+  }
+  if(duplicate) {
+   if(duplicate.hash!==hash)throw idConflict(id,"hash-file");
+   await admit(async()=>{
+    if(!sameFileIdentity(duplicate.parentIdentity,checkedDirectoryIdentity(artifactsRoot,dir)))throw idConflict(id,"parent-changed");
+    if(!sameFileIdentity(duplicate.identity,currentIdentity(destination,id)))throw idConflict(id,"identity-changed");
+    register();
+   });
+   break;
+  }
+  const published=await admit(async()=>{
+   try {await rename(stagedDir,dir);}
+   catch(error) {
+    if(["EEXIST","ENOTEMPTY"].includes((error as NodeJS.ErrnoException).code??""))return false;
+    throw error;
+   }
+   if(pending)pending.push({id,hash,destination});else {await syncDirectory(artifactsRoot);register();}
+   return true;
+  });
+  if(published)break;
+ }
+ // #644 R9-4 C4: a new publication's bytes were hashed as they were written and fsynced; reading them back re-reads the
+ // page cache and proves nothing the fsync did not. The restore path, which links bytes into an existing directory, keeps it.
+ if(restored)await readArtifact(store,ref);
+ return ref;
+}
+async function publishOnce(store:ControlStore,id:string,temp:string,hash:string,deps:ArchiveDependencies,fast:boolean,pending?:Pending[]):Promise<ArtifactRef> {
+ idSchema.parse(id);
+ const artifactsRoot=storeDirectory(store,"artifacts"),dir=join(artifactsRoot,id),destination=join(dir,"data");
  // #644 R9-4 C1 (spec §6): content already published under its row's hash is confirmed on disk (observeDuplicate: the id
  // directory's identity, one regular `data` file whose bytes hash to the row) and reused with no fsync, no staged
  // directory and no transaction; the unsynced temp goes with withTemp. A gone directory or `data` falls through to the
  // path below (which restores or republishes). No admit/assertHeld here: nothing is written, and a fenced-out writer is
  // still stopped at the archive's admitted manifest write and outbox persist, which name this ref.
- if(fast&&store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(id)?.hash===hash) {
-  let duplicate:Awaited<ReturnType<typeof observeDuplicate>>=null;
-  try {duplicate=await observeDuplicate(artifactsRoot,dir,destination,id,deps);}
-  catch(error) {if(!(error instanceof ControlError&&error.detail===`${id}:data-missing`))throw error;}
-  if(duplicate) {if(duplicate.hash!==hash)throw idConflict(id,"hash-file");deps.beforePublish?.();return ref;}
- }
+ if(fast) {const duplicate=await alreadyPublished(store,id,hash,deps);if(duplicate)return duplicate;}
  const syncDirectory=deps.syncDirectory??syncDirectoryAsync;
- const handle=await open(temp,"r");try {await (deps.syncFile??(file=>file.sync()))(handle);}finally{await handle.close();}
- const stagedDir=join(storeDirectory(store,"staging"),randomUUID());await mkdir(stagedDir,{mode:0o700});
- const admit=<T>(operation:()=>Promise<T>)=>deps.admit?deps.admit(operation):operation();
- const register=()=>store.transaction(()=>{deps.assertHeld?.();registerRow(store,id,hash,destination);});
+ const stagedDir=await stageTemp(store,temp,deps);
+ // #644 R9-4 C2 (spec §2, §6): the durable state is the data file's bytes, its entry in the staged directory (fsynced
+ // before that directory becomes artifacts/<id> by rename), and <id>'s entry in artifacts; then the row. Fsyncs that only
+ // made the removal of scratch entries in staging durable are gone (a lost one leaves a staging entry, which the staging
+ // sweep removes at open; this relies on rename being atomic across a crash, as on journaled ext4 and APFS).
  try {
-  // #644 R9-4 C2 (spec §2, §6): the durable state is the data file's bytes, its entry in the staged directory (fsynced
-  // before that directory becomes artifacts/<id> by rename), and <id>'s entry in artifacts; then the row. Fsyncs that only
-  // made the removal of scratch entries in staging durable are gone (a lost one leaves a staging entry, which the staging
-  // sweep removes at open; this relies on rename being atomic across a crash, as on journaled ext4 and APFS).
-  await rename(temp,join(stagedDir,"data"));await syncDirectory(stagedDir);deps.beforePublish?.();
-  let restored=false;
-  for(;;) {
-   let duplicate:Awaited<ReturnType<typeof observeDuplicate>>;
-   try {duplicate=await observeDuplicate(artifactsRoot,dir,destination,id,deps);}
-   catch(error) {
-    // Tester #469 (spec 2026-11-24 revision, "poisoned write"): a registered row whose `data` file is gone would refuse every
-    // later write of the same content id. The bytes being written carry the row's own hash, so they restore the file. A
-    // directory with no row and no `data` stays the data-missing conflict.
-    if(!(error instanceof ControlError&&error.detail===`${id}:data-missing`)||store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(id)?.hash!==hash)throw error;
-    restored=await admit(async()=>{
-     checkedDirectoryIdentity(artifactsRoot,dir);
-     try {await link(join(stagedDir,"data"),destination);}
-     catch(linkError) {if((linkError as NodeJS.ErrnoException).code==="EEXIST")return false;throw linkError;}
-     await unlink(join(stagedDir,"data"));await syncDirectory(dir);return true;
-    });
-    if(restored)break;
-    continue;
-   }
-   if(duplicate) {
-    if(duplicate.hash!==hash)throw idConflict(id,"hash-file");
-    await admit(async()=>{
-     if(!sameFileIdentity(duplicate.parentIdentity,checkedDirectoryIdentity(artifactsRoot,dir)))throw idConflict(id,"parent-changed");
-     if(!sameFileIdentity(duplicate.identity,currentIdentity(destination,id)))throw idConflict(id,"identity-changed");
-     register();
-    });
-    break;
-   }
-   const published=await admit(async()=>{
-    try {await rename(stagedDir,dir);}
-    catch(error) {
-     if(["EEXIST","ENOTEMPTY"].includes((error as NodeJS.ErrnoException).code??""))return false;
-     throw error;
-    }
-    if(pending)pending.push({id,hash,destination});else {await syncDirectory(artifactsRoot);register();}
-    return true;
-   });
-   if(published)break;
-  }
-  // #644 R9-4 C4: a new publication's bytes were hashed as they were written and fsynced; reading them back re-reads the
-  // page cache and proves nothing the fsync did not. The restore path, which links bytes into an existing directory, keeps it.
-  if(restored)await readArtifact(store,ref);
-  return ref;
+  await syncDirectory(stagedDir);deps.beforePublish?.();
+  return await adoptStaged(store,{id,hash,stagedDir,artifactsRoot,dir,destination},deps,pending);
  } finally {await rm(stagedDir,{recursive:true,force:true});}
+}
+/**
+ * #644 R10-B (spec 2026-12-09-archive-publish-cost-design.md §8): a tree capture stages every file, then fsyncs every
+ * staged directory concurrently, then renames them all -- the crash matrix is "a staged directory is fsynced before it is
+ * renamed to artifacts/<id>", the same one the single path has. The single publish keeps its own sequence.
+ */
+async function publishBatch(store:ControlStore,items:Array<{temp:string;id:string;hash:string}>,deps:ArchiveDependencies,pending:Pending[]):Promise<Map<string,ArtifactRef>> {
+ const syncDirectory=deps.syncDirectory??syncDirectoryAsync;
+ const artifactsRoot=storeDirectory(store,"artifacts");
+ const refs=new Map<string,ArtifactRef>();
+ const staged:StagedPublication[]=[];
+ try {
+  for(const {temp,id,hash} of items) {
+   publishedIds.add(id);
+   const duplicate=await alreadyPublished(store,id,hash,deps);
+   if(duplicate) {refs.set(id,duplicate);continue;}
+   const stagedDir=await stageTemp(store,temp,deps);
+   staged.push({id,hash,stagedDir,artifactsRoot,dir:join(artifactsRoot,id),destination:join(artifactsRoot,id,"data")});
+  }
+  await Promise.all(staged.map((entry)=>syncDirectory(entry.stagedDir)));
+  for(const entry of staged) {deps.beforePublish?.();refs.set(entry.id,await adoptStaged(store,entry,deps,pending));}
+  return refs;
+ } finally {await Promise.all(staged.map((entry)=>rm(entry.stagedDir,{recursive:true,force:true})));}
 }
 /** C5: one `artifacts` fsync, then one transaction for every row a tree capture published. */
 async function registerPending(store:ControlStore,pending:Pending[],deps:ArchiveDependencies):Promise<void> {
@@ -219,19 +267,25 @@ export async function archiveFile(store:ControlStore,path:string,deps:ArchiveDep
 /**
  * The source is copied into staging while hashed; `head` is its first 1 KiB from that stream (the LFS check, C4) and
  * `identity` the opened file's (dev, ino, size, mtimeNs, ctimeNs) before the copy (captureTree's change pass, C6).
+ * The caller owns `temp`: a single publication wraps it in `withTemp`, a tree capture cleans up after the batch.
  */
-async function copyAndPublish(store:ControlStore,path:string,deps:ArchiveDependencies,pending?:Pending[]):Promise<{ref:ArtifactRef;head:Buffer;identity:FileIdentity}> {
+async function copyToTemp(store:ControlStore,path:string):Promise<{temp:string;hash:string;head:Buffer;identity:FileIdentity}> {
  const temp=join(storeDirectory(store,"staging"),randomUUID());
  const hash=createHash("sha256");let head=Buffer.alloc(0);
  const source=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);
  const stat=await source.stat({bigint:true});if(!stat.isFile()){await source.close();throw new ControlError("archive-not-regular");}
- return withTemp(temp,async()=>{
-  try {
-   await pipeline(source.createReadStream({autoClose:false}),new Transform({transform(chunk:Buffer,_enc,done){hash.update(chunk);if(head.length<1024)head=Buffer.concat([head,chunk.subarray(0,1024-head.length)]);done(null,chunk);}}),createWriteStream(temp,{flags:"wx",mode:0o600}));
-  }finally{await source.close();}
-  const value=hash.digest("hex");
-  return {ref:await publish(store,"sha256-"+value,temp,value,deps,true,pending),head,identity:fileIdentity(stat)};
- });
+ try {
+  await pipeline(source.createReadStream({autoClose:false}),new Transform({transform(chunk:Buffer,_enc,done){hash.update(chunk);if(head.length<1024)head=Buffer.concat([head,chunk.subarray(0,1024-head.length)]);done(null,chunk);}}),createWriteStream(temp,{flags:"wx",mode:0o600}));
+ }catch(error) {
+  // Tester #364 (a): a failed copy leaves its temp here; the caller only owns a temp this function returned.
+  await rm(temp,{force:true}).catch(()=>{});
+  throw error;
+ }finally{await source.close();}
+ return {temp,hash:hash.digest("hex"),head,identity:fileIdentity(stat)};
+}
+async function copyAndPublish(store:ControlStore,path:string,deps:ArchiveDependencies):Promise<{ref:ArtifactRef;head:Buffer;identity:FileIdentity}> {
+ const copied=await copyToTemp(store,path);
+ return withTemp(copied.temp,async()=>({ref:await publish(store,"sha256-"+copied.hash,copied.temp,copied.hash,deps,true),head:copied.head,identity:copied.identity}));
 }
 /**
  * Tester #469: the row is present and the bytes are gone -- the id's directory, or its `data` file, does not exist. Named
@@ -255,6 +309,9 @@ export async function readArtifact(store:ControlStore,ref:ArtifactRef):Promise<B
 export async function captureTree(store:ControlStore,root:string,prefix:string,missing:string[],deps:ArchiveDependencies={},exclude:string[]=[]):Promise<TreeEntry[]> {
  const result:TreeEntry[]=[];const observations:{path:string;identity?:FileIdentity;target?:string;mtimeMs:number;mode:number;children?:string[]}[]=[];
  const pending:Pending[]=[];
+ // #644 R10-B: every file is copied to a temp and published in one batch after the walk, so all staged-directory fsyncs
+ // run concurrently and before any rename into artifacts/. `copies` is cleaned whatever the walk or the batch does.
+ const copies:Array<{temp:string;id:string;hash:string}>=[];
  const children=async(dir:string)=>(await readdir(dir)).sort().filter(name=>!exclude.includes(relative(root,join(dir,name))));
  const containsExclusion=(dir:string)=>exclude.some(path=>path.startsWith(relative(root,dir)+'/'));
  async function walk(dir:string):Promise<void> {
@@ -268,7 +325,9 @@ export async function captureTree(store:ControlStore,root:string,prefix:string,m
     if(name===".git") {missing.push("nested-git:"+prefix+rel);continue;}
     observations.push({path,mtimeMs:stat.mtimeMs,mode:stat.mode,...(containsExclusion(path)?{children:await children(path)}:{})});await walk(path);
    } else if(stat.isFile()) {
-    const {ref,head,identity}=await copyAndPublish(store,path,deps,pending);result.push({...entry,kind:"file",ref});
+    const {temp,hash,head,identity}=await copyToTemp(store,path);
+    const ref={artifactId:"sha256-"+hash,hash};
+    copies.push({temp,id:ref.artifactId,hash});result.push({...entry,kind:"file",ref});
     observations.push({path,identity,mtimeMs:stat.mtimeMs,mode:stat.mode});await deps.afterCopy?.(path);
     // An unresolved LFS pointer is not the bytes needed for reconstruction.
     if(stat.size<1024 && head.toString().startsWith("version https://git-lfs.github.com/spec/v1")) missing.push("lfs-pointer:"+prefix+rel);
@@ -277,7 +336,12 @@ export async function captureTree(store:ControlStore,root:string,prefix:string,m
  }
  // C5: a tree's new publications are registered together once the walk is done; a walk that throws leaves their
  // directories without rows, the rename-then-register crash state a later publication of the same content adopts.
- const before=(await lstat(root)).mtimeMs;await walk(root);await registerPending(store,pending,deps);
+ const before=(await lstat(root)).mtimeMs;
+ try {
+  await walk(root);
+  await publishBatch(store,copies,deps,pending);
+ } finally {await Promise.all(copies.map((copy)=>rm(copy.temp,{force:true})));}
+ await registerPending(store,pending,deps);
  for(const seen of observations) {
   try {
    const stat=await lstat(seen.path);

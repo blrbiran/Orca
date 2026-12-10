@@ -86,17 +86,22 @@ describe("archive publication cost (#644 R9-4)", () => {
   });
 
   // C5. Mutation M5 (captureTree passes no pending list, so each file registers alone) -> three fsyncs of artifacts and
-  // three registrations: red.
-  it("a tree capture fsyncs artifacts once and registers its new files in one transaction", async () => {
+  // three registrations: red. R10-B (2026-12-10): a tree capture also fsyncs every staged directory AFTER every file is
+  // staged and BEFORE any directory is renamed into artifacts/ -- the safe batch. Mutation: fsync a staged dir before
+  // its own data file is written, or rename before the batch fsync -> the grouped order is red.
+  it("a tree capture stages every file, then fsyncs the staged directories, then registers in one transaction", async () => {
     const h = await openTestStore(); try {
       const root = join(h.root, "tree"); await mkdir(root);
       for (const name of ["one", "two", "three"]) await writeFile(join(root, name), `${name}\n`);
       const r = recorder(h.store.stateDir), missing: string[] = [];
       const entries = await captureTree(h.store, root, "", missing, r.deps);
       expect(missing).toEqual([]);
-      expect(r.normalized()).toEqual([
-        "file", "dir:staging/<uuid>", "file", "dir:staging/<uuid>", "file", "dir:staging/<uuid>", "dir:artifacts", "register",
-      ]);
+      // Group consecutive steps: all file fsyncs first, then all staged-dir fsyncs, then the artifacts root, then register.
+      const grouped: string[] = [];
+      for (const step of r.normalized()) if (grouped.at(-1) !== step) grouped.push(step);
+      expect(grouped).toEqual(["file", "dir:staging/<uuid>", "dir:artifacts", "register"]);
+      expect(r.normalized().filter((step) => step === "file")).toHaveLength(3);
+      expect(r.normalized().filter((step) => step === "dir:staging/<uuid>")).toHaveLength(3);
       for (const entry of entries) expect(h.store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(entry.ref!.artifactId)).toEqual({ hash: entry.ref!.hash });
     } finally { await h.dispose(); }
   });
