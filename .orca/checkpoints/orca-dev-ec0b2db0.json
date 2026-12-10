@@ -3,38 +3,37 @@
   "runId": "orca-dev-ec0b2db0",
   "runtime": "claude-code",
   "sessionRef": "ec0b2db0-34a0-401d-9b8c-593edbe17f02",
-  "writtenAt": "2026-12-10T15:48:40.440Z",
-  "head": "e7b31796086907f3df2b5900963b366059d64b80",
+  "writtenAt": "2026-12-10T16:11:02.189Z",
+  "head": "80532903159596d5782057c1e12a77a1aff4cc10",
   "level": {
     "kind": "reading",
-    "level": 334069,
+    "level": 455570,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Write §9.17 design into master spec, dispatch independent review, then plan and implement the Orca scheduler-pump slice (no per-pass catalogue read when no flow/live run needs it)",
-    "Then ccloop evidence batching slice; then ccmem writer-exclusion qualification; handoff updates and executive summary"
+    "Read latest Orca handoff and master design §9.17.H. Candidate refactor/644-r14-pump is NOT mergeable yet. Prove each reviewer race red before correcting it: run pause/resume lane ordering, post-commit direct command outcome, concurrent same id start/refusal. Run affected/import gates on frozen candidate and after a clean FF.",
+    "After S14-1 qualify per-scope evidence batching without broadening validation; catalog preload/authority probes and short-ledger results are in handoff."
   ],
   "open": [
-    "testAffectedTiers baseline failures (`durations` TDZ in --rerun-failed, web/dist rebuild) reproduced on unchanged main; not fixed",
-    "ccmem durable intake not activated; ccmem/SyncSkill real A-to-B-to-A drills need the human terminal",
-    "S11-7 dual-layer test adjudication only four files"
+    "Candidate focused tests and changed/import gate exited 0; independent review found three Important concurrency/command-booking blockers; do not publish or merge it as-is.",
+    "ccmem writer exclusion and durable intake; real rollback drills for ccmem/SyncSkill and ccloop exact pin; S11-7 distinct test witnesses."
   ],
   "awaitingHuman": [
     {
-      "kind": "named-authorization",
-      "what": "push of Orca/ccloop/ccmem/syncskill to origin main (this session has allow-push)"
+      "kind": "irreversible",
+      "what": "Run isolated real-daemon/remote paired rollback only after independently qualifying identity and isolation; not a live-data action by this session."
     }
   ],
   "measurements": [
     {
-      "command": "npm test (changed) on Orca main exit 0; 1925 passed 2 skipped 47 deferred",
-      "exitCode": 2,
-      "commit": "e7b31796086907f3df2b5900963b366059d64b80",
-      "observedAt": "2026-12-10T15:48:40.389Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-ec0b2db0-5HcQqw/1.txt"
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "80532903159596d5782057c1e12a77a1aff4cc10",
+      "observedAt": "2026-12-10T16:11:02.094Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-ec0b2db0-k8WS6h/1.txt"
     }
   ]
 }
