@@ -64,7 +64,16 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-10 第十一轮，会话 `c6ce913e`）—— #644：完成线与总方案（两轮独立 review 后改正）；层向 gate 落地；R10-A 天花板实测（6.8%）；R10-B 形态定为 safe-batch 并实测
+### 3.最新（2026-12-10 第十二轮，会话 `940dc1de`）—— #644 两个具名环已从候选树移除；ccmem 只证了 SQL 围栏子集
+
+- **本轮入口**：`worktree-644-r12-flow`（原生隔离工作树）。用户本轮授权按建议做、必要判据可改、必要付费可跑、可 `--ff-only` 入 main；`allow-push` 不继承。候选尚未入 main／未推；本会话原生 worktree 隔离拒绝把 Git 指向共享主检出。接手先现查 refs、确认候选门，再从主检出快进与重跑改动门。
+- **Orca S11-6**：`refactor(flow): assemble builtin kinds above the kernel` 把六个 kind 的装配提到 panel／fixture 根，child port 合同脱离实现；另一片把交接的共享运行状态原语下沉、驱动显式供 H 七个操作，两份 `2026-12-10-*-boundary-design.md` 各经独立评审后才写 plan、实现。原基线撤掉豁免旧代码点名红；候选净除 **22＋2 条环边**（`node scripts/check-imports.mjs --json`：20→18 环、109→97 文件、200→176 环边；原 3 个层向越界和 Web type graph 91 不动）。恢复前置 `savedNoDispatch` 用例读实存证据。克隆复接 Flow back-edge、拆 Flow gate、复接 H type edge、分别断 H→C／advance／saved recovery／lost worker 均见红。无 wire 或存储变更。
+- **验收**：在上述两切片的组合候选上 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<精确 pin clone>/dist/cli.js npm test -- --base <第十一轮收尾提交> --maxWorkers=4 --reporter=dot` exit 0：160 文件、1,202 过，`driverSkillsReal` 跳过 1 条，38 文件推迟（未跑全量）。单片门：Flow 73 文件、425 过、`heldEffectChains` 1 跳、10 文件推迟；Driver 九个定向文件 104 过，另在同 pin 用假 provider 走真 ccloop `handoffE2ERecovery -t H-lost` 单项绿、其余 7 项未跑。`node --import tsx scripts/check-read-budgets.mts` exit 0。完整记录在该工作树 `node_modules/.r12-*.log`（私有合成夹具在同处，清理不归下一位默认执行）。
+- **三项生产资格**：`docs/research/2026-12-10-r12-collect-and-exclusion-qualification.md` 具名记录命令、观测构建与限制。ccloop `collect` 13 条冷 CLI 约 108 ms，不为合成万条数据改账格式或 repin。ccmem 正控复现旧 hook 绕 epoch 写入；私有桥拒旧 hook 写和两条预编译 DELETE、回切恢复旧写；**未过完整 writer-exclusion gate**（旧 OS 启停与同 hash 跨会话顺序），未实现或启用 intake，真实 daemon 仍未回切。SyncSkill 精确 receiver 字节在私有目录 A→B→A 保留 B 的 manifest 和技能，**未走 SSH／真机发布入口**。
+- **S11-7 部分裁决**：在 `refactor(control): wire handoff below the execution driver` 树上 `test:dedup coverage` 取 `requirementSplit`、`requirementSplitItems`、`requirementSplitGraphFailure`、`splitRuntimeData` 四个文件；显式 `--candidates` 前两个、`--witness --id r12-split-witness --budget-minutes 8`，43 次 Vitest。两文件在**这四个文件的宇宙内**分别有独占见证 m6/m3，`validate --report` exit 0。两者都保留，没有删任何测试。日志在 `/tmp/orca-r12-dedup.Fojz5N0W/out/`（不入仓；raw report 含机器环境路径）；全量文件逐个裁决仍开着。
+- **追项**：完成合入后的门；#656 先证旧管理入口无法触达 B，再做持久 admission、消费收据、回放与回滚。S11-7 继续用 `test:dedup --witness` 分批裁决；无见证不删既有测试。SyncSkill 真机回切要配对保留同版 controller，防新 controller 自行换回；ccmem 真 launchd/plist 仍由人做。发版前才跑全量门。R10-A 放宽、R10-B 文件布局、R10-D、S4、`webService` 不重开。
+
+### 3.上一轮（2026-12-10 第十一轮，会话 `c6ce913e`）—— #644：完成线与总方案（两轮独立 review 后改正）；层向 gate 落地；R10-A 天花板实测（6.8%）；R10-B 形态定为 safe-batch 并实测
 
 > 第十轮的「3.最新」压在下面，过程已压成结论；原文按 §十 取回。
 
@@ -81,7 +90,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
   - **ccmem** `feat(release): snapshot the runnable tree and back up the store` ＋ `feat(release): use a built release and roll it back`（独立 review 后修）：`admin release build/list/show --verify/use/rollback`＋`admin store backup`。`build` 快照 runnable tree（含 `.claude-plugin`）＋`build-info.json`＋逐文件 sha256 清单；`use` 改 plist（`O_NOFOLLOW` 读、保留 mode）＋两个软链并 `bootout`/`bootstrap`，状态最后原子提交；`rollback` 先校验再一步还原。所有路径可 env 改道，`CCMEM_TEST_MODE` 拒默认安装路径。判据 5＋6（含 A→B→A 假 launchctl），`--verify`／plist 重写／状态提交三处变异见红。**未在真 daemon 上跑 `use`**（真 launchctl/plist 由人执行）。`release use` 后会改写真 plist 与 `~/.claude/plugins/ccmem`、`/usr/local/bin/ccmem`。
   - **SyncSkill** `test(receiver): the recovery matrix for a disconnect at each publication stage`：8 条判据点名断连落点——两次 rename 之间留 backup（恢复一次后拒绝）、陈旧 backup 不覆盖后来的发布、双 backup 判 ambiguous、批量 promote 保留已提升并删 batch 根、缺 staged skill 只自身失败、manifest 原子且 `.bak` 是上一版、`remove-staging` 拒 live 路径、`scan-skills` 只列 live。receiver **没有 resume**，重试就是一次全新发布，这些性质使「没有 resume 也安全」。删掉 `live-present` 守卫后两条判据红（变异证明）；8/8 绿，typecheck 0。**SyncSkill 的独立回滚演练（A→B→A）仍未做。**
 - **本轮未做、留给下一会话（各带可执行 oracle，见 §9.16.D）**：S11-3 ccmem 持久 intake（第一生产者 `recordWriteHistory`，前置 writer-exclusion gate）；ccmem `release use` 的**真 daemon A→B→A 演练**（代码与假 launchctl 演练已做，真 launchctl/plist 需人执行）；S11-6 退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件，两处都是 2,900 行级互调，不是小切片）；S11-7 双门测试裁决（需 `test:dedup --witness` 长跑）；SyncSkill 的独立回滚演练（恢复矩阵已做，见上）。
-- **诚实边界**：本轮完成总方案（含两轮 review 纠正）＋5 个代码切片（Orca 层向 gate、Orca R10-B、ccloop writeRunState、ccmem release build/backup、SyncSkill receiver 恢复矩阵）；ccmem intake、release `use`、退环、双门测试、SyncSkill 回滚演练只有设计与 oracle，没有实现。低负载全绿全量门本轮没跑（发版门在第十轮）。
+- **第十一轮边界（第十二轮复核）**：以上 6 个代码切片与总方案已落地，包括 `ccmem release use/rollback`（真 daemon 演练未做）。ccmem intake、两个退环、双门测试、SyncSkill 真机回切是第十一轮的剩余项；本轮进度看 §3.最新。第十一轮没再跑低负载全量门（发版门在第十轮）。
 
 ### 3.上一轮（2026-12-10 第十轮，会话 `c6ce913e`）—— #644：R10 总方案两轮独立 review 后重排；发版（带第七–九轮）；R10-A 测试结果按内容哈希复用；R10-E SyncSkill 批量 pull；R10-F SyncSkill build-info
 
