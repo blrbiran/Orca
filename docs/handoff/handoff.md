@@ -1451,7 +1451,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
 
 00. **#644 第十一轮（2026-12-10，会话 `c6ce913e`）待人**：
-   - **推送**：本会话有 `allow-push`（约到 2026-12-10T13:44Z）。Orca main 本轮新增两笔（§9.16 总方案＋层向 gate）**只在本地 main**，需在本会话窗口内推或下次重新 `allow-push`。ccmem／ccloop／syncskill 本轮零代码改动，未推。
+   - **推送**：本会话有 `allow-push`（约到 2026-12-10T13:44Z）。ccloop、ccmem 的 handoff 提交**已推**（`ls-remote` 现核）；syncskill 与远端一致。**Orca 的四笔被 auto 模式分类器拒绝**（理由：仓库被判为 public、内容是私有架构材料）——人已授权 `origin main`，但闸门不认这条目的地，需人在自己的终端 `git push origin main`（或加一条 Bash 允许规则）。
    - **R10-B 实现**：形态与实测已定（safe-batch，690→558ms），未落地；下一会话按 `2026-12-09-archive-publish-cost-design.md` §8.3 的计数判据做。它触及采纳路径／beforePublish／ENOSPC 判据，没有半做。
    - **ccmem release unit＋持久 intake、SyncSkill receiver 矩阵、ccloop writeRunState、两个退环切片**：都只有设计/oracle（§9.16.D），未实现。ccmem intake 激活前须过 2026-12-05 的 writer-exclusion gate。
    - **旧待人项仍成立**：轮换三个密钥（已完成）；删残留（`/private/tmp/results-task2-*`、第七轮 scratchpad、`/Users/biran/code/skills/orca/.wt-644-r9-*`、旧 ccmem 备份）；第八轮 profile 安装／付费 context-handoff 验收／`context-continuations-exhausted` UI；两个 `branch -D` 分支与 4 个 Orca 等价分支（命令见本节末「第十轮」条）。
