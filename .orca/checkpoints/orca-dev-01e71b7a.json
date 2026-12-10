@@ -3,62 +3,67 @@
   "runId": "orca-dev-01e71b7a",
   "runtime": "claude-code",
   "sessionRef": "01e71b7a-ab2c-4f63-855b-d6fe2b15e46b",
-  "writtenAt": "2026-12-10T02:10:42.431Z",
-  "head": "e0ff32a8c23dd70579d055e06cda7d98f676f9a6",
+  "writtenAt": "2026-12-10T04:37:48.693Z",
+  "head": "55a4a0fedff166a8d898f74f196c1d85ea84cffc",
   "level": {
     "kind": "reading",
-    "level": 334987,
+    "level": 450989,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "R10-B (S11-1): implement the safe batch per archive-publish-cost-design.md §8.3 (stage all, Promise.all fsync staged dirs, rename all, one root fsync); keep beforePublish/ENOSPC semantics and clean every staged dir in a finally; counted criterion seen red",
-    "S11-2 ccmem release unit + A->B->A drill (tree snapshot + dependency closure + daemon plist + store backup)",
+    "S11-2b ccmem release use + A->B->A: spec + review first (rewrites ~/.claude/plugins/ccmem, /usr/local/bin/ccmem and the daemon plist, restarts launchd)",
     "S11-3 ccmem durable intake first producer recordWriteHistory, after the 2026-12-05 writer-exclusion gate",
-    "S11-5 ccloop writeRunState meaningful-change write (bytes-per-run counter oracle)",
-    "S11-6 retire flow/kinds+kernelBase (10-file) and executionDriver/driverHandoff (2-file) cycles",
-    "S11-7 dual-layer test adjudication via test:dedup --witness, replay --report",
-    "S11-8 SyncSkill receiver recovery matrix + rollback drill"
+    "S11-6 retire flow/kinds+kernelBase (10-file) and executionDriver/driverHandoff (2-file) cycles; both are ~2,900-line mutual calls",
+    "S11-7 dual-layer test adjudication via test:dedup --witness (long runs)",
+    "S11-8 SyncSkill receiver resume-receipt + recovery matrix (design + implementation)",
+    "R10-C remainder: only if bytes-per-run measurement shows the 20 calls are no longer free"
   ],
   "open": [
-    "R10-A reuse is capped at 6.8% (101/1476 test files) because 1127 files reach a spawning module; widening is unsafe",
-    "R10-B file layout rejected (4 readers, 2 blocking, 33 test sites); safe batch measured 690->558 ms per 60 artifacts",
-    "Orca push refused by auto-mode classifier (repo reported PUBLIC); 5 commits local only",
-    "No low-load full-green gate this session; only the 14 selected tests (120 green) and check-imports"
+    "Orca local main is 2 commits ahead of origin (d2c65d40 R10-B, 55a4a0fe handoff); the auto-mode classifier refuses a push to the public repo without explicit publication authorization",
+    "R10-A is capped at 6.8% (101/1476); widening is unsafe",
+    "No low-load full-green full gate this session"
   ],
   "awaitingHuman": [
     {
-      "kind": "irreversible",
-      "what": "Orca: git push origin main (5 commits) from the human terminal or an allow rule; classifier refused"
+      "kind": "named-authorization",
+      "what": "Push Orca main to the public blrbiran/Orca: the human must say they authorize publishing this material to the public repo (or make it private)"
     },
     {
       "kind": "irreversible",
-      "what": "branch -D for cherry-pick-equivalent branches and worktree cleanup, commands previously supplied"
+      "what": "branch -D for cherry-pick-equivalent branches and worktree cleanup"
     }
   ],
   "measurements": [
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "e0ff32a8c23dd70579d055e06cda7d98f676f9a6",
-      "observedAt": "2026-12-10T02:09:43.929Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-01e71b7a-a3AIfx/1.txt"
+      "commit": "55a4a0fedff166a8d898f74f196c1d85ea84cffc",
+      "observedAt": "2026-12-10T04:37:37.706Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-01e71b7a-Dyq8ei/1.txt"
     },
     {
-      "command": "node docs/research/2026-12-10-r10a-ceiling/scan.mjs",
+      "command": "TMPDIR=/tmp ./node_modules/.bin/vitest run tests/control/archivePublishCost.test.ts",
       "exitCode": 0,
-      "commit": "e0ff32a8c23dd70579d055e06cda7d98f676f9a6",
-      "observedAt": "2026-12-10T02:10:30.247Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-01e71b7a-a3AIfx/2.txt"
+      "commit": "55a4a0fedff166a8d898f74f196c1d85ea84cffc",
+      "observedAt": "2026-12-10T04:37:41.235Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-01e71b7a-Dyq8ei/2.txt"
     },
     {
-      "command": "TMPDIR=/tmp ./node_modules/.bin/vitest run tests/scripts/checkImports.test.ts",
+      "command": "cd ../ccloop && TMPDIR=/tmp npm test",
       "exitCode": 0,
-      "commit": "e0ff32a8c23dd70579d055e06cda7d98f676f9a6",
-      "observedAt": "2026-12-10T02:10:42.357Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-01e71b7a-a3AIfx/3.txt"
+      "commit": "55a4a0fedff166a8d898f74f196c1d85ea84cffc",
+      "observedAt": "2026-12-10T04:37:47.715Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-01e71b7a-Dyq8ei/3.txt"
+    },
+    {
+      "command": "cd ../ccmem && TMPDIR=/tmp sh scripts/run-tests.sh tests/integration/admin-release-command.test.mjs",
+      "exitCode": 0,
+      "commit": "55a4a0fedff166a8d898f74f196c1d85ea84cffc",
+      "observedAt": "2026-12-10T04:37:48.638Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-01e71b7a-Dyq8ei/4.txt"
     }
   ]
 }
