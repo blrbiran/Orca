@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "runId": "orca-dev-f0c32a3b",
+  "runtime": "claude-code",
+  "sessionRef": "f0c32a3b-9e08-4faa-9783-f706f57345cb",
+  "writtenAt": "2026-12-10T16:54:25.682Z",
+  "head": "ef63717dbf06d2c787eed3b173d0f8c851ad9686",
+  "level": {
+    "kind": "reading",
+    "level": 358176,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "S14-1 is fast-forwarded into Orca main and its merged import/affected gate has exited 0. Complete sibling handoffs and publication under the current grant.",
+    "S14-2: review the evidence-session design against the exact scope-bracket probe. Keep report and manifest authorities separate and preserve ordered archive prefixes."
+  ],
+  "open": [
+    "Requested use of the exact ccloop pin was verified with fake providers, but no production pin rollback drill yet.",
+    "Keep ccmem history writes synchronous until the retained old CLI/wrapper/loaded-job matrix proves exclusivity.",
+    "Keep the unique dual-layer test witnesses."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "Real ccmem and SyncSkill rollback drills need approved launchd and SSH targets and verified running artifacts."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=<pin-realpath>/dist/cli.js npm test -- --base e5da8e93 --maxWorkers=3 --reporter=dot",
+      "exitCode": 1,
+      "commit": "ef63717dbf06d2c787eed3b173d0f8c851ad9686",
+      "observedAt": "2026-12-10T16:54:23.589Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-bCwxoz/1.txt"
+    },
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "ef63717dbf06d2c787eed3b173d0f8c851ad9686",
+      "observedAt": "2026-12-10T16:54:25.630Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-bCwxoz/2.txt"
+    }
+  ]
+}
