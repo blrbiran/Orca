@@ -65,7 +65,7 @@ import { approximateUsageApplies, bookApproximateFloorInTransaction } from "./ap
 import { noteTranscriptListing } from "../agentTranscript/listing.js";
 import { singleCallHandler } from "./singleCallPurposes.js";
 import { readWorkspaceSetting, type WorkspaceMode } from "./workspaceSettings.js";
-import { checkPathOf, cleanupExtraWorkspace, cleanupRunWorkspace, commitAttempt, ensureWorkBranch, ensureWorkspace, extraWorkspacePathOf, makeReadOnly, removeOwnPath, removeSkillsSnapshot, revParse, skillsPathOf, sourceDirOf, workBranchRef, workspacePathOf, QUIET_GIT, type WorkspaceRoots } from "./workspace.js";
+import { checkPathOf, cleanupExtraWorkspace, cleanupRunWorkspace, commitAttempt, ensureWorkBranch, ensureWorkspace, extraWorkspacePathOf, makeReadOnly, removeOwnPath, removeSkillsSnapshot, revParse, skillsPathOf, workBranchRef, QUIET_GIT } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 import { injectSkills, SyncskillError } from "../skills/syncskill.js";
 import { abortPostMergeChecks, recordEmptyResultDecisions, stepD, stepR } from "./driverLanding.js";
@@ -77,7 +77,8 @@ import { correctionTargetOf } from "../corrections/target.js";
 import { classifyCriteriaChange, runChecksAtBase } from "./criteriaProtection.js";
 import { checkReproduction, restoreWorkspace, snapshotWorkspace, type WorkspaceSnapshot } from "./debugRepro.js";
 import { reportedDebugOf } from "./reportedDecisions.js";
-import { noteAbandonUnresolved, openRequestOf, settleAbandonedUnstarted, settlePausedUnstarted, singleCallCommitTerminal, stepH, visitOrder } from "./driverHandoff.js";
+import { handoffRunIds, noteAbandonUnresolved, openRequestOf, settleAbandonedUnstarted, settleHandoffCheckpointWithOperations, settlePausedUnstarted, singleCallCommitTerminal, stepHWithOperations, type HandoffOperations } from "./driverHandoff.js";
+import { INSPECT_UNKNOWN_LIMIT, laterError, newDrive, persistStatus, readStartEnvelope, runRepository } from "./driverRunState.js";
 import { settleAbandonedRunInTransaction } from "./stopIntent.js";
 import { type Reconciliation } from "../scheduler/harvest.js";
 import { boundedHarvest, extraHarvestBound, primaryHarvestBound } from "./harvestBound.js";
@@ -107,8 +108,6 @@ import {
  * recovery and the pump never do (spec §2.1).
  */
 
-/** spec §2.2 B': consecutive unknown inspections before the run is blocked. A controller choice (spec §9). */
-export const INSPECT_UNKNOWN_LIMIT = 10;
 /**
  * Tester follow-up J (#308): accepts B' re-issues, with the stored envelope byte for byte, for an execution ccloop reports
  * `launch:"never-claimed"` (its launcher gave up before any worker claimed it, so nothing ran and a re-issued accept
@@ -198,6 +197,24 @@ export function integrationDepsOf(deps: ExecutionDriverDeps, context: DriverCont
 // Dir-requirements spec §6.1: the one target resolution lives in dirGroup.ts (requirementCalls.ts reads it there, outside
 // this module's import cycle); re-exported for its existing callers.
 export { groupRepoId } from "./dirGroup.js";
+export { INSPECT_UNKNOWN_LIMIT, LATER_ERROR, laterError, newDrive, persistStatus, readStartEnvelope, runRepository } from "./driverRunState.js";
+
+const handoffOperations: HandoffOperations = {
+  advance, stepC, collectInto, archiveDriveRun, dropResultCopyAfterSettle, savedRecoveryInspectionInput, settleLostWorker,
+};
+
+export function stepH(deps: ExecutionDriverDeps, runId: string, context: DriverContext): Promise<boolean> {
+  return stepHWithOperations(deps, runId, context, handoffOperations);
+}
+
+export function settleHandoffCheckpoint(deps: ExecutionDriverDeps, runId: string, requestId: string, report: ExecutionReport): Promise<boolean> {
+  return settleHandoffCheckpointWithOperations(deps, runId, requestId, report, handoffOperations);
+}
+
+/** One round's runs: the driver's own (spec §2.1 of the execution driver) and every run a stop still owns. */
+function visitOrder(store: ControlStore): string[] {
+  return [...new Set([...driverRunIds(store), ...handoffRunIds(store)])].sort();
+}
 
 /**
  * Final review I1 (controller ruling, 2026-09-25): no provider attempt starts in a group that is stopped or
@@ -281,21 +298,6 @@ function feedContextUsage(deps: ExecutionDriverDeps, run: DriverRun, report: Exe
     current.drive = { ...current.drive, contextReading: { callId: reading.callId, revision: reading.revision, peak: reading.peak, runPeak: usage.runPeak, observedAt: reading.observedAt } };
     saveDriverRun(store, current);
   });
-}
-
-export function readStartEnvelope(store: ControlStore, run: DriverRun): StartEnvelope {
-  if (run.drive?.envelopeHash == null) throw new ControlError("recovery-blocked", `envelope-missing:${run.runId}`);
-  return JSON.parse(readCanonicalRecord(store, run.drive.envelopeHash)) as StartEnvelope;
-}
-
-export function newDrive(roots: WorkspaceRoots, runId: string, workspaceMode: WorkspaceMode, workspace: boolean): DriveRecord {
-  return {
-    workspaceMode, sourceDir: sourceDirOf(roots, runId), workspacePath: workspace ? workspacePathOf(roots, runId) : null, targetRepo: null,
-    prepared: false, base: null, envelopeHash: null, inspectUnknown: 0, outcome: null, attemptSha: null, landedCommit: null, noChange: null,
-    landingPlan: null, landedDirs: null,
-    reconcile: null, blockedAt: null, blockedReason: null, cleanedUp: false, cleanupError: null, publishError: null, skills: null,
-    stagedPending: [], ledgerCommit: null, debugRepro: null, stagedDebugClosing: null, stagedCriteriaFlag: null, criteriaBase: null,
-  };
 }
 
 /** A work run's workspace; only an estimate run has none (spec §6.2), and it never reaches the steps that need one. */
@@ -414,11 +416,6 @@ export async function archiveDriveRun(deps: ExecutionDriverDeps, runId: string, 
   if (primary !== undefined) recordRunRef(deps, runId, { ref: primary.ref, sha: primary.sha }, attempt);
   recordDirRunRefs(deps, runId, archived.pins);
   return archived;
-}
-
-/** §7.2: the target a v2 snapshot is verified in; v1 snapshots never ask. */
-export function runRepository(deps: ExecutionDriverDeps, run: DriverRun): () => string {
-  return () => run.drive?.targetRepo ?? deps.resolveRepository(groupRepoId(deps.store, run.groupId));
 }
 
 /**
@@ -890,52 +887,6 @@ export function dispatchedPolicy<P extends { maxAttempts: number; tokenBudget: n
     tokenBudget: policy.tokenBudget === null ? null : policy.tokenBudget + topUp.tokens,
     totalRuntimeBudgetMs: policy.totalRuntimeBudgetMs + topUp.activeMs,
   }, grant);
-}
-
-/** spec §2.2 B and B': one place turns a port answer into a run state. Answers whether the state changed. */
-export function persistStatus(deps: ExecutionDriverDeps, runId: string, status: ExecutionStatus, step: "B" | "B'"): boolean {
-  const { store } = deps;
-  return write(deps, () => {
-    const run = readDriverRun(store, runId);
-    const was = run.state;
-    const drive = run.drive!;
-    const block = (reason: string, patch: Partial<DriveRecord> = {}): boolean => {
-      run.state = "blocked";
-      run.drive = { ...drive, ...patch, blockedAt: step, blockedReason: reason };
-      saveDriverRun(store, run);
-      return true;
-    };
-    if (status.kind === "accepted" || status.kind === "stopped") {
-      // Controller ruling P5 (2026-09-25): the two branches converge on the same reset, merged here
-      // rather than duplicated.
-      if (status.kind === "accepted") {
-        if (status.configHash !== run.configHash) return block("config-hash-mismatch");
-        run.executionId = status.executionId;
-      } else {
-        // Deviation D4: ccloop answers `stopped` for an execution that ran to its end with a proved stop;
-        // what is left is to collect it.
-        if (status.proof.generation !== run.generation) return block("stop-proof-generation");
-        run.executionId = status.proof.executionId;
-      }
-      run.state = "accepted";
-      run.drive = { ...drive, inspectUnknown: 0 };
-    } else if (status.kind === "absent") {
-      run.state = "start-pending";
-      run.drive = { ...drive, inspectUnknown: 0 };
-    } else if (step === "B") {
-      run.state = "unknown";
-    } else {
-      const inspectUnknown = drive.inspectUnknown + 1;
-      if (inspectUnknown >= INSPECT_UNKNOWN_LIMIT) return block("inspect-unknown", { inspectUnknown });
-      run.drive = { ...drive, inspectUnknown };
-      saveDriverRun(store, run);
-      return false;
-    }
-    saveDriverRun(store, run);
-    // Correction 3 (review 2026-11-18, finding 2): a run abandoned while it was not started that ccloop accepted after all.
-    if (run.state === "accepted" && was !== "accepted") lowerAbandonedCeiling(store, runId);
-    return true;
-  });
 }
 
 /**
@@ -2072,13 +2023,6 @@ export function driverRunCandidates(store: ControlStore): Array<{ id: string; bo
       AND (json_extract(body,'$.drive.cleanedUp') IS NOT 1 OR json_type(body,'$.drive.publishError') IS NOT 'null'
         OR json_extract(body,'$.operatorAcceptance.state') = 'pending'))
     ORDER BY id`).all(...DRIVEN).map((row) => ({ id: String(row.id), body: String(row.body) }));
-}
-
-/** How a blocked run's reason records a later error: the reason it was blocked for, then only the newest error. */
-export const LATER_ERROR = " | then: ";
-export function laterError(reason: string | null, error: string): string {
-  const original = reason === null ? "" : reason.split(LATER_ERROR)[0]!;
-  return original === "" ? error : `${original}${LATER_ERROR}${error}`;
 }
 
 /** The step a run is at, for blocking it where it failed. `running` is persisted `accepted` (deviation D3). */

@@ -1,6 +1,6 @@
 {
-  "cycles": 19,
-  "filesInCycles": 99,
+  "cycles": 18,
+  "filesInCycles": 97,
   "largest": 20,
   "edges": [
     "src/agents/command.ts -> src/control/ccloopPort.ts",
@@ -47,8 +47,6 @@
     "src/control/driveRecord.ts -> src/control/projectionJournal.ts",
     "src/control/driveRecord.ts -> src/control/runLedger.ts",
     "src/control/driveRecord.ts -> src/control/store.ts",
-    "src/control/driverHandoff.ts -> src/control/executionDriver.ts",
-    "src/control/executionDriver.ts -> src/control/driverHandoff.ts",
     "src/control/executionPort.ts -> src/control/ccloopPort.ts",
     "src/control/expectationModel.ts -> src/control/queries.ts",
     "src/control/fundedAllowance.ts -> src/control/budget.ts",

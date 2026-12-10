@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { recoverControl } from "../../src/control/recovery.js";
-import { handoffRunIds, stepH } from "../../src/control/driverHandoff.js";
-import { stepA1 } from "../../src/control/executionDriver.js";
+import { handoffRunIds } from "../../src/control/driverHandoff.js";
+import { stepA1, stepH } from "../../src/control/executionDriver.js";
 import { groupStopState } from "../../src/control/stopIntent.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { estimateHarness } from "./fixtures/estimateHarness.js";

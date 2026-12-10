@@ -48,7 +48,8 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   // #644 round nine: the 22nd is round eight's feedContextUsage ("feat(control): activate context observation ..."), which
   // reads the envelope of a live run (it returns early once the report carries a terminal) -- envelope-live, as the rest.
   // That commit's gate did not select this criterion; main was red here from it until this line.
-  "src/control/executionDriver.ts": { readCanonicalRecord: 2, readStartEnvelope: 22, table: 1, classes: ["envelope-live", "prompt-live", "raw-sql"], why: "driver paths of live runs; single-call settlement reads the prompt while the run settles; the debug-input existence check; the task-result resolver leaves single calls before reading" },
+  "src/control/driverRunState.ts": { readCanonicalRecord: 1, readStartEnvelope: 1, table: 0, classes: ["envelope-live"], why: "shared loader of the frozen envelope for the driver and handoff of a live run" },
+  "src/control/executionDriver.ts": { readCanonicalRecord: 1, readStartEnvelope: 21, table: 1, classes: ["envelope-live", "prompt-live", "raw-sql"], why: "driver paths of live runs; single-call settlement reads the prompt while the run settles; the debug-input existence check; the task-result resolver leaves single calls before reading" },
   "src/control/executionSnapshot.ts": { readCanonicalRecord: 3, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot and derived contract records" },
   "src/control/fundedAllowance.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "derived contract record" },
   "src/control/groupSingleCall.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "single-call contract record (no prompt)" },

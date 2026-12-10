@@ -20,11 +20,23 @@ import { cleanupExtraWorkspace, cleanupRunWorkspace, revParse, workBranchRef } f
 import { isMultiGroup, multiPrimaryRepoId } from "./multiGroup.js";
 import { findLanding } from "./driverLanding.js";
 import { landedAnywhere } from "./driveRecord.js";
-import { INSPECT_UNKNOWN_LIMIT, advance, archiveDriveRun, runRepository, collectInto, dropResultCopyAfterSettle, laterError, driverRunIds, groupRepoId, newDrive, persistStatus, readStartEnvelope, savedRecoveryInspectionInput, settleLostWorker, stepC } from "./executionDriver.js";
+import { groupRepoId } from "./dirGroup.js";
+import { INSPECT_UNKNOWN_LIMIT, laterError, newDrive, persistStatus, readStartEnvelope, runRepository } from "./driverRunState.js";
 import { DriverCrash, blockRun, describeError, portFor, readDriverRun, saveDriverRun, savedReport, write, type DriverContext, type DriverRun, type ExecutionDriverDeps } from "./driverCore.js";
 import type { ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { ControlStore } from "./store.js";
-import type { Candidate } from "./types.js";
+import type { ArtifactRef, Candidate, StopProof } from "./types.js";
+
+/** Operations assembled by the execution driver, never an import back into that driver. */
+export interface HandoffOperations {
+  advance(deps: ExecutionDriverDeps, runId: string, context: DriverContext): Promise<boolean>;
+  stepC(deps: ExecutionDriverDeps, runId: string, context?: DriverContext): Promise<boolean>;
+  collectInto(deps: ExecutionDriverDeps, run: DriverRun): Promise<ExecutionReport>;
+  archiveDriveRun(deps: ExecutionDriverDeps, runId: string, stopProof: StopProof | null, report: ExecutionReport | null): Promise<{ artifacts: ArtifactRef[]; snapshot: ArtifactRef | null; missing: string[] }>;
+  dropResultCopyAfterSettle(deps: ExecutionDriverDeps, runId: string, sourceDir: string): Promise<void>;
+  savedRecoveryInspectionInput(deps: ExecutionDriverDeps, run: DriverRun): Promise<StartEnvelope>;
+  settleLostWorker(deps: ExecutionDriverDeps, run: DriverRun, reason: string, underStop: boolean): Promise<boolean>;
+}
 
 /**
  * Handoff delivery spec §3 (with §11, §12, §13): the driver's step H. A run with an open handoff request is
@@ -88,37 +100,32 @@ export function handoffRunIds(store: ControlStore): string[] {
   return ids;
 }
 
-/** One round's runs: the driver's own (spec §2.1 of the execution driver) and every run a stop still owns. */
-export function visitOrder(store: ControlStore): string[] {
-  return [...new Set([...driverRunIds(store), ...handoffRunIds(store)])].sort();
-}
-
 /** spec §3 table: the one entry point for a run with an open request. */
-export async function stepH(deps: ExecutionDriverDeps, runId: string, context: DriverContext): Promise<boolean> {
+export async function stepHWithOperations(deps: ExecutionDriverDeps, runId: string, context: DriverContext, ops: HandoffOperations): Promise<boolean> {
   const run = readDriverRun(deps.store, runId);
   const request = openRequestOf(deps.store, run);
-  if (request === null) return advance(deps, runId, context);
+  if (request === null) return ops.advance(deps, runId, context);
   // Correction 3 (review 2026-11-18, abandon wins): a run a person abandoned before it reached the provider is settled
   // abandoned, its request closed with it -- restartRun would give its task back `ready`, to be dispatched again on resume.
   if ((run.state === "starting" || run.state === "start-pending") && await settleAbandonedUnstarted(deps, runId)) return true;
   switch (run.state) {
     case "settled": return settleCompletedRun(deps, run, request);
-    case "starting": return restartRun(deps, runId, request.requestId);
+    case "starting": return restartRun(ops, deps, runId, request.requestId);
     // spec §11 C4: no executionId is not "never accepted"; a prepared envelope may have reached ccloop.
-    case "start-pending": return run.drive?.prepared ? inspectUnderStop(deps, run, request) : restartRun(deps, runId, request.requestId);
-    case "unknown": return inspectUnderStop(deps, run, request);
+    case "start-pending": return run.drive?.prepared ? inspectUnderStop(ops, deps, run, request) : restartRun(ops, deps, runId, request.requestId);
+    case "unknown": return inspectUnderStop(ops, deps, run, request);
     // Debug task plan Task 8 (fix round 1, R1): a run in its reproduce-first check already ended in ccloop; C applies the check.
     // Correction 3 (review 2026-11-18, finding 7): an abandoned run under a request is named abandon-unresolved here too, as
     // advance names one with no request.
     case "accepted": {
-      if (run.drive?.debugRepro?.state === "checking") return advance(deps, runId, context);
+      if (run.drive?.debugRepro?.state === "checking") return ops.advance(deps, runId, context);
       const named = noteAbandonUnresolved(deps, run);
-      return await deliverAndCollect(deps, run, request, context) || named;
+      return await deliverAndCollect(ops, deps, run, request, context) || named;
     }
     // spec §3: a landing is a short local operation and a reconciliation run cannot be reached by the control
     // protocol, so neither is interrupted; the request settles once the run does (spec §11 C1).
-    case "collected": case "landed": case "reconciling": return advance(deps, runId, context);
-    case "blocked": return closeBlocked(deps, run, request);
+    case "collected": case "landed": case "reconciling": return ops.advance(deps, runId, context);
+    case "blocked": return closeBlocked(ops, deps, run, request);
     default: return false;
   }
 }
@@ -135,12 +142,12 @@ function settleCompletedRun(deps: ExecutionDriverDeps, run: DriverRun, request: 
  * after the settle the run leaves the driver's scope and nothing would come back for it; a failed removal is
  * recorded on the run, never a reason to keep the task stuck.
  */
-export async function restartRun(deps: ExecutionDriverDeps, runId: string, requestId: string): Promise<boolean> {
+async function restartRun(ops: HandoffOperations, deps: ExecutionDriverDeps, runId: string, requestId: string): Promise<boolean> {
   const { store } = deps;
   let run = readDriverRun(store, runId);
   if(run.mode==="verify-saved-result"||run.recoveryOf!==undefined){
     const request=readHandoffRequest(store,run.groupId,requestId).request;let input:StartEnvelope;
-    try{input=await savedRecoveryInspectionInput(deps,run);}catch{return countUnknownUnderStop(deps,run,request);}
+    try{input=await ops.savedRecoveryInspectionInput(deps,run);}catch{return countUnknownUnderStop(deps,run,request);}
     const observed=await portFor(deps,run).inspect(input);
     if(observed.kind!=="absent")return countUnknownUnderStop(deps,run,request);
     run=readDriverRun(store,runId);
@@ -284,11 +291,11 @@ export function noteAbandonUnresolved(deps: ExecutionDriverDeps, run: DriverRun)
 }
 
 /** spec §3 `unknown` row and §11 C4: ask ccloop whether the execution exists before deciding anything. */
-async function inspectUnderStop(deps: ExecutionDriverDeps, run: DriverRun, request: HandoffRequestBody): Promise<boolean> {
+async function inspectUnderStop(ops: HandoffOperations, deps: ExecutionDriverDeps, run: DriverRun, request: HandoffRequestBody): Promise<boolean> {
   let status: ExecutionStatus;
   try { status = await portFor(deps, run).inspect(readStartEnvelope(deps.store, run)); }
   catch (error) { const line = peerFailureLogLine(run.runId, error); if (line !== null) process.stderr.write(line); status = { kind: "unknown" }; }
-  if (status.kind === "absent") return restartRun(deps, run.runId, request.requestId);
+  if (status.kind === "absent") return restartRun(ops, deps, run.runId, request.requestId);
   if (status.kind === "unknown") return countUnknownUnderStop(deps, run, request);
   const executionId = status.kind === "accepted" ? status.executionId : status.proof.executionId;
   // The execution exists: record it and deliver the stop next round, as for any accepted run. A stop only
@@ -324,7 +331,7 @@ function countUnknownUnderStop(deps: ExecutionDriverDeps, run: DriverRun, reques
  * and no terminal is H-settled; nothing at all past the grace is outcome-unknown -- which keeps collecting
  * and never kills ccloop (spec §11 I3).
  */
-async function deliverAndCollect(deps: ExecutionDriverDeps, run: DriverRun, request: HandoffRequestBody, context?: DriverContext): Promise<boolean> {
+async function deliverAndCollect(ops: HandoffOperations, deps: ExecutionDriverDeps, run: DriverRun, request: HandoffRequestBody, context?: DriverContext): Promise<boolean> {
   const { store } = deps;
   if (request.state === "request-pending") {
     if (deps.admissionGate?.draining) return false;
@@ -343,8 +350,8 @@ async function deliverAndCollect(deps: ExecutionDriverDeps, run: DriverRun, requ
       return true;
     });
   }
-  let report: Awaited<ReturnType<typeof collectInto>>;
-  try { report = await collectInto(deps, run); }
+  let report: ExecutionReport;
+  try { report = await ops.collectInto(deps, run); }
   catch (error) {
     // Tester #289 path B (follow-up J): a blocked run's collect that keeps failing (a peer whose workspace is gone) went
     // to recordStepFailure every round, so the grace below was never checked and the request never ended. Under a stop a
@@ -367,16 +374,16 @@ async function deliverAndCollect(deps: ExecutionDriverDeps, run: DriverRun, requ
   // its unused commitment returned (terminaliseRun) -- even when the call had already finished; the output stays as
   // evidence and a person can re-estimate. Never a checkpoint: there is no work to continue.
   if (singleCallPurposeOf(run) !== null && report.candidate?.stopProof) return settleSingleCallUnderStop(deps, run, request);
-  if (report.terminal !== null && report.candidate?.stopProof && run.state === "accepted") return stepC(deps, run.runId, context);
+  if (report.terminal !== null && report.candidate?.stopProof && run.state === "accepted") return ops.stepC(deps, run.runId, context);
   if (report.candidate?.stopProof) {
     deps.crash?.("H-after-candidate");
-    return await settleAbandonedUnderStop(deps, run, report) ?? settleHandoffCheckpoint(deps, run.runId, request.requestId, report);
+    return await settleAbandonedUnderStop(ops, deps, run, report) ?? settleHandoffCheckpointWithOperations(deps, run.runId, request.requestId, report, ops);
   }
   // Worker-lost recovery spec, as-built Orca half item 9: a stop whose run lost its worker cannot be answered by that worker.
   // ccloop settles the run as worker-lost (a failed terminal with a stop proof); the next round takes it through C, and
   // the blocked run's request closes from that terminal (closeBlocked). An undetermined worker stays on the grace below.
   if (report.terminal === null && report.candidate === null && report.worker?.state === "lost" && run.mode === undefined && run.recoveryOf === undefined
-    && await settleLostWorker(deps, run, report.worker.reason, true)) return true;
+    && await ops.settleLostWorker(deps, run, report.worker.reason, true)) return true;
   return (await settleIfPastGrace(deps, run, request)) || report.events.length > 0;
 }
 
@@ -393,12 +400,12 @@ async function deliverAndCollect(deps: ExecutionDriverDeps, run: DriverRun, requ
  * at C first, as the abandoned terminal is: a blocked run with no outcome is collected again by closeBlocked and would come
  * back here every round. Null too for a run that is not an abandoned plain task run.
  */
-async function settleAbandonedUnderStop(deps: ExecutionDriverDeps, run: DriverRun, report: ExecutionReport): Promise<boolean | null> {
+async function settleAbandonedUnderStop(ops: HandoffOperations, deps: ExecutionDriverDeps, run: DriverRun, report: ExecutionReport): Promise<boolean | null> {
   const { store } = deps;
   if (abandonOf(run) === null || run.mode !== undefined || run.recoveryOf !== undefined || run.taskId === null || run.drive === undefined) return null;
   const booked = readRun(store, run.runId);
   if (booked.unknown.work || booked.unknown.handoff || store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, booked.highWater)) return null;
-  await archiveDriveRun(deps, run.runId, report.candidate?.stopProof ?? null, report);
+  await ops.archiveDriveRun(deps, run.runId, report.candidate?.stopProof ?? null, report);
   const cleanupError = await removeNeverStartedWorkspace(deps, run);
   return write(deps, () => {
     const current = readDriverRun(store, run.runId);
@@ -490,7 +497,7 @@ async function settleIfPastGrace(deps: ExecutionDriverDeps, run: DriverRun, requ
  * restartable; otherwise delivered to or inspected like a live run. A run that already landed is not a
  * checkpoint to continue -- its request waits for a person's recovery-retry to settle it through E and C1.
  */
-async function closeBlocked(deps: ExecutionDriverDeps, run: DriverRun, request: HandoffRequestBody): Promise<boolean> {
+async function closeBlocked(ops: HandoffOperations, deps: ExecutionDriverDeps, run: DriverRun, request: HandoffRequestBody): Promise<boolean> {
   const drive = run.drive!;
   const at = drive.blockedAt;
   if (landedAnywhere(drive)) return false;
@@ -500,12 +507,12 @@ async function closeBlocked(deps: ExecutionDriverDeps, run: DriverRun, request: 
   if (drive.outcome !== null || at === "D" || at === "R" || at === "E") {
     const report = await savedReport(deps.store, run.runId);
     // A success (D/R/E, or a succeeded outcome) is never settled abandoned: it lands (Correction 2.2).
-    const abandoned = drive.outcome !== null && drive.outcome !== "succeeded" ? await settleAbandonedUnderStop(deps, run, report) : null;
-    return abandoned ?? settleHandoffCheckpoint(deps, run.runId, request.requestId, report);
+    const abandoned = drive.outcome !== null && drive.outcome !== "succeeded" ? await settleAbandonedUnderStop(ops, deps, run, report) : null;
+    return abandoned ?? settleHandoffCheckpointWithOperations(deps, run.runId, request.requestId, report, ops);
   }
-  if (at === "A1" || at === "A2" || (at === "B" && (drive.blockedReason ?? "").startsWith("accept-refused"))) return restartRun(deps, run.runId, request.requestId);
-  if (run.executionId === null) return inspectUnderStop(deps, run, request);
-  return deliverAndCollect(deps, run, request);
+  if (at === "A1" || at === "A2" || (at === "B" && (drive.blockedReason ?? "").startsWith("accept-refused"))) return restartRun(ops, deps, run.runId, request.requestId);
+  if (run.executionId === null) return inspectUnderStop(ops, deps, run, request);
+  return deliverAndCollect(ops, deps, run, request);
 }
 
 /**
@@ -540,12 +547,12 @@ export async function landedUnrecorded(deps: ExecutionDriverDeps, run: DriverRun
  * and the group's stop state. Never `commitCandidate`, whose `releaseRunReserve` would give the held
  * commitment back.
  */
-export async function settleHandoffCheckpoint(deps: ExecutionDriverDeps, runId: string, requestId: string, report: ExecutionReport): Promise<boolean> {
+export async function settleHandoffCheckpointWithOperations(deps: ExecutionDriverDeps, runId: string, requestId: string, report: ExecutionReport, ops: Pick<HandoffOperations, "archiveDriveRun" | "dropResultCopyAfterSettle">): Promise<boolean> {
   const { store } = deps;
   const run = readDriverRun(store, runId);
   const raw = report.candidate;
   if (run.drive === undefined || raw === null || raw.stopProof === null) throw new ControlError("recovery-blocked", `handoff-candidate-missing:${runId}`);
-  const archive = await archiveDriveRun(deps, runId, raw.stopProof, report);
+  const archive = await ops.archiveDriveRun(deps, runId, raw.stopProof, report);
   const record = readRun(store, runId);
   const candidate: Candidate = {
     groupId: record.groupId, workItemId: record.workItemId, taskId: record.taskId, runId, generation: record.generation,
@@ -585,6 +592,6 @@ export async function settleHandoffCheckpoint(deps: ExecutionDriverDeps, runId: 
   });
   // Change-sized runs spec 2026-11-19 §5.6 (P0, review I2): the H-settle committed; the copy goes as at every recoverable
   // settle (a partial archive keeps it).
-  if (settled) await dropResultCopyAfterSettle(deps, runId, run.drive.sourceDir);
+  if (settled) await ops.dropResultCopyAfterSettle(deps, runId, run.drive.sourceDir);
   return settled;
 }

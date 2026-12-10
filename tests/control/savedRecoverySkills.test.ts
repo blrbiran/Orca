@@ -13,6 +13,9 @@ import { readWorkClaimEnvelope } from "../../src/control/webDispatch.js";
 import { FIXTURE_OTHER_AGENT_ID } from "./fixtures/agents.js";
 import { driverHarness, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { loop } from "./fixtures/taskLoop.js";
+import { requestState, stop } from "./fixtures/handoffHarness.js";
+import { settlementArtifact } from "../../src/control/usageSettlement.js";
+import type { StartEnvelope } from "../../src/control/executionPort.js";
 
 /**
  * Syncskill integration spec §10.6, D3: a saved-result recovery's inspection input mirrors A2. The source run's envelope
@@ -115,6 +118,27 @@ describe("a saved-result recovery's inspection input", { timeout: 60_000 }, () =
     expect((envelope.work as { contract: { context: { repoPath: string } } }).contract.context.repoPath).toBe(recorded.drive!.workspacePath);
     expect(recorded.savedDispatch).toMatchObject({ state: "never-submitted", envelopeHash: sha256Canonical(envelope) });
     expect(JSON.parse(readCanonicalRecord(t.h.store, recorded.drive!.envelopeHash!))).toEqual(envelope);
+  });
+
+  it("records a no-dispatch proof after H inspects the recovery's rebuilt envelope", async () => {
+    const fake = await fakeSyncskill();
+    const inspected: StartEnvelope[] = [];
+    const t = await harness([{ taskId: "a", agent: CLAUDE, loop: loop("a") }], fake, {
+      wrapPort: (port) => ({ ...port, inspect: async (envelope) => { inspected.push(envelope); return { kind: "absent" }; } }),
+    });
+    const runId = fabricateRecovery(t, await t.claim());
+    const [requestId] = await stop(t);
+    expect(requestId).toBeDefined();
+    await t.driver().round();
+    expect(requestState(t, requestId!)).toBe("settled-restartable");
+    expect(inspected).toHaveLength(1);
+    const run = t.body(runId);
+    expect(inspected[0]!.work.sourceDir).toBe(run.drive.sourceDir);
+    expect(t.fake.calls.accept).toEqual([]);
+    expect(JSON.parse(settlementArtifact(t.h.store, run.savedNoDispatch).toString())).toMatchObject({
+      schema: "orca-saved-result-no-dispatch-v1", runId, envelopeHash: sha256Canonical(inspected[0]!),
+      inspection: "absent", controllerState: "never-submitted", handoffRequestId: requestId,
+    });
   });
 
   it("keeps a recovery run without skills byte-identical to a plain rebuild", async () => {
