@@ -3,11 +3,11 @@
   "runId": "orca-dev-f0c32a3b",
   "runtime": "claude-code",
   "sessionRef": "f0c32a3b-9e08-4faa-9783-f706f57345cb",
-  "writtenAt": "2026-12-10T16:54:25.682Z",
-  "head": "ef63717dbf06d2c787eed3b173d0f8c851ad9686",
+  "writtenAt": "2026-12-10T16:55:37.213Z",
+  "head": "a9b3557b7d0c32aa9a152398a6b5f5218548756c",
   "level": {
     "kind": "reading",
-    "level": 358176,
+    "level": 359487,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
@@ -30,18 +30,18 @@
   ],
   "measurements": [
     {
-      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=<pin-realpath>/dist/cli.js npm test -- --base e5da8e93 --maxWorkers=3 --reporter=dot",
-      "exitCode": 1,
-      "commit": "ef63717dbf06d2c787eed3b173d0f8c851ad9686",
-      "observedAt": "2026-12-10T16:54:23.589Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-bCwxoz/1.txt"
+      "command": "git merge-base --is-ancestor refactor/644-r14-pump main",
+      "exitCode": 0,
+      "commit": "a9b3557b7d0c32aa9a152398a6b5f5218548756c",
+      "observedAt": "2026-12-10T16:55:35.204Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-GtrPpB/1.txt"
     },
     {
       "command": "node scripts/check-imports.mjs",
       "exitCode": 0,
-      "commit": "ef63717dbf06d2c787eed3b173d0f8c851ad9686",
-      "observedAt": "2026-12-10T16:54:25.630Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-bCwxoz/2.txt"
+      "commit": "a9b3557b7d0c32aa9a152398a6b5f5218548756c",
+      "observedAt": "2026-12-10T16:55:37.158Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-f0c32a3b-GtrPpB/2.txt"
     }
   ]
 }
