@@ -14,6 +14,7 @@ import type { WebControlService } from "../control/webService.js";
 import type { WebCommandResult } from "../control/webServiceTypes.js";
 import { registeredDirProject } from "../flow/flowCommands.js";
 import { advanceFlowRuns, startFlowRun } from "../flow/kernel.js";
+import { outsideFlowLane } from "../flow/lane.js";
 import { withAdmission } from "./controlLifecycle.js";
 import type { PanelFlow } from "./flowAssembly.js";
 
@@ -43,7 +44,7 @@ export function createOrchestrationPump(deps: OrchestrationPumpDeps) {
     process.stderr.write(`orca-control: flow pass failed: ${message}\n`);
   };
   const flowPass = async (flow: PanelFlow): Promise<void> => {
-    try { await advanceFlowRuns(flow.deps); flowFailure = null; }
+    try { await outsideFlowLane(() => advanceFlowRuns(flow.deps)); flowFailure = null; }
     catch (error) { flowFailed(error instanceof Error ? error.message : String(error)); }
   };
   const pump = (): Promise<void> => {

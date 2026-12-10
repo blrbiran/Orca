@@ -1,4 +1,3 @@
-import { FlowCatalogueUnavailable } from "./refusal.js";
 /**
  * Flow engine spec §14.2 (plan Task 15, C19): the flow control verbs. Every verb is one command on the `@flows` scope,
  * whose revision is always 0 (as the corrections scope): the kernel's own checks guard each act -- a message is deduped
@@ -19,11 +18,13 @@ import { advanceRun, answerNeeds, FlowRefusal, latestByStep, loadRun, parkIfHeld
 import { answerAsk } from "./kinds/ask.js";
 import { answerFlowClarify, flowClarifyConsensus } from "./kinds/clarify.js";
 import type { ExecutionBody } from "./kinds/registry.js";
+import { inFlowLane } from "./lane.js";
 import { acceptMessage } from "./messages.js";
 import { answerFeedbackClarify } from "./feedback/intake.js";
 import { holdableAfter } from "./marks.js";
 import { planStep } from "./planStep.js";
 import { POOL_EXHAUSTED } from "./pool.js";
+import { FlowCatalogueUnavailable } from "./refusal.js";
 import { discardPlan, proposePlan, runPlan } from "./rerun.js";
 import { appendMessage, getFlowRun, listExecutions } from "./store.js";
 
@@ -96,8 +97,20 @@ function success(context: WebCommandContext, result: Result): { status: number; 
   } };
 }
 
-/** A replay or a stale revision answers before anything is done; otherwise the kernel acts and its outcome is booked. */
+const pendingCommands = new WeakMap<ControlStore, Map<string, Promise<void>>>();
+
+/** Keep preflight, the asynchronous effect and booking in one turn per ID in the store's @flows scope. */
 export async function applyFlowCommand(deps: FlowCommandDeps, command: FlowCommand): Promise<CommandSuccessV1 | CommandErrorBodyV1> {
+  let turns = pendingCommands.get(deps.store);
+  if (turns === undefined) pendingCommands.set(deps.store, turns = new Map());
+  const run = (turns.get(command.commandId) ?? Promise.resolve()).then(() => applyFlowCommandInTurn(deps, command));
+  const tail = run.then(() => undefined, () => undefined);
+  turns.set(command.commandId, tail);
+  try { return await run; }
+  finally { if (turns.get(command.commandId) === tail) turns.delete(command.commandId); }
+}
+
+async function applyFlowCommandInTurn(deps: FlowCommandDeps, command: FlowCommand): Promise<CommandSuccessV1 | CommandErrorBodyV1> {
   const replay = preflightWebCommand<CommandSuccessV1 | CommandErrorBodyV1>(deps.store, command); if (replay) return replay.body;
   let result: Result;
   try {
@@ -176,7 +189,10 @@ async function act(flow: FlowDeps, command: FlowCommand, projects: () => Readonl
       return enacted.state === "running" ? { kind: "flow-effect-done", recordId: p.recordId, action: p.action, state: "running" }
         : { kind: "flow-effect-done", recordId: p.recordId, action: p.action, state: "restaged", replacedBy: enacted.recordId };
     }
-    case "flow-pool": return raisePool(flow, command.payload.runId, command.payload.raiseTokens, who, command.commandId);
+    case "flow-pool": {
+      const { runId, raiseTokens } = command.payload;
+      return inFlowLane(runId, () => raisePool(flow, runId, raiseTokens, who, command.commandId));
+    }
     case "flow-plan-step": {
       const p = command.payload;
       await planStep(flow, { flowRunId: p.runId, planNo: p.planNo, stepKey: p.stepKey, choice: p.choice, by: who.by, via: who.via });

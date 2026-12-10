@@ -27,6 +27,7 @@ it("a fresh flow awaits the current ordered catalogue, but a start replay and na
     expect(await w.start(input)).toEqual(started);
     await w.advance();
     expect(read).toHaveBeenCalledTimes(1);
+    expect(children.counts()).toEqual({ opens: 1, dispatches: 1 });
     expect([...children.opened.values()].map(c => c.plan.agent)).toEqual([{ agent: "codex", model: "first-model" }]);
   } finally { await w.dispose(); }
 });
@@ -34,11 +35,12 @@ it("a fresh flow awaits the current ordered catalogue, but a start replay and na
 it("roleless work reports failed selection, then retries the same draw with today's default", async () => {
   const { w, children } = await workWorld(false);
   try {
-    const read = vi.spyOn(w.deps, "agents").mockImplementation(() => { throw new Error("catalogue offline"); });
+    const read = vi.spyOn(w.deps, "agents");
     const { flowRunId } = await w.start({ templateRef: "builtin/one" });
     expect(read).not.toHaveBeenCalled();
+    read.mockRejectedValueOnce(new Error("catalogue offline"));
     await w.advance();
-    expect(children.opened.size).toBe(0);
+    expect(children.counts().opens).toBe(0);
     expect(getFlowRun(w.store, flowRunId)?.body).toMatchObject({lastError: {message: "catalogue offline"}});
     const work = w.latest(flowRunId, "work");
     expect(work).toMatchObject({seq: 1, state: "running", childGroupId: null});
@@ -54,5 +56,6 @@ it("roleless work reports failed selection, then retries the same draw with toda
     expect(body.lastError).toBeUndefined();
     await w.advance();
     expect(read).toHaveBeenCalledTimes(2);
+    expect(children.counts()).toEqual({ opens: 1, dispatches: 1 });
   } finally { await w.dispose(); }
 });

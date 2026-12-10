@@ -5,11 +5,13 @@
  * configured delivery and keeps the lock), while `stage-only` is not loosened and `local`/`cost` are untouched. The
  * confirm card is the person's: `flow-effect` is human-only.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { schedulesPass } from "../../src/control/schedules/pass.js";
+import { insertSchedule, readFire, readSchedule, type ScheduleFire } from "../../src/control/schedules/store.js";
+import { FlowCatalogueUnavailable } from "../../src/flow/refusal.js";
 import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
 import { createAdmissionGate } from "../../src/control/admissionGate.js";
 import type { ScheduleBody } from "../../src/control/schedules/model.js";
-import type { ScheduleFire } from "../../src/control/schedules/store.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { enactEffect } from "../../src/flow/effects.js";
 import { openAsks, startFlowRun, type FlowDeps } from "../../src/flow/kernel.js";
@@ -43,6 +45,40 @@ const projectEffects = (store: ControlStore, effects: Record<string, string>) =>
   store.transaction(() => writeRepositorySettingsBody(store, REPO, { workspaceMode: "worktree", revision: 1, flows: { effects } }));
 
 describe("C6 a scheduled flow fire", () => {
+  it("retries the same occurrence after a reported catalogue outage without logging another scheduler crash", async () => {
+    const tpl = template("external");
+    const w = await flowWorld({ t: { ...tpl, yaml: tpl.yaml.replace("effects:", "roles: {worker: {tier: low}}\neffects:") } });
+    try {
+      const id = "sch-catalogue";
+      const now = Date.UTC(2026, 11, 11, 9);
+      w.store.transaction(() => {
+        w.store.db.prepare("INSERT INTO usage_calendar(singleton,time_zone,week_start) VALUES (1,'UTC',1)").run();
+        insertSchedule(w.store, { id, projectId: REPO, kind: "flow", revision: 1, body: {
+          id, projectId: REPO, name: "daily", kind: "flow", cron: "0 9 * * *", enabled: true,
+          start: { kind: "flow", template: "builtin/t@3", params: {} },
+          createdBy: "ana", createdVia: "web", createdAt: now,
+          updatedBy: "ana", updatedVia: "web", updatedAt: now,
+          enabledBy: "ana", enabledVia: "web", enabledAt: now,
+          state: { lastSlot: now - 86_400_000, tz: "UTC", failureStreak: 0, paused: false, pausedReason: null },
+        } });
+      });
+      const read = vi.spyOn(w.deps, "agents");
+      read.mockRejectedValueOnce(new FlowCatalogueUnavailable("catalogue offline"));
+      read.mockRejectedValueOnce(new FlowCatalogueUnavailable("catalogue offline"));
+      const deps = { store: w.store, startFlow: flowScheduleStarter({ deps: w.deps }, () => [{ repoId: REPO, path: w.folder }], createAdmissionGate()) };
+      const first = await schedulesPass(deps, now);
+      expect(readFire(w.store, id, 1)).toMatchObject({ outcome: "starting", flowRunId: null });
+      const retry = await schedulesPass(deps, now + 1000);
+      expect(readFire(w.store, id, 1)).toMatchObject({ outcome: "starting", flowRunId: null });
+      expect(readSchedule(w.store, id)?.body.state.failureStreak).toBe(0);
+      expect([first.crashes, retry.crashes]).toEqual([[], []]);
+      expect(await schedulesPass(deps, now + 2000)).toEqual({ crashes: [] });
+      expect(readFire(w.store, id, 1)).toMatchObject({ outcome: "started", flowRunId: expect.any(String) });
+      expect(readFire(w.store, id, 2)).toBeNull();
+      expect(read).toHaveBeenCalledTimes(3);
+    } finally { await w.dispose(); }
+  });
+
   it("stores by/via/origin/params/templateRef and the operator; the external step parks; the person's confirm runs it", async () => {
     const children = fakeChildPort();
     const asked: Array<{ by: string; operatorId: string }> = [];

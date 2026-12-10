@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { sha256Canonical } from "../control/canonicalJson.js";
 import type { ControlStore } from "../control/store.js";
 import { loadRun, ranOnInputsOf, stepOf, type FlowDeps } from "./kernelBase.js";
+import { inFlowLane } from "./lane.js";
 import { FlowRefusal } from "./refusal.js";
 import type { ExecutionBody, LoadedRun } from "./kinds/registry.js";
 import { flowLayers, resolveLevel, type ResolvedLevel } from "./settings.js";
@@ -127,10 +128,16 @@ export type EnactResult = { state: "running"; recordId: string } | { state: "res
  * record whose inputs moved since it was staged is not enacted: a new record is staged in its place and returned.
  */
 export async function enactEffect(deps: FlowDeps, recordId: string, by: string, via: string, command: "confirm" | "enact" = "enact"): Promise<EnactResult> {
+  const record = getEffect(deps.store, recordId);
+  if (record === null) throw new FlowRefusal("flow-message-target-missing", recordId);
+  return inFlowLane(record.flowRunId, () => enactInLane(deps, recordId, record.flowRunId, by, via, command));
+}
+
+async function enactInLane(deps: FlowDeps, recordId: string, flowRunId: string, by: string, via: string, command: "confirm" | "enact"): Promise<EnactResult> {
   openRecord(deps.store, recordId);
   // §5.4 (T18 enact): the person's folder edits are taken before the step starts, as before any execution; one that
   // moves what the record was staged on restages it below, so the person enacts what will actually run.
-  await deps.kernel.driftBeforeExecution(deps, getEffect(deps.store, recordId)!.flowRunId);
+  await deps.kernel.driftBeforeExecution(deps, flowRunId);
   const { record, execution } = openRecord(deps.store, recordId);
   const run = loadRun(deps.store, record.flowRunId);
   const step = stepOf(run, record.stepKey);

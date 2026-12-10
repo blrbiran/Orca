@@ -9,6 +9,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 const inLane = new AsyncLocalStorage<ReadonlySet<string>>();
 const tails = new Map<string, Promise<void>>();
 
+/** A kicked background turn inherits async context, but owns none of the caller's lanes. */
+export function outsideFlowLane<T>(work: () => T): T {
+  return inLane.exit(work);
+}
+
 export async function inFlowLane<T>(flowRunId: string, work: () => Promise<T>): Promise<T> {
   const held = inLane.getStore();
   if (held?.has(flowRunId) === true) return work();

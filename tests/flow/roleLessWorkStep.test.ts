@@ -46,7 +46,8 @@ describe.skipIf(!realBinary)("a work step without a role (T18 acceptance finding
         return child !== undefined && runtime.store.db.prepare("SELECT count(*) AS n FROM runs WHERE group_id=?").get(child)!.n !== 0;
       }, 180_000, "the child to be dispatched", 100);
       expect(readBudgetProposal(runtime.store, child!).state).toBe("confirmed");
-      expect(readArchivedPlan(runtime.store, child!).plan.agent).toMatchObject({ agent: runtime.flow!.deps.agents()[0]!.agent });
+      // The pinned capabilities response orders the fixture's installation IDs as Claude, Codex.
+      expect(readArchivedPlan(runtime.store, child!).plan.agent).toMatchObject({ agent: "claude" });
       await runtime.shutdown();
     } finally { await w.teardown(); }
   });

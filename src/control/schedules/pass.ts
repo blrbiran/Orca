@@ -14,7 +14,8 @@ import { readGroupIntegration } from "../integrationScheme.js";
 import type { ImportDefaults } from "../planImport.js";
 import type { ControlStore } from "../store.js";
 import { canonicalTimeZone, readUsageCalendar } from "../usageCalendar.js";
-import { FlowRefusal, uuidOf } from "../../flow/kernel.js";
+import { uuidOf } from "../../flow/kernel.js";
+import { FlowCatalogueUnavailable, FlowRefusal } from "../../flow/refusal.js";
 import { firedGroupId, type ScheduleBody, type ScheduleState } from "./model.js";
 import {
   insertFire, listActiveFires, listLiveSchedules, listOpenGroupFires, listStartingFires, readSchedule, settleFire, writeScheduleState,
@@ -262,6 +263,18 @@ function recordGroupFire(deps: SchedulePassDeps, fire: ScheduleFire, now: number
   });
 }
 
+/** A catalogue outage was already reported by the reader. Keep the occurrence starting so it can retry. */
+async function startAndSettle(deps: SchedulePassDeps, fire: ScheduleFire, schedule: ScheduleBody): Promise<void> {
+  try {
+    settleStarted(deps.store, fire, await startOf(deps, fire, schedule));
+  } catch (error) {
+    if (error instanceof FlowCatalogueUnavailable) return;
+    const code = refusalCode(error);
+    if (code === null) throw error;
+    settleFailed(deps.store, fire, code);
+  }
+}
+
 async function resumeFire(deps: SchedulePassDeps, fire: ScheduleFire): Promise<void> {
   const row = readSchedule(deps.store, fire.scheduleId);
   const signalled = alreadyStarted(deps.store, fire, row?.body ?? null);
@@ -276,13 +289,7 @@ async function resumeFire(deps: SchedulePassDeps, fire: ScheduleFire): Promise<v
     settleFailed(deps.store, fire, "schedule-disabled");
     return;
   }
-  try {
-    settleStarted(deps.store, fire, await startOf(deps, fire, row.body));
-  } catch (error) {
-    const code = refusalCode(error);
-    if (code === null) throw error;
-    settleFailed(deps.store, fire, code);
-  }
+  await startAndSettle(deps, fire, row.body);
 }
 
 /**
@@ -353,14 +360,7 @@ export async function evaluateSchedule(deps: SchedulePassDeps, row: ScheduleRow,
       scheduleId: row.id, slot, at: now, expectedLastSlot: from, lastSlot: slot, outcome: "starting",
       commandId: `orca-auto-schedule-${row.id}-${slot}`, lateMs, missed, creditedTo,
     });
-    // §7.2 steps 7-8: the start is idempotent; a refusal settles `failed`, any other throw stays a crash.
-    try {
-      settleStarted(store, fire, await startOf(deps, fire, schedule));
-    } catch (error) {
-      const code = refusalCode(error);
-      if (code === null) throw error;
-      settleFailed(store, fire, code);
-    }
+    await startAndSettle(deps, fire, schedule);
   } catch (error) {
     if (error instanceof ControlError && (error.detail === "schedule-slot-taken" || error.detail === "schedule-state-changed")) return;
     throw error;

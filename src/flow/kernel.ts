@@ -56,7 +56,7 @@ import { childSettled, consumeAtBoundary, consumeInterventions, dropUndeliveredN
 import { heldBy, markPointer } from "./marks.js";
 import { advanceIntakes, completeIntakeCall, feedbackForWork, hasBusyIntake } from "./feedback/intake.js";
 import { expansionParams, paramsIdentity, resolveStartParams, storeImages } from "./params.js";
-import { FlowRefusal } from "./refusal.js";
+import { FlowCatalogueUnavailable, FlowRefusal } from "./refusal.js";
 import {
   appendQueued, compositionFor, definitionOf, kindFor, latestByStep, loadRun, markStateOf, parallel, ranOnInputsOf, recordOfExecution, stepOf, vaultOf, writeRecord,
   type AgentCandidate, type FlowDeps, type FlowKernel,
@@ -712,12 +712,18 @@ export async function resumeExecution(deps: FlowDeps, run: LoadedRun, execution:
   // queued on -- else the next pass would see the basis moved and run the step (an external effect) a second time.
   const index = run.template.steps.findIndex((s) => s.id === execution.stepKey);
   const body: ExecutionBody = { ...(rest as ExecutionBody), basis: basisOf(run, index, listHeads(deps.store, run.row.id)), ranOnInputs: ranOnInputsOf(deps.store, run, execution.stepKey) };
-  deps.store.transaction(() => finishExecution(deps.store, key, execution.state, "running", deps.now(), { body }));
-  const running: ExecutionRow = { ...execution, state: "running", body };
-  const kind = kindFor(deps, stepOf(run, execution.stepKey));
-  if (kind === undefined) await applyOutcome(deps, run, running, "running", { failed: { reason: `kind-not-available:${execution.kind}` } });
-  else await applyOutcome(deps, run, running, "running", await guardCompose(deps, run, () => kind.start(contextFor(deps, run, running))));
-  if (getFlowRun(deps.store, run.row.id)?.state === "done") setFlowRunState(deps.store, run.row.id, "done", "running");
+  const step = stepOf(run, execution.stepKey);
+  deps.store.transaction(() => {
+    finishExecution(deps.store, key, execution.state, "running", deps.now(), { body });
+    if (getFlowRun(deps.store, run.row.id)?.state === "done") setFlowRunState(deps.store, run.row.id, "done", "running");
+  });
+  const kind = kindFor(deps, step);
+  // The ordinary pass opens work without a recorded child. This also covers a restart and honors a pause before opening.
+  if (kind === undefined || step.kind !== "work") {
+    const running: ExecutionRow = { ...execution, state: "running", body };
+    if (kind === undefined) await applyOutcome(deps, run, running, "running", { failed: { reason: `kind-not-available:${execution.kind}` } });
+    else await applyOutcome(deps, run, running, "running", await guardCompose(deps, run, () => kind.start(contextFor(deps, run, running))));
+  }
   await advanceRun(deps, run.row.id);
 }
 
@@ -983,14 +989,26 @@ async function passRun(deps: FlowDeps, run: LoadedRun): Promise<boolean> {
  */
 async function settleRunning(deps: FlowDeps, run: LoadedRun): Promise<boolean> {
   const latest = latestByStep(listExecutions(deps.store, run.row.id));
+  const pendingChildren: ExecutionRow[] = [];
   for (const step of run.template.steps) {
     const current = latest.get(step.id);
     if (current?.state !== "running") continue;
     const body = current.body as ExecutionBody & { callResult?: FlowCallResult };
-    if (step.kind === "work" && body.call === undefined && await pollChild(deps, run, current)) return true;
+    if (step.kind === "work" && body.call === undefined) {
+      if (current.childGroupId === null) pendingChildren.push(current);
+      else if (await pollChild(deps, run, current)) return true;
+    }
     if (body.callResult !== undefined && body.call !== undefined) {
       await completeFlowCall(deps, { flowRunId: run.row.id, stepKey: step.id, seq: current.seq }, body.callResult.rawOutput, body.callResult.failure, body.callResult.detail ?? null);
       return true;
+    }
+  }
+  // Settle work already sent before attempting selection again. Only the child that needs the catalogue waits on it.
+  for (const current of pendingChildren) {
+    try { if (await pollChild(deps, run, current)) return true; }
+    catch (error) {
+      if (!(error instanceof FlowCatalogueUnavailable)) throw error;
+      recordRunError(deps, run.row.id, error.message);
     }
   }
   return false;
@@ -1029,22 +1047,24 @@ export async function advanceFlowRuns(deps: FlowDeps): Promise<void> {
   // Gaps spec §4.2, §5.3: every run with open work that is not stopped. A `done` or `paused` run is passed for its
   // feedback intakes (passRun's first stage); a paused run's open plan and its deadlines still wait for the resume.
   for (const flowRunId of listRunsWithOpenWork(deps.store)) {
-    if (getFlowRun(deps.store, flowRunId)?.state === "stopped") continue;
-    // A clean pass clears the error after it, but only when the pass itself recorded none: a diagnostic this pass
-    // records (a pause stop that never completed) must outlive its own clean end, and one that persists is written
-    // once, not cleared and written again every tick.
-    erroredThisPass.delete(flowRunId);
-    let failed: string | null = null;
-    try { await advanceRun(deps, flowRunId); }
-    catch (error) { failed = error instanceof Error ? error.message : String(error); }
-    if (failed === null) {
-      if (erroredThisPass.has(flowRunId)) continue;
-      try { recordRunError(deps, flowRunId, null); }
-      catch (error) { process.stderr.write(`orca-flow: run ${flowRunId}: clearing lastError failed: ${error instanceof Error ? error.message : String(error)}\n`); }
-      continue;
-    }
-    try { recordRunError(deps, flowRunId, failed); }
-    catch (error) { process.stderr.write(`orca-flow: run ${flowRunId}: ${failed} (not recorded: ${error instanceof Error ? error.message : String(error)})\n`); }
+    await inFlowLane(flowRunId, async () => {
+      if (getFlowRun(deps.store, flowRunId)?.state === "stopped") return;
+      // A clean pass clears the error after it, but only when the pass itself recorded none: a diagnostic this pass
+      // records (a pause stop that never completed) must outlive its own clean end, and one that persists is written
+      // once, not cleared and written again every tick.
+      erroredThisPass.delete(flowRunId);
+      let failed: string | null = null;
+      try { await advanceRun(deps, flowRunId); }
+      catch (error) { failed = error instanceof Error ? error.message : String(error); }
+      if (failed === null) {
+        if (erroredThisPass.has(flowRunId)) return;
+        try { recordRunError(deps, flowRunId, null); }
+        catch (error) { process.stderr.write(`orca-flow: run ${flowRunId}: clearing lastError failed: ${error instanceof Error ? error.message : String(error)}\n`); }
+        return;
+      }
+      try { recordRunError(deps, flowRunId, failed); }
+      catch (error) { process.stderr.write(`orca-flow: run ${flowRunId}: ${failed} (not recorded: ${error instanceof Error ? error.message : String(error)})\n`); }
+    });
   }
 }
 
@@ -1065,8 +1085,14 @@ export function recordRunError(deps: FlowDeps, flowRunId: string, message: strin
 /** Advance one run at its boundaries (a message, a plan run or an answer moved it). */
 export async function advanceRun(deps: FlowDeps, flowRunId: string): Promise<void> {
   await inFlowLane(flowRunId, async () => {
-    for (let pass = 0; pass < 1000; pass += 1) {
-      if (!(await passRun(deps, loadRun(deps.store, flowRunId)))) break;
+    try {
+      for (let pass = 0; pass < 1000; pass += 1) {
+        if (!(await passRun(deps, loadRun(deps.store, flowRunId)))) break;
+      }
+    } catch (error) {
+      if (!(error instanceof FlowCatalogueUnavailable)) throw error;
+      // An existing run still owns this work. The pump retries it without changing the command that moved it.
+      recordRunError(deps, flowRunId, error.message);
     }
   });
 }
