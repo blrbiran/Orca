@@ -200,4 +200,33 @@ describe("the browser and layer boundaries", () => {
     expect(after.status, after.stdout).toBe(1);
     expect(JSON.parse(after.stdout).addedBoundaries).toEqual(["contract-back-edge src/contracts/a.ts -> src/control/queries.ts"]);
   });
+
+  it("fails a control module that imports panel by value, and accepts the same path as a type-only import", () => {
+    // Round eleven §9.16: panel assembles control, never the reverse. The value edge is red; the type edge is exempt
+    // because it vanishes at build time and couples nothing at load.
+    const root = tree({
+      [t("control/store")]: "export const one = 1;\n",
+      [t("panel/server")]: "export const two = 2; export type T = { t: 1 };\n",
+    }, []);
+    expect(run(root).status).toBe(0);
+    write(root, t("control/store"), 'export const one = 1;\nimport type { T } from "../panel/server.js";\nexport type S = T;\nvoid one;\n');
+    expect(run(root).status, run(root).stdout).toBe(0);
+    write(root, t("control/store"), 'export const one = 1;\nimport { two } from "../panel/server.js";\nvoid one; void two;\n');
+    const after = run(root, "--json");
+    expect(after.status, after.stdout).toBe(1);
+    expect(JSON.parse(after.stdout).addedBoundaries).toEqual(["control-imports-panel src/control/store.ts -> src/panel/server.ts"]);
+  });
+
+  it("fails a shared module that reaches a business layer by value, and accepts a shared-to-shared import", () => {
+    const root = tree({
+      [shared("cost")]: 'export { one } from "./more.js";\n',
+      [shared("more")]: "export const one = 1;\n",
+      [t("control/store")]: "export const three = 3;\n",
+    }, []);
+    expect(run(root).status).toBe(0);
+    write(root, shared("more"), 'import { three } from "../control/store.js";\nexport const one = 1; void three;\n');
+    const after = run(root, "--json");
+    expect(after.status, after.stdout).toBe(1);
+    expect(JSON.parse(after.stdout).addedBoundaries).toEqual(["shared-not-a-leaf src/shared/more.ts -> src/control/store.ts"]);
+  });
 });

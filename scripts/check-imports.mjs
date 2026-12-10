@@ -209,6 +209,29 @@ for (const file of files) {
     if (CONTRACT_FORBIDDEN.some((prefix) => rel(target).startsWith(prefix))) boundaryViolations.add(`contract-back-edge ${rel(file)} -> ${rel(target)}`);
   }
 }
+
+// Layer direction (four-repository master design §5.1, round eleven §9.16): a lower layer may not import the layer that
+// assembles it. Only *value* edges count — a type-only import vanishes at build time and couples nothing at load, so the
+// few shared protocol types are exempt. The baseline records today's violations (they may only shrink): a new
+// control→panel or shared→business value edge is red, and an existing one leaving shrinks the set on the next --write.
+const LAYER_RULES = [
+  // panel above control: control may not reach up into the HTTP/assembly layer.
+  { name: "control-imports-panel", from: "src/control/", into: "src/panel/" },
+  // shared is a leaf of pure values both sides need; it may not reach into any business layer.
+  { name: "shared-not-a-leaf", from: "src/shared/", into: ["src/control/", "src/panel/", "src/scheduler/", "src/service/", "src/flow/", "src/commands/"] },
+];
+for (const file of files) {
+  const from = rel(file);
+  for (const { name, from: prefix, into } of LAYER_RULES) {
+    if (!from.startsWith(prefix)) continue;
+    const targets = Array.isArray(into) ? into : [into];
+    for (const target of dependencies(file).value) {
+      if (target.startsWith("external:") || !tracked.has(target)) continue;
+      const to = rel(target);
+      if (targets.some((p) => to.startsWith(p))) boundaryViolations.add(`${name} ${from} -> ${to}`);
+    }
+  }
+}
 const sortedBoundaries = [...boundaryViolations].sort();
 current.boundaries = sortedBoundaries;
 

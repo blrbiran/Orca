@@ -207,5 +207,9 @@
   "webTypeGraph": {
     "srcFiles": 91
   },
-  "boundaries": []
+  "boundaries": [
+    "control-imports-panel src/control/orphans.ts -> src/panel/controlOptions.ts",
+    "control-imports-panel src/control/orphans.ts -> src/panel/projectsFile.ts",
+    "control-imports-panel src/control/webProtocol.ts -> src/panel/operations.ts"
+  ]
 }
