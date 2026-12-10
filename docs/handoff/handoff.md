@@ -78,9 +78,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **明确为「已做、无需再做」**：SyncSkill push 自 2026-12-08 已批量化（`batched-push.test.ts`）；pull 由 R10-E 批量化。S11-2「push 剩余」是陈旧条目，撤回。
 - **其他仓本轮落地（不在本仓 main，各在自己仓）**：
   - **ccloop** `perf(persistence): skip an unchanged run-state rewrite`：`writeRunState` 读 `loop-state.json`，字节相等就不写；判据 `fileStore`「不变的状态不重写」按 inode 判；门 16 文件／368 绿；clone 里删掉比较后该判据红（变异证明）。
-  - **ccmem** `feat(release): snapshot the runnable tree and back up the store`：`admin release build/list/show --verify`（tree snapshot＋`build-info.json`＋逐文件 sha256 清单＋依赖闭包）＋`admin store backup`（VACUUM INTO，不覆盖）。**`release use` 未做**：它要改真 plist＋重启 daemon，需单独 spec＋review。判据 `admin-release-command`（5），`--verify` 删掉重哈希后红；63 条相关测试绿。
+  - **ccmem** `feat(release): snapshot the runnable tree and back up the store` ＋ `feat(release): use a built release and roll it back`（独立 review 后修）：`admin release build/list/show --verify/use/rollback`＋`admin store backup`。`build` 快照 runnable tree（含 `.claude-plugin`）＋`build-info.json`＋逐文件 sha256 清单；`use` 改 plist（`O_NOFOLLOW` 读、保留 mode）＋两个软链并 `bootout`/`bootstrap`，状态最后原子提交；`rollback` 先校验再一步还原。所有路径可 env 改道，`CCMEM_TEST_MODE` 拒默认安装路径。判据 5＋6（含 A→B→A 假 launchctl），`--verify`／plist 重写／状态提交三处变异见红。**未在真 daemon 上跑 `use`**（真 launchctl/plist 由人执行）。`release use` 后会改写真 plist 与 `~/.claude/plugins/ccmem`、`/usr/local/bin/ccmem`。
   - **SyncSkill** `test(receiver): the recovery matrix for a disconnect at each publication stage`：8 条判据点名断连落点——两次 rename 之间留 backup（恢复一次后拒绝）、陈旧 backup 不覆盖后来的发布、双 backup 判 ambiguous、批量 promote 保留已提升并删 batch 根、缺 staged skill 只自身失败、manifest 原子且 `.bak` 是上一版、`remove-staging` 拒 live 路径、`scan-skills` 只列 live。receiver **没有 resume**，重试就是一次全新发布，这些性质使「没有 resume 也安全」。删掉 `live-present` 守卫后两条判据红（变异证明）；8/8 绿，typecheck 0。**SyncSkill 的独立回滚演练（A→B→A）仍未做。**
-- **本轮未做、留给下一会话（各带可执行 oracle，见 §9.16.D）**：S11-3 ccmem 持久 intake（第一生产者 `recordWriteHistory`，前置 writer-exclusion gate）；S11-2 的 `release use`＋A→B→A 演练；S11-6 退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件，两处都是 2,900 行级互调，不是小切片）；S11-7 双门测试裁决（需 `test:dedup --witness` 长跑）；SyncSkill 的独立回滚演练（恢复矩阵已做，见上）。
+- **本轮未做、留给下一会话（各带可执行 oracle，见 §9.16.D）**：S11-3 ccmem 持久 intake（第一生产者 `recordWriteHistory`，前置 writer-exclusion gate）；ccmem `release use` 的**真 daemon A→B→A 演练**（代码与假 launchctl 演练已做，真 launchctl/plist 需人执行）；S11-6 退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件，两处都是 2,900 行级互调，不是小切片）；S11-7 双门测试裁决（需 `test:dedup --witness` 长跑）；SyncSkill 的独立回滚演练（恢复矩阵已做，见上）。
 - **诚实边界**：本轮完成总方案（含两轮 review 纠正）＋5 个代码切片（Orca 层向 gate、Orca R10-B、ccloop writeRunState、ccmem release build/backup、SyncSkill receiver 恢复矩阵）；ccmem intake、release `use`、退环、双门测试、SyncSkill 回滚演练只有设计与 oracle，没有实现。低负载全绿全量门本轮没跑（发版门在第十轮）。
 
 ### 3.上一轮（2026-12-10 第十轮，会话 `c6ce913e`）—— #644：R10 总方案两轮独立 review 后重排；发版（带第七–九轮）；R10-A 测试结果按内容哈希复用；R10-E SyncSkill 批量 pull；R10-F SyncSkill build-info
@@ -1254,7 +1254,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 已实现**（safe-batch，690→558ms per 60 artifacts；判据 C5 先红后绿）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤ccloop `writeRunState`、ccmem `release build/list/show --verify`＋`store backup`、SyncSkill receiver 恢复矩阵（8 条判据）已落地；ccmem `release use`、持久 intake、两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）、双门测试、SyncSkill 独立回滚演练未做，各带可执行 oracle 在 §9.16.D。⑥SyncSkill push 与 pull 都已批量化，无需再做。
+**2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 已实现**（safe-batch，690→558ms per 60 artifacts；判据 C5 先红后绿）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤ccloop `writeRunState`、ccmem `release build/list/show --verify/use/rollback`＋`store backup`、SyncSkill receiver 恢复矩阵（8 条判据）已落地；ccmem 持久 intake、两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）、双门测试、ccmem/SyncSkill 的真机回滚演练未做，各带可执行 oracle 在 §9.16.D。⑥SyncSkill push 与 pull 都已批量化，无需再做。
 
 1. 先读 §3.最新与 §八 第 0 条，再用 `/usr/bin/git ls-remote` 核四仓；本地 `origin/main` 是缓存。Tier 0 每条命令放一个 git 动作、路径用字面量；硬拒后不改写命令绕开。
 2. **门**：`TMPDIR=/tmp ORCA_TEST_ALLOW_LIVE_PANEL=1 ORCA_CCLOOP_BIN=<pin 检出构建的绝对 realpath>/dist/cli.js npm test`。缺构建：`git clone --local` ccloop、checkout 对应 pin、Node 22/npm 10 `npm ci && npm run build`，不指主检出的 `node_modules/ccloop`。已有失败只重跑失败文件并标「重跑，不是门」。待发布才低负载 `test:full`／verify（verify 只在请求 tag 时）。有门在跑不改它在读的检出，不在主仓 `npm ci`。
@@ -1456,8 +1456,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 00. **#644 第十一轮（2026-12-10，会话 `c6ce913e`）待人**：
    - **推送**：本会话有 `allow-push`（约到 2026-12-10T13:44Z）。ccloop、ccmem 的提交**已推**（`ls-remote` 现核）；syncskill 与远端一致。**Orca 的 6 笔被 auto 模式分类器拒绝**（理由：仓库被判为 public、内容是私有架构材料）——人已授权 `origin main`，但闸门不认这条目的地，需人在自己的终端 `git push origin main`（或加一条 Bash 允许规则）。
-   - **已落地**：R10-B safe-batch（690→558ms，判据先红后绿）；ccloop `writeRunState` 不变不重写（变异见红）；ccmem `release build/list/show --verify`＋`store backup`（判据 5 条，`--verify` 变异见红）；SyncSkill receiver 恢复矩阵（8 条，`live-present` 守卫变异见红）。
-   - **未做**（各带可执行 oracle，§9.16.D）：ccmem `release use`＋A→B→A（改真 plist／软链／重启，需单独 spec＋review）；ccmem 持久 intake 第一生产者（激活前过 2026-12-05 writer-exclusion gate）；两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件，均为 2,900 行级互调）；双门测试裁决（需 `test:dedup --witness` 长跑）；SyncSkill 独立回滚演练。
+   - **已落地**：R10-B safe-batch（690→558ms，判据先红后绿）；ccloop `writeRunState` 不变不重写（变异见红）；ccmem `release build/list/show --verify/use/rollback`＋`store backup`（判据 5＋6，含 A→B→A 假 launchctl；`--verify`/plist 重写/状态提交变异见红）；SyncSkill receiver 恢复矩阵（8 条，`live-present` 守卫变异见红）。
+   - **未做**（各带可执行 oracle，§9.16.D）：ccmem 持久 intake 第一生产者（激活前过 2026-12-05 writer-exclusion gate）；ccmem `release use` 的**真 daemon A→B→A 演练**（真 launchctl/plist 由人执行）；两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件，均为 2,900 行级互调）；双门测试裁决（需 `test:dedup --witness` 长跑）；SyncSkill 独立回滚演练。
    - **旧待人项仍成立**：轮换三个密钥（已完成）；删残留（`/private/tmp/results-task2-*`、第七轮 scratchpad、`/Users/biran/code/skills/orca/.wt-644-r9-*`、旧 ccmem 备份）；第八轮 profile 安装／付费 context-handoff 验收／`context-continuations-exhausted` UI；两个 `branch -D` 分支与 4 个 Orca 等价分支（命令见本节末「第十轮」条）。
 
 00a. **#644 第十轮（2026-12-10，会话 `c6ce913e`）待人**：
