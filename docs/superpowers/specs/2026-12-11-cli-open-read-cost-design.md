@@ -167,4 +167,3 @@ The preceding text is kept verbatim. These four corrections override it; where t
 4. **Baseline parity is not expected to fail.** §6 criterion 4's “before any candidate edit, the parity/attribution criteria must fail” is wrong as stated for baseline parity. Parity criteria are expected to pass on the unmodified baseline. RED witnesses must target named instrumentation or optimization mutants (for example, removing the field predicate or restoring decoration in a clone), not the baseline itself.
 
 No code, no new measurement, no plan change follows from this correction.
-
