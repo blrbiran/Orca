@@ -30,7 +30,8 @@ describe("orca status checks the ccloop build against the pin (#287)", () => {
   it("fails naming both commits when the dist was built from another one", async () => {
     // mutation (no build-info comparison) -> red here: ok.
     const result = await check(checkout({ commit: OTHER, builtAt: "2026-11-01T00:00:00.000Z" }));
-    expect(result).toMatchObject({ level: "fail", subject: "ccloop", fix: "npm install" });
+    // Ruling (2026-12-11, #675): a compatible npm install can keep the stale dist; recommend a clean lockfile install.
+    expect(result).toMatchObject({ level: "fail", subject: "ccloop", fix: "npm ci" });
     expect(result.fact).toContain(PIN.slice(0, 7));
     expect(result.fact).toContain(OTHER.slice(0, 7));
   });

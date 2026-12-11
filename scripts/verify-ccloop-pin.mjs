@@ -11,7 +11,7 @@
 // ORCA_CCLOOP_DEFAULT_E2E=1, and an all-skipped run exits 0 too.
 // HOME, the four XDG roots and TMPDIR are relocated into a fresh directory (CLAUDE.md Rule 17), removed afterwards.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,8 +48,32 @@ export function runDefaultE2E(repo, extraFiles = []) {
   return { ok, status: run.status, summary };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const result = runDefaultE2E(join(dirname(fileURLToPath(import.meta.url)), ".."));
+function installedPinError(repo) {
+  let pin;
+  try {
+    const spec = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"))?.dependencies?.ccloop;
+    if (typeof spec === "string") pin = /^github:blrbiran\/ccloop#([0-9a-f]{40})$/.exec(spec)?.[1];
+  } catch {}
+  if (!pin) return "package.json does not declare a full ccloop commit pin";
+
+  let commit;
+  try {
+    commit = JSON.parse(readFileSync(join(repo, "node_modules", "ccloop", "dist", "build-info.json"), "utf8"))?.commit;
+  } catch {}
+  if (commit === pin) return null;
+  const actual = typeof commit === "string" && /^[0-9a-f]{40}$/.test(commit) ? `built from ${commit}` : "build identity missing or invalid";
+  return `ccloop is pinned at ${pin}, but the installed build is ${actual}; run npm ci in the Orca checkout`;
+}
+
+const script = realpathSync(fileURLToPath(import.meta.url));
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === script) {
+  const repo = join(dirname(script), "..");
+  const pinError = installedPinError(repo);
+  if (pinError !== null) {
+    console.error(`verify-ccloop-pin: ${pinError}`);
+    process.exit(1);
+  }
+  const result = runDefaultE2E(repo);
   console.log(`verify-ccloop-pin: vitest exit ${result.status}, ${JSON.stringify(result.summary)}`);
   process.exit(result.ok ? 0 : 1);
 }

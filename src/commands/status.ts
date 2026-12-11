@@ -403,7 +403,7 @@ export async function ccloopPinCheck(ctx: CheckContext): Promise<StatusCheck> {
     return { level: "warn", subject: "ccloop", fact: `${pinned.slice(0, 7)} pinned and installed, but ${why}; cannot verify the build${override}`, fix: "npm install" };
   }
   const same = built.commit.startsWith(pinned) || pinned.startsWith(built.commit);
-  if (!same) return { level: "fail", subject: "ccloop", fact: `pinned ${pinned.slice(0, 7)}, but node_modules/ccloop/dist was built from ${built.commit.slice(0, 7)}${override}`, fix: "npm install" };
+  if (!same) return { level: "fail", subject: "ccloop", fact: `pinned ${pinned.slice(0, 7)}, but node_modules/ccloop/dist was built from ${built.commit.slice(0, 7)}${override}`, fix: "npm ci" };
   if (overrideBin !== undefined && overrideBin.length > 0) {
     // The override is a different path from node_modules: what runs is whatever that path was built from, not what was
     // verified above. Read it (tester #582 criterion 3) instead of printing it.
