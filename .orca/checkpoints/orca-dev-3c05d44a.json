@@ -3,11 +3,11 @@
   "runId": "orca-dev-3c05d44a",
   "runtime": "claude-code",
   "sessionRef": "3c05d44a-04c6-4ed7-be7c-bb3e7f19d8be",
-  "writtenAt": "2026-12-11T18:22:54.740Z",
-  "head": "ed455cac4debd51eda67d913a8f5673d6d02c919",
+  "writtenAt": "2026-12-11T18:24:47.224Z",
+  "head": "9cb6db271662345ff67b85c492dafa77f86722dc",
   "level": {
     "kind": "reading",
-    "level": 481439,
+    "level": 499023,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
@@ -16,7 +16,7 @@
   "next": [
     "#636 is fast-forwarded into local SyncSkill main at 96d2441 with a controller-run npm test exit 0 (102 files, 1222 passing, 0 skipped); do not rebuild the installed CLI or push without a current request.",
     "Read the S14 main-equivalent gate verdicts and the #689 main gate exit before any Orca push or deployment; #689 is still holding the gate lock. S14 main-equivalent exited 1 (two control-peer-timeout in evidenceReaderScoped); its rerun 46/46 is a rerun, not a gate.",
-    "Read the store-restore evidence review, then run the affected gate on the candidate before integrating it into current main; do not mix it with the driver partial index.",
+    "Read the store-restore evidence review, then run the affected gate on the candidate before integrating it into current main; do not mix it with the driver partial index. A current-main whole gate is running in /tmp/orca-1212-s14.YnNkQn to decide whether the S14 red is load or real.",
     "Rebuild #672/#674 candidate onto current main and rerun its affected gate; its current 8/111 green tree predates #689.",
     "#678 remains unintegrated until a test proves every fake writer has exited before the temporary directories are deleted; #679/#680 need their setup-scope gate.",
     "Read /tmp/orca-1212-read.L8OUdW/readouts.log when the synthetic socket + real CLI probe finishes; do not claim a production read-path win from a single synthetic A/B."
@@ -36,16 +36,16 @@
     {
       "command": "git status --porcelain=v1",
       "exitCode": 0,
-      "commit": "ed455cac4debd51eda67d913a8f5673d6d02c919",
-      "observedAt": "2026-12-11T18:22:54.649Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-6t4XBM/1.txt"
+      "commit": "9cb6db271662345ff67b85c492dafa77f86722dc",
+      "observedAt": "2026-12-11T18:24:47.143Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-fFWjn6/1.txt"
     },
     {
       "command": "git diff --check",
       "exitCode": 0,
-      "commit": "ed455cac4debd51eda67d913a8f5673d6d02c919",
-      "observedAt": "2026-12-11T18:22:54.683Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-6t4XBM/2.txt"
+      "commit": "9cb6db271662345ff67b85c492dafa77f86722dc",
+      "observedAt": "2026-12-11T18:24:47.172Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-fFWjn6/2.txt"
     }
   ]
 }
