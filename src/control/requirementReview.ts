@@ -43,7 +43,7 @@ import type { AdmissionGate } from "./admissionGate.js";
 import type { FrozenSlot } from "./agentSelection.js";
 import type { ControlStore } from "./store.js";
 import { offPlanFactLines } from "./offPlanWrites.js";
-import { fullContentFooter, fullContentHeader, lintCriterion, LISTING_LIMITS, reviewMaterialSegments, storedChecked, storedListing, type Inspected } from "./reviewEvidence.js";
+import { changedFilesName, fullContentFooter, fullContentHeader, lintCriterion, listFooter, listHeader, listTextSafe, LISTING_LIMITS, REVIEW_LIST_MATERIAL_MAX_BYTES, REVIEW_REASON_PATH_BYTES, reviewMaterialSegments, singleLineJsonString, storedChecked, storedListing, verifiedListSegments, type Inspected, type ReviewList, type ReviewListMaterial } from "./reviewEvidence.js";
 import { failureNamesLine } from "./failureNames.js";
 import { preexistingFailureFactLines, reportedBaseCheckPending } from "./preexistingFailure.js";
 import type { Amount } from "./types.js";
@@ -71,9 +71,25 @@ export const NAMED_FILES_MAX_BYTES = 128 * 1024;
 const REASK_TEXT: Readonly<Record<string, string>> = {
   "checked-empty": "an evidence item's `checked` is empty; say what you verified there.",
   "prohibition-unlisted": "this is a prohibition answered met without an `inspected` listing; list what you examined and every relevant occurrence, verbatim.",
-  "inspected-unshown": "an `inspected` path is not in the material above (a changed file's diff, a file shown in full, or an orca: record).",
+  "inspected-unshown": "an `inspected` path is not in the material above (a changed file's diff, a file shown in full, a marked changed-files list, or an orca: record).",
   "occurrence-unshown": "an occurrence's text is not in that path's own material above (a removed `-` line does not count); copy it verbatim.",
+  "list-line-not-null": "a changed-files listing has no line numbers; give `line: null` for each of its occurrences.",
 };
+/**
+ * #689 §2.6: a refusal line. `inspected-unshown` carries a bounded JSON path; decode only to validate it, then encode
+ * again with line separators escaped, so nothing decoded is emitted raw and the line stays single-line.
+ */
+function reaskLine(reason: string): string {
+  const head = reason.split(":", 1)[0]!;
+  const text = REASK_TEXT[head] ?? reason;
+  if (head !== "inspected-unshown") return text;
+  const payload = reason.slice(head.length + 1);
+  if (!payload.startsWith('"') || payload.length > 6 * REVIEW_REASON_PATH_BYTES + 2) return text;
+  let decoded: unknown;
+  try { decoded = JSON.parse(payload); } catch { return text; }
+  return typeof decoded === "string" && decoded.length > 0 && Buffer.byteLength(decoded, "utf8") <= REVIEW_REASON_PATH_BYTES
+    ? `${text} The refused path was ${singleLineJsonString(decoded)}.` : text;
+}
 export const REQUIREMENT_REVIEW_USAGE_UNKNOWN = "requirement-review-usage-unknown";
 export const MAX_AUTO_FIX_ROUNDS = 2;
 
@@ -180,12 +196,48 @@ export type ReviewDirectory = { key: string; state: "unchanged" } | { key: strin
   | { key: string; state: "changed"; kind: "repository" | "folder"; base: string; tip: string; changedFiles: ChangedFile[]; diff: string; truncated: boolean; share: number };
 /** #337 §4.1: a folder group's heading, in place of a repository group's `The group's diff against its base:`. */
 export const FOLDER_DIFF_HEADING = "The folder's changes: before = the copy of the folder Orca took when the work started; after = the work Orca will place into the folder:";
-const fileLine = (f: ChangedFile): string => `- ${f.status} ${f.path} ${f.bytes} ${f.sha256}${!f.binary ? "" : f.kind === undefined ? " (binary: named only, its bytes are not shown)" : ` (binary: ${f.kind}; its other bytes are not shown)`}`;
+const fileStatusPath = (f: ChangedFile): string => `${f.status} ${listTextSafe(f.path) ? f.path : singleLineJsonString(f.path)}`;
+const fileLine = (f: ChangedFile, short = fileStatusPath(f)): string => `- ${short} ${f.bytes} ${f.sha256}${!f.binary ? "" : f.kind === undefined ? " (binary: named only, its bytes are not shown)" : ` (binary: ${f.kind}; its other bytes are not shown)`}`;
 const FILES_HEADING = "Files the group changed (status, path, bytes, sha256; for a binary file, its type and stored pixel size (EXIF rotation is not read) when Orca could read them from its header):";
-function directoryLines(directories: readonly ReviewDirectory[]): string[] {
-  return directories.flatMap((d) => d.state === "unchanged" ? ["", `Directory ${d.key}: no changes.`]
+/** #689 §2.3: what the list shows, and the one name it may be cited by. */
+const CHANGED_FILES_NOTE = "A marked changed-file list shows path membership and listed metadata (status, byte count, sha256 and any binary header facts), not file contents. Use its exact marked name as `path` in `evidence` or `inspected`, with `line: null` on evidence items and occurrences. An occurrence must quote a complete displayed row or its exact status and path. An unmarked list is not citable by list name.";
+const LIST_UNREFERENCEABLE = "(This changed-file list is not citable.)";
+/** #689: one changed-file list as the emitter sees it; `name: null` renders it without markers (never citable). */
+interface ListPart { name: string | null; rows: Array<{ short: string; text: string }> }
+type ReviewPart = string | ListPart;
+const listPart = (name: string, files: readonly ChangedFile[], namedFiles: readonly { path: string }[] = []): ListPart => {
+  const collision = files.some((f) => f.path === changedFilesName()) || namedFiles.some((f) => f.path === name);
+  const safe = listTextSafe(name) && files.every((f) => listTextSafe(f.path) && listTextSafe(f.status));
+  return { name: collision || !safe ? null : name, rows: files.map((f) => {
+    const short = fileStatusPath(f);
+    return { short, text: fileLine(f, short) };
+  }) };
+};
+function finalizeParts(parts: readonly ReviewPart[]): { prompt: string; lists: ReviewList[] } {
+  const lines: string[] = [], lists: ReviewList[] = [];
+  // Indices are line indices into the joined prompt, not element indices: an earlier element (the idea, a criterion)
+  // may contain newlines, and a marker's index must count those too.
+  let lineCount = 0;
+  const push = (text: string): void => { lines.push(text); lineCount += text.split("\n").length; };
+  for (const part of parts) {
+    if (typeof part === "string") { push(part); continue; }
+    if (part.name === null) { push(LIST_UNREFERENCEABLE); for (const row of part.rows) push(row.text); continue; }
+    const headerLine = lineCount;
+    push(listHeader(part.name));
+    const rows = part.rows.map((row, index) => ({ line: headerLine + 1 + index, shortEnd: 2 + row.short.length, short: row.short }));
+    for (const row of part.rows) push(row.text);
+    const footerLine = lineCount;
+    push(listFooter(part.name));
+    lists.push({ name: part.name, headerLine, footerLine, rows });
+  }
+  return { prompt: lines.join("\n"), lists };
+}
+function directoryLines(directories: readonly ReviewDirectory[], citable: boolean): ReviewPart[] {
+  return directories.flatMap((d): ReviewPart[] => d.state === "unchanged" ? ["", `Directory ${d.key}: no changes.`]
     : d.state === "gone" ? ["", `Directory ${d.key}: Orca's work branch is gone; not shown.`]
-    : ["", `Directory ${d.key} (${d.kind}): files changed and diff, before = ${d.base.slice(0, 12)}, after = ${d.tip.slice(0, 12)}:`, ...d.changedFiles.map(fileLine), d.diff,
+    : ["", `Directory ${d.key} (${d.kind}): files changed and diff, before = ${d.base.slice(0, 12)}, after = ${d.tip.slice(0, 12)}:`,
+      ...(citable ? [listPart(changedFilesName(d.key), d.changedFiles)] : [
+        ...(d.changedFiles.length === 0 ? [] : [LIST_UNREFERENCEABLE]), ...d.changedFiles.map((file) => fileLine(file))]), d.diff,
       ...(d.truncated ? [`(Directory ${d.key}: the diff was cut at ${d.share} bytes; the rest was not shown to you.)`] : [])]);
 }
 /**
@@ -233,7 +285,7 @@ function acceptanceBaselineLines(baseline: AcceptanceBaseline): string[] {
 }
 /** #542 Revision 1 R1.5: the plan and accepted-conflict sections keep the accepted text; this says which text decides. */
 export const AMENDED_CRITERIA_NOTE = "Criteria marked amended were changed after acceptance; where the accepted plan or the accepted conflicts below quote a criterion's accepted text, the current text above decides.";
-export function buildReviewPrompt(input: { idea: string; statement: string; criteria: ReadonlyArray<CurrentCriterion>; openBranches: readonly string[];
+export interface ReviewPromptInput { idea: string; statement: string; criteria: ReadonlyArray<CurrentCriterion>; openBranches: readonly string[];
   /** #542: the person's own text answers from the active clarification chain. */
   humanAnswers?: ReadonlyArray<{ id: string; question: string; answer: string; recommendedAnswer: string }>;
   /** #557: the conflicts the person accepted with the plan. */
@@ -245,7 +297,24 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
   /** #544 §2.5: files a criterion names, whole at the reviewed tip (single-directory groups); how many the budget left out. */
   namedFiles?: ReadonlyArray<{ path: string; content: string; cut: boolean }>; namedFilesOmitted?: number;
   /** #544 §2.4: why Orca refused this round's first answer (the re-ask). */
-  reask?: ReadonlyArray<{ criterionId: string; reason: string }> }): string {
+  reask?: ReadonlyArray<{ criterionId: string; reason: string }> }
+
+/** #544 callers build the string; #689 adds the renderer's citable rows beside it. */
+export function buildReviewPrompt(input: ReviewPromptInput): string { return renderReviewPrompt(input).prompt; }
+
+/**
+ * #689 §2.2: the prompt and the list material the same emitter recorded while writing it. If the material would
+ * exceed its cap, a second pass renders every list without markers, so no list is citable that round.
+ */
+export function renderReviewPrompt(input: ReviewPromptInput): { prompt: string; material: ReviewListMaterial } {
+  const first = finalizeParts(composeReviewParts(input, true));
+  const material: ReviewListMaterial = { promptSha256: createHash("sha256").update(first.prompt, "utf8").digest("hex"), lists: first.lists };
+  if (Buffer.byteLength(JSON.stringify(material), "utf8") <= REVIEW_LIST_MATERIAL_MAX_BYTES) return { prompt: first.prompt, material };
+  const second = finalizeParts(composeReviewParts(input, false));
+  return { prompt: second.prompt, material: { promptSha256: createHash("sha256").update(second.prompt, "utf8").digest("hex"), lists: [] } };
+}
+
+function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): ReviewPart[] {
   const multi = input.directories !== undefined;
   return [
     "You are Orca's requirement reviewer. A group of tasks implemented the requirement below; its tasks' checks passed on the result.",
@@ -297,9 +366,12 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
     ...(input.facts === undefined || input.facts.length === 0 ? [] : ["", "What Orca recorded beyond the diff:", ...input.facts]),
     "",
     // #337: a binary file's type and stored pixel size, read by Orca from its header, are facts the reviewer may cite by path.
-    ...(multi ? [`${FILES_HEADING.slice(0, -1)}, by directory; each directory's diff is against its own base:`, ...directoryLines(input.directories!)] : [
+    // #689: the same rows carry a marker pair and the name they may be cited by; the note says what they show.
+    ...(multi ? [`${FILES_HEADING.slice(0, -1)}, by directory; each directory's diff is against its own base:`, CHANGED_FILES_NOTE, ...directoryLines(input.directories!, citableLists)] : [
       FILES_HEADING,
-      ...input.changedFiles.map(fileLine),
+      CHANGED_FILES_NOTE,
+      ...(citableLists ? [listPart(changedFilesName(), input.changedFiles, input.namedFiles)] : [
+        ...(input.changedFiles.length === 0 ? [] : [LIST_UNREFERENCEABLE]), ...input.changedFiles.map((file) => fileLine(file))]),
       "",
       input.folder === true ? FOLDER_DIFF_HEADING : "The group's diff against its base:",
       input.diff,
@@ -311,7 +383,7 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
       ...(input.namedFilesOmitted !== undefined && input.namedFilesOmitted > 0 ? [`(${input.namedFilesOmitted} more named file(s) were not shown: the ${NAMED_FILES_MAX_BYTES}-byte budget was spent)`] : [])]),
     // #544 §2.4: the first answer's refusal, so the second can repair exactly that.
     ...(input.reask === undefined || input.reask.length === 0 ? [] : ["", "Orca refused your previous answer for this round:",
-      ...input.reask.map((entry) => `- ${entry.criterionId}: ${REASK_TEXT[entry.reason.split(":")[0]!] ?? entry.reason}`)]),
+      ...input.reask.map((entry) => `- ${entry.criterionId}: ${reaskLine(entry.reason)}`)]),
     "",
     // Tester #343 (spec 2026-11-17 S5): the review prompt carries no version marker (the contract's schema id
     // `orca-requirement-review-contract-v1` names the call's contract, not this text); this is the change that added fixableBy.
@@ -324,7 +396,7 @@ export function buildReviewPrompt(input: { idea: string; statement: string; crit
     "- fixableBy, for every criterion, says who could meet it: \"work\" when changing files in the repository (or, for a folder group, the folder) can meet it; \"plan\" when it is about the accepted plan itself (its tasks, their targetPaths, dependsOn or order), which no change to files alters; \"person\" when only the person can decide (their instructions contradict each other, or it depends on a fact outside the repository). Orca opens an automatic fix task only for not-met criteria that are \"work\".",
     "If a not-met criterion asks for a change that contradicts an explicit human restriction and a required check, add checkConflict: {criterionId, requiredCheck, because}; \"checkConflict\": null when there is none. Name the exact check and the person's instruction; do not assume that two red test runs have the same cause. Orca will stop automatic repair for review, not waive the check.",
     "Every criterion id above must appear exactly once.",
-  ].join("\n");
+  ];
 }
 
 function latestCriteriaRound(rounds: ReturnType<typeof readRounds>) {
@@ -1068,11 +1140,12 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
       ...(comparison === undefined ? {} : { tipIdentities: comparison.tipIdentities, baseIdentities: comparison.baseIdentities }),
       ...(suite.baseline === undefined ? {} : { baseExits: [...suite.baseline.exits], ...(suite.baseline.tail === undefined ? {} : { baseTail: cutUtf8(suite.baseline.tail, 2_000) }) }),
     };
+    const rendered = renderReviewPrompt({ ...inputs, ...changes, facts, ...(typeof contract?.note === "string" ? { note: contract.note } : {}),
+      acceptanceFailed: acceptance?.result === "failed", ...(acceptanceBaseline === undefined ? {} : { acceptanceBaseline }),
+      ...(multi === null ? await namedFiles(repo, tip, inputs.criteria, changes.changedFiles, changes.truncated, orcaOwnPaths(body, folder)) : {}),
+      ...(reaskOf(contract?.reask) === undefined ? {} : { reask: reaskOf(contract?.reask)! }) });
     return {
-      prompt: buildReviewPrompt({ ...inputs, ...changes, facts, ...(typeof contract?.note === "string" ? { note: contract.note } : {}),
-        acceptanceFailed: acceptance?.result === "failed", ...(acceptanceBaseline === undefined ? {} : { acceptanceBaseline }),
-        ...(multi === null ? await namedFiles(repo, tip, inputs.criteria, changes.changedFiles, changes.truncated, orcaOwnPaths(body, folder)) : {}),
-        ...(reaskOf(contract?.reask) === undefined ? {} : { reask: reaskOf(contract?.reask)! }) }),
+      prompt: rendered.prompt, material: rendered.material,
       responseSchema: { ...requirementReviewResponseSchema }, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS,
     };
   },
@@ -1090,9 +1163,12 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     }
     if (classified.result === "invalid") return { classified, failure: null } satisfies ReviewSettled;
     // #544 §2.4: the listing checked against the material this call was shown (L1-L4); never a verdict change.
-    const segments = reviewMaterialSegments(sentPrompt(deps.store, run.runId) ?? "");
+    const prompt = sentPrompt(deps.store, run.runId) ?? "";
+    const segments = reviewMaterialSegments(prompt);
+    // #689: the changed-file list is citable only from material frozen at A2 and verified against this exact prompt.
+    const lists = verifiedListSegments((run as { drive?: { reviewMaterial?: unknown } }).drive?.reviewMaterial, prompt);
     const texts = new Map(reviewInputsOf(deps.store, run.groupId, body).criteria.map((c) => [c.id, c.text] as const));
-    const lint = Object.fromEntries(classified.answers.map((answer) => [answer.id, lintCriterion(answer, texts.get(answer.id) ?? "", segments, REVIEW_RECORD_PATHS)]));
+    const lint = Object.fromEntries(classified.answers.map((answer) => [answer.id, lintCriterion(answer, texts.get(answer.id) ?? "", segments, REVIEW_RECORD_PATHS, lists)]));
     return { classified, failure: null, lint } satisfies ReviewSettled;
   },
   classify: classifyReviewOutput,

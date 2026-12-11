@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { artifactSchema, idSchema, runFailureCauseSchema, safeInteger } from "./schema.js";
+import { artifactSchema, idSchema, reviewListMaterialSchema, runFailureCauseSchema, safeInteger } from "./schema.js";
 import { lockSkillSchema } from "../skills/syncskill.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { pendingEntrySchema } from "./runLedger.js";
@@ -153,6 +153,10 @@ export const driveRecordSchema = z.object({
   // §8.1 step 6: what each directory landed at, beside the primary's `landedCommit`. Defaulted for the same reason.
   landedDirs: z.record(z.string().min(1), commitSchema).nullable().default(null),
   envelopeHash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+  // #689: the changed-file list's citable rows, frozen with `envelopeHash` and `prepared` in A2's one write. Optional:
+  // absent on every run without a requirement review and on every record written before it. A reader that finds it
+  // missing or mismatched fails closed (no citable list), never rebuilds it from the prompt.
+  reviewMaterial: reviewListMaterialSchema.optional().catch(undefined),
   inspectUnknown: safeInteger,
   // Tester follow-up J (#308): accepts re-issued at B' for an execution ccloop reports never claimed by a worker
   // (executionDriver.ts LAUNCH_RELAUNCH_LIMIT). Optional: absent on every run that never needed one; recovery-retry drops it.

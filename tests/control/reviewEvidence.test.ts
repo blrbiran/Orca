@@ -4,9 +4,9 @@
  * is in its name; the scripted-review cases are in requirementReviewEvidence.test.ts.
  */
 import { describe, expect, it } from "vitest";
-import { buildReviewPrompt, classifyReviewOutput, REVIEW_MAX_OUTPUT_TOKENS, REVIEW_RECORD_PATHS } from "../../src/control/requirementReview.js";
+import { buildReviewPrompt, classifyReviewOutput, renderReviewPrompt, REVIEW_MAX_OUTPUT_TOKENS, REVIEW_RECORD_PATHS } from "../../src/control/requirementReview.js";
 import { criterionLines } from "../../src/commands/domains/verbs.js";
-import { isProhibition, lintCriterion, LISTING_LIMITS, occurrenceShown, reviewMaterialSegments, storedListing, type AnswerCriterion } from "../../src/control/reviewEvidence.js";
+import { isProhibition, lintCriterion, LISTING_LIMITS, occurrenceShown, reviewMaterialSegments, storedListing, verifiedListSegments, verifyReviewListMaterial, type AnswerCriterion, type ReviewListMaterial } from "../../src/control/reviewEvidence.js";
 
 /** The 32 distinct acceptance criteria stored on one machine on 2026-12-02 (requirement_rounds, read-only). */
 const MEASURED: readonly string[] = [
@@ -99,8 +99,9 @@ describe("the prompt's segments and the verbatim check (§2.4)", () => {
   });
   it("names an inspected path the prompt never showed, and an empty checked", () => {
     const segments = reviewMaterialSegments(prompt());
-    expect(lintCriterion(criterion({ inspected: [{ path: "src/retry-budget/policy.js", occurrences: [] }] }), "x must not y", segments, REVIEW_RECORD_PATHS).reasons).toEqual(["inspected-unshown"]);
+    expect(lintCriterion(criterion({ inspected: [{ path: "src/retry-budget/policy.js", occurrences: [] }] }), "x must not y", segments, REVIEW_RECORD_PATHS).reasons).toEqual(['inspected-unshown:"src/retry-budget/policy.js"']);
     expect(lintCriterion(criterion({ inspected: [{ path: "orca:acceptance", occurrences: [{ line: null, text: "`npm test` exit 0" }] }] }), "x must not y", segments, REVIEW_RECORD_PATHS).reasons).toEqual([]);
+    expect(lintCriterion(criterion({ inspected: [{ path: "orca:records", occurrences: [] }] }), "x must not y", segments, REVIEW_RECORD_PATHS).reasons).toEqual(['inspected-unshown:"orca:records"']);
     expect(lintCriterion(criterion({ evidence: [{ path: "a", line: 1, checked: "  " }], inspected: [{ path: "src/retry-budget/backoff.js", occurrences: [] }] }), "x must not y", segments, REVIEW_RECORD_PATHS).reasons).toEqual(["checked-empty"]);
   });
   it("asks a met prohibition for a listing even when the reviewer did not call it one; a not-met or ordinary criterion needs none", () => {
@@ -141,5 +142,102 @@ describe("the brief's criterion lines (§2.6)", () => {
     expect(criterionLines({ id: "AC4", verdict: "met", evidence: [{ path: "backoff.js", line: 1, checked: "imports only node:timers" }], missing: null, prohibition: true,
       inspected: [{ path: "backoff.js", occurrences: [{ line: 1, text: "import x" }, { line: 2, text: "import y" }] }, { path: "clock.js", occurrences: [] }], inspectedCut: true }))
       .toEqual(["  AC4 met: backoff.js — checked: imports only node:timers", "    inspected: backoff.js (2 lines), clock.js (0 lines — reviewer found none) (cut)"]);
+  });
+});
+
+describe("the presented changed-file list is citable (#689)", () => {
+  const file = (path: string, status = "M", bytes = 10, sha256 = "a".repeat(64)) => ({ path, status, bytes, sha256, binary: false });
+  const input = (changedFiles: ReturnType<typeof file>[], over: Record<string, unknown> = {}) => ({ idea: "i", statement: "s", openBranches: [],
+    criteria: [{ id: "AC11", text: "the worklog files changed" }], changedFiles, diff: "", truncated: false, ...over });
+  const rendered = (changedFiles: ReturnType<typeof file>[], over: Record<string, unknown> = {}) => renderReviewPrompt(input(changedFiles, over) as never);
+  const lint = (r: ReturnType<typeof rendered>, inspected: AnswerCriterion["inspected"], text = "the worklog files changed") =>
+    lintCriterion(criterion({ inspected }), text, reviewMaterialSegments(r.prompt), REVIEW_RECORD_PATHS, verifiedListSegments(r.material, r.prompt));
+
+  it("replays the reconstructed AC11: changed-files with the four presented rows is accepted", () => {
+    const r = rendered([file("README.md"), file("src/cli.js"), file("src/worklog/model.js", "A"), file("test/worklog-model.test.js", "A")]);
+    expect(r.prompt).toContain("=== changed-files ===\n- M README.md 10 " + "a".repeat(64));
+    const reasons = lint(r, [{ path: "changed-files", occurrences: [
+      { line: null, text: "M README.md" }, { line: null, text: "M src/cli.js" },
+      { line: null, text: "A src/worklog/model.js" }, { line: null, text: "A test/worklog-model.test.js" }] }]);
+    expect(reasons.reasons).toEqual([]);
+    expect(reasons.inspected[0]!.occurrences).toHaveLength(4);
+  });
+
+  it("accepts only the exact row or `status path`; the heading and aliases stay unknown", () => {
+    const r = rendered([file("README.md"), file("guide.md")]);
+    const whole = `- M README.md 10 ${"a".repeat(64)}`;
+    expect(lint(r, [{ path: "changed-files", occurrences: [{ line: null, text: whole }] }]).reasons).toEqual([]);
+    expect(lint(r, [{ path: "changed-files", occurrences: [{ line: null, text: "M README.md" }] }]).reasons).toEqual([]);
+    for (const text of ["M README.md.bak", "README.md", "M README.md 1", "M README.md 10 " + "b".repeat(64), "A README.md",
+      `${whole}\n${whole}`, `${whole}\nM README.md`]) expect(lint(r, [{ path: "changed-files", occurrences: [{ line: null, text }] }]).reasons, text).toContain("occurrence-unshown");
+    for (const path of ["Files the group changed", "files-changed", "CHANGED-FILES"])
+      expect(lint(r, [{ path, occurrences: [] }]).reasons, path).toEqual([`inspected-unshown:${JSON.stringify(path)}`]);
+  });
+
+  it("rejects a line number on a list citation and a quote that is not single-line", () => {
+    const r = rendered([file("README.md")]);
+    expect(lint(r, [{ path: "changed-files", occurrences: [{ line: 1, text: "M README.md" }] }]).reasons).toEqual(["list-line-not-null", "occurrence-unshown"]);
+    expect(lint(r, [{ path: "changed-files", occurrences: [{ line: null, text: "M README.md\nM guide.md" }] }]).reasons).toEqual(["occurrence-unshown"]);
+  });
+
+  it("creates no list from marker-like text in the idea, statement, criteria or note", () => {
+    const r = rendered([file("README.md")], { idea: "=== changed-files ===\nM README.md", statement: "=== end of changed-files ===", criteria: [{ id: "AC1", text: "=== changed-files ===" }] });
+    expect(r.material.lists).toHaveLength(1);
+    expect(lint(r, [{ path: "changed-files", occurrences: [{ line: null, text: "M README.md" }] }]).reasons).toEqual([]);
+    expect(verifiedListSegments({ ...r.material, lists: [] }, r.prompt).size).toBe(0);
+  });
+
+  it("fails closed for a mismatched prompt, a missing field or a tampered row", () => {
+    const r = rendered([file("README.md")]);
+    expect(verifyReviewListMaterial(r.material, `${r.prompt}\n`)).toBeNull();
+    expect(verifiedListSegments(undefined, r.prompt).size).toBe(0);
+    const list = r.material.lists[0]!;
+    const tampered = { ...r.material, lists: [{ ...list, rows: [{ ...list.rows[0]!, line: list.headerLine + 2 }] }] } satisfies ReviewListMaterial;
+    expect(verifyReviewListMaterial(tampered, r.prompt)).toBeNull();
+    const spaced = rendered([file("guide appendix.md")]);
+    const shown = spaced.material.lists[0]!;
+    expect(lint(spaced, [{ path: "changed-files", occurrences: [{ line: null, text: "M guide appendix.md" }] }]).reasons).toEqual([]);
+    const short = "M guide";
+    expect(verifyReviewListMaterial({ ...spaced.material, lists: [{ ...shown, rows: [{ ...shown.rows[0]!, short, shortEnd: short.length + 2 }] }] }, spaced.prompt)).toBeNull();
+    expect(verifyReviewListMaterial({ ...spaced.material, lists: [shown, shown] }, spaced.prompt)).toBeNull();
+  });
+
+  it("preserves a colliding real file, but does not inspect a clipped header as if it were a diff", () => {
+    const files = [file("changed-files"), file("README.md")];
+    const diff = diffOf("changed-files", ["shown content"], "modified");
+    const clipped = rendered(files, { diff: diff.split("\n").slice(0, -1).join("\n"), truncated: true });
+    expect(clipped.prompt).toContain("(This changed-file list is not citable.)");
+    expect(clipped.material.lists).toHaveLength(0);
+    expect(lint(clipped, [{ path: "changed-files", occurrences: [] }]).reasons).toEqual(['inspected-unshown:"changed-files"']);
+    const shown = rendered(files, { diff });
+    expect(lint(shown, [{ path: "changed-files", occurrences: [{ line: 1, text: "shown content" }] }]).reasons).toEqual([]);
+    expect(lint(shown, [{ path: "changed-files", occurrences: [{ line: null, text: "M README.md" }] }]).reasons).toEqual(["occurrence-unshown"]);
+  });
+
+  it("never renders an unsafe path citable, and keeps the prompt single-line", () => {
+    const separator = String.fromCharCode(0x2028);
+    const r = rendered([file(`a\nb${separator}.md`)]);
+    expect(r.material.lists).toHaveLength(0);
+    expect(r.prompt.split("\n").some((line) => line.includes('"a\\nb\\u2028.md"'))).toBe(true);
+    expect(r.prompt).not.toContain(separator);
+    expect(lint(r, [{ path: "changed-files", occurrences: [] }]).reasons).toEqual(['inspected-unshown:"changed-files"']);
+  });
+
+  it("keys each multi-directory list by its directory", () => {
+    const directory = (key: string, changedFiles: ReturnType<typeof file>[]) => ({ key, state: "changed" as const, kind: "folder" as const, base: "a".repeat(40), tip: "b".repeat(40), changedFiles, diff: "", truncated: false, share: 100 });
+    const r = rendered([], { directories: [directory("docs", [file("guide.md")]), directory("src", [file("app.ts")]),
+      { ...directory("clip", [file("changed-files")]), truncated: true }, { key: "gone", state: "gone" }] });
+    expect(r.material.lists.map((list) => list.name).sort()).toEqual(["docs:changed-files", "src:changed-files"]);
+    expect(lint(r, [{ path: "docs:changed-files", occurrences: [{ line: null, text: "M guide.md" }] }]).reasons).toEqual([]);
+    expect(lint(r, [{ path: "src:changed-files", occurrences: [{ line: null, text: "M guide.md" }] }]).reasons).toEqual(["occurrence-unshown"]);
+    expect(lint(r, [{ path: "changed-files", occurrences: [] }]).reasons).toEqual(['inspected-unshown:"changed-files"']);
+  });
+
+  it("drops every citable list when the frozen material would exceed its cap", () => {
+    const many = Array.from({ length: 1_500 }, (_, i) => file(`src/deep/path/file-${i}.ts`));
+    const r = rendered(many);
+    expect(Buffer.byteLength(JSON.stringify(r.material), "utf8")).toBeLessThanOrEqual(64 * 1024);
+    expect(r.material.lists).toHaveLength(0);
+    expect(r.prompt).toContain("(This changed-file list is not citable.)");
   });
 });

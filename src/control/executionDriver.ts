@@ -1515,14 +1515,17 @@ export async function stepA2SingleCall(deps: ExecutionDriverDeps, runId: string)
   if (purpose === null || run.state !== "start-pending" || run.drive === undefined || run.drive.prepared) return false;
   const prepared = await singleCallHandler(purpose).prepare(deps, run);
   if ("blocked" in prepared) { blockRun(deps, runId, "A2", prepared.blocked); return true; }
+  // #689: the review's citable list rows are frozen in the same write as `envelopeHash` and `prepared`, never in a
+  // second record; a dispatch therefore cannot carry a prompt whose offsets were not frozen with it.
+  const { material: reviewMaterial, ...request } = prepared;
   privateDirectory(run.drive.sourceDir);
-  const envelope = toSingleCallEnvelope(readSingleCallClaimEnvelope(store, run.groupId, runId), run, { sourceDir: run.drive.sourceDir, ...prepared });
+  const envelope = toSingleCallEnvelope(readSingleCallClaimEnvelope(store, run.groupId, runId), run, { sourceDir: run.drive.sourceDir, ...request });
   const envelopeHash = sha256Canonical(envelope);
   return write(deps, () => {
     writeCanonicalRecord(store, run.groupId, envelopeHash, canonicalBytes(envelope).toString("utf8"));
     const current = readDriverRun(store, runId);
     if (current.state !== "start-pending" || current.drive === undefined || current.drive.prepared) return false;
-    current.drive = { ...current.drive, envelopeHash, prepared: true };
+    current.drive = { ...current.drive, envelopeHash, prepared: true, ...(reviewMaterial === undefined ? {} : { reviewMaterial }) };
     saveDriverRun(store, current);
     return true;
   });

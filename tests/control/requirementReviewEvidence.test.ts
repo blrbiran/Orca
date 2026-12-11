@@ -4,12 +4,14 @@
  * stands and the listing is only marked unverified -- the group never waits on a person for it. A not-met prohibition's
  * listed lines reach the fix task. Files a criterion names are shown whole. Rule 17: temp stores and repositories only.
  */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readArchivedContract } from "../../src/control/queries.js";
-import { NAMED_FILE_MAX_BYTES } from "../../src/control/requirementReview.js";
+import { NAMED_FILE_MAX_BYTES, REQUIREMENT_REVIEW_HANDLER } from "../../src/control/requirementReview.js";
 import { reviewLines } from "../../src/commands/domains/verbs.js";
 import { groupSummarySchema } from "../../src/control/webProtocol.js";
-import { readGroupSummary } from "../../src/panel/controlViews.js";
+import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import { git } from "./fixtures/driverHarness.js";
 
@@ -143,6 +145,84 @@ describe("files a criterion names are shown whole (#544 §2.5)", () => {
       await w.runAll();
       await w.t.until(w.driver, () => reviewCalls(w).length > 0, 120);
       expect(reviewCalls(w)[0]!.prompt).not.toContain("Files the criteria name");
+    } finally { await w.t.h.dispose(); }
+  }, 240_000);
+});
+
+describe("the presented changed-file list is citable (#689)", () => {
+  it("the reconstructed AC11 settles on the first call with all four listed occurrences", async () => {
+    const occurrences = ["M README.md", "M src/cli.js", "A src/worklog/model.js", "A test/worklog-model.test.js"].map((text) => ({ line: null, text }));
+    const inspected = [{ path: "changed-files", occurrences }];
+    const w = await reviewWorld({ criteria: [{ id: "AC11", text: "Work must not touch paths outside the worklog change" }], harness: {
+      beforeConfirm({ root }) {
+        const repo = join(root, "repo");
+        mkdirSync(join(repo, "src"), { recursive: true });
+        writeFileSync(join(repo, "README.md"), "before\n");
+        writeFileSync(join(repo, "src/cli.js"), "before\n");
+        git(repo, "add", "README.md", "src/cli.js"); git(repo, "commit", "-qm", "base worklog files");
+      },
+      files: (id): Record<string, string> => id === "a" ? { "README.md": "after\n", "src/cli.js": "after\n" }
+        : { "src/worklog/model.js": "model\n", "test/worklog-model.test.js": "test\n" },
+    }, answer: () => ({ outcome: "complete", output: { summary: "reviewed", criteria: [{ id: "AC11", verdict: "met",
+      evidence: [{ path: "changed-files", line: null, checked: "only the four worklog paths changed" }],
+      missing: null, fixableBy: "work", prohibition: true, inspected }] } }) });
+    try {
+      await w.runAll();
+      await w.t.until(w.driver, () => settled(w), 120);
+      expect(reviewCalls(w)).toHaveLength(1);
+      const [call] = reviewCalls(w);
+      expect(call!.prompt).toContain("=== changed-files ===\n- M README.md ");
+      expect(w.t.body(call!.runId).drive).toMatchObject({ prepared: true, envelopeHash: expect.any(String), reviewMaterial: { lists: [{ name: "changed-files" }] } });
+      expect(askedAgain(w)).toEqual([]);
+      expect(w.review()).toMatchObject({ state: "passed" });
+      expect(w.review()!.rounds.at(-1)!.criteria[0]).toMatchObject({ verdict: "met", inspected });
+      expect(w.review()!.rounds.at(-1)!.criteria[0]).not.toHaveProperty("unverified");
+    } finally { await w.t.h.dispose(); }
+  }, 240_000);
+
+  it("malformed optional material withholds only list citations, not the run view or file evidence", async () => {
+    const reply = answer({ verdict: "met", inspected: [{ path: "changed-files", occurrences: [{ line: null, text: "A a" }] },
+      { path: "a", occurrences: [{ line: 1, text: IMPORT }] }] });
+    const w = await reviewWorld({ criteria: PROHIBITION, harness: { files }, answer: () => reply });
+    try {
+      await w.runAll();
+      await w.t.until(w.driver, () => settled(w), 120);
+      const [{ runId }] = reviewCalls(w) as [ReturnType<typeof reviewCalls>[number]];
+      expect(w.review()!.rounds.at(-1)!.criteria[0]).not.toHaveProperty("unverified");
+      const { store } = w.t.h;
+      const run = w.t.body(runId);
+      run.drive.reviewMaterial = { lists: "not-a-list" };
+      store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(run), runId);
+      const view = readControlGroup(store, "epoch-test", "g");
+      expect(view.runs.some((entry) => entry.runId === runId)).toBe(true);
+      expect(view.unreadableRuns ?? []).toEqual([]);
+      expect(JSON.stringify(view)).not.toContain("not-a-list");
+      const evaluated = await REQUIREMENT_REVIEW_HANDLER.evaluate!(w.t.deps, w.t.body(runId), reply.output);
+      expect(evaluated).toMatchObject({ classified: { result: "passed" }, lint: { AC1: {
+        reasons: ['inspected-unshown:"changed-files"'], inspected: [{ path: "changed-files", occurrences: [] },
+          { path: "a", occurrences: [{ line: 1, text: IMPORT }] }],
+      } } });
+    } finally { await w.t.h.dispose(); }
+  }, 240_000);
+
+  it("an unknown path is refused by name in the next prompt; the second failure is unverified and no third call is made", async () => {
+    const separators = String.fromCharCode(0x85, 0x2028, 0x2029);
+    const path = `docs:missing"\\\nfile${separators}`;
+    const w = await reviewWorld({ criteria: PROHIBITION, harness: { files },
+      answer: () => answer({ verdict: "met", inspected: [{ path, occurrences: [] }] }) });
+    try {
+      await w.runAll();
+      await w.t.until(w.driver, () => settled(w), 120);
+      for (let i = 0; i < 3; i += 1) await w.driver.round();
+      expect(reviewCalls(w)).toHaveLength(2);
+      const quoted = JSON.stringify(path).replace(separators, "\\u0085\\u2028\\u2029");
+      const reason = `inspected-unshown:${quoted}`;
+      expect(reviewCalls(w)[1]!.prompt).toContain(`- AC1: an \`inspected\` path is not in the material above (a changed file's diff, a file shown in full, a marked changed-files list, or an orca: record). The refused path was ${quoted}.`);
+      expect(reviewCalls(w)[1]!.prompt).not.toContain(separators);
+      expect(reviewCalls(w)[1]!.prompt.split("\n").filter((line) => line.includes("The refused path was"))).toHaveLength(1);
+      expect(askedAgain(w)).toEqual([expect.objectContaining({ roundNo: 1, reask: [{ criterionId: "AC1", reason }] })]);
+      expect(w.review()).toMatchObject({ state: "passed" });
+      expect(w.review()!.rounds.at(-1)!.criteria[0]).toMatchObject({ verdict: "met", unverified: [reason] });
     } finally { await w.t.h.dispose(); }
   }, 240_000);
 });

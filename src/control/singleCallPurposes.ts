@@ -15,6 +15,7 @@ import { QUOTA_PROBE_HANDLER } from "./quotaProbeCall.js";
 import { NO_CHANGE_JUDGE_HANDLER } from "./noChangeJudge.js";
 import { REQUIREMENT_REVIEW_HANDLER } from "./requirementReview.js";
 import type { DriveRecord } from "./driveRecord.js";
+import type { ReviewListMaterial } from "./reviewEvidence.js";
 
 /**
  * N1 spec §5.1: each purpose registers four things -- build the request and prompt, the JSON schema, classify the output,
@@ -27,7 +28,9 @@ export interface SingleCallRecordFacts {
   /** Tester #358 review (I3): ccloop's errorCode as written, before normalizeSingleCallErrorCode keeps only its head. */
   errorCode?: string | null;
 }
-export interface SingleCallRequest { prompt: string; responseSchema: Record<string, unknown>; maxOutputTokens: number }
+export interface SingleCallRequest { prompt: string; responseSchema: Record<string, unknown>; maxOutputTokens: number;
+  /** #689: the renderer's citable list rows, frozen in the prepared drive record with `envelopeHash`; absent when none. */
+  material?: ReviewListMaterial }
 export interface SingleCallRunRow { runId: string; groupId: string; workItemId: string; estimateId?: unknown; purpose?: unknown; [key: string]: unknown }
 /** What A2 of a single call may use besides the store (phase 2's purposes read the target repository through it). */
 export interface SingleCallPrepareDeps {

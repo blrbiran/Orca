@@ -5,6 +5,8 @@
  * prompt actually showed (L1-L4). A failure never changes a verdict: it is asked again once, then shown as `unverified`.
  * Code does not claim the listing is complete, nor that an occurrence does or does not break the relation.
  */
+import { createHash } from "node:crypto";
+import { reviewListMaterialSchema, type ReviewListMaterial } from "./schema.js";
 
 /**
  * §2.3: the floor under the reviewer's own `prohibition` flag, measured on the 32 criteria stored on one machine: it flags
@@ -23,6 +25,75 @@ export const RECORDS_SEGMENT = "orca:records";
 export const fullContentHeader = (path: string): string => `=== Full content at the reviewed tip: ${path} ===`;
 export const fullContentFooter = (path: string): string => `=== end of ${path} ===`;
 export const RECORDS_HEADING = "What Orca recorded beyond the diff:";
+
+/** #689: the changed-file list's citable names. A list is not a record, so it keeps out of the `orca:` namespace. */
+export const CHANGED_FILES_NAME = "changed-files";
+export const changedFilesName = (key?: string | null): string => key === undefined || key === null ? CHANGED_FILES_NAME : `${key}:${CHANGED_FILES_NAME}`;
+export const listHeader = (name: string): string => `=== ${name} ===`;
+export const listFooter = (name: string): string => `=== end of ${name} ===`;
+export { REVIEW_LIST_MATERIAL_MAX_BYTES, type ReviewListMaterial } from "./schema.js";
+export type ReviewList = ReviewListMaterial["lists"][number];
+
+/** A path or status the prompt can show on one line: no line break, control character or Unicode line separator. */
+const EXTRA_CONTROLS = new RegExp("[" + String.fromCharCode(0x7f) + "-" + String.fromCharCode(0x9f, 0x2028, 0x2029) + "]", "g");
+export const listTextSafe = (text: string): boolean => text.length > 0 && !Array.from(text).some((ch) => {
+  const code = ch.codePointAt(0)!;
+  return code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+});
+
+/** JSON.stringify does not escape every control or line separator. Keep the result valid JSON and single-line. */
+export const singleLineJsonString = (text: string): string => JSON.stringify(text).replace(EXTRA_CONTROLS,
+  (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+export const REVIEW_REASON_PATH_BYTES = 120;
+/** #689 §2.6: an unknown path in a reason, bounded and escaped so the reason stays one line and decodable as JSON. */
+const reasonPath = (path: string): string => singleLineJsonString(cut(path, REVIEW_REASON_PATH_BYTES));
+const unshownReason = (path: string): string => `inspected-unshown:${reasonPath(path)}`;
+
+// fileLine's canonical metadata suffix, read from the right so whitespace (or metadata-like text) in a filename
+// cannot move the boundary. Binary facts are controlled phrases with no byte-count + SHA field of their own.
+const CHANGED_ROW = /^- ([^ ]+ .+) (?:0|[1-9]\d*) (?:[a-f0-9]{64}|-)(?: \(binary: .+\))?$/;
+
+/**
+ * #689 §2.2: the renderer's frozen material is the authority, but only after it is checked against the prompt actually
+ * sent: cap, hash, marker lines, row count and order, and each row's exact `status path` span. Anything else is no
+ * material at all (null): a legacy run, a mismatch, or a malformed field never falls back to scanning for a list.
+ */
+export function verifyReviewListMaterial(value: unknown, prompt: string): ReviewListMaterial | null {
+  const parsed = reviewListMaterialSchema.safeParse(value);
+  if (!parsed.success) return null;
+  if (parsed.data.promptSha256 !== createHash("sha256").update(prompt, "utf8").digest("hex")) return null;
+  const lines = prompt.split("\n");
+  const names = new Set<string>();
+  let previousFooter = -1;
+  for (const list of parsed.data.lists) {
+    if (names.has(list.name) || !listTextSafe(list.name)) return null;
+    names.add(list.name);
+    if (list.headerLine < 0 || list.headerLine >= list.footerLine || list.footerLine >= lines.length) return null;
+    if (list.headerLine <= previousFooter) return null;
+    previousFooter = list.footerLine;
+    if (lines[list.headerLine] !== listHeader(list.name) || lines[list.footerLine] !== listFooter(list.name)) return null;
+    if (list.rows.length !== list.footerLine - list.headerLine - 1) return null;
+    for (const [index, row] of list.rows.entries()) {
+      if (row.line !== list.headerLine + 1 + index) return null;
+      const line = lines[row.line]!;
+      const short = listTextSafe(line) ? CHANGED_ROW.exec(line)?.[1] : undefined;
+      if (short === undefined || short !== row.short || row.shortEnd !== 2 + short.length) return null;
+    }
+  }
+  return parsed.data;
+}
+
+interface ListSegment { quotes: ReadonlySet<string> }
+
+/** The verified lists as citable segments; empty when the frozen material is absent, legacy or mismatched. */
+export function verifiedListSegments(material: unknown, prompt: string): Map<string, ListSegment> {
+  const valid = verifyReviewListMaterial(material, prompt);
+  const out = new Map<string, ListSegment>();
+  if (valid === null) return out;
+  const lines = prompt.split("\n");
+  for (const list of valid.lists) out.set(list.name, { quotes: new Set(list.rows.flatMap((row) => [lines[row.line]!, lines[row.line]!.slice(2, row.shortEnd)])) });
+  return out;
+}
 
 export interface Segment { kind: "diff" | "full" | "records"; lines: string[] }
 
@@ -43,6 +114,7 @@ function diffPath(line: string): string | null {
 export function reviewMaterialSegments(prompt: string): Map<string, Segment> {
   const segments = new Map<string, Segment>();
   const records: string[] = [];
+  const listNameCollisions = new Set<string>();
   let current: Segment | null = null, dirKey: string | null = null, full: string | null = null, inRecords = false;
   for (const line of prompt.split("\n")) {
     if (full !== null) {
@@ -60,14 +132,33 @@ export function reviewMaterialSegments(prompt: string): Map<string, Segment> {
     if (line.startsWith("diff --git a/")) {
       const path = diffPath(line);
       current = path === null ? null : { kind: "diff", lines: [] };
-      if (path !== null) segments.set(dirKey === null ? path : `${dirKey}:${path}`, current!);
+      if (path !== null) {
+        const key = dirKey === null ? path : `${dirKey}:${path}`;
+        segments.set(key, current!);
+        if (path === CHANGED_FILES_NAME) listNameCollisions.add(key);
+      }
       continue;
     }
     if (line === "") { current = null; continue; }
     if (current !== null) current.lines.push(line);
   }
+  // A real `changed-files` path suppresses the list name even when clipped. A header alone does not show that file
+  // for inspection; keep the real file segment only if the prompt carried a hunk row or the binary diff summary.
+  for (const key of listNameCollisions) {
+    const segment = segments.get(key);
+    if (segment?.kind === "diff" && !hasDiffBody(segment.lines)) segments.delete(key);
+  }
   segments.set(RECORDS_SEGMENT, { kind: "records", lines: records });
   return segments;
+}
+
+function hasDiffBody(lines: readonly string[]): boolean {
+  let hunk = false;
+  for (const line of lines) {
+    if (line.startsWith("@@ ") && line.includes(" @@")) hunk = true;
+    else if ((hunk && /^[ +\-]/.test(line)) || /^Binary files .+ differ$/.test(line)) return true;
+  }
+  return false;
 }
 
 const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
@@ -93,21 +184,39 @@ export interface Inspected { path: string; occurrences: Occurrence[] }
 export interface AnswerCriterion { id: string; verdict: "met" | "not-met" | "cannot-judge"; evidence: AnswerEvidence[]; prohibition: boolean; inspected: Inspected[] }
 
 /** L1-L4 for one criterion: the reasons it failed (empty: none) and its listing with every unshown occurrence dropped. */
-export function lintCriterion(criterion: AnswerCriterion, text: string, segments: ReadonlyMap<string, Segment>, recordPaths: ReadonlySet<string>):
+export function lintCriterion(criterion: AnswerCriterion, text: string, segments: ReadonlyMap<string, Segment>, recordPaths: ReadonlySet<string>,
+  lists: ReadonlyMap<string, ListSegment> = new Map()):
   { prohibition: boolean; reasons: string[]; inspected: Inspected[] } {
   const reasons = new Set<string>();
   if (criterion.evidence.some((e) => e.checked.trim() === "")) reasons.add("checked-empty");
   const prohibition = criterion.prohibition || isProhibition(text);
   if (prohibition && criterion.verdict === "met" && criterion.inspected.length === 0) reasons.add("prohibition-unlisted");
   const inspected = criterion.inspected.map((entry) => {
-    const segment = recordPaths.has(entry.path) ? segments.get(RECORDS_SEGMENT) : segments.get(entry.path);
-    if (segment === undefined) { reasons.add("inspected-unshown"); return { path: entry.path, occurrences: [] }; }
-    const kept = entry.occurrences.filter((occurrence) => occurrenceShown(segment, occurrence.text));
+    const segment = recordPaths.has(entry.path) ? segments.get(RECORDS_SEGMENT)
+      : entry.path === RECORDS_SEGMENT ? undefined : segments.get(entry.path);
+    const list = lists.get(entry.path);
+
+    if (segment === undefined && list === undefined) { reasons.add(unshownReason(entry.path)); return { path: entry.path, occurrences: [] }; }
+    if (list !== undefined) {
+      // #689 §2.4: a list citation is row-exact -- the whole shown line or `status path` -- and never multi-line.
+      const kept = entry.occurrences.filter((occurrence) => {
+        if (occurrence.line !== null) { reasons.add("list-line-not-null"); return false; }
+        const quote = stripOneTrailingNewline(occurrence.text);
+        if (!listTextSafe(quote)) return false;
+        return list.quotes.has(quote);
+      });
+      if (kept.length !== entry.occurrences.length) reasons.add("occurrence-unshown");
+      return { path: entry.path, occurrences: kept };
+    }
+    const kept = entry.occurrences.filter((occurrence) => occurrenceShown(segment!, occurrence.text));
     if (kept.length !== entry.occurrences.length) reasons.add("occurrence-unshown");
     return { path: entry.path, occurrences: kept };
   });
   return { prohibition, reasons: [...reasons].sort(), inspected };
 }
+
+const stripOneTrailingNewline = (text: string): string => text.endsWith("\r\n") ? text.slice(0, -2)
+  : text.endsWith("\n") || text.endsWith("\r") ? text.slice(0, -1) : text;
 
 /** A string cut to `bytes` UTF-8 bytes on a character boundary. */
 function cut(text: string, bytes: number): string {

@@ -77,8 +77,9 @@ describe("a multi-directory group's requirement review (#337 C2)", () => {
       const prompt = w.calls[0]!.prompt;
       const tips = { main: git(w.t.repo, "rev-parse", "orca/g"), docs: git(w.t.repositories[flowVaultRepoId(vaultKeyOf(docsFolder(w.t.h.root)))]!, "rev-parse", "orca/g") };
       // mutation M3: base_k = the primary's base for every member -> the docs section's base (and its diff) is wrong, red
-      expect(prompt).toContain(`Directory main (repository): files changed and diff, before = ${workBase(w, "a", "main").slice(0, 12)}, after = ${tips.main.slice(0, 12)}:\n- A a 2 `);
-      expect(prompt).toContain(`Directory docs (folder): files changed and diff, before = ${workBase(w, "b", "docs").slice(0, 12)}, after = ${tips.docs.slice(0, 12)}:\n- A guide.md 6 `);
+      // Ruling (#689): the human authorized necessary predicate updates. Keep each member's base/tip and first row bound to its own marked list.
+      expect(prompt).toContain(`Directory main (repository): files changed and diff, before = ${workBase(w, "a", "main").slice(0, 12)}, after = ${tips.main.slice(0, 12)}:\n=== main:changed-files ===\n- A a 2 `);
+      expect(prompt).toContain(`Directory docs (folder): files changed and diff, before = ${workBase(w, "b", "docs").slice(0, 12)}, after = ${tips.docs.slice(0, 12)}:\n=== docs:changed-files ===\n- A guide.md 6 `);
       expect(prompt).toContain("+++ b/guide.md");
       expect(prompt).toContain("Directory docs (folder): Orca's copy of the folder leaves out: any file over 50 MiB");
       expect(prompt).toContain("- In this group a file's path is always written <key>:<path>");

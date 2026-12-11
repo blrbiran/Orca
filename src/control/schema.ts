@@ -1,6 +1,16 @@
 import { recoveryOfSchema } from "./savedResultProtocol.js";
 import { z } from "zod";
 export const safeInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+
+/** #689: strictly bounded renderer offsets, shared by the persisted run reader and the requirement-review consumer. */
+export const REVIEW_LIST_MATERIAL_MAX_BYTES = 64 * 1024;
+export const reviewListMaterialSchema = z.object({
+  promptSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  lists: z.array(z.object({ name: z.string().min(1), headerLine: safeInteger, footerLine: safeInteger,
+    rows: z.array(z.object({ line: safeInteger, shortEnd: safeInteger, short: z.string().min(1) }).strict()) }).strict()),
+}).strict().refine((material) => Buffer.byteLength(JSON.stringify(material), "utf8") <= REVIEW_LIST_MATERIAL_MAX_BYTES);
+export type ReviewListMaterial = z.infer<typeof reviewListMaterialSchema>;
+
 /**
  * The longest delay a Node timer holds: setTimeout turns anything above 2^31 - 1 ms (about 24.8 days) into 1 ms, and
  * ccloop hands a contract's phase timeout to setTimeout. A phase timeout Orca derives never exceeds it.
