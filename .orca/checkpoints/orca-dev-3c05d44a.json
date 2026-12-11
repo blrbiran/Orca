@@ -3,47 +3,49 @@
   "runId": "orca-dev-3c05d44a",
   "runtime": "claude-code",
   "sessionRef": "3c05d44a-04c6-4ed7-be7c-bb3e7f19d8be",
-  "writtenAt": "2026-12-11T18:12:17.440Z",
-  "head": "8962e5a5bae0e486b1f53b936be5015df658ddd1",
+  "writtenAt": "2026-12-11T18:22:54.740Z",
+  "head": "ed455cac4debd51eda67d913a8f5673d6d02c919",
   "level": {
     "kind": "reading",
-    "level": 455133,
+    "level": 481439,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 2
   },
   "next": [
-    "Read the S14 and #689 post-merge exact-pin exit files and reports before any push. Both candidates exited 0 and are fast-forwarded to local main. The #689 candidate ran 155 files, with 1833 passing, one skipped and seven deferred.",
-    "#678 remains blocked by proof of all fake children exiting before directory deletion; the controller cancelled its own queued gate. #679/#680 are separate setup candidates and need the affected rule's broad gate. Read the #672/#674 candidate result and reattach only against current main.",
-    "The store-restore source-evidence design has been independently reviewed and corrected; the implementation candidate is now in progress in the private fix/1212-restore-lineage clone. Do not fold it into the driver index.",
-    "Finish SyncSkill #636 file-atomicity tasks in the private fix/1212-636-atomic-files clone; keeper is whole-file publication only, not an isolated push transaction."
+    "#636 is fast-forwarded into local SyncSkill main at 96d2441 with a controller-run npm test exit 0 (102 files, 1222 passing, 0 skipped); do not rebuild the installed CLI or push without a current request.",
+    "Read the S14 main-equivalent gate verdicts and the #689 main gate exit before any Orca push or deployment; #689 is still holding the gate lock. S14 main-equivalent exited 1 (two control-peer-timeout in evidenceReaderScoped); its rerun 46/46 is a rerun, not a gate.",
+    "Read the store-restore evidence review, then run the affected gate on the candidate before integrating it into current main; do not mix it with the driver partial index.",
+    "Rebuild #672/#674 candidate onto current main and rerun its affected gate; its current 8/111 green tree predates #689.",
+    "#678 remains unintegrated until a test proves every fake writer has exited before the temporary directories are deleted; #679/#680 need their setup-scope gate.",
+    "Read /tmp/orca-1212-read.L8OUdW/readouts.log when the synthetic socket + real CLI probe finishes; do not claim a production read-path win from a single synthetic A/B."
   ],
   "open": [
-    "S14 itself is fast-forwarded to local Orca main; the exact-pin candidate gate exited 0 with 235 files, 2063 passing, 16 skipped and one file deferred. Main-equivalent post-merge gate and #689 run are separate.",
-    "ccmem #685 patch staged and A10 not staged in their existing worktrees; last combined green is from the preceding session. #686 activation and #656 intake remain blocked by installation/ownership evidence.",
-    "Orca #646 Web open-only is already deployed; keep V1 CLI JSON and totalGroups, measure existing real socket/CLI on one cache before changing them."
+    "Orca main carries S14 and #689 plus checkpoint and handoff commits; no remote push or panel install was performed. The README panels title says S14 default unary; artifact and ownership caveats stand.",
+    "ccmem #685 staged and A10 unstaged in their existing worktrees; last combined 1648-run green is from the preceding session. Qoder post-commit remains unexecuted and un-bypassed in ccmem and ccloop; their rolling handoff edits are uncommitted.",
+    "ccmem #686 activation and #656 intake remain blocked by installation/ownership evidence; #635/#661 should be limited to known nonstandard CHECK diagnosis and #662 to read-only inventory."
   ],
   "awaitingHuman": [
     {
       "kind": "named-authorization",
-      "what": "Qoder post-commit still present in ccmem and ccloop; do not execute or bypass it. The user needs to vet or explicitly handle the hook before code or handoff commits there."
+      "what": "Qoder post-commit still present in ccmem and ccloop; the controller did not run or bypass it, so uncommitted rolling handoff edits there need the human to vet or explicitly handle the hook before committing."
     }
   ],
   "measurements": [
     {
       "command": "git status --porcelain=v1",
       "exitCode": 0,
-      "commit": "8962e5a5bae0e486b1f53b936be5015df658ddd1",
-      "observedAt": "2026-12-11T18:12:17.349Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-QNJ9v1/1.txt"
+      "commit": "ed455cac4debd51eda67d913a8f5673d6d02c919",
+      "observedAt": "2026-12-11T18:22:54.649Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-6t4XBM/1.txt"
     },
     {
       "command": "git diff --check",
       "exitCode": 0,
-      "commit": "8962e5a5bae0e486b1f53b936be5015df658ddd1",
-      "observedAt": "2026-12-11T18:12:17.383Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-QNJ9v1/2.txt"
+      "commit": "ed455cac4debd51eda67d913a8f5673d6d02c919",
+      "observedAt": "2026-12-11T18:22:54.683Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-6t4XBM/2.txt"
     }
   ]
 }
