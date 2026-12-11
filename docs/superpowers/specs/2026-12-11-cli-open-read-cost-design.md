@@ -157,3 +157,14 @@ Carry only: (a) this disposition, (b) the preserved-semantics list, (c) the meas
 
 This appendix is the reviewer's record, not a user decision and not an implementation plan.
 
+## Correction (2026-12-12, session `48287286`) — supersedes four statements above
+
+The preceding text is kept verbatim. These four corrections override it; where they conflict, this section wins.
+
+1. **Session identity.** The header's session is `cf39e14b`; this design and disposition were written in session `48287286`. The base commit `77ef7717` is unchanged.
+2. **`/group-list` V1 does emit `resetRequired: true`.** §4.2's “no `resetRequired` emitted” and §5's “snapshot routes emit no cursor/reset” are wrong for `group-list`. V1 calls `readDecoratedSummary(null)` (`src/panel/controlApi.ts:365`), which calls `readControlSummary` with a null cursor and therefore sets `resetRequired: true` (`src/panel/controlViews.ts:1255-1257`); the route spreads that summary into the response (`controlApi.ts:366`). Any field-driven decoration candidate must preserve that mandatory `resetRequired: true`, not remove it. The `/open-groups` cursor meaning is unchanged.
+3. **Preserving the old count rejects only the proposed replacement.** §1 item 1's “If the count is preserved, the status slice buys no server work” overclaims. Preserving `totalGroups` only shows that the proposed **open-count substitution** is incompatible with V1 facts; it does not prove a status path that keeps the count can never save work. The withdrawn item is the substitution route, not every future status optimization.
+4. **Baseline parity is not expected to fail.** §6 criterion 4's “before any candidate edit, the parity/attribution criteria must fail” is wrong as stated for baseline parity. Parity criteria are expected to pass on the unmodified baseline. RED witnesses must target named instrumentation or optimization mutants (for example, removing the field predicate or restoring decoration in a clone), not the baseline itself.
+
+No code, no new measurement, no plan change follows from this correction.
+
