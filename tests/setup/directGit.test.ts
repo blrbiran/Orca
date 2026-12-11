@@ -1,13 +1,32 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { expect, it } from "vitest";
 
-// #644 R9-8: the suite's git spawns must not pay the xcrun shim (18 ms vs 5 ms each), and must still run the very
-// binary the shim would have run, so no criterion sees a different git.
-describe.runIf(process.platform === "darwin")("direct git in test processes", () => {
-  it("resolves git on PATH to xcrun's git, not the /usr/bin shim", () => {
-    const resolved = realpathSync(execFileSync("/usr/bin/which", ["git"], { encoding: "utf8" }).trim());
-    expect(resolved).not.toBe("/usr/bin/git");
-    expect(resolved).toBe(realpathSync(execFileSync("/usr/bin/xcrun", ["--find", "git"], { encoding: "utf8" }).trim()));
-  });
+const setupUrl = new URL("./directGit.ts", import.meta.url).href;
+
+function pathAfterSetup(path: string): string {
+  return execFileSync(process.execPath, [
+    "--experimental-strip-types", "--input-type=module", "--eval",
+    `import ${JSON.stringify(setupUrl)}; process.stdout.write(process.env.PATH);`,
+  ], { encoding: "utf8", env: { ...process.env, PATH: path } });
+}
+
+it.runIf(process.platform === "darwin")("redirects the Apple git shim to the executable selected by xcrun (#680)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shim-"));
+  symlinkSync("/usr/bin/git", join(dir, "git"));
+  const path = `${dir}${delimiter}/usr/bin`;
+  const [first, ...rest] = pathAfterSetup(path).split(delimiter);
+  expect(dirname(first!)).toBe(tmpdir());
+  expect(rest.join(delimiter)).toBe(path);
+  const real = execFileSync("/usr/bin/xcrun", ["--find", "git"], { encoding: "utf8" }).trim();
+  expect(realpathSync(join(first!, "git"))).toBe(realpathSync(real));
+});
+
+it("leaves PATH byte-for-byte unchanged when the first git is a non-shim executable (#680)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "nonshim-"));
+  writeFileSync(join(dir, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+  const path = `${dir}${delimiter}/usr/bin`;
+  expect(pathAfterSetup(path)).toBe(path);
 });
