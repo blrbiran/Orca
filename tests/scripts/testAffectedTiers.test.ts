@@ -429,15 +429,20 @@ describe("web/dist before the panel tests", () => {
     expect(r.out).toContain("web/dist is missing and tests/panel/refusalCoverage.test.ts serves the panel: running npm run build --workspace web first");
   });
 
-  it("rebuilds a stale web/dist before running the panel test", () => {
+  it("rebuilds a stale web/dist even when its current bytes have a cached green", () => {
     const { repo, run, calls } = webRepo();
-    write(repo, "web/dist/index.html", "x");
+    write(repo, "web/dist/index.html", "old");
+    const first = run(["--base", "main"]);
+    expect(first.code, first.out).toBe(0);
+    expect(calls().map((c) => c.tool)).toEqual(["typecheck", "vitest"]);
+    const n = calls().length;
+    // Change only mtime. The content key still matches the warm green until the build replaces "old" with "x".
     const old = new Date(Date.now() - 3600_000);
     utimesSync(join(repo, "web/dist/index.html"), old, old);
     const r = run(["--base", "main"]);
     expect(r.code, r.out).toBe(0);
-    // mutation: drop the ensureWebDist call -> no build before the typecheck.
-    expect(calls().map((c) => c.tool)).toEqual(["build", "typecheck", "vitest"]);
+    // mutation: build only the post-reuse run set -> no build, because the stale key matches.
+    expect(calls().slice(n).map((c) => c.tool)).toEqual(["build", "typecheck", "vitest"]);
     expect(r.out).toContain("web/dist is older than web/src");
   });
 
