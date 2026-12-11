@@ -14,10 +14,8 @@ import type { CommandIo, ParsedArgs } from "../types.js";
 /**
  * P0.4 of the 2026-12-06 refactor plan: `orca store backup` and `orca store restore`.
  *
- * Backup is a local, read-only operation over the control store (VACUUM INTO), so it works with the panel running and
- * writes nothing to the store. Restore replaces the live store and MUST NOT run while a panel holds it: it refuses
- * unless the snapshot is at least as new as the live store, unless --force is given, and the replaced store is moved
- * aside rather than deleted.
+ * Backup copies a consistent store image with VACUUM INTO. Restore takes the same ownership lock as the panel. It
+ * requires evidence that the live image holds no additional work, or explicit --force, and keeps the previous image.
  *
  * The state directory is resolved by `entry/stateDir.ts`: `--control-state-dir` first, then the service panel's
  * `panel.json`, the projects file, `<ORCA_CONTROL_DIR>/panel`, and finally the single socket under the root. It is not
@@ -62,9 +60,10 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
   // a panel that crashed without releasing the lock made restore permanently impossible until a person deleted the lock
   // by hand, which is the situation a disaster-recovery command must not have.
   const socket = (() => { try { return discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env }); } catch { return null; } })();
-  const planInput = planRestore(stateDir, snapshotFile);
   if (args.flags["dry-run"] === true) {
-    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-plan-v1", ...planInput, socketPresent: socket !== null && existsSync(socket) } })}\n`);
+    // A dry-run is the one placement of planRestore: an observation, not permission.
+    const plan = planRestore(stateDir, snapshotFile);
+    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-plan-v1", ...plan, socketPresent: socket !== null && existsSync(socket) } })}\n`);
     return 0;
   }
   let lock;
@@ -77,16 +76,16 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
     throw error;
   }
   try {
-    const plan = planRestore(stateDir, snapshotFile);
     if (args.flags["panel-stopped"] !== true && socket !== null && existsSync(socket)) {
       throw new EntryRejection("store-restore-panel-running", `a panel socket exists at ${socket}; stop the panel (orca panel stop) and pass --panel-stopped`);
     }
+    // The definitive decision is made under the service lock, inside restoreStore; no second plan is computed here.
     const result = restoreStore(stateDir, snapshotFile, { force: args.flags.force === true, heldUntil: lock.nonce });
     if (args.global.json) {
       io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-v1", ...result } })}\n`);
       return 0;
     }
-    io.stdout(`restored ${plan.live} from ${snapshotName(snapshotFile)} (previous store kept at ${result.replaced})\n`);
+    io.stdout(`restored ${result.restoredTo} from ${snapshotName(snapshotFile)} (previous store kept at ${result.replaced})\n`);
     return 0;
   } catch (error) {
     if (error instanceof ControlError) throw new EntryRejection(error.code, error.message);

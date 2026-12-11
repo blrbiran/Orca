@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { machineIdentity } from "../../src/service/serviceLock.js";
@@ -99,6 +99,37 @@ describe("orca store restore ownership (#644 P0.4)", () => {
       const lock = await acquireServiceLock(stateDir);
       lock.release();
       expect(existsSync(snap.path)).toBe(true);
+    });
+  });
+
+  it("prints a refusing plan for a dry-run and still refuses the real restore without force", async () => {
+    await withRoot(async (root) => {
+      const stateDir = join(root, "state");
+      const live = join(stateDir, "control.sqlite");
+      const store = await openControlStore({ stateDir });
+      const snap = (() => {
+        try {
+          store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g", 0, 0, "{}");
+          return snapshotStore(stateDir, root, { name: "cli-dry-run" });
+        } finally { store.close(); }
+      })();
+      expect(await runStoreRestore(args(stateDir, { from: snap.path }), io({ HOME: root }))).toBe(0);
+      const reopened = await openControlStore({ stateDir });
+      try {
+        reopened.transaction(() => reopened.db.prepare("INSERT INTO runs VALUES (?,?,?,?,?,?)").run("post-run", "g", "work", 1, 0, "{}"));
+      } finally { reopened.close(); }
+      const bytesWithRun = readFileSync(live);
+
+      const dry = io({ HOME: root });
+      const dryArgs = args(stateDir, { from: snap.path, "dry-run": true });
+      dryArgs.global.json = true;
+      expect(await runStoreRestore(dryArgs, dry)).toBe(0);
+      const body = (JSON.parse(dry.out.join("")) as { body: { losesWork: boolean } }).body;
+      expect(body.losesWork).toBe(true);
+
+      await expect(runStoreRestore(args(stateDir, { from: snap.path }), io({ HOME: root })))
+        .rejects.toMatchObject({ code: "store-restore-would-lose-work" });
+      expect(readFileSync(live)).toEqual(bytesWithRun);
     });
   });
 });

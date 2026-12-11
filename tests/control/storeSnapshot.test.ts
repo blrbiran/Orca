@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { closeSync, existsSync, openSync, readdirSync, statSync, writeSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, openSync, readFileSync, readdirSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { openControlStore } from "../../src/control/store.js";
 import { copyFileStreaming, planRestore, readChangeCounter, restoreStore, snapshotStore } from "../../src/control/storeSnapshot.js";
 import { acquireServiceLock } from "../../src/service/serviceLock.js";
@@ -206,7 +208,9 @@ describe("snapshot lineage comes from the source store", () => {
       // The bug: the copy's counter is ~1. The fix: the manifest names the source's.
       expect(readChangeCounter(snap.path)).toBeLessThan(liveCounter);
       expect(snap.manifest.sourceChangeCounter).toBe(liveCounter);
-      // A snapshot of the current state loses nothing, and needs no --force.
+      expect(snap.manifest.sourceFileSha256).toBe(sha256File(live));
+      expect(snap.manifest.sha256).not.toBe(snap.manifest.sourceFileSha256);
+      // The live store matches only the frozen source digest.
       const plan = planRestore(stateDir, snap.path);
       expect(plan.reasons).toEqual([]);
       expect(plan.losesWork).toBe(false);
@@ -275,3 +279,253 @@ describe("bounded restore copy", () => {
 function numberAt(store: Awaited<ReturnType<typeof openControlStore>>, _key: string): number {
   return Number((store.db.prepare("SELECT change_seq FROM projection_state WHERE singleton=1").get() as { change_seq?: unknown } | undefined)?.change_seq ?? 0);
 }
+
+const sha256File = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
+const sidecarsUnder = (dir: string): string[] => readdirSync(dir).filter((name) => /-(wal|shm|journal)$/.test(name)).sort();
+const liveStoreFile = (stateDir: string): string => join(stateDir, "control.sqlite");
+
+describe("store snapshot source evidence", () => {
+  it("refuses a snapshot after a run was committed onto its restored image", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const live = liveStoreFile(stateDir);
+      const store = await openControlStore({ stateDir });
+      try {
+        store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g", 0, 0, "{}");
+        for (let i = 0; i < 5; i += 1) commitOne(store);
+      } finally { store.close(); }
+      const snap = snapshotStore(stateDir, back, { name: "original" });
+      // Before any intervening write, the unchanged source is admissible without --force.
+      expect(planRestore(stateDir, snap.path).losesWork).toBe(false);
+      await withLock(stateDir, (heldUntil) => restoreStore(stateDir, snap.path, { heldUntil }));
+      // The restored image is the exact published snapshot, so it too is admissible.
+      expect(sha256File(live)).toBe(snap.manifest.sha256);
+      expect(planRestore(stateDir, snap.path).losesWork).toBe(false);
+
+      const reopened = await openControlStore({ stateDir });
+      try {
+        reopened.transaction(() => reopened.db.prepare("INSERT INTO runs VALUES (?,?,?,?,?,?)").run("post-restore-run", "g", "work", 1, 0, "{}"));
+        expect(numberAt(reopened, "changeSeq")).toBe(snap.manifest.changeSeq);
+      } finally { reopened.close(); }
+      // The restored copy's counter is low; the original snapshot's source counter is not. That is the trap.
+      expect(readChangeCounter(live)).toBeLessThan(snap.manifest.sourceChangeCounter);
+      const bytesWithRun = readFileSync(live);
+      const plan = planRestore(stateDir, snap.path);
+      expect(plan.losesWork).toBe(true);
+      expect(plan.reasons.join("\n")).toContain("match neither");
+      await withLock(stateDir, (heldUntil) => {
+        expect(() => restoreStore(stateDir, snap.path, { heldUntil }))
+          .toThrow(expect.objectContaining({ code: "store-restore-would-lose-work" }));
+      });
+      expect(readFileSync(live)).toEqual(bytesWithRun);
+      const checked = new DatabaseSync(live, { readOnly: true });
+      try {
+        expect(checked.prepare("SELECT id FROM runs").all()).toEqual([{ id: "post-restore-run" }]);
+      } finally { checked.close(); }
+    });
+  });
+
+  it("refuses a manifest whose optional source digest is not a canonical sha256", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      try { commitOne(store); } finally { store.close(); }
+      const snap = snapshotStore(stateDir, back, { name: "malformed-proof" });
+      const manifestFile = join(back, "malformed-proof.manifest.json");
+      const manifest = JSON.parse(readFileSync(manifestFile, "utf8")) as Record<string, unknown>;
+      await writeFile(manifestFile, JSON.stringify({ ...manifest, sourceFileSha256: "A".repeat(64) }));
+      expect(() => planRestore(stateDir, snap.path))
+        .toThrow(expect.objectContaining({ code: "store-restore-manifest-mismatch" }));
+      await writeFile(manifestFile, JSON.stringify({ ...manifest, sourceFileSha256: 42 }));
+      expect(() => planRestore(stateDir, snap.path))
+        .toThrow(expect.objectContaining({ code: "store-restore-manifest-mismatch" }));
+    });
+  });
+
+  it("restores over a missing target without requiring force (there is no work to lose)", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const live = liveStoreFile(stateDir);
+      const store = await openControlStore({ stateDir });
+      let snap: ReturnType<typeof snapshotStore>;
+      try { snap = snapshotStore(stateDir, back, { name: "missing-target" }); } finally { store.close(); }
+      unlinkSync(live);
+      const plan = planRestore(stateDir, snap.path);
+      expect(plan.reasons).toEqual([]);
+      expect(plan.losesWork).toBe(false);
+      await withLock(stateDir, (heldUntil) => {
+        expect(restoreStore(stateDir, snap.path, { heldUntil }).restoredTo).toBe(live);
+      });
+      const reopened = await openControlStore({ stateDir });
+      reopened.close();
+    });
+  });
+
+  it("keeps a legacy manifest usable only for an exact published copy, never for physically different bytes", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const live = liveStoreFile(stateDir);
+      const store = await openControlStore({ stateDir });
+      let snap: ReturnType<typeof snapshotStore>;
+      try { for (let i = 0; i < 4; i += 1) commitOne(store); } finally { store.close(); }
+      snap = snapshotStore(stateDir, back, { name: "legacy" });
+      const manifestFile = join(back, "legacy.manifest.json");
+      const { sourceFileSha256: _omitted, ...rest } = snap.manifest;
+      expect(sha256File(live)).not.toBe(snap.manifest.sha256);
+      await writeFile(manifestFile, JSON.stringify(rest));
+      // The unchanged source is physically different from the `VACUUM INTO` snapshot; without the frozen digest the
+      // snapshot cannot prove it, and the reason must say so rather than claim a write happened.
+      const differing = planRestore(stateDir, snap.path);
+      expect(differing.losesWork).toBe(true);
+      expect(differing.reasons.join("; ")).toMatch(/has no unchanged-source evidence/);
+      // An exact copy of the verified snapshot's bytes is still a positive proof.
+      copyFileSync(snap.path, live);
+      const exact = planRestore(stateDir, snap.path);
+      expect(exact.reasons).toEqual([]);
+      expect(exact.losesWork).toBe(false);
+    });
+  });
+
+  it.each(["header", "body"])("treats a corrupt live %s conservatively and keeps its bytes on an explicit force", async (damage) => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const live = liveStoreFile(stateDir);
+      const store = await openControlStore({ stateDir });
+      let snap: ReturnType<typeof snapshotStore>;
+      try { commitOne(store); } finally { store.close(); }
+      snap = snapshotStore(stateDir, back, { name: "corrupt-live" });
+      const garbage = readFileSync(live);
+      garbage.fill(0, damage === "header" ? 0 : 100);
+      await writeFile(live, garbage);
+      const plan = planRestore(stateDir, snap.path);
+      expect(plan.losesWork).toBe(true);
+      expect(plan.reasons.join("\n")).toContain(damage === "header" ? "rollback-journal header" : "could not be inspected");
+      await withLock(stateDir, (heldUntil) => {
+        expect(() => restoreStore(stateDir, snap.path, { heldUntil }))
+          .toThrow(expect.objectContaining({ code: "store-restore-would-lose-work" }));
+        const restored = restoreStore(stateDir, snap.path, { heldUntil, force: true });
+        // The corrupt image is preserved, not deleted: a mistaken recovery is itself reversible.
+        expect(readFileSync(restored.replaced)).toEqual(garbage);
+      });
+      expect(sha256File(live)).toBe(snap.manifest.sha256);
+      const reopened = await openControlStore({ stateDir });
+      reopened.close();
+    });
+  });
+
+  it.each(["wal", "shm", "journal"])("refuses an exact copy with a %s sidecar", async (suffix) => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      store.close();
+      const live = liveStoreFile(stateDir);
+      const snap = snapshotStore(stateDir, join(stateDir, ".."));
+      copyFileSync(snap.path, live);
+      const sidecar = `${live}-${suffix}`;
+      await writeFile(sidecar, "unexamined");
+      const plan = planRestore(stateDir, snap.path);
+      expect(plan.losesWork).toBe(true);
+      expect(plan.liveMarkers.schemaVersion).toBe(0);
+      expect(plan.reasons.join("\n")).toContain(`-${suffix} sidecar`);
+      expect(await readFile(sidecar, "utf8")).toBe("unexamined");
+    });
+  });
+
+  it("checks identity even when the manifest's source digest matches the live file", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      store.close();
+      const live = liveStoreFile(stateDir);
+      const back = join(stateDir, "..");
+      const snap = snapshotStore(stateDir, back, { name: "identity" });
+      const db = new DatabaseSync(live);
+      try { db.exec("UPDATE meta SET value='another store' WHERE key='identity'"); } finally { db.close(); }
+      await writeFile(join(back, "identity.manifest.json"), JSON.stringify({ ...snap.manifest, sourceFileSha256: sha256File(live) }));
+      const plan = planRestore(stateDir, snap.path);
+      expect(plan.losesWork).toBe(true);
+      expect(plan.reasons).toEqual([expect.stringContaining("the live store is another store")]);
+    });
+  });
+
+  it("inspects a header-only WAL store without opening it or creating sidecars", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const live = liveStoreFile(stateDir);
+      const store = await openControlStore({ stateDir });
+      let snap: ReturnType<typeof snapshotStore>;
+      try { commitOne(store); } finally { store.close(); }
+      snap = snapshotStore(stateDir, back, { name: "wal-header" });
+      // A clean WAL-mode store: 2/2 header, no sidecars. Opening it through SQLite would create `-shm`/`-wal`.
+      const writer = new DatabaseSync(live);
+      try { writer.exec("PRAGMA journal_mode=WAL"); } finally { writer.close(); }
+      const header = readFileSync(live).subarray(0, 100);
+      expect([header[18], header[19]]).toEqual([2, 2]);
+      expect(sidecarsUnder(stateDir)).toEqual([]);
+      const before = readdirSync(stateDir).sort();
+      const plan = planRestore(stateDir, snap.path);
+      expect(plan.losesWork).toBe(true);
+      expect(plan.reasons.join("; ")).toMatch(/WAL|rollback-journal/);
+      expect(readdirSync(stateDir).sort()).toEqual(before);
+      expect(sidecarsUnder(stateDir)).toEqual([]);
+    });
+  });
+
+  it("does not claim a source digest for a WAL-backed source", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const live = liveStoreFile(stateDir);
+      const store = await openControlStore({ stateDir });
+      try { commitOne(store); } finally { store.close(); }
+      const writer = new DatabaseSync(live);
+      try { writer.exec("PRAGMA journal_mode=WAL"); } finally { writer.close(); }
+      const snap = snapshotStore(stateDir, back, { name: "wal-source" });
+      const manifest = JSON.parse(readFileSync(join(back, "wal-source.manifest.json"), "utf8")) as Record<string, unknown>;
+      // The supported SQLite backup path still runs, but raw source bytes are not a proof for a WAL image.
+      expect(manifest.sourceFileSha256).toBeUndefined();
+      expect(manifest.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(statSync(snap.path).size).toBeGreaterThan(0);
+      const probe = new DatabaseSync(snap.path, { readOnly: true });
+      try { expect((probe.prepare("PRAGMA integrity_check").get() as { integrity_check?: unknown }).integrity_check).toBe("ok"); }
+      finally { probe.close(); }
+    });
+  });
+});
+
+function runGuardProbe(mode: "snapshot" | "sidecar" | "inode" | "unavailable", stateDir: string) {
+  const probe = resolve("tests/control/fixtures/storeGuardProbe.mjs");
+  const result = spawnSync(process.execPath, ["--import", "tsx", probe, mode, stateDir, join(stateDir, "..")], {
+    encoding: "utf8", timeout: 10000,
+  });
+  expect(result.status, result.error?.message ?? result.stderr).toBe(0);
+  return JSON.parse(result.stdout) as { snap: ReturnType<typeof snapshotStore>; writer?: { wrote: boolean; errcode?: number } };
+}
+
+describe("source descriptor guard boundary", () => {
+  it("blocks a competing SQLite commit at the VACUUM boundary", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      try { commitOne(store); } finally { store.close(); }
+      const live = liveStoreFile(stateDir);
+      const { snap, writer } = runGuardProbe("snapshot", stateDir);
+      expect(writer).toEqual({ wrote: false, errcode: 5 });
+      for (const file of [live, snap.path]) {
+        const db = new DatabaseSync(file, { readOnly: true });
+        try {
+          expect(db.prepare("SELECT value FROM meta WHERE key='guard-probe'").get()).toBeUndefined();
+          expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+        } finally { db.close(); }
+      }
+      expect(snap.manifest.sourceFileSha256).toBe(sha256File(live));
+    });
+  });
+
+  it.each(["sidecar", "inode", "unavailable"] as const)("preserves backup without source proof when the capture sees %s", async (mode) => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      try { commitOne(store); } finally { store.close(); }
+      const { snap } = runGuardProbe(mode, stateDir);
+      expect(snap.manifest).not.toHaveProperty("sourceFileSha256");
+      expect(snap.manifest.sha256).toBe(sha256File(snap.path));
+      expect(snap.manifest.changeSeq).toBe(1);
+    });
+  });
+});
