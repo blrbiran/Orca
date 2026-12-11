@@ -173,7 +173,10 @@ describe.skipIf(!realBinary)("the execution driver against real ccloop (spec §7
     const w = await world([{ taskId: "a", targetPaths: ["a.txt"], requiredChecks: [`test -e ${flag}`], verifierType: "command" }], { a: { files: { "a.txt": "A\n" } } });
     const runtime = await w.boot(); try {
       await startGroup(runtime, w.repoId, 1_000_000);
-      runtime.startPump(50);
+      // R-F tests the person's retry. Deliver the first claim, then drive ccloop without a background orchestration
+      // pass racing to settle an exhausted first run between the blocked observation and the command.
+      await runtime.pump();
+      expect(runtime.driver?.start(50)).toBe(true);
       await until(() => workRuns(runtime)[0]?.body.state === "blocked", 240_000, "the first run to fail");
       const first = workRuns(runtime)[0]!;
       expect(first.body.drive.blockedAt).toBe("C");
@@ -184,6 +187,7 @@ describe.skipIf(!realBinary)("the execution driver against real ccloop (spec §7
       const retried = runtime.service.retryTask(raw(runtime, "retry", "retry-task", { taskId: "a" }));
       expect("error" in retried ? retried.error : retried.result).toEqual({ kind: "task-retried", taskId: "a", fromRunId: first.runId });
       expect(readControlGroup(runtime.store, runtime.epoch, "g").runs.map((run) => run.state)).toEqual(["settled-failed"]);
+      expect(runtime.startPump(50)).toBe(true);
       await until(() => workStatus(runtime, "a") === "done" && workRuns(runtime).every((run) => run.body.drive?.cleanedUp === true), 240_000, "run 2 to land and both runs to be cleaned");
       const second = workRuns(runtime).find((run) => run.runId !== first.runId)!;
       expect(new Map(workRuns(runtime).map((run) => [run.runId, run.body.state]))).toEqual(new Map([[first.runId, "settled-failed"], [second.runId, "settled"]]));
