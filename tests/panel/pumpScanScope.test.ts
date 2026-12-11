@@ -1,6 +1,9 @@
 import { StatementSync } from "node:sqlite";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { bindMembershipRead } from "../../src/control/groupMembershipProjection.js";
+import { projectTargets } from "../../src/control/checks/pass.js";
+import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import { acceptGroups } from "../../src/control/groupAcceptance.js";
 import { acceptDeliveries } from "../../src/control/deliveredAcceptance.js";
 import { integratePendingGroups } from "../../src/control/integrationPass.js";
@@ -99,6 +102,39 @@ describe("the pump's candidate scans do not walk retained history (#644)", () =>
     const plans = await plansOf(panel, async () => { markGroupsDone(panel.store); });
     expect(plans.some((detail) => detail.includes("groups_done_candidates"))).toBe(true);
     expect(historyScans(plans)).toEqual([]);
+  });
+
+  it("project targets stay identical when the membership read stops scanning archived history (#672)", async () => {
+    const panel = await panelWithHistory(40, true);
+    const update = panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.integration',json(?)) WHERE id=?");
+    const scheme = (target: string) => JSON.stringify(newGroupIntegration({ delivery: "local", trigger: "group", method: "merge", target }));
+    update.run(scheme("live-target"), GROUP);
+    update.run(scheme("archived-target"), "old-0000");
+    // A dirty archived row must be excluded; an off reader is the independent comparison arm.
+    bindMembershipRead(panel.store, undefined);
+    expect(projectTargets(panel.store, "repo")).toEqual(["live-target"]);
+    bindMembershipRead(panel.store, "verified-membership-snapshot");
+    const plans = await plansOf(panel, async () => expect(projectTargets(panel.store, "repo")).toEqual(["live-target"]));
+    expect(plans.length).toBeGreaterThan(0);
+    expect(historyScans(plans)).toEqual([]);
+    panel.store.db.prepare("UPDATE groups SET body=json_remove(body,'$.archived') WHERE id='old-0000'").run();
+    expect(projectTargets(panel.store, "repo")).toEqual(["archived-target", "live-target"]);
+  });
+
+  it("markGroupsDone does not hand archived review rows to JavaScript when membership is read (#674)", async () => {
+    const panel = await panelWithHistory(40, true);
+    panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.status','review')").run();
+    expect(panel.store.db.prepare("SELECT COUNT(*) AS n FROM groups WHERE json_extract(body,'$.status')='review'").get()?.n).toBe(41);
+    const returned: string[] = [];
+    const all = StatementSync.prototype.all;
+    vi.spyOn(StatementSync.prototype, "all").mockImplementation(function (this: StatementSync, ...args: unknown[]) {
+      const rows = all.apply(this, args as never);
+      if (this.sourceSQL.includes("INDEXED BY groups_done_candidates")) returned.push(...rows.map((row) => String(row.id)));
+      return rows;
+    } as never);
+    try { panel.store.transaction(() => markGroupsDone(panel.store)); }
+    finally { vi.restoreAllMocks(); }
+    expect(returned).toEqual([GROUP]);
   });
 
   it("landing watch and delivered acceptance read unmarked groups plus an archived one whose check is in flight", async () => {

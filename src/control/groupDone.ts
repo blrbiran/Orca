@@ -1,4 +1,5 @@
 import { doneCandidateSql } from "./migrations.js";
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { recordActivity } from "./activity.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { isGroupArchived } from "./archivedMark.js";
@@ -25,10 +26,10 @@ import type { ControlStore } from "./store.js";
  */
 export function markGroupsDone(store: ControlStore): string[] {
   const moved: string[] = [];
-  // #644: only a body with a plan and one of the three statuses below can be marked -- the rows of the partial index
-  // groups_done_candidates (migrations.ts), so the read is bounded by unfinished groups, not by history. Pinned with
-  // INDEXED BY (the planner prefers a rowid-order scan); only the driver calls this, on a writable open that creates it.
-  for (const row of store.db.prepare(`SELECT id, body FROM groups INDEXED BY groups_done_candidates WHERE ${doneCandidateSql} ORDER BY rowid`).all()) {
+  // #644: keep the status partial index even without the membership read. A verified membership read also excludes
+  // retained terminal groups that kept an unfinished stored status (#674); the body check remains authoritative.
+  const unmarked = unmarkedFilter(store, "groups");
+  for (const row of store.db.prepare(`SELECT id, body FROM groups INDEXED BY groups_done_candidates WHERE ${doneCandidateSql}${unmarked.sql} ORDER BY rowid`).all(...unmarked.params)) {
     const groupId = String(row.id);
     let body: Record<string, unknown>;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; } // its own reads name it

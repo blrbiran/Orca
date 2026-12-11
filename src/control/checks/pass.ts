@@ -1,5 +1,6 @@
 import { readGroupIntegration, readIntegrationDefault } from "../integrationScheme.js";
 import { isGroupArchived } from "../archivedMark.js";
+import { unmarkedFilter } from "../groupMembershipProjection.js";
 import { landedGroups, type LandedGroup } from "../integrationCheck.js";
 import { runningGroupIds } from "../orchestration.js";
 import { readArchivedPlan } from "../queries.js";
@@ -21,7 +22,8 @@ export function projectTargets(store: ControlStore, repoId: string): string[] {
   const targets = new Set<string>();
   const fallback = readIntegrationDefault(store, repoId).scheme;
   if (fallback.delivery === "local") targets.add(fallback.target);
-  for (const row of store.db.prepare("SELECT id, body FROM groups ORDER BY rowid").all()) {
+  const unmarked = unmarkedFilter(store, "groups");
+  for (const row of store.db.prepare(`SELECT id, body FROM groups WHERE 1${unmarked.sql} ORDER BY rowid`).all(...unmarked.params)) {
     let body: Record<string, unknown>;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; }
     if ((body.plan as { repoId?: unknown } | undefined)?.repoId !== repoId || isGroupArchived(store, String(row.id))) continue;
