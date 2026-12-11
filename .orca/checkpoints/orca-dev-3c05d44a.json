@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "runId": "orca-dev-3c05d44a",
+  "runtime": "claude-code",
+  "sessionRef": "3c05d44a-04c6-4ed7-be7c-bb3e7f19d8be",
+  "writtenAt": "2026-12-11T17:56:19.588Z",
+  "head": "b769801ef5b6401147f4464ecfaa25981ebe1144",
+  "level": {
+    "kind": "reading",
+    "level": 395384,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Read the S14 and #689 post-merge exact-pin exit files and reports before any push. Both candidates exited 0 and are fast-forwarded to local main. The #689 candidate ran 155 files, with 1833 passing, one skipped and seven deferred.",
+    "Verify #678/#679/#680 changes in the isolated Orca worktree and gate only a reviewed combined tree.",
+    "Finish independent review of the store-restore source-evidence design before writing the plan and touching product code; keep it separate from the driver partial index.",
+    "Finish SyncSkill #636 file-atomicity tasks in the private fix/1212-636-atomic-files clone; keeper is whole-file publication only, not an isolated push transaction."
+  ],
+  "open": [
+    "S14 itself is fast-forwarded to local Orca main; the exact-pin candidate gate exited 0 with 235 files, 2063 passing, 16 skipped and one file deferred. Main-equivalent post-merge gate and #689 run are separate.",
+    "ccmem #685 patch staged and A10 not staged in their existing worktrees; last combined green is from the preceding session. #686 activation and #656 intake remain blocked by installation/ownership evidence.",
+    "Orca #646 Web open-only is already deployed; keep V1 CLI JSON and totalGroups, measure existing real socket/CLI on one cache before changing them."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "Qoder post-commit still present in ccmem and ccloop; do not execute or bypass it. The user needs to vet or explicitly handle the hook before code or handoff commits there."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "git status --porcelain=v1",
+      "exitCode": 0,
+      "commit": "b769801ef5b6401147f4464ecfaa25981ebe1144",
+      "observedAt": "2026-12-11T17:56:19.488Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-Lq2F2Y/1.txt"
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0,
+      "commit": "b769801ef5b6401147f4464ecfaa25981ebe1144",
+      "observedAt": "2026-12-11T17:56:19.527Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-Lq2F2Y/2.txt"
+    }
+  ]
+}
