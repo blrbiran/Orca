@@ -296,19 +296,23 @@ function partition(suite, files) {
 const pendingKeys = new Map();
 
 // Runs typechecks and the two suites under the lock, writes last-run.json, returns the exit status.
-async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = true } = {}) {
+async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = true, record = true } = {}) {
   mkdirSync(reportDir, { recursive: true, mode: 0o700 });
   await acquireLock();
   uptime("start");
-  // R10-A: split before the web build and the run. `toRun` is what `ensureWebDist` and the suites receive, and what
-  // `entry.files` holds, so the "selected but never reported" rule does not fail a reused file (review finding 4).
+  // web/dist is an input of a panel test's key (fileKey): build a missing or stale dist before any key is taken, so a
+  // green is recorded against the bytes the test served, never the pre-build bytes the build just replaced.
+  const built = ensureWebDist([...rootFiles, ...webFiles]);
+  // R10-A: `toRun` is what the suites receive and what `entry.files` holds, so the "selected but never reported" rule
+  // does not fail a reused file (review finding 4).
   pendingKeys.clear();
   const parts = {};
   if (reuse) {
     for (const [suite, files] of [["root", rootFiles], ["web", webFiles]]) parts[suite] = partition(suite, files);
   } else {
     for (const [suite, files] of [["root", rootFiles], ["web", webFiles]]) parts[suite] = { reuse: [], run: files, blind: [] };
-    for (const suite of ["root", "web"]) for (const file of parts[suite].run) { const k = fileKey(suite, file); if (!k.notCacheable) pendingKeys.set(`${suite}\0${file}`, k.key); }
+    // --force records this run; --rerun-failed neither reads nor writes the cache (spec 2026-12-10 §7).
+    if (record) for (const suite of ["root", "web"]) for (const file of parts[suite].run) { const k = fileKey(suite, file); if (!k.notCacheable) pendingKeys.set(`${suite}\0${file}`, k.key); }
   }
   const reusedTime = Object.values(parts).flatMap((p) => p.reuse).reduce((s, [, , rec]) => s + (rec.durationMs ?? 0), 0);
   const reusedSkips = Object.values(parts).flatMap((p) => p.reuse).reduce((s, [, , rec]) => s + (rec.skippedTests ?? 0), 0);
@@ -329,7 +333,6 @@ async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = tru
     }
   }
   const statuses = [];
-  const built = ensureWebDist([...rootToRun, ...webToRun]);
   if (built !== 0) {
     console.error("test-affected: npm run build --workspace web failed; not running the tests (they would fail on panel-dist-missing)");
     statuses.push(built);
@@ -356,8 +359,8 @@ async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = tru
     if (neverRan[suite].length > 0 && entry.status === 0) entry.status = 1;
   }
   // R10-A: record greens per file from this run. A red file in the suite does not suppress the greens of the others
-  // (review finding 9). Per-file: passed, no failed assertion, not never-ran.
-  if (built === 0) {
+  // (review finding 9). Per-file: passed, no failed assertion, not never-ran. A re-run (record: false) writes nothing.
+  if (built === 0 && record) {
     const head = git(["rev-parse", "HEAD"]).trim();
     for (const suite of Object.keys(suites)) {
       const report = reports.get(suite);
@@ -417,7 +420,7 @@ if (rerunFailed) {
   for (const suite of ["root", "web"]) for (const f of files[suite]) console.log(`  rerun ${suite} ${f}`);
   console.log(`test-affected: ${files.root.length + files.web.length} failed files to re-run (${files.root.length} root, ${files.web.length} web)`);
   if (files.root.length + files.web.length === 0) process.exit(last.typecheckStatus === 0 ? 0 : 1);
-  const status = await runSelection("rerun-failed", files.root, files.web, [], { reuse: false });
+  const status = await runSelection("rerun-failed", files.root, files.web, [], { reuse: false, record: false });
   console.log(`test-affected: that was a re-run of failed files, not a gate (exit ${status})`);
   process.exit(status);
 }

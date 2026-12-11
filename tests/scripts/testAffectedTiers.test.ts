@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -321,12 +321,18 @@ describe("--rerun-failed", () => {
     expect(first.code).not.toBe(0);
     expect(first.out).toContain(`JSON report: ${join(realpathSync(repo), ".git", "orca-gate", "last-run.json")}`);
     const before = calls().length;
+    const results = join(repo, ".git", "orca-gate", "results");
+    const records = () => (existsSync(results) ? readdirSync(results, { recursive: true, encoding: "utf8" }).filter((n) => n.endsWith(".json")).length : 0);
+    const cached = records();
+    expect(cached, first.out).toBeGreaterThan(0);
     const again = run(["--rerun-failed"]);
     expect(again.code, again.out).toBe(0);
     const added = calls().slice(before);
     // mutation: re-run every file of the last run -> plain.test.ts is in the argv too.
     expect(added.map((c) => c.tool)).toEqual(["vitest"]);
     expect(added[0].argv!.filter((a) => a.endsWith(".test.ts"))).toEqual(["tests/a/util.test.ts"]);
+    // mutation: record greens on a re-run (record: true) -> the passed re-run file gains a cache record.
+    expect(records(), again.out).toBe(cached);
     expect(again.out).toContain("--rerun-failed: a re-run of failed files, not a gate");
     expect(again.out).toContain("that was a re-run of failed files, not a gate (exit 0)");
   });
@@ -423,14 +429,50 @@ describe("web/dist before the panel tests", () => {
     expect(r.out).toContain("web/dist is missing and tests/panel/refusalCoverage.test.ts serves the panel: running npm run build --workspace web first");
   });
 
-  it("rebuilds when web/dist is older than web/src, and not when it is newer", () => {
+  it("rebuilds a stale web/dist before running the panel test", () => {
     const { repo, run, calls } = webRepo();
     write(repo, "web/dist/index.html", "x");
     const old = new Date(Date.now() - 3600_000);
     utimesSync(join(repo, "web/dist/index.html"), old, old);
-    expect(run(["--base", "main"]).out).toContain("web/dist is older than web/src");
+    const r = run(["--base", "main"]);
+    expect(r.code, r.out).toBe(0);
+    // mutation: drop the ensureWebDist call -> no build before the typecheck.
+    expect(calls().map((c) => c.tool)).toEqual(["build", "typecheck", "vitest"]);
+    expect(r.out).toContain("web/dist is older than web/src");
+  });
+
+  it("does not rebuild a fresh web/dist, and reuses the green recorded against it", () => {
+    const { repo, run, calls } = webRepo();
+    // web/src comes from the base commit; a dist written now is newer than the source.
+    write(repo, "web/dist/index.html", "x");
+    const first = run(["--base", "main"]);
+    expect(first.code, first.out).toBe(0);
+    // mutation: rebuild unconditionally -> a "build" call appears here.
+    expect(calls().map((c) => c.tool)).toEqual(["typecheck", "vitest"]);
     const n = calls().length;
+    const second = run(["--base", "main"]);
+    expect(second.code, second.out).toBe(0);
+    // mutation: ignore the cache on a fresh dist -> vitest runs again.
+    expect(calls().slice(n).map((c) => c.tool)).toEqual(["typecheck"]);
+    expect(second.out).toContain("reused 1 test files");
+  });
+
+  it("keys a rebuilt panel test by the bytes it served, not the pre-build dist", () => {
+    const { repo, run, calls } = webRepo();
+    write(repo, "web/dist/index.html", "old");
+    const old = new Date(Date.now() - 3600_000);
+    utimesSync(join(repo, "web/dist/index.html"), old, old);
     expect(run(["--base", "main"]).code).toBe(0);
+    // The build wrote "x". Put "old" back with an mtime newer than web/src so no build runs: this run's key names
+    // the pre-build bytes. The green above ran against "x" and must not be reused for "old".
+    write(repo, "web/dist/index.html", "old");
+    const fresh = new Date(Date.now() + 60_000);
+    utimesSync(join(repo, "web/dist/index.html"), fresh, fresh);
+    const n = calls().length;
+    const r = run(["--base", "main"]);
+    expect(r.code, r.out).toBe(0);
+    // mutation: take the key before the build -> run 1 records the green under the "old" bytes and run 2 reuses it.
     expect(calls().slice(n).map((c) => c.tool)).toEqual(["typecheck", "vitest"]);
+    expect(r.out).toContain("reused 0 test files");
   });
 });
