@@ -380,7 +380,8 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
    const envelope = structuredClone(input);
    const report = await port.collect(envelope, afterSeq, false);
    const members = new Set(reportEvidenceRefs(report).map(key));
-   return { report, async readEvidence(ref) {
+   return { report, async readEvidence({ artifactId, hash }) {
+    const ref = { artifactId, hash };
     if (!members.has(key(ref))) throw new ControlError("control-evidence-context-missing");
     return readEvidenceWith(envelope, ref);
    } };

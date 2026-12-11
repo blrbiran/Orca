@@ -140,6 +140,16 @@ describe("production ccloop execution port",()=>{
     await h.port.collect(h.envelope,0);expect((await h.port.readEvidence(ref)).toString()).toBe("proof");
     const bad=await fixture("ok",{evidence:"proof",badHash:true,collectRef:ref});await bad.port.collect(bad.envelope,0);await expect(bad.port.readEvidence(ref)).rejects.toThrow("artifact-hash-mismatch");
   });
+  it("keeps the requested evidence identity until the read returns", async () => {
+    const ref = { artifactId: "evidence-proof", hash: createHash("sha256").update("proof").digest("hex") };
+    const h = await fixture("ok", { evidence: "proof", collectRef: ref });
+    const scope = await h.port.collectWithEvidence!(h.envelope, 0);
+    const requested = { ...ref };
+    const read = scope.readEvidence(requested);
+    requested.artifactId = "evidence-replacement";
+    requested.hash = hx("0");
+    await expect(read).resolves.toEqual(Buffer.from("proof"));
+  });
   it("reads each report's members with its own envelope when another report names the same ref", async () => {
     const ref = { artifactId: "evidence-proof", hash: createHash("sha256").update("proof").digest("hex") };
     const h = await fixture("ok", { evidence: "proof", collectRef: ref, recordAll: true });
