@@ -19,7 +19,8 @@ import { cleanupCommittedRun } from "./cleanup.js";
 import { publishPending } from "./projection.js";
 import { ControlError } from "./errors.js";
 import { noteTranscriptListing } from "../agentTranscript/listing.js";
-import { closeReportEvidence, collectReportEvidence, reportEvidenceRefs } from "./reportEvidence.js";
+import { reportEvidenceRefs } from "./reportEvidence.js";
+import { closeReportEvidence, collectReportEvidence } from "./reportEvidenceReader.js";
 
 function identity(c:Identity) {
  const {groupId,workItemId,taskId,runId,generation,graphVersion,targetVersion}=c;

@@ -91,7 +91,8 @@ import { FAILURE_DETAIL_MAX, STOP_REASON_MAX, continuableRun, landedAnywhere, ty
 import { catalogMissReason, selectorMissOf } from "./estimatorCompatibility.js";
 import type { CollectedReportEvidence, ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { FrozenProfile } from "./profiles.js";
-import { closeReportEvidence, collectReportEvidence, reportEvidenceRefs } from "./reportEvidence.js";
+import { reportEvidenceRefs } from "./reportEvidence.js";
+import { closeReportEvidence, collectReportEvidence } from "./reportEvidenceReader.js";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef, Candidate, StopProof } from "./types.js";
 import {
