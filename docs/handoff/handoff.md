@@ -64,7 +64,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-11，Orca 会话 `ee3ad0ac`）—— #644：报告绑定、ccloop 读端与 opt-in 客户端已合入并复测；五组 A/B 与旧 pin 回退通过；repin 待远端
+### 3.最新（2026-12-11，Orca 会话 `ee3ad0ac`）—— #644：opt-in 客户端已合入，五组 A/B 与旧 pin 回退通过；ccloop 已发布，Orca 尚未 repin
 
 - **总方案仍以 master design §9.17.H 为准**。S14-1 已合入并复测，不重做：目录只在声明角色／无角色 work 真正选型时读，派发授权照旧；run lane 与 command ID 串行保留。空 pump 95–103→1.18–1.34 ms、普通报告 4／21 项等证据见 `docs/research/2026-12-11-flow-and-evidence-qualification.md`，不外推线上。
 - **S14-2 Task 1（报告绑定）已在 `main`**：`fix(control): bind ordinary evidence reads to their collect report (#644)` 一族，外加 `fix(control): keep each admitted evidence reference stable until the reply (#644)`。普通 `collectInto` 绑定原完整 envelope；单次 ref 在入场时固定，调用方事后改对象不影响已发出的读。`test(control): wait for the actual criteria restore before restarting (#644)` 只修该判据的竞态同步（等真实检查开始、abort、restore 完成再让后继重跑），删恢复／伪造后继通过两条变异各见红，未改产品 stop。
