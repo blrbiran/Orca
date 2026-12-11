@@ -3,20 +3,20 @@
   "runId": "orca-dev-3c05d44a",
   "runtime": "claude-code",
   "sessionRef": "3c05d44a-04c6-4ed7-be7c-bb3e7f19d8be",
-  "writtenAt": "2026-12-11T17:56:19.588Z",
-  "head": "b769801ef5b6401147f4464ecfaa25981ebe1144",
+  "writtenAt": "2026-12-11T18:12:17.440Z",
+  "head": "8962e5a5bae0e486b1f53b936be5015df658ddd1",
   "level": {
     "kind": "reading",
-    "level": 395384,
+    "level": 455133,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
     "Read the S14 and #689 post-merge exact-pin exit files and reports before any push. Both candidates exited 0 and are fast-forwarded to local main. The #689 candidate ran 155 files, with 1833 passing, one skipped and seven deferred.",
-    "Verify #678/#679/#680 changes in the isolated Orca worktree and gate only a reviewed combined tree.",
-    "Finish independent review of the store-restore source-evidence design before writing the plan and touching product code; keep it separate from the driver partial index.",
+    "#678 remains blocked by proof of all fake children exiting before directory deletion; the controller cancelled its own queued gate. #679/#680 are separate setup candidates and need the affected rule's broad gate. Read the #672/#674 candidate result and reattach only against current main.",
+    "The store-restore source-evidence design has been independently reviewed and corrected; the implementation candidate is now in progress in the private fix/1212-restore-lineage clone. Do not fold it into the driver index.",
     "Finish SyncSkill #636 file-atomicity tasks in the private fix/1212-636-atomic-files clone; keeper is whole-file publication only, not an isolated push transaction."
   ],
   "open": [
@@ -34,16 +34,16 @@
     {
       "command": "git status --porcelain=v1",
       "exitCode": 0,
-      "commit": "b769801ef5b6401147f4464ecfaa25981ebe1144",
-      "observedAt": "2026-12-11T17:56:19.488Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-Lq2F2Y/1.txt"
+      "commit": "8962e5a5bae0e486b1f53b936be5015df658ddd1",
+      "observedAt": "2026-12-11T18:12:17.349Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-QNJ9v1/1.txt"
     },
     {
       "command": "git diff --check",
       "exitCode": 0,
-      "commit": "b769801ef5b6401147f4464ecfaa25981ebe1144",
-      "observedAt": "2026-12-11T17:56:19.527Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-Lq2F2Y/2.txt"
+      "commit": "8962e5a5bae0e486b1f53b936be5015df658ddd1",
+      "observedAt": "2026-12-11T18:12:17.383Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3c05d44a-QNJ9v1/2.txt"
     }
   ]
 }
