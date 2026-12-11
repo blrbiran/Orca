@@ -47,7 +47,10 @@ describe("a scripted flow run end to end through the pump (plan Task 10)", { tim
 
   it("draft → work → check completes: outputs on the flow head and in the folder, flow_decisions written, the pool settled", async () => {
     const vaults = await realpath(await mkdtemp(join(tmpdir(), "orca-flow-e2e-vaults-")));
-    const w = await world([], {}, { claudeScript: {}, declaredContextWindowTokens: 1_000_000, env: { ORCA_VAULT_DIR: vaults } });
+    const w = await world([], {}, { claudeScript: {}, declaredContextWindowTokens: 1_000_000, env: { ORCA_VAULT_DIR: vaults,
+      // #644 S14-2: the paired experiment opts into the report-scoped reader from the shell; the world's env is the
+      // minimal one the assembled panel sees, so it must carry the flag rather than inherit process.env.
+      ...(process.env.ORCA_EVIDENCE_READER === undefined ? {} : { ORCA_EVIDENCE_READER: process.env.ORCA_EVIDENCE_READER }) } });
     const f = await flowRunWorld(w, {
       templates: { three: TEMPLATE }, folder: { "notes.md": "the person's notes\n" },
       claudeQueue: [{ match: "Outline the answer file.", output: { content: "1. write 42 to answer.txt" } }], decisions: [DECISION],
@@ -61,7 +64,7 @@ describe("a scripted flow run end to end through the pump (plan Task 10)", { tim
           const bytes = await scoped.readEvidence(ref);
           evidenceKinds.add(input.work.kind);
           return bytes;
-        } };
+        }, ...(scoped.close === undefined ? {} : { close: () => scoped.close!() }) };
       },
     }));
     try {

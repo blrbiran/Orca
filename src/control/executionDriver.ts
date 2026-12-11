@@ -963,6 +963,30 @@ export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun): Pr
   const input = readStartEnvelope(store, run);
   const scoped = await port.collectWithEvidence?.(input, run.highWater);
   const report = scoped?.report ?? await port.collect(input, run.highWater);
+  // #644 S14-2: a scoped reader is released on every path, and the first failure stays the outcome if close also fails.
+  // Closing before the report is processed would hide a usage/settlement failure behind a clean close, so it is a finally.
+  let firstFailure: unknown;
+  try {
+    return await collectReport(deps, run, report, scoped);
+  } catch (error) {
+    firstFailure = error;
+    throw error;
+  } finally {
+    if (scoped?.close !== undefined) {
+      try { await scoped.close(); }
+      catch (error) {
+        if (firstFailure === undefined) throw error;
+        process.stderr.write(`orca-driver: ${runId}: evidence reader close failed: ${error instanceof Error ? error.message : String(error)}\n`);
+      }
+    }
+  }
+}
+
+/** The report half of `collectInto`, after the collection authority released its caller and before close. */
+async function collectReport(deps: ExecutionDriverDeps, run: DriverRun, report: ExecutionReport, scoped: { readEvidence(ref: import("./types.js").ArtifactRef): Promise<Buffer> } | undefined): Promise<ExecutionReport> {
+  const { store } = deps;
+  const runId = run.runId;
+  const port = portFor(deps, run);
   const reading = report.liveUsage === undefined ? undefined : liveUsageSchema.safeParse(report.liveUsage);
   if (reading !== undefined && !reading.success) throw new ControlError("control-response-invalid");
   if (reading?.success && (reading.data.runId !== runId || run.phase !== "work" || run.mode !== undefined || run.recoveryOf !== undefined))

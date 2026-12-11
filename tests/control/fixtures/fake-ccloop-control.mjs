@@ -16,6 +16,65 @@ if (control !== "control" || agentsFlag !== "--agents" || tablePath === undefine
   process.stderr.write("control-command-invalid\n"); process.exit(1);
 }
 const config = JSON.parse(await readFile(tablePath, "utf8"));
+const COMMIT = config.commit ?? "a".repeat(40);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// #644 S14-2: protocol-1 evidence reader. One process owns one report's ordered members; each request/reply is one LF
+// terminated JSON frame. The knobs below are the fixture's only additions and never change the unary wire.
+async function runReaderSession() {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let buffer = Buffer.alloc(0), scope = null, next = 0, refused = false;
+  const reply = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
+  const invalid = (line) => { process.stderr.write(`${line}\n`); process.exit(1); };
+  async function record(frame, raw) {
+    if (config.recordAll) await appendFile(config.record, JSON.stringify({ argv: process.argv.slice(2), stdin: raw }) + "\n", { mode: 0o600 });
+  }
+  for await (const chunk of process.stdin) {
+    buffer = Buffer.concat([buffer, chunk]);
+    for (;;) {
+      const newline = buffer.indexOf(0x0a);
+      if (newline < 0) break;
+      const raw = buffer.subarray(0, newline).toString("utf8");
+      buffer = buffer.subarray(newline + 1);
+      let frame;
+      try { frame = JSON.parse(decoder.decode(Buffer.from(raw))); } catch { invalid("control-evidence-reader-frame-invalid"); }
+      await record(frame, raw);
+      if (scope === null) {
+        if (frame.type !== "open" || frame.protocol !== 1 || frame.input === null || typeof frame.input !== "object" || !Array.isArray(frame.refs) || frame.refs.length < 2 || frame.refs.length > 8) invalid("control-evidence-reader-frame-invalid");
+        if (config.readerOpenDelayMs !== undefined) await sleep(config.readerOpenDelayMs);
+        scope = frame;
+        reply({ type: "ready", protocol: 1, commit: config.readerCommit ?? COMMIT });
+        if (config.readerExitAfterReady === true) process.exit(config.readerExitCode ?? 1);
+        continue;
+      }
+      if (frame.type === "close") { reply({ type: "closed" }); process.exit(config.readerCloseExitCode ?? 0); }
+      if (frame.type !== "read" || !Number.isInteger(frame.ordinal) || frame.ordinal !== next || refused || frame.ordinal >= scope.refs.length) invalid("control-evidence-reader-frame-invalid");
+      const ordinal = frame.ordinal;
+      if (config.readerRefuseAt === ordinal) { reply({ type: "refused", ordinal, code: config.readerRefuseCode ?? 2, stderr: config.readerRefuseStderr ?? "control-evidence-hash-mismatch\n" }); refused = true; continue; }
+      if (config.readerExitAt === ordinal) process.exit(config.readerExitCode ?? 1);
+      if (config.readerSlowAt === ordinal) await sleep(config.readerSlowMs ?? 500);
+      const ref = scope.refs[ordinal] ?? {};
+      const result = { artifactId: ref.artifactId, hash: config.readerBadHash === true ? "0".repeat(64) : ref.hash, base64: Buffer.from(config.evidence ?? "evidence").toString("base64") };
+      let line = `${JSON.stringify({ type: "item", ordinal, result })}\n`;
+      if (config.readerPadItemBytes !== undefined && Buffer.byteLength(line) < config.readerPadItemBytes) {
+        line = `${line.slice(0, -1)}${" ".repeat(config.readerPadItemBytes - Buffer.byteLength(line))}\n`;
+      }
+      if (config.readerFragmented === true) {
+        const middle = Math.floor(line.length / 2);
+        process.stdout.write(line.slice(0, middle));
+        await sleep(5);
+        process.stdout.write(line.slice(middle));
+      } else {
+        process.stdout.write(line);
+      }
+      next += 1;
+    }
+  }
+  invalid("control-evidence-reader-unexpected-eof");
+}
+if (method === "evidence-reader") {
+  await runReaderSession();
+  process.exit(0);
+}
 let stdin = "";
 for await (const chunk of process.stdin) stdin += chunk;
 if (config.recordAll) await appendFile(config.record, JSON.stringify({ argv: process.argv.slice(2), stdin }) + "\n", { mode: 0o600 });
@@ -40,6 +99,12 @@ if (method === "features") {
  if (config.featuresUnsupported || !config.features) refuse("control-command-invalid");
  value = config.features;
 }
+// #644 S14-2: the release capability probe. `readerUnsupported` is an older peer, whose unknown method exits 1.
+else if (method === "evidence-reader-capability") {
+ if (config.readerUnsupported === true) { process.stderr.write("control-command-invalid\n"); process.exit(1); }
+ if (Object.keys(payload).length !== 0) refuse("control-request-invalid");
+ value = { protocol: 1, commit: config.readerCapabilityCommit ?? COMMIT };
+}
 else if (method === "capabilities") {
   // Capabilities v3 requires the `agent` key (null for the table view); `{}` is refused as real ccloop refuses it.
   if (!Object.hasOwn(payload, "agent")) refuse("control-request-invalid");
@@ -62,7 +127,7 @@ else if (method === "live-ceiling") { envelopeOk(payload.input); value = { revis
 // Labels and progress plan Task 5 (finding F3): an optional `progress` knob; absent, the answer is byte for byte what it was.
 // Reported-decisions spec 2026-10-20 §6: optional `decisions` and `debug` knobs, the same way; `collectExtra` adds
 // arbitrary top-level keys so a test can show the strict parser refuses an unknown one.
-else if (method === "collect") value = { events:config.collectRef?[{runId:payload.input.claim.runId,generation:payload.input.claim.generation,eventSeq:1,bucket:"work",cumulative:null,source:config.collectRef}]:[],candidate:config.candidate??null,terminal:config.terminal??null,...(config.progress !== undefined ? { progress:config.progress } : {}),...(config.decisions !== undefined ? { decisions:config.decisions } : {}),...(config.debug !== undefined ? { debug:config.debug } : {}),...(config.collectExtra ?? {}) };
+else if (method === "collect") value = { events:config.collectRefs?config.collectRefs.map((source,index)=>({runId:payload.input.claim.runId,generation:payload.input.claim.generation,eventSeq:index+1,bucket:"work",cumulative:null,source})):config.collectRef?[{runId:payload.input.claim.runId,generation:payload.input.claim.generation,eventSeq:1,bucket:"work",cumulative:null,source:config.collectRef}]:[],candidate:config.candidate??null,terminal:config.terminal??null,...(config.progress !== undefined ? { progress:config.progress } : {}),...(config.decisions !== undefined ? { decisions:config.decisions } : {}),...(config.debug !== undefined ? { debug:config.debug } : {}),...(config.collectExtra ?? {}) };
 else if (method === "read-evidence") {
   const bytes = Buffer.from(config.evidence ?? "evidence");
   value = { artifactId:payload.ref.artifactId,hash:config.badHash ? "0".repeat(64) : createHash("sha256").update(bytes).digest("hex"),base64:bytes.toString("base64") };
@@ -70,5 +135,6 @@ else if (method === "read-evidence") {
 // Task 13 review Minor (Task 14 ruling): a `models` answer for the requested installation, or for `config.modelsInstallation`
 // when the knob names another one -- which the port must refuse as not this request's answer.
 else if (method === "models") value = { schema:"ccloop-models-v1",installation:config.modelsInstallation ?? payload.installation,kind:"codex",source:"probe",observedAt:"2026-10-16T00:00:00.000Z",models:[{ model:"fixture-model",contextWindowTokens:272000,maxOutputTokens:null,singleCallExecution:"v1-soft" }] };
+else if (config.readerUnsupported === true) { process.stderr.write("control-command-invalid\n"); process.exit(1); }
 else throw new Error(`unexpected method ${control} ${method} ${agentsFlag}`);
 process.stdout.write(`${JSON.stringify(value)}\n`);

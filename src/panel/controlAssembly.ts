@@ -185,13 +185,18 @@ export interface ControlAssemblyInput {
  * the refusing port, never `legacyExecutionPort`, which has no ledger authority and no handoff
  * protocol. "Quietly ran the work somewhere else" is worse than "refused by name".
  */
-function choosePort(control: ControlOptions, env: NodeJS.ProcessEnv, dispatchedPersonDir: () => string | undefined): ExecutionPort {
+function choosePort(control: ControlOptions, env: NodeJS.ProcessEnv, dispatchedPersonDir: () => string | undefined, admissionGate: AdmissionGate): ExecutionPort {
   if (control.executionPort === "unconfigured") return createUnconfiguredControlPort();
   return createCcloopExecutionPort({
     binary: env.ORCA_CCLOOP_BIN!,
     agentsTablePath: env.ORCA_AGENTS_TABLE!,
     timeoutMs: PORT_TIMEOUT_MS,
     dispatchedPersonDir,
+    admissionGate,
+    // #644 S14-2: the report-scoped reader is opt-in until its paired qualification lands. The flag only starts the
+    // attempt; the port still verifies the build commit beside the binary, so an arbitrary env value cannot authorize a
+    // child whose release does not match.
+    ...(env.ORCA_EVIDENCE_READER === "1" ? { evidenceReader: {} } : {}),
   });
 }
 
@@ -221,7 +226,10 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
 
   // CLI v2 spec §15.3-§15.4: known once the store has canonicalised its directory, below; no run is dispatched before.
   let dispatchedPersonDir: string | undefined;
-  const chosen = choosePort(control, env, () => dispatchedPersonDir);
+  // The admission gate exists before the port: a report-scoped evidence reader registers at this same lifecycle
+  // boundary, so drain closes admission atomically and awaits the children this process owns.
+  const admissionGate = createAdmissionGate();
+  const chosen = choosePort(control, env, () => dispatchedPersonDir, admissionGate);
   const port = input.wrapPort ? input.wrapPort(chosen) : chosen;
   const profiles = loadProfiles(control.profilePaths, port);
 
@@ -306,7 +314,6 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     return vaultPathOfRepoId(env, repoId) ?? config.resolveRepository(repoId);
   };
 
-  const admissionGate = createAdmissionGate();
   // Multi-directory projects spec §6.3: the composed overview's member names come from the registry's members.
   const multiDirProjectOf = (repoId: string) => {
     const found = multi.of(repoId);
@@ -461,7 +468,11 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
       // Execution driver spec §2.1: the driver's timer stops and its step in flight finishes first, then
       // the pump's pass, then the shutdown is written -- freezing no run the driver owns (spec §4).
       shutdownRun = (async () => {
-        await driver?.stop();
+        // `stop()` marks the driver stopped and stops its timer synchronously, then waits for a round in flight.
+        // Abort owned readers before that wait: a delayed evidence frame must never land after cancellation.
+        const stopping = driver?.stop() ?? Promise.resolve();
+        await port.closeEvidenceReaders?.();
+        await stopping;
         await activePass();
         await applyPanelShutdown({ store, profileRouter: router, admissionGate, epoch, shutdownGraceMs: config.shutdownGraceMs, exemptDriverRuns: driver !== null });
         return true;
@@ -485,9 +496,12 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
       closeRun = new Promise<void>((resolve) => { finishClose = resolve; });
       const pass = activePass();
       stopTimer();
+      // Closing admission is synchronous; a delayed frame in the pass is aborted before the pass is awaited.
+      const readersClosed = port.closeEvidenceReaders?.() ?? Promise.resolve();
       finishClose((async () => {
         try {
           const outcomes = await Promise.allSettled([
+            readersClosed,
             pass,
             // P10: join an existing shutdown, which already owns the driver's stop.
             (async () => shutdownRun ?? driver?.stop())(),

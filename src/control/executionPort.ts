@@ -111,7 +111,11 @@ export interface ExecutionPort {
   collectWithEvidence?(input: StartEnvelope, afterSeq: number): Promise<{
     report: ExecutionReport;
     readEvidence(ref: ArtifactRef): Promise<Buffer>;
+    /** #644 S14-2: releases a scoped reader; awaited by the caller even when the read loop failed. */
+    close?(): Promise<void>;
   }>;
+  /** #644 S14-2: abort and reap every owned report-scoped evidence reader. Absent on ports without them. */
+  closeEvidenceReaders?(): Promise<void>;
   /** Tester follow-up G spec §2.1: raise a running run's live ceiling (ccloop `live-ceiling`); optional, as older ports lack it. */
   setLiveCeiling?(input:StartEnvelope,ceiling:LiveCeilingWire):Promise<{revision:number;tokens:number}>;
 }
