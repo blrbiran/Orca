@@ -4,6 +4,29 @@ import { world } from "./fixtures/world.js";
 
 useFakePanels();
 
+describe("orca group list goal summaries (#688)", () => {
+  it.each([
+    { label: "multiline", goal: " \tPlan\r\n\t the next\u0085release now  ", suffix: "  Plan the next release now" },
+    { label: "long multibyte", goal: "🚀".repeat(40), suffix: `  ${"🚀".repeat(29)}…` },
+    { label: "exactly 120 bytes", goal: "界".repeat(40), suffix: `  ${"界".repeat(40)}` },
+    { label: "whitespace only", goal: " \t\n \u0085  ", suffix: "" },
+  ])("keeps a $label goal on one row and preserves it in JSON", async ({ goal, suffix }) => {
+    const summary = { schema: "orca-control-summary-v1", epoch: "e", changeSeq: 9, resetRequired: false, groups: [
+      { groupId: "g-alpha", repoId: "repo-1", state: "ready", commandRevision: 9, goal },
+      { groupId: "g-beta", repoId: "repo-1", state: "ready", commandRevision: 2 },
+    ] };
+    const w = await world({}, { "GET summary": { status: 200, body: summary } });
+    const json = await cli(["group", "list", "--json"], w.dir);
+    expect(json.code, json.stderr).toBe(0);
+    expect(json.json().body).toEqual(summary);
+
+    const out = await cli(["group", "list"], w.dir);
+    expect(out.code, out.stderr).toBe(0);
+    // A raw goal adds lines, an unbounded goal overruns the row, and a blank goal leaves a dangling separator.
+    expect(out.stdout).toBe(`g-alpha  repo-1  ready  rev 9${suffix}\ng-beta  repo-1  ready  rev 2\n`);
+  });
+});
+
 describe("orca group list shows what the state word hides (tester #166)", () => {
   it("names paused, over-grant, blocked and completion on the row", async () => {
     const w = await world({}, {

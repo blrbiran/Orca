@@ -20,6 +20,7 @@ import { goalPathLine, impliedPathAddedLine, impliedPathLine, requirementUnitLin
 import { deliveryProblemLine, type DeliveryProblem } from "../../control/requirementDelivery.js";
 import { explainSplitReason } from "../../control/splitReasonMeaning.js";
 import { AGENT_QUOTA_REASON } from "../../control/requirementSchemas.js";
+import { truncateUtf8 } from "../../control/requirementOverview.js";
 import { phaseEndBudgetLines, runUsageLines, taskCostLine, type UsageRun } from "./usageLines.js";
 import { sumCheckRetries, viewTaskCost, type TaskCost } from "../../shared/taskCost.js";
 import { shellQuote } from "../../level/invocation.js";
@@ -597,6 +598,16 @@ async function readGroupList(context: WriteContext): Promise<unknown> {
   return { ...body, groups: body.groups.map((group) => projectGroupSummary(group, keep)) };
 }
 
+// Leave room for the group's other columns. The byte cap includes the ellipsis.
+const GROUP_LIST_GOAL_MAX_BYTES = 120;
+const GROUP_LIST_GOAL_ELLIPSIS = "…";
+
+function groupListGoal(goal = ""): string {
+  const flat = goal.replace(/[\s\u0085]+/g, " ").trim();
+  if (Buffer.byteLength(flat) <= GROUP_LIST_GOAL_MAX_BYTES) return flat;
+  return truncateUtf8(flat, GROUP_LIST_GOAL_MAX_BYTES - Buffer.byteLength(GROUP_LIST_GOAL_ELLIPSIS)) + GROUP_LIST_GOAL_ELLIPSIS;
+}
+
 const groupList = (body: unknown): string => {
   // Tester #370: archived groups are listed (Issue 151), last; the order is otherwise the panel's. Tester #355: closed ones too.
   const groups = [...((body as Summary).groups ?? [])].sort((a, b) => Number(a.archived === true) - Number(b.archived === true));
@@ -617,7 +628,8 @@ const groupList = (body: unknown): string => {
       (g.counts?.blocked ?? 0) > 0 ? `blocked ${g.counts!.blocked}` : "",
     ].filter((flag) => flag !== "").join(", ");
     const completion = g.completion === undefined ? "" : `  done ${g.completion.done}/${g.completion.total}`;
-    return `${g.groupId}  ${g.repoId ?? ""}  ${state}${flags === "" ? "" : ` · ${flags}`}${completion}  rev ${g.commandRevision ?? "?"}${g.goal ? `  ${g.goal}` : ""}`;
+    const goal = groupListGoal(g.goal);
+    return `${g.groupId}  ${g.repoId ?? ""}  ${state}${flags === "" ? "" : ` · ${flags}`}${completion}  rev ${g.commandRevision ?? "?"}${goal ? `  ${goal}` : ""}`;
   }).join("\n");
 };
 
