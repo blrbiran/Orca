@@ -273,6 +273,25 @@ function readSnapshotManifest(snapshotFile: string): SnapshotManifest {
   return manifest;
 }
 
+interface VerifiedSnapshot {
+  file: string;
+  manifest: SnapshotManifest;
+  markers: ReturnType<typeof markersOf>;
+}
+
+function verifySnapshot(snapshotFile: string): VerifiedSnapshot {
+  if (!existsSync(snapshotFile)) throw new ControlError("store-restore-snapshot-missing", `${snapshotFile} does not exist`);
+  const manifest = readSnapshotManifest(snapshotFile);
+  const actual = copyDigestOf(snapshotFile);
+  const bytes = statSync(snapshotFile).size;
+  if (actual !== manifest.sha256 || bytes !== manifest.bytes) {
+    throw new ControlError("store-restore-manifest-mismatch", `${snapshotFile}: manifest names ${manifest.bytes} B/sha256 ${manifest.sha256.slice(0, 16)}…, bytes are ${bytes} B/sha256 ${actual.slice(0, 16)}…`);
+  }
+  const integrity = integrityOk(snapshotFile);
+  if (!integrity.ok) throw new ControlError("store-restore-integrity", integrity.reason ?? "integrity_check failed");
+  return { file: snapshotFile, manifest, markers: markersOf(snapshotFile) };
+}
+
 export interface RestorePlan {
   snapshot: string;
   live: string;
@@ -297,20 +316,13 @@ export interface RestorePlan {
  * of a 2/2 image can itself create sidecars. Both are treated as uncertainty and refuse without opening.
  */
 export function planRestore(stateDir: string, snapshotFile: string): RestorePlan {
-  if (!existsSync(snapshotFile)) throw new ControlError("store-restore-snapshot-missing", `${snapshotFile} does not exist`);
-  const manifest = readSnapshotManifest(snapshotFile);
-  // Verify the manifest against the bytes before anything else: a manifest that does not describe this file proves
-  // nothing about what the restore would publish.
-  const actual = copyDigestOf(snapshotFile);
-  if (actual !== manifest.sha256 || statSync(snapshotFile).size !== manifest.bytes) {
-    throw new ControlError("store-restore-manifest-mismatch", `${snapshotFile}: manifest names ${manifest.bytes} B/sha256 ${manifest.sha256.slice(0, 16)}…, bytes are ${statSync(snapshotFile).size} B/sha256 ${actual.slice(0, 16)}…`);
-  }
-  const integrity = integrityOk(snapshotFile);
-  if (!integrity.ok) throw new ControlError("store-restore-integrity", integrity.reason ?? "integrity_check failed");
+  return planVerifiedRestore(stateDir, verifySnapshot(snapshotFile));
+}
+
+function planVerifiedRestore(stateDir: string, snapshot: VerifiedSnapshot): RestorePlan {
   const live = join(stateDir, "control.sqlite");
-  const snapshotMarkers = markersOf(snapshotFile);
-  const { liveMarkers, reasons } = inspectLive(live, manifest, snapshotMarkers);
-  return { snapshot: snapshotFile, live, snapshotMarkers, liveMarkers, losesWork: reasons.length > 0, reasons };
+  const { liveMarkers, reasons } = inspectLive(live, snapshot.manifest, snapshot.markers);
+  return { snapshot: snapshot.file, live, snapshotMarkers: snapshot.markers, liveMarkers, losesWork: reasons.length > 0, reasons };
 }
 
 function inspectLive(live: string, manifest: SnapshotManifest, snapshotMarkers: ReturnType<typeof markersOf>) {
@@ -375,7 +387,17 @@ export interface RestoreOptions {
  * the live store and its sidecars intact; a crash after it leaves the replaced image intact.
  */
 export function restoreStore(stateDir: string, snapshotFile: string, options: RestoreOptions = {}): { replaced: string; restoredTo: string } {
-  const plan = planRestore(stateDir, snapshotFile);
+  return prepareStoreRestore(stateDir, snapshotFile)(options);
+}
+
+/** Verify the input before the caller takes ownership. The returned operation inspects and replaces the live store. */
+export function prepareStoreRestore(stateDir: string, snapshotFile: string) {
+  const snapshot = verifySnapshot(snapshotFile);
+  return (options: RestoreOptions) => restoreVerifiedSnapshot(stateDir, snapshot, options);
+}
+
+function restoreVerifiedSnapshot(stateDir: string, snapshot: VerifiedSnapshot, options: RestoreOptions): { replaced: string; restoredTo: string } {
+  const plan = planVerifiedRestore(stateDir, snapshot);
   if (plan.losesWork && options.force !== true) {
     throw new ControlError("store-restore-would-lose-work", `${plan.reasons.join("; ")}; pass --force to replace the live store`);
   }
@@ -384,8 +406,8 @@ export function restoreStore(stateDir: string, snapshotFile: string, options: Re
   const temp = `${plan.live}.restore-${now}`;
   // Stage and verify before touching the live store.
   try {
-    const copied = copyFileStreaming(snapshotFile, temp);
-    if (copied.sha256 !== readSnapshotManifest(snapshotFile).sha256) throw new ControlError("store-restore-manifest-mismatch", `${temp}: the staged bytes do not match the snapshot manifest`);
+    const copied = copyFileStreaming(snapshot.file, temp);
+    if (copied.sha256 !== snapshot.manifest.sha256) throw new ControlError("store-restore-manifest-mismatch", `${temp}: the staged bytes do not match the verified snapshot`);
     const integrity = integrityOk(temp);
     if (!integrity.ok) throw new ControlError("store-restore-integrity", integrity.reason ?? "integrity_check failed");
   } catch (error) {

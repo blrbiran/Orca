@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openControlStore } from "../../src/control/store.js";
-import { copyFileStreaming, planRestore, readChangeCounter, restoreStore, snapshotStore } from "../../src/control/storeSnapshot.js";
+import { copyFileStreaming, manifestPathFor, planRestore, readChangeCounter, restoreStore, snapshotStore } from "../../src/control/storeSnapshot.js";
 import { acquireServiceLock } from "../../src/service/serviceLock.js";
 
 async function withStore(run: (stateDir: string) => Promise<void>): Promise<void> {
@@ -232,6 +232,34 @@ describe("snapshot lineage comes from the source store", () => {
 });
 
 describe("restore ownership at publish", () => {
+  it("refuses a staged image that differs from the verified snapshot even if the manifest was replaced too", async () => {
+    await withStore(async (stateDir) => {
+      const back = join(stateDir, "..");
+      const store = await openControlStore({ stateDir });
+      let original, replacement;
+      try {
+        original = snapshotStore(stateDir, back, { name: "original" });
+        commitOne(store);
+        replacement = snapshotStore(stateDir, back, { name: "replacement" });
+      } finally { store.close(); }
+      expect(original.manifest.sha256).not.toBe(replacement.manifest.sha256);
+      const live = join(stateDir, "control.sqlite");
+      const before = readFileSync(live);
+      await withLock(stateDir, (heldUntil) => {
+        expect(() => restoreStore(stateDir, original.path, {
+          heldUntil, force: true,
+          now: () => {
+            copyFileSync(replacement.path, original.path);
+            copyFileSync(manifestPathFor(replacement.path), manifestPathFor(original.path));
+            return 100;
+          },
+        })).toThrow(expect.objectContaining({ code: "store-restore-manifest-mismatch" }));
+      });
+      expect(readFileSync(live)).toEqual(before);
+      expect(existsSync(`${live}.restore-100`)).toBe(false);
+    });
+  });
+
   it("refuses when another acquisition took the lock after preflight, and leaves the live store untouched", async () => {
     await withStore(async (stateDir) => {
       const back = join(stateDir, "..");

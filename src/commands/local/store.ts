@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { EntryRejection } from "../../entry/envelope.js";
 import { discoverSocketPath } from "../../entry/discovery.js";
 import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
-import { snapshotName, planRestore, restoreStore, snapshotStore } from "../../control/storeSnapshot.js";
+import { snapshotName, planRestore, prepareStoreRestore, snapshotStore } from "../../control/storeSnapshot.js";
 import { canonicalFormProblem, isPrunedBody } from "../../control/snapshot.js";
 import { ControlError } from "../../control/errors.js";
 import { acquireServiceLock } from "../../service/serviceLock.js";
@@ -66,8 +66,13 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
     io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-plan-v1", ...plan, socketPresent: socket !== null && existsSync(socket) } })}\n`);
     return 0;
   }
+  let restore: ReturnType<typeof prepareStoreRestore>;
   let lock;
-  try { lock = await acquireServiceLock(stateDir, { recovery: true }); }
+  try {
+    // Reject invalid input before recovery can retire a dead owner's lock.
+    restore = prepareStoreRestore(stateDir, snapshotFile);
+    lock = await acquireServiceLock(stateDir, { recovery: true });
+  }
   catch (error) {
     if (error instanceof ControlError && error.code === "control-writer-active" && socket !== null && existsSync(socket)) {
       throw new EntryRejection("store-restore-panel-running", `a panel holds the store (socket ${socket}); stop the panel (orca panel stop), then restore`);
@@ -79,8 +84,7 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
     if (args.flags["panel-stopped"] !== true && socket !== null && existsSync(socket)) {
       throw new EntryRejection("store-restore-panel-running", `a panel socket exists at ${socket}; stop the panel (orca panel stop) and pass --panel-stopped`);
     }
-    // The definitive decision is made under the service lock, inside restoreStore; no second plan is computed here.
-    const result = restoreStore(stateDir, snapshotFile, { force: args.flags.force === true, heldUntil: lock.nonce });
+    const result = restore({ force: args.flags.force === true, heldUntil: lock.nonce });
     if (args.global.json) {
       io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-v1", ...result } })}\n`);
       return 0;

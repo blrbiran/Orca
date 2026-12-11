@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { machineIdentity } from "../../src/service/serviceLock.js";
@@ -66,7 +66,7 @@ describe("orca store restore ownership (#644 P0.4)", () => {
    * dead (ESRCH); without it, restore was permanently refused `control-writer-active` until a person deleted the lock by
    * hand. A live owner must still refuse — the admission is about provenance, not about asking nicely.
    */
-  it("restores over a dead owner's lock, and a live owner still refuses", async () => {
+  it("keeps the dead owner's lock after refusing a missing snapshot, then restores with a valid one", async () => {
     await withRoot(async (root) => {
       const stateDir = join(root, "state");
       const store = await openControlStore({ stateDir });
@@ -79,8 +79,16 @@ describe("orca store restore ownership (#644 P0.4)", () => {
       mkdirSync(join(stateDir, "service-lock"), { recursive: true, mode: 0o700 });
       // The owner record must name the real machine and the canonical store path, exactly as acquireServiceLock writes it;
       // anything else is refused as another host's lock long before liveness is asked.
-      writeFileSync(join(stateDir, "service-lock", "owner.json"), JSON.stringify({ nonce: "crashed-acquisition", pid: deadPid, started: null, host: machineIdentity(), path: realpathSync(stateDir) }));
+      const ownerFile = join(stateDir, "service-lock", "owner.json");
+      const owner = JSON.stringify({ nonce: "crashed-acquisition", pid: deadPid, started: null, host: machineIdentity(), path: realpathSync(stateDir) });
+      writeFileSync(ownerFile, owner);
       const out = io({ HOME: root });
+      await expect(runStoreRestore(args(stateDir, { from: join(root, "missing.snapshot"), force: true }), out))
+        .rejects.toMatchObject({ code: "store-restore-snapshot-missing" });
+      expect(existsSync(ownerFile)).toBe(true);
+      expect(readFileSync(ownerFile, "utf8")).toBe(owner);
+      expect(readdirSync(stateDir).some((name) => name.startsWith("retired-lock-"))).toBe(false);
+
       expect(await runStoreRestore(args(stateDir, { from: snap.path, force: true }), out)).toBe(0);
       expect(out.out.join("")).toContain("previous store kept at");
       const reopened = await openControlStore({ stateDir });
