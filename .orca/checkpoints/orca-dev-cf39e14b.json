@@ -3,35 +3,31 @@
   "runId": "orca-dev-cf39e14b",
   "runtime": "claude-code",
   "sessionRef": "cf39e14b-ac79-4f31-beab-dbba2a6229f1",
-  "writtenAt": "2026-12-11T14:17:09.069Z",
-  "head": "5a198995a403d451f2304bc7efd9403d87f3e7ec",
+  "writtenAt": "2026-12-11T14:38:39.011Z",
+  "head": "0722ce32e52c63d38437d887d3d0f7509f842001",
   "level": {
     "kind": "reading",
-    "level": 333317,
+    "level": 453537,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Finish ccloop worker source-identity slice: independently review candidate and gate, re-run two clone mutations, integrate only after verified.",
-    "Use review to decide whether SyncSkill preflight still removes enough work; keep compatibility and do not ship a lower-value duplicate path.",
-    "For ccmem retain synchronous writes; complete only isolated post-bootstrap recovery evidence until actual loaded identity and legacy-entry exclusion can be proven.",
-    "Profile Orca candidate scans and wake delay before persisting a new derived pending view; preserve canonical readiness and failure domains. Do exact-pair repin and isolated packaged reversal only when independently qualified."
+    "Read Orca handoff #644 latest and master §9.17.H. Finish isolated S14 repin pairing, packaged default/opt-in/held-reader drain and A→B→A, then integrate only verified package files and do post-main gate.",
+    "Review Orca driver partial-index candidate with real-schema corrupt-row, write-cost and old-writer/restore evidence; no new queue until successor delay is attributed.",
+    "Finish reading ccloop main affected gate and sync bounded handoffs in Orca/ccloop/ccmem. Keep SyncSkill no-op unless a meaningful multi-target reduction can be proved."
   ],
   "open": [
-    "Both ccloop regressions observed on baseline; focused GREEN 15/15 predates the final cutoff adjustments, final candidate gate and review in flight.",
-    "No provider run, default change, deployment, or schema change.",
-    "SyncSkill and ccmem design drafts in separate worktrees, no production implementation."
+    "ccloop worker lifecycle landed local main by fast-forward; 39 files/226 passed candidate, five separate mutation reds; post-main 225/226 with one 30 s OMP recovery timeout, paired targeted recheck pending.",
+    "Orca pin script succeeded (8f52037 peer identity/lock reproduction/12 installed E2E); package manifests verified, old artifact A1 Flow succeeded with unary fallback. No default activation or production change.",
+    "ccmem saw real CLI crash-state loss via synthetic supervisor, but pending safety hardening on the research witness; no production CLI changes, no intake activation."
   ],
-  "awaitingHuman": [],
-  "measurements": [
+  "awaitingHuman": [
     {
-      "command": "ccloop candidate: TMPDIR=/tmp npm test -- --base main -- --minWorkers=1 --maxWorkers=3 --reporter=dot (log /tmp/644-worker-lifecycle-candidate-gate.log)",
-      "exitCode": 2,
-      "commit": "5a198995a403d451f2304bc7efd9403d87f3e7ec",
-      "observedAt": "2026-12-11T14:17:08.992Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-cf39e14b-xVGvqz/1.txt"
+      "kind": "irreversible",
+      "what": "Real OS service rollback qualification and activation remain distinct; no production restart, schema or data mutation was authorized here."
     }
-  ]
+  ],
+  "measurements": []
 }
