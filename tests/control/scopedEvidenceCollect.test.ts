@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { collectInto } from "../../src/control/executionDriver.js";
 import type { ExecutionPort, ExecutionReport } from "../../src/control/executionPort.js";
 import type { ArtifactRef, UsageEvent } from "../../src/control/types.js";
@@ -116,12 +116,16 @@ describe("collectInto orders scoped reads behind successful archives", () => {
     } finally { await t.h.dispose(); }
   });
 
-  it("surfaces a close failure when the report itself succeeded", async () => {
+  // Ruling (2026-12-11, session ee3ad0ac): the user approved necessary criterion rewrites. Spec Independent review 3
+  // says a close failure is logged and reaped while the accepted report stays the outcome, so this pins the report.
+  it("logs a close failure after the report was accepted and keeps the report as the outcome", async () => {
     const refs = [refOf(0), refOf(1)];
     const { t, runId, scoped } = await acceptedRun({ refs, closeError: new Error("close-failed") });
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
-      await expect(collectInto(t.deps, t.body(runId))).rejects.toThrow("close-failed");
+      await expect(collectInto(t.deps, t.body(runId))).resolves.toBeTruthy();
       expect(scoped.closes()).toBe(1);
-    } finally { await t.h.dispose(); }
+      expect(write.mock.calls.map(([line]) => String(line)).join("")).toContain(`${runId}: evidence reader close failed: close-failed`);
+    } finally { write.mockRestore(); await t.h.dispose(); }
   });
 });
