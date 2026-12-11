@@ -3,16 +3,18 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readArtifact } from "../../src/control/archive.js";
 import type { ArtifactRef } from "../../src/control/types.js";
+import * as criteriaProtection from "../../src/control/criteriaProtection.js";
 import { runChecksAtBase } from "../../src/control/criteriaProtection.js";
 import { createExecutionDriver, type ExecutionDriver } from "../../src/control/executionDriver.js";
+import { ChildAborted } from "../../src/control/integrationGit.js";
 import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git as hgit } from "./fixtures/driverHarness.js";
 import { waitForDriver } from "../helpers/driverWait.js";
-import { loadScaledMs, until as untilScaled } from "../helpers/loadScale.js";
+import { until as untilScaled } from "../helpers/loadScale.js";
 
 /**
  * Protect-acceptance-criteria spec 2026-10-21 §4.2 / §7a.1 / §7a.4: an attempt that modified the files defining its checks
@@ -333,24 +335,42 @@ describe("the driver re-runs a modified check at base before landing (spec §7a.
     } finally { await t.h.dispose(); }
   });
 
+  // Ruling (2026-12-11, session ee3ad0ac): the user approved necessary criterion rewrites. Keep the landing oracle and
+  // synchronize on the two real check invocations instead of polling the Git index during restoration.
   it("a restart while the re-run is in flight restores the workspace and runs it again", async () => {
-    const slow = `sleep 2 && ${CHECK}`;
-    const { t, runId } = await landing({ "tests/value.test.txt": "expect 4 # reworded\n" }, [slow]); try {
-      const first = t.driver();
+    const out = await realpath(await mkdtemp(join(tmpdir(), "orca-criteria-restart-")));
+    dirs.push(out);
+    const started = join(out, "started");
+    const check = `if [ ! -e '${started}' ]; then : > '${started}'; sleep 600; fi; ${CHECK}`;
+    const { t, runId } = await landing({ "tests/value.test.txt": "expect 4 # reworded\n" }, [check]);
+    const first = t.driver();
+    const realChecks = vi.spyOn(criteriaProtection, "runChecksAtBase");
+    try {
       await settle(first, () => t.body(runId).drive?.debugRepro?.state === "checking");
       expect(t.body(runId).drive.debugRepro.check).toBe("criteria-base");
       // Not a reproduce-first check: the panel's run view does not show it as one.
       expect(readControlGroup(t.h.store, "epoch", "g").runs.find((run) => run.runId === runId)!.debugRepro).toBeUndefined();
+      await untilScaled(() => existsSync(started), 30_000, "the first real required check to start", 20);
+      const criterionPath = join(t.body(runId).drive.sourceDir, "repo", "tests", "value.test.txt");
+      expect(readFileSync(criterionPath, "utf8")).toBe(TEST);
+      const stoppedCheck = realChecks.mock.results[0]?.value;
+      expect(stoppedCheck).toBeInstanceOf(Promise);
       await first.stop();
-      // stop() aborts the re-run but does not wait for its own restore (as for the reproduce-first check); a real restart is
-      // a new process, so the criterion waits for the aborted run to put the workspace back before the next driver starts.
-      const repo = join(t.body(runId).drive.sourceDir, "repo"), deadline = Date.now() + loadScaledMs(15_000);
-      while ((existsSync(join(repo, ".git", "index.lock")) || hgit(repo, "status", "--porcelain") !== "") && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+      // A real restart cannot race its own still-running predecessor. Await the real check's restore,
+      // not an instantaneous clean index (which could precede a checkout, and git status can take the lock itself).
+      await expect(stoppedCheck).rejects.toBeInstanceOf(ChildAborted);
+      expect(readFileSync(criterionPath, "utf8")).toBe("expect 4 # reworded\n");
       await land(t, runId, createExecutionDriver(t.deps));
       expect({ state: t.body(runId).state, blocked: t.body(runId).drive.blockedReason }).toEqual({ state: "landed", blocked: null });
       expect(t.body(runId).drive.criteriaBase).toEqual({ result: "passed" });
       expect(t.body(runId).drive.debugRepro).toBeNull();
       expect(listFlaggedDecisions(t.h.store, "g")).toEqual([]);
-    } finally { await t.h.dispose(); }
+      expect(realChecks).toHaveBeenCalledTimes(2);
+    } finally {
+      await first.stop();
+      await Promise.allSettled(realChecks.mock.results.map((result) => result.value));
+      realChecks.mockRestore();
+      await t.h.dispose();
+    }
   });
 });
