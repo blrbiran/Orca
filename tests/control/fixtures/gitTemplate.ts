@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileTmpRoot } from "../../setup/scopeTmpdir.js";
 
 // #644 R9-3 (master spec §9.14): spawning git was a fifth of the sampled test CPU, and every harness built the same
 // one-commit repository with three git processes. The first call per file set in a test file builds it once; every
@@ -15,9 +15,9 @@ export const fixtureGit = (cwd: string, ...args: string[]): string =>
 export function seedBaseRepo(repo: string, files: Readonly<Record<string, string>>): void {
   const key = JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
   let template = templates.get(key);
-  // A criterion may point TMPDIR at a directory of its own and remove it between cases, taking the template with it.
-  if (template === undefined || !existsSync(join(template, ".git"))) {
-    template = join(mkdtempSync(join(tmpdir(), "orca-repo-template-")), "repo");
+  // The setup hook owns the template tree, even if a case points TMPDIR elsewhere.
+  if (template === undefined || !statSync(join(template, ".git", "objects"), { throwIfNoEntry: false })?.isDirectory()) {
+    template = join(mkdtempSync(join(fileTmpRoot, "orca-repo-template-")), "repo");
     mkdirSync(template);
     fixtureGit(template, "init", "-q", "-b", "main");
     for (const [path, content] of Object.entries(files)) { mkdirSync(dirname(join(template, path)), { recursive: true }); writeFileSync(join(template, path), content); }

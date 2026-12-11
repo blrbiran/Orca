@@ -28,16 +28,17 @@ import { socketSafeTmpBase } from "./socketSafeTmp.js";
  * scripts/check-tmp-leak.mjs is what catches a new one. Text above kept verbatim.
  */
 const outer = process.env.TMPDIR;
-const scoped = mkdtempSync(join(socketSafeTmpBase(tmpdir()), "orca-tmp-"));
-process.env.TMPDIR = scoped;
+/** The file-owned root remains stable when a case temporarily changes TMPDIR. */
+export const fileTmpRoot = mkdtempSync(join(socketSafeTmpBase(tmpdir()), "orca-tmp-"));
+process.env.TMPDIR = fileTmpRoot;
 
 afterAll(async () => {
   if (outer === undefined) delete process.env.TMPDIR;
   else process.env.TMPDIR = outer;
   // Orca #644: a process still running under this root is a leak; it is killed, and the file fails naming it.
-  const leaked = await reapLeakedProcesses(scoped);
+  const leaked = await reapLeakedProcesses(fileTmpRoot);
   // Retries cover a child that is still writing while the file's own teardown has already returned.
-  rmSync(scoped, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(fileTmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   if (leaked.length > 0) {
     throw new Error(`this test file left ${leaked.length} live process(es) under its temp root (killed):\n${leaked.map((p) => `  ${p.pid} ${p.command}`).join("\n")}`);
   }
