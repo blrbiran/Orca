@@ -52,3 +52,21 @@ The manifest's own three reads are outside its member counts. The two non-single
 In an Orca local clone based on the landed product plus its checkpoint, use Node 22.23.4/npm 10.9.9. Use the two tracked package files at the clone's commit for A, the historical pair `ab8196d6` for B, and restore A's exact bytes for the final leg. The history pair differs by ccloop pin/package metadata and root lockfile license metadata. For each leg run `npm ci --offline`, assert the installed ccloop's `dist/build-info.json` commit equals the package pin, and run `node scripts/verify-ccloop-pin.mjs` with the override unset inside the helper. Build Web once with `npm run build --workspace web` before the first gate. The clone has ordinary installed packages, no source-build override for these tests and no links back to the live panel.
 
 The exact pin sequence was `f49f748d30ed08a5ea8f2d158834a354f2b4bdb5` → `1c429d64efa95ab5c7b1604a3f78f398142d7` → `f49f748d30ed08a5ea8f2d158834a354f2b4bdb5`. All three default-resolution legs passed 3/3 and exited 0. The helper exercises `orca agent init/show` and the isolated panel's explicit-off and ordinary package-backed boot. `git diff --exit-code` confirmed exact package file restoration. This qualifies package installation and default binary selection on reversal. The deployed artifact pointer, running/loaded supervisor identity, old live runs and drain behavior were outside the drill.
+
+## Scoped reader peer bench (2026-12-11, session `ee3ad0ac`)
+
+Same exact ccloop build `8f520378e0f294c2e4adaec389b2ad2537c09051`, Node 22.23.4, one private fixture with 21 synthetic members. The unary arm launches one `control read-evidence` per member; the scoped arm uses the new `control evidence-reader` session with 8-member batches. Alternating order, seven pairs per size, p50 shown; every reply was compared byte-for-byte with the expected unary object before timing was recorded.
+
+Command (from the ccloop checkout that built the peer):
+
+```sh
+S14_SCRATCH=<private-root> node --import ./node_modules/tsx/dist/loader.mjs \
+  <private>/peer-bench.mjs <ccloop-checkout> 8f520378e0f294c2e4adaec389b2ad2537c09051
+```
+
+| Members | Unary p50 | Scoped p50 | Launches unary → scoped |
+|---:|---:|---:|---:|
+| 4 | 411.14 ms | 102.35 ms | 4 → 1 |
+| 21 | 2,228.14 ms | 332.14 ms | 21 → 3 |
+
+This is the report-scoped read cost only: process launch, frame I/O, per-item file checks and JSON encoding/decoding. It excludes Orca's archive write, Flow accounting and provider work, so it is not a whole-Flow multiplier. The harness is at `/private/tmp/orca-s14-mutation.QMfbyz/peer-bench.mjs`; the numbers are a peer bench, not a production reading.
