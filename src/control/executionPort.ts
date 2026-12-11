@@ -107,8 +107,12 @@ export interface ExecutionPort {
   inspect(input:StartEnvelope):Promise<ExecutionStatus>;
   requestHandoff(input:StartEnvelope,request:HandoffRequest):Promise<HandoffAck>;
   collect(input:StartEnvelope,afterSeq:number):Promise<ExecutionReport>;
-  /** The returned reader authorizes only refs from this collect response with this call's envelope. */
-  collectWithEvidence?(input: StartEnvelope, afterSeq: number): Promise<{
+  /**
+   * The returned reader authorizes only refs from this collect response with this call's envelope. `allowScoped` is
+   * #644 S14-2's explicit opt-in: only the ordinary collection step asks for a report-scoped session; step H and
+   * recovery pass false (or omit it) and keep the per-report unary binding.
+   */
+  collectWithEvidence?(input: StartEnvelope, afterSeq: number, allowScoped?: boolean): Promise<{
     report: ExecutionReport;
     readEvidence(ref: ArtifactRef): Promise<Buffer>;
     /** #644 S14-2: releases a scoped reader; awaited by the caller even when the read loop failed. */

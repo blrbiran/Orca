@@ -15,7 +15,8 @@ import { ControlError } from "./errors.js";
 export const EVIDENCE_READER_OPEN_BYTES = 128 * 1024;
 export const EVIDENCE_READER_REQUEST_BYTES = 1024;
 /** The peer's complete unary encoded response cap plus room for this frame's metadata (ccloop MAX_CONTROL_BYTES + 256). */
-export const EVIDENCE_READER_ITEM_BYTES = 16 * 1024 * 1024 + 256;
+const LEGACY_RESPONSE_BYTES = 16 * 1024 * 1024;
+export const EVIDENCE_READER_ITEM_BYTES = LEGACY_RESPONSE_BYTES + 256;
 export const EVIDENCE_READER_REFUSAL_BYTES = 128 * 1024;
 /** The unary transport's per-stream bound, kept for the session's stderr. */
 const EVIDENCE_READER_STDERR_BYTES = 24 * 1024 * 1024;
@@ -23,12 +24,11 @@ const EVIDENCE_READER_STDERR_BYTES = 24 * 1024 * 1024;
 export const EVIDENCE_READER_CLOSE_TIMEOUT_MS = 5_000;
 
 export interface EvidenceReaderSession {
-  readonly commit: string;
   /** Sends the next ordinal and answers its legacy result object; throws the mapped refusal or transport failure. */
   read(ordinal: number): Promise<unknown>;
-  /** Negotiates `close` and awaits the process exit; a failed negotiation rejects after the process is reaped. */
+  /** Negotiates `close` and awaits the process exit; a failure is rethrown after the process is reaped. */
   close(): Promise<void>;
-  /** Kills the process, rejects any pending reply and awaits the exit. */
+  /** Synchronously fails any pending reply, kills the process and awaits the exit. */
   abort(): Promise<void>;
 }
 
@@ -37,10 +37,18 @@ export interface OpenEvidenceReaderOptions {
   agentsTablePath: string;
   env: NodeJS.ProcessEnv;
   timeoutMs: number;
+  /** Test/qualification bound for a close or reap; production uses EVIDENCE_READER_CLOSE_TIMEOUT_MS. */
+  closeTimeoutMs?: number;
   /** The build commit already verified for this executable identity. The peer's `ready` must agree exactly. */
   expectedCommit: string;
   /** The complete envelope and the ordered members (2...8) `open` freezes. Caller pre-checks the frame bound. */
   open: { input: object; refs: unknown[] };
+}
+
+/** A spawned child whose handshake the caller owns: the caller registers it before awaiting `ready`. */
+export interface StartedEvidenceReader {
+  readonly session: EvidenceReaderSession;
+  ready(): Promise<void>;
 }
 
 interface Exit {
@@ -51,12 +59,14 @@ interface Exit {
 
 interface Waiter {
   limit: number;
+  deadline: number;
   timer: NodeJS.Timeout;
   resolve: (line: string) => void;
   reject: (error: unknown) => void;
 }
 
 const invalidResponse = (detail?: string): ControlError => new ControlError("control-response-invalid", detail);
+const refusalPrefix = Buffer.from('{"type":"refused",');
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** `control-peer-exit`'s `<exit>[:<stderr>]` detail, matching ccloopPort's unary `execFile` mapping byte for byte. */
@@ -72,11 +82,18 @@ function refusalError(code: number, stderr: string): ControlError {
   return new ControlError("control-peer-exit", `${code}${suffix === "" ? "" : `:${suffix}`}`);
 }
 
+/** Exactly these keys, no more and no fewer: a frame that carries anything else is another protocol's answer. */
+function exactKeys(value: object, keys: readonly string[]): boolean {
+  const actual = Object.keys(value);
+  return actual.length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+}
+
 function parseReady(line: string): { protocol: 1; commit: string } {
   let value: unknown;
   try { value = JSON.parse(line); } catch { throw invalidResponse("evidence-reader-ready"); }
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw invalidResponse("evidence-reader-ready");
   const frame = value as { type?: unknown; protocol?: unknown; commit?: unknown };
+  if (!exactKeys(frame, ["type", "protocol", "commit"])) throw invalidResponse("evidence-reader-ready");
   if (frame.type !== "ready" || frame.protocol !== 1 || typeof frame.commit !== "string" || !/^[a-f0-9]{40}$/.test(frame.commit)) throw invalidResponse("evidence-reader-ready");
   return { protocol: 1, commit: frame.commit };
 }
@@ -87,8 +104,15 @@ function parseItem(line: string, ordinal: number): { kind: "item"; result: unkno
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw invalidResponse("evidence-reader-frame");
   const frame = value as { type?: unknown; ordinal?: unknown; result?: unknown; code?: unknown; stderr?: unknown };
   if (frame.ordinal !== ordinal) throw invalidResponse("evidence-reader-ordinal");
-  if (frame.type === "item") return { kind: "item", result: frame.result };
-  if (frame.type === "refused" && (frame.code === 1 || frame.code === 2) && typeof frame.stderr === "string") {
+  if (frame.type === "item") {
+    if (!exactKeys(frame, ["type", "ordinal", "result"])) throw invalidResponse("evidence-reader-frame");
+    if (Buffer.byteLength(JSON.stringify(frame.result)) + 1 > LEGACY_RESPONSE_BYTES) throw new ControlError("control-response-too-large");
+    return { kind: "item", result: frame.result };
+  }
+  if (frame.type === "refused") {
+    if (!exactKeys(frame, ["type", "ordinal", "code", "stderr"])) throw invalidResponse("evidence-reader-frame");
+    if ((frame.code !== 1 && frame.code !== 2) || typeof frame.stderr !== "string" || !frame.stderr.endsWith("\n")) throw invalidResponse("evidence-reader-frame");
+    // The absolute buffer bound is the item cap; a refusal has its own stricter cap once the frame is known.
     if (Buffer.byteLength(line) + 1 > EVIDENCE_READER_REFUSAL_BYTES) throw new ControlError("control-response-too-large");
     return { kind: "refused", code: frame.code, stderr: frame.stderr };
   }
@@ -97,7 +121,8 @@ function parseItem(line: string, ordinal: number): { kind: "item"; result: unkno
 
 /**
  * A streaming LF frame reader. Bytes are counted before buffering; a frame over its waiter's bound never reaches a
- * concat or a decode. Only one reply is expected at a time, which is the protocol's own rule.
+ * concat or a decode. Only one reply is expected at a time, which is the protocol's own rule: bytes that arrive with no
+ * waiter are a protocol violation and are failed, never buffered.
  */
 class FrameReader {
   private parts: Buffer[] = [];
@@ -107,23 +132,36 @@ class FrameReader {
 
   constructor(private readonly onViolation: (error: ControlError) => void) {}
 
-  next(limit: number, timeoutMs: number): Promise<string> {
+  get awaitingReply(): boolean { return this.waiter !== null; }
+
+  next(limit: number, deadline: number): Promise<string> {
     if (this.failure !== null) return Promise.reject(this.failure);
     if (this.waiter !== null) return Promise.reject(new ControlError("control-operation-in-progress"));
     return new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => this.fail(new ControlError("control-peer-timeout")), timeoutMs);
-      this.waiter = { limit, timer, resolve, reject };
+      const timer = setTimeout(() => this.fail(new ControlError("control-peer-timeout")), deadline - performance.now());
+      this.waiter = { limit, deadline, timer, resolve, reject };
     });
   }
 
   push(chunk: Buffer): void {
     let offset = 0;
     while (offset < chunk.length) {
+      if (this.failure !== null) return;
+      const waiter = this.waiter;
+      if (waiter === null) { this.fail(invalidResponse("evidence-reader-unsolicited")); return; }
       const newline = chunk.indexOf(0x0a, offset);
       const end = newline === -1 ? chunk.length : newline;
-      if (end > offset) { this.parts.push(chunk.subarray(offset, end)); this.bytes += end - offset; }
-      const limit = this.waiter?.limit ?? EVIDENCE_READER_ITEM_BYTES;
-      if (this.bytes + 1 > limit) { this.fail(new ControlError("control-response-too-large")); return; }
+      const added = end - offset;
+      // The peer emits `type` first. Apply the smaller bound as soon as that prefix arrives. A complete frame
+      // still checks its decoded discriminator, including a JSON encoding with keys in a different order.
+      if (waiter.limit === EVIDENCE_READER_ITEM_BYTES && this.bytes < refusalPrefix.length && this.bytes + added >= refusalPrefix.length) {
+        const suffix = chunk.subarray(offset, offset + refusalPrefix.length - this.bytes);
+        const prefix = this.bytes === 0 ? suffix : Buffer.concat([...this.parts, suffix], refusalPrefix.length);
+        if (prefix.equals(refusalPrefix)) waiter.limit = EVIDENCE_READER_REFUSAL_BYTES;
+      }
+      // Count before retaining: an over-bound slice is never held.
+      if (this.bytes + added + 1 > waiter.limit) { this.fail(new ControlError("control-response-too-large")); return; }
+      if (added > 0) { this.parts.push(chunk.subarray(offset, end)); this.bytes += added; }
       if (newline === -1) return;
       const line = Buffer.concat(this.parts, this.bytes);
       this.parts = [];
@@ -134,7 +172,10 @@ class FrameReader {
   }
 
   fail(error: ControlError): void {
-    if (this.failure === null) this.failure = error;
+    if (this.failure !== null) return;
+    this.failure = error;
+    this.parts = [];
+    this.bytes = 0;
     const waiter = this.waiter;
     if (waiter !== null) {
       this.waiter = null;
@@ -147,153 +188,144 @@ class FrameReader {
   private deliver(bytes: Buffer): void {
     const waiter = this.waiter;
     if (waiter === null) { this.fail(invalidResponse("evidence-reader-unsolicited")); return; }
-    this.waiter = null;
-    clearTimeout(waiter.timer);
+    if (performance.now() >= waiter.deadline) { this.fail(new ControlError("control-peer-timeout")); return; }
     let line: string;
     try { line = decoder.decode(bytes); } catch { this.fail(invalidResponse("evidence-reader-utf8")); return; }
+    // Decode succeeded: only now detach the waiter, so a decode failure still settles it through fail().
+    this.waiter = null;
+    clearTimeout(waiter.timer);
     waiter.resolve(line);
   }
 }
 
 class Session implements EvidenceReaderSession {
-  commit = "";
-  private readonly child: ChildProcessWithoutNullStreams;
-  private readonly exited: Promise<Exit>;
-  private readonly firstDeadline: number;
   private readonly reader = new FrameReader((error) => { this.failure ??= error; this.kill(); });
   private readonly stderrParts: Buffer[] = [];
   private stderrBytes = 0;
-  private failure: ControlError | null = null;
-  private closed = false;
+  private failure: ControlError | undefined;
+  private cancelled: ControlError | undefined;
+  private closing: Promise<void> | undefined;
+  private readonly exited: Promise<Exit>;
+  private readonly closeTimeoutMs: number;
 
-  constructor(private readonly options: OpenEvidenceReaderOptions, child: ChildProcessWithoutNullStreams, exited: Promise<Exit>) {
-    this.child = child;
-    this.exited = exited;
-    this.firstDeadline = Date.now() + options.timeoutMs;
+  constructor(private readonly options: OpenEvidenceReaderOptions, private readonly child: ChildProcessWithoutNullStreams, private readonly firstDeadline: number) {
+    this.closeTimeoutMs = options.closeTimeoutMs ?? EVIDENCE_READER_CLOSE_TIMEOUT_MS;
+    this.exited = new Promise((resolve) => {
+      let spawnError: Error | undefined;
+      child.once("error", (error) => { spawnError = error; });
+      child.once("close", (code, signal) => {
+        const exit = { code, signal, error: spawnError };
+        // If the close frame already arrived, closeAndReap validates it. Exit without a frame still fails the waiter.
+        if ((this.closing === undefined || this.reader.awaitingReply || code !== 0) && this.failure === undefined)
+          this.reader.fail(new ControlError("control-peer-exit", peerExitDetail(exit, this.stderrText())));
+        resolve(exit);
+      });
+    });
     child.stdout.on("data", (chunk: Buffer) => this.reader.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => {
-      this.stderrBytes += chunk.length;
-      if (this.stderrBytes > EVIDENCE_READER_STDERR_BYTES) { this.reader.fail(new ControlError("control-response-too-large")); return; }
+      if (this.failure !== undefined) return;
+      if (this.stderrBytes + chunk.length > EVIDENCE_READER_STDERR_BYTES) {
+        this.reader.fail(new ControlError("control-response-too-large"));
+        return;
+      }
       this.stderrParts.push(chunk);
+      this.stderrBytes += chunk.length;
     });
-    // An EPIPE on a child that died is reported by the exit path, which the caller sees through its pending read.
+    // A write error races with peer exit. Wait for the exit so the peer's stderr keeps its original meaning.
     child.stdin.on("error", () => undefined);
-    void exited.then((exit) => this.onExit(exit));
   }
 
-  async handshake(): Promise<string> {
-    const line = `${JSON.stringify({ type: "open", protocol: 1, input: this.options.open.input, refs: this.options.open.refs })}\n`;
-    const reply = this.reader.next(EVIDENCE_READER_REQUEST_BYTES, this.options.timeoutMs);
-    reply.catch(() => undefined);
-    await this.send(line);
-    const ready = parseReady(await reply);
+  async handshake(): Promise<void> {
+    const reply = await this.exchange({ type: "open", protocol: 1, ...this.options.open }, EVIDENCE_READER_REQUEST_BYTES, this.firstDeadline);
+    const ready = parseReady(reply);
     if (ready.commit !== this.options.expectedCommit) throw new ControlError("control-binary-invalid", "evidence-reader-identity-mismatch");
-    this.commit = ready.commit;
-    return ready.commit;
   }
 
   async read(ordinal: number): Promise<unknown> {
-    if (this.failure !== null) throw this.failure;
-    const budget = ordinal === 0 ? Math.max(1, this.firstDeadline - Date.now()) : this.options.timeoutMs;
-    const reply = this.reader.next(EVIDENCE_READER_ITEM_BYTES, budget);
-    reply.catch(() => undefined);
-    await this.send(`${JSON.stringify({ type: "read", ordinal })}\n`);
-    const frame = parseItem(await reply, ordinal);
+    const deadline = ordinal === 0 ? this.firstDeadline : performance.now() + this.options.timeoutMs;
+    const frame = parseItem(await this.exchange({ type: "read", ordinal }, EVIDENCE_READER_ITEM_BYTES, deadline), ordinal);
+    if (this.cancelled !== undefined) throw this.cancelled;
     if (frame.kind === "refused") throw refusalError(frame.code, frame.stderr);
     return frame.result;
   }
 
-  async close(): Promise<void> {
-    if (this.closed) { await this.reap(); return; }
-    this.closed = true;
-    if (this.failure !== null) { this.kill(); await this.reap(); return; }
+  close(): Promise<void> {
+    return this.closing ??= this.closeAndReap();
+  }
+
+  private async closeAndReap(): Promise<void> {
+    const deadline = performance.now() + this.closeTimeoutMs;
     try {
-      const reply = this.reader.next(EVIDENCE_READER_REQUEST_BYTES, EVIDENCE_READER_CLOSE_TIMEOUT_MS);
-      reply.catch(() => undefined);
-      await this.send(`${JSON.stringify({ type: "close" })}\n`);
+      const line = await this.exchange({ type: "close" }, EVIDENCE_READER_REQUEST_BYTES, deadline);
       let value: unknown;
-      try { value = JSON.parse(await reply); } catch { throw invalidResponse("evidence-reader-closed"); }
-      if (value === null || typeof value !== "object" || (value as { type?: unknown }).type !== "closed") throw invalidResponse("evidence-reader-closed");
-      const exit = await this.reap();
-      if (exit.code !== 0 && exit.code !== null) throw new ControlError("control-peer-exit", peerExitDetail(exit, this.stderrText()));
+      try { value = JSON.parse(line); } catch { throw invalidResponse("evidence-reader-closed"); }
+      if (value === null || typeof value !== "object" || !exactKeys(value, ["type"]) || (value as { type?: unknown }).type !== "closed")
+        throw invalidResponse("evidence-reader-closed");
+      this.child.stdin.end();
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([this.exited, new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new ControlError("control-peer-timeout")), Math.max(0, deadline - performance.now()));
+        })]);
+      } finally { clearTimeout(timer); }
+      if (this.failure !== undefined) throw this.failure;
     } catch (error) {
       this.kill();
-      await this.reap();
+      await this.exited;
       throw error;
     }
   }
 
   async abort(): Promise<void> {
-    this.closed = true;
-    this.kill();
-    await this.reap();
+    // Cancel before signalling, including a frame that has been decoded but has yet to reach its caller.
+    this.cancelled ??= new ControlError("panel-draining");
+    this.reader.fail(this.cancelled);
+    await this.exited;
   }
 
-  private async send(line: string): Promise<void> {
-    try { await this.write(line); }
-    catch (error) {
-      const failure = error instanceof ControlError ? error : new ControlError("control-peer-exit", error instanceof Error ? error.message : String(error));
-      // A failed write leaves a reply waiter behind; fail it here so its timer cannot outlive the request.
-      this.reader.fail(failure);
-      throw failure;
+  private async exchange(frame: object, limit: number, deadline: number): Promise<string> {
+    if (this.cancelled !== undefined) throw this.cancelled;
+    if (this.failure !== undefined) throw this.failure;
+    const line = `${JSON.stringify(frame)}\n`;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      const error = new ControlError("control-peer-timeout");
+      this.reader.fail(error);
+      throw error;
     }
-  }
-
-  private async write(line: string): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      this.child.stdin.write(line, (error) => error === null || error === undefined ? resolve() : reject(new ControlError("control-peer-exit", `write:${error.message}`)));
-    });
+    const reply = this.reader.next(limit, deadline);
+    this.child.stdin.write(line);
+    const answer = await reply;
+    if (this.cancelled !== undefined) throw this.cancelled;
+    return answer;
   }
 
   private stderrText(): string {
     return Buffer.concat(this.stderrParts, this.stderrBytes).toString("utf8");
   }
 
-  private onExit(exit: Exit): void {
-    // A line already delivered by the data handlers won; this only fails a reply still outstanding.
-    this.reader.fail(new ControlError("control-peer-exit", peerExitDetail(exit, this.stderrText())));
-  }
-
-  private async reap(): Promise<Exit> {
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), EVIDENCE_READER_CLOSE_TIMEOUT_MS); });
-    const outcome = await Promise.race([this.exited, timeout]);
-    if (timer !== undefined) clearTimeout(timer);
-    if (outcome === "timeout") {
-      this.kill();
-      return await this.exited;
-    }
-    return outcome;
-  }
-
   private kill(): void {
-    if (!this.child.killed) this.child.kill("SIGKILL");
+    if (!this.child.killed && this.child.exitCode === null && this.child.signalCode === null) this.child.kill("SIGKILL");
+    // Close our pipe handles too. An exited peer may have left another process with an inherited descriptor.
+    this.child.stdin.destroy();
+    this.child.stdout.destroy();
+    this.child.stderr.destroy();
   }
 }
 
 /**
- * Spawns `control evidence-reader --agents <table>`, sends one `open` and waits for `ready`. The first item's budget
- * starts here, so it includes spawn and handshake; later items get their own fresh budget.
+ * Spawns `control evidence-reader --agents <table>` and returns its session before the handshake. The caller registers
+ * the child with its lifecycle boundary first, then awaits `ready()`; the first item's budget starts before spawn, so
+ * launch and handshake share one absolute deadline with ordinal 0.
  */
-export async function openEvidenceReaderSession(options: OpenEvidenceReaderOptions): Promise<EvidenceReaderSession> {
+export function startEvidenceReaderSession(options: OpenEvidenceReaderOptions): StartedEvidenceReader {
+  const firstDeadline = performance.now() + options.timeoutMs;
   let child: ChildProcessWithoutNullStreams;
   try {
     child = spawn(options.binary, ["control", "evidence-reader", "--agents", options.agentsTablePath], { env: options.env, stdio: ["pipe", "pipe", "pipe"] });
   } catch (error) {
     throw new ControlError("control-peer-exit", `spawn:${error instanceof Error ? error.message : String(error)}`);
   }
-  const exited = new Promise<Exit>((resolve) => {
-    let settled = false;
-    const finish = (exit: Exit) => { if (!settled) { settled = true; resolve(exit); } };
-    child.once("close", (code, signal) => finish({ code, signal }));
-    child.once("error", (error) => finish({ code: null, signal: null, error }));
-  });
-  const session = new Session(options, child, exited);
-  try {
-    await session.handshake();
-  } catch (error) {
-    await session.abort();
-    throw error;
-  }
-  return session;
+  const session = new Session(options, child, firstDeadline);
+  return { session, ready: () => session.handshake() };
 }

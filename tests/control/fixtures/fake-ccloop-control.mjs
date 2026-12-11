@@ -25,8 +25,28 @@ async function runReaderSession() {
   let buffer = Buffer.alloc(0), scope = null, next = 0, refused = false;
   const reply = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
   const invalid = (line) => { process.stderr.write(`${line}\n`); process.exit(1); };
+  process.stderr.on("error", () => undefined);
+  const writeOut = (buffer) => new Promise((resolve) => process.stdout.write(buffer, () => resolve()));
+  async function emit(line, ordinal) {
+    const buffer = Buffer.from(line + (config.readerDuplicateAt === ordinal ? line : "") + (config.readerTrailingAt === ordinal ? "{" : ""));
+    if (config.readerFragmented === true) {
+      const middle = Math.floor(buffer.length / 2);
+      process.stdout.write(buffer.subarray(0, middle));
+      await sleep(5);
+      await writeOut(buffer.subarray(middle));
+    } else if (config.readerSplitMultibyte === true) {
+      const at = buffer.indexOf(Buffer.from("中"));
+      const split = at >= 0 ? at + 1 : Math.floor(buffer.length / 2);
+      process.stdout.write(buffer.subarray(0, split));
+      await sleep(5);
+      await writeOut(buffer.subarray(split));
+    } else {
+      await writeOut(buffer);
+    }
+
+  }
   async function record(frame, raw) {
-    if (config.recordAll) await appendFile(config.record, JSON.stringify({ argv: process.argv.slice(2), stdin: raw }) + "\n", { mode: 0o600 });
+    if (config.recordAll) await appendFile(config.record, JSON.stringify({ argv: process.argv.slice(2), stdin: raw, pid: process.pid }) + "\n", { mode: 0o600 });
   }
   for await (const chunk of process.stdin) {
     buffer = Buffer.concat([buffer, chunk]);
@@ -42,31 +62,45 @@ async function runReaderSession() {
         if (frame.type !== "open" || frame.protocol !== 1 || frame.input === null || typeof frame.input !== "object" || !Array.isArray(frame.refs) || frame.refs.length < 2 || frame.refs.length > 8) invalid("control-evidence-reader-frame-invalid");
         if (config.readerOpenDelayMs !== undefined) await sleep(config.readerOpenDelayMs);
         scope = frame;
-        reply({ type: "ready", protocol: 1, commit: config.readerCommit ?? COMMIT });
+        reply({ type: "ready", protocol: 1, commit: config.readerCommit ?? COMMIT, ...(config.readerReadyExtra ?? {}) });
         if (config.readerExitAfterReady === true) process.exit(config.readerExitCode ?? 1);
         continue;
       }
-      if (frame.type === "close") { reply({ type: "closed" }); process.exit(config.readerCloseExitCode ?? 0); }
+      if (frame.type === "close") {
+        reply({ type: "closed" });
+        if (config.readerCloseDelayMs !== undefined) await sleep(config.readerCloseDelayMs);
+        process.exit(config.readerCloseExitCode ?? 0);
+      }
       if (frame.type !== "read" || !Number.isInteger(frame.ordinal) || frame.ordinal !== next || refused || frame.ordinal >= scope.refs.length) invalid("control-evidence-reader-frame-invalid");
       const ordinal = frame.ordinal;
-      if (config.readerRefuseAt === ordinal) { reply({ type: "refused", ordinal, code: config.readerRefuseCode ?? 2, stderr: config.readerRefuseStderr ?? "control-evidence-hash-mismatch\n" }); refused = true; continue; }
+      if (config.readerStderrAt === ordinal) {
+        const bytes = config.readerStderrBytes ?? 24 * 1024 * 1024 + 1;
+        await new Promise((resolve) => process.stderr.write("e".repeat(bytes), () => resolve()));
+      }
+      if (config.readerInvalidUtf8At === ordinal) { await writeOut(Buffer.from([0xff, 0x0a])); await sleep(10_000); continue; }
+      if (config.readerRefuseAt === ordinal) {
+        const refusedFrame = { type: "refused", ordinal, code: config.readerRefuseCode ?? 2, stderr: config.readerRefuseStderr ?? "control-evidence-hash-mismatch\n", ...(config.readerRefusedExtra ?? {}) };
+        const line = `${JSON.stringify(refusedFrame)}\n`;
+        if (config.readerStallRefusalAt === ordinal) {
+          await writeOut(line.slice(0, -1));
+          await sleep(10_000);
+        }
+        await emit(line, ordinal);
+        refused = true;
+        continue;
+      }
       if (config.readerExitAt === ordinal) process.exit(config.readerExitCode ?? 1);
       if (config.readerSlowAt === ordinal) await sleep(config.readerSlowMs ?? 500);
       const ref = scope.refs[ordinal] ?? {};
-      const result = { artifactId: ref.artifactId, hash: config.readerBadHash === true ? "0".repeat(64) : ref.hash, base64: Buffer.from(config.evidence ?? "evidence").toString("base64") };
-      let line = `${JSON.stringify({ type: "item", ordinal, result })}\n`;
+      const base64 = config.readerEncodedResultBytes === undefined ? Buffer.from(config.evidence ?? "evidence").toString("base64") : "A".repeat(config.readerEncodedResultBytes - Buffer.byteLength(JSON.stringify({ ...ref, base64: "" })) - 1);
+      const result = { artifactId: ref.artifactId, hash: config.readerBadHash === true ? "0".repeat(64) : ref.hash, base64 };
+      let line = `${JSON.stringify({ type: "item", ordinal, result, ...(config.readerItemExtra ?? {}) })}\n`;
       if (config.readerPadItemBytes !== undefined && Buffer.byteLength(line) < config.readerPadItemBytes) {
         line = `${line.slice(0, -1)}${" ".repeat(config.readerPadItemBytes - Buffer.byteLength(line))}\n`;
       }
-      if (config.readerFragmented === true) {
-        const middle = Math.floor(line.length / 2);
-        process.stdout.write(line.slice(0, middle));
-        await sleep(5);
-        process.stdout.write(line.slice(middle));
-      } else {
-        process.stdout.write(line);
-      }
+      await emit(line, ordinal);
       next += 1;
+      if (config.readerExitAfterOrdinal === ordinal) process.exit(0);
     }
   }
   invalid("control-evidence-reader-unexpected-eof");
@@ -101,7 +135,8 @@ if (method === "features") {
 }
 // #644 S14-2: the release capability probe. `readerUnsupported` is an older peer, whose unknown method exits 1.
 else if (method === "evidence-reader-capability") {
- if (config.readerUnsupported === true) { process.stderr.write("control-command-invalid\n"); process.exit(1); }
+ if (config.readerProbeDelayMs !== undefined) await sleep(config.readerProbeDelayMs);
+ if (config.readerUnsupported === true) { process.stderr.write(config.readerUnsupportedStderr ?? "control-command-invalid\n"); process.exit(config.readerUnsupportedExit ?? 1); }
  if (Object.keys(payload).length !== 0) refuse("control-request-invalid");
  value = { protocol: 1, commit: config.readerCapabilityCommit ?? COMMIT };
 }

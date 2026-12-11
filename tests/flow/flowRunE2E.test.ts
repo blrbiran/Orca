@@ -47,10 +47,13 @@ describe("a scripted flow run end to end through the pump (plan Task 10)", { tim
 
   it("draft → work → check completes: outputs on the flow head and in the folder, flow_decisions written, the pool settled", async () => {
     const vaults = await realpath(await mkdtemp(join(tmpdir(), "orca-flow-e2e-vaults-")));
-    const w = await world([], {}, { claudeScript: {}, declaredContextWindowTokens: 1_000_000, env: { ORCA_VAULT_DIR: vaults,
-      // #644 S14-2: the paired experiment opts into the report-scoped reader from the shell; the world's env is the
-      // minimal one the assembled panel sees, so it must carry the flag rather than inherit process.env.
-      ...(process.env.ORCA_EVIDENCE_READER === undefined ? {} : { ORCA_EVIDENCE_READER: process.env.ORCA_EVIDENCE_READER }) } });
+    const readerEnabled = process.env.ORCA_EVIDENCE_READER === "1";
+    const fixtureCommit = readerEnabled ? process.env.ORCA_FLOW_FIXTURE_CCLOOP_COMMIT : undefined;
+    if (readerEnabled && !/^[a-f0-9]{40}$/.test(fixtureCommit ?? ""))
+      throw new Error("ORCA_FLOW_FIXTURE_CCLOOP_COMMIT must identify the exact paired ccloop build");
+    const w = await world([], {}, { claudeScript: {}, declaredContextWindowTokens: 1_000_000,
+      env: { ORCA_VAULT_DIR: vaults, ...(readerEnabled ? { ORCA_EVIDENCE_READER: "1" } : {}) },
+      evidenceReaderFixtureCommit: fixtureCommit });
     const f = await flowRunWorld(w, {
       templates: { three: TEMPLATE }, folder: { "notes.md": "the person's notes\n" },
       claudeQueue: [{ match: "Outline the answer file.", output: { content: "1. write 42 to answer.txt" } }], decisions: [DECISION],
@@ -58,8 +61,8 @@ describe("a scripted flow run end to end through the pump (plan Task 10)", { tim
     const evidenceKinds = new Set<string>();
     const { runtime, flowRunId } = await f.start("builtin/three", (port) => ({
       ...port,
-      async collectWithEvidence(input, afterSeq) {
-        const scoped = await port.collectWithEvidence!(input, afterSeq);
+      async collectWithEvidence(input, afterSeq, allowScoped) {
+        const scoped = await port.collectWithEvidence!(input, afterSeq, allowScoped);
         return { report: scoped.report, async readEvidence(ref) {
           const bytes = await scoped.readEvidence(ref);
           evidenceKinds.add(input.work.kind);

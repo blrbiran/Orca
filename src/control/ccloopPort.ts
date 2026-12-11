@@ -10,7 +10,7 @@ import type { ControlFeatures, AgentsView, AgentModelsView, ExecutionPort, Execu
 import type { ArtifactRef, HandoffAck } from "./types.js";
 import type { AgentResolution, PartialSelection } from "./agentSelection.js";
 import { ControlError, type NonDurableControlErrorCode } from "./errors.js";
-import { EVIDENCE_READER_OPEN_BYTES, openEvidenceReaderSession, type EvidenceReaderSession } from "./evidenceReaderClient.js";
+import { EVIDENCE_READER_OPEN_BYTES, startEvidenceReaderSession, type EvidenceReaderSession } from "./evidenceReaderClient.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import { agentSelectionSchema, artifactSchema, candidateSchema, contextWindowSchema, idSchema, runProgressSchema, safeInteger, transcriptEntrySchema } from "./schema.js";
 import { capabilityViewSchema } from "./webProtocol.js";
@@ -24,6 +24,7 @@ import { attemptRecordSchema } from "./attemptRecord.js";
 import { reportEvidenceRefs } from "./reportEvidence.js";
 
 const MAX_OUTPUT=24*1024*1024;
+const UNSUPPORTED_EVIDENCE_READER = Symbol("unsupported evidence reader");
 const executionStatusSchema=z.discriminatedUnion("kind",[
  // Tester follow-up J (#308): `launch` is optional and additive (ccloop 9c83b38 accept.ts); an older ccloop never sends it.
  z.object({kind:z.literal("absent")}).strict(),z.object({kind:z.literal("unknown"),launch:z.literal("never-claimed").optional()}).strict(),
@@ -219,18 +220,15 @@ export const WORKER_RECEIPT_TIMEOUT_ENV="CCLOOP_WORKER_RECEIPT_TIMEOUT_MS";
 const ORCA_WORKER_RECEIPT_TIMEOUT_MS="10000";
 /**
  * #644 S14-2: opt-in knobs for the report-scoped evidence reader. Absent means the unary reader, byte for byte.
- * Production enables the attempt with `ORCA_EVIDENCE_READER=1`; the release identity is still verified beside the
- * binary, so the env flag alone can never authorize an unverified child.
+ * Assembly supplies the exact commit from the verified release artifact when the operator opts in.
  */
 export interface EvidenceReaderOptions {
-  /**
-   * Explicit verified build commit for a paired release or private fixture. Production omits this and reads
-   * `build-info.json` beside the binary, the fact `orca status` verifies. The peer's capability and ready frames must
-   * still echo this exact commit; injecting it is an assertion by the caller, never a bypass of the child's identity.
-   */
-  verifiedCommit?: string;
+  /** Exact 40-hex commit verified at the release boundary or supplied by a private paired fixture. */
+  verifiedCommit: string;
   /** Most concurrent reader children this port owns. */
   maxSessions?: number;
+  /** Test/qualification bound for a close or reap; production uses the transport default. */
+  closeTimeoutMs?: number;
 }
 const DEFAULT_EVIDENCE_READERS = 4;
 const EVIDENCE_CHUNK_MAX = 8;
@@ -249,13 +247,17 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
    const run=dispatchedRunOf(payload);
    const personDir=run===null?undefined:options.dispatchedPersonDir?.();
    const env=callEnv(run,personDir);
-   const child=execFile(binary,["control",method,"--agents",table],{encoding:"utf8",maxBuffer:MAX_OUTPUT,timeout:timeoutMs,env},(error,stdout,stderr)=>{
+   const capability = method === "evidence-reader-capability";
+   const maxBuffer = capability ? 1024 : MAX_OUTPUT;
+   const child=execFile(binary,["control",method,"--agents",table],{encoding:"utf8",maxBuffer,timeout:timeoutMs,env},(error,stdout,stderr)=>{
+    if (capability && (error as { code?: unknown } | null)?.code === 1 && stderr === "control-command-invalid\n" && stdout === "") return resolve(UNSUPPORTED_EVIDENCE_READER);
     if(error){const e=error as Error&{code?:number|string;killed?:boolean};if(e.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"||/maxBuffer/i.test(e.message))return reject(new ControlError("control-response-too-large"));if(e.killed)return reject(new ControlError("control-peer-timeout"));const suffix=String(stderr).trim();
     // Tester follow-up I: ccloop never started (an errno, not an exit: its file gone mid-install, say) -- name the path,
     // which leads with "/" so peerFailure never reads it as a ccloop code. Was the bare `control-peer-exit:ENOENT`.
     if(typeof e.code==="string"&&suffix==="")return reject(new ControlError("control-peer-exit",`${e.code}:${binary}: ccloop could not be started (${e.code})`));
     return reject(new ControlError("control-peer-exit",`${String(e.code)}${suffix?":"+suffix:""}`));}
-    if(Buffer.byteLength(stdout)>MAX_OUTPUT||Buffer.byteLength(stderr)>MAX_OUTPUT)return reject(new ControlError("control-response-too-large"));
+    if(Buffer.byteLength(stdout)>maxBuffer||Buffer.byteLength(stderr)>maxBuffer)return reject(new ControlError("control-response-too-large"));
+    if (capability && (!stdout.endsWith("\n") || stdout.indexOf("\n") !== stdout.length - 1)) return reject(new ControlError("control-response-invalid"));
     try{resolve(JSON.parse(stdout));}catch{reject(new ControlError("control-response-invalid"));}
    });
    child.stdin?.end(JSON.stringify(payload));
@@ -292,48 +294,45 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
  };
  /**
   * #644 S14-2: the exact build commit beside the selected executable. This is the same `dist/build-info.json` fact
-  * `orca status` verifies; reading a small JSON file once per executable identity never rehashes the release. A binary
-  * without one (a wrapper, an old build) is unverifiable, so its reports stay on the unary path.
+  * `orca status` verifies. Assembly checks the artifact once. This read matches its registered commit against
+  * the selected executable's current metadata without rehashing the release.
   */
  const buildCommitBeside=():string|null=>{
   try{const value=JSON.parse(readFileSync(join(dirname(binary),"build-info.json"),"utf8")) as {commit?:unknown};
    return typeof value.commit==="string"&&/^[a-f0-9]{40}$/.test(value.commit)?value.commit:null;}catch{return null;}
  };
  type ReaderCapability={supported:false}|{supported:true;commit:string;identity:string};
- const readerCapabilities=new Map<string,ReaderCapability>();
+ let readerCapabilityProbe: Promise<ReaderCapability> | undefined;
  /**
-  * One capability probe per verified executable identity, never per report and never per item. A confirmed old peer
-  * (`control-command-invalid` at exit 1) is a clean "unsupported" and stays cached; any other probe failure is
+  * One capability probe per verified executable identity, never per report and never per item. The in-flight promise is
+  * cached, so concurrent reports share one probe. Only a peer exit of exactly 1 carrying `control-command-invalid` is a
+  * confirmed old peer; that downgrade is cached after the executable identity is re-checked. Any other probe failure is
   * unexpected and refuses the collect rather than silently widening the fallback.
   */
+ const probeReaderCapability=async(identity:string,expected:string):Promise<ReaderCapability>=>{
+  const response = await peer("evidence-reader-capability", {});
+  if (optionalIdentity() !== identity || buildCommitBeside() !== expected) throw new ControlError("control-binary-invalid", "changed-during-evidence-reader-probe");
+  if (response === UNSUPPORTED_EVIDENCE_READER) return { supported: false };
+  const answer = parse(z.object({ protocol: z.literal(1), commit: z.string().regex(/^[a-f0-9]{40}$/) }).strict(), response);
+  if (answer.commit !== expected) throw new ControlError("control-binary-invalid", "evidence-reader-identity-mismatch");
+  return { supported: true, commit: answer.commit, identity };
+ };
+ const registeredCommit = options.evidenceReader?.verifiedCommit;
+ const registeredIdentity = registeredCommit === undefined ? null : optionalIdentity();
  const readerCapability=async():Promise<ReaderCapability>=>{
-  const expected=options.evidenceReader?.verifiedCommit??buildCommitBeside();
-  if(expected===null)return {supported:false};
-  const identity=optionalIdentity(),cacheKey=`${identity}\0${expected}`;
-  const cached=readerCapabilities.get(cacheKey);if(cached!==undefined)return cached;
-  let value:ReaderCapability;
-  try{
-   const answer=parse(z.object({protocol:z.literal(1),commit:z.string().regex(/^[a-f0-9]{40}$/)}).strict(),await peer("evidence-reader-capability",{}));
-   if(answer.commit!==expected)throw new ControlError("control-binary-invalid","evidence-reader-identity-mismatch");
-   if(optionalIdentity()!==identity)throw new ControlError("control-binary-invalid","changed-during-evidence-reader-probe");
-   value={supported:true,commit:answer.commit,identity};
-  }catch(error){
-   if(peerErrorCode(error)!=="control-command-invalid")throw error;
-   value={supported:false};
-  }
-  readerCapabilities.set(cacheKey,value);return value;
+  if (registeredCommit === undefined || registeredIdentity === null) return { supported: false };
+  const identity = optionalIdentity();
+  const expected = registeredCommit;
+  if (identity !== registeredIdentity || buildCommitBeside() !== expected)
+   throw new ControlError("control-binary-invalid", "changed-before-evidence-reader-probe");
+  // An unexpected failure is not a fact about this release; drop it so a later report may probe again.
+  return readerCapabilityProbe ??= probeReaderCapability(identity, expected).catch((error) => { readerCapabilityProbe = undefined; throw error; });
  };
- /** Ordered portions of the report: two through eight members per session; a one-member remainder stays unary. */
- const planEvidenceChunks=(count:number):Array<{start:number;size:number;session:boolean}>=>{
-  const plan:Array<{start:number;size:number;session:boolean}>=[];
-  let at=0;
-  while(count-at>=2){const size=Math.min(EVIDENCE_CHUNK_MAX,count-at);plan.push({start:at,size,session:true});at+=size;}
-  while(at<count){plan.push({start:at,size:1,session:false});at+=1;}
-  return plan;
- };
- const activeReaders=new Set<EvidenceReaderSession>();
- let readersClosing=false;
- const readerLimit=options.evidenceReader?.maxSessions??DEFAULT_EVIDENCE_READERS;
+ const activeReaders = new Set<EvidenceReaderSession>();
+ // A slot covers the awaited probe as well as the lifetime of the child it may start.
+ let readerSlots = 0;
+ let readersClosing = false;
+ const readerLimit = options.evidenceReader?.maxSessions ?? DEFAULT_EVIDENCE_READERS;
  /** Drains the port's owned reader children; safe with none. Closing admission is synchronous, so no later session opens. */
  const closeEvidenceReaders=async():Promise<void>=>{
   readersClosing=true;
@@ -450,102 +449,121 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
    // P2 review: dirs[] reaches step C only for a keyed run (its extras' attempts); an un-keyed report stays as it was before P2.
    if (rememberEvidence) for (const ref of reportEvidenceRefs(response)) evidenceContext.set(key(ref), input);
    return {events:response.events,candidate:response.candidate,terminal:response.terminal?{outcome:response.terminal.status,...(input.protocol===4?{tokenRemainingStatus:(response.terminal.budgetSnapshot as {tokenRemainingStatus?:string}).tokenRemainingStatus,...("waitingCause" in response.terminal?{waitingCause:response.terminal.waitingCause,allowanceNextPhase:(response.terminal as {allowanceNextPhase?:string}).allowanceNextPhase}:{})}:{}),attemptSha:null,sourceDir:input.work.sourceDir,repoDir:keyed?null:join(input.work.sourceDir,"repo"),...(response.terminal.stopReason?{stopReason:boundStopReason(response.terminal.stopReason)}:{}),...(response.failureCause!==undefined?{failureCause:boundFailureCause(response.failureCause)}:{}),...(response.terminal.recentFailures.length>0?{lastFailure:boundLastFailure(response.terminal.recentFailures.at(-1)!)}:{}),currentAttempt:response.terminal.currentAttempt,budgetSnapshot:{attemptsRemaining:response.terminal.budgetSnapshot.attemptsRemaining,timeRemainingMs:response.terminal.budgetSnapshot.timeRemainingMs,tokenBudgetRemaining:response.terminal.budgetSnapshot.tokenBudgetRemaining}}:null,progress:response.progress??null,...(response.decisions!==undefined?{decisions:response.decisions}:{}),...(response.debug!==undefined?{debug:response.debug}:{}),...(response.flow!==undefined?{flow:response.flow}:{}),...(response.toolRules!==undefined?{toolRules:response.toolRules}:{}),...(response.transcripts!==undefined?{transcripts:response.transcripts}:{}),...(response.usageLowerBound!==undefined?{usageLowerBound:response.usageLowerBound}:{}),...(response.pathPolicyMisses!==undefined?{pathPolicyMisses:response.pathPolicyMisses}:{}),...(response.handoffFiles!==undefined?{handoffFiles:response.handoffFiles}:{}),...(response.liveNotes!==undefined?{liveNotes:response.liveNotes}:{}),...(response.worker!==undefined?{worker:response.worker}:{}),...(response.liveCeilingStop!==undefined?{liveCeilingStop:response.liveCeilingStop}:{}),...(response.liveUsage!==undefined?{liveUsage:response.liveUsage}:{}),...(response.contextUsage!==undefined?{contextUsage:response.contextUsage}:{}),...(response.sessionCleanup!==undefined?{sessionCleanup:response.sessionCleanup}:{}),...(response.attempt!==undefined?{attempt:response.attempt}:{}),...(keyed&&response.dirs!==undefined?{dirs:response.dirs}:{}),...(response.memory!==undefined?{memory:response.memory}:{})} as ExecutionReport;},
-  async collectWithEvidence(input, afterSeq) {
+  async collectWithEvidence(input, afterSeq, allowScoped = false) {
+   // Spec §9 / defect 9: only the ordinary collection step asks for scoped reads. Step H and saved-result recovery keep
+   // Task 1's per-report envelope binding but never open a session.
+   const scopedAllowed = allowScoped === true && options.evidenceReader !== undefined;
    const envelope = structuredClone(input);
    const report = await port.collect(envelope, afterSeq, false);
    // Copies of the exact ordered refs: repeats stay, later mutation of the report cannot move an authorization.
    const ordered = reportEvidenceRefs(report).map(({ artifactId, hash }) => ({ artifactId, hash }));
    const members = new Set(ordered.map(key));
-   const chunks = planEvidenceChunks(ordered.length);
    let position = 0, current: EvidenceReaderSession | null = null;
-   let failed = false, sessionsDisabled = false;
-   let openedContext: { run: string | null; personDir: string | undefined } | null = null;
-   const isolation = () => { const run = dispatchedRunOf(envelope); return { run, personDir: run === null ? undefined : options.dispatchedPersonDir?.() }; };
-   /** A clean close is retried only as reaping; a failure is logged, and the accepted item remains the outcome. */
+   let failed = false, sessionsDisabled = false, busy = false;
+   let openedPersonDir: string | undefined;
+   let deferredClose: unknown;
+   const run = dispatchedRunOf(envelope);
+   const dispatchedDir = () => run === null ? undefined : options.dispatchedPersonDir?.();
+   /** A chunk-end close that fails is remembered for the report's close() and logged; the accepted item stays the outcome. */
    const retire = async () => {
     const session = current; current = null;
     if (session === null) return;
     try { await session.close(); }
-    catch (error) { log(`orca: evidence reader close failed: ${error instanceof Error ? error.message : String(error)}\n`); }
+    catch (error) { deferredClose ??= error; }
    };
-   /**
-    * Opens one session for this chunk, or answers null for the clean pre-request fallbacks the design permits:
-    * disabled/unsupported, an open frame over its bound, no local capacity, draining, or an isolation transition.
-    * Any other spawn or handshake failure is the item's failure and is never retried on the unary path.
-    */
-   const openFor = async (chunk: { start: number; size: number; session: boolean }): Promise<EvidenceReaderSession | null> => {
-    if (options.evidenceReader === undefined || readersClosing || sessionsDisabled || options.admissionGate?.draining) return null;
-    if (activeReaders.size >= readerLimit) return null;
-    const refs = ordered.slice(chunk.start, chunk.start + chunk.size);
-    // An open frame the handshake cannot carry leaves the whole report on the original unary path, before any item.
-    if (Buffer.byteLength(JSON.stringify({ type: "open", protocol: 1, input: envelope, refs })) + 1 > EVIDENCE_READER_OPEN_BYTES) { sessionsDisabled = true; return null; }
-    const capability = await readerCapability();
-    // Closure can begin while the probe is awaited; admission is checked again before anything is spawned.
-    if (readersClosing || options.admissionGate?.draining) return null;
-    if (!capability.supported) { sessionsDisabled = true; return null; }
-    let release: (() => void) | undefined;
-    try { release = options.admissionGate?.enter(); } catch { return null; }
-    const context = isolation();
-    if (optionalIdentity() !== capability.identity) { release?.(); throw new ControlError("control-binary-invalid", "changed-before-evidence-reader"); }
-    let session: EvidenceReaderSession;
-    try {
-     session = await openEvidenceReaderSession({ binary, agentsTablePath: table, env: callEnv(context.run, context.personDir), timeoutMs: options.timeoutMs, expectedCommit: capability.commit, open: { input: envelope, refs } });
-    } catch (error) { release?.(); throw error; }
-    // The executable identity verified before spawn is the same one that just answered `ready`; a replacement during
-    // spawn/handshake fails closed rather than trusting a process the capability probe never saw.
-    if (optionalIdentity() !== capability.identity) {
-     await session.abort(); release?.();
-     throw new ControlError("control-binary-invalid", "changed-during-evidence-reader-open");
+   // Only called at ordinal zero. Capacity and open size can choose unary before any item is requested.
+   const openFor = async (refs: ArtifactRef[]): Promise<void> => {
+    if (readersClosing || options.admissionGate?.draining) throw new ControlError("panel-draining");
+    if (sessionsDisabled || readerSlots >= readerLimit) return;
+    if (Buffer.byteLength(JSON.stringify({ type: "open", protocol: 1, input: envelope, refs })) + 1 > EVIDENCE_READER_OPEN_BYTES) {
+     sessionsDisabled = true;
+     return;
     }
-    const tracked: EvidenceReaderSession = {
-     commit: session.commit,
-     read: (ordinal) => session.read(ordinal),
-     async close() { try { await session.close(); } finally { activeReaders.delete(tracked); release?.(); } },
-     async abort() { try { await session.abort(); } finally { activeReaders.delete(tracked); release?.(); } },
-    };
-    activeReaders.add(tracked);
-    // Drain may have started during the handshake, after the registry snapshot was taken. Reap this child before any
-    // item is requested and leave the caller on the unary path; no scoped child outlives closure.
-    if (readersClosing) { await tracked.abort(); return null; }
-    current = tracked; openedContext = context;
-    return tracked;
+    readerSlots += 1;
+    let release: (() => void) | undefined;
+    let tracked: EvidenceReaderSession | undefined;
+    try {
+     const capability = await readerCapability();
+     // Closure can begin while the probe is awaited; admission is checked again before anything is spawned.
+     if (readersClosing || options.admissionGate?.draining) throw new ControlError("panel-draining");
+     if (!capability.supported) { sessionsDisabled = true; return; }
+     release = options.admissionGate?.enter();
+     const env = callEnv(run, dispatchedDir());
+     // Every throw below runs the catch, so the admission permit and any child are always released or aborted.
+     if (optionalIdentity() !== capability.identity) throw new ControlError("control-binary-invalid", "changed-before-evidence-reader");
+     const started = startEvidenceReaderSession({
+      binary, agentsTablePath: table, env, timeoutMs: options.timeoutMs,
+      ...(options.evidenceReader?.closeTimeoutMs === undefined ? {} : { closeTimeoutMs: options.evidenceReader.closeTimeoutMs }),
+      expectedCommit: capability.commit, open: { input: envelope, refs },
+     });
+     const session = started.session;
+     const finished = () => {
+      if (activeReaders.delete(owned)) { readerSlots -= 1; release?.(); }
+     };
+     const owned: EvidenceReaderSession = {
+      read: (ordinal) => session.read(ordinal),
+      async close() { try { await session.close(); } finally { finished(); } },
+      async abort() { try { await session.abort(); } finally { finished(); } },
+     };
+     // Register from spawn, before the handshake, so a lifecycle abort always owns this child.
+     activeReaders.add(owned);
+     tracked = owned;
+     await started.ready();
+     if (readersClosing || options.admissionGate?.draining) throw new ControlError("panel-draining");
+     // The executable identity verified before spawn is the same one that just answered `ready`; a replacement during
+     // spawn/handshake fails closed rather than trusting a process the capability probe never saw.
+     if (optionalIdentity() !== capability.identity) throw new ControlError("control-binary-invalid", "changed-during-evidence-reader-open");
+     current = tracked; openedPersonDir = env.ORCA_PERSON_DIR;
+    } catch (error) {
+     if (tracked !== undefined) await tracked.abort();
+     throw error;
+    } finally {
+     if (tracked === undefined) { readerSlots -= 1; release?.(); }
+    }
    };
    return {
     report,
-    async readEvidence(requested) {
-     const ref = { artifactId: requested.artifactId, hash: requested.hash };
+    async readEvidence({ artifactId, hash }) {
+     const ref = { artifactId, hash };
      if (!members.has(key(ref)) || failed) throw new ControlError("control-evidence-context-missing");
-     const expected = ordered[position];
-     // Only the session route is ordinal-bound. Every other member keeps the original report authorization and is
-     // revalidated by the unary reader, exactly as it was before the scoped path existed.
-     if (expected === undefined || key(expected) !== key(ref)) {
-      if (current !== null) await retire();
-      return await readEvidenceWith(envelope, ref);
-     }
-     const chunk = chunks.find((entry) => position >= entry.start && position < entry.start + entry.size)!;
-     if (!chunk.session) { const bytes = await readEvidenceWith(envelope, ref); position += 1; return bytes; }
-     if (current === null) {
-      const opened = await openFor(chunk);
-      if (opened === null) { const bytes = await readEvidenceWith(envelope, ref); position += 1; return bytes; }
-     }
-     // A scope's attribution/isolation is fixed at open. If it moved, retire this scope and answer the rest from a
-     // fresh unary context; the frame already in flight is never retried under the retired one.
-     if (openedContext !== null) {
-      const now = isolation();
-      if (now.run !== openedContext.run || now.personDir !== openedContext.personDir) {
-       await retire(); sessionsDisabled = true;
-       const bytes = await readEvidenceWith(envelope, ref); position += 1; return bytes;
-      }
-     }
-     const ordinal = position - chunk.start;
+     if (!scopedAllowed || ordered.length < 2) return readEvidenceWith(envelope, ref);
+     if (busy) throw new ControlError("control-operation-in-progress");
+     const checkDrain = () => { if (readersClosing || options.admissionGate?.draining) throw new ControlError("panel-draining"); };
+     busy = true;
      try {
-      const bytes = evidenceBytesOf(await current!.read(ordinal), ref);
+      checkDrain();
+      const expected = ordered[position];
+      if (expected === undefined || key(expected) !== key(ref)) {
+       // A caller that leaves the order still has Task 1's authorization for the report's members.
+       await retire();
+       sessionsDisabled = true;
+       const bytes = await readEvidenceWith(envelope, ref);
+       checkDrain();
+       return bytes;
+      }
+      const ordinal = position % EVIDENCE_CHUNK_MAX;
+      if (ordinal === 0 && ordered.length - position >= 2)
+       await openFor(ordered.slice(position, position + EVIDENCE_CHUNK_MAX));
+      if (current !== null && openedPersonDir !== (dispatchedDir() ?? (options.env ?? process.env).ORCA_PERSON_DIR)) {
+       await retire();
+       sessionsDisabled = true;
+      }
+      checkDrain();
+      // Only ordinal zero may open a child. A chunk that starts unary stays unary through its last member.
+      const bytes = current === null ? await readEvidenceWith(envelope, ref) : evidenceBytesOf(await current.read(ordinal), ref);
       position += 1;
-      if (ordinal === chunk.size - 1) await retire();
+      if (position % EVIDENCE_CHUNK_MAX === 0 && position < ordered.length) await retire();
+      checkDrain();
       return bytes;
      } catch (error) { failed = true; throw error; }
+     finally { busy = false; }
     },
-    async close() { await retire(); },
+    async close() {
+     if (current !== null) await retire();
+     // A close or a transport that failed after accepting the report is surfaced here, so collectInto logs it while the
+     // report stays the outcome (spec Independent review 3).
+     if (deferredClose !== undefined) throw deferredClose;
+    },
    };
   },
   async closeEvidenceReaders() { await closeEvidenceReaders(); },

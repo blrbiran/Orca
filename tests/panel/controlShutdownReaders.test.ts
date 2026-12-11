@@ -35,8 +35,11 @@ async function runtimeWithReaders() {
 describe("the panel lifecycle closes scoped reader admission", () => {
   it("aborts owned readers during shutdown", async () => {
     const { runtime, calls } = await runtimeWithReaders();
-    try { await runtime.shutdown(); } finally { await runtime.close(); }
-    expect(calls).toContain("close");
+    try {
+      await runtime.shutdown();
+      // Asserted BEFORE close(): if shutdown's drain hook is removed, close() must not be able to mask it.
+      expect(calls).toContain("close");
+    } finally { await runtime.close(); }
   });
 
   it("aborts owned readers when the process closes without a shutdown", async () => {

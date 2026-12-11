@@ -92,6 +92,7 @@ export interface WorldOptions { tokenPolicy?:"optional-v1";
   preRelease?: true; claudeScript?: Record<string, ScriptEntry | SingleCallScriptEntry>; /** Single-call estimate: the profile's declared context window (null otherwise, so the estimate stays blocked-capability). */ declaredContextWindowTokens?: number;
   /** Syncskill integration plan Task 6: more variables for the assembled runtime's env (ORCA_SYNCSKILL_BIN and what the fake syncskill reads). */
   env?: NodeJS.ProcessEnv;
+  evidenceReaderFixtureCommit?: string;
   /** Spec 2026-10-15 criterion 4: the panel's estimate mode (soft when absent). */ estimateMode?: "strict" | "soft";
   /**
    * Flow engine spec §5.2 (vault-as-target probe, plan Task 2): the target is a bare repository made like a vault
@@ -238,7 +239,8 @@ export function ccloopWorlds(options: { rootPrefix: string; epochPrefix: string 
     // failing scenario leaves no pump or driver running into the next one.
     const live = new Set<ControlRuntime>();
     const boot = async (driverCrash?: (point: CrashPoint) => void, wrapPort?: (port: ExecutionPort) => ExecutionPort, seams: { handoffExtraGraceMs?: number } = {}): Promise<ControlRuntime> => {
-      const runtime = await assembleControlRuntime({ control, repos, epoch: `${options.epochPrefix}${++epoch}`, env, driverCrash, wrapPort, handoffExtraGraceMs: seams.handoffExtraGraceMs });
+      const runtime = await assembleControlRuntime({ control, repos, epoch: `${options.epochPrefix}${++epoch}`, env, driverCrash, wrapPort, handoffExtraGraceMs: seams.handoffExtraGraceMs,
+        evidenceReaderFixtureCommit: worldOptions.evidenceReaderFixtureCommit });
       if (runtime === null) throw new Error("the control plane did not assemble");
       live.add(runtime);
       if(worldOptions.tokenPolicy==="optional-v1")optionalPolicyWorlds.add(runtime);

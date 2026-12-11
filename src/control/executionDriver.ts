@@ -956,12 +956,12 @@ export async function stepBPrime(deps: ExecutionDriverDeps, runId: string): Prom
  * C's collection half (spec §2.2), shared with the handoff step H (handoff delivery spec §3): collect, check
  * every piece of evidence against its hash and archive it, book usage, and check the report is this run's.
  */
-export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun): Promise<ExecutionReport> {
+export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun, allowScoped = false): Promise<ExecutionReport> {
   const { store } = deps;
   const runId = run.runId;
   const port = portFor(deps, run);
   const input = readStartEnvelope(store, run);
-  const scoped = await port.collectWithEvidence?.(input, run.highWater);
+  const scoped = await port.collectWithEvidence?.(input, run.highWater, allowScoped === true);
   const report = scoped?.report ?? await port.collect(input, run.highWater);
   // #644 S14-2, spec Independent review 3: a close failure is logged and the child reaped; the accepted report or
   // the original refusal stays the outcome. Closing before the report is processed would hide a usage/settlement
@@ -1143,7 +1143,10 @@ export async function stepC(deps: ExecutionDriverDeps, runId: string, context?: 
   // Debug task plan Task 8 (fix round 1, R1): a run whose reproduce-first check started is never collected or committed
   // again; the check owns its workspace until its verdict is applied.
   if (drive.debugRepro?.state === "checking") return stepDebugCheck(deps, run, context);
-  let report = await collectInto(deps, run);
+  // Spec §9 / defect 9: only an ordinary accepted run opts into report-scoped reads. `mode` and `recoveryOf` name the
+  // saved-result and recovery branches, which keep Task 1's envelope binding on the unary reader.
+  const allowScoped = run.mode === undefined && run.recoveryOf === undefined && openRequestOf(store, run) === null;
+  let report = await collectInto(deps, run, allowScoped);
   if((run.mode==="verify-saved-result"||run.recoveryOf!==undefined)&&(!report.terminal||!report.candidate?.stopProof)){
     const status=await portFor(deps,run).inspect(readStartEnvelope(store,run));
     if(status.kind==="unknown"&&await settleDeadSavedRecovery(deps,run))report=await collectInto(deps,readDriverRun(store,runId));
@@ -1580,7 +1583,7 @@ export async function stepCSingleCall(deps: ExecutionDriverDeps, runId: string):
   const run = readDriverRun(store, runId);
   const purpose = singleCallPurposeOf(run);
   if (purpose === null || run.state !== "accepted" || run.drive === undefined) return false;
-  const report = await collectInto(deps, run);
+  const report = await collectInto(deps, run, openRequestOf(store, run) === null);
   const candidate = report.candidate;
   if (!candidate?.stopProof) return report.events.length > 0;
   const envelope = readStartEnvelope(store, run);

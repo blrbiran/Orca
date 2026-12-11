@@ -28,6 +28,7 @@ interface ReaderOptions {
 
 function scopedPort(port: ExecutionPort, options: ReaderOptions) {
   const reads: number[] = [];
+  const flags: Array<boolean | undefined> = [];
   let closes = 0;
   const refs = options.refs.map((ref, index) => options.brokenArchiveAt === index ? { ...ref, artifactId: "bad id" } : ref);
   const events: UsageEvent[] = refs.map((source, index) => ({
@@ -36,7 +37,8 @@ function scopedPort(port: ExecutionPort, options: ReaderOptions) {
   }));
   const wrapped = {
     ...port,
-    async collectWithEvidence(input: Parameters<NonNullable<ExecutionPort["collectWithEvidence"]>>[0]): ReturnType<NonNullable<ExecutionPort["collectWithEvidence"]>> {
+    async collectWithEvidence(input: Parameters<NonNullable<ExecutionPort["collectWithEvidence"]>>[0], _afterSeq: number, allowScoped?: boolean): ReturnType<NonNullable<ExecutionPort["collectWithEvidence"]>> {
+      flags.push(allowScoped);
       const report: ExecutionReport = {
         events: events.map((event) => ({ ...event, runId: input.claim.runId, generation: input.claim.generation })),
         candidate: null, terminal: null,
@@ -57,7 +59,7 @@ function scopedPort(port: ExecutionPort, options: ReaderOptions) {
       };
     },
   };
-  return { port: wrapped as ExecutionPort, reads, closes: () => closes };
+  return { port: wrapped as ExecutionPort, reads, flags, closes: () => closes };
 }
 
 async function acceptedRun(portOptions: ReaderOptions) {
@@ -84,7 +86,7 @@ describe("collectInto orders scoped reads behind successful archives", () => {
       },
     });
     try {
-      await collectInto(t.deps, t.body(runId));
+      await collectInto(t.deps, t.body(runId), true);
       expect(scoped.reads).toEqual([0, 1, 2]);
       expect([...archivedBefore.values()]).toEqual([true, true]);
       expect(scoped.closes()).toBe(1);
@@ -97,11 +99,31 @@ describe("collectInto orders scoped reads behind successful archives", () => {
     const { t, runId, scoped } = await acceptedRun({ refs, brokenArchiveAt: 1 });
     try {
       const before = readControlGroup(t.h.store, "epoch", "g").ledger.used.tokens;
-      await expect(collectInto(t.deps, t.body(runId))).rejects.toBeTruthy();
+      const runBefore = t.body(runId);
+      const projectionBefore = t.h.store.db.prepare("SELECT projection_seq FROM groups WHERE id='g'").get();
+      await expect(collectInto(t.deps, runBefore, true)).rejects.toBeTruthy();
       expect(scoped.reads).toEqual([0, 1]);
       expect(scoped.closes()).toBe(1);
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM usage_events WHERE run_id=?").get(runId)).toEqual({ n: 0 });
       expect(readControlGroup(t.h.store, "epoch", "g").ledger.used.tokens).toBe(before);
+      expect(t.body(runId)).toEqual(runBefore);
+      expect(t.h.store.db.prepare("SELECT projection_seq FROM groups WHERE id='g'").get()).toEqual(projectionBefore);
+      // Exactly the accepted prefix is durable: member 0 is archived, member 1 (whose archive admission refused) is not.
+      expect(t.h.store.db.prepare("SELECT id, hash FROM artifacts WHERE id IN (?, ?, ?, ?)").all(...refs.map((ref) => ref.artifactId), "bad id"))
+        .toEqual([{ id: refs[0]!.artifactId, hash: refs[0]!.hash }]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("collects a two-member report through step H with the unary binding", async () => {
+    const refs = [refOf(0), refOf(1)];
+    const { t, runId, scoped } = await acceptedRun({ refs });
+    try {
+      expect(await t.service.handoffStop(t.h.command("handoff-stop", {}))).toMatchObject({ result: {} });
+      const driver = t.driver();
+      await t.until(driver, () => scoped.reads.length > 0);
+      expect(scoped.flags).toEqual([false]);
+      expect(scoped.reads).toEqual([0, 1]);
+      expect(t.body(runId).highWater).toBe(2);
     } finally { await t.h.dispose(); }
   });
 
@@ -109,7 +131,7 @@ describe("collectInto orders scoped reads behind successful archives", () => {
     const refs = [refOf(0), refOf(1), refOf(2)];
     const { t, runId, scoped } = await acceptedRun({ refs, failReadAt: 1, closeError: new Error("close-failed") });
     try {
-      await expect(collectInto(t.deps, t.body(runId))).rejects.toThrow("read refusal at 1");
+      await expect(collectInto(t.deps, t.body(runId), true)).rejects.toThrow("read refusal at 1");
       expect(scoped.reads).toEqual([0, 1]);
       expect(scoped.closes()).toBe(1);
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM usage_events WHERE run_id=?").get(runId)).toEqual({ n: 0 });
@@ -123,7 +145,7 @@ describe("collectInto orders scoped reads behind successful archives", () => {
     const { t, runId, scoped } = await acceptedRun({ refs, closeError: new Error("close-failed") });
     const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
-      await expect(collectInto(t.deps, t.body(runId))).resolves.toBeTruthy();
+      await expect(collectInto(t.deps, t.body(runId), true)).resolves.toBeTruthy();
       expect(scoped.closes()).toBe(1);
       expect(write.mock.calls.map(([line]) => String(line)).join("")).toContain(`${runId}: evidence reader close failed: close-failed`);
     } finally { write.mockRestore(); await t.h.dispose(); }
