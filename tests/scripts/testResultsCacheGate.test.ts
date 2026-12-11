@@ -39,7 +39,9 @@ function fixture(): string {
   writeFileSync(join(root, "src", "shared.ts"), 'import { leaf } from "./leaf.js";\nexport const value = () => leaf();\n');
   writeFileSync(join(root, "src", "leaf.ts"), "export const leaf = () => 1;\n");
   writeFileSync(join(root, "src", "other.ts"), 'import { readFileSync } from "node:fs";\nexport const fixtureValue = () => (JSON.parse(readFileSync(new URL("../tests/fixtures/x.json", import.meta.url), "utf8")) as { n: number }).n;\n');
-  for (const cmd of ["init", "-q"]) spawnSync("git", [cmd], { cwd: root });
+  // #682: the gate looks for main; exercise the fixture even when Git would default to another branch.
+  const init = spawnSync("git", ["-c", "init.defaultBranch=master", "init", "-q", "-b", "main"], { cwd: root, encoding: "utf8" });
+  expect(init.status, init.stderr).toBe(0);
   spawnSync("git", ["config", "user.email", "t@example.com"], { cwd: root });
   spawnSync("git", ["config", "user.name", "t"], { cwd: root });
   spawnSync("git", ["add", "-A"], { cwd: root });
