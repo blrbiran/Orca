@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "runId": "orca-dev-ee3ad0ac",
+  "runtime": "claude-code",
+  "sessionRef": "ee3ad0ac-1b58-41ca-9772-75d44ddb8e39",
+  "writtenAt": "2026-12-11T02:33:36.012Z",
+  "head": "fce5f815bc5e95574d97146297c0b98538e8ff48",
+  "level": {
+    "kind": "reading",
+    "level": 439459,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Orca Task 1 is locally merged and post-merge affected/import gates are green; continue Task 2 and Task 3, not S14-1.",
+    "Verify ccloop's frozen worktree-644-s14-reader affected gate; rebuild exact commit, then pair the independent Orca worktree-644-s14-client branch and verify ordinary collectInto under opt-in.",
+    "Measure actual scoped versus unary launch counts and end-to-end Flow cost before deciding repin; preserve corpus/input and per-item archive order.",
+    "Update the three bounded handoff documents and report the short executive summary."
+  ],
+  "open": [
+    "ccloop reader build/typecheck and 69 focused checks green; affected gate in progress. Stdin error plus UTF-8 frame tests were added after independent review.",
+    "Orca client implementer is still working in its own branch. No client gate, rollout or performance claim yet.",
+    "SyncSkill A push → B push → A pull → A push green on actual loopback SSH, with a dedicated temporary host key and synthetic roots. Separate-host, disconnect and production readiness remain unproven.",
+    "ccmem's §6.2 handoff is merged locally; no runtime/data change and no intake."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "Production ccloop pin reversal with real drain, ccmem true launchd A→B→A with independently verified loaded/process/build and legacy exclusion, and cross-host SyncSkill SSH/interrupt drills need their authorized fixture or production window."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "Orca: node scripts/check-imports.mjs; TMPDIR=/tmp ORCA_CCLOOP_BIN=<exact existing pin>/dist/cli.js npm test -- --base 7f501a4b --maxWorkers=4 --reporter=dot. Main last-run.json rc0, 146 files, 1247 passed, 4 skipped, 35 deferred.",
+      "exitCode": 1,
+      "commit": "fce5f815bc5e95574d97146297c0b98538e8ff48",
+      "observedAt": "2026-12-11T02:33:35.945Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-ee3ad0ac-zMwTBR/1.txt"
+    },
+    {
+      "command": "ccloop logs under reader worktree node_modules/.cache/evidence-reader; use Node 22.23.4 and npm 10.9.9. SyncSkill proof and local reproducer under /private/tmp/orca-s14-ssh.dxB6lW, commit pair de734b2 and 088184d.",
+      "exitCode": 127,
+      "commit": "fce5f815bc5e95574d97146297c0b98538e8ff48",
+      "observedAt": "2026-12-11T02:33:35.954Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-ee3ad0ac-zMwTBR/2.txt"
+    }
+  ]
+}
