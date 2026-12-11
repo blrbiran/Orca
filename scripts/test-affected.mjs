@@ -260,6 +260,10 @@ const servesPanelOnce = (file) => {
  *  Every expensive input (web/dist, the setup tree, a file's data set) is computed once per gate. */
 const webDistHashOnce = () => (webDistHash ??= treeHash(root, "web/dist", (p) => gateHasher.hash(p)));
 let webDistHash = null;
+// The web row's kind is its own generation marker. Before 2026-12-12 the key was taken before ensureWebDist, so a
+// panel green could name the pre-build bytes; that green outlives a build-budget change or a source-only revert.
+// Bumping this row retires only panel keys -- KEY_VERSION and every non-panel key stay usable.
+const WEB_ROW = "web-after-build-v2";
 function fileKey(suite, file) {
   const { files: closure, texts } = closureOf(root, file, { readText: (p) => gateHasher.text(p) });
   const fileText = gateHasher.text(file) ?? "";
@@ -273,7 +277,7 @@ function fileKey(suite, file) {
   for (const f of configFiles) rows.push(["config", f, gateHasher.hash(f)]);
   rows.push(["setup", setupFilesDir, setupHash]);
   rows.push(["identity", "node_modules/.package-lock.json", packageLockHash]);
-  if (servesPanelOnce(file)) rows.push(["web", "web/dist", webDistHashOnce()]);
+  if (servesPanelOnce(file)) rows.push([WEB_ROW, "web/dist", webDistHashOnce()]);
   const key = resultKey({ suite, files: rows, identity: gateIdentity, env: gateEnv });
   return { key, durationMs: durations[suite]?.get(file) ?? 0 };
 }

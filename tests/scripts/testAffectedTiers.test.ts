@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 /**
@@ -16,6 +18,14 @@ import { afterAll, describe, expect, it } from "vitest";
  */
 const script = resolve("scripts/test-affected.mjs");
 const realModules = resolve("node_modules");
+const cache = (await import(/* @vite-ignore */ pathToFileURL(resolve("scripts/testResultsCache.mjs")).href)) as {
+  makeHasher: (root: string) => { hash: (rel: string) => string; text: (rel: string) => string | null };
+  closureOf: (root: string, entry: string, opts: { readText: (p: string) => string | null }) => { files: Set<string>; texts: Map<string, string> };
+  namedDataFiles: (root: string, texts: Map<string, string>) => { files: Set<string> };
+  treeHash: (root: string, rel: string, hash: (rel: string) => string) => string;
+  storeRecord: (gitDir: string, record: { suite: string; file: string; key: string; durationMs: number; skippedTests: number; head: string }) => unknown;
+  environmentFacts: (env: Record<string, string | undefined>) => [string, string][];
+};
 const roots: string[] = [];
 afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); }, 120_000);
 
@@ -95,6 +105,56 @@ const commit = (repo: string) => { git(repo, "add", "-A"); git(repo, "commit", "
 const rows = (out: string, kind: "selected" | "deferred") => out.split("\n")
   .filter((l) => (kind === "selected" ? /^ {2}(root|web) \S+ <- / : /^ {2}deferred (root|web) \S+: /).test(l))
   .map((l) => l.trim().replace(/^deferred /, "").split(/ <- |: /)[0]).sort();
+
+/**
+ * The key exactly as `testResultsCache.resultKey` builds it, at an explicit key version. The seed must be the record
+ * the *old* gate wrote: key version 1 and, for a panel test, a `["web", …]` row. Folding the current module's
+ * KEY_VERSION in would let a global bump slip past the "non-panel keys unchanged" criterion.
+ */
+function resultKeyAtVersion(version: number, { suite, files, identity, env }: {
+  suite: string; files: [string, string, string][]; identity: [string, string][]; env: [string, string][];
+}) {
+  const lines = [JSON.stringify(["key-version", version]), JSON.stringify(["suite", suite])];
+  for (const [kind, name, hash] of [...files].sort(([a, b], [c, d]) => (a === c ? (b < d ? -1 : 1) : a < c ? -1 : 1))) {
+    lines.push(JSON.stringify([kind, name, hash]));
+  }
+  for (const [name, value] of [...identity].sort(([a], [b]) => (a < b ? -1 : 1))) lines.push(JSON.stringify(["identity", name, String(value)]));
+  for (const [name, value] of env) lines.push(JSON.stringify(["env", name, value]));
+  return createHash("sha256").update(lines.join("\n")).digest("hex");
+}
+
+/**
+ * Seeds a green the way a gate computed it *before* 2026-12-12: key version 1 and, for a panel test, a
+ * `["web", "web/dist", …]` row. `webMarker: null` seeds a file with no web row (every non-panel test), whose key the
+ * marker bump must not move.
+ */
+function seedGreen(repo: string, log: string, lock: string, file: string, webMarker: "web" | null, suite = "root") {
+  const hasher = cache.makeHasher(repo);
+  const { files: closure, texts } = cache.closureOf(repo, file, { readText: (p) => hasher.text(p) });
+  const data = cache.namedDataFiles(repo, texts);
+  const keyRows: [string, string, string][] = [["file", file, hasher.hash(file)]];
+  for (const f of closure) if (f !== file) keyRows.push(["dep", f, hasher.hash(f)]);
+  for (const f of data.files) keyRows.push(["data", f, hasher.hash(f)]);
+  for (const f of ["package-lock.json", "vitest.config.ts", "web/package.json", "web/vite.config.ts", "web/tsconfig.json", "web/tests/setup.ts"]) {
+    keyRows.push(["config", f, hasher.hash(f)]);
+  }
+  for (const name of readdirSync(repo).filter((n) => /^tsconfig[^/]*\.json$/.test(n))) keyRows.push(["config", name, hasher.hash(name)]);
+  keyRows.push(["setup", "tests/setup", cache.treeHash(repo, "tests/setup", (p) => hasher.hash(p))]);
+  keyRows.push(["identity", "node_modules/.package-lock.json", hasher.hash("node_modules/.package-lock.json")]);
+  if (webMarker) keyRows.push([webMarker, "web/dist", cache.treeHash(repo, "web/dist", (p) => hasher.hash(p))]);
+  const env: Record<string, string | undefined> = { ...process.env, FAKE_LOG: log, ORCA_GATE_LOCK: lock };
+  const bin = env.ORCA_CCLOOP_BIN && existsSync(env.ORCA_CCLOOP_BIN) ? env.ORCA_CCLOOP_BIN : join(repo, "node_modules", "ccloop", "dist", "cli.js");
+  let ccloopBinary = "absent";
+  try { ccloopBinary = createHash("sha256").update(readFileSync(bin)).digest("hex"); } catch { /* no ccloop built */ }
+  let ccloopBuild = "absent";
+  try { ccloopBuild = JSON.parse(readFileSync(join(repo, "node_modules", "ccloop", "dist", "build-info.json"), "utf8")).commit ?? "absent"; } catch { /* absent */ }
+  const identity: [string, string][] = [
+    ["node", process.version], ["git", spawnSync("git", ["--version"], { encoding: "utf8" }).stdout.trim()],
+    ["ccloopBinary", ccloopBinary], ["ccloopBuild", ccloopBuild],
+  ];
+  const key = resultKeyAtVersion(1, { suite, files: keyRows, identity, env: cache.environmentFacts(env) });
+  cache.storeRecord(join(repo, ".git"), { suite, file, key, durationMs: 0, skippedTests: 0, head: "seed" });
+}
 
 describe("npm test (the changed part, per patch set and per merge)", () => {
   it("selects the mirror directory and direct importers, not the transitive or type-only ones, and names test:full for the rest", () => {
@@ -479,5 +539,38 @@ describe("web/dist before the panel tests", () => {
     // mutation: take the key before the build -> run 1 records the green under the "old" bytes and run 2 reuses it.
     expect(calls().slice(n).map((c) => c.tool)).toEqual(["typecheck", "vitest"]);
     expect(r.out).toContain("reused 0 test files");
+  });
+
+  // A panel green recorded by the pre-2026-12-12 gate names the bytes that were in web/dist *before* the build. It can
+  // outlive a build-budget change or a run that reverts a source-only edit, so the panel row carries its own marker
+  // and only panel keys move: KEY_VERSION and every non-panel key stay put.
+  it("retires a panel green recorded before the build moved ahead of the key", () => {
+    const { repo, run, calls, log, lock } = webRepo();
+    write(repo, "web/dist/index.html", "x");
+    seedGreen(repo, log, lock, "tests/panel/refusalCoverage.test.ts", "web");
+    const first = run(["--base", "main"]);
+    expect(first.code, first.out).toBe(0);
+    // mutation: keep the row marker "web" -> the seeded record matches and vitest never runs.
+    expect(first.out).toContain("reused 0 test files");
+    expect(calls().map((c) => c.tool)).toEqual(["typecheck", "vitest"]);
+    const n = calls().length;
+    const second = run(["--base", "main"]);
+    expect(second.code, second.out).toBe(0);
+    // the first run recorded a green against the bytes it served; the next run reuses it
+    expect(calls().slice(n).map((c) => c.tool)).toEqual(["typecheck"]);
+    expect(second.out).toContain("reused 1 test files");
+  });
+
+  it("keeps a non-panel green recorded before the panel marker changed", () => {
+    const { repo, run, calls, log, lock } = webRepo();
+    write(repo, "web/dist/index.html", "x");
+    write(repo, "tests/c/plain.test.ts", T("// changed"));
+    seedGreen(repo, log, lock, "tests/c/plain.test.ts", null);
+    const r = run(["--base", "main"]);
+    expect(r.code, r.out).toBe(0);
+    // mutation: bump KEY_VERSION, or give every file a web row -> plain's key moves and it runs again.
+    expect(r.out).toContain("reused root tests/c/plain.test.ts");
+    expect(calls().find((c) => c.tool === "vitest")!.argv!.filter((a) => a.endsWith(".test.ts")))
+      .toEqual(["tests/panel/refusalCoverage.test.ts"]);
   });
 });
