@@ -137,8 +137,19 @@ describe("production ccloop execution port",()=>{
   });
   it("validates evidence identity, base64 and hash",async()=>{
     const ref={artifactId:"evidence-proof",hash:createHash("sha256").update("proof").digest("hex")},h=await fixture("ok",{evidence:"proof",collectRef:ref});
-    await h.port.collect(h.envelope,0);expect((await h.port.readEvidence(ref)).toString()).toBe("proof");
-    const bad=await fixture("ok",{evidence:"proof",badHash:true,collectRef:ref});await bad.port.collect(bad.envelope,0);await expect(bad.port.readEvidence(ref)).rejects.toThrow("artifact-hash-mismatch");
+    const reader=await h.port.collectWithEvidence!(h.envelope,0,false);
+    expect((await reader.readEvidence(ref)).toString()).toBe("proof");
+    const bad=await fixture("ok",{evidence:"proof",badHash:true,collectRef:ref});
+    const badReader=await bad.port.collectWithEvidence!(bad.envelope,0,false);
+    await expect(badReader.readEvidence(ref)).rejects.toThrow("artifact-hash-mismatch");
+  });
+  it("observes evidence refs with plain collect but never authorizes a standalone read", async () => {
+    const ref = { artifactId: "evidence-proof", hash: createHash("sha256").update("proof").digest("hex") };
+    const h = await fixture("ok", { evidence: "proof", collectRef: ref, recordAll: true });
+    expect((await h.port.collect(h.envelope, 0)).events.map(({ source }) => source)).toEqual([ref]);
+    await expect(h.port.readEvidence(ref)).rejects.toMatchObject({ code: "control-evidence-context-missing" });
+    const observed = (await readFile(h.record, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    expect(observed.map(({ argv }) => argv[1])).toEqual(["collect"]);
   });
   it("keeps the requested evidence identity until the read returns", async () => {
     const ref = { artifactId: "evidence-proof", hash: createHash("sha256").update("proof").digest("hex") };
@@ -161,13 +172,16 @@ describe("production ccloop execution port",()=>{
     const collect = async (envelope: StartEnvelope) => port.collectWithEvidence?.(envelope, 0) ?? {
       report: await port.collect(envelope, 0), readEvidence: port.readEvidence.bind(port),
     };
-    const first = await collect(h.envelope);
-    const second = await collect(other);
+    const pending = collect(h.envelope);
     h.envelope.work.sourceDir = otherRoot;
     h.envelope.claim.ownerToken = "mutated-owner";
+    const first = await pending;
+    const second = await collect(other);
+    const replacement = { ...ref, artifactId: "evidence-unlisted" };
+    first.report.events[0]!.source = replacement;
     for (const reader of [first, second, first]) expect((await reader.readEvidence(ref)).toString()).toBe("proof");
-    const denied = await first.readEvidence({ ...ref, artifactId: "evidence-unlisted" }).then(() => null, (error: unknown) => error);
-    expect(denied).toMatchObject({ code: "control-evidence-context-missing" });
+    for (const denied of [replacement, { ...ref, hash: hx("0") }])
+      await expect(first.readEvidence(denied)).rejects.toMatchObject({ code: "control-evidence-context-missing" });
     const observed = (await readFile(h.record, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
     expect(observed.map(({ argv, stdin }) => ({ argv, input: JSON.parse(stdin) }))).toEqual([
       ...[original, other].map((input) => ({ argv: ["control", "collect", "--agents", h.table], input: { input, afterSeq: 0 } })),

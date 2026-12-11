@@ -25,7 +25,14 @@ import { active, allocation, committedAndUsed, crashingAt, requestBody, requestO
 
 describe("a running run under handoff-stop (spec §3 accepted row, §11 C2/C3, §13.2 C-1, I-1, I-10)", { timeout: 60_000 }, () => {
   it("delivers one request rebuilt from the outbox, H-settles a partial checkpoint, parks the task held and lands nothing", async () => {
-    const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable" }); try {
+    const modes: Array<boolean | undefined> = [];
+    const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable", wrapPort: (port) => ({
+      ...port, readEvidence: async () => { throw new Error("unexpected standalone read"); },
+      async collectWithEvidence(input, afterSeq, allowScoped) {
+        modes.push(allowScoped);
+        return { report: await port.collect(input, afterSeq), readEvidence: port.readEvidence };
+      },
+    }) }); try {
       const runId = await t.claim();
       const driver = t.driver();
       await t.until(driver, () => t.body(runId).state === "accepted");
@@ -33,6 +40,7 @@ describe("a running run under handoff-stop (spec §3 accepted row, §11 C2/C3, �
       const ledgerBefore = committedAndUsed(t);
       const [requestId] = await stop(t);
       await t.until(driver, () => requestState(t, requestId!) === "settled-recoverable");
+      expect(modes).toEqual([false]);
       expect(t.fake.calls.handoff).toEqual([handoffRequestFromOutbox(t.h.store, requestId!)]);
       expect(t.fake.calls.handoff[0]).toMatchObject({ reason: "human", deadlineAt: readStopIntent(t.h.store, "g")!.deadlineAt });
       const run = t.body(runId);

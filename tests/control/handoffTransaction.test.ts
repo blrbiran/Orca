@@ -45,8 +45,29 @@ describe("handoff transaction",{timeout:30000},()=>{
       const parentWork=readWork(h.store,"g1","T1"),{targetVersion:_targetVersion,status:_status,...workInput}=parentWork;putWork(h.store,"g1",{...workInput,workItemId:"handoff-T1",kind:"handoff",parentRunId:h.claim.runId,grant:{work:amount(0,0,0,0),handoff:parentWork.grant.handoff}},{commandId:"register-proven-handoff",expectedRevision:3,by:"service"});
       const before=getGroup(h.store,"g1").reserved.tokens,raw={...h.candidate,snapshot:null};
       // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
-      const port={...fakePeer(join(h.root,"peer")),resolveAgent:async()=>{const fixtures=await import("./fixtures/store.js");return fixtures.resolvedAs(fixtures.caps);},requestHandoff:async()=>({kind:"complete" as const,requestId:"proven",checkpointId:raw.checkpointId}),collect:async()=>({events:[],candidate:raw,terminal:{outcome:"succeeded" as const,attemptSha:null,sourceDir:h.sourceDir,repoDir:h.repoDir}}),readEvidence:(ref:typeof raw.handoff)=>readArtifact(h.store,ref)};
-      await new ControlService(h.store,port).requestHandoff("g1",h.claim.runId,{requestId:"proven",reason:"context",deadlineAt:"2030-01-01T00:00:00Z"});
+      const bytes=Buffer.from("handoff note"), extra={artifactId:"bound-handoff-note",hash:createHash("sha256").update(bytes).digest("hex")};
+      raw.artifacts=[...raw.artifacts,extra];
+      const report={events:[],candidate:raw,terminal:{outcome:"succeeded" as const,attemptSha:null,sourceDir:h.sourceDir,repoDir:h.repoDir}};
+      const reads:string[]=[];
+      let unreadable=true, closes=0;
+      // Bypassing the report reader would miss its refusal and could archive without permission.
+      const port={...fakePeer(join(h.root,"peer")),resolveAgent:async()=>{const fixtures=await import("./fixtures/store.js");return fixtures.resolvedAs(fixtures.caps);},requestHandoff:async()=>({kind:"complete" as const,requestId:"proven",checkpointId:raw.checkpointId}),collect:async()=>report,readEvidence:async()=>{throw new Error("unexpected standalone read");},
+        collectWithEvidence:async(_input:unknown,_after:number,allowScoped?:boolean)=>{
+          expect(allowScoped).toBe(false);
+          return {report,readEvidence:async(ref:typeof raw.handoff)=>{
+            if(unreadable)throw new Error("bound evidence unreadable");
+            reads.push(ref.artifactId);return ref.artifactId===extra.artifactId?bytes:readArtifact(h.store,ref);
+          },close:async()=>{closes++;}};
+        }};
+      const service=new ControlService(h.store,port), request={requestId:"proven",reason:"context" as const,deadlineAt:"2030-01-01T00:00:00Z"};
+      await expect(service.requestHandoff("g1",h.claim.runId,request)).rejects.toThrow("bound evidence unreadable");
+      expect(getRun(h.store,h.claim.runId).state).not.toBe("settled");
+      expect(h.store.db.prepare("SELECT delivered FROM outbox WHERE id=?").get("handoff-request:"+h.claim.runId)?.delivered).toBe(0);
+      unreadable=false;
+      await service.requestHandoff("g1",h.claim.runId,request);
+      expect(reads).toEqual([...raw.artifacts,raw.handoff,raw.stopProof!.source].map(ref=>ref.artifactId));
+      expect(closes).toBe(2);
+      expect(await readArtifact(h.store,extra)).toEqual(bytes);
       expect(getRun(h.store,h.claim.runId)).toMatchObject({state:"settled",checkpointId:"cp1",recoverable:true});expect(getGroup(h.store,"g1").reserved.tokens).toBeLessThan(before);expect(h.store.db.prepare("SELECT delivered FROM outbox WHERE id=?").get("handoff-request:"+h.claim.runId)?.delivered).toBe(1);
     }finally{await h.dispose();}
   });

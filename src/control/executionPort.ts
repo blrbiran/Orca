@@ -73,6 +73,13 @@ export interface AgentsView { installations: Array<{ id: string; kind: string; d
 /** Spec 2026-10-15 §5 (part C): `control models` -- one installation's models, as ccloop's catalog cache or probe answers them. */
 export interface AgentModelsView { installation: string; kind: string; source: "cache" | "probe" | "none"; observedAt: string | null; models: Array<{ model: string; contextWindowTokens: number | null; maxOutputTokens: number | null; singleCallExecution: "v1" | "v1-soft" | null; lastFailure?: { cause: string; at: string | null; detail: string | null } }> }
 export interface ControlFeatures { protocol:1;tokenPolicy?:"optional-v1";savedResultRecovery?:"v1";agentInstallationUpdate?:"v1";transcripts?:"v1";attemptRef?:"v1";memory?:"v1" }
+export interface CollectedReportEvidence {
+  report: ExecutionReport;
+  readEvidence(ref: ArtifactRef): Promise<Buffer>;
+  /** #644 S14-2: releases a scoped reader; awaited by the caller even when the read loop failed. */
+  close?(): Promise<void>;
+}
+
 export interface ExecutionPort {
   readFeatures?():Promise<ControlFeatures>;
   observeAgentInstallations?():Promise<AgentObservation>;
@@ -102,6 +109,7 @@ export interface ExecutionPort {
   listAgents():Promise<AgentsView>;
   /** Spec 2026-10-15 §5: one installation's models; `refresh` skips ccloop's catalog cache. Optional: older ports lack it. */
   listModels?(installation:string,refresh:boolean):Promise<AgentModelsView>;
+  /** Standalone reads are for generic ports without collectWithEvidence; ccloop refuses them. */
   readEvidence(ref:ArtifactRef):Promise<Buffer>;
   accept(input:StartEnvelope):Promise<ExecutionStatus>;
   inspect(input:StartEnvelope):Promise<ExecutionStatus>;
@@ -112,12 +120,7 @@ export interface ExecutionPort {
    * #644 S14-2's explicit opt-in: only the ordinary collection step asks for a report-scoped session; step H and
    * recovery pass false (or omit it) and keep the per-report unary binding.
    */
-  collectWithEvidence?(input: StartEnvelope, afterSeq: number, allowScoped?: boolean): Promise<{
-    report: ExecutionReport;
-    readEvidence(ref: ArtifactRef): Promise<Buffer>;
-    /** #644 S14-2: releases a scoped reader; awaited by the caller even when the read loop failed. */
-    close?(): Promise<void>;
-  }>;
+  collectWithEvidence?(input: StartEnvelope, afterSeq: number, allowScoped?: boolean): Promise<CollectedReportEvidence>;
   /** #644 S14-2: abort and reap every owned report-scoped evidence reader. Absent on ports without them. */
   closeEvidenceReaders?(): Promise<void>;
   /** Tester follow-up G spec §2.1: raise a running run's live ceiling (ccloop `live-ceiling`); optional, as older ports lack it. */

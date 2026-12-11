@@ -89,10 +89,9 @@ import { noteLiveNoteDeliveries, settleLiveNotes, writeRunLiveNotes } from "./li
 import { bookRejectedZeroInTransaction } from "./quotaProbeCall.js";
 import { FAILURE_DETAIL_MAX, STOP_REASON_MAX, continuableRun, landedAnywhere, type DriveRecord, type DriveStep } from "./driveRecord.js";
 import { catalogMissReason, selectorMissOf } from "./estimatorCompatibility.js";
-import type { ExecutionStatus, StartEnvelope } from "./executionPort.js";
-import type { ExecutionReport } from "./executionPort.js";
+import type { CollectedReportEvidence, ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { FrozenProfile } from "./profiles.js";
-import { reportEvidenceRefs } from "./reportEvidence.js";
+import { closeReportEvidence, collectReportEvidence, reportEvidenceRefs } from "./reportEvidence.js";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef, Candidate, StopProof } from "./types.js";
 import {
@@ -957,29 +956,14 @@ export async function stepBPrime(deps: ExecutionDriverDeps, runId: string): Prom
  * every piece of evidence against its hash and archive it, book usage, and check the report is this run's.
  */
 export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun, allowScoped = false): Promise<ExecutionReport> {
-  const { store } = deps;
-  const runId = run.runId;
-  const port = portFor(deps, run);
-  const input = readStartEnvelope(store, run);
-  const scoped = await port.collectWithEvidence?.(input, run.highWater, allowScoped === true);
-  const report = scoped?.report ?? await port.collect(input, run.highWater);
-  // #644 S14-2, spec Independent review 3: a close failure is logged and the child reaped; the accepted report or
-  // the original refusal stays the outcome. Closing before the report is processed would hide a usage/settlement
-  // failure behind a clean close, so it is a finally.
-  try {
-    return await collectReport(deps, run, report, scoped);
-  } finally {
-    if (scoped?.close !== undefined) {
-      try { await scoped.close(); }
-      catch (error) {
-        process.stderr.write(`orca-driver: ${runId}: evidence reader close failed: ${error instanceof Error ? error.message : String(error)}\n`);
-      }
-    }
-  }
+  const reader = await collectReportEvidence(portFor(deps, run), readStartEnvelope(deps.store, run), run.highWater, allowScoped === true);
+  try { return await collectReport(deps, run, reader); }
+  finally { await closeReportEvidence(reader, run.runId); }
 }
 
-/** The report half of `collectInto`, after the collection authority released its caller and before close. */
-async function collectReport(deps: ExecutionDriverDeps, run: DriverRun, report: ExecutionReport, scoped: { readEvidence(ref: import("./types.js").ArtifactRef): Promise<Buffer> } | undefined): Promise<ExecutionReport> {
+/** Archive and apply a report while its evidence reader is still open. */
+async function collectReport(deps: ExecutionDriverDeps, run: DriverRun, reader: CollectedReportEvidence): Promise<ExecutionReport> {
+  const { report } = reader;
   const { store } = deps;
   const runId = run.runId;
   const port = portFor(deps, run);
@@ -991,7 +975,7 @@ async function collectReport(deps: ExecutionDriverDeps, run: DriverRun, report: 
   const verificationOnlyRecovery=recovery!==null&&'kind' in recovery&&recovery.kind==='verification-only-v1';
   if(report.candidate!==null&&(report.candidate.verificationOnly===true)!==verificationOnlyRecovery)throw new ControlError('report-identity-conflict','verification-only-source-mismatch');
   for (const ref of reportEvidenceRefs(report)) {
-    const bytes = await (scoped === undefined ? port.readEvidence(ref) : scoped.readEvidence(ref));
+    const bytes = await reader.readEvidence(ref);
     if (createHash("sha256").update(bytes).digest("hex") !== ref.hash) throw new ControlError("artifact-hash-mismatch");
     await writeArtifact(store, ref.artifactId, bytes, archiveAdmission(deps));
   }
@@ -1888,31 +1872,33 @@ export async function stepCleanupFailed(deps: ExecutionDriverDeps, runId: string
     // round records it (recordStepFailure), as any cleanup failure.
     const checked = awaitingStopChecks(deps), now = (deps.now?.() ?? new Date()).getTime(), due = checked.get(runId);
     if (due !== undefined && now < due) return false;
-    const port = portFor(deps, run);
-    const collected = await port.collect(readStartEnvelope(store, run), run.highWater);
-    const proof = collected.candidate?.stopProof ?? null;
-    if (proof === null || proof.isolated !== true || proof.executionId !== run.executionId || proof.generation !== run.generation) {
-      checked.set(runId, now + CLEANUP_AWAITING_STOP_RECHECK_MS);
-      if (drive.cleanupError !== CLEANUP_AWAITING_STOP) {
-        write(deps, () => {
-          const current = readDriverRun(store, runId);
-          if (current.state !== "settled-failed" || current.drive === undefined || current.drive.cleanedUp) return;
-          current.drive = { ...current.drive, cleanupError: CLEANUP_AWAITING_STOP };
-          saveDriverRun(store, current);
-        });
-        process.stderr.write(`orca-driver: ${runId}: ${CLEANUP_AWAITING_STOP} (no saved report; its workspace is kept until ccloop proves the run stopped)\n`);
-      }
-      return false;
-    }
-    // Ruling (2026-11-18 tester batch D review 3, M1): the delay is lifted only once the proof is stored and the run
-    // archived; a read, hash check or archive that throws keeps it, so a failing proof is not collected every round.
+    const reader = await collectReportEvidence(portFor(deps, run), readStartEnvelope(store, run), run.highWater);
+    const collected = reader.report;
     try {
-      const bytes = await port.readEvidence(proof.source);
-      if (createHash("sha256").update(bytes).digest("hex") !== proof.source.hash) throw new ControlError("artifact-hash-mismatch");
-      await writeArtifact(store, proof.source.artifactId, bytes, archiveAdmission(deps));
-      if (!archived) await archiveDriveRun(deps, runId, proof, collected);
-    } catch (error) { checked.set(runId, now + CLEANUP_AWAITING_STOP_RECHECK_MS); throw error; }
-    checked.delete(runId);
+      const proof = collected.candidate?.stopProof ?? null;
+      if (proof === null || proof.isolated !== true || proof.executionId !== run.executionId || proof.generation !== run.generation) {
+        checked.set(runId, now + CLEANUP_AWAITING_STOP_RECHECK_MS);
+        if (drive.cleanupError !== CLEANUP_AWAITING_STOP) {
+          write(deps, () => {
+            const current = readDriverRun(store, runId);
+            if (current.state !== "settled-failed" || current.drive === undefined || current.drive.cleanedUp) return;
+            current.drive = { ...current.drive, cleanupError: CLEANUP_AWAITING_STOP };
+            saveDriverRun(store, current);
+          });
+          process.stderr.write(`orca-driver: ${runId}: ${CLEANUP_AWAITING_STOP} (no saved report; its workspace is kept until ccloop proves the run stopped)\n`);
+        }
+        return false;
+      }
+      // Ruling (2026-11-18 tester batch D review 3, M1): the delay is lifted only once the proof is stored and the run
+      // archived; a read, hash check or archive that throws keeps it, so a failing proof is not collected every round.
+      try {
+        const bytes = await reader.readEvidence(proof.source);
+        if (createHash("sha256").update(bytes).digest("hex") !== proof.source.hash) throw new ControlError("artifact-hash-mismatch");
+        await writeArtifact(store, proof.source.artifactId, bytes, archiveAdmission(deps));
+        if (!archived) await archiveDriveRun(deps, runId, proof, collected);
+      } catch (error) { checked.set(runId, now + CLEANUP_AWAITING_STOP_RECHECK_MS); throw error; }
+      checked.delete(runId);
+    } finally { await closeReportEvidence(reader, runId); }
   }
   await cleanupRunWorkspace(deps.resolveRepository(cleanupRepoIdOf(store, run)), deps.roots, runId, workspaceOf(drive));
   for (const dir of drive.dirs?.slice(1) ?? []) await cleanupExtraWorkspace(dir.targetRepo, deps.roots, runId, dir.key);
@@ -2590,7 +2576,7 @@ export async function settleLostWorker(deps: ExecutionDriverDeps, run: DriverRun
   // ccloop's collect reads the candidate, its stop proof and the launch before it asks whether the worker is alive, so a
   // worker that ended normally in between is reported `lost` beside a snapshot taken while it was still running. A dead
   // worker writes nothing more, so a collect started after that verdict is consistent: only one that still reports an
-  // actionable lost worker is settled. Otherwise the next round collects the worker's own end.
+  // actionable lost worker is settled. This second collect only observes: the next driver collect applies the report.
   const again = await port.collect(readStartEnvelope(deps.store, run), readDriverRun(deps.store, run.runId).highWater);
   if (again.worker?.state !== "lost" || !workerReportActionable(again)) return false;
   try { await port.settleLostWorker(readStartEnvelope(deps.store, run)); }

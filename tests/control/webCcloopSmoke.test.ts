@@ -315,9 +315,9 @@ describe("the frozen dispatch envelope reaches a real process (task 10 step 4)",
 
       // Usage the adapter reports is evidence the store must verify by re-hashing bytes, not by
       // trusting the reference it was handed.
-      const report = await c.port.collect(start, 0);
-      expect(report.events.map((event) => event.source)).toEqual([ref]);
-      expect((await c.port.readEvidence(ref)).equals(bytes)).toBe(true);
+      const reader = await c.port.collectWithEvidence!(start, 0, false);
+      expect(reader.report.events.map((event) => event.source)).toEqual([ref]);
+      expect((await reader.readEvidence(ref)).equals(bytes)).toBe(true);
       const packet = canonicalBytes({ schema: "orca-usage-event-v1", text });
       const archived = await writeArtifact(work.f.store, ref.artifactId, packet);
       expect(archived.hash).toBe(sha256(packet));

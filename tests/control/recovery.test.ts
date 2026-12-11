@@ -72,12 +72,16 @@ it("a driver-enabled restart keeps a legacy accepted run until it has stop proof
     const runtime = await assembleControlRuntime({
       control: { ...controlDisabled(), enabled: true, stateDir: scope, executionPort: "configured" },
       repos: [], epoch, env: { ORCA_CONTROL_DIR: scope, ORCA_CCLOOP_BIN: process.execPath, ORCA_AGENTS_TABLE: agents },
-      wrapPort: () => ({ ...peer, collect: async (...args) => {
-        const result = await peer.collect(...args);
-        if (withProof || !result.candidate?.stopProof) return result;
-        removedProofs++;
-        return { ...result, candidate: { ...result.candidate, stopProof: null } };
-      } }),
+      wrapPort: () => ({ ...peer, readEvidence: async () => { throw new Error("unexpected standalone read"); },
+        collectWithEvidence: async (input, afterSeq, allowScoped) => {
+          expect(allowScoped).toBe(false);
+          let report = await peer.collect(input, afterSeq);
+          if (!withProof && report.candidate?.stopProof) {
+            removedProofs++;
+            report = { ...report, candidate: { ...report.candidate, stopProof: null } };
+          }
+          return { report, readEvidence: peer.readEvidence };
+        } }),
     });
     if (runtime?.driver == null) throw new Error("the production driver must be enabled");
     try {

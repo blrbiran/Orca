@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { existsSync, mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { readArtifact } from "../../src/control/archive.js";
 import { CLEANUP_AWAITING_STOP_RECHECK_MS, stepCleanupFailed } from "../../src/control/executionDriver.js";
 import { saveDriverRun } from "../../src/control/driverCore.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
@@ -23,27 +25,44 @@ afterEach(() => { vi.restoreAllMocks(); });
  * ccloop collects; `answer` replaces what a collect answers (`alive`: nothing yet; `terminal-only`: the failed terminal
  * written before the worker's stop is proved -- no stop proof; `wrong-generation`: a stop proof of another generation).
  */
-async function failedWithoutReport(shape: "never-accepted" | "alive" | "proved-stopped") {
+async function failedWithoutReport(shape: "never-accepted" | "alive" | "proved-stopped", bound = shape === "proved-stopped") {
   const alive = { value: false };
   const answer = { value: "real" as "real" | "terminal-only" | "wrong-generation" };
-  const collected = { value: 0 };
+  const collected = { value: 0 }, closed = { value: 0 }, reads: string[] = [];
+  let cleanup = false;
+  // Evidence C never wrote, to measure what cleanup itself persists even if archiving fails.
+  const proofBytes = Buffer.from("synthetic cleanup proof");
+  const proofSource = { artifactId: "cleanup-only-stop-proof", hash: createHash("sha256").update(proofBytes).digest("hex") };
   // Review 3 (M1): what reading a stop proof's evidence does -- `read-fails` throws, `hash-mismatch` answers other bytes.
   const evidenceFault = { value: null as null | "read-fails" | "hash-mismatch" };
+  const closeFault = { value: false };
   const t = await driverHarness([{ taskId: "a" }], {
     behaviour: () => "failed",
-    // ccloop still running it: a collect with nothing to report yet (no candidate, no terminal, no stop proof).
-    wrapPort: (port: ExecutionPort): ExecutionPort => ({ ...port, readEvidence: async (ref) => {
-      if (evidenceFault.value === "read-fails") throw new Error("evidence-unreadable");
-      const bytes = await port.readEvidence(ref);
-      return evidenceFault.value === "hash-mismatch" ? Buffer.concat([bytes, Buffer.from("x")]) : bytes;
-    }, collect: async (envelope, after) => {
-      collected.value += 1;
-      if (alive.value) return { events: [], candidate: null, terminal: null };
-      const report = await port.collect(envelope, after);
-      if (answer.value === "terminal-only" && report.candidate !== null) return { ...report, candidate: { ...report.candidate, stopProof: null } };
-      if (answer.value === "wrong-generation" && report.candidate?.stopProof) return { ...report, candidate: { ...report.candidate, stopProof: { ...report.candidate.stopProof, generation: report.candidate.stopProof.generation + 1 } } };
-      return report;
-    } }),
+    wrapPort: (port: ExecutionPort): ExecutionPort => {
+      const readEvidence: ExecutionPort["readEvidence"] = async (ref) => {
+        if (cleanup) reads.push(ref.artifactId);
+        if (evidenceFault.value === "read-fails") throw new Error("evidence-unreadable");
+        const bytes = ref.artifactId === proofSource.artifactId ? proofBytes : await port.readEvidence(ref);
+        return evidenceFault.value === "hash-mismatch" ? Buffer.concat([bytes, Buffer.from("x")]) : bytes;
+      };
+      const collect: ExecutionPort["collect"] = async (envelope, after) => {
+        collected.value += 1;
+        if (alive.value) return { events: [], candidate: null, terminal: null };
+        const report = await port.collect(envelope, after);
+        if (answer.value === "terminal-only" && report.candidate !== null) return { ...report, candidate: { ...report.candidate, stopProof: null } };
+        if (answer.value === "wrong-generation" && report.candidate?.stopProof) return { ...report, candidate: { ...report.candidate, stopProof: { ...report.candidate.stopProof, generation: report.candidate.stopProof.generation + 1 } } };
+        if (cleanup && report.candidate?.stopProof) return { ...report, candidate: { ...report.candidate, stopProof: { ...report.candidate.stopProof, source: proofSource } } };
+        return report;
+      };
+      return { ...port, collect, readEvidence: bound ? async () => { throw new Error("unexpected standalone read"); } : readEvidence,
+        ...(bound ? { collectWithEvidence: async (envelope, after, allowScoped) => {
+          if (cleanup) expect(allowScoped).toBe(false);
+          return { report: await collect(envelope, after), readEvidence, close: async () => {
+            if (cleanup) closed.value += 1;
+            if (closeFault.value) throw new Error("test-close-failure");
+          } };
+        } } : {}) };
+    },
   });
   const driver = t.driver();
   const id = await t.claim();
@@ -64,7 +83,8 @@ async function failedWithoutReport(shape: "never-accepted" | "alive" | "proved-s
   const workspace = run.drive.workspacePath as string;
   expect(existsSync(workspace)).toBe(true);
   collected.value = 0;
-  return { t, driver, id, workspace, alive, answer, collected, evidenceFault };
+  cleanup = true;
+  return { t, driver, id, workspace, alive, answer, collected, evidenceFault, closeFault, closed, reads, proofSource, proofBytes };
 }
 
 const archiveOf = (t: Awaited<ReturnType<typeof driverHarness>>, runId: string) =>
@@ -95,9 +115,14 @@ describe("a settled-failed run with no saved report (#360)", { timeout: 60000 },
   });
 
   it("accepted and ccloop proves it stopped (a stop proof of this execution at collect): archived with that proof and cleaned", async () => {
-    const { t, id, workspace } = await failedWithoutReport("proved-stopped");
+    const { t, id, workspace, closeFault, closed, reads } = await failedWithoutReport("proved-stopped");
+    closeFault.value = true;
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       expect(await stepCleanupFailed(t.deps, id)).toBe(true);
+      expect(reads).toHaveLength(1);
+      expect(closed.value).toBe(1);
+      expect(stderr).toHaveBeenCalledWith(`orca-driver: ${id}: evidence reader close failed: test-close-failure\n`);
       expect(t.body(id)).toMatchObject({ state: "settled-failed", drive: { cleanedUp: true, cleanupError: null } });
       expect(existsSync(workspace)).toBe(false);
       // Ruling (2026-11-18 tester batch D review): 「这次批准改写所有必要的判据」 -- review of D1: the stop proof ccloop gave
@@ -111,12 +136,14 @@ describe("a settled-failed run with no saved report (#360)", { timeout: 60000 },
   // Review of D1: a terminal is not a stop -- ccloop writes it before its worker is proved gone; only a stop proof of this
   // execution and generation lets the workspace go.
   it.each(["terminal-only", "wrong-generation"] as const)("accepted, collect answers %s: workspace kept, cleanup-awaiting-stop", async (shape) => {
-    const { t, id, workspace, answer } = await failedWithoutReport("proved-stopped");
+    const { t, id, workspace, answer, closed, reads } = await failedWithoutReport("proved-stopped");
     vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       answer.value = shape;
       // mutation: treat a terminal (or any stop proof) as stopped -> archived and cleaned, red here.
       expect(await stepCleanupFailed(t.deps, id)).toBe(false);
+      expect(reads).toEqual([]);
+      expect(closed.value).toBe(1);
       expect(t.body(id).drive).toMatchObject({ cleanedUp: false, cleanupError: "cleanup-awaiting-stop" });
       expect(existsSync(workspace)).toBe(true);
       expect(archiveOf(t, id)).toBeUndefined();
@@ -126,11 +153,14 @@ describe("a settled-failed run with no saved report (#360)", { timeout: 60000 },
   // Review of D1: the no-repository skip is for a run ccloop never accepted. An accepted one with no result repository is
   // not cleaned without its archive; the failure is the round's to record, as any cleanup failure.
   it("accepted, proved stopped, but no result repository: not cleaned, the archive failure is thrown for the round", async () => {
-    const { t, id, workspace } = await failedWithoutReport("proved-stopped");
+    const { t, id, workspace, collected, proofSource, proofBytes } = await failedWithoutReport("proved-stopped");
     try {
       await rm(join(t.body(id).drive.sourceDir, "repo"), { recursive: true, force: true });
       // mutation: skip the archive whenever the repository is missing -> cleaned with no archive, red here.
       await expect(stepCleanupFailed(t.deps, id)).rejects.toThrow();
+      expect(await readArtifact(t.h.store, proofSource)).toEqual(proofBytes);
+      expect(await stepCleanupFailed(t.deps, id)).toBe(false);
+      expect(collected.value).toBe(1);
       expect(t.body(id).drive).toMatchObject({ cleanedUp: false });
       expect(existsSync(workspace)).toBe(true);
     } finally { await t.h.dispose(); }
@@ -139,10 +169,14 @@ describe("a settled-failed run with no saved report (#360)", { timeout: 60000 },
   // Review 3 (M1): a stop proof whose bytes cannot be read (or fail their hash) throws for the round; the next round must
   // not collect again at once -- the delay stays until the proof is stored and the run archived.
   it.each(["read-fails", "hash-mismatch"] as const)("accepted, proved stopped, the proof's evidence %s: thrown, and ccloop is not asked again before the delay", async (fault) => {
-    const { t, id, workspace, collected, evidenceFault } = await failedWithoutReport("proved-stopped");
+    const { t, id, workspace, collected, evidenceFault, closeFault, closed } = await failedWithoutReport("proved-stopped");
     evidenceFault.value = fault;
+    closeFault.value = true;
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       await expect(stepCleanupFailed(t.deps, id)).rejects.toThrow(fault === "read-fails" ? "evidence-unreadable" : "artifact-hash-mismatch");
+      expect(closed.value).toBe(1);
+      expect(stderr).toHaveBeenCalledWith(`orca-driver: ${id}: evidence reader close failed: test-close-failure\n`);
       expect(collected.value).toBe(1);
       // mutation: lift the delay before the proof is read (checked.delete first) -> a second collect now, red here.
       expect(await stepCleanupFailed(t.deps, id)).toBe(false);

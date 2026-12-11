@@ -19,6 +19,7 @@ import { cleanupCommittedRun } from "./cleanup.js";
 import { publishPending } from "./projection.js";
 import { ControlError } from "./errors.js";
 import { noteTranscriptListing } from "../agentTranscript/listing.js";
+import { closeReportEvidence, collectReportEvidence, reportEvidenceRefs } from "./reportEvidence.js";
 
 function identity(c:Identity) {
  const {groupId,workItemId,taskId,runId,generation,graphVersion,targetVersion}=c;
@@ -26,37 +27,36 @@ function identity(c:Identity) {
 }
 export async function collectControlled(service:ControlService,runId:string,selectedPort?:ExecutionPort):Promise<ExecutionReport> {
  const {store}=service,port=selectedPort??service.executionPortForRun(runId),envelope=readEnvelope(store,runId);
- if(!port.readEvidence) throw new ControlError("control-evidence-unavailable");
- const report=await port.collect(envelope,readRun(store,runId).highWater);
- const refs=[...report.events.map(e=>e.source),...(report.candidate?.artifacts??[])];
- if(report.candidate) refs.push(report.candidate.handoff);
- if(report.candidate?.stopProof) refs.push(report.candidate.stopProof.source);
- for(const ref of refs) {
-   const bytes=await port.readEvidence(ref);
+ const reader=await collectReportEvidence(port,envelope,readRun(store,runId).highWater);
+ const {report}=reader;
+ try {
+  for(const ref of reportEvidenceRefs(report)) {
+   const bytes=await reader.readEvidence(ref);
    if(createHash("sha256").update(bytes).digest("hex")!==ref.hash) throw new ControlError("artifact-hash-mismatch");
    await writeArtifact(store,ref.artifactId,bytes,{admit:operation=>service.writeAsync(operation)});
- }
- for(const event of report.events) {
-  if(event.runId!==runId || event.generation!==envelope.claim.generation) throw new ControlError("report-identity-conflict");
-  service.write(()=>recordUsage(store,event));
- }
- // Live transcript spec §10.4.1 / §12.3: keep the last transcripts listing of every run collected (agentTranscript/listing.ts).
- if(report.transcripts!==undefined) service.write(()=>store.transaction(()=>noteTranscriptListing(store,runId,envelope.work.sourceDir,report.transcripts)));
- if(report.candidate) {
-  if(hashPayload(identity(report.candidate))!==hashPayload(identity(envelope.claim))) throw new ControlError("report-identity-conflict");
- }
- if(report.terminal) {
-  const t=report.terminal,work=envelope.work;
-  if(!work || !TERMINAL_OUTCOMES.includes(t.outcome) || t.sourceDir!==work.sourceDir || t.repoDir!==join(work.sourceDir,"repo")) throw new ControlError("report-path-conflict");
-  for(const path of [t.sourceDir,t.repoDir]) {
-   const stat=await lstat(path);
-   if(stat.isSymbolicLink()||!stat.isDirectory()||await realpath(path)!==path) throw new ControlError("report-path-conflict");
   }
-  if(t.attemptSha!==null && !/^[0-9a-f]{40,64}$/.test(t.attemptSha)) throw new ControlError("report-commit-invalid");
-  const bytes=Buffer.from(JSON.stringify(report)),source=await writeArtifact(store,"report-"+runId+"-"+hashPayload(report),bytes,{admit:operation=>service.writeAsync(operation)});
-  service.write(()=>store.transaction(()=>store.db.prepare("INSERT INTO outbox VALUES (?, 'report', ?, 0) ON CONFLICT(id) DO UPDATE SET body=excluded.body").run("report:"+runId,JSON.stringify({source}))));
- }
- return report;
+  for(const event of report.events) {
+   if(event.runId!==runId || event.generation!==envelope.claim.generation) throw new ControlError("report-identity-conflict");
+   service.write(()=>recordUsage(store,event));
+  }
+  // Live transcript spec §10.4.1 / §12.3: keep the last transcripts listing of every run collected (agentTranscript/listing.ts).
+  if(report.transcripts!==undefined) service.write(()=>store.transaction(()=>noteTranscriptListing(store,runId,envelope.work.sourceDir,report.transcripts)));
+  if(report.candidate) {
+   if(hashPayload(identity(report.candidate))!==hashPayload(identity(envelope.claim))) throw new ControlError("report-identity-conflict");
+  }
+  if(report.terminal) {
+   const t=report.terminal,work=envelope.work;
+   if(!work || !TERMINAL_OUTCOMES.includes(t.outcome) || t.sourceDir!==work.sourceDir || t.repoDir!==join(work.sourceDir,"repo")) throw new ControlError("report-path-conflict");
+   for(const path of [t.sourceDir,t.repoDir]) {
+    const stat=await lstat(path);
+    if(stat.isSymbolicLink()||!stat.isDirectory()||await realpath(path)!==path) throw new ControlError("report-path-conflict");
+   }
+   if(t.attemptSha!==null && !/^[0-9a-f]{40,64}$/.test(t.attemptSha)) throw new ControlError("report-commit-invalid");
+   const bytes=Buffer.from(JSON.stringify(report)),source=await writeArtifact(store,"report-"+runId+"-"+hashPayload(report),bytes,{admit:operation=>service.writeAsync(operation)});
+   service.write(()=>store.transaction(()=>store.db.prepare("INSERT INTO outbox VALUES (?, 'report', ?, 0) ON CONFLICT(id) DO UPDATE SET body=excluded.body").run("report:"+runId,JSON.stringify({source}))));
+  }
+  return report;
+ } finally { await closeReportEvidence(reader,runId); }
 }
 async function savedReport(service:ControlService,runId:string):Promise<ExecutionReport> {
  const row=service.store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind='report'").get("report:"+runId);

@@ -171,7 +171,19 @@ describe("profiled service execution", () => {
       const askedWork: unknown[] = [], askedHandoff: unknown[] = [];
       const record = (into: unknown[]) => async (partial: Parameters<ExecutionPort["resolveAgent"]>[0]) => { into.push(structuredClone(partial)); return resolvedAs(capableProbe(), partial); };
       const selected = port({ resolveAgent: record(askedWork), accept: async (input) => ({ kind: "accepted", executionId: "e1", configHash: input.claim.configHash }) });
-      const handoffPort = port({ resolveAgent: record(askedHandoff), requestHandoff: async () => { throw new Error("lost-response"); } });
+      const bytes = Buffer.from("handoff usage"), source = { artifactId: "selected-handoff-usage", hash: createHash("sha256").update(bytes).digest("hex") };
+      let lostResponse = true;
+      const handoffPort = port({ resolveAgent: record(askedHandoff),
+        requestHandoff: async (_input, request) => {
+          if (lostResponse) throw new Error("lost-response");
+          return { kind: "latched", requestId: request.requestId };
+        },
+        readEvidence: async () => { throw new Error("unexpected standalone read"); },
+        collectWithEvidence: async (input, _afterSeq, allowScoped) => {
+          expect(allowScoped).toBe(false);
+          return { report: { events: [{ runId: input.claim.runId, generation: input.claim.generation, eventSeq: 1, bucket: "handoff", cumulative: amount(1, 1, 0, 0), source }], candidate: null, terminal: null }, readEvidence: async () => bytes };
+        },
+      });
       const { service, selection, handoffSelection } = serviceWith(h.store, selected, port(), handoffPort);
       const claim = await service.claimProfiled("g1", "T1", selection, handoffSelection);
       await service.startProfiled(selection, envelope(claim, seeded.w1.contract, h.root));
@@ -182,6 +194,11 @@ describe("profiled service execution", () => {
       expect(readRun(h.store, claim.runId).handoffProfile).toEqual(handoffSelection);
       expect(askedHandoff.length).toBeGreaterThanOrEqual(2);
       expect(askedHandoff.every((partial) => JSON.stringify(partial) === JSON.stringify(frozen))).toBe(true);
+      lostResponse = false;
+      await service.requestHandoff("g1", claim.runId, { requestId: "r1", reason: "context", deadlineAt: "2030-01-01T00:00:00Z" });
+      const { readArtifact } = await import("../../src/control/archive.js");
+      expect(await readArtifact(h.store, source)).toEqual(bytes);
+      expect(readRun(h.store, claim.runId).highWater).toBe(1);
     } finally { await h.dispose(); }
   });
 
