@@ -23,8 +23,8 @@ function fixture(): string {
   mkdirSync(join(root, "tests", "fixtures"), { recursive: true });
   mkdirSync(join(root, "src"), { recursive: true });
   mkdirSync(join(root, "setup"), { recursive: true });
-  // The gate's own dependencies are resolved from REPO; the fixture only needs vitest for the child run, which the
-  // gate finds at the fixture root. A symlink keeps it from copying a store.
+  // The gate resolves `vitest` for the child run and `typescript` for its web-program probe from the fixture root;
+  // linkRuntime() symlinks both from REPO, so the fixture never copies a store.
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fx", private: true, scripts: { test: "node scripts/test-affected.mjs", typecheck: "true" } }));
   writeFileSync(join(root, "package-lock.json"), "{}\n");
   writeFileSync(join(root, "vitest.config.ts"), 'export default { test: { environment: "node", include: ["tests/**/*.test.ts"] } };\n');
@@ -48,12 +48,14 @@ function fixture(): string {
   spawnSync("git", ["commit", "-qm", "fixture"], { cwd: root });
   return root;
 }
-/** A vitest and a node available inside the fixture, without copying the real node_modules. */
+/** A vitest, TypeScript and a node available inside the fixture, without copying the real node_modules. */
 function linkRuntime(root: string): void {
   spawnSync("ln", ["-s", join(REPO, "node_modules", "vitest"), join(root, "node_modules", "vitest")]);
   spawnSync("ln", ["-s", join(REPO, "node_modules", ".bin"), join(root, "node_modules", ".bin")]);
   spawnSync("ln", ["-s", join(REPO, "node_modules", "@vitest"), join(root, "node_modules", "@vitest")]);
   spawnSync("ln", ["-s", join(REPO, "node_modules", "vite"), join(root, "node_modules", "vite")]);
+  // The copied gate requires `typescript` from the fixture root to probe whether a changed src file is in the web program.
+  spawnSync("ln", ["-s", join(REPO, "node_modules", "typescript"), join(root, "node_modules", "typescript")]);
 }
 function gate(root: string, args: string[] = ["--full"]): { status: number | null; out: string } {
   const r = spawnSync(process.execPath, [join(root, "scripts", "test-affected.mjs"), ...args], {
