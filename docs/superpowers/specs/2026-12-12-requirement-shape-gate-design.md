@@ -45,3 +45,28 @@ criteria against the rewritten contract and passes. Owner decisions:
 - `tests/control/ideaCodeShapes.test.ts`: blocking predicate per kind.
 - `tests/control/requirementReview.test.ts`: the new prompt section and instruction.
 - `web/tests/requirementConflicts.test.tsx`: an `unstated` finding opens the confirmation dialog.
+
+## Disposition after independent review
+
+This section supersedes the broad `changed`/`mixed`/`unstated` gate above. Ordinary quoted examples remain advisory.
+In addition to existing `changed` findings, require confirmation when an explicitly exported signature in the idea is
+mentioned without a comparable shape in the agreement. Recognize the reported bullet form with a quoted source path
+and `exports` immediately before the inline signature. Recognize a quoted declaration as explicit too. Keep ambiguous,
+negative, and example contexts separate from affirmative export declarations. Extend the same affirmative export
+recognition to the agreement side so an affirmative changed export blocks. When a shape is only omitted, the UI and
+receipt must describe an omission without implying that an alternative signature was established. Keep interpretations
+for ordinary prose, negation and mixed examples under their existing advisory treatment. A common browser-safe
+predicate consumes the new optional finding field and is used by CLI, Web and acceptance. The scope is the existing
+function-shape extractor and its supported syntax.
+
+Pass the pre-existing `acceptedIdeaShapes` receipt to requirement review from the stored requirement. Explicit original
+forms apply unless the human accepted an unambiguous alternate form. A confirmed omission is a recorded gap and does
+not establish an alternate signature. For a criterion directly about a signature, record the observed parameter shape
+in `evidence[].checked` from the presented evidence. Use the existing `missing` field when evidence is unavailable.
+A behavioral criterion need not show the signature and a parameter need not affect output. This is new review guidance
+and context for the existing structured response. It does not mechanically verify the reviewer's source interpretation.
+
+Regression anchors must include the full tester-style bullet followed by prose-only consensus, override persistence,
+positive and negative export contexts, and the three consumers of the gate. Existing low-confidence findings retain their
+behavior. Test review prompt wiring through the review input builder if possible. Keep resplit's existing discard rule.
+
