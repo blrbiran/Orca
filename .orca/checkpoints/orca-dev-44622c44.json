@@ -3,11 +3,11 @@
   "runId": "orca-dev-44622c44",
   "runtime": "claude-code",
   "sessionRef": "44622c44-5241-429d-89c5-4806e044de93",
-  "writtenAt": "2026-12-12T04:39:39.599Z",
-  "head": "4d219ff850c995da3e660825b849103c8110f9b7",
+  "writtenAt": "2026-12-12T04:41:56.177Z",
+  "head": "610999af5d2420419dead571e8899585a8aaeb06",
   "level": {
     "kind": "reading",
-    "level": 487755,
+    "level": 497118,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
@@ -35,16 +35,16 @@
     {
       "command": "python3 -I /tmp/orca-1212-followup.yBYkQG/read-gate-receipts.py",
       "exitCode": 0,
-      "commit": "4d219ff850c995da3e660825b849103c8110f9b7",
-      "observedAt": "2026-12-12T04:39:39.490Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-QmsP9h/1.txt"
+      "commit": "610999af5d2420419dead571e8899585a8aaeb06",
+      "observedAt": "2026-12-12T04:41:56.063Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-OyGckZ/1.txt"
     },
     {
       "command": "/usr/bin/git -C /Users/biran/code/skills/orca/Orca status --short",
       "exitCode": 0,
-      "commit": "4d219ff850c995da3e660825b849103c8110f9b7",
-      "observedAt": "2026-12-12T04:39:39.538Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-QmsP9h/2.txt"
+      "commit": "610999af5d2420419dead571e8899585a8aaeb06",
+      "observedAt": "2026-12-12T04:41:56.110Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-OyGckZ/2.txt"
     }
   ]
 }
