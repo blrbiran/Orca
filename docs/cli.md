@@ -305,16 +305,6 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 
 Escape-hatch only (no command; `orca control send`): `shutdown`, `system-debug-open`, `settle-approximate-usage`.
 
-After changing `--membership-index` with `orca orchestration set`, run `orca control get health` on the same panel.
-`membershipRead.configured` is the saved setting and `membershipRead.readMode` is the mode loaded at startup. Restart
-when `restartRequired` is true. `indexed` means the panel tries the projection when it is available. If the setting
-is `unknown`, inspect the store's configuration before restarting.
-
-When the setting is off and `derived.membership` still appears in health, the derived tables have been retained and
-their triggers can still record changed groups. To retire the projection, leave the setting off, stop the panel, then
-preview `orca control membership-exit --control-state-dir <dir>` against that store. Run the same command with
-`--apply` to remove the verified derived objects, then start the panel again.
-
 ### `orca panel`
 
 the panel service: run, install, start, stop, restart, uninstall, status, logs (own grammar; `orca help panel`).
@@ -388,6 +378,16 @@ a stdio MCP server whose one tool runs this CLI (own grammar; `orca help mcp`).
 ```
 
 <!-- /generated:commands -->
+
+After changing `--membership-index` with `orca orchestration set`, run `orca control get health` on the same panel.
+`membershipRead.configured` is the saved setting and `membershipRead.readMode` is the mode loaded at startup. Restart
+when `restartRequired` is true. `indexed` means the panel tries the projection when it is available. If the setting
+is `unknown`, inspect the store's configuration before restarting.
+
+When the setting is off and `derived.membership` still appears in health, the derived tables have been retained and
+their triggers can still record changed groups. To retire the projection, leave the setting off, stop the panel, then
+preview `orca control membership-exit --control-state-dir <dir>` against that store. Run the same command with
+`--apply` to remove the verified derived objects, then start the panel again.
 
 # Orca
 
