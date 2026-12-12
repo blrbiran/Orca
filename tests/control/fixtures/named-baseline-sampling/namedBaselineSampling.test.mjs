@@ -1,6 +1,7 @@
 // Synthetic fixture. The test owner supplies the stimulus schedule outside both worktrees.
 import assert from 'node:assert/strict';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 
 const stimulus = process.env.ORCA_BASELINE_STIMULUS;
@@ -12,6 +13,11 @@ const mode = schedule[slot];
 assert.ok(mode, `missing fixture stimulus at slot ${slot}`);
 if (mode === 'deadline') setInterval(() => {}, 1000);
 if (mode === 'signal') process.kill(process.pid, 'SIGTERM');
+if (mode === 'isolation') {
+  for (const dir of [process.cwd(), process.env.HOME, process.env.TMPDIR]) {
+    writeFileSync(join(dir, 'sample-write'), '', { flag: 'wx', mode: 0o600 });
+  }
+}
 
 describe('baseline', () => {
   describe('order checks', () => {

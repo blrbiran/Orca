@@ -60,7 +60,7 @@ function runnerSetup(d, root) {
   const input = process.env.ORCA_BASELINE_STIMULUS;
   requireFact(isAbsolute(input ?? '') && !inside(realpathSync(input), root), 'stimulus-location');
   // Only these variables reach Node. The two private directories vary per
-  // invocation, so their roles identify them in the digest. The stimulus path
+  // sample, so their roles identify them in the digest. The stimulus path
   // is bound, and the harness controls its content and counter independently.
   const env = { HOME: '$SCRATCH/home', TMPDIR: '$SCRATCH/tmp', LANG: 'C', LC_ALL: 'C', TZ: 'UTC', ORCA_BASELINE_STIMULUS: input };
   const setupDigest = digest(JSON.stringify({ command, nodeVersion: process.version, dependencies: [], env }));
@@ -313,31 +313,30 @@ async function run(receipt) {
   const env = runnerSetup(d, root);
   const tmp = realpathSync(tmpdir());
   requireFact(!inside(tmp, root), 'scratch-location');
-  const scratch = mkdtempSync(join(tmp, 'named-baseline-'));
-  try {
-    env.HOME = join(scratch, 'home');
-    env.TMPDIR = join(scratch, 'tmp');
-    for (const path of [env.HOME, env.TMPDIR]) mkdirSync(path, { mode: 0o700 });
-    const cwd = checkout(root, scratch, d, env);
-    Object.assign(receipt, {
-      declarationId: d.id, provenanceId: d.provenanceId, command: d.command, baseCommit: d.baseCommit, tree: d.tree,
-      setup: d.setup, samples: [], baselinePassDeltas: [], failure: null,
-    });
-    for (let slot = 0; slot < 2; slot++) {
-      const { exit, bytes } = await sample(d.command, cwd, env);
+  Object.assign(receipt, {
+    declarationId: d.id, provenanceId: d.provenanceId, command: d.command, baseCommit: d.baseCommit, tree: d.tree,
+    setup: d.setup, samples: [], baselinePassDeltas: [], failure: null,
+  });
+  for (let slot = 0; slot < 2; slot++) {
+    const scratch = mkdtempSync(join(tmp, 'named-baseline-'));
+    try {
+      const sampleEnv = { ...env, HOME: join(scratch, 'home'), TMPDIR: join(scratch, 'tmp') };
+      for (const path of [sampleEnv.HOME, sampleEnv.TMPDIR]) mkdirSync(path, { mode: 0o700 });
+      const cwd = checkout(root, scratch, d, sampleEnv);
+      const { exit, bytes } = await sample(d.command, cwd, sampleEnv);
       const report = parseTap(bytes);
       receipt.samples.push({ exit, counts: report.vector });
       receipt.baselinePassDeltas.push(report.vector.pass - d.baseline.counts.pass);
       const failure = assess(report, exit, cwd, d);
       if (failure) receipt.failure = failure;
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
     }
-    const [first, second] = receipt.samples;
-    receipt.passDelta = second.counts.pass - first.counts.pass;
-    requireFact(first.exit === 0 || second.exit === 0, 'persistent-red');
-    receipt.reason = receipt.failure ? 'named-variation' : 'two-clean';
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
   }
+  const [first, second] = receipt.samples;
+  receipt.passDelta = second.counts.pass - first.counts.pass;
+  requireFact(first.exit === 0 || second.exit === 0, 'persistent-red');
+  receipt.reason = receipt.failure ? 'named-variation' : 'two-clean';
 }
 
 const receipt = {};

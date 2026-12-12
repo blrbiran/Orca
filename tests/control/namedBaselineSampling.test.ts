@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { withDefaultCcloopBin } from "../../src/control/ccloopBin.js";
 import type { BudgetAmount } from "../../src/control/tokenPolicy.js";
 
 // Only the S14 controller surface exercised by this harness. The package
@@ -25,8 +26,11 @@ const exec = promisify(execFile);
 // when either copied module changes. The measured worktree names remain below.
 const fixture = fileURLToPath(new URL("./fixtures/named-baseline-sampling/namedBaselineSampling.test.mjs", import.meta.url));
 const reference = fileURLToPath(new URL("./fixtures/named-baseline-sampling/namedBaselineSampling.mjs", import.meta.url));
-const pin = "8f520378e0f294c2e4adaec389b2ad2537c09051";
-const node = realpathSync(process.execPath);
+const historicalPin = "8f520378e0f294c2e4adaec389b2ad2537c09051";
+const samplerVersion = "v22.23.4";
+const strict = process.env.ORCA_NAMED_BASELINE_STRICT === "1";
+const hostNode = realpathSync(process.execPath);
+let samplerNode = "";
 const suite = "test/base-suite.test.mjs";
 const outer = "test/named-baseline-sampling.mjs";
 const legacyOuter = "test/legacy-baseline.test.mjs";
@@ -38,11 +42,40 @@ const lines = (bytes: string) => bytes.split("\n").filter(Boolean);
 const git = async (cwd: string, ...args: string[]) => (await exec("git", args, { cwd })).stdout.trim();
 const json = async (file: string) => JSON.parse(await readFile(file, "utf8"));
 
+function findSamplerNode(): string | undefined {
+  const override = process.env.ORCA_NAMED_BASELINE_NODE;
+  const matchesVersion = (path: string) => {
+    const probe = spawnSync(path, ["--version"], { encoding: "utf8", env: {}, timeout: 3000 });
+    return probe.status === 0 && probe.stdout.trim() === samplerVersion;
+  };
+  if (override !== undefined) {
+    if (!isAbsolute(override) || !matchesVersion(override)) {
+      throw new Error(`ORCA_NAMED_BASELINE_NODE must be an absolute path to Node ${samplerVersion}`);
+    }
+    return realpathSync(override);
+  }
+  if (process.version === samplerVersion) return hostNode;
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const path = join(dir, "node");
+    if (existsSync(path) && matchesVersion(path)) return realpathSync(path);
+  }
+}
+
 async function pinnedController(): Promise<RunLoop> {
-  const binary = process.env.ORCA_CCLOOP_BIN;
-  if (!binary) throw new Error("Set ORCA_CCLOOP_BIN to the exact S14 built CLI");
+  const { env, notInstalled } = withDefaultCcloopBin(process.env);
+  if (strict && !Object.hasOwn(process.env, "ORCA_CCLOOP_BIN")) {
+    throw new Error("Strict qualification needs ORCA_CCLOOP_BIN pointing to the exact S14 built CLI");
+  }
+  if (notInstalled) throw notInstalled;
+  const binary = env.ORCA_CCLOOP_BIN;
+  if (!binary) throw new Error("ORCA_CCLOOP_BIN must point to a built ccloop CLI");
   const dist = dirname(realpathSync(binary));
-  expect(await json(join(dist, "build-info.json"))).toMatchObject({ commit: pin });
+  const manifest = await json(fileURLToPath(new URL("../../package.json", import.meta.url)));
+  const declaredPin = /#([0-9a-f]{40})$/.exec(manifest.dependencies?.ccloop ?? "")?.[1];
+  const expected = strict ? historicalPin : declaredPin;
+  if (!expected) throw new Error("package.json does not declare a full ccloop commit pin");
+  expect(await json(join(dist, "build-info.json")), `expected ccloop ${expected} under ${dist}`).toMatchObject({ commit: expected });
   const url = pathToFileURL(join(dist, "src/controller/runLoop.js")).href;
   // Native import keeps this outside Vitest's transform pipeline.
   return (await import(/* @vite-ignore */ url)).runLoop;
@@ -72,7 +105,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 appendFileSync(${JSON.stringify(join(root, "outer.starts"))}, process.cwd() + '\\n');
 test('baseline snapshot equality', () => {
-  const result = spawnSync(${JSON.stringify(node)}, ${JSON.stringify(runner)}, {
+  const result = spawnSync(${JSON.stringify(hostNode)}, ${JSON.stringify(runner)}, {
     encoding: 'utf8', env: { ORCA_BASELINE_STIMULUS: ${JSON.stringify(stimulus)} }
   });
   const pass = Number(result.stdout.match(/^# pass (\\d+)$/m)?.[1]);
@@ -120,10 +153,10 @@ async function controller(w: World, command: string, files: Record<string, strin
 
 const verify = (w: World) => json(join(w.run, "attempts/1/verify.json"));
 
-describe("named baseline sampling", { timeout: 65_000 }, () => {
-  it.each([false, true])("keeps S14 legacy snapshot ownership (at base: %s)", async (atBase) => {
+describe("named baseline legacy ownership", { timeout: 65_000 }, () => {
+  it.each([false, true])("keeps legacy snapshot ownership (at base: %s)", async (atBase) => {
     const w = await world(["red", "clean", "clean"], atBase);
-    const command = [node, "--test", "--test-reporter=tap", legacyOuter].map(quote).join(" ");
+    const command = [hostNode, "--test", "--test-reporter=tap", legacyOuter].map(quote).join(" ");
     const result = await controller(w, command, atBase
       ? { "product.txt": "changed\n" }
       : { "product.txt": "changed\n", [legacyOuter]: w.legacy });
@@ -141,6 +174,18 @@ describe("named baseline sampling", { timeout: 65_000 }, () => {
     expect(lines(await readFile(w.outerStarts, "utf8"))).toHaveLength(atBase ? 2 : 3);
     expect(lines(await readFile(w.innerStarts, "utf8"))).toHaveLength(atBase ? 2 : 3);
   });
+});
+
+describe("named baseline sampling", { timeout: 65_000 }, () => {
+  const unavailable = `Node ${samplerVersion} unavailable: set ORCA_NAMED_BASELINE_NODE or add it to PATH`;
+  beforeAll(async () => {
+    samplerNode = findSamplerNode() ?? "";
+    if (strict) {
+      if (!samplerNode) throw new Error(unavailable);
+      await pinnedController();
+    }
+  });
+  beforeEach((ctx) => { if (!samplerNode) ctx.skip(unavailable); });
 
   it.each([["red", "clean"], ["clean", "red"]])("accepts the owned sampling check on attempt one (%s/%s)", async (first, second) => {
     const w = await world([first, second, "clean", "clean"]);
@@ -153,7 +198,7 @@ if (process.argv[1]?.endsWith(${JSON.stringify(`/${outer}`)})) {
 }
 `);
     vi.stubEnv("NODE_OPTIONS", `--require "${preload}"`);
-    const command = [node, outer, ...approval.args].map(quote).join(" ");
+    const command = [samplerNode, outer, ...approval.args].map(quote).join(" ");
     const result = await controller(w, command, { [outer]: await readFile(reference) });
     const record = await verifyAfterCleanup(w, result.worktrees);
     expect(record.approved, JSON.stringify(record)).toBe(true);
@@ -189,6 +234,18 @@ if (process.argv[1]?.endsWith(${JSON.stringify(`/${outer}`)})) {
       passDelta: 0, baselinePassDeltas: [0, 0], failure: null, reason: "two-clean",
     });
     expect(await starts(w)).toHaveLength(2);
+    await unchanged(w, approval);
+  });
+
+  it("gives each sample a fresh checkout, HOME and TMPDIR", async () => {
+    const w = await world(["isolation", "isolation"]);
+    const approval = await approve(w);
+    const result = runSampler(w, approval.args);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(parseReceipt(result.stdout)).toMatchObject({ reason: "two-clean" });
+    const checkouts = await starts(w);
+    expect(new Set(checkouts).size).toBe(2);
+    for (const path of checkouts) expect(existsSync(dirname(path)), path).toBe(false);
     await unchanged(w, approval);
   });
 
@@ -288,7 +345,7 @@ if (process.argv[1]?.endsWith(${JSON.stringify(`/${outer}`)})) {
   it("rejects incomplete evidence and publication errors (broken receipt pipe)", async () => {
     const w = await world(["clean", "clean"]);
     const approval = await approve(w);
-    const child = spawn(node, [reference, ...approval.args], { cwd: w.repo, env: samplerEnv(w), stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(samplerNode, [reference, ...approval.args], { cwd: w.repo, env: samplerEnv(w), stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.destroy();
     let stderr = "";
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
@@ -321,12 +378,12 @@ type Declaration = {
 };
 
 async function approve(w: World, edit?: (d: Declaration) => void, reserialize = false) {
-  const command = { executable: node, args: [...runner], cwd: "." };
+  const command = { executable: samplerNode, args: [...runner], cwd: "." };
   const env = { HOME: "$SCRATCH/home", TMPDIR: "$SCRATCH/tmp", LANG: "C", LC_ALL: "C", TZ: "UTC", ORCA_BASELINE_STIMULUS: w.stimulus };
-  const setupDigest = sha(JSON.stringify({ command, nodeVersion: process.version, dependencies: [], env }));
+  const setupDigest = sha(JSON.stringify({ command, nodeVersion: samplerVersion, dependencies: [], env }));
   const declaration: Declaration = {
     id: "synthetic-approval-539", provenanceId: "fixture-author-record", baseCommit: w.base, tree: w.tree,
-    command, setup: { nodeVersion: process.version, setupDigest },
+    command, setup: { nodeVersion: samplerVersion, setupDigest },
     baseline: { provenanceId: "fixture-author-record", counts: clean },
     cleanCounts: clean, redCounts: red, failure: namedFailure,
   };
@@ -366,7 +423,7 @@ function samplerEnv(w: World, preload?: string) {
 }
 
 function runSampler(w: World, args: string[], preload?: string) {
-  return spawnSync(node, [reference, ...args], { cwd: w.repo, env: samplerEnv(w, preload), encoding: "utf8", timeout: 12_000 });
+  return spawnSync(samplerNode, [reference, ...args], { cwd: w.repo, env: samplerEnv(w, preload), encoding: "utf8", timeout: 12_000 });
 }
 
 function parseReceipt(stdout: string) {

@@ -155,7 +155,7 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 
 Use a benchmark-owned required check only when the human-approved requirement or contract already names the intermittent case and cites independent baseline evidence. Human owners approve the fixture and declaration before the task runs. The task cannot authorize or widen the approval or derive it from measurements made during the task. Ask the owner to approve any expansion. Use the ordinary criterion for all other measurements.
 
-The declaration fixes the inner command and arguments, working directory relative to the root, immutable base and tree, and setup (including Node version, dependency inputs, and runner options and environment). It names the exact failing test file and nested test path, the clean and red count vectors, and a stable failure fingerprint specific to the assertion. The reference samples at most twice per check invocation within a deadline and output cap per sample. Two clean samples, or one clean and one matching red in either order, pass. An unrelated failure, incomplete evidence, or two reds fail.
+The declaration fixes the inner command and arguments, working directory relative to the root, immutable base and tree, and setup (including Node version, dependency inputs, and runner options and environment). It names the exact failing test file and nested test path, the clean and red count vectors, and a stable failure fingerprint specific to the assertion. The reference samples at most twice per check invocation within a deadline and output cap per sample. Each sample starts with a fresh checkout, `HOME`, and `TMPDIR`. Two clean samples, or one clean and one matching red in either order, pass. An unrelated failure, incomplete evidence, or two reds fail.
 
 For the synthetic Node TAP reference, copy `tests/control/fixtures/named-baseline-sampling/namedBaselineSampling.mjs` from the Orca checkout to `test/named-baseline-sampling.mjs` in the target worktree. The approved synthetic base already contains the measured suite at `test/base-suite.test.mjs`, sourced from `tests/control/fixtures/named-baseline-sampling/namedBaselineSampling.test.mjs`. The approved setup uses Node `22.23.4` and supplies the independently controlled stimulus via `ORCA_BASELINE_STIMULUS`, an absolute path outside the worktree.
 
@@ -855,6 +855,18 @@ execution port. The real-ccloop criteria under `tests/control` and
 build, because they use fixtures from ccloop's `tests/` tree, which the package does
 not ship. `ORCA_CCLOOP_DEFAULT_E2E=1` (with `ORCA_CCLOOP_BIN` unset) runs
 `tests/control/ccloopDefaultE2E.test.ts` against the installed package.
+
+The named baseline sampling tests use Orca's declared ccloop pin by default.
+The sampler cases look for Node `22.23.4` on `PATH` or at the absolute path in
+`ORCA_NAMED_BASELINE_NODE`. The ordinary ownership and guidance tests also run
+when that Node version is unavailable. To qualify the synthetic case on the
+historical S14 build, set `ORCA_CCLOOP_BIN` to its `dist/cli.js`, use private
+`HOME` and `TMPDIR`, and run the following command. Strict mode requires both
+Node `22.23.4` and ccloop `8f520378e0f294c2e4adaec389b2ad2537c09051`.
+
+```sh
+ORCA_NAMED_BASELINE_STRICT=1 npx --no-install vitest run tests/control/namedBaselineSampling.test.ts --maxWorkers=1
+```
 
 ## Memory section (read-only)
 
