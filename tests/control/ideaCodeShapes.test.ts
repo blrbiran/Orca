@@ -217,8 +217,8 @@ describe("governing Markdown blocks (#640)", () => {
     expect(finding?.kind).toBe("unstated");
     expect(blocksAcceptance(finding!)).toBe(false);
   });
-  it("does not treat an API heading as a test example", () => {
-    const [finding] = check(`## Tests API\n\n${idea}`, "staleIds returns IDs.");
+  it.each(["## Tests API", "## Tests API:"])("does not treat an API heading as a test example: %s", (heading) => {
+    const [finding] = check(`${heading}\n\n${idea}`, "staleIds returns IDs.");
     expect(blocksAcceptance(finding!)).toBe(true);
   });
   it("stops collecting at the cap and reports overflow as a lower bound", () => {

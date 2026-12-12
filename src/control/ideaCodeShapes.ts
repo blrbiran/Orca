@@ -134,9 +134,9 @@ function* shapeBlocks(text: string): Generator<Block, void> {
   const finish = (): Block | undefined => {
     if (block === undefined) return undefined;
     const prose = block.prose.join(" ").trim();
-    const headingExample = heading.test(prose) && exampleLead.test(prose);
-    nextListExample = headingExample || (/:$/.test(prose) && advisoryProse.test(prose));
-    nextFenceExample = heading.test(prose) ? headingExample : nextListExample || exampleLead.test(prose);
+    const isHeading = heading.test(prose);
+    nextListExample = isHeading ? exampleLead.test(prose) : /:$/.test(prose) && advisoryProse.test(prose);
+    nextFenceExample = nextListExample || (!isHeading && exampleLead.test(prose));
     block.example ||= advisoryProse.test(prose);
     if (items.length > 0) items.at(-1)!.example ||= block.example;
     const complete = block;
