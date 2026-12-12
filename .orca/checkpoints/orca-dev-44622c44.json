@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "runId": "orca-dev-44622c44",
+  "runtime": "claude-code",
+  "sessionRef": "44622c44-5241-429d-89c5-4806e044de93",
+  "writtenAt": "2026-12-12T03:53:09.817Z",
+  "head": "dd9f82a5f71d3292a4e8c5b700c0cd003803dd01",
+  "level": {
+    "kind": "reading",
+    "level": 333936,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Implement SyncSkill #687 build digest order plus stamp relocation after independent review",
+    "Implement Orca #640 requirement shape gate after review; then #671 membership readMode visibility",
+    "ccmem #635/#661 read-only diagnostics candidate apply and Qoder gate check",
+    "SyncSkill #626/#629 migration diagnostics for legacy absolute git sources",
+    "Four-repo README/About/summary wrap-up and handoff updates; final push per allow-push"
+  ],
+  "open": [
+    "Fixture gate setup-exact-main.log ended exit 143 with no Vitest JSON after #679/#680 merge; receipt kept, gate not restarted",
+    "Orca main checkout installed ccloop is stale f49f748 while package lock pins 8f520378; do not npm ci in the main checkout"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "ccmem/ccmem Qoder post-commit hook remains installed; do not run or bypass before human approves"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "python3 -I /tmp/orca-1212-followup.yBYkQG/read-gate-receipts.py",
+      "exitCode": 0,
+      "commit": "dd9f82a5f71d3292a4e8c5b700c0cd003803dd01",
+      "observedAt": "2026-12-12T03:53:09.711Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-VmLV8u/1.txt"
+    },
+    {
+      "command": "git -C /Users/biran/code/skills/orca/Orca status --short",
+      "exitCode": 0,
+      "commit": "dd9f82a5f71d3292a4e8c5b700c0cd003803dd01",
+      "observedAt": "2026-12-12T03:53:09.756Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-VmLV8u/2.txt"
+    }
+  ]
+}
