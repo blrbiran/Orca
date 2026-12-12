@@ -2,7 +2,15 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { GroupMembershipExitRefusal, inspectGroupMembership } from "../control/groupMembershipSchema.js";
+import type { MembershipRead } from "../control/groupMembershipProjection.js";
+import { readOrchestrationSettings } from "../control/orchestration.js";
 import type { ControlStore } from "../control/store.js";
+
+const readModeSchema = z.enum(["legacy", "indexed"]);
+const membershipReadHealthSchema = z.union([
+  z.object({ configured: z.enum(["on", "off"]), readMode: readModeSchema, restartRequired: z.boolean() }).strict(),
+  z.object({ configured: z.literal("unknown"), readMode: readModeSchema }).strict(),
+]);
 
 /**
  * P0.3 of the 2026-12-06 refactor plan: a bounded, read-only health payload for a running panel.
@@ -37,6 +45,7 @@ export const panelHealthSchema = z.object({
     outbox: z.number().int().nonnegative(),
     recoveryBlockers: z.number().int().nonnegative(),
   }).strict(),
+  membershipRead: membershipReadHealthSchema.optional(),
   /**
    * #644 / #646: the derived membership index, if this store has one. Absent means "no such projection was ever
    * installed" (the setting is off, or the pump has not taken its first turn): the payload is then byte-identical to the
@@ -55,6 +64,16 @@ export const panelHealthSchema = z.object({
     }).strict(),
   }).strict().optional(),
 }).strict();
+
+export function readMembershipReadHealth(store: ControlStore, mode: MembershipRead | undefined): z.infer<typeof membershipReadHealthSchema> {
+  const readMode = mode === undefined ? "legacy" : "indexed";
+  try {
+    const enabled = readOrchestrationSettings(store).membershipIndex !== false;
+    return { configured: enabled ? "on" : "off", readMode, restartRequired: enabled !== (readMode === "indexed") };
+  } catch {
+    return { configured: "unknown", readMode };
+  }
+}
 
 export interface StoreHealthFacts { schemaVersion: number; sizeBytes: number; walBytes: number; journalMode: string; autoVacuum: number }
 export interface QueueHealthFacts { schedulerWakes: number; outbox: number; recoveryBlockers: number }
