@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { readDraft, readRequirementGroup, saveRequirementGroup } from "../../src/control/requirementRecords.js";
+import { reviewInputsOf } from "../../src/control/requirementReview.js";
 import { readRequirementView, requirementSummaryOf } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { ROUND_ONE, ROUND_TWO, VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 
 const IDEA = "Exports `evaluateAging(issues, { now, staleAfterDays })`, `staleIds(issues, { now, staleAfterDays })` and `oldestFirst(issues, { now })`.";
-async function review(statement: string) {
+// The tester's reported shape: a quoted source path, `exports`, then the inline signature.
+const BULLET_IDEA = [
+  "- `src/aging/policy.js` exports `evaluateAging(issues, { now, staleAfterDays })`",
+  "- `src/aging/stale.js` exports `staleIds(issues, { now, staleAfterDays })`",
+  "- `src/aging/order.js` exports `oldestFirst(issues, { now })`",
+].join("\n");
+const BULLET_STALE = "- `src/aging/policy.js` exports `staleIds(issues, { now, staleAfterDays })`";
+async function review(statement: string, idea = IDEA) {
   const x = await requirementHarness({ answers: [{ purpose: "split", output: VALID_SPLIT }], startAt: "split",
     consensus: { statement, acceptanceCriteria: [{ id: "AC1", text: "Return counts." }, { id: "AC2", text: "Return IDs in sorted order." }] } });
   x.store.transaction(() => {
     const group = readRequirementGroup(x.store, "r");
-    group.requirement.idea = IDEA;
+    group.requirement.idea = idea;
     saveRequirementGroup(x.store, group);
   });
   await x.until(() => readDraft(x.store, "r", 1).state === "awaiting-review");
@@ -96,6 +104,58 @@ describe("idea signature changes at accept (#640)", () => {
       expect(await accept(x)).toMatchObject({ result: { kind: "requirement-draft-accepted" } });
       expect(requirementSummaryOf(x.store, "r")).not.toHaveProperty("ideaShapes");
       expect(readRequirementGroup(x.store, "r").requirement).not.toHaveProperty("acceptedIdeaShapes");
+    } finally { await x.dispose(); }
+  });
+
+  // #640 disposition (2026-12-12): the tester's quoted-path export omitted from a prose-only agreement needs the
+  // override; every blocking finding is kept with the accepted draft and the review receives that receipt.
+  it("refuses the tester's exported bullet when the agreement only names it in prose, and keeps the accepted receipt", async () => {
+    const statement = "`evaluateAging` returns counts. `staleIds` returns stale IDs. `oldestFirst` sorts IDs.";
+    const x = await review(statement, BULLET_IDEA);
+    try {
+      const findings = requirementSummaryOf(x.store, "r").ideaShapes;
+      expect(findings).toEqual([
+        expect.objectContaining({ kind: "unstated", key: "evaluateAging", found: [], affirmedExport: true }),
+        expect.objectContaining({ kind: "unstated", key: "staleIds", found: [], affirmedExport: true }),
+        expect.objectContaining({ kind: "unstated", key: "oldestFirst", found: [], affirmedExport: true }),
+      ]);
+      const before = block(x);
+      expect(await accept(x)).toMatchObject({ error: { code: "requirement-idea-shapes-changed",
+        message: "requirement-idea-shapes-changed:evaluateAging,staleIds,oldestFirst" } });
+      expect(block(x)).toBe(before);
+      expect(readDraft(x.store, "r", 1).state).toBe("awaiting-review");
+      expect(await accept(x, { despiteIdeaChanges: true })).toMatchObject({ result: { kind: "requirement-draft-accepted" } });
+      const accepted = readRequirementView(x.store, "epoch", "r").requirement.acceptedIdeaShapes;
+      expect(accepted).toMatchObject({ draftNo: 1, acceptedBy: "human", acceptedAt: expect.any(String), entries: [
+        expect.objectContaining({ kind: "unstated", key: "evaluateAging", affirmedExport: true }),
+        expect.objectContaining({ kind: "unstated", key: "staleIds", affirmedExport: true }),
+        expect.objectContaining({ kind: "unstated", key: "oldestFirst", affirmedExport: true }),
+      ] });
+      // It survives a re-read and reaches the review input builder.
+      expect(readRequirementGroup(x.store, "r").requirement.acceptedIdeaShapes).toEqual(accepted);
+      expect(reviewInputsOf(x.store, "r", JSON.parse(block(x) as string)).acceptedIdeaShapes).toEqual(accepted);
+      // Resplit keeps its existing discard rule.
+      expect(x.service.requirementResplit(x.command("requirement-resplit", { newGroupId: "fresh", feedback: "Split work differently." }))).toMatchObject({ result: { kind: "requirement-resplit" } });
+      expect(readRequirementGroup(x.store, "fresh").requirement).not.toHaveProperty("acceptedIdeaShapes");
+      expect(readRequirementGroup(x.store, "r").requirement).toHaveProperty("acceptedIdeaShapes");
+    } finally { await x.dispose(); }
+  });
+
+  // The tester's second report: the agreement states the positional call without declaring it, so no `changed` finding
+  // exists; the idea's explicit export still makes the omission block.
+  it("refuses an explicit export when the agreement states a different call form without declaring it", async () => {
+    const x = await review("The statement writes `staleIds(issues, now, days)`.", BULLET_STALE);
+    try {
+      expect(requirementSummaryOf(x.store, "r").ideaShapes).toEqual([expect.objectContaining({ kind: "unstated", key: "staleIds",
+        affirmedExport: true, found: [{ location: "statement", signature: "staleIds(issues, now, days)" }] })]);
+      const before = block(x);
+      expect(await accept(x)).toMatchObject({ error: { code: "requirement-idea-shapes-changed", message: "requirement-idea-shapes-changed:staleIds" } });
+      expect(block(x)).toBe(before);
+      expect(await accept(x, { despiteIdeaChanges: true })).toMatchObject({ result: { kind: "requirement-draft-accepted" } });
+      expect(readRequirementGroup(x.store, "r").requirement.acceptedIdeaShapes).toMatchObject({ entries: [
+        { kind: "unstated", key: "staleIds", expected: ["staleIds(issues, { now, staleAfterDays })"], affirmedExport: true,
+          found: [{ location: "statement", signature: "staleIds(issues, now, days)" }] },
+      ] });
     } finally { await x.dispose(); }
   });
 });

@@ -29,6 +29,7 @@ import { nextCommandId } from "./controlApi.js";
 import type { ControlRefusal, KeptForDelivery } from "./controlState.js";
 import type { AgentsViewV1, ControlConfigV1, ControlSummaryV1, IdeaShapeFinding, ModelListState, OperatorPreferencesV1, RequirementConflictV1, RequirementDraftEditPayloadV1, RequirementViewV1, TerminalCountV1 } from "./controlTypes.js";
 import { terminalCountIn } from "./groupCategory.js";
+import { blocksAcceptance } from "../../src/shared/ideaShapeBlocking.js";
 import { requirementSelection } from "./requirementAgent.js";
 import { inScope } from "./projectScope.js";
 import type { GroupScope } from "./projectScope.js";
@@ -399,7 +400,10 @@ function IdeaShapeFindings({ entries, blocking = false }: { entries: IdeaShapeFi
   return <div role={blocking ? "alert" : "note"} aria-label={t("requirements.ideaShapesTitle")} data-tone="warn">
     <p>{t("requirements.ideaShapesTitle")}</p>
     <ul>{entries.map((entry) => <li key={entry.key}>
-      {t(`requirements.ideaShapes.${entry.kind === "unstated" && entry.found.length > 0 ? "possible-change" : entry.kind}`, { key: entry.key, expected: entry.expected.join(" / "), count: entry.skipped ?? 0 })}
+      {/* #640 disposition: an explicit export the agreement only omits is described as an omission, not a new shape. */}
+      {t(`requirements.ideaShapes.${entry.kind === "unstated"
+        ? entry.found.length > 0 ? "possible-change" : entry.affirmedExport === true ? "exported-omission" : entry.kind
+        : entry.kind}`, { key: entry.key, expected: entry.expected.join(" / "), count: entry.skipped ?? 0 })}
       {entry.found.map(({ location, signature }, index) => <div key={index}>{location} · <code>{signature}</code></div>)}
     </li>)}</ul>
   </div>;
@@ -419,7 +423,7 @@ function DraftReview(props: { view: View; draft: Draft; current: boolean; onComm
   const [confirmingHash, setConfirmingHash] = useState<string | null>(null);
   const conflicts = conflictsOf(draft);
   const ideaShapes = props.current && draft.state === "awaiting-review" ? props.view.requirement.ideaShapes ?? [] : [];
-  const blockingShapes = ideaShapes.filter(({ kind }) => kind === "changed");
+  const blockingShapes = ideaShapes.filter(blocksAcceptance);
   const accepted = props.view.requirement.acceptedIdeaShapes;
   const accept = (despiteIdeaChanges?: true) => props.onCommand({ verb: "requirement-draft-accept", groupId,
     expectedRevision: revisionOf(props.view), payload: { draftNo: draft.draftNo, draftHash: draft.draftHash!, ...(despiteIdeaChanges ? { despiteIdeaChanges } : {}) } });

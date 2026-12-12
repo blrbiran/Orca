@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compareIdeaCodeShapes, ideaShapeLine } from "../../src/control/ideaCodeShapes.js";
+import { blocksAcceptance } from "../../src/shared/ideaShapeBlocking.js";
+import { compareIdeaCodeShapes, ideaShapeLine, reviewIdeaCodeShapes, type IdeaShapeFinding } from "../../src/control/ideaCodeShapes.js";
 
 const check = (idea: string, statement: string, criterion?: string) => compareIdeaCodeShapes(idea, {
   statement, acceptanceCriteria: criterion === undefined ? [] : [{ id: "AC1", text: criterion }],
@@ -73,5 +74,104 @@ describe("quoted API shapes at requirement acceptance", () => {
   it("reports the number of distinct shapes beyond the cap", () => {
     const idea = Array.from({ length: 33 }, (_, i) => `\`f${i}(one,two)\``).join(" ");
     expect(check(idea, "Nothing named.").at(-1)).toMatchObject({ kind: "limit", skipped: 1 });
+  });
+});
+
+// #640 disposition (2026-12-12): ordinary quoted examples stay advisory; an explicit export omitted from the agreement
+// requires confirmation. One predicate decides, so the server, CLI and Web cannot disagree.
+describe("the shape acceptance predicate (#640)", () => {
+  const finding = (kind: IdeaShapeFinding["kind"], extra: Partial<IdeaShapeFinding> = {}): IdeaShapeFinding =>
+    ({ kind, key: "f", expected: ["f(a,{b})"], found: [], ...extra });
+
+  it.each([
+    ["changed", {}, true],
+    ["unstated", {}, false],
+    ["unstated", { affirmedExport: true as const }, true],
+    ["mixed", { affirmedExport: true as const }, false],
+    ["not-mentioned", { affirmedExport: true as const }, false],
+    ["statement-only", {}, false],
+    ["limit", {}, false],
+  ] as const)("treats %s (%j) as blocking=%s", (kind, extra, blocking) => {
+    expect(blocksAcceptance(finding(kind, extra))).toBe(blocking);
+  });
+});
+
+describe("explicit exports in the idea (#640)", () => {
+  const bullet = (path: string, signature: string): string => `- \`${path}\` exports \`${signature}\``;
+
+  it("marks the tester's quoted-path bullet omitted from a prose-only agreement", () => {
+    const [finding] = check(bullet("src/aging/policy.js", "staleIds(issues, { now, staleAfterDays })"), "`staleIds` returns the stale IDs.");
+    expect(finding).toMatchObject({ kind: "unstated", key: "staleIds", found: [], affirmedExport: true });
+    expect(blocksAcceptance(finding!)).toBe(true);
+    // The receipt names an omission, never an established alternate signature.
+    expect(ideaShapeLine(finding!)).toContain("does not restate the exported signature for staleIds");
+    expect(ideaShapeLine(finding!)).toContain("No alternate signature is established");
+  });
+
+  it("marks a quoted declaration omitted from a prose-only agreement", () => {
+    const [finding] = check("```ts\nfunction staleIds(issues, { now, staleAfterDays }) {}\n```", "`staleIds` returns the stale IDs.");
+    expect(finding).toMatchObject({ kind: "unstated", key: "staleIds", affirmedExport: true });
+  });
+
+  it("marks a different form in the agreement as blocking without implying the idea was established", () => {
+    const [finding] = check(bullet("src/aging/policy.js", "staleIds(issues, { now, staleAfterDays })"), "The statement writes `staleIds(issues, now, days)`.");
+    expect(finding).toMatchObject({ kind: "unstated", key: "staleIds", affirmedExport: true,
+      found: [{ location: "statement", signature: "staleIds(issues, now, days)" }] });
+    expect(ideaShapeLine(finding!)).toContain("Possible signature change for staleIds");
+  });
+
+  // `Exports \`f(...)\`` without a source path is the long-standing ordinary example (the original #640 prose fixture).
+  it("keeps an ordinary quoted example advisory", () => {
+    const [finding] = check("Exports `staleIds(issues, { now, staleAfterDays })`.", "`staleIds` returns the stale IDs.");
+    expect(finding).toMatchObject({ kind: "unstated" });
+    expect(finding!.affirmedExport).toBeUndefined();
+    expect(blocksAcceptance(finding!)).toBe(false);
+  });
+
+  it.each([
+    ["a negative bullet", bullet("src/x.js", "staleIds(issues, { now })").replace("` exports", "` does not export")],
+    ["an example bullet", bullet("src/x.js", "staleIds(issues, { now })").replace("- ", "- for example, ")],
+    ["a negated declaration", "Do not export `function staleIds(issues, { now }) {}`"],
+    ["an example declaration", "For example: `function staleIds(issues, { now }) {}`"],
+    ["a call example", "Call `staleIds(issues, { now })` once."],
+  ])("keeps %s advisory", (_case, idea) => {
+    const [finding] = check(idea, "`staleIds` returns the stale IDs.");
+    expect(finding?.kind).toBe("unstated");
+    expect(finding?.affirmedExport).toBeUndefined();
+    expect(blocksAcceptance(finding!)).toBe(false);
+  });
+
+  it("recognizes an explicit repeat of a previously quoted example", () => {
+    const idea = `${original} is used below.\n${bullet("src/x.js", "staleIds(issues, { now, staleAfterDays })")}`;
+    expect(check(idea, "`staleIds` returns IDs.")[0]?.affirmedExport).toBe(true);
+  });
+
+  it.each([
+    bullet("src/x.js", "staleIds(issues, { now })") + " only in this example.",
+    bullet("src/x.js", "assert.throws(() => staleIds(issues, { now }))"),
+  ])("does not promote a qualified export or nested call in %s", (idea) => {
+    expect(check(idea, "`staleIds` returns IDs.")[0]?.affirmedExport).toBeUndefined();
+  });
+
+  it("includes a signature preserved in a criterion in review without emitting a draft warning", () => {
+    const agreed = { statement: "Returns IDs.", acceptanceCriteria: [{ id: "AC1", text: original }] };
+    expect(compareIdeaCodeShapes(original, agreed)).toEqual([]);
+    expect(reviewIdeaCodeShapes(original, agreed)).toEqual([{ key: "staleIds", expected: [original.slice(1, -1)],
+      found: [{ location: "AC1", signature: original.slice(1, -1) }] }]);
+  });
+
+  it("recognizes an affirmative export on the agreement side when its shape changed", () => {
+    const [finding] = check(original, bullet("src/x.js", "staleIds(issues, now, days)"));
+    expect(finding).toMatchObject({ kind: "changed", key: "staleIds" });
+    expect(blocksAcceptance(finding!)).toBe(true);
+  });
+
+  it("keeps an example or negated agreement form advisory", () => {
+    const example = check(original, bullet("src/x.js", "staleIds(issues, now, days)").replace("- ", "- for example, "))[0];
+    expect(example?.kind).toBe("unstated");
+    expect(example?.affirmedExport).toBeUndefined();
+    const negative = check(original, bullet("src/x.js", "staleIds(issues, now, days)").replace("` exports", "` does not export"))[0];
+    expect(negative?.kind).toBe("unstated");
+    expect(negative?.affirmedExport).toBeUndefined();
   });
 });

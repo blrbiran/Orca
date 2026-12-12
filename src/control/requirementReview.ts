@@ -31,6 +31,7 @@ import { planLayers, planOrderTasks } from "./planOrder.js";
 import { readWork } from "./queries.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { readDraft, readRounds, taskWrites, type TaskWrite } from "./requirementRecords.js";
+import { acceptedIdeaShapesSchema, ideaShapeLine, reviewIdeaCodeShapes, type IdeaShapeFinding } from "./ideaCodeShapes.js";
 import { reviewOf, reviewRequired, type CriterionVerdict, type RelativePass, type RequirementReview, type ReviewRound, type ReviewRoundResult, type ReviewWhy } from "./requirementReviewRecord.js";
 import type { SingleCallHandler, SingleCallRecordFacts, SingleCallRunRow } from "./singleCallPurposes.js";
 import { taskWorkTokens } from "./usagePause.js";
@@ -297,7 +298,10 @@ export interface ReviewPromptInput { idea: string; statement: string; criteria: 
   /** #544 §2.5: files a criterion names, whole at the reviewed tip (single-directory groups); how many the budget left out. */
   namedFiles?: ReadonlyArray<{ path: string; content: string; cut: boolean }>; namedFilesOmitted?: number;
   /** #544 §2.4: why Orca refused this round's first answer (the re-ask). */
-  reask?: ReadonlyArray<{ criterionId: string; reason: string }> }
+  reask?: ReadonlyArray<{ criterionId: string; reason: string }>;
+  /** #640 disposition (2026-12-12): the idea's quoted shapes and the agreed forms; the receipt the person accepted. */
+  ideaShapes?: ReadonlyArray<{ key: string; expected: readonly string[]; found: ReadonlyArray<{ location: string; signature: string }> }>;
+  acceptedIdeaShapes?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: ReadonlyArray<IdeaShapeFinding> } }
 
 /** #544 callers build the string; #689 adds the renderer's citable rows beside it. */
 export function buildReviewPrompt(input: ReviewPromptInput): string { return renderReviewPrompt(input).prompt; }
@@ -356,6 +360,20 @@ function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): Re
     ...(input.acceptedConflicts === undefined ? [] : ["",
       `Conflicts accepted with draft ${input.acceptedConflicts.draftNo} by ${input.acceptedConflicts.acceptedBy} (already known: judge the delivered work with them in mind; do not rediscover them as new findings):`,
       ...input.acceptedConflicts.entries.flatMap((entry) => [`- ${entry.criterion}: ${entry.why}${entry.feedback === undefined ? "" : ` (feedback: "${entry.feedback}")`}`])]),
+    // #640 disposition (2026-12-12): the idea's explicit shapes and the agreed forms are context for a criterion that is
+    // directly about a signature; the receipt names what the person accepted. No parameter has to affect output.
+    ...(input.ideaShapes === undefined || input.ideaShapes.length === 0 ? [] : ["",
+      "Function signatures the idea quotes, and the forms the agreed text gives:",
+      ...input.ideaShapes.map((shape) => `- ${shape.key}: idea ${shape.expected.map((signature) => `\`${signature}\``).join(" or ")}; ${shape.found.length === 0
+        ? "no comparable form in the agreed text." : `${shape.found.map(({ location, signature }) => `${location} \`${signature}\``).join(", ")}.`}`),
+      "When a criterion is directly about one of these signatures, its evidence item's `checked` must state the parameter shape you found at the delivered location; if the presented evidence does not show it, say what is missing in `missing`.",
+      "A behavioral criterion need not show the signature, and a parameter need not change output.",
+      "The original explicit signature governs unless the receipt confirms an unambiguous alternate form. An accepted omission records a gap and establishes no alternate signature. Treat an unstated finding as a gap even if it lists a possible alternate.",
+    ]),
+    ...(input.acceptedIdeaShapes === undefined ? [] : ["",
+      `Signature findings accepted with draft ${input.acceptedIdeaShapes.draftNo} by ${input.acceptedIdeaShapes.acceptedBy}:`,
+      ...input.acceptedIdeaShapes.entries.map((entry) => `- ${ideaShapeLine(entry)}`),
+    ]),
     ...(input.note === undefined ? [] : ["", `A person or agent asked this review to look at: ${input.note}`]),
     ...(input.plan === undefined || input.plan === null ? [] : [
       "",
@@ -412,8 +430,9 @@ export function reviewCriteriaOf(store: ControlStore, groupId: string, body: unk
 /** §3.2: the requirement's words and its acceptance criteria -- the newest round of the clarification chain that has a result. */
 export function reviewInputsOf(store: ControlStore, groupId: string, body: unknown): { idea: string; statement: string; criteria: CurrentCriterion[]; openBranches: string[];
   plan: ReviewPlan | null; humanAnswers: Array<{ id: string; question: string; answer: string; recommendedAnswer: string }>;
+  ideaShapes?: ReturnType<typeof reviewIdeaCodeShapes>; acceptedIdeaShapes?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: IdeaShapeFinding[] };
   acceptedConflicts?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> } } {
-  const requirement = (body as { requirement?: { idea?: unknown; consensus?: { openBranches?: unknown } | null; acceptedConflicts?: unknown } }).requirement;
+  const requirement = (body as { requirement?: { idea?: unknown; consensus?: { openBranches?: unknown } | null; acceptedConflicts?: unknown; acceptedIdeaShapes?: unknown } }).requirement;
   const rounds = chainRounds(readRounds(store, groupId));
   const latest = latestCriteriaRound(rounds);
   const openBranches = Array.isArray(requirement?.consensus?.openBranches) ? requirement!.consensus!.openBranches as string[] : latest.openBranches;
@@ -427,9 +446,16 @@ export function reviewInputsOf(store: ControlStore, groupId: string, body: unkno
     });
   });
   const accepted = requirement?.acceptedConflicts as { draftNo: number; acceptedAt: string; acceptedBy: string; entries: Array<{ criterion: string; feedback?: string; why: string }> } | undefined;
-  return { idea: typeof requirement?.idea === "string" ? requirement.idea : latest.statement, statement: latest.statement,
+  const idea = typeof requirement?.idea === "string" ? requirement.idea : latest.statement;
+  // #640 disposition: recompute the idea/agreed comparison for the prompt (the view omits it once the draft is accepted),
+  // and pass the stored receipt of what the person accepted.
+  const ideaShapes = reviewIdeaCodeShapes(idea, latest);
+  const acceptedIdeaShapes = acceptedIdeaShapesSchema.optional().parse(requirement?.acceptedIdeaShapes);
+  return { idea, statement: latest.statement,
     // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.4): the accepted criteria with a person's amendments applied.
-    criteria: currentCriteria(latest.acceptanceCriteria, amendmentsOf(body)), openBranches, plan: reviewPlanOf(store, groupId, body), humanAnswers, ...(accepted === undefined ? {} : { acceptedConflicts: accepted }) };
+    criteria: currentCriteria(latest.acceptanceCriteria, amendmentsOf(body)), openBranches, plan: reviewPlanOf(store, groupId, body), humanAnswers,
+    ...(ideaShapes.length === 0 ? {} : { ideaShapes }), ...(acceptedIdeaShapes === undefined ? {} : { acceptedIdeaShapes }),
+    ...(accepted === undefined ? {} : { acceptedConflicts: accepted }) };
 }
 
 /** The accepted split's tasks as data (its draft when stored, else the archived contracts), in dependency order. */

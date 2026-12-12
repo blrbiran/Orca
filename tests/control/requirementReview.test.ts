@@ -171,6 +171,31 @@ describe("the requirement review (tester follow-up G §3)", () => {
     expect(plain).not.toContain("Conflicts accepted with draft");
   });
 
+  // #640 disposition (2026-12-12): the review sees the idea's explicit shapes, the agreed forms and the accepted receipt;
+  // a criterion directly about a signature records the observed parameter shape, without demanding output-changing use.
+  it("carries the idea's signatures and the accepted receipt into the review prompt (#640)", () => {
+    const expected = ["staleIds(issues, { now, staleAfterDays })"];
+    const prompt = buildReviewPrompt({
+      idea: "- `src/aging/policy.js` exports `staleIds(issues, { now, staleAfterDays })`",
+      statement: "The statement writes `staleIds(issues, now, days)`.", criteria: CRITERIA, openBranches: [], diff: "", truncated: false, changedFiles: [],
+      ideaShapes: [{ key: "staleIds", expected, found: [{ location: "statement", signature: "staleIds(issues, now, days)" }] }],
+      acceptedIdeaShapes: { draftNo: 2, acceptedAt: "2026-01-01T00:00:00.000Z", acceptedBy: "user:owner", entries: [
+        { kind: "unstated", key: "staleIds", expected, affirmedExport: true, found: [{ location: "statement", signature: "staleIds(issues, now, days)" }] },
+      ] },
+    });
+    // mutation: drop the section or the receipt -> red
+    expect(prompt).toContain("Function signatures the idea quotes, and the forms the agreed text gives:");
+    expect(prompt).toContain("- staleIds: idea `staleIds(issues, { now, staleAfterDays })`; statement `staleIds(issues, now, days)`.");
+    expect(prompt).toContain("When a criterion is directly about one of these signatures, its evidence item's `checked` must state the parameter shape you found at the delivered location; if the presented evidence does not show it, say what is missing in `missing`.");
+    expect(prompt).toContain("A behavioral criterion need not show the signature, and a parameter need not change output.");
+    expect(prompt).toContain("The original explicit signature governs unless the receipt confirms an unambiguous alternate form. An accepted omission records a gap and establishes no alternate signature.");
+    expect(prompt).toContain("Signature findings accepted with draft 2 by user:owner:");
+    expect(prompt).toContain("- Possible signature change for staleIds.");
+    // No such section for a requirement that quotes no signature.
+    const plain = buildReviewPrompt({ idea: "i", statement: "s", criteria: CRITERIA, openBranches: [], diff: "", truncated: false, changedFiles: [] });
+    expect(plain).not.toContain("Function signatures the idea quotes");
+  });
+
   it("an unfunded review is named and does not pass", async () => {
     let capped = false;
     const holder: { w?: ReviewWorld } = {};

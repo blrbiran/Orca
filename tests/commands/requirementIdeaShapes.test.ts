@@ -79,6 +79,15 @@ describe("CLI guidance for idea signatures", () => {
     expect(out.stderr).not.toContain("--file");
   });
 
+  it("offers the override for an explicitly exported signature the agreement only omits", async () => {
+    const omitted = { kind: "unstated", key: "staleIds", expected: ["staleIds(issues, {now})"], found: [], affirmedExport: true };
+    const w = await world({}, { [`GET ${route}`]: { status: 200, body: { ...view, requirement: { ideaShapes: [omitted] } } } });
+    const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
+    expect(out.stderr).toContain("does not restate the exported signature for staleIds");
+    expect(out.stderr).toContain("No alternate signature is established");
+    expect(out.stderr).toContain("--despite-idea-changes --if-revision 5");
+  });
+
   it.each([["requirement", "show"], ["group", "brief"]])("shows both pending and accepted findings in %s %s", (domain, action) => {
     const row = findCommand([domain, action]);
     if (!("def" in row)) throw new Error("Missing command");

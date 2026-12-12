@@ -26,6 +26,7 @@ import { routedAttributionFor } from "./commandClient.js";
 import { renderRequirementDocument } from "./requirementDocument.js";
 import { deliveryProblems } from "./requirementDelivery.js";
 import { compareIdeaCodeShapes } from "./ideaCodeShapes.js";
+import { blocksAcceptance } from "../shared/ideaShapeBlocking.js";
 import { fullSuiteCommand } from "./fullSuite.js";
 import {
   clarifyLimits, insertClarifyingGroup, latestDraft, latestRound, newDraft, newRound, queueRequirementCall, readDraft, readRequirementGroup, readRounds, saveRequirementGroup,
@@ -553,12 +554,14 @@ export async function applyRequirementDraftAccept(
           group.requirement = { ...group.requirement, namedSuite: { command: named, ...(unset ? { withoutFullSuite: { by: command.actorId, at: now.toISOString() } } : {}) } };
         }
         const agreed = frozenRounds.filter((round) => round.result !== null).at(-1)?.result;
-        const changed = agreed == null ? [] : compareIdeaCodeShapes(group.requirement.idea, agreed).filter(({ kind }) => kind === "changed");
-        if (changed.length > 0 && command.payload.despiteIdeaChanges !== true) {
-          throw new ControlError("requirement-idea-shapes-changed", changed.map(({ key }) => key).join(","));
+        // #640 disposition (2026-12-12): one shared predicate -- an established `changed`, or an explicit export the
+        // agreement only omits -- so the server, CLI and Web refuse the same findings.
+        const blocking = agreed == null ? [] : compareIdeaCodeShapes(group.requirement.idea, agreed).filter(blocksAcceptance);
+        if (blocking.length > 0 && command.payload.despiteIdeaChanges !== true) {
+          throw new ControlError("requirement-idea-shapes-changed", blocking.map(({ key }) => key).join(","));
         }
-        if (changed.length > 0) group.requirement.acceptedIdeaShapes = {
-          draftNo: draft.draftNo, acceptedAt: now.toISOString(), acceptedBy: command.actorId, entries: changed,
+        if (blocking.length > 0) group.requirement.acceptedIdeaShapes = {
+          draftNo: draft.draftNo, acceptedAt: now.toISOString(), acceptedBy: command.actorId, entries: blocking,
         };
         else delete group.requirement.acceptedIdeaShapes;
         // #557: the accepted draft's own report that it does not meet the requirement as written is kept beside the

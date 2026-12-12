@@ -13,6 +13,11 @@ export const ideaShapeFindingSchema = z.object({
   key: z.string(), expected: z.array(z.string()),
   found: z.array(z.object({ location: z.string(), signature: z.string() }).strict()),
   skipped: z.number().int().positive().optional(),
+  /**
+   * #640 disposition (2026-12-12): the idea explicitly exports this name (a quoted declaration, or a quoted source
+   * path followed by `exports`), so `unstated` blocks acceptance rather than warning.
+   */
+  affirmedExport: z.literal(true).optional(),
 }).strict();
 export const acceptedIdeaShapesSchema = z.object({
   draftNo: safeInteger.positive(), acceptedAt: canonicalTimestampSchema, acceptedBy: z.string().min(1),
@@ -102,7 +107,23 @@ const keyOf = (name: string): string => name.replace(/\s+/g, "");
 const declarationHead = /^(?:\s*)(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:async\s+)?function\s*\*?\s+$/;
 const declarationLead = /^(?:export|declare|signature:)?$/i;
 
-function signatures(text: string, inCode: boolean, affirmative = false): Signature[] {
+/**
+ * #640 disposition: the tester's reported bullet -- a quoted source path, `exports`, then the inline signature -- is an
+ * explicit export. A bullet marker may lead the line; anything between the path and `exports` (negation, an example
+ * lead-in) keeps the old advisory reading.
+ */
+const bulletExportAt = /(?:^|\n)[ \t]*(?:[-*+][ \t]+|\d+\.[ \t]+)?`([^`\n]+)`[ \t]+exports[ \t]+$/i;
+const bulletLead = /^[ \t]*(?:[-*+][ \t]+|\d+\.[ \t]+)?/;
+const pathLike = (text: string): boolean => /^[\w.@/-]+$/.test(text) && (text.includes("/") || /\.[A-Za-z0-9]+$/.test(text));
+const exportedAt = (prefix: string, suffix: string): boolean => {
+  const match = bulletExportAt.exec(prefix);
+  return match !== null && pathLike(match[1]!) && /^[ \t]*[.。;]?[ \t]*(?:\r?\n|$)/.test(suffix);
+};
+/** An explicit declaration context: the quote is introduced by Export/Declare/Signature (or a bullet) and stands alone. */
+const declarationAt = (prefix: string, suffix: string): boolean =>
+  declarationLead.test(prefix.replace(bulletLead, "").trim()) && /^[.。;\s]*$/.test(suffix);
+
+function signatures(text: string, inCode: boolean, affirmative = false, exported = false): Signature[] {
   const heads = new RegExp(`${inCode ? `(?:${skippedCode})|` : ""}(?<![\\w$.])(${name})\\s*(?=[<(])`, "g");
   const found: Signature[] = [];
   for (const head of text.matchAll(heads)) {
@@ -122,31 +143,52 @@ function signatures(text: string, inCode: boolean, affirmative = false): Signatu
     const kinds = args.parts.map(parameter);
     if (kinds.some((kind) => kind === undefined)) continue;
     const parameters = kinds as string[];
+    const lead = text.slice(0, head.index);
+    const tail = text.slice(args.end);
     found.push({ key, signature: text.slice(head.index, args.end).replace(/\s+/g, " "), shape: parameters.join(","), parameters,
-      declared: affirmative && declarationHead.test(text.slice(0, head.index)) && /^\s*(?:$|[:;{])/.test(text.slice(args.end)) });
+      declared: (affirmative && declarationHead.test(lead) && /^\s*(?:$|[:;{])/.test(tail))
+        || (exported && lead.trim() === "" && tail.trim() === "") });
   }
   return found;
 }
 
 /** Compare only repeatable evidence in the idea and the agreed text. A mention by itself is advisory. */
-export function compareIdeaCodeShapes(idea: string, agreed: { statement: string; acceptanceCriteria: readonly { id: string; text: string }[] }): IdeaShapeFinding[] {
+type AgreedShapes = { statement: string; acceptanceCriteria: readonly { id: string; text: string }[] };
+
+export function compareIdeaCodeShapes(idea: string, agreed: AgreedShapes): IdeaShapeFinding[] {
+  return compareShapes(idea, agreed).findings;
+}
+
+type ShapeForms = Pick<IdeaShapeFinding, "key" | "expected" | "found">;
+
+export function reviewIdeaCodeShapes(idea: string, agreed: AgreedShapes): ShapeForms[] {
+  return compareShapes(idea, agreed).forms;
+}
+
+function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShapeFinding[]; forms: ShapeForms[] } {
   const byKey = new Map<string, Signature[]>();
   let total = 0;
-  const seen = new Set<string>();
+  const seen = new Map<string, Signature>();
   for (const quote of codeQuotes(idea)) {
     if (!quote.supported) continue;
-    for (const signature of signatures(quote.code, true)) {
+    const prefix = idea.slice(0, quote.start);
+    const suffix = idea.slice(quote.end);
+    for (const signature of signatures(quote.code, true, declarationAt(prefix, suffix), exportedAt(prefix, suffix))) {
       if (signature.parameters.length < 2 && !signature.parameters[0]?.startsWith("{")) continue;
       const identity = `${signature.key}(${signature.shape})`;
-      if (seen.has(identity)) continue;
-      seen.add(identity);
+      const previous = seen.get(identity);
+      if (previous !== undefined) {
+        if (signature.declared) previous.declared = true;
+        continue;
+      }
+      seen.set(identity, signature);
       if (++total > cap) continue;
       const list = byKey.get(signature.key) ?? [];
       list.push(signature);
       byKey.set(signature.key, list);
     }
   }
-  if (byKey.size === 0) return [];
+  if (byKey.size === 0) return { findings: [], forms: [] };
   const fields = [{ location: "statement", text: agreed.statement }, ...agreed.acceptanceCriteria.map(({ id, text }) => ({ location: id, text }))];
   const hits = fields.flatMap(({ location, text }) => {
     let before = 0;
@@ -154,8 +196,9 @@ export function compareIdeaCodeShapes(idea: string, agreed: { statement: string;
     for (const quote of codeQuotes(text)) {
       found.push(...signatures(text.slice(before, quote.start), false));
       if (quote.supported) {
-        const affirmative = declarationLead.test(text.slice(0, quote.start).trim()) && /^[.。;\s]*$/.test(text.slice(quote.end));
-        found.push(...signatures(quote.code, true, affirmative));
+        const prefix = text.slice(0, quote.start);
+        const suffix = text.slice(quote.end);
+        found.push(...signatures(quote.code, true, declarationAt(prefix, suffix), exportedAt(prefix, suffix)));
       }
       before = quote.end;
     }
@@ -163,6 +206,7 @@ export function compareIdeaCodeShapes(idea: string, agreed: { statement: string;
     return found.map((hit) => ({ ...hit, location }));
   });
   const findings: IdeaShapeFinding[] = [];
+  const forms: ShapeForms[] = [];
   for (const [key, expected] of byKey) {
     const expectedShapes = new Set(expected.map((entry) => entry.shape));
     const current = hits.filter((hit) => hit.key === key);
@@ -174,11 +218,14 @@ export function compareIdeaCodeShapes(idea: string, agreed: { statement: string;
       : different.some((hit) => hit.declared) ? "changed"
       : equal.length === 0 ? mentioned ? "unstated" : "not-mentioned"
       : equal.every((hit) => hit.location === "statement") ? "statement-only" : null;
-    if (kind !== null) findings.push({ kind, key, expected: expected.map(({ signature }) => signature),
-      found: current.map(({ signature, location }) => ({ signature, location })) });
+    // #640 disposition: only an explicitly exported idea shape makes the omission itself block.
+    const affirmedExport = kind === "unstated" && expected.some((entry) => entry.declared);
+    const pair = { key, expected: expected.map(({ signature }) => signature), found: current.map(({ signature, location }) => ({ signature, location })) };
+    forms.push(pair);
+    if (kind !== null) findings.push({ ...pair, kind, ...(affirmedExport ? { affirmedExport: true as const } : {}) });
   }
   if (total > cap) findings.push({ kind: "limit", key: "", expected: [], found: [], skipped: total - cap });
-  return findings;
+  return { findings, forms };
 }
 
 export function ideaShapeLine(finding: IdeaShapeFinding): string {
@@ -189,7 +236,9 @@ export function ideaShapeLine(finding: IdeaShapeFinding): string {
     case "changed": return `Idea signature changed for ${finding.key}. The idea has ${expected}. ${seen}.`;
     case "mixed": return `The requirement includes matching and different signatures for ${finding.key}. The idea has ${expected}. ${seen}.`;
     case "unstated": return seen === ""
-      ? `The requirement mentions ${finding.key} without a comparable signature. The idea has ${expected}.`
+      ? finding.affirmedExport === true
+        ? `The agreed requirement does not restate the exported signature for ${finding.key}. The idea has ${expected}. No alternate signature is established.`
+        : `The requirement mentions ${finding.key} without a comparable signature. The idea has ${expected}.`
       : `Possible signature change for ${finding.key}. The idea has ${expected}. ${seen}.`;
     case "not-mentioned": return `The requirement does not mention ${finding.key}. The idea has ${expected}.`;
     case "statement-only": return `The statement keeps ${expected}. No acceptance criterion quotes that shape.`;

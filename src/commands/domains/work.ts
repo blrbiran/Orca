@@ -15,6 +15,7 @@ import { AGENT_QUOTA_REASON, REQUIREMENT_LIMIT_DEFAULT } from "../../control/req
 import { SYSTEM_LABELS } from "../../control/labels.js";
 import { field, text } from "./format.js";
 import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShapes.js";
+import { blocksAcceptance } from "../../shared/ideaShapeBlocking.js";
 import { shellQuote } from "../../level/invocation.js";
 
 /**
@@ -195,7 +196,7 @@ async function requirementAcceptNext(error: { code: string; message: string }, c
   const draft = await latestDraft(c);
   const { flags, global } = c.args;
   const suite = draft.fullSuiteUnset ?? (suiteRefused ? error.message.slice(`${error.code}:`.length) : undefined);
-  const ideaOverride = flags["despite-idea-changes"] === true || ideaRefused || view.requirement?.ideaShapes?.some(({ kind }) => kind === "changed");
+  const ideaOverride = flags["despite-idea-changes"] === true || ideaRefused || view.requirement?.ideaShapes?.some(blocksAcceptance);
   const revision = view.summary.commandRevision;
   if (ideaOverride && (revision === undefined || !Number.isSafeInteger(revision) || revision < 0)) return undefined;
   const retry = ["orca", "requirement", "accept", group(c),
@@ -213,8 +214,8 @@ async function requirementAcceptNext(error: { code: string; message: string }, c
 async function requirementAcceptHint(error: { code: string; message: string }, c?: WriteContext): Promise<string | undefined> {
   if (c === undefined || !["requirement-idea-shapes-changed", "requirement-draft-conflicts", "requirement-full-suite-unset"].includes(error.code)) return undefined;
   const view = await requirement(c);
-  const changed = view.requirement?.ideaShapes?.filter(({ kind }) => kind === "changed") ?? [];
-  if (changed.length === 0 && error.code !== "requirement-idea-shapes-changed") return undefined;
+  const blocking = view.requirement?.ideaShapes?.filter(blocksAcceptance) ?? [];
+  if (blocking.length === 0 && error.code !== "requirement-idea-shapes-changed") return undefined;
   const round = view.rounds?.filter((row) => view.clarify?.chain.includes(row.roundNo) === true && row.state === "answered" && (row.result?.questions.length ?? 0) > 0).at(-1);
   const result = round?.result;
   const scope = requirementRetryScope(c.args).map(shellWord).join(" ");
@@ -223,8 +224,8 @@ async function requirementAcceptHint(error: { code: string; message: string }, c
     : `To keep the signatures, use orca requirement revise ${group(c)} --round ${round.roundNo} --file <answers.json>${scope === "" ? "" : ` ${scope}`}. Include every ID (${[...result.questions, ...result.glossary, ...result.adrs].map(({ id }) => id).join(", ")}) in the answers and decisions. Revising withdraws consensus and requires another clarification call and split.`;
   const draft = await latestDraft(c);
   const suite = draft.fullSuiteUnset;
-  return [...changed.map(ideaShapeLine), revise,
-    "Accept with the listed flags only if you agree to the changes. Orca records who accepted them.",
+  return [...blocking.map(ideaShapeLine), revise,
+    "Accept with the listed flags to acknowledge these signature findings. Orca records who accepted them.",
     ...(suite === undefined ? [] : [`The retry also acknowledges that this project has no full-suite command set for ${JSON.stringify(suite)}.`]),
   ].join("\n");
 }

@@ -141,4 +141,26 @@ describe("accepting a change to a quoted function signature (#640)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onCommand).toHaveBeenCalledWith(expect.objectContaining({ payload: { draftNo: 1, draftHash: "d".repeat(64) } }));
   });
+
+  // #640 disposition (2026-12-12): an explicitly exported signature omitted from the agreement needs the dialog, and
+  // the note says the shape is omitted rather than claiming an alternate signature was established.
+  it.each([
+    ["en", "does not restate the exported signature", "No alternate signature is established"],
+    ["zh", "没有重新写出 staleIds 的导出签名", "没有据此确立另一种签名"],
+  ] as const)("opens the dialog for an exported signature the agreement omits (%s)", async (language, omission, noAlternate) => {
+    await i18n.changeLanguage(language);
+    const onCommand = vi.fn();
+    const view = withConflicts(undefined);
+    show({ ...view, requirement: { ...view.requirement,
+      ideaShapes: [{ ...finding, found: [], kind: "unstated", affirmedExport: true }] } }, onCommand);
+    const note = screen.getByRole("alert", { name: i18n.t("requirements.ideaShapesTitle") });
+    expect(note.textContent).toContain(omission);
+    expect(note.textContent).toContain(noAlternate);
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("requirements.acceptSplit") }));
+    expect(onCommand).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain(omission);
+    fireEvent.click(within(dialog).getByRole("button", { name: i18n.t("requirements.acceptAnyway") }));
+    expect(onCommand).toHaveBeenCalledWith(expect.objectContaining({ payload: { draftNo: 1, draftHash: "d".repeat(64), despiteIdeaChanges: true } }));
+  });
 });

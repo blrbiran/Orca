@@ -178,7 +178,7 @@
     "src/service/command.ts -> src/commands/status.ts"
   ],
   "webTypeGraph": {
-    "srcFiles": 91
+    "srcFiles": 92
   },
   "boundaries": [
     "control-imports-panel src/control/orphans.ts -> src/panel/controlOptions.ts",
