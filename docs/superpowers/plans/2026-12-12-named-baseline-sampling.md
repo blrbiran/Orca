@@ -1,0 +1,89 @@
+# Named Baseline Sampling Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking.
+
+**Goal:** Give an explicitly approved baseline benchmark a required check that records valid named variation and passes first-attempt verification.
+
+**Architecture:** The benchmark-owned command validates complete, bounded Node TAP against an independently approved declaration and emits a compact receipt through S14's existing required-check evidence. Orca's current split instructions and CLI guide teach authors when and how to use that command. The production verdict, runner and saved-result format are outside this change.
+
+**Tech Stack:** TypeScript and Vitest, Node ESM and `node:test` TAP, disposable Git repositories, exact ccloop S14 and a fake runtime adapter.
+
+**Spec:** [Named baseline sampling](../specs/2026-12-12-named-baseline-sampling-design.md). Independent re-review approved. Plan owner is `orca-539-spec.4DyxMOo5` on 2026-12-12 against draft base `41f09b8744b37804cc2fbef0f8c7b86885ff6aab`.
+
+## Global Constraints
+
+- Require an approved named case plus independent frozen provenance. The approved contract supplies the expected declaration digest. The task cannot grant or widen the approval.
+- Bind to exact command and arguments, relative cwd, immutable base/tree and setup identity. Bind the failure to an exact file, nested path, count vector and stable diagnostic fingerprint.
+- At most two full samples per outer invocation. Reject incomplete or unmapped evidence, an independent failure and two reds even with the approved fingerprint.
+- Receipt cap is 4 KiB including the prefix. It lives in the existing attempt `verify.json` evidence. Keep raw output and execution bounded in scratch.
+- Use exact S14 `8f520378e0f294c2e4adaec389b2ad2537c09051`. Verify the build actually loaded and keep the second attempt available in the qualification contract.
+- Use private HOME/TMPDIR and test-owned repositories. Keep main, the installed CLI, provider calls and live state outside the run. Use `git clone --local` copies for mutations. Keep and read complete test logs with exit status.
+- Original external fixture stays unverified and #539 stays open. Use synthetic numbers only as synthetic evidence. Ledger, cost reporting, generic test commands, ownership rules, production acceptance and schema changes are outside scope.
+
+## Review Focus
+
+- A copied declaration can look identical after JSON parsing and still differ from what the owner approved. Compare the approved digest with the exact bytes before either sample (Task 1).
+- Child diagnostics can contain the expected failure code and the same leaf name with an unrelated assertion. Pin an assertion-specific expected/actual relation and test that counterexample (Task 1).
+- A truncated all-green report or one without final counts must fail as decisively as incomplete red (Task 1).
+- An independent file-level failure can have no extra named leaf. Test a real failing file plus the named red (Task 1).
+- A new prompt instruction can reach the wrong location, for example a fenced input, or alter revision behavior. Check both current modes' instruction sections and retain revision coverage (Task 2).
+
+---
+
+### Task 1: Track and qualify the executable reference on S14
+
+**Files**
+
+- Create `tests/fixtures/named-baseline-sampling/named-baseline-sampling.mjs` for the reference command, sampling policy and supported TAP structure.
+- Create `tests/fixtures/named-baseline-sampling/base-suite.test.mjs` for the synthetic ordinary and intermittent tests with independently supplied stimulus.
+- Create `tests/control/namedBaselineSampling.test.ts` for the command matrix and actual S14 controller qualification.
+- Read ccloop S14 `tests/controller/intermittentChecks.test.ts` and `tests/controller/optionalFixture.ts` for the `runLoop`/fake adapter wiring and contract shape. Read Orca `tests/control/intermittentChecksE2E.test.ts` for evidence and pin conventions.
+
+**Interfaces**
+
+- CLI from the target worktree is `node test/named-baseline-sampling.mjs --declaration <approved.json> --sha256 <approved-sha256>`. The fake execute phase copies the tracked reference to that worktree-relative path. The approved declaration has an absolute path in a private directory external to the task worktree. Resolve the exact Node executable in the harness when constructing the contract command and shell-quote each argument. The guide may write `node` with the pinned Node on PATH.
+- Approval input contains `id`, `provenanceId`, `baseCommit`, `tree`, `command` (`{ executable, args, cwd }`), `setup` (`{ nodeVersion, setupDigest }`), `baseline` (`{ provenanceId, counts }`), `cleanCounts`, `redCounts`, and `failure` (`{ file, testPath, fingerprint }`). Use exact count fields `tests`, `pass`, `fail`, `cancelled`, `skipped`, `todo`. The reference needs no public library API. Define the reference `setupDigest` over the approved isolated runner inputs, including any dependency inputs and effective relevant environment. The dependency-free fixture spells out its effective environment and runner flags. The fixture stimulus determines outcome order for testing and is supplied independently of the sampler and declaration by the harness.
+- Emit one line `ORCA_NAMED_BASELINE_V1 <json>`. A valid receipt has `declarationId`, `provenanceId`, `command`, `baseCommit`, `tree`, `setup`, `samples` (each `{ exit, counts }`), `passDelta` (second minus first), `baselinePassDeltas` (sample minus recorded), `failure` (matched observed identity and fingerprint, or null), and `reason`. Early failures can omit facts unavailable from the report. Success exits zero only after the receipt is successfully written. Fix the synthetic fixture at two tests and the approved vectors at 2 pass/0 fail and 1 pass/1 fail, with zero cancellations, skips and todos. Keep 472/473 as historical evidence only.
+
+- [ ] **Write the legacy red control first.** Run the exact S14 `runLoop` using a real task diff and an old snapshot-equality test in a newly added `test/` file. See S14's `contractOf` and `adapterWriting` fixtures for the minimum wiring. A red inner sample gives the old outer test an actual TAP assertion failure. Drive the first two outer invocations to `["1","0"]`. Assert the first stored verifier result is rejected with `checkOutcomes[0].classification === "intermittent-introduced"` and `owned[0].file` equal to the added test path. Confirm the run base in `intermittent-check-base.json`. Add the control using the same outer test at base with only a product change and assert `classification === "intermittent"`, `approved === true`. Allow two attempts, and make the owned red control reach a second fake execute on a green follow-up. Record `attempts` from actual fake adapter invocations. This also proves the positive test cannot pass through a forced one-attempt policy.
+- [ ] **Write the command tests and qualification RED.** Use the fixture author as the owner of a frozen pre-task declaration and compute its raw SHA-256 before the adapter runs. S14 qualification reads the selected build-info and fails for a missing or different pin. Load its `dist/src/controller/runLoop.js` via file URL. For qualification use `verifierType: "command"`, the one required command above, `intermittentChecks: "rerun-v1"`, `maxAttempts: 2` effective after any grant, `worktreeRequired: true`, and sufficient timing and token policy. The fake adapter plans and writes the outer criterion and records calls only. Use the ordinary child-process runner.
+
+  | Test | Direct assertions |
+  | --- | --- |
+  | `accepts the owned sampling check on attempt one` | For red/clean and clean/red, require terminal `succeeded`, `attemptsUsed === 1`, adapter executions `[1]`, no `attempts/2` artifact, one outer invocation and two inner samples. Use test-owned external counters observed at the entry to the outer and inner commands. Check both the controller worktree and sampler scratch are gone before reading `attempts/1/verify.json`. Require `approved === true`, no outer `checkOutcomes` entry, and parse the unique receipt from this command's passed-evidence string. Assert exact provenance, scope and fingerprint, vectors 1/2 or 2/1, exits 1/0 or 0/1, and signed delta +1 or -1. |
+  | `records two clean samples` | Assert two clean vectors, `passDelta === 0`, `failure === null` and exit zero. |
+  | `rejects unapproved declarations and drift before sampling` | Table rows for no approved digest, missing provenance, raw declaration byte change, incorrect target base/tree, runner or cwd mismatch and setup or Node mismatch. Assert nonzero and zero child starts. Include a reserialized declaration with identical parsed fields and a different byte digest. |
+  | `rejects wrong cause and independent failures` | Produce actual TAP for an unrelated equal-count leaf, the exact leaf with a different assertion of the same error code, a named leaf plus another independent leaf, and a named leaf plus an independent file/suite failure with no additional named leaf. Keep diagnostic and hierarchy checks independently observable. Assert nonzero and the rejection reason. |
+  | `rejects persistent red and out-of-range vectors` | Matching red/red fails with exactly two samples. A mismatching vector, including a `pass=400` counterexample in report validation, fails on the first invalid sample. |
+  | `rejects incomplete evidence and publication errors` | Missing summary on green, truncated red TAP, inconsistent accounting, unsupported or unaccounted diagnostic, spawn error, deadline and signal each fail. A broken receipt pipe or a report above 4 KiB fails instead of reporting success. For malformed transcripts use recorded bytes from the actual fixture with only the target evidence altered. |
+
+  Run `npx --no-install vitest run tests/control/namedBaselineSampling.test.ts --maxWorkers=1` with the isolated environment below. Observe that the legacy check is rejected for task ownership and the new qualification is red before the reference command is present. Once the command exists, deleting the sampling policy in favor of legacy snapshot equality must reproduce a rejected first attempt.
+- [ ] **Implement the reference command.** Validate the approved bytes and declared scope before sampling. Create and inspect a detached scratch checkout of the immutable measured tree and use the declared argv and isolated cwd. Keep the samples bounded with a deadline and output cap, two fixed slots and no continuation after an invalid sample. Node TAP parsing is local to the fixture and limited to the declared reporter. Read the complete TAP stream, terminal accounting, leaf diagnostics and failing parent records. A parent is a cascade only when hierarchy and diagnostic agree. Match the failure kind, code and assertion-specific relation or marker exactly. Existing ccloop identity parsing is optional assistance and cannot substitute for that evidence. Treat conflicting reports or unsupported structure as invalid. Compute the receipt against the validated baseline, release sampling scratch, emit the single bounded line with write errors observed, then set the result exit. Never write the measured baseline or approval. Do not embed source- or task-generated approval in the script.
+- [ ] **Run the command matrix and controller qualification.** Use the same targeted Vitest command. Require zero skips and green legacy ownership controls, direct negative controls and real controller positives. Confirm the approved input and measured source repository retain their original bytes and Git state.
+- [ ] **Observe mutation failures.** One local clone per mutation or restore and byte-verify between mutations. Replace the policy with snapshot equality, skip raw digest or provenance validation, drop base/setup comparison, skip the diagnostic match, classify every failed enclosing record as cascading, accept two matched reds, execute a third sample, then omit the output receipt in its own mutation. For each change run the exact targeted Vitest command with `-t '<test title>'` for the affected arm above and record the nonzero exit. The omitted-receipt arm must fail the evidence assertion after cleanup even if S14 approves the attempt. Capture logs and record the candidate and mutation identity.
+- [ ] **Checkpoint Task 1.** Show its exact diff and targeted results before moving to the guide. Use a separate task commit only if explicitly authorized.
+
+### Task 2: Publish authoring guidance in both split modes and the CLI guide
+
+**Files**
+
+- Modify `src/control/requirementSplit.ts` at the current single- and multi-repository instruction definitions and `buildSplitPrompt` coverage seam. The draft base selects single V10 and multi V7.
+- Modify `docs/cli.md` under `orca task` with a `Named baseline sampling` subsection.
+- Create `tests/control/namedBaselineSamplingGuidance.test.ts` for both prompt modes and the manual command example.
+
+**Interfaces**
+
+- Consume the command signature, declaration ownership, SHA-256 argument and receipt prefix from Task 1.
+- Preserve `buildSplitPrompt(input)` and answer schemas. Keep historical versions and frozen envelopes intact. Use the repo's copy-only rule convention in the current instruction definitions. Preserve the current definitions used by revision behavior, including the identity checks for standing feedback. Avoid adding contract fields.
+
+- [ ] **Write the guidance tests.** Test `buildSplitPrompt({ document, overview: { canonicalJson: "{}", hash: "5390000000000000" }, earlierDrafts: [], multi })` for `false` and `true`. Assert the rule appears in the instruction before the `requirement-document` fence and exactly once. Assert explicit human approval, independent evidence, task cannot authorize or widen it, and fixed inputs, bounded observation and stored evidence. Keep existing single and multi version and revision tests. For the guide, read the `Named baseline sampling` subsection and assert the shell example tokenizes to the same command signature qualified in Task 1. It must show that the human owns the approved fixture and expected SHA-256, and point the reader to the `ORCA_NAMED_BASELINE_V1` receipt in `attempts/1/verify.json`. Explain how to copy the tracked script into the target benchmark path and supply the pre-approved declaration and digest, with no real user data in examples.
+- [ ] **Observe RED.** Run `npx --no-install vitest run tests/control/namedBaselineSamplingGuidance.test.ts --maxWorkers=1`. Both prompts must fail the missing guidance assertion and the docs check must fail for the missing example.
+- [ ] **Add the narrow shared instruction and example.** Tell authors to use a benchmark-owned required check only if the approved input already names the intermittent case and independent provenance. Include exact identity and diagnostic, approved digest and setup, bounded samples and saved evidence. Tell authors to use the ordinary criterion for other measurements and to refer any requested expansion back to the owner. Give the manual shell example `node test/named-baseline-sampling.mjs --declaration "$APPROVED_DECLARATION" --sha256 "$APPROVED_SHA256"` and explain that the variables must be set from the approved contract before use. No model or live panel run is part of this proof.
+- [ ] **Observe GREEN and targeted mutations.** Run `npx --no-install vitest run tests/control/namedBaselineSamplingGuidance.test.ts tests/control/splitPromptV3.test.ts tests/control/splitPromptRules130135.test.ts --maxWorkers=1`. In local clone mutations remove the instruction from single and multi separately, and change the documented command argument. The corresponding exact targeted assertions must go red. Include the affected gate's automatically selected prompt consumers in the final evidence.
+- [ ] **Checkpoint Task 2.** Show its exact diff and targeted results. Use a separate task commit only if explicitly authorized.
+
+### Combined qualification
+
+- [ ] **Prepare the isolated environment.** Use the implementation clone with project dependencies already installed through the repository-owned install path, plus a verified S14 build. Use Node 22.23.4 for the baseline comparison with prior evidence. Resolve the absolute S14 CLI as `ORCA_CCLOOP_BIN`, from the same exact build whose controller the tests import. Set `HOME` and `TMPDIR` to newly created private directories for the command, leaving real directories unchanged. Preserve the pre-patch commit as `BASE` before editing and verify it precedes the candidate. Recheck S14 build-info before the qualification run.
+- [ ] **Run the focused proof and the affected gate.** Run `npx --no-install vitest run tests/control/namedBaselineSampling.test.ts tests/control/namedBaselineSamplingGuidance.test.ts --maxWorkers=1`, then `npm test -- --base "$BASE" --maxWorkers=2`. Redirect each full output to its own fresh log and read it back with the actual exit, commit and setup. The scope is the reference test and fixture, split rule and its direct affected consumers, guide and typecheck. Require positive selection, the direct exact-S14 proof with no skips, and affected-gate exit zero. Report skipped, deferred and cache-reused files as printed, and label any failure-only rerun as a rerun. No release gate is needed.
+- [ ] **Verify the handoff.** Report the old RED, each mutation's RED, both tasks' targeted evidence and affected gate. Confirm the original attempt remains unverified and preserve its issue status. Inspect `git diff --check` and the complete path list against the implementation scope. Keep any run evidence in the isolated harness and preserve the observed raw log paths in the implementation handoff.
