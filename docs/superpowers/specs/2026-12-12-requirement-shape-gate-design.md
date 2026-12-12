@@ -1,0 +1,47 @@
+# Requirement shapes: block a silent signature drift
+
+Issue: #640 (owner ruling 2026-12-12). The original requirement may quote a function signature. Clarification can
+rewrite that shape in the agreed statement without any acceptance criterion recording it; review then judges the
+criteria against the rewritten contract and passes. Owner decisions:
+
+- Keep the API shapes a person explicitly wrote.
+- Do **not** require every named parameter to affect output; a `void` parameter is not by itself a failed criterion.
+- A `met` criterion that covers an explicit shape must record that the shape was not silently rewritten.
+
+## Change
+
+1. One shared predicate decides whether a finding blocks acceptance: `changed`, `mixed` and `unstated` do.
+   `not-mentioned`, `statement-only` and `limit` stay advisory. (`unstated` includes both "the name appears with a
+   different call form" and "the name appears with no comparable signature"; the tester's positional rewrite is the
+   former.)
+2. `requirement-draft-accept` refuses while any blocking finding exists, unless the caller passes
+   `despiteIdeaChanges: true`. The refusal keeps the existing code `requirement-idea-shapes-changed` and names every
+   blocking key.
+3. With the override, every blocking finding is stored in `acceptedIdeaShapes` (the schema already admits every kind).
+   Resplit still drops the record.
+4. The CLI retry hint and the Web confirmation treat the same three kinds as blocking.
+5. The review prompt gains a section listing the idea's quoted shapes and the agreed forms, with one instruction:
+   when a criterion covers one of these names, its evidence must state the parameter shape found at the delivered
+   location; the accepted statement's shape governs. This records shape preservation without demanding an
+   output-changing use of each parameter.
+
+## Criteria
+
+1. An idea quoting `f(a, {b, c})` and an agreed statement giving `f(a, b, c)` (declared or not) refuses acceptance
+   without the override, naming `f`; the draft stays `awaiting-review` and the stored group is byte-unchanged.
+2. The same draft accepts with `despiteIdeaChanges: true` and records the finding (kind `unstated` or `changed`) under
+   `acceptedIdeaShapes`; the accepted record survives a re-read and is dropped by resplit.
+3. An idea whose shape the agreed text keeps (`statement-only`) or never mentions (`not-mentioned`) still accepts
+   without the override.
+4. Review prompt: contains the quoted idea shapes and the instruction that a covering criterion's evidence states the
+   observed parameter shape; the instruction does not require every parameter to change output.
+5. Regression: existing `changed` behavior, Web dialog and CLI hint tests keep passing; the advisory-only kinds remain
+   visible in the requirement view.
+
+## Test anchors
+
+- `tests/control/requirementIdeaShapes.test.ts`: rewrite the prose-only case to refuse then accept with the override
+  and record the finding; add the undeclared positional case from the tester.
+- `tests/control/ideaCodeShapes.test.ts`: blocking predicate per kind.
+- `tests/control/requirementReview.test.ts`: the new prompt section and instruction.
+- `web/tests/requirementConflicts.test.tsx`: an `unstated` finding opens the confirmation dialog.
