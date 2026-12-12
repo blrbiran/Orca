@@ -1336,7 +1336,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-12，会话 `1c853cf1`）**：先读 §3.最新与 master §9.17.H／§9.18。S14 默认 unary，不换真安装；#672/#674 已本地合后验证。夹具门同时核 ccloop override 和**已装** pin，不用定点重跑代绿；#678 仍缺全部写入者退出见证。SyncSkill 源码、候选复审、已装 CLI 是三件事。ccmem 待核准 Qoder 钩子，#635/#661 只读补丁与 #685/A10 分开，不动真库或启用 intake。以下各轮入口只作历史。
+**当前入口（2026-12-12，会话 `1c853cf1`）**：先读 §3.最新与 master §9.17.H／§9.18。S14 默认 unary，不换真安装；#672/#674、#682、#679/#680 已本地合入。夹具门同时核 ccloop override 和**已装** pin，不用定点重跑代绿；#679/#680 只剩合后宽门待收（`/tmp/orca-1212-followup.yBYkQG/setup-exact-main.log`），不要重起；#678 仍缺全部写入者退出见证。SyncSkill 源码已合，合后 1,255 过；已装 CLI 尚未换。ccmem 待核准 Qoder 钩子，#635/#661 只读补丁与 #685/A10 分开，不动真库或启用 intake。以下各轮入口只作历史。
 
 **2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 已实现**（safe-batch，690→558ms per 60 artifacts；判据 C5 先红后绿）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤ccloop `writeRunState`、ccmem `release build/list/show --verify/use/rollback`＋`store backup`、SyncSkill receiver 恢复矩阵（8 条判据）已落地；ccmem 持久 intake、两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）、双门测试、ccmem/SyncSkill 的真机回滚演练未做，各带可执行 oracle 在 §9.16.D。⑥SyncSkill push 与 pull 都已批量化，无需再做。
 
