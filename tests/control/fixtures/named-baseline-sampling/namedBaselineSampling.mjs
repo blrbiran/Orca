@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Executable reference for the dependency-free synthetic fixture on Node 22.23.4.
 // The contract owner supplies the declaration and its raw SHA-256 before execution.
+import { AssertionError } from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { isDeepStrictEqual as same } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual as same, stripVTControlCharacters } from 'node:util';
 
 const file = 'test/base-suite.test.mjs';
 const nodeVersion = 'v22.23.4';
@@ -205,6 +207,38 @@ function diagnosticKeys(fields, required, optional = []) {
     && Object.keys(fields).every((key) => required.includes(key) || optional.includes(key)), 'tap-diagnostic');
 }
 
+// The pinned reporter presents strict equality both as scalars and as a
+// rendered error. Require agreement and only the fixture's known call paths.
+function checkAssertionBlocks(fields, location, actual, expected) {
+  const orderAssertion = typeof actual === 'string';
+  const error = new AssertionError({ actual, expected, operator: 'strictEqual' });
+  const rendered = stripVTControlCharacters(error.message).split('\n');
+  if (orderAssertion) rendered[0] = 'baseline-order';
+  requireFact(same(fields.error, { block: rendered }), 'tap-diagnostic');
+
+  const testRunner = 'node:internal/test_runner/test';
+  const stack = [
+    `TestContext.<anonymous> (${pathToFileURL(location).href}:`,
+    'Test.runInAsyncScope (node:async_hooks:',
+    `Test.run (${testRunner}:`,
+    ...(orderAssertion ? [
+      `Suite.processPendingSubtests (${testRunner}:`, `Test.postRun (${testRunner}:`, `Test.run (${testRunner}:`,
+      'async Promise.all (index 0)', `async Suite.run (${testRunner}:`,
+      'async Promise.all (index 0)', `async Suite.run (${testRunner}:`,
+    ] : [
+      `Test.start (${testRunner}:`, `${testRunner}:`, 'node:internal/per_context/primordials:',
+      'new Promise (<anonymous>)', 'new SafePromise (node:internal/per_context/primordials:',
+      'node:internal/per_context/primordials:', 'Array.map (<anonymous>)',
+    ]),
+  ];
+  const observed = fields.stack?.block;
+  requireFact(observed?.length === stack.length && stack.every((frame, i) => {
+    if (!frame.endsWith(':')) return observed[i] === frame;
+    const position = frame.includes('(') ? /^[1-9]\d*:[1-9]\d*\)$/ : /^[1-9]\d*:[1-9]\d*$/;
+    return observed[i].startsWith(frame) && position.test(observed[i].slice(frame.length));
+  }), 'tap-diagnostic');
+}
+
 function observe(entries, cwd, testPath = []) {
   const leaves = [];
   let suites = 0;
@@ -234,17 +268,24 @@ function observe(entries, cwd, testPath = []) {
       const failedChildren = children.filter((entry) => entry.failed).length;
       requireFact(failedChildren > 0 && fields.failureType === "'subtestsFailed'" && fields.code === "'ERR_TEST_FAILURE'"
         && fields.error === `'${failedChildren} subtest${failedChildren === 1 ? '' : 's'} failed'`, 'independent-parent');
-      requireFact(!('stack' in fields) || fields.stack?.block, 'tap-diagnostic');
+      // An inner describe's cascade has only the runner's Promise frame; the
+      // top-level cascade has none. A hook stack is independent evidence.
+      const cascadeStack = testPath.length === 0 ? undefined : { block: ['async Promise.all (index 0)'] };
+      requireFact(same(fields.stack, cascadeStack), 'independent-parent');
       continue;
     }
     const assertion = ['name', 'expected', 'actual', 'operator'];
     diagnosticKeys(fields, [...failedKeys, ...assertion, 'stack']);
-    requireFact(fields.error?.block && fields.stack?.block && ['name', 'operator'].every((key) => stringScalar(fields[key]))
-      && ['actual', 'expected'].every((key) => stringScalar(fields[key]) || /^(true|false)$/.test(fields[key])), 'tap-diagnostic');
-    const value = (key) => stringScalar(fields[key]) ? fields[key].slice(1, -1) : fields[key] === 'true';
+    const kind = 'testCodeFailure', code = 'ERR_ASSERTION', errorName = 'AssertionError', operator = 'strictEqual';
+    requireFact(fields.failureType === `'${kind}'` && fields.code === `'${code}'`
+      && fields.name === `'${errorName}'` && fields.operator === `'${operator}'`, 'tap-diagnostic');
+    const operands = [fields.actual, fields.expected];
+    const orderAssertion = operands.every((value) => typeof value === 'string' && /^'[a-z]+,[a-z]+'$/.test(value));
+    requireFact(orderAssertion || operands.every((value) => value === 'true' || value === 'false'), 'tap-diagnostic');
+    const [actual, expected] = operands.map((value) => orderAssertion ? value.slice(1, -1) : value === 'true');
+    checkAssertionBlocks(fields, location[1], actual, expected);
     leaves.push({ failed: true, identity: { file: relative(cwd, location[1]), testPath: path }, fingerprint: {
-      kind: value('failureType'), code: value('code'), name: value('name'), operator: value('operator'),
-      expected: value('expected'), actual: value('actual'),
+      kind, code, name: errorName, operator, expected, actual,
     } });
   }
   return { leaves, suites };

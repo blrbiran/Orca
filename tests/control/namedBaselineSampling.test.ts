@@ -21,8 +21,10 @@ type Adapter = {
 type RunLoop = (contract: Record<string, unknown>, runDir: string, adapter: Adapter, hooks: { workGrant: BudgetAmount }) =>
   Promise<{ status: string; stopReason?: string | null; attemptsUsed: number }>;
 const exec = promisify(execFile);
-const fixture = fileURLToPath(new URL("../fixtures/named-baseline-sampling/base-suite.test.mjs", import.meta.url));
-const reference = fileURLToPath(new URL("../fixtures/named-baseline-sampling/named-baseline-sampling.mjs", import.meta.url));
+// Share the test's basename so the affected gate's control mirror selects it
+// when either copied module changes. The measured worktree names remain below.
+const fixture = fileURLToPath(new URL("./fixtures/named-baseline-sampling/namedBaselineSampling.test.mjs", import.meta.url));
+const reference = fileURLToPath(new URL("./fixtures/named-baseline-sampling/namedBaselineSampling.mjs", import.meta.url));
 const pin = "8f520378e0f294c2e4adaec389b2ad2537c09051";
 const node = realpathSync(process.execPath);
 const suite = "test/base-suite.test.mjs";
@@ -236,6 +238,26 @@ if (process.argv[1]?.endsWith(${JSON.stringify(`/${outer}`)})) {
   });
 
   it.each([
+    { arm: "contradictory rendered assertion", mode: "red", reason: "tap-diagnostic",
+      edit: (tap: string) => tap.replace("+ 'right,left'", "+ 'left,left'") },
+    { arm: "unknown leaf stack frame", mode: "red", reason: "tap-diagnostic",
+      edit: (tap: string) => tap.replace("Suite.processPendingSubtests (node:", "Suite.runHook (node:") },
+    { arm: "hook stack with cascade scalars", mode: "suite", reason: "independent-parent",
+      edit: (tap: string) => tap.replace("failureType: 'hookFailed'", "failureType: 'subtestsFailed'")
+        .replace("error: 'independent suite error'", "error: '1 subtest failed'") },
+  ])("rejects conflicting TAP diagnostics ($arm)", async ({ mode, reason, edit }) => {
+    const w = await world([mode, "clean"]);
+    const approval = await approve(w);
+    const preload = await editTap(w, edit);
+    const result = runSampler(w, approval.args, preload);
+    const original = await readFile(join(w.root, "original.tap"), "utf8");
+    expect(edit(original), original).not.toBe(original);
+    expect(await readFile(join(w.root, "altered.tap"), "utf8").catch(() => ""), await readFile(preload, "utf8")).toBe(edit(original));
+    rejected(result, reason);
+    expect(await starts(w)).toHaveLength(1);
+  });
+
+  it.each([
     ["missing summary", "tap-summary"], ["truncated red", "tap-structure"], ["inconsistent accounting", "tap-accounting"],
     ["inconsistent indentation", "tap-structure"], ["unknown diagnostic", "tap-diagnostic"],
     ["unaccounted diagnostic", "tap-structure"], ["spawn error", "spawn-error"],
@@ -383,13 +405,19 @@ syncBuiltinESMExports();
 function editTap(w: World, edit: (tap: string) => string) {
   const replay = `
 const { spawnSync } = require('node:child_process');
-const { writeFileSync } = require('node:fs');
+const { existsSync, writeFileSync } = require('node:fs');
 const result = spawnSync(process.execPath, process.argv.slice(1), { encoding: 'utf8' });
 const edit = (${edit});
-writeFileSync(${JSON.stringify(join(w.root, "original.tap"))}, result.stdout);
-const changed = edit(result.stdout);
-if (changed === result.stdout) throw Error('fault did not change the reporter bytes');
-process.stdout.write(changed);
+const original = ${JSON.stringify(join(w.root, "original.tap"))};
+let tap = result.stdout;
+if (!existsSync(original)) {
+  writeFileSync(original, tap, { mode: 0o600 });
+  const changed = edit(tap);
+  if (changed === tap) throw Error('fault did not change the reporter bytes');
+  tap = changed;
+  writeFileSync(${JSON.stringify(join(w.root, "altered.tap"))}, tap, { mode: 0o600 });
+}
+process.stdout.write(tap);
 process.stderr.write(result.stderr);
 process.exitCode = result.status;
 `;
