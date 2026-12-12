@@ -27,9 +27,8 @@ export const acceptedIdeaShapesSchema = z.object({
 export type IdeaShapeFinding = z.infer<typeof ideaShapeFindingSchema>;
 
 /** Keep fence contents separate so backticks inside an unsupported fence cannot start an inline span. */
-type CodeQuote = { code: string; supported: boolean; start: number; end: number };
-function codeQuotes(text: string): CodeQuote[] {
-  const quotes: CodeQuote[] = [];
+type CodeQuote = { code: string; supported: boolean; fence: boolean; start: number; end: number };
+function* codeQuotes(text: string): Generator<CodeQuote, void> {
   const tokens = /^[ \t]{0,3}((?:>[ \t]*)*)(`{3,}|~{3,})[ \t]*([^\n]*)\n|(?<!`)`{1,2}(?!`)/gm;
   for (let token = tokens.exec(text); token !== null; token = tokens.exec(text)) {
     if (token[2] !== undefined) {
@@ -38,18 +37,17 @@ function codeQuotes(text: string): CodeQuote[] {
       const end = new RegExp(`^[ \\t]{0,3}${quoted ? "(?:>[ \\t]*)+" : ""}${fence[0]}{${fence.length},}[ \\t]*$`, "gm");
       end.lastIndex = tokens.lastIndex;
       const close = end.exec(text);
-      quotes.push({ code: text.slice(tokens.lastIndex, close?.index), supported: !quoted && languages.has(token[3]!.trim().toLowerCase()), start: token.index, end: close === null ? text.length : end.lastIndex });
+      yield { code: text.slice(tokens.lastIndex, close?.index), fence: true, supported: !quoted && languages.has(token[3]!.trim().toLowerCase()), start: token.index, end: close === null ? text.length : end.lastIndex };
       tokens.lastIndex = close === null ? text.length : end.lastIndex;
     } else {
       const end = new RegExp(`(?<!\`)${token[0]}(?!\`)`, "g");
       end.lastIndex = tokens.lastIndex;
       const close = end.exec(text);
       if (close === null) continue;
-      quotes.push({ code: text.slice(tokens.lastIndex, close.index), supported: true, start: token.index, end: end.lastIndex });
+      yield { code: text.slice(tokens.lastIndex, close.index), fence: false, supported: true, start: token.index, end: end.lastIndex };
       tokens.lastIndex = end.lastIndex;
     }
   }
-  return quotes;
 }
 
 const closer: Readonly<Record<string, string>> = { "(": ")", "{": "}", "[": "]", "<": ">" };
@@ -120,26 +118,97 @@ const testCall = /\b(?:assert|expect|test|it)(?:\s*\.\s*\w+)*\s*\(/;
 const lineEnd = /^[ \t]*[.。;]?[ \t]*\r?$/;
 type QuoteContext = { declaration?: boolean; exported?: boolean; example?: boolean };
 
-function quoteContext(text: string, quote: CodeQuote): QuoteContext {
-  const lineStart = text.lastIndexOf("\n", quote.start - 1) + 1;
-  const prefix = text.slice(lineStart, quote.start);
-  const end = text.indexOf("\n", quote.end);
-  const suffix = text.slice(quote.end, end < 0 ? undefined : end);
-  const bullet = bulletLead.exec(prefix);
-  // The nearest non-item line can introduce the whole list, not just its first item.
-  const leadIn = bullet !== null || /^[ \t]*(?:`{3,}|~{3,})/.test(text.slice(quote.start, quote.end))
-    ? text.slice(0, lineStart).trimEnd().split("\n").reverse().find((line) => line.trim() !== "" && !bulletLead.test(line)) : undefined;
-  const lead = prefix.slice(bullet?.[0].length ?? 0);
-  const path = bulletExportAt.exec(lead.trimStart())?.[2];
-  const example = (path === undefined && advisoryProse.test(prefix)) || advisoryProse.test(suffix)
-    || (leadIn !== undefined && /(?:^\s*#{1,6}\s|:\s*$)/.test(leadIn) && advisoryProse.test(leadIn));
-  if (example || !lineEnd.test(suffix)) return { example };
-  return { declaration: declarationLead.test(lead.trim()), exported: path !== undefined && pathLike(path) };
+const heading = /^[ \t]{0,3}#{1,6}(?:[ \t]|$)/;
+const exampleLead = /\b(?:examples?|legacy|for\s+reference)\b/i;
+type LocalQuote = CodeQuote & { local: QuoteContext };
+type Block = { start: number; end: number; quotes: LocalQuote[]; example: boolean };
+type Item = { contentIndent: number; example: boolean };
+
+/** Assign an example/negation context to each paragraph, list item or fence in source order. */
+function* shapeBlocks(text: string): Generator<Block, void> {
+  const stream = codeQuotes(text);
+  let next = stream.next().value;
+  let block: (Block & { prose: string[] }) | undefined;
+  let nextListExample = false, nextFenceExample = false, listExample = false;
+  const items: Item[] = [];
+  const finish = (): Block | undefined => {
+    if (block === undefined) return undefined;
+    const prose = block.prose.join(" ").trim();
+    const headingExample = heading.test(prose) && exampleLead.test(prose);
+    nextListExample = headingExample || (/:$/.test(prose) && advisoryProse.test(prose));
+    nextFenceExample = heading.test(prose) ? headingExample : nextListExample || exampleLead.test(prose);
+    block.example ||= advisoryProse.test(prose);
+    if (items.length > 0) items.at(-1)!.example ||= block.example;
+    const complete = block;
+    block = undefined;
+    return complete;
+  };
+  const endOfLine = (start: number): number => {
+    const end = text.indexOf("\n", start);
+    return end < 0 ? text.length : end;
+  };
+  let afterBlank = false;
+  for (let start = 0; start < text.length;) {
+    let end = endOfLine(start);
+    const line = text.slice(start, end);
+    const bullet = bulletLead.exec(line);
+    const indent = /^[ \t]*/.exec(line)![0].length;
+    const blank = line.trim() === "", headed = heading.test(line);
+    const fence = next?.fence === true && next.start === start ? next : undefined;
+    if (bullet !== null || blank || headed || fence !== undefined) {
+      const complete = finish();
+      if (complete !== undefined) yield complete;
+    }
+    if (blank) { afterBlank = true; start = end + 1; continue; }
+    if (headed) items.length = 0;
+    if (bullet !== null) {
+      if (items.length === 0) listExample = nextListExample;
+      while (items.length > 0 && indent < items.at(-1)!.contentIndent) items.pop();
+      items.push({ contentIndent: bullet[0].length, example: items.at(-1)?.example === true || listExample });
+    } else if (afterBlank || fence !== undefined) {
+      while (items.length > 0 && indent < items.at(-1)!.contentIndent) items.pop();
+    }
+    const inherited = items.at(-1)?.example === true;
+    afterBlank = false;
+    if (fence !== undefined) {
+      const example = inherited || nextFenceExample;
+      yield { start, end: fence.end, example, quotes: [{ ...fence, local: { declaration: true } }] };
+      next = stream.next().value;
+      start = endOfLine(fence.end) + 1;
+      nextListExample = nextFenceExample = false;
+      continue;
+    }
+    block ??= { start, end, quotes: [], example: inherited, prose: [] };
+    // Remove quote contents from the prose context; only the first quote (or a second after a source path)
+    // can be a local declaration. Skip multiline spans without interpreting their contents as Markdown.
+    let before = start, position = 0;
+    while (next !== undefined && next.start < end) {
+      const quote = next;
+      block.prose.push(text.slice(before, quote.start));
+      if (quote.end > end) end = endOfLine(quote.end);
+      const local: QuoteContext = {};
+      if (!headed && position < 2 && lineEnd.test(text.slice(quote.end, end))) {
+        const lead = text.slice(start + (bullet?.[0].length ?? 0), quote.start).trimStart();
+        const path = position === 1 ? bulletExportAt.exec(lead)?.[2] : undefined;
+        local.declaration = position === 0 && declarationLead.test(lead.trim());
+        local.exported = path !== undefined && pathLike(path);
+      }
+      position++;
+      block.quotes.push({ ...quote, local });
+      before = quote.end;
+      next = stream.next().value;
+    }
+    block.prose.push(text.slice(before, end));
+    block.end = end;
+    if (headed) yield finish()!;
+    start = end + 1;
+  }
+  const complete = finish();
+  if (complete !== undefined) yield complete;
 }
 
-function signatures(text: string, inCode: boolean, context: QuoteContext = {}): Signature[] {
+function* signatures(text: string, inCode: boolean, context: QuoteContext = {}): Generator<Signature, void> {
   const heads = new RegExp(`${inCode ? `(?:${skippedCode})|` : ""}(?<![\\w$.])(${name})\\s*(?=[<(])`, "g");
-  const found: Signature[] = [];
   for (const head of text.matchAll(heads)) {
     if (head[1] === undefined) continue;
     const key = keyOf(head[1]);
@@ -157,14 +226,13 @@ function signatures(text: string, inCode: boolean, context: QuoteContext = {}): 
     const kinds = args.parts.map(parameter);
     if (kinds.some((kind) => kind === undefined)) continue;
     const parameters = kinds as string[];
-    const lead = text.slice(0, head.index);
-    const tail = text.slice(args.end);
-    found.push({ key, signature: text.slice(head.index, args.end).replace(/\s+/g, " "), shape: parameters.join(","), parameters,
-      example: context.example === true || (inCode ? testCall.test(lead) : advisoryProse.test(lead.slice(lead.lastIndexOf("\n") + 1))),
-      declared: (context.declaration === true && declarationHead.test(lead) && /^\s*(?:$|[:;{])/.test(tail))
-        || (context.exported === true && lead.trim() === "" && tail.trim() === "") });
+    const lead = inCode && (context.declaration || context.exported || !context.example) ? text.slice(0, head.index) : "";
+    const tail = context.declaration || context.exported ? text.slice(args.end) : "";
+    yield { key, signature: text.slice(head.index, args.end).replace(/\s+/g, " "), shape: parameters.join(","), parameters,
+      example: context.example === true || (inCode && testCall.test(lead)),
+      declared: !context.example && ((context.declaration === true && declarationHead.test(lead) && /^\s*(?:$|[:;{])/.test(tail))
+        || (context.exported === true && lead.trim() === "" && tail.trim() === "")) };
   }
-  return found;
 }
 
 /** Compare only repeatable evidence in the idea and the agreed text. A mention by itself is advisory. */
@@ -184,9 +252,9 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
   const byKey = new Map<string, Signature[]>();
   let total = 0;
   const seen = new Map<string, Signature>();
-  for (const quote of codeQuotes(idea)) {
+  collect: for (const block of shapeBlocks(idea)) for (const quote of block.quotes) {
     if (!quote.supported) continue;
-    for (const signature of signatures(quote.code, true, quoteContext(idea, quote))) {
+    for (const signature of signatures(quote.code, true, { ...quote.local, example: block.example })) {
       if (signature.parameters.length < 2 && !signature.parameters[0]?.startsWith("{")) continue;
       const identity = `${signature.key}(${signature.shape})`;
       const previous = seen.get(identity);
@@ -194,8 +262,8 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
         if (signature.declared) previous.declared = true;
         continue;
       }
+      if (++total > cap) break collect;
       seen.set(identity, signature);
-      if (++total > cap) continue;
       const list = byKey.get(signature.key) ?? [];
       list.push(signature);
       byKey.set(signature.key, list);
@@ -203,17 +271,29 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
   }
   if (byKey.size === 0) return { findings: [], forms: [] };
   const fields = [{ location: "statement", text: agreed.statement }, ...agreed.acceptanceCriteria.map(({ id, text }) => ({ location: id, text }))];
-  const hits = fields.flatMap(({ location, text }) => {
-    let before = 0;
-    const found: Signature[] = [];
-    for (const quote of codeQuotes(text)) {
-      found.push(...signatures(text.slice(before, quote.start), false));
-      if (quote.supported) {
-        found.push(...signatures(quote.code, true, quoteContext(text, quote)));
-      }
-      before = quote.end;
+  const mentions = new Set<string>();
+  const keysIn = (text: string, quoted: boolean): void => {
+    for (const match of text.matchAll(new RegExp(`(?<![\\w$.])${name}`, "g"))) {
+      const key = keyOf(match[0]);
+      if (byKey.has(key) && (quoted || key.includes(".") || /[a-z][A-Z]/.test(key))) mentions.add(key);
     }
-    found.push(...signatures(text.slice(before), false));
+  };
+  const hits = fields.flatMap(({ location, text }) => {
+    keysIn(text, false);
+    const found: Signature[] = [];
+    const collect = (scanned: Iterable<Signature>): void => {
+      for (const hit of scanned) if (byKey.has(hit.key)) found.push(hit);
+    };
+    for (const block of shapeBlocks(text)) {
+      let before = block.start;
+      for (const quote of block.quotes) {
+        keysIn(quote.code, true);
+        collect(signatures(text.slice(before, quote.start), false, { example: block.example }));
+        if (quote.supported) collect(signatures(quote.code, true, { ...quote.local, example: block.example }));
+        before = quote.end;
+      }
+      collect(signatures(text.slice(before, block.end), false, { example: block.example }));
+    }
     return found.map((hit) => ({ ...hit, location }));
   });
   const findings: IdeaShapeFinding[] = [];
@@ -226,11 +306,9 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
     const comparable = rewritten ? current.filter((hit) => !hit.example) : current;
     const equal = comparable.filter((hit) => expectedShapes.has(hit.shape));
     const different = comparable.filter((hit) => !expectedShapes.has(hit.shape));
-    const namesIn = (text: string): boolean => [...text.matchAll(new RegExp(`(?<![\\w$.])${name}`, "g"))].some((match) => keyOf(match[0]) === key);
-    const mentioned = fields.some(({ text }) => key.includes(".") || /[a-z][A-Z]/.test(key) ? namesIn(text) : codeQuotes(text).some(({ code }) => namesIn(code)));
     const kind = different.length > 0 && equal.length > 0 ? "mixed"
       : different.some((hit) => hit.declared) ? "changed"
-      : equal.length === 0 ? mentioned ? "unstated" : "not-mentioned"
+      : equal.length === 0 ? mentions.has(key) ? "unstated" : "not-mentioned"
       : equal.every((hit) => hit.location === "statement") ? "statement-only" : null;
     // #640 disposition: only an explicitly exported idea shape makes the omission itself block.
     const affirmedExport = kind === "unstated" && expected.some((entry) => entry.declared);
@@ -240,12 +318,13 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
       ...(rewritten ? { found: comparable.map(({ signature, location }) => ({ signature, location })) } : {}),
       ...(affirmedExport ? { affirmedExport: true as const } : {}) });
   }
+  // Stop at the first extra distinct idea shape; the overflow count is a lower bound.
   if (total > cap) findings.push({ kind: "limit", key: "", expected: [], found: [], skipped: total - cap });
   return { findings, forms };
 }
 
 export function ideaShapeLine(finding: IdeaShapeFinding): string {
-  if (finding.kind === "limit") return `${finding.skipped} more idea signature shapes were left unchecked.`;
+  if (finding.kind === "limit") return `At least ${finding.skipped} more idea signature shape(s) were left unchecked.`;
   const expected = finding.expected.map((signature) => JSON.stringify(signature)).join(" or ");
   const seen = finding.found.map(({ location, signature }) => `${location} has ${JSON.stringify(signature)}`).join(", ");
   switch (finding.kind) {

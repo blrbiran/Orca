@@ -1878,7 +1878,7 @@ export const en = {
       "possible-change": "Possible signature change for {{key}}. The idea has {{expected}}; compare it with the forms below.",
       "not-mentioned": "The requirement does not mention {{key}}. The idea has {{expected}}.",
       "statement-only": "The statement keeps {{expected}}. No acceptance criterion quotes that shape.",
-      limit: "{{count}} more idea signature shapes were left unchecked.",
+      limit: "Some idea signature shapes were left unchecked (at least {{count}}).",
     },
     acceptAnyway: "Accept anyway",
     document: "Requirement document",

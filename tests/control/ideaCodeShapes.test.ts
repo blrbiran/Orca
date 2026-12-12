@@ -196,3 +196,36 @@ describe("reviewed affirmative context (#640)", () => {
     expect(blocksAcceptance(finding!)).toBe(false);
   });
 });
+
+
+describe("governing Markdown blocks (#640)", () => {
+  const idea = "- `src/x.js` exports `staleIds(issues, {now})`";
+  const rewrite = "- `src/x.js` exports `staleIds(issues, now)`";
+  it.each([
+    "Do not export\n`staleIds(issues, {now})`",
+    "- Do not export\n  the old form\n  `staleIds(issues, {now})`",
+    "Do not export\nstaleIds(issues, {now})",
+  ])("does not let a soft wrap mask an affirmative rewrite: %s", (criterion) => {
+    expect(check(idea, rewrite, criterion)[0]?.kind).toBe("changed");
+  });
+  it.each([
+    `- For reference:\n  ${idea}`,
+    `## Examples\n\n${idea}`,
+    "For example, the legacy API used this form.\n\n```ts\nexport function staleIds(issues, {now}) {}\n```",
+  ])("keeps the example lead-in attached to %s", (example) => {
+    const [finding] = check(example, "staleIds returns IDs.");
+    expect(finding?.kind).toBe("unstated");
+    expect(blocksAcceptance(finding!)).toBe(false);
+  });
+  it("does not treat an API heading as a test example", () => {
+    const [finding] = check(`## Tests API\n\n${idea}`, "staleIds returns IDs.");
+    expect(blocksAcceptance(finding!)).toBe(true);
+  });
+  it("stops collecting at the cap and reports overflow as a lower bound", () => {
+    const long = Array.from({ length: 80 }, (_, i) => `- \`src/x.js\` exports \`f${i}(one,two)\``).join("\n");
+    const findings = check(long, "Nothing named.");
+    expect(findings.slice(0, -1).map(({ key }) => key)).toEqual(Array.from({ length: 32 }, (_, i) => `f${i}`));
+    expect(findings.at(-1)).toMatchObject({ kind: "limit", skipped: 1 });
+    expect(ideaShapeLine(findings.at(-1)!)).toContain("At least 1 more");
+  });
+});

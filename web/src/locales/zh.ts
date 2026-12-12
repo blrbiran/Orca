@@ -1684,7 +1684,7 @@ export const zh: Translation<typeof en> = {
       "possible-change": "{{key}} 的签名可能有变化。构想写的是 {{expected}}，请与下列写法对照。",
       "not-mentioned": "需求没有提到 {{key}}。构想写的是 {{expected}}。",
       "statement-only": "需求陈述保留了 {{expected}}，验收判据里没有写出这个形状。",
-      limit: "另有 {{count}} 个构想中的签名形状未检查。",
+      limit: "至少还有 {{count}} 个构想中的签名形状未检查。",
     },
     acceptAnyway: "仍然接受",
     document: "需求文档",

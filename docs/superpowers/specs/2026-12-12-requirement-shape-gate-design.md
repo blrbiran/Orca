@@ -77,3 +77,11 @@ ordinary mixed examples remain advisory. Judge quoted declarations within their 
 introduced example, legacy, reference or negative list remains advisory. A source path may use either supported
 inline-code delimiter. During a rerun, build the shape context from the current criteria and use the person's current
 signature criterion when it explicitly amends the accepted one. The receipt remains historical evidence.
+
+### Markdown context follow-up (2026-12-12)
+
+Resolve example and negation context in order, by paragraph, list item and fenced block. Soft wraps remain part of
+that context; indented items inherit the introducing item's context. An ordinary heading (such as “Tests API”) is
+not itself an example. Affirmative declarations still require local quote syntax, and paths do not identify keys.
+Stop collecting after the first distinct idea shape beyond the 32-shape cap. The advisory overflow count is now a
+lower bound, not a count of the rest of the input.
