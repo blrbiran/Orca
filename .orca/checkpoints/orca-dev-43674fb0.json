@@ -3,36 +3,35 @@
   "runId": "orca-dev-43674fb0",
   "runtime": "claude-code",
   "sessionRef": "43674fb0-bcd2-4144-b689-0b5afefa517c",
-  "writtenAt": "2026-12-12T15:52:32.801Z",
-  "head": "b461e0d821e797950adc3aad350f4654fddb08cd",
+  "writtenAt": "2026-12-12T16:50:31.268Z",
+  "head": "d71ec1a8dd25bd9b18a44e93bbaf8de6c5c6487a",
   "level": {
     "kind": "reading",
-    "level": 452740,
+    "level": 589756,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 2
   },
   "next": [
-    "#685: wait for controller candidate-full.log in /tmp/ccmem-685-current.mbhLfT; if exit 0, FF verified candidate/685-publish-reviewed in ccmem, then verify main. Scoped independent review cleared missing hook entry.",
-    "#539: finish review fixes in /tmp/orca-539-merge on Node mismatch/default pin and per-sample isolation, re-review, rebase onto Orca main checkpoint and run affected gate. Node22 initial focused 40/40; Node24 initial 27 reds due setup mismatch; S14 build is complete and the first checkpoint's contrary diagnosis is wrong.",
-    "#635/#661: Task 2 in a new isolated ccmem clone using prior incomplete patch; not on main. Agent working on synthetic backup/rebuild/rollback/CLI; verify exact report and review before merge.",
-    "#670: candidate/670-orphan-slot-a worktree /tmp/orca-670-slot-a is closing independent review's diagnostic redaction and out-of-range timestamp findings; original candidate focused 32/32 and affected 200/200, not approval.",
-    "#646: independently reviewed attribution-only spec/plan and private probe work in /tmp/orca-646-attribution.vyqxNj/orca; not a product change. #686 first-slice inspection spec and plan under /tmp/ccmem-686-*43674fb0.md; actual supervisor and #656 remain gated."
+    "Read Orca handoff §3 latest / §4.0 and verify four remotes. No deployment is needed to resume coding: installed S14 remains unary; preserve exact pair.",
+    "For #646, narrow measured repeated work inside summary (especially query-scoped ladder/criteria-review inventory), not recovery or totalGroups semantics. Reuse the same fixture and response/refusal oracles from docs/research/2026-12-12-work-health-cost-readout.md.",
+    "For #686, preserve the dirty standalone ccmem-686-inspect checkout, branch 686-release-inspect on the #685 product tree. Rebase onto ccmem main only after a frozen patch, independent review and missing access/red-coverage witnesses; test fixture only. No #656 intake until actual loaded identity and legacy-writer exclusion.",
+    "For #539, no generic flaky whitelist; original external fixture is still missing. #670 is read-only storage diagnostics only. Do not reopen original #679/#680 exit-143 gate."
   ],
   "open": [
-    "User explicitly asked to continue despite context size; this record surfaces T2 crossing, not a task completion claim.",
-    "No repin, no real paid model calls, no production data writes or manual service changes in this session. S14 default unary preserved. #679/#680 original exit 143 remains.",
-    "User authorized necessary criteria rewrites, local FF integration and only the specified ordinary pushes. No release needed. Keep original tester ledger read-only."
+    "Orca #539 and #670 product integration was fast-forwarded after frozen candidate 52 files / 615 passed with no cache reuse, exact S14. ccmem #685 and #635/#661 product integrated; current readout and receipt paths in three handoffs.",
+    "ccmem repair residual: disappearance of verified backup before rehearsal copy may leave historical verified in refusal output; offline restore must reverify present path/hash, never trust prior receipt alone.",
+    "Context crossed T2 as explicitly allowed by the user this session. This checkpoint supersedes the old checkpoint's erroneous claim that the S14 controller file was missing."
   ],
   "awaitingHuman": [
     {
       "kind": "tied-evidence",
-      "what": "#539 original external fixture still unavailable; no synthetic qualification is a field replay."
+      "what": "Original external #539 472/473 fixture is absent; any true replay needs its frozen setup and evidence."
     },
     {
       "kind": "irreversible",
-      "what": "No legacy table repair on real stores, orphan reclamation, or real supervisor change performed; writer exclusion needed before #656."
+      "what": "No real store repair, reclaim, or service switch. Real controlled supervisor A/B/A and legacy writer exclusion are separate gates before #656."
     }
   ],
   "measurements": []
