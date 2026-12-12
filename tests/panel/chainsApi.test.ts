@@ -26,10 +26,39 @@ import { TSX_CLI } from "../helpers/tsxCli.js";
 import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
 import { foreignKeyCookie, login, quietPanelAuth, seedUser, sessionFor, type Session } from "./fixtures/auth.js";
 
-let cleanups: Array<() => Promise<void> | void> = [];
-afterEach(async () => {
-  for (const c of cleanups.reverse()) await c();
-  cleanups = [];
+const cleanups: Array<() => Promise<void> | void> = [];
+async function runCleanups(): Promise<void> {
+  // Detach before awaiting so a failed teardown cannot leave callbacks for the next test.
+  const pending = cleanups.splice(0);
+  for (const cleanup of pending.reverse()) await cleanup();
+}
+afterEach(runCleanups);
+
+it("keeps a failed teardown from leaking into the next cleanup scope", async () => {
+  const calls: string[] = [];
+  const failure = new Error("injected panel close failure");
+  cleanups.push(
+    () => { calls.push("remove repository"); },
+    async () => { calls.push("close panel"); throw failure; },
+  );
+
+  try {
+    const firstDrain = runCleanups();
+    // A registration made while the first await is pending belongs to the next drain.
+    cleanups.push(() => { calls.push("next scope: first registered"); });
+    await expect(firstDrain).rejects.toBe(failure);
+    expect(calls).toEqual(["close panel"]);
+
+    cleanups.push(() => { calls.push("next scope: last registered"); });
+    const nextError = await runCleanups().catch((error: unknown) => error);
+    expect({ calls, nextError }).toEqual({
+      calls: ["close panel", "next scope: last registered", "next scope: first registered"],
+      nextError: undefined,
+    });
+  } finally {
+    // Leave the real afterEach an empty queue even when this regression fails.
+    cleanups.length = 0;
+  }
 });
 
 async function distFixture(): Promise<string> {
