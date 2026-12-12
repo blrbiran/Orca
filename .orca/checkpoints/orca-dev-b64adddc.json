@@ -3,53 +3,57 @@
   "runId": "orca-dev-b64adddc",
   "runtime": "claude-code",
   "sessionRef": "b64adddc-55b1-481e-b0dc-eddf75f1756b",
-  "writtenAt": "2026-12-12T11:22:16.842Z",
-  "head": "1e19fbdc8f916c643a6a43eb2d4f6536d7a6c6b4",
+  "writtenAt": "2026-12-12T11:51:08.325Z",
+  "head": "44c5ad8c262d3d07cfa1b558fb0408dbd1cf8950",
   "level": {
     "kind": "reading",
-    "level": 332608,
+    "level": 455135,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Qualify and activate the verified SyncSkill distribution with a retained prior build; build and activate the Orca release with exact S14, default unary.",
-    "Read the pending independent #670/#635/#661 spec and #678 implementation hand-backs; stage only verified candidates; #539 plan follows accepted independent review."
+    "Collect the active isolated candidates before integration: #539 Task 1 in /tmp/orca-539-spec.4DyxMOo5/orca; ccmem repair preflight independent review in /tmp/ccmem-repair-implementation.1z2oleAJ/repo; #678 cleanup-stack sub-slice; #670 narrow read-only inventory plan from the design owner.",
+    "Only finished green candidates advance main. Keep original #679/#680 exit 143 and #678 writer-lifecycle rejection. Update the three handoffs staged as drafts under /tmp/paired-handoffs.nXur4jYT, then recheck remotes and live health."
   ],
   "open": [
-    "Orca #672 benchmark correction fast-forwarded; affected receipt has zero selected, standalone benchmark in both modes and 56 targeted tests passed. Historical #679/#680 receipt remains exit 143; dry-run is not a gate.",
-    "SyncSkill #486/#691 locally fast-forwarded and post-merge build and gate exited 0; staged binary works but installed CLI not switched yet.",
-    "ccmem existing launchd installation restored after verified private backup. Diagnosis/small fixes in isolated candidate; no repair on real data and no release use.",
-    "ccloop and ccmem Qoder post-commit backed up and removed, post-checkout unchanged. No push since new batch started."
+    "Orca deployed verified artifact 44c5ad8c262d-2026-12-12T11-29-56-876Z; status exit 0, exact installed S14 default unary, rollback artifact present. No repin. Backup quick_check ok, no orphan deletion.",
+    "SyncSkill #486/#691 merged and installed. ccmem launchd restored, overdue queue cleared; #635/#661 diagnosis, #684, #525 and #507 evidence merged; ccmem focused repair branch not merged or enabled. Exact ccmem post-merge gate 1623/1623.",
+    "Bench #672 merged, deterministic archive leakage mutation red, restore clean. #679/#680/#682/#672 focused 56/56; not the old wide gate. ccloop handoff merged with no product change. Approved ccloop and ccmem post-commit removed and backups retained.",
+    "T2 exceeded during delegated work. User explicitly waived context-size stops for this session; no audit/control guard was changed. Source push remains conditional on completion; current drafts not pushed."
   ],
   "awaitingHuman": [
     {
       "kind": "irreversible",
-      "what": "No live orphan purge or ccmem table repair has been requested or executed; keep apply separately gated."
+      "what": "No confirmed live legacy CHECK repair or orphan-history deletion. #670 apply needs a separate retention/accounting design for shared evidence and command/usage history."
+    },
+    {
+      "kind": "tied-evidence",
+      "what": "#539 exact original external corpus is still unavailable; acceptance evidence must remain labelled synthetic."
     }
   ],
   "measurements": [
     {
       "command": "/usr/bin/git status --short --branch",
       "exitCode": 0,
-      "commit": "1e19fbdc8f916c643a6a43eb2d4f6536d7a6c6b4",
-      "observedAt": "2026-12-12T11:22:15.711Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-UCKQkR/1.txt"
+      "commit": "44c5ad8c262d3d07cfa1b558fb0408dbd1cf8950",
+      "observedAt": "2026-12-12T11:51:07.734Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-aIarZ3/1.txt"
     },
     {
       "command": "orca status",
-      "exitCode": 1,
-      "commit": "1e19fbdc8f916c643a6a43eb2d4f6536d7a6c6b4",
-      "observedAt": "2026-12-12T11:22:16.233Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-UCKQkR/2.txt"
+      "exitCode": 0,
+      "commit": "44c5ad8c262d3d07cfa1b558fb0408dbd1cf8950",
+      "observedAt": "2026-12-12T11:51:08.121Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-aIarZ3/2.txt"
     },
     {
       "command": "ccmem admin daemon status",
       "exitCode": 0,
-      "commit": "1e19fbdc8f916c643a6a43eb2d4f6536d7a6c6b4",
-      "observedAt": "2026-12-12T11:22:16.783Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-UCKQkR/3.txt"
+      "commit": "44c5ad8c262d3d07cfa1b558fb0408dbd1cf8950",
+      "observedAt": "2026-12-12T11:51:08.272Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-aIarZ3/3.txt"
     }
   ]
 }
