@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readDraft, readRound, writeRound, newDraft } from "../../src/control/requirementRecords.js";
 import { multiSplitOutputSchema, type DeliveryOrder, type DraftBody, type MultiSplitOutput } from "../../src/control/requirementSchemas.js";
 import {
-  buildSplitPrompt, explainSplitReason, SPLIT_INSTRUCTION_MULTI_V6, SPLIT_INSTRUCTION_MULTI_V7, SPLIT_JSON_SCHEMA_MULTI_V6, SPLIT_JSON_SCHEMA_MULTI_V7,
+  buildSplitPrompt, explainSplitReason, NAMED_BASELINE_SAMPLING_RULE, SPLIT_INSTRUCTION_MULTI_V6, SPLIT_INSTRUCTION_MULTI_V7, SPLIT_JSON_SCHEMA_MULTI_V6, SPLIT_JSON_SCHEMA_MULTI_V7,
   SPLIT_MULTI_UNIT_RULE, SPLIT_PROMPT_HEAD_MULTI_V6, SPLIT_PROMPT_HEAD_MULTI_V7,
 } from "../../src/control/requirementSplit.js";
 import { readRequirementView } from "../../src/panel/controlViews.js";
@@ -64,10 +64,11 @@ describe("multi split v7: a task's unit, the prompt and the schema sent (M2, M8,
     expect((draft.output as MultiSplitOutput).tasks.map((t) => (t as { unit?: string }).unit)).toEqual(["U1", "U2"]);
   });
 
-  it("multi v7 is multi v6 plus the unit rule, its answer key and its head; v6's bytes and schema are untouched", () => {
+  it("multi v7 adds the unit rule, its answer key, named baseline guidance and its head to multi v6", () => {
     expect(SPLIT_INSTRUCTION_MULTI_V7.split(SPLIT_MULTI_UNIT_RULE).length).toBe(2);
     expect(SPLIT_INSTRUCTION_MULTI_V7
       .replace(SPLIT_PROMPT_HEAD_MULTI_V7, SPLIT_PROMPT_HEAD_MULTI_V6)
+      .replace(`${NAMED_BASELINE_SAMPLING_RULE}\n`, "")
       .replace(`${SPLIT_MULTI_UNIT_RULE}\n`, "")
       .replace(", \"unit\": optional, the id of the Delivery order unit this task does", "")).toBe(SPLIT_INSTRUCTION_MULTI_V6);
     expect(SPLIT_MULTI_UNIT_RULE).toContain("A task has at most one `unit`");

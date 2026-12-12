@@ -216,9 +216,11 @@ export const SPLIT_PROMPT_HEAD_V10 = "Orca requirement split, instruction versio
  * against the section itself, so they are not copied into `independent` (whose own wave check that order replaces).
  */
 export const SPLIT_DELIVERY_ORDER_RULE = "- When the requirement's Delivery order section lists units, `deliveryGraph` is required: name each of its units by id (U1, U2, …) as `units[].unit`, give each at least one task, make every task of a unit wait (directly or through other tasks) for every task of each unit it follows, and add no dependency, direct or through other tasks, between units it says run in parallel; Orca checks the draft against that section. You may add units of your own for work the section does not name. Do not copy the section's parallel groups into `independent`.";
-/** Version 10 is version 9 plus the delivery-order rule; the V5-V9 bytes stay as they are. The schema is v9's. */
+export const NAMED_BASELINE_SAMPLING_RULE = "- Named baseline sampling: use a benchmark-owned required check only when the intermittent case is explicitly approved by the human before the task and the approved requirement or contract already names that case and its independent provenance. The task cannot authorize or widen the approval or derive it from its own samples. Use the expected SHA-256 from the approved contract to bind the declaration's exact bytes. Pin the exact command and arguments, cwd, immutable base/tree and setup of the measured baseline, plus the exact test file and nested test path, clean and red count vectors, and a cause-specific failure fingerprint. Take at most two full samples per check invocation, with a deadline and output cap per sample. Reject incomplete evidence, unrelated failures or two red samples, and save the receipt in the attempt's verification evidence. Use the ordinary criterion for all other measurements and refer any proposed expansion to the owner.";
+/** Version 10 adds delivery-order and named baseline sampling guidance to v9. The schema is v9's. */
 export const SPLIT_INSTRUCTION_V10 = SPLIT_INSTRUCTION_V9
   .replace(SPLIT_PROMPT_HEAD_V9, SPLIT_PROMPT_HEAD_V10)
+  .replace(`${REGRESSION_CRITERIA_RULE}\n`, `${REGRESSION_CRITERIA_RULE}\n${NAMED_BASELINE_SAMPLING_RULE}\n`)
   .replace(`${DELIVERY_GRAPH_RULE}\n`, `${DELIVERY_GRAPH_RULE}\n${SPLIT_DELIVERY_ORDER_RULE}\n`);
 
 const str = { type: "string" }, strings = { type: "array", items: str };
@@ -295,9 +297,10 @@ export const SPLIT_PROMPT_HEAD_MULTI_V7 = "Orca requirement split (several direc
  * draft against the requirement's Delivery order section (deliveryOrderProblems over unitView).
  */
 export const SPLIT_MULTI_UNIT_RULE = "- When the requirement's Delivery order section lists units, give each task that does a listed unit's work `unit`: that unit's id (U1, U2, …). A task has at most one `unit`; work of two listed units is two tasks. Each listed unit needs at least one task. Make every task of a unit wait (directly or through other tasks) for every task of each unit it follows, and add no dependency, direct or through other tasks, between units the section says run in parallel; Orca checks the draft against that section. A task doing work the section does not name has no `unit`.";
-/** Multi instruction version 7: multi v6 plus the unit rule (after PARALLEL_RULE) and the task's `unit` answer key. V5/V6 keep their bytes. */
+/** Multi instruction version 7: multi v6 plus the unit rule, the task's `unit` answer key and named baseline sampling guidance. */
 export const SPLIT_INSTRUCTION_MULTI_V7 = SPLIT_INSTRUCTION_MULTI_V6
   .replace(SPLIT_PROMPT_HEAD_MULTI_V6, SPLIT_PROMPT_HEAD_MULTI_V7)
+  .replace(`${REGRESSION_CRITERIA_RULE}\n`, `${REGRESSION_CRITERIA_RULE}\n${NAMED_BASELINE_SAMPLING_RULE}\n`)
   .replace(`${PARALLEL_RULE}\n`, `${PARALLEL_RULE}\n${SPLIT_MULTI_UNIT_RULE}\n`)
   .replace("\"dependsOn\": [ ], \"traces\": [ ] } ],", "\"dependsOn\": [ ], \"traces\": [ ], \"unit\": optional, the id of the Delivery order unit this task does } ],");
 

@@ -3,7 +3,7 @@ import { CLOSING_NOTE_V5 } from "../../src/control/requirementClarify.js";
 import { newDraft, readDraft, readRequirementGroup, readRound, saveRequirementGroup, writeRound } from "../../src/control/requirementRecords.js";
 import type { DeliveryOrder, DraftBody, SplitOutput } from "../../src/control/requirementSchemas.js";
 import {
-  buildSplitPrompt, deliveryGraphProblems, deliveryOrderProblems, explainSplitReason, SPLIT_INSTRUCTION_V9, SPLIT_INSTRUCTION_V10, SPLIT_PROMPT_HEAD_V10,
+  buildSplitPrompt, deliveryGraphProblems, deliveryOrderProblems, explainSplitReason, NAMED_BASELINE_SAMPLING_RULE, SPLIT_INSTRUCTION_V9, SPLIT_INSTRUCTION_V10, SPLIT_PROMPT_HEAD_V10,
 } from "../../src/control/requirementSplit.js";
 import { readRequirementView } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
@@ -189,8 +189,11 @@ describe("the split is checked against the frozen order (#548 criteria 6, 9b, 12
     const prompt = buildSplitPrompt({ document: "D.", overview: { canonicalJson: "{}", hash: "a".repeat(64) }, earlierDrafts: [rejected, invalid] });
     expect(prompt.startsWith(`${SPLIT_INSTRUCTION_V10}\n`)).toBe(true);
     expect(prompt).toContain("\"feedback\":\"Keep U2 after U1.\",\"feedbackOnDraft\":1");
-    // v10 is v9 plus the delivery-order rule and its head.
-    expect(SPLIT_INSTRUCTION_V10.replace(SPLIT_PROMPT_HEAD_V10, "Orca requirement split, instruction version 9.").replace(/- When the requirement's Delivery order section lists units[^\n]*\n/, "")).toBe(SPLIT_INSTRUCTION_V9);
+    // v10 adds the delivery-order and named baseline sampling rules and changes the head.
+    expect(SPLIT_INSTRUCTION_V10
+      .replace(SPLIT_PROMPT_HEAD_V10, "Orca requirement split, instruction version 9.")
+      .replace(`${NAMED_BASELINE_SAMPLING_RULE}\n`, "")
+      .replace(/- When the requirement's Delivery order section lists units[^\n]*\n/, "")).toBe(SPLIT_INSTRUCTION_V9);
   });
 
   // Criterion 13, rewritten (human 「这次批准改写所有必要的判据」, Orca session f2558b8e, 2026-12-03). Was: apply-parallel --all
