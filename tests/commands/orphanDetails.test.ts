@@ -1,7 +1,7 @@
 // #670 Slot A: `orca group orphans --details` is an opt-in, SQL-only report. No filesystem read beyond the projects
 // file, no byte count, no git, no reclaim. Last activity is the newest recorded fact and null (never 0/now) without one.
 // Rule 17: every path is a temp directory; the store and projects file must be byte-identical afterwards.
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,7 +92,7 @@ describe("#670 Slot A: typed unplaceable", () => {
     // The invalid mark still reads as not archived, and the group is still an orphan.
     expect(details.orphans.map((group) => [group.groupId, group.archived])).toEqual([["g-mark", false], ["g-ok", false]]);
     expect(Object.keys(details).sort()).toEqual(["byRepoId", "orphans", "projectsWithoutGroups", "schema", "unplaceable"]);
-    expect(Object.keys(details.orphans[0]!).sort()).toEqual(["archived", "groupId", "lastActivity", "readable", "repoId", "state"]);
+    expect(Object.keys(details.orphans[0]!).sort()).toEqual(["archiveActor", "archived", "groupId", "lastActivity", "readable", "repoId", "state"]);
     // The default v1 body is unchanged by all of this.
     expect(readOrphanGroups(w.stateDir, w.projectsFile).orphans.map((group) => group.groupId)).toEqual(["g-mark", "g-ok"]);
   });
@@ -136,18 +136,46 @@ describe("#670 Slot A: last activity", () => {
 });
 
 describe("#670 Slot A: the CLI surface", () => {
-  // Mutation: import a walker into the read path -> the source assertion below is red. (The report also carries no byte
-  // field, which the details-tag test asserts.) This is the criterion's mechanism: a behavior spy cannot replace it,
-  // because a walk that only runs on the details arm would slip past a default-arm assertion.
-  it("the read path has no filesystem walker: only existsSync for the store and projects file", async () => {
-    const source = readFileSync(new URL("../../src/control/orphans.ts", import.meta.url), "utf8");
-    expect(source).not.toMatch(/directorySize|readdir|lstat|statSync|opendir|readFile\b/);
-    expect(source).toMatch(/existsSync/);
+  it("leaves discovery to v1 and does not probe panel.json or the control root in details", async () => {
     const w = await world([orphan("g1")]);
-    const out = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
-    const code = await runOrphans(args({ controlStateDir: w.stateDir, json: true }), out.io);
-    expect(code).toBe(0);
-    expect(JSON.parse(out.out.join(""))).toMatchObject({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-orphan-groups-v1" } });
+    const panelDir = join(w.root, "panel");
+    await mkdir(panelDir, { mode: 0o700 });
+    await writeFile(join(panelDir, "panel.json"), "{broken fixture panel.json", { mode: 0o600 });
+    await writeFile(w.projectsFile, JSON.stringify({ version: 1, controlStateDir: w.stateDir, projects: [] }));
+    const env = { HOME: w.root, ORCA_PROJECTS_FILE: w.projectsFile, ORCA_PANEL_DIR: panelDir, ORCA_CONTROL_DIR: join(w.root, "control") };
+    const legacy = ioFor(env);
+    expect(await runRegistered(["group", "orphans", "--json"], legacy.io)).toBe(1);
+    expect(JSON.parse(legacy.out.join(""))).toMatchObject({ body: { error: { code: "control-panel-json-invalid" } } });
+    const noScope = ioFor(env);
+    expect(await runRegistered(["group", "orphans", "--details", "--json"], noScope.io)).toBe(1);
+    expect(JSON.parse(noScope.out.join(""))).toEqual({ schema: "orca-cli-response-v1", status: 0,
+      body: { error: { code: "control-cli-argument-invalid", message: "--details requires --control-state-dir", retryable: false } } });
+    const scoped = ioFor(env);
+    expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", w.stateDir, "--json"], scoped.io)).toBe(0);
+    expect(JSON.parse(scoped.out.join(""))).toMatchObject({ body: { orphans: [{ groupId: "g1" }] } });
+  });
+
+  it("reports typed damage without leaking raw status, JSON errors, or archive actor", async () => {
+    const secret = "ORPHAN_PRIVATE_SENTINEL_67f2c94b";
+    const w = await world([
+      orphan("bad-state", { body: body({ status: secret, plan: { repoId: gone }, archived: { at: 400, actor: secret } }) }),
+      { id: "unparseable", body: `{"secret":"${secret}",` },
+    ]);
+    const env = { HOME: w.root, ORCA_PROJECTS_FILE: w.projectsFile, ORCA_PANEL_DIR: join(w.root, "panel") };
+    const outputs = [];
+    for (const json of [false, true]) {
+      const capture = ioFor(env);
+      expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", w.stateDir, ...(json ? ["--json"] : [])], capture.io)).toBe(0);
+      const output = capture.out.join("");
+      expect(output).not.toContain(secret);
+      outputs.push(output);
+    }
+    expect(outputs[0]).toContain("malformed (archived)");
+    expect(outputs[0]).toContain("unparseable (body-unreadable)");
+    expect(JSON.parse(outputs[1]!)).toMatchObject({ body: {
+      orphans: [{ groupId: "bad-state", state: "malformed", archived: true, archiveActor: "recorded", lastActivity: { at: 400, source: "archived" } }],
+      unplaceable: [{ groupId: "unparseable", reason: "body-unreadable" }],
+    } });
   });
 
   // Mutation: emit the v1 tag for details, or walk the filesystem -> red.

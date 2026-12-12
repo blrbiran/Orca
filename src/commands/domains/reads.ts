@@ -942,11 +942,11 @@ export const READ_ROWS: CommandDef[] = [
     domain: "group", action: "orphans",
     summary: "groups whose repository belongs to no registered project (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible",
     positionals: [], flags: [
-      { name: "details", type: "boolean", summary: "also name bodies that cannot be placed and each orphan's last recorded activity (read-only; no byte counts, no filesystem walk, nothing removed)" },
+      { name: "details", type: "boolean", summary: "with an explicit --control-state-dir: report typed body diagnostics and each orphan's last recorded activity. Read-only, no discovery, no byte counts" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/orphans.js")).runOrphans },
     exitCodes: { 0: "reported (an empty list means every group belongs to a registered project)", 1: "refused here: no projects file, an invalid projects file, or no readable control store" },
-    examples: ["orca group orphans", "orca group orphans --details", "orca group orphans --json"],
+    examples: ["orca group orphans", "orca group orphans --details --control-state-dir /path/to/state", "orca group orphans --json"],
     format: () => "",
   },
   read({ domain: "group", action: "show", summary: "one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view", positionals: [GROUP],

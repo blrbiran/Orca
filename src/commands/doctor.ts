@@ -188,34 +188,25 @@ export async function artifactIntegrityCheck(ctx: CheckContext): Promise<StatusC
 
 export const DOCTOR_CHECKS: readonly Check[] = [...STATUS_CHECKS, agentPathCheck, orcaModesCheck, staleSocketsCheck, ccloopBinCheck, agentWarningsCheck, artifactIntegrityCheck];
 
-/**
- * #670 Slot A: the opt-in `orca doctor --storage` checks. Both are read-only and panel-free (no socket, no start). They
- * are NOT part of DOCTOR_CHECKS: the default doctor's latency and output stay exactly as they were, and the pinned list
- * test is unchanged. A `durationMs` seam keeps the reported time a fact of this run, not a wall-clock assertion in tests.
- */
-
-/** Locate the local store without contacting a panel. Discovery refusals are reported, not treated as clean. */
-async function doctorStateDir(ctx: CheckContext): Promise<string> {
-  const { discoverSocketPath } = await import("../entry/discovery.js");
-  return dirname(discoverSocketPath({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) }));
-}
+/** Storage diagnostics never resolve a state directory through a socket, projects file, or service. */
+const storageScopeUnknown = (subject: string): StatusCheck => ({ level: "warn", subject, fact: "unknown: --storage requires --control-state-dir" });
 
 /**
- * The orphan summary (warn, never fail). It reads the default report -- no details, no filesystem walk -- so a person
+ * The orphan summary (warn, never fail). It uses the common classifier without activity queries or discovery, so a person
  * learns there are groups no project owns, without a healthy install being marked broken. A missing/invalid projects
  * file is "cannot classify", never "every group is an orphan".
  */
 export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck> {
-  const { readOrphanSummary, orphanProjectsFileFor } = await import("../control/orphans.js");
   const subject = "orphan-groups";
+  if (!ctx.stateDirFlag) return storageScopeUnknown(subject);
+  const { readOrphanSummary, orphanProjectsFileFor } = await import("../control/orphans.js");
   try {
-    const stateDir = await doctorStateDir(ctx);
-    const { orphans, unplaceable } = readOrphanSummary(stateDir, orphanProjectsFileFor(envOf(ctx)));
+    const { orphans, unplaceable } = readOrphanSummary(ctx.stateDirFlag, orphanProjectsFileFor(ctx.env));
     if (orphans.length === 0 && unplaceable === 0) return { level: "ok", subject, fact: "no orphan or unplaceable groups" };
     const archived = orphans.filter(group => group.archived).length;
     const ids = orphans.slice(0, 5).map(group => group.groupId).join(", ");
     return { level: "warn", subject,
-      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details` };
+      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details --control-state-dir <dir>` };
   } catch (error) {
     return { level: "warn", subject, fact: `unknown: cannot classify orphans (${(error as Error).message})` };
   }
@@ -228,8 +219,9 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
  */
 export async function controlReferencesCheck(ctx: CheckContext): Promise<StatusCheck> {
   const subject = "control-references";
+  if (!ctx.stateDirFlag) return storageScopeUnknown(subject);
   try {
-    const file = join(await doctorStateDir(ctx), "control.sqlite");
+    const file = join(ctx.stateDirFlag, "control.sqlite");
     const { DatabaseSync } = await import("node:sqlite");
     const db = new DatabaseSync(file, { readOnly: true });
     try {
@@ -256,11 +248,15 @@ export async function controlReferencesCheck(ctx: CheckContext): Promise<StatusC
   }
 }
 
-/** #670 Slot A: the exact list `orca doctor --storage` appends; the default doctor runs none of these. */
+/** #670 Slot A: only these checks run in --storage mode; the default doctor is unchanged. */
 export const STORAGE_CHECKS: readonly Check[] = [orphanGroupsCheck, controlReferencesCheck];
 
 export async function runDoctor(args: ParsedArgs, io: CommandIo, checks: readonly Check[] = DOCTOR_CHECKS): Promise<number> {
-  // --storage is opt-in so the default doctor's latency and output are byte-identical (spec R2.2.6).
-  const selected = args.flags.storage === true ? [...checks, ...STORAGE_CHECKS] : checks;
-  return report(await runChecks(selected, await contextOf(args, io)), args, io, "orca-doctor-v1", true);
+  if (args.flags.storage === true) {
+    // The default checks and even contextOf() can touch service files or sockets. The storage mode uses neither.
+    const { controlStateDir } = args.global;
+    const ctx: CheckContext = { env: io.env, checkout: io.cwd, ...(controlStateDir === undefined ? {} : { stateDirFlag: controlStateDir }) };
+    return report(await runChecks(STORAGE_CHECKS, ctx), args, io, "orca-doctor-v1", true);
+  }
+  return report(await runChecks(checks, await contextOf(args, io)), args, io, "orca-doctor-v1", true);
 }

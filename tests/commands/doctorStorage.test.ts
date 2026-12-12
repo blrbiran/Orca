@@ -1,4 +1,4 @@
-// #670 Slot A: `orca doctor --storage` adds two read-only, panel-free checks. The default doctor must stay byte-identical
+// #670 Slot A: `orca doctor --storage` runs only two read-only, panel-free checks. The default stays byte-identical.
 // (the pinned DOCTOR_CHECKS list test in status.test.ts is untouched); `control-references` fails only on a real SQLite
 // foreign-key violation and reports UNKNOWN -- never ok -- when the store cannot be read.
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { runRegistered } from "../../src/commands/run.js";
 import { openControlStore } from "../../src/control/store.js";
 import { DOCTOR_CHECKS, STORAGE_CHECKS, controlReferencesCheck, orphanGroupsCheck, runDoctor } from "../../src/commands/doctor.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
@@ -28,7 +29,8 @@ async function world(groups: Array<{ id: string; body: string }> = []) {
   } finally { store.close(); }
   const projectsFile = join(root, "projects.json");
   writeFileSync(projectsFile, `${JSON.stringify({ version: 1, projects: [{ id: "example.repo", name: "example", path: "/repos/example" }] }, null, 2)}\n`, { mode: 0o600 });
-  return { root, stateDir, projectsFile };
+  const env = { HOME: root, ORCA_PANEL_DIR: join(root, "panel"), ORCA_CONTROL_DIR: join(root, "control"), ORCA_PROJECTS_FILE: projectsFile };
+  return { root, stateDir, projectsFile, env };
 }
 
 const ctxFor = (stateDir: string, projectsFile: string) => ({ env: { ORCA_PROJECTS_FILE: projectsFile } as NodeJS.ProcessEnv, stateDirFlag: stateDir, checkout: CHECKOUT });
@@ -41,7 +43,7 @@ function ioFor(env: Record<string, string>): { io: CommandIo; out: string[] } {
 }
 
 describe("#670 Slot A: doctor --storage is opt-in", () => {
-  it("leaves the default DOCTOR_CHECKS list exactly as it was and appends exactly the storage checks", () => {
+  it("leaves DOCTOR_CHECKS unchanged and defines exactly the two storage checks", () => {
     expect(DOCTOR_CHECKS.map((check) => check.name)).toEqual([
       "serviceCheck", "panelSocketCheck", "workHealthCheck", "panelHttpCheck", "webBuildCheck", "serviceCodeCheck", "schemaCheck", "agentsTableCheck", "ccloopPinCheck", "ccmemCheck", "skillCheck", "projectsCheck",
       "agentPathCheck", "orcaModesCheck", "staleSocketsCheck", "ccloopBinCheck", "agentWarningsCheck", "artifactIntegrityCheck",
@@ -52,15 +54,30 @@ describe("#670 Slot A: doctor --storage is opt-in", () => {
   // Mutation: append STORAGE_CHECKS unconditionally in runDoctor -> the default run below prints two extra lines, red.
   it("the default doctor prints none of the storage lines", async () => {
     const w = await world([orphan("g1")]);
-    const run = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
+    const run = ioFor(w.env);
     const pinned = async () => ({ level: "ok" as const, subject: "panel", fact: "answering" });
     expect(await runDoctor(args(false, w.stateDir), run.io, [pinned])).toBe(0);
-    expect(run.out.join("")).not.toMatch(/orphan-groups|control-references/);
+    expect(run.out.join("")).toBe('{"schema":"orca-cli-response-v1","status":200,"body":{"schema":"orca-doctor-v1","checks":[{"level":"ok","subject":"panel","fact":"answering"}]}}\n');
+  });
 
-    const stored = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
-    expect(await runDoctor(args(true, w.stateDir), stored.io, [pinned])).toBe(0);
-    expect(stored.out.join("")).toMatch(/orphan-groups/);
-    expect(stored.out.join("")).toMatch(/control-references/);
+  it("--storage uses only explicit scope, ignoring discovered state and service files", async () => {
+    const w = await world([]);
+    mkdirSync(w.env.ORCA_PANEL_DIR, { mode: 0o700 });
+    for (const name of ["service.json", "panel.json"]) writeFileSync(join(w.env.ORCA_PANEL_DIR, name), "{broken", { mode: 0o600 });
+    writeFileSync(w.projectsFile, JSON.stringify({ version: 1, controlStateDir: w.stateDir, projects: [] }));
+    const noScope = ioFor(w.env);
+    expect(await runRegistered(["doctor", "--storage", "--json"], noScope.io)).toBe(0);
+    expect(JSON.parse(noScope.out.join(""))).toEqual({ schema: "orca-cli-response-v1", status: 200, body: {
+      schema: "orca-doctor-v1", checks: ["orphan-groups", "control-references"].map(subject => ({ level: "warn", subject, fact: "unknown: --storage requires --control-state-dir" })),
+    } });
+    const scoped = ioFor(w.env);
+    expect(await runRegistered(["doctor", "--storage", "--control-state-dir", w.stateDir, "--json"], scoped.io)).toBe(0);
+    expect(JSON.parse(scoped.out.join(""))).toEqual({ schema: "orca-cli-response-v1", status: 200, body: {
+      schema: "orca-doctor-v1", checks: [
+        { level: "ok", subject: "orphan-groups", fact: "no orphan or unplaceable groups" },
+        { level: "ok", subject: "control-references", fact: "0 violations of declared SQLite foreign keys" },
+      ],
+    } });
   });
 });
 
@@ -131,19 +148,24 @@ describe("#670 Slot A: control-references check", () => {
     expect(await controlReferencesCheck(ctxFor(join(w.root, "absent"), w.projectsFile))).toMatchObject({ level: "warn", subject: "control-references", fact: expect.stringContaining("unknown") });
   });
 
-  it("reports a failing foreign_key_check (not a failed open) as unknown too", async () => {
+  it("returns warn unknown when SQLite raises a deterministic FK mismatch", async () => {
     const w = await world([]);
-    // A table whose definition SQLite cannot resolve makes `PRAGMA foreign_key_check` throw while the open succeeds.
+    // An FK to a non-unique parent column is malformed even when both tables are empty.
+    const db = new DatabaseSync(join(w.stateDir, "control.sqlite"));
+    try { db.exec("CREATE TABLE mismatch_parent(value TEXT); CREATE TABLE mismatch_child(value TEXT REFERENCES mismatch_parent(value))"); }
+    finally { db.close(); }
+    expect(await controlReferencesCheck(ctxFor(w.stateDir, w.projectsFile))).toEqual({
+      level: "warn", subject: "control-references", fact: 'unknown: cannot check declared foreign keys (foreign key mismatch - "mismatch_child" referencing "mismatch_parent")',
+    });
+  });
+
+  it("does not count a dangling association in an undeclared FK column", async () => {
+    const w = await world([]);
     const db = new DatabaseSync(join(w.stateDir, "control.sqlite"));
     try {
-      db.exec("PRAGMA foreign_keys=OFF");
-      db.exec("CREATE TABLE dangling_ref(id TEXT PRIMARY KEY, parent TEXT REFERENCES absent_parent(id))");
-      db.exec("INSERT INTO dangling_ref VALUES ('r1','nope')");
+      db.prepare("INSERT INTO usage_ledger(applied_at,group_id,source,tokens,quality) VALUES (?,?,?,?,?)").run(100, "absent-group", "pre-ledger", 1, "reported");
     } finally { db.close(); }
-    const check = await controlReferencesCheck(ctxFor(w.stateDir, w.projectsFile));
-    // SQLite resolves an absent parent table as its own failure shape; either a named row (fail) or unknown (warn) is
-    // honest, but `ok` is not.
-    expect(check.level).not.toBe("ok");
+    expect(await controlReferencesCheck(ctxFor(w.stateDir, w.projectsFile))).toEqual({ level: "ok", subject: "control-references", fact: "0 violations of declared SQLite foreign keys" });
   });
 
   it("does not mistake an empty SQLite database or discovery refusal for zero violations", async () => {

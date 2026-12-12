@@ -1,6 +1,7 @@
 // #670 Slot A: the default `orca group orphans` body is frozen; the null/non-object body crash and the archive-marker
 // guard are pinned here. Every path is a temp directory (Rule 17); the store and the projects file must be byte-identical
 // afterwards, so a read cannot have written anything.
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,7 +11,7 @@ import { createHash } from "node:crypto";
 import { openControlStore } from "../../src/control/store.js";
 import { controlRepoKey } from "../../src/panel/controlOptions.js";
 import { readOrphanGroups } from "../../src/control/orphans.js";
-import { formatOrphans } from "../../src/commands/local/orphans.js";
+import { runRegistered } from "../../src/commands/run.js";
 
 const roots: string[] = [];
 afterAll(async () => { for (const root of roots) await rm(root, { recursive: true, force: true }); });
@@ -47,7 +48,7 @@ describe("#670 Slot A: the default orphan report is frozen", () => {
     ]);
     const before = [readFileSync(join(w.stateDir, "control.sqlite")), readFileSync(w.projectsFile)];
     const report = readOrphanGroups(w.stateDir, w.projectsFile);
-    expect(report).toEqual({
+    const expected = {
       schema: "orca-orphan-groups-v1",
       orphans: [
         { groupId: "g-pk", repoId: gone, readable: "gone", archived: false, state: "running" },
@@ -56,8 +57,22 @@ describe("#670 Slot A: the default orphan report is frozen", () => {
       ],
       byRepoId: [{ repoId: gone, readable: "gone", groups: 3, archived: 1 }],
       projectsWithoutGroups: [],
-    });
-    expect(formatOrphans(report)).toContain("3 groups belong to no registered project");
+    };
+    expect(report).toEqual(expected);
+    const check = async (json: boolean) => {
+      const out: string[] = [], err: string[] = [];
+      const env = { HOME: w.root, ORCA_PROJECTS_FILE: w.projectsFile, ORCA_PANEL_DIR: join(w.root, "panel"), ORCA_CONTROL_DIR: join(w.root, "control") };
+      const code = await runRegistered(["group", "orphans", "--control-state-dir", w.stateDir, ...(json ? ["--json"] : [])], {
+        env, cwd: w.root, stdinIsTTY: false, stdout: text => out.push(text), stderr: text => err.push(text),
+      });
+      return { code, stdout: out.join(""), stderr: err.join("") };
+    };
+    expect(await check(true)).toEqual({ code: 0, stderr: "", stdout: `${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: expected })}\n` });
+    expect(await check(false)).toEqual({ code: 0, stderr: "", stdout: [
+      "3 groups belong to no registered project (read-only; the history is kept):",
+      `  g-pk  ${gone}  running`, `  g-plan  ${gone}  done (archived)`, `  g-req  ${gone}  review`,
+      "  next: if a project was removed by mistake, re-add it with orca project add; otherwise the history stays in place", "",
+    ].join("\n") });
     // Read-only: both files are byte-identical.
     expect(readFileSync(join(w.stateDir, "control.sqlite")).equals(before[0]!)).toBe(true);
     expect(readFileSync(w.projectsFile).equals(before[1]!)).toBe(true);
@@ -84,5 +99,21 @@ describe("#670 Slot A: the default orphan report is frozen", () => {
   it("keeps an invalid archive mark reading as not archived in the v1 body, without throwing", async () => {
     const w = await world([{ id: "g-mark", body: body({ status: "done", plan: { repoId: gone }, archived: { at: "x" } }) }]);
     expect(readOrphanGroups(w.stateDir, w.projectsFile).orphans).toEqual([{ groupId: "g-mark", repoId: gone, readable: "gone", archived: false, state: "done" }]);
+  });
+
+  it("retains exit 3 and stderr, not an exit-1 refusal envelope, on SQLite query failure", async () => {
+    const w = await world([]);
+    writeFileSync(join(w.stateDir, "control.sqlite"), "not sqlite");
+    for (const extra of [[], ["--json"]]) {
+      const result = spawnSync(process.execPath, ["--no-warnings", "--import", "tsx", "src/cli.ts", "group", "orphans", "--control-state-dir", w.stateDir, ...extra], {
+        cwd: new URL("../..", import.meta.url), encoding: "utf8", timeout: 10_000,
+        env: { PATH: process.env.PATH, TMPDIR: tmpdir(), HOME: w.root, ORCA_PANEL_DIR: join(w.root, "panel"), ORCA_PROJECTS_FILE: w.projectsFile },
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(3);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toMatch(/^orca: Error: file is not a database\n/);
+      expect(result.stderr).not.toContain("control-store-unreadable");
+    }
   });
 });

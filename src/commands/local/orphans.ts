@@ -6,20 +6,20 @@ import type { CommandIo, ParsedArgs } from "../types.js";
 /**
  * #664: `orca group orphans` -- groups whose repoId no registered project owns, read-only. It exists because a removed
  * project leaves its history behind and nothing could show it: `group list` needs a project, `gc` does not touch groups.
- * Removal is deliberately not offered here (the history is the record; a person decides). The command takes no flags
- * beyond the global ones, opens the store read-only, and works with the panel running or stopped.
- *
- * #670 Slot A: `--details` adds typed unplaceable bodies and SQL last activity; it reads no filesystem beyond the
- * projects file and reports no byte counts. It is still read-only and offers no reclaim.
+ * The store is opened read-only. The default keeps #664's state discovery; --details requires a named directory and
+ * reads only its control store and the projects registry, with no service or socket discovery.
  */
 export async function runOrphans(args: ParsedArgs, io: CommandIo): Promise<number> {
-  // Rule 17: both paths come from the arguments/environment, never from a home directory. `--control-state-dir` skips
-  // service discovery entirely (and with it the panel.json probe); otherwise discovery refuses a broken projects file.
-  const stateDir = resolveStateDirOrRefuse({ stateDirFlag: args.global.controlStateDir, env: io.env });
-  if (stateDir.length === 0) throw new EntryRejection("control-cli-argument-invalid", "--control-state-dir wants a directory, not an empty string");
+  const details = args.flags.details === true;
+  let stateDir = args.global.controlStateDir;
+  if (details) {
+    if (!stateDir) throw new EntryRejection("control-cli-argument-invalid", "--details requires --control-state-dir");
+  } else {
+    stateDir = resolveStateDirOrRefuse({ stateDirFlag: stateDir, env: io.env });
+  }
   const projectsFile = orphanProjectsFileFor(io.env);
   try {
-    const report = args.flags.details === true ? readOrphanDetails(stateDir, projectsFile) : readOrphanGroups(stateDir, projectsFile);
+    const report = details ? readOrphanDetails(stateDir, projectsFile) : readOrphanGroups(stateDir, projectsFile);
     if (args.global.json) io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: report })}\n`);
     else io.stdout(`${report.schema === "orca-orphan-groups-details-v1" ? formatOrphanDetails(report) : formatOrphans(report)}\n`);
     return 0;

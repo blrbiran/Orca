@@ -23,12 +23,12 @@ groups whose repository belongs to no registered project (read-only). A removed 
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
-- `--details`: also name bodies that cannot be placed and each orphan's last recorded activity (read-only; no byte counts, no filesystem walk, nothing removed)
+- `--details`: with an explicit --control-state-dir: report typed body diagnostics and each orphan's last recorded activity. Read-only, no discovery, no byte counts
 - Exit codes: 0 reported (an empty list means every group belongs to a registered project); 1 refused here: no projects file, an invalid projects file, or no readable control store.
 
 ```
 orca group orphans
-orca group orphans --details
+orca group orphans --details --control-state-dir /path/to/state
 orca group orphans --json
 ```
 
