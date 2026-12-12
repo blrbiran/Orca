@@ -7,12 +7,19 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BudgetAmount } from "../../src/control/tokenPolicy.js";
 
-// The package exports only its CLI metadata and test-outcomes API. Use the
-// installed pin for types; the test loads the selected build by file URL.
-type RunLoop = typeof import("../../node_modules/ccloop/dist/src/controller/runLoop.js").runLoop;
-type Contract = Parameters<RunLoop>[0];
-type Adapter = Exclude<Parameters<RunLoop>[2], () => unknown>;
+// Only the S14 controller surface exercised by this harness. The package
+// export map keeps the controller internal, so load the verified build by URL.
+type Adapter = {
+  plan(): Promise<{ summary: string; primaryTargetPaths: string[] }>;
+  execute(context: { attempt: number; worktreePath: string }): Promise<{
+    changedFiles: string[]; diffPatch: string; commandOutputs: []; stdoutStderrLog: string;
+  }>;
+  verify(): Promise<never>;
+};
+type RunLoop = (contract: Record<string, unknown>, runDir: string, adapter: Adapter, hooks: { workGrant: BudgetAmount }) =>
+  Promise<{ status: string; stopReason?: string | null; attemptsUsed: number }>;
 const exec = promisify(execFile);
 const fixture = fileURLToPath(new URL("../fixtures/named-baseline-sampling/base-suite.test.mjs", import.meta.url));
 const reference = fileURLToPath(new URL("../fixtures/named-baseline-sampling/named-baseline-sampling.mjs", import.meta.url));
@@ -85,7 +92,7 @@ test('baseline snapshot equality', () => {
 type World = Awaited<ReturnType<typeof world>>;
 async function controller(w: World, command: string, files: Record<string, string | Buffer>) {
   const runLoop = await pinnedController();
-  const contract: Contract = {
+  const contract = {
     objective: { taskId: "named-baseline", goal: "Write criterion", successCondition: "required check passes", nonGoals: [] },
     context: { repoPath: w.repo, targetPaths: ["product.txt", "test"], relevantDocs: [], buildTestCommands: [], constraints: [] },
     executionPolicy: { autonomyLevel: "L2", maxAttempts: 2, perAttemptTimeoutMs: 25_000, totalRuntimeBudgetMs: 55_000, tokenBudget: 10_000, worktreeRequired: true, partialOutcomeRecoveryWindowMs: 1000 },
