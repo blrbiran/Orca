@@ -368,7 +368,10 @@ function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): Re
         ? "no comparable form in the agreed text." : `${shape.found.map(({ location, signature }) => `${location} \`${signature}\``).join(", ")}.`}`),
       "When a criterion is directly about one of these signatures, its evidence item's `checked` must state the parameter shape you found at the delivered location; if the presented evidence does not show it, say what is missing in `missing`.",
       "A behavioral criterion need not show the signature, and a parameter need not change output.",
-      "The original explicit signature governs unless the receipt confirms an unambiguous alternate form. An accepted omission records a gap and establishes no alternate signature. Treat an unstated finding as a gap even if it lists a possible alternate.",
+      ...(input.criteria.some((criterion) => criterion.amended !== undefined) ? [
+        "For a signature criterion the person amended, its current text takes precedence over the original signature and the acceptance receipt.",
+      ] : []),
+      "For criteria without a signature amendment from the person: The original explicit signature governs unless the receipt confirms an unambiguous alternate form. An accepted omission records a gap and establishes no alternate signature. Treat an unstated finding as a gap even if it lists a possible alternate.",
     ]),
     ...(input.acceptedIdeaShapes === undefined ? [] : ["",
       `Signature findings accepted with draft ${input.acceptedIdeaShapes.draftNo} by ${input.acceptedIdeaShapes.acceptedBy}:`,
@@ -449,11 +452,12 @@ export function reviewInputsOf(store: ControlStore, groupId: string, body: unkno
   const idea = typeof requirement?.idea === "string" ? requirement.idea : latest.statement;
   // #640 disposition: recompute the idea/agreed comparison for the prompt (the view omits it once the draft is accepted),
   // and pass the stored receipt of what the person accepted.
-  const ideaShapes = reviewIdeaCodeShapes(idea, latest);
+  const criteria = currentCriteria(latest.acceptanceCriteria, amendmentsOf(body));
+  const ideaShapes = reviewIdeaCodeShapes(idea, { statement: latest.statement, acceptanceCriteria: criteria });
   const acceptedIdeaShapes = acceptedIdeaShapesSchema.optional().parse(requirement?.acceptedIdeaShapes);
   return { idea, statement: latest.statement,
     // #542 (spec 2026-12-02 edit-accepted-criterion-lite §2.4): the accepted criteria with a person's amendments applied.
-    criteria: currentCriteria(latest.acceptanceCriteria, amendmentsOf(body)), openBranches, plan: reviewPlanOf(store, groupId, body), humanAnswers,
+    criteria, openBranches, plan: reviewPlanOf(store, groupId, body), humanAnswers,
     ...(ideaShapes.length === 0 ? {} : { ideaShapes }), ...(acceptedIdeaShapes === undefined ? {} : { acceptedIdeaShapes }),
     ...(accepted === undefined ? {} : { acceptedConflicts: accepted }) };
 }

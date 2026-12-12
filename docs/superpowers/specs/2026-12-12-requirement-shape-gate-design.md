@@ -70,3 +70,10 @@ Regression anchors must include the full tester-style bullet followed by prose-o
 positive and negative export contexts, and the three consumers of the gate. Existing low-confidence findings retain their
 behavior. Test review prompt wiring through the review input builder if possible. Keep resplit's existing discard rule.
 
+### Implementation review clarification (2026-12-12)
+
+A rejected or example/test occurrence does not cancel an affirmative rewrite. When there is no affirmative rewrite,
+ordinary mixed examples remain advisory. Judge quoted declarations within their line or fenced block; a directly
+introduced example, legacy, reference or negative list remains advisory. A source path may use either supported
+inline-code delimiter. During a rerun, build the shape context from the current criteria and use the person's current
+signature criterion when it explicitly amends the accepted one. The receipt remains historical evidence.

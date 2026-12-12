@@ -98,7 +98,7 @@ function parameter(text: string): string | undefined {
   return slot[1] === undefined ? "_" : "...";
 }
 
-type Signature = { key: string; signature: string; shape: string; parameters: string[]; declared: boolean };
+type Signature = { key: string; signature: string; shape: string; parameters: string[]; declared: boolean; example: boolean };
 
 const skippedCode = /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/.source;
 const keyOf = (name: string): string => name.replace(/\s+/g, "");
@@ -112,18 +112,32 @@ const declarationLead = /^(?:export|declare|signature:)?$/i;
  * explicit export. A bullet marker may lead the line; anything between the path and `exports` (negation, an example
  * lead-in) keeps the old advisory reading.
  */
-const bulletExportAt = /(?:^|\n)[ \t]*(?:[-*+][ \t]+|\d+\.[ \t]+)?`([^`\n]+)`[ \t]+exports[ \t]+$/i;
-const bulletLead = /^[ \t]*(?:[-*+][ \t]+|\d+\.[ \t]+)?/;
+const bulletExportAt = /^(`{1,2})([^`\r\n]+)\1[ \t]+exports[ \t]+$/i;
+const bulletLead = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
 const pathLike = (text: string): boolean => /^[\w.@/-]+$/.test(text) && (text.includes("/") || /\.[A-Za-z0-9]+$/.test(text));
-const exportedAt = (prefix: string, suffix: string): boolean => {
-  const match = bulletExportAt.exec(prefix);
-  return match !== null && pathLike(match[1]!) && /^[ \t]*[.。;]?[ \t]*(?:\r?\n|$)/.test(suffix);
-};
-/** An explicit declaration context: the quote is introduced by Export/Declare/Signature (or a bullet) and stands alone. */
-const declarationAt = (prefix: string, suffix: string): boolean =>
-  declarationLead.test(prefix.replace(bulletLead, "").trim()) && /^[.。;\s]*$/.test(suffix);
+const advisoryProse = /\b(?:not|never|rejects?|without|examples?|legacy|for reference|tests?|assert(?:s|ions?)?)\b/i;
+const testCall = /\b(?:assert|expect|test|it)(?:\s*\.\s*\w+)*\s*\(/;
+const lineEnd = /^[ \t]*[.。;]?[ \t]*\r?$/;
+type QuoteContext = { declaration?: boolean; exported?: boolean; example?: boolean };
 
-function signatures(text: string, inCode: boolean, affirmative = false, exported = false): Signature[] {
+function quoteContext(text: string, quote: CodeQuote): QuoteContext {
+  const lineStart = text.lastIndexOf("\n", quote.start - 1) + 1;
+  const prefix = text.slice(lineStart, quote.start);
+  const end = text.indexOf("\n", quote.end);
+  const suffix = text.slice(quote.end, end < 0 ? undefined : end);
+  const bullet = bulletLead.exec(prefix);
+  // The nearest non-item line can introduce the whole list, not just its first item.
+  const leadIn = bullet !== null || /^[ \t]*(?:`{3,}|~{3,})/.test(text.slice(quote.start, quote.end))
+    ? text.slice(0, lineStart).trimEnd().split("\n").reverse().find((line) => line.trim() !== "" && !bulletLead.test(line)) : undefined;
+  const lead = prefix.slice(bullet?.[0].length ?? 0);
+  const path = bulletExportAt.exec(lead.trimStart())?.[2];
+  const example = (path === undefined && advisoryProse.test(prefix)) || advisoryProse.test(suffix)
+    || (leadIn !== undefined && /(?:^\s*#{1,6}\s|:\s*$)/.test(leadIn) && advisoryProse.test(leadIn));
+  if (example || !lineEnd.test(suffix)) return { example };
+  return { declaration: declarationLead.test(lead.trim()), exported: path !== undefined && pathLike(path) };
+}
+
+function signatures(text: string, inCode: boolean, context: QuoteContext = {}): Signature[] {
   const heads = new RegExp(`${inCode ? `(?:${skippedCode})|` : ""}(?<![\\w$.])(${name})\\s*(?=[<(])`, "g");
   const found: Signature[] = [];
   for (const head of text.matchAll(heads)) {
@@ -146,8 +160,9 @@ function signatures(text: string, inCode: boolean, affirmative = false, exported
     const lead = text.slice(0, head.index);
     const tail = text.slice(args.end);
     found.push({ key, signature: text.slice(head.index, args.end).replace(/\s+/g, " "), shape: parameters.join(","), parameters,
-      declared: (affirmative && declarationHead.test(lead) && /^\s*(?:$|[:;{])/.test(tail))
-        || (exported && lead.trim() === "" && tail.trim() === "") });
+      example: context.example === true || (inCode ? testCall.test(lead) : advisoryProse.test(lead.slice(lead.lastIndexOf("\n") + 1))),
+      declared: (context.declaration === true && declarationHead.test(lead) && /^\s*(?:$|[:;{])/.test(tail))
+        || (context.exported === true && lead.trim() === "" && tail.trim() === "") });
   }
   return found;
 }
@@ -171,9 +186,7 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
   const seen = new Map<string, Signature>();
   for (const quote of codeQuotes(idea)) {
     if (!quote.supported) continue;
-    const prefix = idea.slice(0, quote.start);
-    const suffix = idea.slice(quote.end);
-    for (const signature of signatures(quote.code, true, declarationAt(prefix, suffix), exportedAt(prefix, suffix))) {
+    for (const signature of signatures(quote.code, true, quoteContext(idea, quote))) {
       if (signature.parameters.length < 2 && !signature.parameters[0]?.startsWith("{")) continue;
       const identity = `${signature.key}(${signature.shape})`;
       const previous = seen.get(identity);
@@ -196,9 +209,7 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
     for (const quote of codeQuotes(text)) {
       found.push(...signatures(text.slice(before, quote.start), false));
       if (quote.supported) {
-        const prefix = text.slice(0, quote.start);
-        const suffix = text.slice(quote.end);
-        found.push(...signatures(quote.code, true, declarationAt(prefix, suffix), exportedAt(prefix, suffix)));
+        found.push(...signatures(quote.code, true, quoteContext(text, quote)));
       }
       before = quote.end;
     }
@@ -210,8 +221,11 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
   for (const [key, expected] of byKey) {
     const expectedShapes = new Set(expected.map((entry) => entry.shape));
     const current = hits.filter((hit) => hit.key === key);
-    const equal = current.filter((hit) => expectedShapes.has(hit.shape));
-    const different = current.filter((hit) => !expectedShapes.has(hit.shape));
+    const rewritten = current.some((hit) => hit.declared && !expectedShapes.has(hit.shape));
+    // Low-confidence hits still inform the advisory comparison when there is no affirmative rewrite.
+    const comparable = rewritten ? current.filter((hit) => !hit.example) : current;
+    const equal = comparable.filter((hit) => expectedShapes.has(hit.shape));
+    const different = comparable.filter((hit) => !expectedShapes.has(hit.shape));
     const namesIn = (text: string): boolean => [...text.matchAll(new RegExp(`(?<![\\w$.])${name}`, "g"))].some((match) => keyOf(match[0]) === key);
     const mentioned = fields.some(({ text }) => key.includes(".") || /[a-z][A-Z]/.test(key) ? namesIn(text) : codeQuotes(text).some(({ code }) => namesIn(code)));
     const kind = different.length > 0 && equal.length > 0 ? "mixed"
@@ -222,7 +236,9 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
     const affirmedExport = kind === "unstated" && expected.some((entry) => entry.declared);
     const pair = { key, expected: expected.map(({ signature }) => signature), found: current.map(({ signature, location }) => ({ signature, location })) };
     forms.push(pair);
-    if (kind !== null) findings.push({ ...pair, kind, ...(affirmedExport ? { affirmedExport: true as const } : {}) });
+    if (kind !== null) findings.push({ ...pair, kind,
+      ...(rewritten ? { found: comparable.map(({ signature, location }) => ({ signature, location })) } : {}),
+      ...(affirmedExport ? { affirmedExport: true as const } : {}) });
   }
   if (total > cap) findings.push({ kind: "limit", key: "", expected: [], found: [], skipped: total - cap });
   return { findings, forms };

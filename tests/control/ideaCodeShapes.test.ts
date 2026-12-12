@@ -175,3 +175,24 @@ describe("explicit exports in the idea (#640)", () => {
     expect(negative?.affirmedExport).toBeUndefined();
   });
 });
+
+
+describe("reviewed affirmative context (#640)", () => {
+  const shape = "staleIds(issues, {now})";
+  const bullet = "- `src/x.js` exports `staleIds(issues, {now})`";
+  it.each(["Do not export `staleIds(issues, {now})`", "`assert.throws(() => staleIds(issues, {now}))`", "Tests call `staleIds(issues, {now})` to check the error."])("does not let %s mask an affirmative rewrite", (criterion) => {
+    expect(check(bullet, "- `src/x.js` exports `staleIds(issues, now)`", criterion)[0]?.kind).toBe("changed");
+  });
+  it.each([
+    "Add an aging policy.\n- `export function staleIds(issues, {now})`\n- Sort ascending.",
+    "Add an aging policy.\n- ``src/x.js`` exports `staleIds(issues, {now})`",
+    "- `src/legacy.js` exports `staleIds(issues, {now})`",
+  ])("recognizes a sourced signature or declaration in %s", (idea) => {
+    expect(check(idea, "staleIds returns IDs")[0]?.affirmedExport).toBe(true);
+  });
+  it.each(["Legacy API example only:", "For reference:", "Do not export:"])("keeps the list beneath %s advisory", (lead) => {
+    const [finding] = check(`${lead}\n${bullet}`, "staleIds returns IDs");
+    expect(finding).toMatchObject({kind: "unstated", expected: [shape]});
+    expect(blocksAcceptance(finding!)).toBe(false);
+  });
+});

@@ -42,6 +42,26 @@ async function notPassed(answers: Array<Record<string, unknown>>): Promise<Revie
 const planMiss = () => verdicts({ AC1: "not-met", AC2: "met" }, { AC1: "plan" });
 
 describe("amend one accepted criterion (#542)", () => {
+  it("uses the person's amended signature criterion rather than the accepted shape on rerun (#640)", async () => {
+    const original = "`staleIds(issues, {now})`";
+    const revised = "`staleIds(issues, now)`";
+    const w = await reviewWorld({ criteria: [{ id: "AC1", text: original }, { id: "AC2", text: "b.txt says world" }],
+      answer: () => ({ outcome: "complete", output: planMiss() }) });
+    try {
+      const seeded = JSON.parse(groupBody(w));
+      seeded.requirement.idea = `- \`src/x.js\` exports ${original}`;
+      w.t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(seeded));
+      await w.runAll();
+      await w.t.until(w.driver, () => w.review()?.state === "not-passed", 120);
+      expect(amend(w, { ac: "AC1", text: revised, note: "Use positional parameters." }).result).toMatchObject({ kind: "requirement-criterion-amended" });
+      expect(w.t.service.reviewRerun(w.t.h.command("review-rerun", { note: "Apply the amendment." }))).toMatchObject({ result: { kind: "review-rerun-requested" } });
+      await w.t.until(w.driver, () => w.review()?.state === "not-passed" && w.review()!.rounds.length === 2, 120);
+      const prompt = w.calls[1]!.prompt;
+      expect(prompt).toContain(`- staleIds: idea ${original}; AC1 ${revised}.`);
+      expect(prompt).toContain("For a signature criterion the person amended, its current text takes precedence over the original signature and the acceptance receipt.");
+    } finally { await w.t.h.dispose(); }
+  }, 300000);
+
   // A1, A4, A5a-b, A6, A7.
   it("stores the amendment beside the accepted text; the rerun judges against it; review-fix waits for that rerun", async () => {
     const w = await notPassed([planMiss(), planMiss()]);
