@@ -97,13 +97,26 @@ describe("#670 Slot A: orphan-groups check", () => {
     expect(await orphanGroupsCheck(ctxFor(join(w.root, "absent"), w.projectsFile))).toMatchObject({ level: "warn", subject: "orphan-groups", fact: expect.stringContaining("unknown") });
   });
 
-  // Mutation: return `ok`/an empty orphan list on a broken projects file -> the fact would not say "cannot classify", red.
-  it("reports a broken projects file as cannot-classify, never as every group being an orphan", async () => {
+  it("reports a malformed projects registry with a fixed category in text and JSON", async () => {
     const w = await world([orphan("g1")]);
-    writeFileSync(w.projectsFile, "{not json");
-    const check = await orphanGroupsCheck(ctxFor(w.stateDir, w.projectsFile));
-    expect(check).toMatchObject({ level: "warn", subject: "orphan-groups" });
-    expect(check.fact).toContain("cannot classify orphans");
+    writeFileSync(w.projectsFile, "synthetic label");
+    const argv = ["doctor", "--storage", "--control-state-dir", w.stateDir];
+    const text = ioFor(w.env);
+    expect(await runRegistered(argv, text.io)).toBe(0);
+    expect(text.out.join("")).toBe("warn orphan-groups: unknown: cannot classify orphans (projects registry missing or invalid)\nok control-references: 0 violations of declared SQLite foreign keys\n");
+    const json = ioFor(w.env);
+    expect(await runRegistered([...argv, "--json"], json.io)).toBe(0);
+    expect(JSON.parse(json.out.join("")).body.checks[0]).toEqual({
+      level: "warn", subject: "orphan-groups", fact: "unknown: cannot classify orphans (projects registry missing or invalid)",
+    });
+  });
+
+  it("renders confirmed orphan examples on one line", async () => {
+    const w = await world([orphan("group\nlabel")]);
+    const text = ioFor(w.env);
+    expect(await runRegistered(["doctor", "--storage", "--control-state-dir", w.stateDir], text.io)).toBe(0);
+    expect(text.out.join("")).toContain('1 orphan groups (0 archived), 0 group diagnostics, e.g. "group\\nlabel";');
+    expect(text.out.join("").split("\n")).toHaveLength(3);
   });
 
   it("does not crash on a null group body", async () => {
@@ -127,6 +140,21 @@ describe("#670 Slot A: control-references check", () => {
     // `PRAGMA foreign_key_check` names the child table and its rowid, not the parent's value; the rowid is what a person
     // can inspect (`SELECT * FROM work_items WHERE rowid=?`).
     expect(check.fact).toContain("work_items#1 -> groups");
+  });
+
+  it("renders the declared FK child and parent table names on one line", async () => {
+    const w = await world([]);
+    const db = new DatabaseSync(join(w.stateDir, "control.sqlite"));
+    try {
+      db.exec(`PRAGMA foreign_keys=OFF;
+        CREATE TABLE "parent\nlabel" (id INTEGER PRIMARY KEY);
+        CREATE TABLE "child\nlabel" (pid INTEGER REFERENCES "parent\nlabel"(id));
+        INSERT INTO "child\nlabel" VALUES (123)`);
+    } finally { db.close(); }
+    const text = ioFor(w.env);
+    expect(await runRegistered(["doctor", "--storage", "--control-state-dir", w.stateDir], text.io)).toBe(1);
+    expect(text.out.join("")).toContain('"child\\nlabel"#1 -> "parent\\nlabel" (FK 0)');
+    expect(text.out.join("").split("\n")).toHaveLength(4);
   });
 
   // Mutation 1: return `ok` when the foreign_key_check throws -> the corrupt-store case below is red.
@@ -154,8 +182,14 @@ describe("#670 Slot A: control-references check", () => {
     const db = new DatabaseSync(join(w.stateDir, "control.sqlite"));
     try { db.exec("CREATE TABLE mismatch_parent(value TEXT); CREATE TABLE mismatch_child(value TEXT REFERENCES mismatch_parent(value))"); }
     finally { db.close(); }
-    expect(await controlReferencesCheck(ctxFor(w.stateDir, w.projectsFile))).toEqual({
-      level: "warn", subject: "control-references", fact: 'unknown: cannot check declared foreign keys (foreign key mismatch - "mismatch_child" referencing "mismatch_parent")',
+    const argv = ["doctor", "--storage", "--control-state-dir", w.stateDir];
+    const text = ioFor(w.env);
+    expect(await runRegistered(argv, text.io)).toBe(0);
+    expect(text.out.join("")).toBe("ok orphan-groups: no orphan or unplaceable groups\nwarn control-references: unknown: cannot check declared foreign keys\n");
+    const json = ioFor(w.env);
+    expect(await runRegistered([...argv, "--json"], json.io)).toBe(0);
+    expect(JSON.parse(json.out.join("")).body.checks[1]).toEqual({
+      level: "warn", subject: "control-references", fact: "unknown: cannot check declared foreign keys",
     });
   });
 
@@ -173,7 +207,9 @@ describe("#670 Slot A: control-references check", () => {
     const blank = join(w.root, "blank");
     mkdirSync(blank, { mode: 0o700 });
     new DatabaseSync(join(blank, "control.sqlite")).close();
-    expect(await controlReferencesCheck(ctxFor(blank, w.projectsFile))).toMatchObject({ level: "warn", fact: expect.stringContaining("unknown") });
+    expect(await controlReferencesCheck(ctxFor(blank, w.projectsFile))).toEqual({
+      level: "warn", subject: "control-references", fact: "unknown: no groups table in control store",
+    });
     expect(await controlReferencesCheck(ctxFor("", w.projectsFile))).toMatchObject({ level: "warn", fact: expect.stringContaining("unknown") });
   });
 

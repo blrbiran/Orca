@@ -45,6 +45,19 @@ export class OrphanRefusal extends Error {
   constructor(readonly code: OrphanRefusalCode, message: string) { super(message); }
 }
 
+const scopedRefusalMessages: Record<OrphanRefusalCode, string> = {
+  "control-projects-file-invalid": "projects registry missing or invalid",
+  "control-state-dir-missing": "control state directory unavailable",
+  "control-store-missing": "control store unavailable",
+  "control-store-unreadable": "control store inspection failed",
+};
+
+/** The opt-in commands publish the category, while v1 keeps its original refusal. */
+export function scopedOrphanRefusal(error: unknown): OrphanRefusal {
+  const code = error instanceof OrphanRefusal ? error.code : "control-store-unreadable";
+  return new OrphanRefusal(code, scopedRefusalMessages[code]);
+}
+
 /** The group's repository, as `usageLedger.ts` reads it. */
 function repoIdOf(body: Record<string, unknown>): string | null {
   const pick = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : null);
@@ -128,22 +141,30 @@ export function readOrphanDetails(stateDir: string, projectsFile: string): Orpha
     db.exec("BEGIN"); // Use the same SQLite snapshot for classification and activity.
     const { orphans, byRepoId, projectsWithoutGroups, unplaceable, archivedAt, invalidArchive } = readInventory(db, keys, detailsStateOf);
     const last = new Map<string, LastActivity>();
-    const record = (id: string, at: unknown, source: LastActivity["source"]) => {
-      if (typeof at === "number" && Number.isFinite(at) && at > (last.get(id)?.at ?? -Infinity)) last.set(id, { at, source });
+    const record = (id: string, at: number, source: LastActivity["source"]) => {
+      if (at > (last.get(id)?.at ?? -Infinity)) last.set(id, { at, source });
     };
     // Grouped reads in tie-break order; use one JSON parameter instead of one placeholder per group (SQLite variable limit).
     if (orphans.length > 0) {
       const ids = JSON.stringify(orphans.map(group => group.groupId));
       const inScope = "group_id IN (SELECT value FROM json_each(?))";
       const aggregate = (table: string, value: string, source: LastActivity["source"], extra = "") => {
-        for (const row of db.prepare(`SELECT group_id, max(${value}) AS at FROM ${table} WHERE ${inScope}${extra} GROUP BY group_id`).iterate(ids)) {
-          record(String(row.group_id), row.at, source);
+        // A larger SQLite INTEGER can mask a usable timestamp and fail during JS conversion. Filter before MAX.
+        const statement = db.prepare(`
+          SELECT group_id, max(at) AS at
+          FROM (SELECT group_id, ${value} AS at FROM ${table} WHERE ${inScope}${extra})
+          WHERE typeof(at) IN ('integer', 'real') AND at BETWEEN -${Number.MAX_SAFE_INTEGER} AND ${Number.MAX_SAFE_INTEGER}
+          GROUP BY group_id`);
+        for (const row of statement.iterate(ids)) {
+          if (typeof row.at === "number") record(String(row.group_id), row.at, source);
         }
       };
       aggregate("activity", "at", "activity");
       aggregate("runs", "CASE WHEN json_valid(body) THEN CASE WHEN json_type(body,'$.endedAt') IN ('integer','real') THEN json_extract(body,'$.endedAt') END END", "run-ended");
       aggregate("usage_ledger", "applied_at", "usage-ledger", " AND applied_at > 0");
-      for (const [id, at] of archivedAt) record(id, at, "archived");
+      for (const [id, at] of archivedAt) {
+        if (Number.isSafeInteger(at)) record(id, at, "archived");
+      }
     }
     return { schema: "orca-orphan-groups-details-v1",
       orphans: orphans.map(group => ({

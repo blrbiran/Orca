@@ -1,6 +1,7 @@
 import { EntryRejection } from "../../entry/envelope.js";
 import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
-import { OrphanRefusal, orphanProjectsFileFor, readOrphanDetails, readOrphanGroups, type LastActivity, type OrphanReport, type OrphanReportDetails } from "../../control/orphans.js";
+import { OrphanRefusal, orphanProjectsFileFor, readOrphanDetails, readOrphanGroups, scopedOrphanRefusal, type LastActivity, type OrphanReport, type OrphanReportDetails } from "../../control/orphans.js";
+import { storageIdentifier } from "../storageIdentifier.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
 /**
@@ -17,14 +18,15 @@ export async function runOrphans(args: ParsedArgs, io: CommandIo): Promise<numbe
   } else {
     stateDir = resolveStateDirOrRefuse({ stateDirFlag: stateDir, env: io.env });
   }
-  const projectsFile = orphanProjectsFileFor(io.env);
   try {
+    const projectsFile = orphanProjectsFileFor(io.env);
     const report = details ? readOrphanDetails(stateDir, projectsFile) : readOrphanGroups(stateDir, projectsFile);
     if (args.global.json) io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: report })}\n`);
     else io.stdout(`${report.schema === "orca-orphan-groups-details-v1" ? formatOrphanDetails(report) : formatOrphans(report)}\n`);
     return 0;
   } catch (error) {
-    if (error instanceof OrphanRefusal) throw new EntryRejection(error.code, error.message);
+    const refusal = details ? scopedOrphanRefusal(error) : error;
+    if (refusal instanceof OrphanRefusal) throw new EntryRejection(refusal.code, refusal.message);
     throw error;
   }
 }
@@ -45,7 +47,7 @@ export function formatOrphans(report: OrphanReport): string {
   return lines.join("\n");
 }
 
-/** How a recorded fact reads in the details text: `never` when nothing is recorded, never a zero. */
+/** `never` means no recorded activity. Zero can be a recorded archive timestamp. */
 function activityLine(activity: LastActivity | null): string {
   return activity === null ? "never" : `${activity.at} (${activity.source})`;
 }
@@ -60,15 +62,15 @@ export function formatOrphanDetails(report: OrphanReportDetails): string {
   else {
     lines.push(`${report.orphans.length} group${report.orphans.length === 1 ? "" : "s"} belong to no registered project (details, read-only; the history is kept):`);
     for (const group of report.orphans.slice(0, 50)) {
-      lines.push(`  ${group.groupId}  ${group.repoId}  ${group.state}${group.archived ? " (archived)" : ""}  last recorded activity ${activityLine(group.lastActivity)}`);
+      lines.push(`  ${storageIdentifier(group.groupId)}  ${storageIdentifier(group.repoId)}  ${group.state}${group.archived ? " (archived)" : ""}  last recorded activity ${activityLine(group.lastActivity)}`);
     }
     if (report.orphans.length > 50) lines.push(`  ... ${report.orphans.length - 50} more (--json lists them all)`);
   }
   if (report.unplaceable.length > 0) {
-    lines.push(`${report.unplaceable.length} group${report.unplaceable.length === 1 ? "" : "s"} could not be placed (${report.unplaceable.map((entry) => `${entry.groupId} (${entry.reason})`).join(", ")})`);
+    lines.push(`${report.unplaceable.length} group${report.unplaceable.length === 1 ? "" : "s"} could not be placed (${report.unplaceable.map((entry) => `${storageIdentifier(entry.groupId)} (${entry.reason})`).join(", ")})`);
   }
   if (report.projectsWithoutGroups.length > 0) {
-    lines.push(`${report.projectsWithoutGroups.length} registered project${report.projectsWithoutGroups.length === 1 ? " has" : "s have"} no group in this store: ${report.projectsWithoutGroups.join(", ")}`);
+    lines.push(`${report.projectsWithoutGroups.length} registered project${report.projectsWithoutGroups.length === 1 ? " has" : "s have"} no group in this store: ${report.projectsWithoutGroups.map(storageIdentifier).join(", ")}`);
   }
   lines.push("  read-only: no byte counts, no filesystem walk, and nothing is removed by this build");
   return lines.join("\n");

@@ -23,8 +23,8 @@ interface GroupSeed {
   body: string;
   revision?: number;
   runs?: Array<{ id: string; active?: 0 | 1; body?: Record<string, unknown> }>;
-  activity?: number[];
-  usage?: number[];
+  activity?: Array<number | bigint>;
+  usage?: Array<number | bigint>;
 }
 
 async function world(groups: GroupSeed[]) {
@@ -132,10 +132,72 @@ describe("#670 Slot A: last activity", () => {
     expect(byId.get("g-usage-mark")!.lastActivity).toEqual({ at: 700, source: "usage-ledger" });
   });
 
+  it.each(["activity", "run-ended", "usage-ledger"] as const)("keeps an older %s timestamp when a newer value is out of range", async (source) => {
+    const tooLarge = 9007199254740993n;
+    const seed = {
+      activity: { activity: [120, tooLarge] },
+      "run-ended": { runs: [{ id: "earlier", body: { endedAt: 120 } }, { id: "later", body: { endedAt: Number(tooLarge) } }] },
+      "usage-ledger": { usage: [120, tooLarge] },
+    }[source];
+    const w = await world([orphan("g-range", seed)]);
+    const capture = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
+    expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", w.stateDir, "--json"], capture.io)).toBe(0);
+    expect(JSON.parse(capture.out.join("")).body.orphans[0].lastActivity).toEqual({ at: 120, source });
+  });
 
+  it("allows an archive timestamp of zero and ignores one outside the safe range", async () => {
+    const w = await world([0, Number.MAX_SAFE_INTEGER + 1].map((at, index) => orphan(`g-${index}`, {
+      body: body({ status: "done", plan: { repoId: gone }, archived: { at, actor: "human" } }),
+    })));
+    expect(readOrphanDetails(w.stateDir, w.projectsFile).orphans.map(group => group.lastActivity)).toEqual([{ at: 0, source: "archived" }, null]);
+  });
 });
 
 describe("#670 Slot A: the CLI surface", () => {
+  it("refuses a malformed registry with a fixed category in details and the original v1 message", async () => {
+    const w = await world([]);
+    await writeFile(w.projectsFile, "synthetic label");
+    const env = { HOME: w.root, ORCA_PROJECTS_FILE: w.projectsFile };
+    const base = ["group", "orphans", "--control-state-dir", w.stateDir];
+    const text = ioFor(env);
+    expect(await runRegistered([...base, "--details"], text.io)).toBe(1);
+    expect(text.out.join("")).toBe("orca: control-projects-file-invalid: projects registry missing or invalid\n");
+    const json = ioFor(env);
+    expect(await runRegistered([...base, "--details", "--json"], json.io)).toBe(1);
+    expect(JSON.parse(json.out.join(""))).toEqual({ schema: "orca-cli-response-v1", status: 0, body: {
+      error: { code: "control-projects-file-invalid", message: "projects registry missing or invalid", retryable: false },
+    } });
+    const legacy = ioFor(env);
+    expect(await runRegistered([...base, "--json"], legacy.io)).toBe(1);
+    expect(JSON.parse(legacy.out.join("")).body.error).toEqual({
+      code: "control-projects-file-invalid", message: `${w.projectsFile}: not JSON: Unexpected token 's', "synthetic label" is not valid JSON`, retryable: false,
+    });
+  });
+
+  it("refuses a failed SQLite inspection with a fixed category", async () => {
+    const w = await world([]);
+    await writeFile(join(w.stateDir, "control.sqlite"), "invalid SQLite fixture");
+    const capture = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
+    expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", w.stateDir, "--json"], capture.io)).toBe(1);
+    expect(JSON.parse(capture.out.join("")).body.error).toEqual({
+      code: "control-store-unreadable", message: "control store inspection failed", retryable: false,
+    });
+  });
+
+  it("keeps identifier values in JSON and renders them on a single text line", async () => {
+    const groupId = "group\nlabel";
+    const repoId = "repo\tlabel example";
+    const w = await world([orphan(groupId, { body: body({ status: "done", plan: { repoId } }) }), { id: "ungrouped\rlabel", body: "null" }]);
+    const argv = ["group", "orphans", "--details", "--control-state-dir", w.stateDir];
+    const env = { ORCA_PROJECTS_FILE: w.projectsFile };
+    const text = ioFor(env);
+    expect(await runRegistered(argv, text.io)).toBe(0);
+    expect(text.out.join("")).toContain('  "group\\nlabel"  "repo\\tlabel\\u2028example"  done');
+    expect(text.out.join("")).toContain('"ungrouped\\rlabel" (body-not-an-object)');
+    const json = ioFor(env);
+    expect(await runRegistered([...argv, "--json"], json.io)).toBe(0);
+    expect(JSON.parse(json.out.join("")).body).toMatchObject({ orphans: [{ groupId, repoId }], unplaceable: [{ groupId: "ungrouped\rlabel" }] });
+  });
   it("leaves discovery to v1 and does not probe panel.json or the control root in details", async () => {
     const w = await world([orphan("g1")]);
     const panelDir = join(w.root, "panel");
