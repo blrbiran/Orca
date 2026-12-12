@@ -3,57 +3,61 @@
   "runId": "orca-dev-b64adddc",
   "runtime": "claude-code",
   "sessionRef": "b64adddc-55b1-481e-b0dc-eddf75f1756b",
-  "writtenAt": "2026-12-12T11:51:08.325Z",
-  "head": "44c5ad8c262d3d07cfa1b558fb0408dbd1cf8950",
+  "writtenAt": "2026-12-12T12:12:32.543Z",
+  "head": "e1094ed18ec5d2735dd1aeecdd4ecd67e404d4b4",
   "level": {
     "kind": "reading",
-    "level": 455135,
+    "level": 510185,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 2
   },
   "next": [
-    "Collect the active isolated candidates before integration: #539 Task 1 in /tmp/orca-539-spec.4DyxMOo5/orca; ccmem repair preflight independent review in /tmp/ccmem-repair-implementation.1z2oleAJ/repo; #678 cleanup-stack sub-slice; #670 narrow read-only inventory plan from the design owner.",
-    "Only finished green candidates advance main. Keep original #679/#680 exit 143 and #678 writer-lifecycle rejection. Update the three handoffs staged as drafts under /tmp/paired-handoffs.nXur4jYT, then recheck remotes and live health."
+    "Resume #539 from Orca candidate/539-sampling-reference and the scoped review package review-b463d8be..dc084f39.diff in /tmp/orca-539-spec.4DyxMOo5/orca/.superpowers/sdd/2026-12-12-named-baseline-sampling; complete re-review and Task 2 before considering local merge.",
+    "Resume in ccmem (not Orca) from candidate/635-661-repair-preflight, scoped ledger fix review passed, isolated 67/67. Task 2 backup/transaction/rollback/CLI not on main; verify only synthetic stores.",
+    "#670: retain SQL-only orphan details and FK diagnostics; see design/670-orphan-inventory-draft and the fresh implementation report when it arrives. No reclaim, byte promises, or data deletion."
   ],
   "open": [
-    "Orca deployed verified artifact 44c5ad8c262d-2026-12-12T11-29-56-876Z; status exit 0, exact installed S14 default unary, rollback artifact present. No repin. Backup quick_check ok, no orphan deletion.",
-    "SyncSkill #486/#691 merged and installed. ccmem launchd restored, overdue queue cleared; #635/#661 diagnosis, #684, #525 and #507 evidence merged; ccmem focused repair branch not merged or enabled. Exact ccmem post-merge gate 1623/1623.",
-    "Bench #672 merged, deterministic archive leakage mutation red, restore clean. #679/#680/#682/#672 focused 56/56; not the old wide gate. ccloop handoff merged with no product change. Approved ccloop and ccmem post-commit removed and backups retained.",
-    "T2 exceeded during delegated work. User explicitly waived context-size stops for this session; no audit/control guard was changed. Source push remains conditional on completion; current drafts not pushed."
+    "Orca already deployed exact S14 with default unary; no repin, no service change in this follow-up. SyncSkill CLI switched and ccmem daemon restored. Stable evidence and rollback paths in three handoffs.",
+    "#678 queue isolation is merged in Orca, deterministic old-position RED and candidate plus post-merge 12/12, no skip. Real writer lifecycle and original exit-143 wide receipt remain open; do not retry the old wide gate.",
+    "Orca and ccmem have identically named local candidate refs for ccmem preflight due to a misplaced fetch. 13 accidental ccmem tags removed locally from Orca; Orca originals and both remotes untouched. Do not use the misplaced ref. Use explicit git -C <repo> fetch --no-tags for sibling refs. No push because selected work is incomplete."
   ],
   "awaitingHuman": [
     {
       "kind": "irreversible",
-      "what": "No confirmed live legacy CHECK repair or orphan-history deletion. #670 apply needs a separate retention/accounting design for shared evidence and command/usage history."
+      "what": "Optional cleanup: Orca's local candidate/635-661-repair-preflight is a misplaced copy. Tier 0 blocked deleting it; do not retry or rephrase. Correct branch in ccmem must not be deleted."
+    },
+    {
+      "kind": "irreversible",
+      "what": "No real orphan deletion or legacy ccmem CHECK repair has been requested or performed."
     },
     {
       "kind": "tied-evidence",
-      "what": "#539 exact original external corpus is still unavailable; acceptance evidence must remain labelled synthetic."
+      "what": "The original #539 external fixture remains unavailable; keep synthetic coverage labelled."
     }
   ],
   "measurements": [
     {
       "command": "/usr/bin/git status --short --branch",
       "exitCode": 0,
-      "commit": "44c5ad8c262d3d07cfa1b558fb0408dbd1cf8950",
-      "observedAt": "2026-12-12T11:51:07.734Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-aIarZ3/1.txt"
+      "commit": "e1094ed18ec5d2735dd1aeecdd4ecd67e404d4b4",
+      "observedAt": "2026-12-12T12:12:31.656Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-AAWga0/1.txt"
     },
     {
       "command": "orca status",
       "exitCode": 0,
-      "commit": "44c5ad8c262d3d07cfa1b558fb0408dbd1cf8950",
-      "observedAt": "2026-12-12T11:51:08.121Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-aIarZ3/2.txt"
+      "commit": "e1094ed18ec5d2735dd1aeecdd4ecd67e404d4b4",
+      "observedAt": "2026-12-12T12:12:32.124Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-AAWga0/2.txt"
     },
     {
       "command": "ccmem admin daemon status",
       "exitCode": 0,
-      "commit": "44c5ad8c262d3d07cfa1b558fb0408dbd1cf8950",
-      "observedAt": "2026-12-12T11:51:08.272Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-aIarZ3/3.txt"
+      "commit": "e1094ed18ec5d2735dd1aeecdd4ecd67e404d4b4",
+      "observedAt": "2026-12-12T12:12:32.483Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-AAWga0/3.txt"
     }
   ]
 }
