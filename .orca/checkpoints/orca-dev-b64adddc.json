@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "runId": "orca-dev-b64adddc",
+  "runtime": "claude-code",
+  "sessionRef": "b64adddc-55b1-481e-b0dc-eddf75f1756b",
+  "writtenAt": "2026-12-12T11:22:16.842Z",
+  "head": "1e19fbdc8f916c643a6a43eb2d4f6536d7a6c6b4",
+  "level": {
+    "kind": "reading",
+    "level": 332608,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Qualify and activate the verified SyncSkill distribution with a retained prior build; build and activate the Orca release with exact S14, default unary.",
+    "Read the pending independent #670/#635/#661 spec and #678 implementation hand-backs; stage only verified candidates; #539 plan follows accepted independent review."
+  ],
+  "open": [
+    "Orca #672 benchmark correction fast-forwarded; affected receipt has zero selected, standalone benchmark in both modes and 56 targeted tests passed. Historical #679/#680 receipt remains exit 143; dry-run is not a gate.",
+    "SyncSkill #486/#691 locally fast-forwarded and post-merge build and gate exited 0; staged binary works but installed CLI not switched yet.",
+    "ccmem existing launchd installation restored after verified private backup. Diagnosis/small fixes in isolated candidate; no repair on real data and no release use.",
+    "ccloop and ccmem Qoder post-commit backed up and removed, post-checkout unchanged. No push since new batch started."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "No live orphan purge or ccmem table repair has been requested or executed; keep apply separately gated."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "/usr/bin/git status --short --branch",
+      "exitCode": 0,
+      "commit": "1e19fbdc8f916c643a6a43eb2d4f6536d7a6c6b4",
+      "observedAt": "2026-12-12T11:22:15.711Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-UCKQkR/1.txt"
+    },
+    {
+      "command": "orca status",
+      "exitCode": 1,
+      "commit": "1e19fbdc8f916c643a6a43eb2d4f6536d7a6c6b4",
+      "observedAt": "2026-12-12T11:22:16.233Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-UCKQkR/2.txt"
+    },
+    {
+      "command": "ccmem admin daemon status",
+      "exitCode": 0,
+      "commit": "1e19fbdc8f916c643a6a43eb2d4f6536d7a6c6b4",
+      "observedAt": "2026-12-12T11:22:16.783Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-b64adddc-UCKQkR/3.txt"
+    }
+  ]
+}
