@@ -250,3 +250,21 @@ describe("sentence and container boundaries (#640)", () => {
     expect(check(idea, "staleIds returns IDs.")[0]?.affirmedExport).toBe(true);
   });
 });
+
+
+describe("scanner containment regressions (#640)", () => {
+  const original = "staleIds(issues, {now})";
+  it("restores the parent example list after an embedded blockquote", () => {
+    const statement = ['- For reference:', '  > A fenced example follows.', '', '  ```ts',
+      '  export function staleIds(issues, now)', '  ```'].join("\n");
+    expect(check(`\`${original}\``, statement)).toEqual([{
+      kind: "unstated", key: "staleIds", expected: [original], found: [{ location: "statement", signature: "staleIds(issues, now)" }],
+    }]);
+  });
+  it("keeps a bare signature intact across punctuation in a string default", () => {
+    const statement = 'staleIds(issues, {now = "a. b"})';
+    expect(check(`- \`src/x.js\` exports \`${original}\``, statement)).toEqual([{
+      kind: "statement-only", key: "staleIds", expected: [original], found: [{ location: "statement", signature: statement }],
+    }]);
+  });
+});

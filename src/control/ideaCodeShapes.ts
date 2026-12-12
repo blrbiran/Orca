@@ -133,7 +133,8 @@ function* shapeBlocks(text: string): Generator<Block, void> {
   let block: (Block & { prose: string[] }) | undefined;
   let nextListExample = false, nextFenceExample = false, listExample = false;
   let previousItem: Item | undefined, quoteDepth = 0;
-  const items: Item[] = [];
+  let items: Item[] = [];
+  const outerLists: Array<{ depth: number; items: Item[]; example: boolean }> = [];
   const finish = (): Block | undefined => {
     if (block === undefined) return undefined;
     const prose = block.prose.join(" ").trim();
@@ -165,8 +166,17 @@ function* shapeBlocks(text: string): Generator<Block, void> {
       if (complete !== undefined) yield complete;
     }
     if (depth !== quoteDepth) {
-      items.length = 0;
-      nextListExample = nextFenceExample = listExample = false;
+      if (depth > quoteDepth) {
+        // Only the list items containing this quote can resume when the quote closes.
+        while (items.length > 0 && indent < items.at(-1)!.contentIndent) items.pop();
+        outerLists.push({ depth: quoteDepth, items, example: listExample });
+      } else {
+        while (outerLists.length > 0 && outerLists.at(-1)!.depth > depth) outerLists.pop();
+      }
+      const outer = outerLists.at(-1)?.depth === depth ? outerLists.pop() : undefined;
+      items = outer?.items ?? [];
+      listExample = outer?.example ?? false;
+      nextListExample = nextFenceExample = false;
       quoteDepth = depth;
     }
     if (blank) { afterBlank = true; start = end + 1; continue; }
@@ -249,7 +259,7 @@ function* shapeSentences(text: string): Generator<Block, void> {
   for (const block of shapeBlocks(text)) yield* sentences(text, block);
 }
 
-function* signatures(text: string, inCode: boolean, context: QuoteContext = {}): Generator<Signature, void> {
+function* signatures(text: string, inCode: boolean, context: QuoteContext = {}, exampleAt?: (offset: number) => boolean): Generator<Signature, void> {
   const heads = new RegExp(`${inCode ? `(?:${skippedCode})|` : ""}(?<![\\w$.])(${name})\\s*(?=[<(])`, "g");
   for (const head of text.matchAll(heads)) {
     if (head[1] === undefined) continue;
@@ -270,9 +280,10 @@ function* signatures(text: string, inCode: boolean, context: QuoteContext = {}):
     const parameters = kinds as string[];
     const lead = inCode && (context.declaration || context.exported || !context.example) ? text.slice(0, head.index) : "";
     const tail = context.declaration || context.exported ? text.slice(args.end) : "";
+    const example = context.example === true || exampleAt?.(head.index) === true;
     yield { key, signature: text.slice(head.index, args.end).replace(/\s+/g, " "), shape: parameters.join(","), parameters,
-      example: context.example === true || (inCode && testCall.test(lead)),
-      declared: !context.example && ((context.declaration === true && declarationHead.test(lead) && /^\s*(?:$|[:;{])/.test(tail))
+      example: example || (inCode && testCall.test(lead)),
+      declared: !example && ((context.declaration === true && declarationHead.test(lead) && /^\s*(?:$|[:;{])/.test(tail))
         || (context.exported === true && lead.trim() === "" && tail.trim() === "")) };
   }
 }
@@ -326,15 +337,25 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
     const collect = (scanned: Iterable<Signature>): void => {
       for (const hit of scanned) if (byKey.has(hit.key)) found.push(hit);
     };
-    for (const block of shapeSentences(text)) {
+    for (const block of shapeBlocks(text)) {
+      const contexts = sentences(text, block);
+      let sentence = contexts.next().value;
+      const exampleAt = (position: number): boolean => {
+        while (sentence !== undefined && position >= sentence.end) sentence = contexts.next().value;
+        return sentence?.example === true;
+      };
       let before = block.start;
+      const collectProse = (end: number): void => {
+        // Sentence boundaries classify a hit, but do not cut its arguments or quoted defaults.
+        collect(signatures(text.slice(before, end), false, {}, (offset) => exampleAt(before + offset)));
+      };
       for (const quote of block.quotes) {
         keysIn(quote.code, true);
-        collect(signatures(text.slice(before, quote.start), false, { example: block.example }));
-        if (quote.supported) collect(signatures(quote.code, true, { ...quote.local, example: block.example }));
+        collectProse(quote.start);
+        if (quote.supported) collect(signatures(quote.code, true, { ...quote.local, example: exampleAt(quote.start) }));
         before = quote.end;
       }
-      collect(signatures(text.slice(before, block.end), false, { example: block.example }));
+      collectProse(block.end);
     }
     return found.map((hit) => ({ ...hit, location }));
   });

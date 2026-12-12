@@ -97,3 +97,7 @@ sentences. The review prompt gives guidance; it does not mechanically verify a r
 
 The cap warning is a lower bound: only retained shapes and repetitions seen before the first overflow contribute evidence.
 A later unchecked repetition cannot establish that a retained shape was affirmatively declared.
+
+The fixtures cover a `For reference:` list item with a nested blockquote followed by a fence in the same item:
+the example scope resumes after the quote. They also cover the bare `staleIds(issues, {now = "a. b"})`
+shape: sentence boundaries supply context without cutting the signature or its default value.
