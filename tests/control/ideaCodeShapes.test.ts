@@ -229,3 +229,24 @@ describe("governing Markdown blocks (#640)", () => {
     expect(ideaShapeLine(findings.at(-1)!)).toContain("At least 1 more");
   });
 });
+
+
+describe("sentence and container boundaries (#640)", () => {
+  const shape = "`staleIds(issues, {now})`";
+  const declaration = "`export function staleIds(issues, now)`";
+  it.each([
+    [shape, `Do not export ${shape}.\n${declaration}`],
+    [shape, `Never mutate inputs.\n${declaration}`],
+    [`- \`src/x.js\` exports ${shape}`, `Do not export ${shape}.\n${declaration}`],
+    [shape, `${declaration}\n\n${shape}`],
+  ])("keeps a differing affirmative declaration blocking in %s / %s", (idea, statement) => {
+    expect(check(idea, statement)[0]?.kind).toBe("changed");
+  });
+  it.each([
+    "> > The legacy recipe is an example.",
+    "- For reference:\n  The legacy recipe is an example.",
+  ])("does not carry %s into a top-level fence", (intro) => {
+    const idea = `${intro}\n\n\`\`\`ts\nexport function staleIds(issues, {now}) {}\n\`\`\``;
+    expect(check(idea, "staleIds returns IDs.")[0]?.affirmedExport).toBe(true);
+  });
+});

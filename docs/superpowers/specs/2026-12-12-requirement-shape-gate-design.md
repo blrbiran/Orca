@@ -85,3 +85,15 @@ that context; indented items inherit the introducing item's context. An ordinary
 not itself an example. Affirmative declarations still require local quote syntax, and paths do not identify keys.
 Stop collecting after the first distinct idea shape beyond the 32-shape cap. The advisory overflow count is now a
 lower bound, not a count of the rest of the input.
+
+### Sentence and container boundary (2026-12-12)
+
+A differing affirmative declaration takes precedence over equal or advisory references for the same name. Without an
+affirmative rewrite, mixed examples remain advisory. Negation and example cues are sentence- and container-scoped over
+supported references: inline quotations, quoted declarations in supported fences, and quoted paths immediately followed
+by `exports` and a quoted signature. A soft wrap does not end a sentence. A direct introductory lead-in expires at its
+Markdown container boundary. The scanner does not infer the object of negation in arbitrary prose or carry it across
+sentences. The review prompt gives guidance; it does not mechanically verify a reviewer's interpretation.
+
+The cap warning is a lower bound: only retained shapes and repetitions seen before the first overflow contribute evidence.
+A later unchecked repetition cannot establish that a retained shape was affirmatively declared.

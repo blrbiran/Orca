@@ -118,6 +118,8 @@ const testCall = /\b(?:assert|expect|test|it)(?:\s*\.\s*\w+)*\s*\(/;
 const lineEnd = /^[ \t]*[.。;]?[ \t]*\r?$/;
 type QuoteContext = { declaration?: boolean; exported?: boolean; example?: boolean };
 
+const quoteMarkers = /^[ \t]{0,3}(?:>[ \t]*)+/;
+const sentenceEnd = /[.!?。！？](?=\s|$)/g;
 const heading = /^[ \t]{0,3}#{1,6}(?:[ \t]|$)/;
 const exampleLead = /\b(?:examples?|legacy|for\s+reference)\b/i;
 type LocalQuote = CodeQuote & { local: QuoteContext };
@@ -130,15 +132,17 @@ function* shapeBlocks(text: string): Generator<Block, void> {
   let next = stream.next().value;
   let block: (Block & { prose: string[] }) | undefined;
   let nextListExample = false, nextFenceExample = false, listExample = false;
+  let previousItem: Item | undefined, quoteDepth = 0;
   const items: Item[] = [];
   const finish = (): Block | undefined => {
     if (block === undefined) return undefined;
     const prose = block.prose.join(" ").trim();
     const isHeading = heading.test(prose);
-    nextListExample = isHeading ? exampleLead.test(prose) : /:$/.test(prose) && advisoryProse.test(prose);
-    nextFenceExample = nextListExample || (!isHeading && exampleLead.test(prose));
-    block.example ||= advisoryProse.test(prose);
-    if (items.length > 0) items.at(-1)!.example ||= block.example;
+    const lastSentence = prose.split(sentenceEnd).map((part) => part.trim()).filter(Boolean).at(-1) ?? "";
+    nextListExample = isHeading ? exampleLead.test(prose) : /:$/.test(lastSentence) && advisoryProse.test(lastSentence);
+    nextFenceExample = nextListExample || (!isHeading && exampleLead.test(lastSentence));
+    previousItem = items.at(-1);
+    if (previousItem !== undefined) previousItem.example ||= nextListExample;
     const complete = block;
     block = undefined;
     return complete;
@@ -154,10 +158,16 @@ function* shapeBlocks(text: string): Generator<Block, void> {
     const bullet = bulletLead.exec(line);
     const indent = /^[ \t]*/.exec(line)![0].length;
     const blank = line.trim() === "", headed = heading.test(line);
+    const depth = quoteMarkers.exec(line)?.[0].match(/>/g)?.length ?? (blank ? quoteDepth : 0);
     const fence = next?.fence === true && next.start === start ? next : undefined;
-    if (bullet !== null || blank || headed || fence !== undefined) {
+    if (depth !== quoteDepth || bullet !== null || blank || headed || fence !== undefined) {
       const complete = finish();
       if (complete !== undefined) yield complete;
+    }
+    if (depth !== quoteDepth) {
+      items.length = 0;
+      nextListExample = nextFenceExample = listExample = false;
+      quoteDepth = depth;
     }
     if (blank) { afterBlank = true; start = end + 1; continue; }
     if (headed) items.length = 0;
@@ -171,7 +181,7 @@ function* shapeBlocks(text: string): Generator<Block, void> {
     const inherited = items.at(-1)?.example === true;
     afterBlank = false;
     if (fence !== undefined) {
-      const example = inherited || nextFenceExample;
+      const example = inherited || (previousItem === items.at(-1) && nextFenceExample);
       yield { start, end: fence.end, example, quotes: [{ ...fence, local: { declaration: true } }] };
       next = stream.next().value;
       start = endOfLine(fence.end) + 1;
@@ -205,6 +215,38 @@ function* shapeBlocks(text: string): Generator<Block, void> {
   }
   const complete = finish();
   if (complete !== undefined) yield complete;
+}
+
+/** Split only visible prose, never punctuation inside quote contents. Soft wraps stay in the same sentence. */
+function* sentences(text: string, block: Block): Generator<Block, void> {
+  if (block.example || block.quotes[0]?.fence) { yield block; return; }
+  let start = block.start, cursor = start, quotes: LocalQuote[] = [], prose: string[] = [];
+  function* takeProse(end: number): Generator<Block, void> {
+    const offset = cursor;
+    for (const match of text.slice(offset, end).matchAll(sentenceEnd)) {
+      const stop = offset + match.index + 1;
+      if (stop !== block.end && !/\s/.test(text[stop] ?? "")) continue;
+      prose.push(text.slice(cursor, stop));
+      cursor = stop;
+      yield { start, end: stop, quotes, example: advisoryProse.test(prose.join(" ")) };
+      start = stop;
+      quotes = [];
+      prose = [];
+    }
+    prose.push(text.slice(cursor, end));
+    cursor = end;
+  }
+  for (const quote of block.quotes) {
+    yield* takeProse(quote.start);
+    quotes.push(quote);
+    cursor = quote.end;
+  }
+  yield* takeProse(block.end);
+  if (start < block.end) yield { start, end: block.end, quotes, example: advisoryProse.test(prose.join(" ")) };
+}
+
+function* shapeSentences(text: string): Generator<Block, void> {
+  for (const block of shapeBlocks(text)) yield* sentences(text, block);
 }
 
 function* signatures(text: string, inCode: boolean, context: QuoteContext = {}): Generator<Signature, void> {
@@ -252,7 +294,7 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
   const byKey = new Map<string, Signature[]>();
   let total = 0;
   const seen = new Map<string, Signature>();
-  collect: for (const block of shapeBlocks(idea)) for (const quote of block.quotes) {
+  collect: for (const block of shapeSentences(idea)) for (const quote of block.quotes) {
     if (!quote.supported) continue;
     for (const signature of signatures(quote.code, true, { ...quote.local, example: block.example })) {
       if (signature.parameters.length < 2 && !signature.parameters[0]?.startsWith("{")) continue;
@@ -284,7 +326,7 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
     const collect = (scanned: Iterable<Signature>): void => {
       for (const hit of scanned) if (byKey.has(hit.key)) found.push(hit);
     };
-    for (const block of shapeBlocks(text)) {
+    for (const block of shapeSentences(text)) {
       let before = block.start;
       for (const quote of block.quotes) {
         keysIn(quote.code, true);
@@ -306,8 +348,8 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
     const comparable = rewritten ? current.filter((hit) => !hit.example) : current;
     const equal = comparable.filter((hit) => expectedShapes.has(hit.shape));
     const different = comparable.filter((hit) => !expectedShapes.has(hit.shape));
-    const kind = different.length > 0 && equal.length > 0 ? "mixed"
-      : different.some((hit) => hit.declared) ? "changed"
+    const kind = rewritten ? "changed"
+      : different.length > 0 && equal.length > 0 ? "mixed"
       : equal.length === 0 ? mentions.has(key) ? "unstated" : "not-mentioned"
       : equal.every((hit) => hit.location === "statement") ? "statement-only" : null;
     // #640 disposition: only an explicitly exported idea shape makes the omission itself block.
@@ -318,7 +360,8 @@ function compareShapes(idea: string, agreed: AgreedShapes): { findings: IdeaShap
       ...(rewritten ? { found: comparable.map(({ signature, location }) => ({ signature, location })) } : {}),
       ...(affirmedExport ? { affirmedExport: true as const } : {}) });
   }
-  // Stop at the first extra distinct idea shape; the overflow count is a lower bound.
+  // Stop at the first extra distinct idea shape. The overflow count is a lower bound; later repetitions
+  // cannot add evidence of an explicit export to a retained shape.
   if (total > cap) findings.push({ kind: "limit", key: "", expected: [], found: [], skipped: total - cap });
   return { findings, forms };
 }
