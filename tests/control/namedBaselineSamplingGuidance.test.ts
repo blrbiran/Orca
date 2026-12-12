@@ -35,10 +35,12 @@ it.each([
 
 it("documents the qualified named baseline sampling argv and where to find its receipt", () => {
   const cli = readFileSync(new URL("../../docs/cli.md", import.meta.url), "utf8");
-  const taskGuide = cli.split(/^### `orca task`\n/m)[1]?.split(/^### /m)[0];
-  const subsection = taskGuide?.split(/^#### Named baseline sampling\n/m)[1]?.split(/^#### /m)[0];
+  // Hand-written prose lives outside the generated commands block (drift.test.ts owns that block byte for byte);
+  // find the subsection after the closing marker and stop at the next heading of any level.
+  const afterMarkers = cli.split(/^<!-- \/generated:commands -->\n/m)[1];
+  const subsection = afterMarkers?.split(/^#### Named baseline sampling\n/m)[1]?.split(/^#{1,6} /m)[0];
   const command = subsection?.match(/^```sh\n(node [^\n]+)\n```$/m)?.[1];
-  expect(command, "missing named baseline sampling shell example under orca task").toBeDefined();
+  expect(command, "missing named baseline sampling shell example after the generated commands block").toBeDefined();
 
   // The example uses only bare words and double-quoted variable references, with no embedded spaces.
   const words = command?.split(/[ \t]+/) ?? [];

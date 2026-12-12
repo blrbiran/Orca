@@ -151,22 +151,6 @@ _This is the CLI and development reference, moved verbatim from the README on 20
 - `orca task accept-no-change <group> <task> --note <note>` — accept a task that stopped with no change on its current run as done, with why
 - `orca task settle-usage <group> <task> --acknowledge <acknowledge>` — settle a run's unknown usage (cannot be undone)
 
-#### Named baseline sampling
-
-Use a benchmark-owned required check only when the human-approved requirement or contract already names the intermittent case and cites independent baseline evidence. Human owners approve the fixture and declaration before the task runs. The task cannot authorize or widen the approval or derive it from measurements made during the task. Ask the owner to approve any expansion. Use the ordinary criterion for all other measurements.
-
-The declaration fixes the inner command and arguments, working directory relative to the root, immutable base and tree, and setup (including Node version, dependency inputs, and runner options and environment). It names the exact failing test file and nested test path, the clean and red count vectors, and a stable failure fingerprint specific to the assertion. The reference samples at most twice per check invocation within a deadline and output cap per sample. Each sample starts with a fresh checkout, `HOME`, and `TMPDIR`. Two clean samples, or one clean and one matching red in either order, pass. An unrelated failure, incomplete evidence, or two reds fail.
-
-For the synthetic Node TAP reference, copy `tests/control/fixtures/named-baseline-sampling/namedBaselineSampling.mjs` from the Orca checkout to `test/named-baseline-sampling.mjs` in the target worktree. The approved synthetic base already contains the measured suite at `test/base-suite.test.mjs`, sourced from `tests/control/fixtures/named-baseline-sampling/namedBaselineSampling.test.mjs`. The approved setup uses Node `22.23.4` and supplies the independently controlled stimulus via `ORCA_BASELINE_STIMULUS`, an absolute path outside the worktree.
-
-Set `APPROVED_DECLARATION` and `APPROVED_SHA256` from the approved contract before running the command. The first is the absolute path to the approved declaration in a private directory outside the task worktree. The second is the expected SHA-256 of the declaration's exact bytes as lowercase hex, supplied by the owner through the approved contract. Run the required check from the target worktree root with the approved Node executable on `PATH`.
-
-```sh
-node test/named-baseline-sampling.mjs --declaration "$APPROVED_DECLARATION" --sha256 "$APPROVED_SHA256"
-```
-
-For a first-attempt pass, find the `ORCA_NAMED_BASELINE_V1` receipt in the passed check's evidence in `attempts/1/verify.json` under the run directory. It records the declaration and provenance IDs, measured inputs, sample exits and counts, pass-count differences, and the matching failure identity and fingerprint when present.
-
 ### `orca run`
 
 - `orca run show <run> [--group <group>]` — one run: its entry in the group view, the newest 10 activity rows, the evidence summary
@@ -394,6 +378,22 @@ a stdio MCP server whose one tool runs this CLI (own grammar; `orca help mcp`).
 ```
 
 <!-- /generated:commands -->
+
+#### Named baseline sampling
+
+Use a benchmark-owned required check only when the human-approved requirement or contract already names the intermittent case and cites independent baseline evidence. Human owners approve the fixture and declaration before the task runs. The task cannot authorize or widen the approval or derive it from measurements made during the task. Ask the owner to approve any expansion. Use the ordinary criterion for all other measurements.
+
+The declaration fixes the inner command and arguments, working directory relative to the root, immutable base and tree, and setup (including Node version, dependency inputs, and runner options and environment). It names the exact failing test file and nested test path, the clean and red count vectors, and a stable failure fingerprint specific to the assertion. The reference samples at most twice per check invocation within a deadline and output cap per sample. Each sample starts with a fresh checkout, `HOME`, and `TMPDIR`. Two clean samples, or one clean and one matching red in either order, pass. An unrelated failure, incomplete evidence, or two reds fail.
+
+For the synthetic Node TAP reference, copy `tests/control/fixtures/named-baseline-sampling/namedBaselineSampling.mjs` from the Orca checkout to `test/named-baseline-sampling.mjs` in the target worktree. The approved synthetic base already contains the measured suite at `test/base-suite.test.mjs`, sourced from `tests/control/fixtures/named-baseline-sampling/namedBaselineSampling.test.mjs`. The approved setup uses Node `22.23.4` and supplies the independently controlled stimulus via `ORCA_BASELINE_STIMULUS`, an absolute path outside the worktree.
+
+Set `APPROVED_DECLARATION` and `APPROVED_SHA256` from the approved contract before running the command. The first is the absolute path to the approved declaration in a private directory outside the task worktree. The second is the expected SHA-256 of the declaration's exact bytes as lowercase hex, supplied by the owner through the approved contract. Run the required check from the target worktree root with the approved Node executable on `PATH`.
+
+```sh
+node test/named-baseline-sampling.mjs --declaration "$APPROVED_DECLARATION" --sha256 "$APPROVED_SHA256"
+```
+
+For a first-attempt pass, find the `ORCA_NAMED_BASELINE_V1` receipt in the passed check's evidence in `attempts/1/verify.json` under the run directory. It records the declaration and provenance IDs, measured inputs, sample exits and counts, pass-count differences, and the matching failure identity and fingerprint when present.
 
 After changing `--membership-index` with `orca orchestration set`, run `orca control get health` on the same panel.
 `membershipRead.configured` is the saved setting and `membershipRead.readMode` is the mode loaded at startup. Restart
