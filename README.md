@@ -23,10 +23,10 @@ Orca is the system layer. Some pieces are separate projects:
 
 | Piece | Role | Required? |
 |---|---|---|
-| **Orca** (this repository) | Decides which tasks run, in what order and what in parallel; keeps budgets; records its choices in a decision ledger (`.decisions/`); serves the Web panel. | yes |
-| **ccloop** | Runs **one** task as a loop with an agent CLI (`claude`, `codex` or `omp`). A separate repository, pinned as a git dependency in `package.json` and installed by `npm install`. | yes |
-| **ccmem** | A memory layer. The panel can show it read-only. | optional |
-| **syncskill** | Supplies skills to tasks. | optional |
+| **Orca** (this repository) | Schedules tasks, tracks budgets, records decisions in `.decisions/`, and serves the Web panel. | yes |
+| **[ccloop](https://github.com/blrbiran/ccloop)** | Runs one task with Claude Code, Codex or OMP. Orca installs it from a pinned Git commit. | yes |
+| **[ccmem](https://github.com/blrbiran/ccmem)** | Supplies cross-session memory and receives corrections and run outcomes when configured. | optional |
+| **[SyncSkill](https://github.com/blrbiran/syncskill)** | Supplies a frozen skill snapshot for each task that requests one. | optional |
 
 The flow: an **idea** becomes a **requirement**, the requirement becomes a **group of tasks**, and each task may have
 more than one ccloop run after a retry or continuation. For a repository, finished work lands on **`orca/<groupId>`**;
@@ -39,16 +39,15 @@ lands each member by its own delivery, once per driver round.
 - macOS or Linux (`package.json` lists only `darwin` and `linux`).
 - Node.js 22.13.1 or newer (the control store uses Node's built-in SQLite).
 - git.
-- At least one agent CLI, installed and logged in: Claude Code (`claude`), Codex (`codex`) and/or OMP (`omp`, oh-my-pi).
-  Orca does not install any of them. For OMP, the supported installation shape and a hand-written table entry are in
-  ccloop's README, section 6.4 (`omp`); this README does not repeat an install command.
+- At least one agent CLI, installed and logged in: Claude Code (`claude`), Codex (`codex`) and/or oh-my-pi (`omp`). For
+  OMP configuration and a sample installation entry, see [ccloop's OMP guide](https://github.com/blrbiran/ccloop#65-omp--one-restricted-call-per-phase).
 
 ## Install
 
 ```sh
-git clone <orca-repository-url> <path-to-orca>
-cd <path-to-orca>
-npm install                       # also installs the pinned ccloop
+git clone https://github.com/blrbiran/Orca.git
+cd Orca
+npm ci                            # installs the exact ccloop pin from the lockfile
 npm run build                     # compiles the CLI and builds the Web panel
 ```
 
@@ -58,10 +57,12 @@ To get a global `orca` command, link the checkout:
 npm link                          # puts orca on PATH (in the active node's global bin); npm unlink -g orca removes it
 ```
 
-`bin/orca` runs `dist/cli.js` with `/usr/local/bin/node` when that exists, else with `node` from PATH, because
-`orca panel install` records the node that ran it into the service config. After pulling, run `npm run build`
-and then `orca panel restart` if the service is running. The panel reads the compiled Web files at startup.
-`orca status` and `orca doctor` warn when this checkout's Web bundle is missing or older than its source.
+`bin/orca` uses `/usr/local/bin/node` when present and falls back to `node` on `PATH`. The service records the Node
+executable used during `orca panel install`.
+
+After updating a source checkout, run `npm ci` and `npm run build`. `orca status` identifies a stale Web bundle or a
+ccloop build that differs from the lockfile. For a service running from the checkout, restart it to load the rebuilt
+files. For a service using a release artifact, build and select the new artifact before restarting. See [release commands](docs/cli.md#orca-release).
 Without the link, run every command from the Orca checkout as
 
 ```sh
@@ -73,8 +74,8 @@ one) compiles `dist/cli.js`; `orca panel install` needs it (see [Run the panel a
 
 ## Configure
 
-All configuration is environment variables and command-line flags. Nothing is read from a config file in the
-repository you work on.
+Use environment variables and command-line flags to point Orca at its agents, profiles and state. The panel also
+saves preferences and project registrations under its own state directories.
 
 ### 1. Agents table (needed to run any work)
 
@@ -303,10 +304,10 @@ takes one copy `control.sqlite.bak.<epoch ms>` (mode 0600) beside the database; 
 - Control state (a SQLite store, plus run copies and workspaces beside it) lives under `$ORCA_CONTROL_DIR`
   (default `$HOME/.orca/control/<repo key>` with one `--repo`). With more than one `--repo` there is no single key to name it
   after, so you must also pass `--control-state-dir <path>`.
-  This build upgrades that store (`control.sqlite`) to schema version 20 on its first start (from any older version),
-  and the upgrade is one-way (an older build refuses a newer store with `control-schema-unsupported`). It writes a
-  `VACUUM INTO` copy named `control.sqlite.pre-v<n>-<timestamp>` beside the store before it migrates, but still back up
-  `control.sqlite` yourself before the first start of a new build.
+  Orca upgrades supported older stores at startup and writes a `control.sqlite.pre-v<n>-<timestamp>` copy before
+  migrating. After a successful migration it keeps the three newest copies it created. Older Orca builds can refuse
+  the upgraded store with `control-schema-unsupported`. Take a separate snapshot with
+  [`orca store backup`](docs/cli.md#orca-store) before upgrading an existing installation.
 - Decisions and Metrics read the `.decisions/` ledgers of every `--repo`, plus every repository found under
   `--root <dir>` if you pass it.
 - Reviews and corrections you record in the panel go to `$ORCA_CORRECTIONS_DIR` (default `$HOME/.orca`).
@@ -372,7 +373,7 @@ The import form uses registered plans for the selected project; if several exist
 
 | Variable | Effect |
 |---|---|
-| `ORCA_CCMEM_BIN` = absolute path to `ccmem` | turns on the read-only **Memory** section. Opening it starts ccmem, and ccmem may migrate its own data directory when it opens it. Unset: ccmem is never started. |
+| `ORCA_CCMEM_BIN` = absolute path to `ccmem` | Enables the **Memory** view and the memory bundle for new runs. With task control enabled, it also enables correction and run-outcome writeback by default. See [Memory](#memory) for the writer flags. |
 | `ORCA_SYNCSKILL_BIN` = absolute path to `syncskill` | lets a loop task declare `"skills": {"profile": "<name>"}` or `"skills": {"names": ["<skill>", ...]}`. Frozen task skills work with **Claude, Codex and OMP** installations. Other agent kinds are refused (`skills-unsupported-agent`); frozen task skills play no part in clarification or estimation. Unset: Orca never starts syncskill. |
 
 ## Start the panel
@@ -546,7 +547,7 @@ A group's `state` is one of seven values (the server's group summary). From the 
 | `running` | Set by the control store's direct claim, continuation and retry paths, and when a handoff checkpoint settles on a group that is not stopped. A Web Start's first claim does not set it (see below). |
 | `review` | Set when a run's checkpoint is committed, unless the group is `blocked`. It does not stop dispatch: `ready`, `running` and `review` all accept new runs. |
 | `blocked` | A plan group whose run used more than its grant on some dimension. A later checkpoint does not clear it; **Retry task** moves it back to `running`. |
-| `done` | Part of the vocabulary and shown as completed, but no code sets it on a group today. Progress is per task: `completion` counts finished tasks. |
+| `done` | Moves here automatically after the tasks are delivered and the required group acceptance is satisfied. A controller review group can also complete after its verdict is recorded. |
 
 A Web **Start** only queues a start wake and marks the task, so the group keeps state `ready` while its first run executes.
 The summary therefore carries `executionPending` (an undelivered start, no-start, resume or continuation wake, an active run, or a
@@ -692,10 +693,8 @@ commands for that project. Archiving is refused while a schedule uses the entry.
   saved-result recovery and branch/PR delivery are refused on its groups.
 - Flows ship with the templates under `flows/builtin/`; there is no UI to publish a new one.
 - No Orca command writes the profile snapshot; you write it by hand.
-- Paid acceptance runs against real agents so far are **n=1** each: they show the path works, not how reliably.
-- The control store only shrinks through `orca gc`. `artifacts/` is reclaimed only with `--include-artifacts`, only for
-  what retired runs and archived groups alone name, and most of it is usually held by groups still open (see
-  [Disk use](#disk-use-and-what-orca-gc-does-not-reclaim)), so a long-lived install grows by every run's evidence.
+- Long-lived installations accumulate run evidence. See [disk use and cleanup](#disk-use-and-what-orca-gc-does-not-reclaim)
+  to find what is eligible for reclamation.
 
 ## Safety: what Orca will and will not do
 
@@ -732,7 +731,7 @@ commands for that project. Archiving is refused while a schedule uses the entry.
 | `$ORCA_CORRECTIONS_DIR` (default `$HOME/.orca`) | reviews and corrections from the panel or `orca dev correct` |
 | `$ORCA_VAULT_DIR` (default `$HOME/.orca/vault`) | the flow kernel and control plane: one private bare repository per folder project or flow folder |
 | a folder project's or a flow's folder | the driver: a group's finished work, written file by file (never over a file that changed under it) |
-| ccmem's data directory | ccmem itself, when the Memory section opens it (it may migrate it) |
+| ccmem's data directory | ccmem, when it receives corrections or run outcomes through the optional CLI integration |
 
 ## Disk use, and what `orca gc` does not reclaim
 
