@@ -3,47 +3,48 @@
   "runId": "orca-dev-44622c44",
   "runtime": "claude-code",
   "sessionRef": "44622c44-5241-429d-89c5-4806e044de93",
-  "writtenAt": "2026-12-12T03:53:09.817Z",
-  "head": "dd9f82a5f71d3292a4e8c5b700c0cd003803dd01",
+  "writtenAt": "2026-12-12T04:09:21.175Z",
+  "head": "5685a2a5d28f19f4c56bf9c230254b0d9ca2ef7c",
   "level": {
     "kind": "reading",
-    "level": 333936,
+    "level": 460320,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Implement SyncSkill #687 build digest order plus stamp relocation after independent review",
-    "Implement Orca #640 requirement shape gate after review; then #671 membership readMode visibility",
-    "ccmem #635/#661 read-only diagnostics candidate apply and Qoder gate check",
-    "SyncSkill #626/#629 migration diagnostics for legacy absolute git sources",
-    "Four-repo README/About/summary wrap-up and handoff updates; final push per allow-push"
+    "Finish #671 in /private/tmp/orca-671.0v999wka/repo, run targeted and affected gates and review before merging",
+    "Receive and independently review #640 and #626 candidates from isolated clones, integrate only verified tickets",
+    "#678 remains evidence-gated; prove every case-owned writer exits before deleting test directories",
+    "Update the three handoffs and report issue dispositions and whether session push authorization still applies"
   ],
   "open": [
-    "Fixture gate setup-exact-main.log ended exit 143 with no Vitest JSON after #679/#680 merge; receipt kept, gate not restarted",
-    "Orca main checkout installed ccloop is stale f49f748 while package lock pins 8f520378; do not npm ci in the main checkout"
+    "SyncSkill #687 build identity merged locally; final candidate and post-merge gates succeeded in isolated checkout; live CLI untouched",
+    "Orca #679/#680 original combined gate terminated 143 without Vitest JSON; do not restart it",
+    "S14 remains unary and ccloop package pin unchanged",
+    "ccmem #635/#661 patch applies to current base and 11 targeted tests pass in an isolated clone; keep original repo unapplied"
   ],
   "awaitingHuman": [
     {
       "kind": "named-authorization",
-      "what": "ccmem/ccmem Qoder post-commit hook remains installed; do not run or bypass before human approves"
+      "what": "Check ccmem and ccloop effective Qoder post-commit hooks before further commits. README commits were made before checking executable hooks; their actual follow-on effects are unverified."
     }
   ],
   "measurements": [
     {
       "command": "python3 -I /tmp/orca-1212-followup.yBYkQG/read-gate-receipts.py",
       "exitCode": 0,
-      "commit": "dd9f82a5f71d3292a4e8c5b700c0cd003803dd01",
-      "observedAt": "2026-12-12T03:53:09.711Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-VmLV8u/1.txt"
+      "commit": "5685a2a5d28f19f4c56bf9c230254b0d9ca2ef7c",
+      "observedAt": "2026-12-12T04:09:21.035Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-Bn8FvP/1.txt"
     },
     {
-      "command": "git -C /Users/biran/code/skills/orca/Orca status --short",
+      "command": "/usr/bin/git -C /Users/biran/code/skills/orca/Orca status --short",
       "exitCode": 0,
-      "commit": "dd9f82a5f71d3292a4e8c5b700c0cd003803dd01",
-      "observedAt": "2026-12-12T03:53:09.756Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-VmLV8u/2.txt"
+      "commit": "5685a2a5d28f19f4c56bf9c230254b0d9ca2ef7c",
+      "observedAt": "2026-12-12T04:09:21.104Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-44622c44-Bn8FvP/2.txt"
     }
   ]
 }
