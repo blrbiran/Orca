@@ -188,6 +188,79 @@ export async function artifactIntegrityCheck(ctx: CheckContext): Promise<StatusC
 
 export const DOCTOR_CHECKS: readonly Check[] = [...STATUS_CHECKS, agentPathCheck, orcaModesCheck, staleSocketsCheck, ccloopBinCheck, agentWarningsCheck, artifactIntegrityCheck];
 
+/**
+ * #670 Slot A: the opt-in `orca doctor --storage` checks. Both are read-only and panel-free (no socket, no start). They
+ * are NOT part of DOCTOR_CHECKS: the default doctor's latency and output stay exactly as they were, and the pinned list
+ * test is unchanged. A `durationMs` seam keeps the reported time a fact of this run, not a wall-clock assertion in tests.
+ */
+
+/** Locate the local store without contacting a panel. Discovery refusals are reported, not treated as clean. */
+async function doctorStateDir(ctx: CheckContext): Promise<string> {
+  const { discoverSocketPath } = await import("../entry/discovery.js");
+  return dirname(discoverSocketPath({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) }));
+}
+
+/**
+ * The orphan summary (warn, never fail). It reads the default report -- no details, no filesystem walk -- so a person
+ * learns there are groups no project owns, without a healthy install being marked broken. A missing/invalid projects
+ * file is "cannot classify", never "every group is an orphan".
+ */
+export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck> {
+  const { readOrphanSummary, orphanProjectsFileFor } = await import("../control/orphans.js");
+  const subject = "orphan-groups";
+  try {
+    const stateDir = await doctorStateDir(ctx);
+    const { orphans, unplaceable } = readOrphanSummary(stateDir, orphanProjectsFileFor(envOf(ctx)));
+    if (orphans.length === 0 && unplaceable === 0) return { level: "ok", subject, fact: "no orphan or unplaceable groups" };
+    const archived = orphans.filter(group => group.archived).length;
+    const ids = orphans.slice(0, 5).map(group => group.groupId).join(", ");
+    return { level: "warn", subject,
+      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details` };
+  } catch (error) {
+    return { level: "warn", subject, fact: `unknown: cannot classify orphans (${(error as Error).message})` };
+  }
+}
+
+/**
+ * SQLite foreign-key integrity (fail only on a real violation). `PRAGMA foreign_key_check` names every row whose parent
+ * is absent. A store that cannot be read is reported as UNKNOWN (warn), never ok: "we could not check" must not read as
+ * "there is nothing wrong". No no-FK census is included in this slice.
+ */
+export async function controlReferencesCheck(ctx: CheckContext): Promise<StatusCheck> {
+  const subject = "control-references";
+  try {
+    const file = join(await doctorStateDir(ctx), "control.sqlite");
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(file, { readOnly: true });
+    try {
+      db.exec("PRAGMA busy_timeout=5000; BEGIN");
+      // A zero-byte or unrelated SQLite file can pass the pragma without having any control tables to check.
+      if (db.prepare("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='groups'").get() === undefined) {
+        return { level: "warn", subject, fact: `unknown: no groups table in ${file}` };
+      }
+      let count = 0;
+      const examples: string[] = [];
+      const check = db.prepare("PRAGMA main.foreign_key_check");
+      check.setReadBigInts(true);
+      for (const row of check.iterate()) {
+        count++;
+        if (examples.length < 5) examples.push(`${row.table}#${row.rowid ?? "?"} -> ${row.parent} (FK ${row.fkid})`);
+      }
+      if (count === 0) return { level: "ok", subject, fact: "0 violations of declared SQLite foreign keys" };
+      return { level: "fail", subject,
+        fact: `${count} SQLite foreign-key violation${count === 1 ? "" : "s"}: ${examples.join(", ")}${count > examples.length ? `, and ${count - examples.length} more` : ""}`,
+        fix: "inspect the named rows and verify available backups; do not delete rows by hand" };
+    } finally { db.close(); }
+  } catch (error) {
+    return { level: "warn", subject, fact: `unknown: cannot check declared foreign keys (${(error as Error).message})` };
+  }
+}
+
+/** #670 Slot A: the exact list `orca doctor --storage` appends; the default doctor runs none of these. */
+export const STORAGE_CHECKS: readonly Check[] = [orphanGroupsCheck, controlReferencesCheck];
+
 export async function runDoctor(args: ParsedArgs, io: CommandIo, checks: readonly Check[] = DOCTOR_CHECKS): Promise<number> {
-  return report(await runChecks(checks, await contextOf(args, io)), args, io, "orca-doctor-v1", true);
+  // --storage is opt-in so the default doctor's latency and output are byte-identical (spec R2.2.6).
+  const selected = args.flags.storage === true ? [...checks, ...STORAGE_CHECKS] : checks;
+  return report(await runChecks(selected, await contextOf(args, io)), args, io, "orca-doctor-v1", true);
 }

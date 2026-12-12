@@ -33,10 +33,12 @@ export const META_ROWS: CommandDef[] = [
   },
   {
     domain: "doctor", action: null, summary: "status's checks plus slower ones (agent CLIs on the service PATH, ~/.orca modes, stale sockets), with one fix line per failure (read-only)",
-    positionals: [], flags: [], access: "panel-local",
+    positionals: [], flags: [
+      { name: "storage", type: "boolean", summary: "also run the opt-in storage checks: orphan groups (warn) and SQLite foreign-key integrity (fail on a violation, unknown when unreadable). Read-only, panel-free, and adds time" },
+    ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../doctor.js")).runDoctor },
     exitCodes: { 0: "every check ok (warnings allowed)", 1: "a check failed" },
-    examples: ["orca doctor"], format: () => "",
+    examples: ["orca doctor", "orca doctor --storage"], format: () => "",
   },
   {
     domain: "version", action: null, summary: "the CLI's version (the orca-control skill's version: should equal it)",

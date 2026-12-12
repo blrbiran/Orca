@@ -1,21 +1,20 @@
-// #664: after a restart wiped /private/tmp, the control store still held groups whose project had been removed from
-// projects.json -- 17 archived groups under 3 repoIds nothing registered. `orca group list` cannot show them (they have
-// no project) and `orca gc` does not touch groups, so there was no way to even see them. This command lists them,
-// read-only; removing one stays a person's decision (it is the project registration that went away, not the history).
+// #664: a removed project leaves its groups in the control store. List them even when `group list` cannot.
+// #670 Slot A adds SQL-only diagnostics; this module neither changes retention nor authorizes removal.
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { projectsFilePath, readProjectsFile } from "../panel/projectsFile.js";
 import { controlRepoKey } from "../panel/controlOptions.js";
-import { terminalKindOf } from "./archivedMark.js";
+import { archivedMarkOf } from "./archivedMark.js";
 
-/** `controlRepoKey`'s shape: a readable part, a dash, then the first 8 hex of sha256(projectKey). */
 const REPO_KEY = /^(.*?)-([0-9a-f]{8})$/;
+const readableOf = (repoId: string): string | null => REPO_KEY.exec(repoId)?.[1] ?? null;
 
 export interface OrphanGroup {
   groupId: string;
   repoId: string;
-  /** The readable half of the repoId (what the project key was sanitised to), null for an id of another shape. */
+  /** The readable half of the repoId, null for an id of another shape. */
   readable: string | null;
   archived: boolean;
   state: string;
@@ -24,8 +23,14 @@ export interface OrphanReport {
   schema: "orca-orphan-groups-v1";
   orphans: OrphanGroup[];
   byRepoId: Array<{ repoId: string; readable: string | null; groups: number; archived: number }>;
-  /** Registered projects (repo or multi-dir) whose repoId no group in this store names. */
   projectsWithoutGroups: string[];
+}
+export type UnplaceableReason = "body-unreadable" | "body-not-an-object" | "no-repo-id" | "archive-mark-invalid";
+export interface LastActivity { at: number; source: "activity" | "run-ended" | "usage-ledger" | "archived" }
+export interface OrphanReportDetails extends Omit<OrphanReport, "schema" | "orphans"> {
+  schema: "orca-orphan-groups-details-v1";
+  orphans: Array<OrphanGroup & { lastActivity: LastActivity | null }>;
+  unplaceable: Array<{ groupId: string; reason: UnplaceableReason }>;
 }
 
 export type OrphanRefusalCode = "control-projects-file-invalid" | "control-state-dir-missing" | "control-store-missing" | "control-store-unreadable";
@@ -33,57 +38,110 @@ export class OrphanRefusal extends Error {
   constructor(readonly code: OrphanRefusalCode, message: string) { super(message); }
 }
 
-const readableOf = (repoId: string): string | null => REPO_KEY.exec(repoId)?.[1] ?? null;
-
-/** The group's repository, read exactly as the rest of the control plane reads it (`usageLedger.ts` `groupRepoIdOf`). */
+/** The group's repository, as `usageLedger.ts` reads it. */
 function repoIdOf(body: Record<string, unknown>): string | null {
   const pick = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : null);
   return pick((body.plan as { repoId?: unknown } | undefined)?.repoId) ?? pick((body.requirement as { repoId?: unknown } | undefined)?.repoId) ?? pick(body.projectKey);
 }
 
-export function readOrphanGroups(stateDir: string, projectsFile: string): OrphanReport {
-  if (!existsSync(stateDir)) throw new OrphanRefusal("control-state-dir-missing", `no control state directory at ${stateDir}`);
-  // A missing projects file is refused with the same code and a message that says why: with no registrations, every
-  // group would read as an orphan, which is a false answer, not an empty one.
-  if (!existsSync(projectsFile)) throw new OrphanRefusal("control-projects-file-invalid", `no projects file at ${projectsFile}; with no registered projects every group would read as an orphan`);
-  const read = readProjectsFile(projectsFile);
-  if (read.kind !== "valid") throw new OrphanRefusal("control-projects-file-invalid", `${projectsFile}: ${read.kind === "invalid" ? read.reason : "not readable"}`);
-  // Registered ids: every repo entry and every multi-dir project (projectRegistry.ts gives both `controlRepoKey(id)`).
-  const registeredKeys = [...read.config.projects.map((project) => project.id), ...(read.config.multiDirProjects ?? []).map((project) => project.id)];
+function readInventory(db: DatabaseSync, registeredKeys: string[]) {
   const registered = new Set(registeredKeys.map(controlRepoKey));
-  const storeFile = join(stateDir, "control.sqlite");
-  if (!existsSync(storeFile)) throw new OrphanRefusal("control-store-missing", `no control store at ${storeFile}`);
-
-  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
-  let db;
-  // Read-only, like `gc.ts`: never the store opener, which takes the service lock and writes owner.json even for a read.
-  try { db = new DatabaseSync(storeFile, { readOnly: true }); }
-  catch (error) { throw new OrphanRefusal("control-store-unreadable", `${storeFile}: ${(error as Error).message}`); }
-  try {
-    db.exec("PRAGMA busy_timeout=5000");
-    const rows = db.prepare("SELECT id, body FROM groups ORDER BY id").all() as Array<{ id: string; body: string }>;
-    const orphans: OrphanGroup[] = [];
-    const seen = new Set<string>();
-    for (const row of rows) {
-      let body: Record<string, unknown>;
-      try { body = JSON.parse(String(row.body)) as Record<string, unknown>; }
-      catch { continue; } // an unreadable body has no repoId to place; the summary's damage list owns it
-      const repoId = repoIdOf(body);
-      if (repoId === null) continue;
-      seen.add(repoId);
-      if (registered.has(repoId)) continue;
-      // The mark itself decides archived/closed. A mark that does not parse reads as neither here, as it does elsewhere.
-      let archived = false;
-      try { archived = terminalKindOf(body) !== null; } catch { archived = false; }
-      orphans.push({ groupId: String(row.id), repoId, readable: readableOf(repoId), archived, state: String(body.status ?? "unknown") });
+  const seen = new Set<string>();
+  const orphans: OrphanGroup[] = [];
+  const unplaceable: OrphanReportDetails["unplaceable"] = [];
+  const archivedAt = new Map<string, number>();
+  const counts = new Map<string, OrphanReport["byRepoId"][number]>();
+  const note = (groupId: string, reason: UnplaceableReason) => unplaceable.push({ groupId, reason });
+  for (const row of db.prepare("SELECT id, body FROM groups ORDER BY id").iterate()) {
+    const groupId = String(row.id);
+    let parsed: unknown;
+    try { parsed = JSON.parse(String(row.body)); }
+    catch { note(groupId, "body-unreadable"); continue; }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      note(groupId, "body-not-an-object"); continue;
     }
-    const byRepoId = [...new Set(orphans.map((group) => group.repoId))].sort().map((repoId) => {
-      const mine = orphans.filter((group) => group.repoId === repoId);
-      return { repoId, readable: readableOf(repoId), groups: mine.length, archived: mine.filter((group) => group.archived).length };
-    });
-    const projectsWithoutGroups = registeredKeys.filter((key) => !seen.has(controlRepoKey(key))).sort();
+    const body = parsed as Record<string, unknown>;
+    const repoId = repoIdOf(body);
+    if (repoId === null) { note(groupId, "no-repo-id"); continue; }
+    seen.add(repoId);
+    if (registered.has(repoId)) continue;
+    let mark = null;
+    try { mark = archivedMarkOf(body); }
+    catch { note(groupId, "archive-mark-invalid"); } // Still an orphan by identity; v1 keeps archived=false.
+    if (mark !== null) archivedAt.set(groupId, mark.at);
+    const readable = readableOf(repoId);
+    let state: string;
+    try { state = String(body.status ?? "unknown"); } catch { state = "unknown"; }
+    orphans.push({ groupId, repoId, readable, archived: mark !== null, state });
+    const count = counts.get(repoId) ?? { repoId, readable, groups: 0, archived: 0 };
+    count.groups++;
+    if (mark !== null) count.archived++;
+    counts.set(repoId, count);
+  }
+  const byRepoId = [...counts.keys()].sort().map(id => counts.get(id)!);
+  const projectsWithoutGroups = registeredKeys.filter(key => !seen.has(controlRepoKey(key))).sort();
+  return { orphans, byRepoId, projectsWithoutGroups, unplaceable, archivedAt };
+}
+
+function withInventory<T>(stateDir: string, projectsFile: string, read: (db: DatabaseSync, keys: string[]) => T): T {
+  if (!existsSync(stateDir)) throw new OrphanRefusal("control-state-dir-missing", `no control state directory at ${stateDir}`);
+  if (!existsSync(projectsFile)) throw new OrphanRefusal("control-projects-file-invalid", `no projects file at ${projectsFile}; with no registered projects every group would read as an orphan`);
+  let projects: ReturnType<typeof readProjectsFile>;
+  try { projects = readProjectsFile(projectsFile); }
+  catch (error) { throw new OrphanRefusal("control-projects-file-invalid", `${projectsFile}: ${(error as Error).message}`); }
+  if (projects.kind !== "valid") throw new OrphanRefusal("control-projects-file-invalid", `${projectsFile}: ${projects.kind === "invalid" ? projects.reason : "not readable"}`);
+  const keys = [...projects.config.projects.map(project => project.id), ...(projects.config.multiDirProjects ?? []).map(project => project.id)];
+  const file = join(stateDir, "control.sqlite");
+  if (!existsSync(file)) throw new OrphanRefusal("control-store-missing", `no control store at ${file}`);
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+  let db: DatabaseSync | undefined;
+  try {
+    // The store opener would take the service lock. Inventory must never do so.
+    db = new DatabaseSync(file, { readOnly: true });
+    db.exec("PRAGMA busy_timeout=5000; BEGIN");
+    return read(db, keys);
+  } catch (error) { throw new OrphanRefusal("control-store-unreadable", `${file}: ${(error as Error).message}`); }
+  finally { db?.close(); }
+}
+
+export function readOrphanGroups(stateDir: string, projectsFile: string): OrphanReport {
+  return withInventory(stateDir, projectsFile, (db, keys) => {
+    const { orphans, byRepoId, projectsWithoutGroups } = readInventory(db, keys);
     return { schema: "orca-orphan-groups-v1", orphans, byRepoId, projectsWithoutGroups };
-  } finally { db.close(); }
+  });
+}
+
+/** Doctor needs classifications but not the activity aggregates. */
+export function readOrphanSummary(stateDir: string, projectsFile: string): { orphans: OrphanGroup[]; unplaceable: number } {
+  return withInventory(stateDir, projectsFile, (db, keys) => {
+    const { orphans, unplaceable } = readInventory(db, keys);
+    return { orphans, unplaceable: unplaceable.length };
+  });
+}
+
+export function readOrphanDetails(stateDir: string, projectsFile: string): OrphanReportDetails {
+  return withInventory(stateDir, projectsFile, (db, keys) => {
+    const { orphans, byRepoId, projectsWithoutGroups, unplaceable, archivedAt } = readInventory(db, keys);
+    const last = new Map<string, LastActivity>();
+    const record = (id: string, at: unknown, source: LastActivity["source"]) => {
+      if (typeof at === "number" && Number.isFinite(at) && at > (last.get(id)?.at ?? -Infinity)) last.set(id, { at, source });
+    };
+    // Grouped reads in tie-break order; use one JSON parameter instead of one placeholder per group (SQLite variable limit).
+    if (orphans.length > 0) {
+      const ids = JSON.stringify(orphans.map(group => group.groupId));
+      const inScope = "group_id IN (SELECT value FROM json_each(?))";
+      const aggregate = (table: string, value: string, source: LastActivity["source"], extra = "") => {
+        for (const row of db.prepare(`SELECT group_id, max(${value}) AS at FROM ${table} WHERE ${inScope}${extra} GROUP BY group_id`).iterate(ids)) {
+          record(String(row.group_id), row.at, source);
+        }
+      };
+      aggregate("activity", "at", "activity");
+      aggregate("runs", "CASE WHEN json_valid(body) THEN CASE WHEN json_type(body,'$.endedAt') IN ('integer','real') THEN json_extract(body,'$.endedAt') END END", "run-ended");
+      aggregate("usage_ledger", "applied_at", "usage-ledger", " AND applied_at > 0");
+      for (const [id, at] of archivedAt) record(id, at, "archived");
+    }
+    return { schema: "orca-orphan-groups-details-v1", orphans: orphans.map(group => ({ ...group, lastActivity: last.get(group.groupId) ?? null })), byRepoId, projectsWithoutGroups, unplaceable };
+  });
 }
 
 export const orphanProjectsFileFor = (env: NodeJS.ProcessEnv): string => projectsFilePath(env);

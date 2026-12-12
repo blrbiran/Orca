@@ -17,16 +17,18 @@ orca group list
 orca group list --json --fields state,completion,counts
 ```
 
-## `orca group orphans`
+## `orca group orphans [--details]`
 
 groups whose repository belongs to no registered project (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
+- `--details`: also name bodies that cannot be placed and each orphan's last recorded activity (read-only; no byte counts, no filesystem walk, nothing removed)
 - Exit codes: 0 reported (an empty list means every group belongs to a registered project); 1 refused here: no projects file, an invalid projects file, or no readable control store.
 
 ```
 orca group orphans
+orca group orphans --details
 orca group orphans --json
 ```
 

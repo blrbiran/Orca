@@ -937,13 +937,16 @@ export const READ_ROWS: CommandDef[] = [
     format: groupList }),
   // #664: groups whose repoId no registered project owns (a removed project leaves its history behind). Read-only and
   // local: it needs no panel answer, opens the store read-only, and offers no removal -- that stays a person's call.
+  // #670 Slot A: --details adds typed unplaceable bodies and SQL last activity, still without bytes or removal.
   {
     domain: "group", action: "orphans",
     summary: "groups whose repository belongs to no registered project (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible",
-    positionals: [], flags: [], access: "panel-local",
+    positionals: [], flags: [
+      { name: "details", type: "boolean", summary: "also name bodies that cannot be placed and each orphan's last recorded activity (read-only; no byte counts, no filesystem walk, nothing removed)" },
+    ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/orphans.js")).runOrphans },
     exitCodes: { 0: "reported (an empty list means every group belongs to a registered project)", 1: "refused here: no projects file, an invalid projects file, or no readable control store" },
-    examples: ["orca group orphans", "orca group orphans --json"],
+    examples: ["orca group orphans", "orca group orphans --details", "orca group orphans --json"],
     format: () => "",
   },
   read({ domain: "group", action: "show", summary: "one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view", positionals: [GROUP],
