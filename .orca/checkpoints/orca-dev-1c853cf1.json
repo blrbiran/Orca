@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "runId": "orca-dev-1c853cf1",
+  "runtime": "claude-code",
+  "sessionRef": "1c853cf1-d4e3-4ec7-ac5a-4196eb156d32",
+  "writtenAt": "2026-12-12T01:49:52.192Z",
+  "head": "d33e21bffe85b32e6bbca5a631408058f13393b1",
+  "level": {
+    "kind": "reading",
+    "level": 336793,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Read independent design review of SyncSkill #629/#626, address it before plan and implementation; only use isolated test transport.",
+    "Collect Orca #672/#674 and separate #679/#680/#682 candidate gate reports. Keep #678 and driver partial index out. Do not use a rerun to claim an affected gate passed.",
+    "Review ccmem #635/#661 read-only diagnostic design independently before a plan; keep any verified patch separate if original hooks remain unreviewed.",
+    "Run only a synthetic #539 nested-check replay through pinned ccloop's check judge; do not change flaky policy."
+  ],
+  "open": [
+    "At checkpoint the four main checkouts were clean at the beginning of this implementation turn; no code integrated yet, no repin or deployment planned.",
+    "User allowed necessary criteria rewrites and paid runs; none paid needed or run so far. Push authorization separately restricted to ordinary origin main at the stated time.",
+    "SyncSkill isolated design is in .claude/worktrees/1212-git-source-sync. Orca candidate work is delegated to isolated worktrees."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "The ccmem/ccloop Qoder post-commit worker is installed and not cleared. Do not execute it or override hooks; original checkout commits needing it wait. #685/A10 worktrees remain untouched."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "/usr/bin/git status --porcelain=v1",
+      "exitCode": 0,
+      "commit": "d33e21bffe85b32e6bbca5a631408058f13393b1",
+      "observedAt": "2026-12-12T01:49:52.066Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-1c853cf1-8NlJ5L/1.txt"
+    },
+    {
+      "command": "/usr/bin/git diff --check",
+      "exitCode": 0,
+      "commit": "d33e21bffe85b32e6bbca5a631408058f13393b1",
+      "observedAt": "2026-12-12T01:49:52.108Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-1c853cf1-8NlJ5L/2.txt"
+    }
+  ]
+}
