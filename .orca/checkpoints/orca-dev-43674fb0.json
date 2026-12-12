@@ -3,37 +3,37 @@
   "runId": "orca-dev-43674fb0",
   "runtime": "claude-code",
   "sessionRef": "43674fb0-bcd2-4144-b689-0b5afefa517c",
-  "writtenAt": "2026-12-12T15:39:17.486Z",
-  "head": "3941ac3eb83db572e1f6d664a1bbca24e3d7738e",
+  "writtenAt": "2026-12-12T15:52:32.801Z",
+  "head": "b461e0d821e797950adc3aad350f4654fddb08cd",
   "level": {
     "kind": "reading",
-    "level": 337921,
+    "level": 452740,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Re-run Orca #539 focused tests with a real ccloop S14 dist (the existing /private/tmp/cc-s14-482.KmA3Cd/src/dist lacks dist/src/controller/runLoop.js), then the affected gate; merge candidate/539-rebased-guidance into local main.",
-    "ccmem #685: make admin release build tmp+rename atomic, refuse an existing id, and mark incomplete dirs in list; run focused admin-release tests.",
-    "ccmem #635/#661: finish candidate/635-661-repair-preflight apply path (backup, transaction, rollback, CLI verb) and verify on synthetic legacy stores only."
+    "#685: wait for controller candidate-full.log in /tmp/ccmem-685-current.mbhLfT; if exit 0, FF verified candidate/685-publish-reviewed in ccmem, then verify main. Scoped independent review cleared missing hook entry.",
+    "#539: finish review fixes in /tmp/orca-539-merge on Node mismatch/default pin and per-sample isolation, re-review, rebase onto Orca main checkpoint and run affected gate. Node22 initial focused 40/40; Node24 initial 27 reds due setup mismatch; S14 build is complete and the first checkpoint's contrary diagnosis is wrong.",
+    "#635/#661: Task 2 in a new isolated ccmem clone using prior incomplete patch; not on main. Agent working on synthetic backup/rebuild/rollback/CLI; verify exact report and review before merge.",
+    "#670: candidate/670-orphan-slot-a worktree /tmp/orca-670-slot-a is closing independent review's diagnostic redaction and out-of-range timestamp findings; original candidate focused 32/32 and affected 200/200, not approval.",
+    "#646: independently reviewed attribution-only spec/plan and private probe work in /tmp/orca-646-attribution.vyqxNj/orca; not a product change. #686 first-slice inspection spec and plan under /tmp/ccmem-686-*43674fb0.md; actual supervisor and #656 remain gated."
   ],
   "open": [
-    "No code changes committed yet this session. Four repos local main equals origin/main at session start."
+    "User explicitly asked to continue despite context size; this record surfaces T2 crossing, not a task completion claim.",
+    "No repin, no real paid model calls, no production data writes or manual service changes in this session. S14 default unary preserved. #679/#680 original exit 143 remains.",
+    "User authorized necessary criteria rewrites, local FF integration and only the specified ordinary pushes. No release needed. Keep original tester ledger read-only."
   ],
   "awaitingHuman": [
     {
-      "kind": "ccloop-change",
-      "what": "A real ccloop S14 dist build is needed for #539 controller qualification; /private/tmp/cc-s14-482.KmA3Cd/src/dist/cli.js has build-info 8f52037 but no dist/src/controller/runLoop.js."
+      "kind": "tied-evidence",
+      "what": "#539 original external fixture still unavailable; no synthetic qualification is a field replay."
+    },
+    {
+      "kind": "irreversible",
+      "what": "No legacy table repair on real stores, orphan reclamation, or real supervisor change performed; writer exclusion needed before #656."
     }
   ],
-  "measurements": [
-    {
-      "command": "cd /tmp/orca-539-merge && HOME=/tmp/539-run-home TMPDIR=/tmp/539-run-tmp ORCA_CCLOOP_BIN=/private/tmp/cc-s14-482.KmA3Cd/src/dist/cli.js npx --no-install vitest run tests/control/namedBaselineSampling.test.ts tests/control/namedBaselineSamplingGuidance.test.ts --maxWorkers=1 --reporter=dot",
-      "exitCode": 1,
-      "commit": "3941ac3eb83db572e1f6d664a1bbca24e3d7738e",
-      "observedAt": "2026-12-12T15:39:17.432Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-43674fb0-XlfBCV/1.txt"
-    }
-  ]
+  "measurements": []
 }
