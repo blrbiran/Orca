@@ -1,25 +1,17 @@
 # Orca
 
-_Leave it to Orca — every idea, made real._
+_Turn an idea into a reviewed task plan and a Git branch you can inspect._
 
-Orca turns an idea into tasks, runs those tasks with coding agents (Claude Code, Codex or OMP), and lands the results
-on a git branch — or writes them into a folder — for you to review. It can also run a **flow**: a fixed sequence of
-steps, some of them model calls and some of them effects outside Orca, against a folder. You drive it from a local Web
-panel.
+Orca is a local Web panel for running coding tasks with Claude Code, Codex or OMP. You describe an idea, review the
+task plan Orca proposes, start it, and inspect what each task did: the branch it landed on, the checks it ran, the
+usage it spent, and the decisions it recorded. Use it for one task or for a group of tasks that depend on each other.
 
-This README is about that panel: what Orca is, how to install and configure it, how to start the panel, what each
-section does, and what is and is not safe. The command-line reference (`orca plan preview`, `orca dev correct`, checkpoints, the
-Tier 0 gate, `orca dev chain`, the control foundation) is in [docs/cli.md](docs/cli.md).
+**Who it is for:** people who already use a coding-agent CLI and want tasks planned, budgeted, recorded and reviewed in
+one place, on their own machine. The panel runs locally. Model calls use the accounts configured in your agent CLIs;
+Git pushes and other external actions depend on the delivery and integrations you enable.
 
-- **People:** read top to bottom.
-- **Coding agents operating Orca:** [Configure](#configure) and [Safety](#safety-what-orca-will-and-will-not-do)
-  are the parts you must not skip.
-- **Agents developing Orca itself:** read [CLAUDE.md](CLAUDE.md) and [docs/handoff/handoff.md](docs/handoff/handoff.md)
-  first; this README does not replace them.
-
-## What Orca is
-
-Orca is the system layer. Some pieces are separate projects:
+**How the pieces fit.** Orca needs **ccloop** (installed automatically from a pinned commit) to run a task.
+**ccmem** (cross-session memory) and **SyncSkill** (frozen skill snapshots) are optional and work standalone.
 
 | Piece | Role | Required? |
 |---|---|---|
@@ -28,19 +20,13 @@ Orca is the system layer. Some pieces are separate projects:
 | **[ccmem](https://github.com/blrbiran/ccmem)** | Supplies cross-session memory and receives corrections and run outcomes when configured. | optional |
 | **[SyncSkill](https://github.com/blrbiran/syncskill)** | Supplies a frozen skill snapshot for each task that requests one. | optional |
 
-The flow: an **idea** becomes a **requirement**, the requirement becomes a **group of tasks**, and each task may have
-more than one ccloop run after a retry or continuation. For a repository, finished work lands on **`orca/<groupId>`**;
-what happens next is the project's integration scheme, and the default (`keep`) merges and pushes nothing. A **folder
-project** gets its finished work written into the folder instead. A **multi-directory project** groups 2–8 projects and
-lands each member by its own delivery, once per driver round.
-
 ## Requirements
 
 - macOS or Linux (`package.json` lists only `darwin` and `linux`).
 - Node.js 22.13.1 or newer (the control store uses Node's built-in SQLite).
 - git.
 - At least one agent CLI, installed and logged in: Claude Code (`claude`), Codex (`codex`) and/or oh-my-pi (`omp`). For
-  OMP configuration and a sample installation entry, see [ccloop's OMP guide](https://github.com/blrbiran/ccloop#65-omp--one-restricted-call-per-phase).
+  OMP configuration and a sample installation entry, see [ccloop's OMP guide](https://github.com/blrbiran/ccloop/blob/main/docs/reference.md#oh-my-pi).
 
 ## Install
 
@@ -71,6 +57,62 @@ node_modules/.bin/tsx src/cli.ts <command> ...
 
 (`npm run ledger -- <command> ...` is the same thing through npm.) `npm run build` (the root one, not only the `web`
 one) compiles `dist/cli.js`; `orca panel install` needs it (see [Run the panel as a service](#run-the-panel-as-a-service)).
+
+## First run: the panel
+
+From the built source checkout, start an empty panel in a temporary home. This check needs no agent, model or project.
+It does not use your usual Orca accounts or state.
+
+```sh
+demo=$(mktemp -d)
+printf 'Demo home: %s\n' "$demo"
+env -i HOME="$demo" PATH="$PATH" node dist/cli.js panel run --by you --port 18888
+# → orca-panel ready url=http://127.0.0.1:18888
+```
+
+Keep that terminal open. From another terminal in the same checkout, set `demo` to the path printed above:
+
+```sh
+demo=/path/printed/above
+state="$demo/.orca/control/panel"
+env -i HOME="$demo" PATH="$PATH" node dist/cli.js status --control-state-dir "$state"
+env -i HOME="$demo" PATH="$PATH" node dist/cli.js group list --control-state-dir "$state" --json
+```
+
+`status` exits 0 with `ok panel`, and `group list` returns `body.groups: []`. No service or agents table is installed for
+this demo. Open the URL and use the initial password from the path printed on startup. Stop the demo with Ctrl-C in the first terminal.
+
+**Second stop: one real task.** Create a throwaway Git repository, [configure the agents table](#1-agents-table-needed-to-run-any-work)
+and an [estimator profile](#3-estimator-profile-needed-to-import-a-plan-or-open-a-requirement), add the repository to the
+panel, then use **Requirements** to describe a one-file change and start it. When the group finishes, the task page shows
+the checks, the usage and any failures. Successful work is on `orca/<groupId>`; the default delivery (`keep`) does not
+merge it into the target branch or push it. Review that diff before merging it yourself. This workflow requires an
+installed, logged-in agent and is separate from the no-model check above.
+
+> Cost: a real task spends money on your agent account — planning, estimating, and every run. `soft` budgets are settled
+> after the fact, not prevented. See [Cost](#cost).
+
+## What happens to your work
+
+- An **idea** becomes a **requirement**; the requirement becomes a **group of tasks**; each task is one ccloop run, and a
+  retry or continuation is another run.
+- A finished repository task lands on **`orca/<groupId>`**. What happens next is the project's integration scheme; the
+  default (`keep`) merges and pushes nothing.
+- A **folder project** gets its finished work written into the folder. A **multi-directory project** groups 2–8 projects
+  and lands each member by its own delivery.
+- State, run copies and workspaces live under `$ORCA_CONTROL_DIR`; reviews and corrections you record go to
+  `$ORCA_CORRECTIONS_DIR` (default `$HOME/.orca`). See [where state lives](#4-repositories-and-where-state-lives).
+
+## How to read this README
+
+- **People:** [Install](#install), then [First run](#first-run-the-panel), then [Configure](#configure) as you need it.
+- **Coding agents operating Orca:** [Configure](#configure) and [Safety](#safety-what-orca-will-and-will-not-do) are the
+  parts you must not skip.
+- **Agents developing Orca itself:** read [CLAUDE.md](CLAUDE.md) and [docs/handoff/handoff.md](docs/handoff/handoff.md)
+  first; this README does not replace them.
+- Deep material lives in [docs/](docs/): the CLI reference is [docs/cli.md](docs/cli.md), panel operations and
+  troubleshooting are [docs/troubleshooting.md](docs/troubleshooting.md).
+
 
 ## Configure
 
@@ -378,7 +420,9 @@ The import form uses registered plans for the selected project; if several exist
 
 ## Start the panel
 
-An example launch script (every `<...>` is yours to fill in):
+The [first-run block](#first-run-the-panel) is the smallest way to start a panel. A real working setup adds the agents
+table, an estimator profile and your projects (the three sections above). An example launch script (`<...>` is yours to
+fill in):
 
 ```sh
 #!/bin/sh
@@ -793,26 +837,6 @@ Chains have a soft cost limit checked after each session.
 - [CLAUDE.md](CLAUDE.md) — rules for agents developing Orca.
 - [docs/handoff/handoff.md](docs/handoff/handoff.md) — current state and open work, for the next agent.
 
-## Troubleshooting the panel
+## Troubleshooting
 
-| Symptom | Check and next action |
-|---|---|
-| No task control plane | Check whether the panel was started with `--no-control`. A missing execution port is different: reads work, but work cannot start. Check `ORCA_AGENTS_TABLE` and ccloop configuration in the panel process. An expired login requires logging in; it does not mean the control plane is missing. |
-| `agent-version-drift` | Review a newly detected agents draft after upgrading the CLI, preserve custom configuration and restart the panel; see the agents-table instructions above. |
-| Codex or OMP cannot clarify or estimate | Codex runs single calls only in soft estimate mode: under `--estimate-mode strict` it is refused (`single-call-unavailable`); start the panel with `--estimate-mode soft` or pick another agent. OMP is refused for a model without an output cap in its catalog, or an OpenRouter one; pick another model. A task worker may still use Codex or OMP. |
-| Start is missing or `stop-mode-conflict` | Read the stop banner. Resume a pause with **Resume dispatch**. After a completed handoff, use the resume dialog; select no continuations when you only want to clear the completed stop before retrying a failed task. Pending/unresolved handoffs need recovery first; a partial handoff can be archived. Do not edit `stop_intents` or group JSON in SQLite. |
-| A task ended failed | Inspect its failure reason, recent activity and evidence. **Retry task** creates a new task attempt when allowed; **Retry recovery** is for recoverable blocked runs, not terminal task failures. Unknown usage or insufficient budget can still prevent a retry. |
-| Activity says `null` or reports no history for an invalid body | A valid empty run answers `{ "schema": "orca-run-activity-v1", "runId": "…", "entries": [] }`. A missing run or damaged row is an error. Re-read the run and inspect the named refusal; do not treat `null` as an empty feed. |
-| A command response was lost | Check its retained result with the original command id. If the group no longer exists, the outcome cannot be confirmed; use **Check again** for one lookup or **Dismiss** the attention item. A refresh does not resend the command. |
-| Unknown usage blocks admission | An owner can inspect and explicitly conservatively settle the remaining work and handoff grants in the Web UI. This charges remaining allowances as used; it is not a measured provider report and does not itself retry or clear a stop. |
-| Disk is filling up | Run `orca status --disk` and `orca gc --json`. `orca gc` only reclaims runs whose group is archived or closed, so archive the groups you are done with first; every skipped entry states its reason. `artifacts/` is reclaimed only with `orca gc --include-artifacts` (its dry run says what holds the rest, by reason and bytes) -- see [Disk use](#disk-use-and-what-orca-gc-does-not-reclaim). |
-| `recovery-blocked` | Read the named blocker and inspect evidence. If a database was manually edited, preserve a backup and diagnose the damaged record separately; refreshing cookies does not repair store data. |
-| `evidence missing` on a run, or `artifact-data-missing` | Files under `artifacts/` were deleted while their records stayed (by hand, a script, a restored backup or a disk error). The bytes cannot be restored by Orca. Views still render and name the missing ids; `orca doctor` counts every record whose file is gone (`artifact-integrity`). Retry, close-run, settle-usage and accept-attempt refuse on missing evidence, by name. A closed run that lost its evidence is put away by archiving its group (`orca group archive <group>`); an open failed run is retried as a task. Never delete under `artifacts/` by hand: other records still name those files. |
-| Started, but no task runs | Check the group stop banner, global recovery/admission blockers, budget/caps, dependencies, agent preview and execution-port configuration. Open the task activity and evidence before retrying. |
-| Schedules do not fire | The panel has no execution port (see [ccloop](#2-ccloop)), or the schedule paused itself after three failed starts. The schedule row names the last fire and why it was late, skipped or failed. |
-| A landing or folder placement stopped | Read the reason. A multi group offers **Retry the rest** and **Mark resolved**; a folder offers **Take folder**, **Recheck** and **Withhold**. A stopped write never overwrote anything in the folder. |
-
-A requirement waiting for answers/review or a failed idle requirement can be archived from its detail. A drafting call
-or unresolved stop must finish/recover first. Archiving keeps its records; the archived detail is read-only and offers
-**Unarchive**. Recent task activity displays the latest returned window in chronological order; it is not the full run
-history. Runs use K/M/B token units with exact counts in the tooltip, and keep raw identifiers in expandable details.
+The panel, task, recovery and disk symptoms have their own page: [docs/troubleshooting.md](docs/troubleshooting.md).
