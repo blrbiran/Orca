@@ -3,45 +3,53 @@
   "runId": "orca-dev-8aba463c",
   "runtime": "claude-code",
   "sessionRef": "8aba463c-cb47-4bd1-b8fd-1e3654e729a8",
-  "writtenAt": "2026-12-13T06:00:31.430Z",
-  "head": "8f6210d25a4f937e4f85f361f7704d6dbfd7683c",
+  "writtenAt": "2026-12-13T07:16:58.798Z",
+  "head": "bf4a8d4ed0d4341273cd95cd53279e05122cb5c4",
   "level": {
     "kind": "reading",
-    "level": 360614,
+    "level": 530461,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Run Orca merged-main affected gate with the exact S14 build. Follow the reviewed #646 plan in its independent candidate; confirm ccmem #686 review before planning and implementing the first qualified slice.",
-    "Verify the four agent documentation integrations. Record #539/#543 paired evidence and the #635/#661 fixture evidence boundary, then update all three handoffs and reconcile origin main."
+    "Read docs/handoff/handoff.md §3.最新 and §4.0. Check four remote main refs and the exact deployed ccloop pin; do not infer deployment from a code commit."
   ],
   "open": [
-    "Orca #692 and agent entries fast-forwarded; collect merged-tree verification. #646 product cutover remains gated on exact count/refusal evidence.",
-    "ccmem #686 reviewed result pending, keep #656 synchronous and #593 stash intact. Real #635/#661 drift fixture is missing full sanitized DDL and migration ledger.",
-    "#539 original fixture missing; #543 exact within-assessment reuse demonstrated and legacy post-merge runs have different dispatched context."
+    "#646 exact V1 counts and corrupt-archive blockers precede a narrow reader. #686 runtime, A-to-B-to-A and old-writer exclusion precede #656 intake. #593 stash remains unqualified. #539 and #543 external receipts and #635/#661 complete sanitized schema evidence are missing."
   ],
   "awaitingHuman": [
     {
       "kind": "tied-evidence",
-      "what": "Obtain the original #539 fixture and complete #543 acceptance receipts before widening retry or reuse semantics."
+      "what": "Tester-provided sanitized #539/#543 replay material and #635/#661 schema statements are needed for the remaining field claims."
+    },
+    {
+      "kind": "irreversible",
+      "what": "An isolated real supervisor account or VM is required to qualify actual loaded release identity; do not touch the real install."
     }
   ],
   "measurements": [
     {
-      "command": "Node v22.23.4 exact S14 npm test -- --base 89ba88d8 --maxWorkers=2 --force --cache=false --fsModuleCache=false",
-      "exitCode": 1,
-      "commit": "8f6210d25a4f937e4f85f361f7704d6dbfd7683c",
-      "observedAt": "2026-12-13T06:00:31.359Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8aba463c-8gRg2s/1.txt"
+      "command": "/usr/bin/git status --short",
+      "exitCode": 0,
+      "commit": "bf4a8d4ed0d4341273cd95cd53279e05122cb5c4",
+      "observedAt": "2026-12-13T07:16:56.372Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8aba463c-Pnriad/1.txt"
     },
     {
-      "command": "Fresh /usr/bin/git ls-remote origin refs/heads/main in Orca, ccloop, ccmem and SyncSkill",
-      "exitCode": 127,
-      "commit": "8f6210d25a4f937e4f85f361f7704d6dbfd7683c",
-      "observedAt": "2026-12-13T06:00:31.374Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8aba463c-8gRg2s/2.txt"
+      "command": "/usr/bin/git diff --check",
+      "exitCode": 0,
+      "commit": "bf4a8d4ed0d4341273cd95cd53279e05122cb5c4",
+      "observedAt": "2026-12-13T07:16:56.407Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8aba463c-Pnriad/2.txt"
+    },
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 0,
+      "commit": "bf4a8d4ed0d4341273cd95cd53279e05122cb5c4",
+      "observedAt": "2026-12-13T07:16:58.732Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8aba463c-Pnriad/3.txt"
     }
   ]
 }
