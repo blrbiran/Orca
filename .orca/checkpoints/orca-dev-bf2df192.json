@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "runId": "orca-dev-bf2df192",
+  "runtime": "claude-code",
+  "sessionRef": "bf2df192-2464-4f30-9fef-7786c2cf5648",
+  "writtenAt": "2026-12-13T16:54:59.385Z",
+  "head": "76d247c486b655315126365b8d33f7db90321258",
+  "level": {
+    "kind": "reading",
+    "level": 334542,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Finish independent review of the two specs (#646 debug read boundary, ccmem no-CHECK legacy shapes), then write plans and implement",
+    "Implement ccmem no-CHECK shape classification and repair path, qualify on Node 22/24",
+    "Implement Orca debug inventory expression index and parent-keyed lookup, qualify with the health bench",
+    "Decide #678 supervisor parentage after the main slices; then handoffs, executive summary, reported issue update"
+  ],
+  "open": [
+    "#646 V2 route not activated; only the debug read boundary slice is in scope",
+    "ccmem #686 disk recovery stays unactivated; #656 synchronous writes kept"
+  ],
+  "awaitingHuman": [],
+  "measurements": [
+    {
+      "command": "cd /Users/biran/code/skills/orca/Orca && npm run typecheck",
+      "exitCode": 0,
+      "commit": "76d247c486b655315126365b8d33f7db90321258",
+      "observedAt": "2026-12-13T16:54:59.330Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-bf2df192-oyTLma/1.txt"
+    }
+  ]
+}
