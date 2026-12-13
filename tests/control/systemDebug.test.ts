@@ -71,14 +71,25 @@ async function ladderWorld(options: { debugFails?: boolean; humanBlock?: boolean
 }
 
 describe("systemDebugGroups", () => {
-  it.each([escalationsOf, criteriaReviewsOf])("uses an indexed prefix when reading parent-group diagnostics ($name, #541)", async (read) => {
+  // Ruling (bf2df192, 2026-12-14): keep the indexed-read criterion, with the more selective parent search.
+  it.each([escalationsOf, criteriaReviewsOf])("searches both ranges of the parent index after ANALYZE (#541 #646)", async (read) => {
     const t = await openTestStore();
     try {
+      const db = t.store.db;
+      const insert = db.prepare("INSERT INTO groups (id, revision, graph_version, body) VALUES (?, 1, 1, ?)");
+      t.store.transaction(() => {
+        for (let i = 0; i < 200; i++) for (const kind of ["ladder", "criteria-review"]) {
+          insert.run(`sysdebug-${kind}-${i}`, JSON.stringify({ systemDebug: { source: { groupId: i < 190 ? "common" : `parent-${i}` } } }));
+          if (i === 0) insert.run(`sysdebug-${kind}-noncanonical`, "{");
+        }
+      });
+      db.exec("ANALYZE");
       let query = "";
-      const store = { db: { prepare(sql: string) { query = sql; return t.store.db.prepare(sql); } } } as unknown as typeof t.store;
+      const store = { db: { prepare(sql: string) { query = sql; return db.prepare(sql); } } } as unknown as typeof t.store;
       expect(read(store, "ordinary")).toEqual([]);
-      expect(t.store.db.prepare(`EXPLAIN QUERY PLAN ${query}`).all().map((row) => String(row.detail)))
-        .toEqual(expect.arrayContaining([expect.stringMatching(/SEARCH .*id>\? AND id<\?/)]));
+      const details = db.prepare(`EXPLAIN QUERY PLAN ${query}`).all().map(row => String(row.detail));
+      expect(details.filter(detail => detail.includes("SEARCH groups USING INDEX groups_debug_parent (<expr>=?)"))).toHaveLength(2);
+      expect(details.some(detail => /^SCAN groups|TEMP B-TREE/.test(detail))).toBe(false);
     } finally { await t.dispose(); }
   });
 

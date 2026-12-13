@@ -30,6 +30,29 @@ const systemDebugMarkSchema = z.object({
 }).strict();
 export type SystemDebugMark = z.infer<typeof systemDebugMarkSchema>;
 
+// Only these two inventories are looked up by parent. Keep the pump's complete inventory independent.
+export const DEBUG_PARENT_INDEX = "groups_debug_parent";
+export const DEBUG_PARENT_ROWS = "(id GLOB 'sysdebug-ladder-*' OR id GLOB 'sysdebug-criteria-review-*')";
+
+const once = (object: string, key: string) => {
+  const needle = `'"${key}"'`;
+  const first = `instr(${object}, ${needle})`;
+  return `(${first}>0 AND instr(substr(${object}, ${first}+${key.length + 2}), ${needle})=0)`;
+};
+
+// SQLite and JSON.parse disagree about duplicate keys and maximum depth. Index a parent only when each key on the
+// path occurs once in its containing object and the body has no Unicode escape that could spell it another way.
+// Text coincidences may move a row to NULL, never lose it. CASE, not AND ordering, protects extraction on bad rows.
+const mark = "json_extract(body,'$.systemDebug')";
+const source = "json_extract(body,'$.systemDebug.source')";
+const parent = "'$.systemDebug.source.groupId'";
+export const DEBUG_PARENT_KEY = `CASE WHEN json_valid(body) AND instr(body,char(0))=0 AND instr(body,char(92)||'u')=0 THEN CASE
+ WHEN json_type(body,${parent})='text' AND ${once("body", "systemDebug")}
+ AND ${once(mark, "source")} AND ${once(source, "groupId")} THEN json_extract(body,${parent}) END END`;
+const indexed = `ON groups(${DEBUG_PARENT_KEY}) WHERE ${DEBUG_PARENT_ROWS}`;
+export const DEBUG_PARENT_INDEX_SQL = `CREATE INDEX ${DEBUG_PARENT_INDEX} ${indexed}`;
+export const INSTALL_DEBUG_PARENT_INDEX_SQL = `CREATE INDEX IF NOT EXISTS ${DEBUG_PARENT_INDEX} ${indexed}`;
+
 /** A group body's system debug mark; null on any other group. A mark that does not parse blocks by name. */
 export function readSystemDebugMark(group: unknown): SystemDebugMark | null {
   if (typeof group !== "object" || group === null || !Object.hasOwn(group, "systemDebug")) return null;

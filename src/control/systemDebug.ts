@@ -19,7 +19,7 @@ import { readSnapshotOf } from "./readScope.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
 import type { WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
-import { readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
+import { DEBUG_PARENT_INDEX, DEBUG_PARENT_INDEX_SQL, DEBUG_PARENT_KEY, DEBUG_PARENT_ROWS, readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 export { readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import { SYSTEM_DEBUG_INPUT_SCHEMA, systemDebugGoalText, type SystemDebugInputV1, type TaskContract } from "./systemDebugInput.js";
@@ -561,10 +561,28 @@ export function ladderFacts(run: { runId: string; drive?: DriveRecord; failureCo
 type DebugInventoryKind = "ladder" | "criteria-review";
 type DebugCandidate = { debugGroupId: string; groupId: string; taskId: string; runId: string | null; body: Record<string, unknown>; mark: SystemDebugMark };
 const snapshotInventories = new WeakMap<object, Map<DebugInventoryKind, Map<string, DebugCandidate[]>>>();
+type DebugStatement = ReturnType<ControlStore["db"]["prepare"]>;
+const parentReads = new WeakMap<ControlStore, Map<DebugInventoryKind, DebugStatement> | null>();
 
-function* readDebugCandidates(store: ControlStore, kind: DebugInventoryKind): Iterable<DebugCandidate> {
-  // The kind is a closed internal vocabulary. Preserve the original prefix selection and rowid order.
-  const rows = store.db.prepare(`SELECT id, body FROM groups WHERE id GLOB 'sysdebug-${kind}-*' ORDER BY rowid`).all();
+function indexedDebugRows(store: ControlStore, kind: DebugInventoryKind, groupId: string) {
+  let statements = parentReads.get(store);
+  if (statements === undefined) {
+    const definition = store.db.prepare("SELECT sql FROM main.sqlite_schema WHERE type='index' AND name=?").get(DEBUG_PARENT_INDEX)?.sql;
+    parentReads.set(store, statements = definition === DEBUG_PARENT_INDEX_SQL ? new Map() : null);
+  }
+  if (statements === null) return undefined;
+  let statement = statements.get(kind);
+  if (statement === undefined) {
+    const range = `SELECT rowid, id, body FROM groups INDEXED BY ${DEBUG_PARENT_INDEX}
+      WHERE ${DEBUG_PARENT_ROWS} AND id GLOB 'sysdebug-${kind}-*' AND ${DEBUG_PARENT_KEY}`;
+    // Two index searches rather than an OR (which can scan the partial index instead). The two sets cannot overlap.
+    statement = store.db.prepare(`${range} = ? UNION ALL ${range} IS NULL ORDER BY rowid`);
+    statements.set(kind, statement);
+  }
+  return statement.all(groupId);
+}
+
+function* decodeDebugRows(rows: Iterable<{ id?: unknown; body?: unknown }>, kind: DebugInventoryKind): Iterable<DebugCandidate> {
   for (const row of rows) {
     let body: Record<string, unknown>, mark: SystemDebugMark | null;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; mark = readSystemDebugMark(body); }
@@ -576,9 +594,16 @@ function* readDebugCandidates(store: ControlStore, kind: DebugInventoryKind): It
 }
 
 function* debugCandidatesOf(store: ControlStore, kind: DebugInventoryKind, groupId: string): Iterable<DebugCandidate> {
+  const selected = indexedDebugRows(store, kind, groupId);
+  if (selected !== undefined) {
+    for (const candidate of decodeDebugRows(selected, kind)) if (candidate.groupId === groupId) yield candidate;
+    return;
+  }
+  const readLegacy = () => decodeDebugRows(
+    store.db.prepare(`SELECT id, body FROM groups WHERE id GLOB 'sysdebug-${kind}-*' ORDER BY rowid`).all(), kind);
   const snapshot = readSnapshotOf(store);
   if (snapshot === undefined) {
-    for (const candidate of readDebugCandidates(store, kind)) if (candidate.groupId === groupId) yield candidate;
+    for (const candidate of readLegacy()) if (candidate.groupId === groupId) yield candidate;
     return;
   }
   let inventories = snapshotInventories.get(snapshot);
@@ -586,7 +611,7 @@ function* debugCandidatesOf(store: ControlStore, kind: DebugInventoryKind, group
   let byParent = inventories.get(kind);
   if (byParent === undefined) {
     byParent = new Map();
-    for (const candidate of readDebugCandidates(store, kind)) {
+    for (const candidate of readLegacy()) {
       const prior = byParent.get(candidate.groupId);
       if (prior === undefined) byParent.set(candidate.groupId, [candidate]);
       else prior.push(candidate);
