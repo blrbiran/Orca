@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Orca runs coding tasks on your machine. Review the plan, see what passed, and inspect the resulting Git branch.">
+  <meta name="theme-color" content="#f7f6f9">
+  <title>Orca — Local coding tasks you can review</title>
+  <link rel="icon" href="assets/favicon.ico" sizes="32x32">
+  <link rel="stylesheet" href="homepage.css">
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-row">
+      <a class="wordmark" href="#top"><span class="brand-dot" aria-hidden="true"></span>Orca</a>
+      <nav aria-label="Primary">
+        <a href="#quickstart">Quickstart</a>
+        <a href="#contribute">Contribute</a>
+        <a href="https://github.com/blrbiran/Orca">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="hero shell">
+      <div class="hero-copy">
+        <h1>Run a local coding task and <span>inspect the branch</span> it produces.</h1>
+        <p>Orca is a local web panel for Claude Code, Codex, and oh-my-pi. Review a task plan, run it, and see the checks and changes together.</p>
+        <a class="primary-link" href="#quickstart">Run a sample task</a>
+        <p class="cta-note">The sample runs without an agent login.</p>
+      </div>
+      <section class="task-record" aria-labelledby="task-record-title">
+        <header class="record-header">
+          <h2 id="task-record-title">Task record</h2>
+          <span class="run-state">Settled</span>
+        </header>
+        <dl class="record-facts">
+          <div><dt>Plan</dt><dd>Add <code>hello.txt</code></dd></div>
+          <div><dt>Check</dt><dd><code>git diff --check main..orca/g</code> <span class="check-result">Passed</span></dd></div>
+          <div><dt>Branch</dt><dd><code>orca/g</code> <span class="kept">Kept locally</span></dd></div>
+        </dl>
+        <div class="record-diff">
+          <p id="diff-label">Git diff excerpt</p>
+          <pre role="region" tabindex="0" aria-labelledby="diff-label"><code>+++ b/hello.txt
+@@ -0,0 +1 @@
+<span class="diff-add">+Hello from Orca.</span></code></pre>
+        </div>
+        <p class="record-source">From the <a href="https://github.com/blrbiran/Orca/blob/main/tests/control/sampleTask.test.ts">sample task fixture</a>. Orca and Git ran locally with a simulated ccloop worker.</p>
+      </section>
+    </div>
+
+    <section class="section" aria-labelledby="quickstart">
+      <div class="shell section-grid">
+        <h2 id="quickstart" tabindex="-1">Quickstart</h2>
+        <div class="section-content">
+          <h3>Run the task fixture</h3>
+          <p>Use macOS or Linux, Node.js 22.13.1 or newer, and Git. Install from Orca’s public <code>main</code> branch. <code>npm ci</code> installs the ccloop commit recorded in the lockfile.</p>
+          <pre class="commands" role="region" tabindex="0" aria-label="Install and run the task fixture"><code>git clone https://github.com/blrbiran/Orca.git
+cd Orca
+npm ci
+npm test -- tests/control/sampleTask.test.ts</code></pre>
+          <p>Expect one passing test, a successful Git check, and a diff adding <code>hello.txt</code> to <code>orca/g</code> in a temporary repository. The fixture cleans up after the run.</p>
+          <p class="source-note">Source package version <code>0.1.0</code>. <a href="https://github.com/blrbiran/Orca#install-over-https">Install over HTTPS</a> if Git asks for SSH credentials. <a href="https://github.com/blrbiran/Orca/tags">Browse Git tags</a>.</p>
+
+          <div class="quickstart-path">
+            <h3>Open an empty panel</h3>
+            <p>Build Orca and start the panel on a free loopback port with a temporary home. The CLI prints the URL and reports <code>ok panel</code> with an empty group list. No agent is needed.</p>
+            <p><a href="https://github.com/blrbiran/Orca#first-run-the-panel">Follow the empty panel smoke test</a></p>
+          </div>
+          <div class="quickstart-path">
+            <h3>Run a task with your agent</h3>
+            <p>Use a throwaway Git repository and an installed, signed-in Claude Code, Codex, or oh-my-pi CLI. Configure the agents table and an estimator profile, then start a task from Requirements. Planning and execution use your agent account.</p>
+            <p><a href="https://github.com/blrbiran/Orca#run-one-task-with-your-agent">Follow the real agent walkthrough</a></p>
+          </div>
+          <p class="related-links">
+            <a href="https://github.com/blrbiran/Orca/blob/main/docs/cli.md">CLI reference</a>
+            <a href="https://github.com/blrbiran/Orca/blob/main/docs/troubleshooting.md">Troubleshooting</a>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="integrations">
+      <div class="shell section-grid">
+        <h2 id="integrations">Integrations</h2>
+        <div class="section-content">
+          <dl class="integration-list">
+            <div><dt><a href="https://github.com/blrbiran/ccloop">ccloop</a></dt><dd>Runs each task with the configured agent CLI. Orca installs its pinned dependency.</dd></div>
+            <div><dt><a href="https://github.com/blrbiran/ccmem">ccmem</a></dt><dd>Optional cross-session memory and corrections.</dd></div>
+            <div><dt><a href="https://github.com/blrbiran/syncskill">SyncSkill</a></dt><dd>Optional frozen skill snapshots for individual tasks.</dd></div>
+          </dl>
+          <div class="studio">
+            <h3>Orca Studio</h3>
+            <p>When a team needs shared retesting, review the existing Orca branch, publish it to a remote the team can read, and give Studio the repository, branch, commit SHA, and check commands. Review the retest result against that commit.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section contribute" aria-labelledby="contribute">
+      <div class="shell section-grid">
+        <h2 id="contribute" tabindex="-1">Contribute</h2>
+        <div class="section-content">
+          <p>Run the sample, open a minimal bug report, or propose a change. Include the Orca commit, your environment, and the commands that reproduce the behavior.</p>
+          <p class="related-links">
+            <a href="https://github.com/blrbiran/Orca/blob/main/CONTRIBUTING.md">Contribution guide</a>
+            <a href="https://github.com/blrbiran/Orca/issues/new/choose">Report a bug or suggest a feature</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-row">
+      <a class="wordmark" href="#top"><span class="brand-dot" aria-hidden="true"></span>Orca</a>
+      <a href="https://github.com/blrbiran/Orca/blob/main/LICENSE">MIT License</a>
+    </div>
+  </footer>
+</body>
+</html>
