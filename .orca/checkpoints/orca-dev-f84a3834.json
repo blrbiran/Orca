@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "runId": "orca-dev-f84a3834",
+  "runtime": "claude-code",
+  "sessionRef": "f84a3834-94f7-47ae-a5e3-e21be7f7ff6c",
+  "writtenAt": "2026-12-13T03:45:50.436Z",
+  "head": "c5b64755766f12b31af629f612708e0b32ea4239",
+  "level": {
+    "kind": "reading",
+    "level": 344310,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Finish #646 candidate independent review, isolated paired bench, affected gate, and fast-forward integration; preserve exact S14/default unary. Only amortize inventory inside readOnlySnapshot; no V1 count or ownership change.",
+    "Resume #686 in ccmem-686-inspect; review found PATH empty item and TOML-only false results. Keep scope read-only; add failing witnesses before fixing, and do not overwrite the original candidate unbacked.",
+    "Leave live services and ccmem data alone. Keep #656 synchronous until loaded identity and old-writer exclusion are proved."
+  ],
+  "open": [
+    "#646 RED→GREEN and four isolated mutations seen; typecheck succeeded. Candidate gate and paired benchmark are in flight.",
+    "Current user allowed continuing after context thresholds. #679/#680 original wide gate remains exit 143 without JSON."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "Original external #539 frozen failing fixture absent."
+    },
+    {
+      "kind": "irreversible",
+      "what": "Real-store repair or cleanup and ccmem actual cutover are not part of the current inspected fixture work."
+    }
+  ],
+  "measurements": []
+}
