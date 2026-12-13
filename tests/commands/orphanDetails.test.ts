@@ -203,6 +203,17 @@ describe("#670 Slot A: the CLI surface", () => {
     });
   });
 
+  it("names a missing explicit state directory before a missing projects registry", async () => {
+    const w = await world([]);
+    const missing = join(w.root, "missing-state");
+    const capture = ioFor({ ORCA_PROJECTS_FILE: join(w.root, "unused-registry.json") });
+    expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", missing, "--json"], capture.io)).toBe(1);
+    const error = JSON.parse(capture.out.join("")).body.error;
+    expect(error.code).toBe("control-state-dir-missing");
+    expect(error.message).toContain(join(missing, "control.sqlite"));
+    expect(error.message).not.toContain("unused-registry.json");
+  });
+
   it("distinguishes an empty or table-less store from a corrupt file", async () => {
     const w = await world([]);
     const empty = join(w.root, "empty-state");

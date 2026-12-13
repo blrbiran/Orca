@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { projectsFilePath, readProjectsFile } from "../panel/projectsFile.js";
 import { controlRepoKey } from "../panel/controlOptions.js";
 import { archivedMarkOf } from "./archivedMark.js";
-import { inspectControlStore } from "./storageInspection.js";
+import { inspectControlStore, requireInspectionStateDir } from "./storageInspection.js";
 import type { GroupView } from "./types.js";
 
 const REPO_KEY = /^(.*?)-([0-9a-f]{8})$/;
@@ -104,7 +104,8 @@ function readInventory<State extends string>(db: DatabaseSync, registeredKeys: s
 }
 
 function withInventory<T>(stateDir: string, projectsFile: string, read: (db: DatabaseSync, keys: string[]) => T, scoped = false): T {
-  if (!scoped && !existsSync(stateDir)) throw new OrphanRefusal("control-state-dir-missing", `no control state directory at ${stateDir}`);
+  if (scoped) requireInspectionStateDir(stateDir);
+  else if (!existsSync(stateDir)) throw new OrphanRefusal("control-state-dir-missing", `no control state directory at ${stateDir}`);
   if (!existsSync(projectsFile)) throw new OrphanRefusal("control-projects-file-invalid", `no projects file at ${projectsFile}; with no registered projects every group would read as an orphan`);
   const projects = readProjectsFile(projectsFile);
   if (projects.kind !== "valid") throw new OrphanRefusal("control-projects-file-invalid", `${projectsFile}: ${projects.kind === "invalid" ? projects.reason : "not readable"}`);

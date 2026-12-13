@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-type RefusalCode = "control-store-missing" | "control-store-unreadable";
+type RefusalCode = "control-state-dir-missing" | "control-store-missing" | "control-store-unreadable";
 
 export class StorageInspectionRefusal extends Error {
   constructor(readonly code: RefusalCode, readonly file: string, readonly reason: string) {
@@ -24,17 +24,30 @@ function sqliteReadFailure(error: unknown): string {
   }
 }
 
+function inspectionStat(path: string, file: string, missing: "state-dir" | "store") {
+  try { return statSync(path); }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      throw missing === "state-dir"
+        ? new StorageInspectionRefusal("control-state-dir-missing", file, "no control state directory")
+        : new StorageInspectionRefusal("control-store-missing", file, "no control store");
+    }
+    throw new StorageInspectionRefusal("control-store-unreadable", file, code === "EACCES" || code === "EPERM" ? "permission denied" : "cannot inspect the database path");
+  }
+}
+
+/** Keep the orphan report's state-directory refusal ahead of its registry check. */
+export function requireInspectionStateDir(stateDir: string): void {
+  inspectionStat(stateDir, resolve(stateDir, "control.sqlite"), "state-dir");
+}
+
 /** Inspect only the database below the explicit directory. Refusals never copy raw SQLite text or schema. */
 export function inspectControlStore<T>(stateDir: string, inspect: (db: DatabaseSync) => T): T {
   const file = resolve(stateDir, "control.sqlite");
-  let isFile: boolean;
-  try { isFile = statSync(file).isFile(); }
-  catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") throw new StorageInspectionRefusal("control-store-missing", file, "no control store");
-    throw new StorageInspectionRefusal("control-store-unreadable", file, code === "EACCES" || code === "EPERM" ? "permission denied" : "cannot inspect the database path");
+  if (!inspectionStat(file, file, "store").isFile()) {
+    throw new StorageInspectionRefusal("control-store-unreadable", file, "database path is not a regular file");
   }
-  if (!isFile) throw new StorageInspectionRefusal("control-store-unreadable", file, "database path is not a regular file");
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
   let db: DatabaseSync;
   try { db = new DatabaseSync(file, { readOnly: true }); }
