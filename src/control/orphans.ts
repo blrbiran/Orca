@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { projectsFilePath, readProjectsFile } from "../panel/projectsFile.js";
 import { controlRepoKey } from "../panel/controlOptions.js";
 import { archivedMarkOf } from "./archivedMark.js";
+import { inspectControlStore } from "./storageInspection.js";
 import type { GroupView } from "./types.js";
 
 const REPO_KEY = /^(.*?)-([0-9a-f]{8})$/;
@@ -102,12 +103,13 @@ function readInventory<State extends string>(db: DatabaseSync, registeredKeys: s
   return { orphans, byRepoId, projectsWithoutGroups, unplaceable, archivedAt, invalidArchive };
 }
 
-function withInventory<T>(stateDir: string, projectsFile: string, read: (db: DatabaseSync, keys: string[]) => T): T {
-  if (!existsSync(stateDir)) throw new OrphanRefusal("control-state-dir-missing", `no control state directory at ${stateDir}`);
+function withInventory<T>(stateDir: string, projectsFile: string, read: (db: DatabaseSync, keys: string[]) => T, scoped = false): T {
+  if (!scoped && !existsSync(stateDir)) throw new OrphanRefusal("control-state-dir-missing", `no control state directory at ${stateDir}`);
   if (!existsSync(projectsFile)) throw new OrphanRefusal("control-projects-file-invalid", `no projects file at ${projectsFile}; with no registered projects every group would read as an orphan`);
   const projects = readProjectsFile(projectsFile);
   if (projects.kind !== "valid") throw new OrphanRefusal("control-projects-file-invalid", `${projectsFile}: ${projects.kind === "invalid" ? projects.reason : "not readable"}`);
   const keys = [...projects.config.projects.map(project => project.id), ...(projects.config.multiDirProjects ?? []).map(project => project.id)];
+  if (scoped) return inspectControlStore(stateDir, db => read(db, keys));
   const file = join(stateDir, "control.sqlite");
   if (!existsSync(file)) throw new OrphanRefusal("control-store-missing", `no control store at ${file}`);
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -133,12 +135,11 @@ export function readOrphanSummary(stateDir: string, projectsFile: string): { orp
   return withInventory(stateDir, projectsFile, (db, keys) => {
     const { orphans, unplaceable } = readInventory(db, keys, detailsStateOf);
     return { orphans, unplaceable: unplaceable.length };
-  });
+  }, true);
 }
 
 export function readOrphanDetails(stateDir: string, projectsFile: string): OrphanReportDetails {
   return withInventory<OrphanReportDetails>(stateDir, projectsFile, (db, keys) => {
-    db.exec("BEGIN"); // Use the same SQLite snapshot for classification and activity.
     const { orphans, byRepoId, projectsWithoutGroups, unplaceable, archivedAt, invalidArchive } = readInventory(db, keys, detailsStateOf);
     const last = new Map<string, LastActivity>();
     const record = (id: string, at: number, source: LastActivity["source"]) => {
@@ -172,7 +173,7 @@ export function readOrphanDetails(stateDir: string, projectsFile: string): Orpha
         // A validated mark proves that an actor was recorded, not that displaying its stored text is safe.
         archiveActor: group.archived ? "recorded" : invalidArchive.has(group.groupId) ? "invalid" : "absent",
       })), byRepoId, projectsWithoutGroups, unplaceable };
-  });
+  }, true);
 }
 
 export const orphanProjectsFileFor = (env: NodeJS.ProcessEnv): string => projectsFilePath(env);

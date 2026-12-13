@@ -1,7 +1,8 @@
 import { EntryRejection } from "../../entry/envelope.js";
 import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
 import { OrphanRefusal, orphanProjectsFileFor, readOrphanDetails, readOrphanGroups, scopedOrphanRefusal, type LastActivity, type OrphanReport, type OrphanReportDetails } from "../../control/orphans.js";
-import { storageIdentifier } from "../storageIdentifier.js";
+import { StorageInspectionRefusal } from "../../control/storageInspection.js";
+import { storageIdentifier, storageRefusalMessage } from "../storageIdentifier.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
 /**
@@ -25,6 +26,7 @@ export async function runOrphans(args: ParsedArgs, io: CommandIo): Promise<numbe
     else io.stdout(`${report.schema === "orca-orphan-groups-details-v1" ? formatOrphanDetails(report) : formatOrphans(report)}\n`);
     return 0;
   } catch (error) {
+    if (error instanceof StorageInspectionRefusal) throw new EntryRejection(error.code, storageRefusalMessage(error));
     const refusal = details ? scopedOrphanRefusal(error) : error;
     if (refusal instanceof OrphanRefusal) throw new EntryRejection(refusal.code, refusal.message);
     throw error;

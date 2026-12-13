@@ -97,6 +97,22 @@ describe("#670 Slot A: orphan-groups check", () => {
     expect(await orphanGroupsCheck(ctxFor(join(w.root, "absent"), w.projectsFile))).toMatchObject({ level: "warn", subject: "orphan-groups", fact: expect.stringContaining("unknown") });
   });
 
+  it("names the database from the explicit directory when it cannot be found", async () => {
+    const w = await world([]);
+    const root = join(w.root, "control-root");
+    mkdirSync(root, { mode: 0o700 });
+    const json = ioFor(w.env);
+    expect(await runRegistered(["doctor", "--storage", "--control-state-dir", root, "--json"], json.io)).toBe(0);
+    const checks = JSON.parse(json.out.join("")).body.checks;
+    expect(checks.map(({ level, subject }: { level: string; subject: string }) => [level, subject])).toEqual([
+      ["warn", "orphan-groups"], ["warn", "control-references"],
+    ]);
+    for (const check of checks) {
+      expect(check.fact).toContain(join(root, "control.sqlite"));
+      expect(check.fact).toContain("no control store");
+    }
+  });
+
   it("reports a malformed projects registry with a fixed category in text and JSON", async () => {
     const w = await world([orphan("g1")]);
     writeFileSync(w.projectsFile, "synthetic label");
@@ -185,11 +201,12 @@ describe("#670 Slot A: control-references check", () => {
     const argv = ["doctor", "--storage", "--control-state-dir", w.stateDir];
     const text = ioFor(w.env);
     expect(await runRegistered(argv, text.io)).toBe(0);
-    expect(text.out.join("")).toBe("ok orphan-groups: no orphan or unplaceable groups\nwarn control-references: unknown: cannot check declared foreign keys\n");
+    const expected = `unknown: cannot check declared foreign keys (${join(w.stateDir, "control.sqlite")}: SQLite read failed)`;
+    expect(text.out.join("")).toBe(`ok orphan-groups: no orphan or unplaceable groups\nwarn control-references: ${expected}\n`);
     const json = ioFor(w.env);
     expect(await runRegistered([...argv, "--json"], json.io)).toBe(0);
     expect(JSON.parse(json.out.join("")).body.checks[1]).toEqual({
-      level: "warn", subject: "control-references", fact: "unknown: cannot check declared foreign keys",
+      level: "warn", subject: "control-references", fact: expected,
     });
   });
 
@@ -208,7 +225,7 @@ describe("#670 Slot A: control-references check", () => {
     mkdirSync(blank, { mode: 0o700 });
     new DatabaseSync(join(blank, "control.sqlite")).close();
     expect(await controlReferencesCheck(ctxFor(blank, w.projectsFile))).toEqual({
-      level: "warn", subject: "control-references", fact: "unknown: no groups table in control store",
+      level: "warn", subject: "control-references", fact: `unknown: cannot check declared foreign keys (${join(blank, "control.sqlite")}: no such table: groups)`,
     });
     expect(await controlReferencesCheck(ctxFor("", w.projectsFile))).toMatchObject({ level: "warn", fact: expect.stringContaining("unknown") });
   });

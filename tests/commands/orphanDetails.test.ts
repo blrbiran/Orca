@@ -174,14 +174,46 @@ describe("#670 Slot A: the CLI surface", () => {
     });
   });
 
-  it("refuses a failed SQLite inspection with a fixed category", async () => {
+  // #692: the diagnostic names the resolved store and the real cause; the category alone made a missing parent
+  // directory, a corrupt file and an empty database indistinguishable.
+  it("refuses a failed SQLite inspection with the resolved path and the cause", async () => {
     const w = await world([]);
     await writeFile(join(w.stateDir, "control.sqlite"), "invalid SQLite fixture");
     const capture = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
     expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", w.stateDir, "--json"], capture.io)).toBe(1);
-    expect(JSON.parse(capture.out.join("")).body.error).toEqual({
-      code: "control-store-unreadable", message: "control store inspection failed", retryable: false,
+    const error = JSON.parse(capture.out.join("")).body.error;
+    expect(error.code).toBe("control-store-unreadable");
+    expect(error.retryable).toBe(false);
+    expect(error.message).toContain(join(w.stateDir, "control.sqlite"));
+    expect(error.message).toContain("file is not a database");
+    const text = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
+    expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", w.stateDir], text.io)).toBe(1);
+    expect(text.out.join("")).toContain(join(w.stateDir, "control.sqlite"));
+    expect(text.out.join("")).toContain("file is not a database");
+  });
+
+  it("names the requested database when the state directory has no store", async () => {
+    const w = await world([]);
+    const root = join(w.root, "bare-root");
+    await mkdir(root, { mode: 0o700 });
+    const capture = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
+    expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", root, "--json"], capture.io)).toBe(1);
+    expect(JSON.parse(capture.out.join("")).body.error).toMatchObject({
+      code: "control-store-missing", message: expect.stringContaining(join(root, "control.sqlite")),
     });
+  });
+
+  it("distinguishes an empty or table-less store from a corrupt file", async () => {
+    const w = await world([]);
+    const empty = join(w.root, "empty-state");
+    await mkdir(empty, { mode: 0o700 });
+    await writeFile(join(empty, "control.sqlite"), "");
+    const capture = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
+    expect(await runRegistered(["group", "orphans", "--details", "--control-state-dir", empty, "--json"], capture.io)).toBe(1);
+    const error = JSON.parse(capture.out.join("")).body.error;
+    expect(error.code).toBe("control-store-unreadable");
+    expect(error.message).toContain(join(empty, "control.sqlite"));
+    expect(error.message).toContain("no such table: groups");
   });
 
   it("keeps identifier values in JSON and renders them on a single text line", async () => {

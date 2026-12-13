@@ -4,7 +4,7 @@ import { connect } from "node:net";
 import { homedir } from "node:os";
 import { contextOf, envOf, report, runChecks, STATUS_CHECKS, type Check, type CheckContext, type StatusCheck } from "./status.js";
 import type { CommandIo, ParsedArgs } from "./types.js";
-import { storageIdentifier } from "./storageIdentifier.js";
+import { storageIdentifier, storageRefusalMessage } from "./storageIdentifier.js";
 
 /**
  * CLI v2 spec §8: `orca doctor` -- status's checks plus slower ones, and one line per failure saying what to do.
@@ -201,6 +201,7 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
   const subject = "orphan-groups";
   if (!ctx.stateDirFlag) return storageScopeUnknown(subject);
   const { readOrphanSummary, orphanProjectsFileFor, scopedOrphanRefusal } = await import("../control/orphans.js");
+  const { StorageInspectionRefusal } = await import("../control/storageInspection.js");
   try {
     const { orphans, unplaceable } = readOrphanSummary(ctx.stateDirFlag, orphanProjectsFileFor(ctx.env));
     if (orphans.length === 0 && unplaceable === 0) return { level: "ok", subject, fact: "no orphan or unplaceable groups" };
@@ -209,7 +210,8 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
     return { level: "warn", subject,
       fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details --control-state-dir <dir>` };
   } catch (error) {
-    return { level: "warn", subject, fact: `unknown: cannot classify orphans (${scopedOrphanRefusal(error).message})` };
+    const detail = error instanceof StorageInspectionRefusal ? storageRefusalMessage(error) : scopedOrphanRefusal(error).message;
+    return { level: "warn", subject, fact: `unknown: cannot classify orphans (${detail})` };
   }
 }
 
@@ -221,16 +223,9 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
 export async function controlReferencesCheck(ctx: CheckContext): Promise<StatusCheck> {
   const subject = "control-references";
   if (!ctx.stateDirFlag) return storageScopeUnknown(subject);
+  const { inspectControlStore, StorageInspectionRefusal } = await import("../control/storageInspection.js");
   try {
-    const file = join(ctx.stateDirFlag, "control.sqlite");
-    const { DatabaseSync } = await import("node:sqlite");
-    const db = new DatabaseSync(file, { readOnly: true });
-    try {
-      db.exec("PRAGMA busy_timeout=5000; BEGIN");
-      // A zero-byte or unrelated SQLite file can pass the pragma without having any control tables to check.
-      if (db.prepare("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='groups'").get() === undefined) {
-        return { level: "warn", subject, fact: "unknown: no groups table in control store" };
-      }
+    return inspectControlStore(ctx.stateDirFlag, db => {
       let count = 0;
       const examples: string[] = [];
       const check = db.prepare("PRAGMA main.foreign_key_check");
@@ -243,9 +238,10 @@ export async function controlReferencesCheck(ctx: CheckContext): Promise<StatusC
       return { level: "fail", subject,
         fact: `${count} SQLite foreign-key violation${count === 1 ? "" : "s"}: ${examples.join(", ")}${count > examples.length ? `, and ${count - examples.length} more` : ""}`,
         fix: "inspect the named rows and verify available backups; do not delete rows by hand" };
-    } finally { db.close(); }
-  } catch {
-    return { level: "warn", subject, fact: "unknown: cannot check declared foreign keys" };
+    });
+  } catch (error) {
+    const detail = error instanceof StorageInspectionRefusal ? ` (${storageRefusalMessage(error)})` : "";
+    return { level: "warn", subject, fact: `unknown: cannot check declared foreign keys${detail}` };
   }
 }
 
