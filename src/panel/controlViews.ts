@@ -1252,11 +1252,12 @@ function readControlSummaryScoped(
   cache?: GroupSourceCache,
 ): ControlSummaryV1 {
   const state = readProjectionState(store);
-  const changes = forceComplete || sinceChangeSeq === null
-    ? { changeSeq: state.changeSeq, resetRequired: true, groups: allGroupIds(store).map(groupId => ({ groupId })) }
-    : readProjectionChanges(store, sinceChangeSeq);
-  const groupIds = changes.resetRequired || forceComplete ? allGroupIds(store) : withoutFlowGroups(store, changes.groups.map(group => group.groupId));
-  return summarizeGroups(store, epoch, groupIds, changes.changeSeq, forceComplete || changes.resetRequired, cache);
+  if (forceComplete || sinceChangeSeq === null) {
+    return summarizeGroups(store, epoch, allGroupIds(store), state.changeSeq, true, cache);
+  }
+  const changes = readProjectionChanges(store, sinceChangeSeq);
+  const groupIds = changes.resetRequired ? allGroupIds(store) : withoutFlowGroups(store, changes.groups.map(group => group.groupId));
+  return summarizeGroups(store, epoch, groupIds, changes.changeSeq, changes.resetRequired, cache);
 }
 
 /** Open membership is derived from the same archive mark as V1, without loading historical group snapshots. */
