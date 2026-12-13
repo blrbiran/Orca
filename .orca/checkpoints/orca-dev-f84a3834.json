@@ -3,33 +3,34 @@
   "runId": "orca-dev-f84a3834",
   "runtime": "claude-code",
   "sessionRef": "f84a3834-94f7-47ae-a5e3-e21be7f7ff6c",
-  "writtenAt": "2026-12-13T03:45:50.436Z",
-  "head": "c5b64755766f12b31af629f612708e0b32ea4239",
+  "writtenAt": "2026-12-13T04:08:27.613Z",
+  "head": "516f4b8a5d2b1fc9c5b8b31e5f56bc1ca9a24a18",
   "level": {
     "kind": "reading",
-    "level": 344310,
+    "level": 452824,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Finish #646 candidate independent review, isolated paired bench, affected gate, and fast-forward integration; preserve exact S14/default unary. Only amortize inventory inside readOnlySnapshot; no V1 count or ownership change.",
-    "Resume #686 in ccmem-686-inspect; review found PATH empty item and TOML-only false results. Keep scope read-only; add failing witnesses before fixing, and do not overwrite the original candidate unbacked.",
-    "Leave live services and ccmem data alone. Keep #656 synchronous until loaded identity and old-writer exclusion are proved."
+    "Finish reviewed #646 candidate affected gate, replay over checkpoint-only main if needed, verify equivalent code, local fast-forward and run the actual merged tree's affected gate. Keep S14/default unary; no repin.",
+    "Collect the already-started ccmem post-merge gate on the local main tree containing #686 read-only inspect. Keep original ccmem-686-inspect untouched and do not switch actual installs.",
+    "Roll three handoffs in place and collect the independent four-README read-only advice. Preserve past #679/#680 exit 143."
   ],
   "open": [
-    "#646 RED→GREEN and four isolated mutations seen; typecheck succeeded. Candidate gate and paired benchmark are in flight.",
-    "Current user allowed continuing after context thresholds. #679/#680 original wide gate remains exit 143 without JSON."
+    "#646 SQL inventory candidate: two fresh pairs 34,132 to 30,126 SQL in the synthetic 2k fixture; mixed latency directions. No direct summary replacement or V1 count changes. Scoped red/green and four mutations witnessed.",
+    "#686 local product merged. Node 24 candidate full 1802 pass, Node22 focused 38 pass; post-merge gate pending. Actual loaded identity and old-writer exclusion not proven; #656 synchronous remains.",
+    "User explicitly requested continuing across context thresholds. No paid run, release switch, real repair, or repin."
   ],
   "awaitingHuman": [
     {
       "kind": "tied-evidence",
-      "what": "Original external #539 frozen failing fixture absent."
+      "what": "Original #539 external fixture unavailable; exact V1 work-health count cannot be inferred from membership alone."
     },
     {
       "kind": "irreversible",
-      "what": "Real-store repair or cleanup and ccmem actual cutover are not part of the current inspected fixture work."
+      "what": "Any real ccmem repair, install/supervisor cutover or irreversible purge waits for separate qualification and authorization."
     }
   ],
   "measurements": []
