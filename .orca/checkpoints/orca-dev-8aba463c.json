@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "runId": "orca-dev-8aba463c",
+  "runtime": "claude-code",
+  "sessionRef": "8aba463c-cb47-4bd1-b8fd-1e3654e729a8",
+  "writtenAt": "2026-12-13T06:00:31.430Z",
+  "head": "8f6210d25a4f937e4f85f361f7704d6dbfd7683c",
+  "level": {
+    "kind": "reading",
+    "level": 360614,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Run Orca merged-main affected gate with the exact S14 build. Follow the reviewed #646 plan in its independent candidate; confirm ccmem #686 review before planning and implementing the first qualified slice.",
+    "Verify the four agent documentation integrations. Record #539/#543 paired evidence and the #635/#661 fixture evidence boundary, then update all three handoffs and reconcile origin main."
+  ],
+  "open": [
+    "Orca #692 and agent entries fast-forwarded; collect merged-tree verification. #646 product cutover remains gated on exact count/refusal evidence.",
+    "ccmem #686 reviewed result pending, keep #656 synchronous and #593 stash intact. Real #635/#661 drift fixture is missing full sanitized DDL and migration ledger.",
+    "#539 original fixture missing; #543 exact within-assessment reuse demonstrated and legacy post-merge runs have different dispatched context."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "Obtain the original #539 fixture and complete #543 acceptance receipts before widening retry or reuse semantics."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "Node v22.23.4 exact S14 npm test -- --base 89ba88d8 --maxWorkers=2 --force --cache=false --fsModuleCache=false",
+      "exitCode": 1,
+      "commit": "8f6210d25a4f937e4f85f361f7704d6dbfd7683c",
+      "observedAt": "2026-12-13T06:00:31.359Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8aba463c-8gRg2s/1.txt"
+    },
+    {
+      "command": "Fresh /usr/bin/git ls-remote origin refs/heads/main in Orca, ccloop, ccmem and SyncSkill",
+      "exitCode": 127,
+      "commit": "8f6210d25a4f937e4f85f361f7704d6dbfd7683c",
+      "observedAt": "2026-12-13T06:00:31.374Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-8aba463c-8gRg2s/2.txt"
+    }
+  ]
+}
