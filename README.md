@@ -103,11 +103,24 @@ installed, logged-in agent and is separate from the no-model check above.
 - State, run copies and workspaces live under `$ORCA_CONTROL_DIR`; reviews and corrections you record go to
   `$ORCA_CORRECTIONS_DIR` (default `$HOME/.orca`). See [where state lives](#4-repositories-and-where-state-lives).
 
+## Use Orca from an agent
+
+For a running panel, load the [orca-control skill](skills/orca-control/SKILL.md). It covers the CLI and MCP entry points,
+command receipts, revision conflicts and operations that require the owner. Start with read-only discovery.
+
+```sh
+orca project list --json
+orca group list --fields groupId,state --json
+```
+
+Use an ID from the list with `orca group brief <group-id> --json`. Read its current state, blockers, `problem` and
+`next` before choosing a command. Use `orca help group <action> --json` for the installed command's options. Read a
+write's `commandId` and read the group again to see whether the work has finished. The skill explains how to retry
+an uncertain submission using its original request.
+
 ## How to read this README
 
 - **People:** [Install](#install), then [First run](#first-run-the-panel), then [Configure](#configure) as you need it.
-- **Coding agents operating Orca:** [Configure](#configure) and [Safety](#safety-what-orca-will-and-will-not-do) are the
-  parts you must not skip.
 - **Agents developing Orca itself:** read [CLAUDE.md](CLAUDE.md) and [docs/handoff/handoff.md](docs/handoff/handoff.md)
   first; this README does not replace them.
 - Deep material lives in [docs/](docs/): the CLI reference is [docs/cli.md](docs/cli.md), panel operations and
