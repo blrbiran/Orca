@@ -60,6 +60,23 @@ type Add = (kind: OverviewStepV1["kind"], groupId: string | null, repoId: string
  */
 const PROBLEM_KINDS: ReadonlySet<OverviewStepV1["kind"]> = new Set(["requirement-attention", "task-attention", "stop-review", "recovery-review", "integration-review", "confirm-review"]);
 
+function stepCollector(): { add: Add; values(): IterableIterator<OverviewStepV1> } {
+  const rows = new Map<string, OverviewStepV1>();
+  const add: Add = (kind, groupId, repoId, reason, destination, identity, taskId = null, runId = null, ownerRequired = false) => {
+    const key = JSON.stringify([kind, groupId, identity]);
+    rows.set(key, { key, kind, groupId, repoId, taskId, runId, reason, ownerRequired: ownerRequired || (rows.get(key)?.ownerRequired ?? false), destination });
+  };
+  return { add, values: () => rows.values() };
+}
+
+/** A group's steps and flag travel together, only after all its rules have read successfully. */
+function collectGroupAttention(store: ControlStore, source: Source, confirmDefaults: ImportDefaults | null | undefined): { needsYou: boolean; steps: OverviewStepV1[] } {
+  const collected = stepCollector();
+  groupSteps(store, source, collected.add, confirmDefaults);
+  const steps = [...collected.values()];
+  return { needsYou: steps.some(step => PROBLEM_KINDS.has(step.kind)), steps };
+}
+
 /**
  * The summary's `needsYou` for one group, from the overview's own problem rows. Undefined when a stored fact the
  * overview needs does not read (the overview lists that group as an issue instead); the page then keeps its fallback.
@@ -67,10 +84,7 @@ const PROBLEM_KINDS: ReadonlySet<OverviewStepV1["kind"]> = new Set(["requirement
 export function groupNeedsYou(store: ControlStore, groupId: string, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null): boolean | undefined {
   try {
     const source = readOverviewGroupSource(store, groupId, cache);
-    if (source === null) return false;
-    let problem = false;
-    groupSteps(store, source, (kind) => { if (PROBLEM_KINDS.has(kind)) problem = true; }, confirmDefaults);
-    return problem;
+    return source === null ? false : collectGroupAttention(store, source, confirmDefaults).needsYou;
   } catch { return undefined; }
 }
 
@@ -252,11 +266,7 @@ export function readControlOverview(store: ControlStore, epoch: string, sinceCha
   const changeSeq = selected?.changeSeq ?? changes?.changeSeq ?? readProjectionState(store).changeSeq;
   if (changed !== null && changed.length === 0) return overviewSchema.parse({ schema: "orca-control-overview-v1", epoch, changeSeq, groups: [], steps: [], issues: [] });
   const groups: OverviewV1["groups"] = [], issues: OverviewV1["issues"] = [];
-  const steps = new Map<string, OverviewStepV1>();
-  const add: Add = (kind, groupId, repoId, reason, destination, identity, taskId = null, runId = null, ownerRequired = false) => {
-    const key = JSON.stringify([kind, groupId, identity]);
-    steps.set(key, { key, kind, groupId, repoId, taskId, runId, reason, ownerRequired: ownerRequired || (steps.get(key)?.ownerRequired ?? false), destination });
-  };
+  const steps: OverviewStepV1[] = [];
   // Flow engine spec §6.2: a flow run's groups are shown by its run page (Task 16), not here.
   // #644 §9.5 A0: a complete read walks the card set (open + diagnostic), never the archived history.
   const rows = (changed ?? membershipIds(store, "cards", membership)).map((id) => ({ id }));
@@ -268,25 +278,25 @@ export function readControlOverview(store: ControlStore, epoch: string, sinceCha
       if (source === null) continue;
       repoId = source.summary.repoId;
       if (source.summary.archived) continue;
-      // Build into the request-local map, rolling back this group's rows if a later stored fact is corrupt.
-      groupSteps(store, source, add, confirmDefaults);
-      const problem = [...steps.values()].some(step => step.groupId === groupId && PROBLEM_KINDS.has(step.kind));
-      groups.push({ ...source.summary, needsYou: problem });
+      const attention = collectGroupAttention(store, source, confirmDefaults);
+      for (const step of attention.steps) steps.push(step);
+      groups.push({ ...source.summary, needsYou: attention.needsYou });
     } catch (error) {
-      for (const [key, step] of steps) if (step.groupId === groupId) steps.delete(key);
       issues.push({ groupId, repoId, reason: error instanceof ControlError ? error.detail ?? error.code : "stored-group-invalid" });
     }
   }
   // Ownerless global recovery stays ownerless. A service safety latch is observable even without a blocker row.
+  const global = stepCollector();
   for (const row of store.db.prepare("SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE scope='global' AND group_id IS NULL ORDER BY id").all()) {
     try {
       const blocker = decodeRecoveryBlockerRow(row,"ownerless-global");
-      add("recovery-review", null, null, blocker.code, {kind:"recovery"}, JSON.stringify(["global", null, blocker.runId, blocker.code]), null, blocker.runId);
+      global.add("recovery-review", null, null, blocker.code, {kind:"recovery"}, JSON.stringify(["global", null, blocker.runId, blocker.code]), null, blocker.runId);
     } catch {
       issues.push({groupId:null,repoId:null,reason:"recovery-blocker-invalid"});
     }
   }
-  if (store.dispatchBlocked) add("recovery-review", null, null, "dispatch-blocked", {kind:"recovery"}, JSON.stringify(["global", null, null, "dispatch-blocked"]));
+  if (store.dispatchBlocked) global.add("recovery-review", null, null, "dispatch-blocked", {kind:"recovery"}, JSON.stringify(["global", null, null, "dispatch-blocked"]));
+  for (const step of global.values()) steps.push(step);
   return overviewSchema.parse({ schema:"orca-control-overview-v1", epoch, changeSeq, groups,
-    steps:[...steps.values()].sort((a,b) => PRIORITY[a.kind] - PRIORITY[b.kind] || compareText(a.key,b.key)), issues });
+    steps: steps.sort((a,b) => PRIORITY[a.kind] - PRIORITY[b.kind] || compareText(a.key,b.key)), issues });
 }

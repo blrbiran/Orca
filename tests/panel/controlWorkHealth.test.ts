@@ -8,6 +8,8 @@ import { projectionJournalRetention, readProjectionState, recordProjectionChange
 import { readOnlySnapshot } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { readControlSummary } from "../../src/panel/controlViews.js";
+import { groupNeedsYou, readControlOverview } from "../../src/panel/controlOverview.js";
+import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import { bindControlSocket, buildControlSocketApp, controlSocketPath } from "../../src/panel/controlSocket.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
@@ -114,6 +116,105 @@ it("sends one compact read and keeps complete text and JSON across ordered waits
   expect(JSON.parse(compact.text)).toEqual({ ...compactEmpty, totalGroups: 4, openGroups: 2, blockers: 2, needsYou: 2,
     confirming: [{ groupId: "g", reason: "limited" }, { groupId: "z-limited", reason: "limited" }] });
   expect(Buffer.byteLength(compact.text)).toBeLessThan(Buffer.byteLength(summary.text) + Buffer.byteLength(recovery.text));
+});
+
+it("keeps earlier and global attention when a later draft fails after emitting a step", async () => {
+  const h = await setup();
+  const { store } = h;
+  h.importDeferred("late", "late-repo");
+  h.importDeferred("history", "history-repo");
+  archive(h, "history");
+  store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',1000000) WHERE id='late'").run();
+  const insert = store.db.prepare(`INSERT INTO recovery_blockers(id,group_id,scope,code,body)
+    VALUES (?,?,?,'fixture','{"evidenceIds":[]}')`);
+  insert.run("healthy", "g", "group");
+  insert.run("late", "late", "group");
+  insert.run("global", null, "global");
+  const defaults = h.deps.service!.deps.defaults();
+  const before = await h.get("overview");
+  expect(before.status).toBe(200);
+  const initial = JSON.parse(before.text) as ReturnType<typeof readControlOverview>;
+  expect(initial.steps).toContainEqual(expect.objectContaining({ groupId: "late", kind: "recovery-review", reason: "fixture" }));
+  expect(initial.steps).toContainEqual(expect.objectContaining({ groupId: "g", kind: "recovery-review", reason: "fixture" }));
+  expect(initial.steps).toContainEqual(expect.objectContaining({ groupId: null, kind: "recovery-review", reason: "fixture" }));
+  expect(initial.groups).toContainEqual(expect.objectContaining({ groupId: "late", needsYou: true }));
+  expect(groupNeedsYou(store, "late", undefined, defaults)).toBe(true);
+  expect(groupNeedsYou(store, "history", undefined, defaults)).toBe(false);
+  expect((await h.get("work-health")).status).toBe(200);
+
+  expect(store.db.prepare("INSERT INTO spend_cap_blocks(group_id,body) VALUES ('late','{')").run().changes).toBe(1);
+  const after = await h.get("overview");
+  expect(after.status).toBe(200);
+  const overview = JSON.parse(after.text) as ReturnType<typeof readControlOverview>;
+  expect(overview.issues).toEqual([{ groupId: "late", repoId: "late-repo", reason: "stored-group-invalid" }]);
+  expect(overview.groups).not.toContainEqual(expect.objectContaining({ groupId: "late" }));
+  expect(overview.steps).toEqual(initial.steps.filter(step => step.groupId !== "late"));
+  expect(groupNeedsYou(store, "late", undefined, defaults)).toBeUndefined();
+  const summary = await h.get("summary");
+  expect(summary.status).toBe(200);
+  const late = JSON.parse(summary.text).groups.find((row: { groupId: string }) => row.groupId === "late");
+  expect(late).toMatchObject({ groupId: "late", awaitingConfirm: "limited" });
+  expect(late).not.toHaveProperty("needsYou");
+});
+
+it("leaves final attention schema refusal outside the per-group recovery boundary", async () => {
+  const h = await setup();
+  const { store } = h;
+  const integration = newGroupIntegration({ delivery: "local", target: "main", method: "merge", trigger: "group" })!;
+  const set = store.db.prepare("UPDATE groups SET body=json_set(body,'$.integration',json(?)) WHERE id='g'");
+  const block = (reason: string) => set.run(JSON.stringify({ ...integration, state: "blocked", reason }));
+  block("repair the target");
+  const before = await h.get("overview");
+  expect(before.status).toBe(200);
+  expect(JSON.parse(before.text).steps).toContainEqual(expect.objectContaining({ kind: "integration-review", reason: "repair the target", groupId: "g" }));
+  expect(JSON.parse((await h.get("work-health")).text)).toMatchObject({ needsYou: 1 });
+  block("");
+  expect(groupNeedsYou(store, "g")).toBe(true);
+  const overview = await h.get("overview");
+  const health = await h.get("work-health");
+  expect(overview.status).not.toBe(200);
+  expect(health).toEqual(overview);
+});
+
+/** Observe visits to actual overview recovery step values/entries during the synchronous reader, excluding sorting. */
+function observeStepVisits(run: () => ReturnType<typeof readControlOverview>) {
+  const values = Object.getOwnPropertyDescriptor(Map.prototype, "values")!;
+  const entries = Object.getOwnPropertyDescriptor(Map.prototype, Symbol.iterator)!;
+  const visits = { values: 0, entries: 0 };
+  const count = (row: unknown, path: keyof typeof visits) => {
+    if (typeof row === "object" && row !== null && "reason" in row && row.reason === "visit-probe" && "kind" in row && row.kind === "recovery-review") visits[path]++;
+  };
+  try {
+    Object.defineProperty(Map.prototype, "values", { ...values, value: function* (this: Map<unknown, unknown>) {
+      for (const row of values.value.call(this)) { count(row, "values"); yield row; }
+    } });
+    Object.defineProperty(Map.prototype, Symbol.iterator, { ...entries, value: function* (this: Map<unknown, unknown>) {
+      for (const row of entries.value.call(this)) { count(row[1], "entries"); yield row; }
+    } });
+    return { ...run(), visits };
+  } finally {
+    Object.defineProperty(Map.prototype, "values", values);
+    Object.defineProperty(Map.prototype, Symbol.iterator, entries);
+  }
+}
+
+it("bounds attention classification visits to the rows of the group currently being evaluated", async () => {
+  const h = await setup();
+  const { store } = h;
+  const insert = store.db.prepare(`INSERT INTO recovery_blockers(id,group_id,scope,code,body)
+    VALUES (?,?,'group','visit-probe','{"evidenceIds":[]}')`);
+  const groups = ["attention-0", "attention-1", "attention-2", "attention-3", "attention-4", "attention-5", "attention-6", "attention-7"];
+  for (const id of [...groups, "late"]) { h.importDeferred(id, "repo"); insert.run(id, id); }
+  store.db.prepare("INSERT INTO spend_cap_blocks(group_id,body) VALUES ('late','{')").run();
+  // Real, unmocked reader; the fixture has eight valid groups and a ninth that throws after emitting its blocker.
+  const result = observeStepVisits(() => readControlOverview(store, "visits"));
+  const recovery = result.steps.filter(row => row.reason === "visit-probe");
+  expect(recovery.map(row => [row.groupId, row.key])).toEqual(groups.map(id => [id, JSON.stringify(["recovery-review", id, JSON.stringify(["group", id, null, "visit-probe"])])]));
+  expect(result.groups.filter(row => row.needsYou).map(row => row.groupId)).toEqual(groups);
+  expect(result.groups).toContainEqual(expect.objectContaining({ groupId: "g", needsYou: false }));
+  expect(result.issues).toEqual([{ groupId: "late", repoId: "repo", reason: "stored-group-invalid" }]);
+  expect.soft(result.visits.values).toBeLessThanOrEqual(16);
+  expect.soft(result.visits.entries).toBeLessThanOrEqual(1);
 });
 
 const modes = [{ mode: "live", indexed: false }, { mode: "verified membership", indexed: true }];
