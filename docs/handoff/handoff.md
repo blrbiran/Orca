@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-12／13，会话 `43674fb0`）—— 测试者反馈的安全收口
+### 3.最新（2026-12-13，会话 `f84a3834`）—— #646 快照内清单复用；#686 只读路由检查
+
+- **#646 首片已快进本地 main**：`perf(control): reuse debug inventory within a read snapshot (#646)` 只在既有 SQLite 只读事务内，对 ladder／criteria-review 分别取一次有序清单并按父组复用。事务外照常现读；不改 V1、`totalGroups`、recovery、默认 list 或 S14。缺 canonical plan 的归档组不进 V1 总数，但 blocker 仍算；不能直接用 membership 计数取代现语义。Node 22.23.4＋精确 S14 的冻结候选 `npm test -- --base origin/main --maxWorkers=3 --force --cache=false --fsModuleCache=false` exit 0，106 文件、1,059 过／3 跳、未复用。独立复审后补精确缺失计划见证，T2 checkpoint 重放只差 `.orca/checkpoints/`。合后隔离克隆在实际产品提交以 `npm test -- --base <T2 检查点提交> --maxWorkers=3 --force --cache=false --fsModuleCache=false` exit 0，同为 106 文件、1,059 过／3 跳、3 文件延后、未复用；两门 typecheck 0，导入门见 `/tmp/o646-import.znlfxqxm/imports.log` 与 `/tmp/o646main.QZ2kAA/imports.log`。合后日志 `/tmp/o646main.QZ2kAA/main.log`。候选日志 `/tmp/orca-646-frozen.DCM0QaPG/affected.log`，四个克隆变异与双 diff 0 B 记 `docs/superpowers/specs/2026-12-13-summary-inventory-read-scope-design.md`。
+- **#646 成本证据**：上述 spec 记录两次私有 socket 配对命令、基点与原始日志，2,000 合成归档组 verified `/work-health` 每次已计数 SQL `34,132 → 30,126`；A→B 与 B→A 的耗时方向不同，不报线上或稳定延时收益。下一步先证明窄读的可读性／计数及 blocker 契约；权威与展示计数有冲突时提版本化方案，而非加第二份全量缓存。
+- **ccmem #686**：`feat(admin): inspect release routes without activating a build (#686)` 已快进本地 main；Node 24.22.3 私有全套候选／合后各 1,802 过／0 跳，Node 22.23.4 定向 38 过／0 跳。原 `ccmem-686-inspect` 独立未提交克隆未动。PATH、Codex、plist、别名和清单预算补隔离红证。报告不证实际加载、真实 A→B→A 或旧入口排他；#656 保同步，#593/#581 拒启收据尚未实现。见 ccmem §1.最新。
+- **接手边界**：未动面板/daemon、未 repin、未真跑或修真实库。S14 默认 unary；#539 原外部现场未回放；#670 仍只读诊断；#678 仍缺写入者全退；#679/#680 原宽门 exit 143、无 JSON，保留。上下文过 T2，按人许可继续收尾；`.orca/checkpoints/orca-dev-f84a3834.json` 是本轮检查点。另查四仓 GitHub README，只给建议未改稿；人明确这类 README 不走 tech-writer。优先修 ccloop 的脱节首跑例子、Orca 的第一任务验收、ccmem 的无 agent 读写回执、SyncSkill 的隔离本地示例；新范例先实跑。
+
+### 3.上一轮（2026-12-12／13，会话 `43674fb0`）—— 测试者反馈的安全收口
 
 - **已核的基座**：开工现查四仓本地/远端 main 相同；面板仍用上轮精确 S14 制品、默认 unary，未 repin、未手动切换或重启服务、未跑付费模型。ccloop 与 SyncSkill 产品未改。#679/#680 原合后宽门 exit 143、无 Vitest JSON，不重跑或改判；#678 只有上轮的队列隔离，完整写入者退场仍未证。
 - **ccmem #685**：`fix(release): verify complete snapshots before publication (#685)` 已快进本地 main。缺真实 hook 入口被独立复审发现，在 build/show/use 三个面补了先红后绿判据。候选和合后 main（该同一提交）Node 24.22.3 `CCMEM_INSTALL_NODE_PATH=<该 node> TMPDIR=/tmp npm test -- --test-concurrency=2` 两次 exit 0，均 1,657 过／0 跳，日志 `/tmp/ccmem-685-current.mbhLfT/{candidate-full,main-full}.log`。隔离发布资格不证实际已加载身份、旧入口排他或掉电耐久。见 ccmem §1.最新。
@@ -1368,7 +1375,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-12／13，会话 `43674fb0`）**：先读 §3.最新、检查点及 master §9.17.H／§9.18。已部署的 S14 仍默认 unary。#646 已定位摘要逐组读取，先做同事实、同拒绝的缩量验证，再谈换路径。ccmem #685 已合；#686 实际加载／旧入口排他仍是 #656 的闸。#539／#670／#635/#661 的门与边界见 §3.最新。#679/#680 原合后宽门 exit 143 保留不重起；不删真历史、不修真实库、不启用 intake。以下各轮入口只作历史。
+**当前入口（2026-12-13，会话 `f84a3834`）**：先读 §3.最新、检查点及 master §9.17.H／§9.18。S14 仍默认 unary。#646 快照内复用已入本地 main，下一片先证明窄读的精确计数与坏记录拒因；复用现有测量，不偷换 V1。ccmem #686 的只读 `inspect` 已合，接着证实际加载、回切和旧入口排他，#656 保同步。README 对照只做建议、未改稿，不用 tech-writer。#539／#670／#635/#661 的门与边界见 §3；#679/#680 原合后宽门 exit 143 保留不重起；不删真历史、不修真实库、不启用 intake。下列各轮入口为历史。
 
 **2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 已实现**（safe-batch，690→558ms per 60 artifacts；判据 C5 先红后绿）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤ccloop `writeRunState`、ccmem `release build/list/show --verify/use/rollback`＋`store backup`、SyncSkill receiver 恢复矩阵（8 条判据）已落地；ccmem 持久 intake、两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）、双门测试、ccmem/SyncSkill 的真机回滚演练未做，各带可执行 oracle 在 §9.16.D。⑥SyncSkill push 与 pull 都已批量化，无需再做。
 
