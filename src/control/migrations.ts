@@ -358,6 +358,7 @@ export const doneCandidateSql = "CASE WHEN json_valid(body) THEN json_type(body,
 export const readPathIndexes = `CREATE INDEX IF NOT EXISTS groups_done_candidates ON groups(id) WHERE ${doneCandidateSql};
 CREATE INDEX IF NOT EXISTS runs_streak ON runs(${streakSql.installation}, ${streakSql.ended}) WHERE ${streakRowsSql};
 CREATE INDEX IF NOT EXISTS runs_active ON runs(active) WHERE active=1;
+CREATE INDEX IF NOT EXISTS runs_by_group ON runs(group_id);
 CREATE INDEX IF NOT EXISTS runs_checkpoint_conflict ON runs(active) WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict';
 CREATE INDEX IF NOT EXISTS group_orchestration_unstarted ON group_orchestration(group_id) WHERE NOT (json_valid(body) AND json_type(body,'$.startedRevision')='integer');
 CREATE INDEX IF NOT EXISTS groups_with_allowances ON groups(id) WHERE CASE WHEN json_valid(body) THEN json_type(body,'$.allowances') IS NOT NULL ELSE 0 END;
