@@ -113,10 +113,10 @@ orca project list --json
 orca group list --fields groupId,state --json
 ```
 
-Use an ID from the list with `orca group brief <group-id> --json`. Read its current state, blockers, `problem` and
-`next` before choosing a command. Use `orca help group <action> --json` for the installed command's options. Read a
-write's `commandId` and read the group again to see whether the work has finished. The skill explains how to retry
-an uncertain submission using its original request.
+Use an ID from the list with `orca group brief <group-id> --json`. Read `body.state`, counts and blocker information. When
+`body.groupProblem` is present, its `next` commands describe the available next steps. Use `orca help group <action> --json`
+for the installed command's options. Keep a write's `commandId` and read the group again to see whether the work has
+finished. The skill explains how to retry an uncertain submission using its original request.
 
 ## How to read this README
 
