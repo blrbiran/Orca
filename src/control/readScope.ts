@@ -5,6 +5,20 @@
  */
 export type ScopeOwner = object;
 
+// Only the store's read-only SQLite transaction assigns a snapshot token. An ordinary read scope
+// can span multiple autocommit reads or transactions and cannot certify a common SQLite view.
+const snapshots = new WeakMap<ScopeOwner, object>();
+
+export function readSnapshotOf(store: ScopeOwner): object | undefined {
+  return snapshots.get(store);
+}
+
+export function withReadSnapshot<T>(store: ScopeOwner, read: () => T): T {
+  snapshots.set(store, {});
+  try { return read(); }
+  finally { snapshots.delete(store); }
+}
+
 /**
  * A request-scoped memo for the authority records a synchronous read derives again and again.
  *

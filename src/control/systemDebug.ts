@@ -15,6 +15,7 @@ import { buildModelReviewPlanSource } from "./modelReview/plan.js";
 import { readOrchestrationSettings } from "./orchestration.js";
 import { normalizeControlPlan, writeImportedPlan } from "./planImport.js";
 import { readArchivedPlan } from "./queries.js";
+import { readSnapshotOf } from "./readScope.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
 import type { WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
@@ -557,6 +558,44 @@ export function ladderFacts(run: { runId: string; drive?: DriveRecord; failureCo
   return facts.map((fact) => fact.slice(0, 4096));
 }
 
+type DebugInventoryKind = "ladder" | "criteria-review";
+type DebugCandidate = { debugGroupId: string; groupId: string; taskId: string; runId: string | null; body: Record<string, unknown>; mark: SystemDebugMark };
+const snapshotInventories = new WeakMap<object, Map<DebugInventoryKind, Map<string, DebugCandidate[]>>>();
+
+function* readDebugCandidates(store: ControlStore, kind: DebugInventoryKind): Iterable<DebugCandidate> {
+  // The kind is a closed internal vocabulary. Preserve the original prefix selection and rowid order.
+  const rows = store.db.prepare(`SELECT id, body FROM groups WHERE id GLOB 'sysdebug-${kind}-*' ORDER BY rowid`).all();
+  for (const row of rows) {
+    let body: Record<string, unknown>, mark: SystemDebugMark | null;
+    try { body = JSON.parse(String(row.body)) as Record<string, unknown>; mark = readSystemDebugMark(body); }
+    catch { continue; }
+    if (mark === null || mark.source.kind !== kind || mark.source.taskId === null) continue;
+    const { groupId, taskId, runId } = mark.source;
+    yield { debugGroupId: String(row.id), groupId, taskId, runId, body, mark };
+  }
+}
+
+function* debugCandidatesOf(store: ControlStore, kind: DebugInventoryKind, groupId: string): Iterable<DebugCandidate> {
+  const snapshot = readSnapshotOf(store);
+  if (snapshot === undefined) {
+    for (const candidate of readDebugCandidates(store, kind)) if (candidate.groupId === groupId) yield candidate;
+    return;
+  }
+  let inventories = snapshotInventories.get(snapshot);
+  if (inventories === undefined) snapshotInventories.set(snapshot, inventories = new Map());
+  let byParent = inventories.get(kind);
+  if (byParent === undefined) {
+    byParent = new Map();
+    for (const candidate of readDebugCandidates(store, kind)) {
+      const prior = byParent.get(candidate.groupId);
+      if (prior === undefined) byParent.set(candidate.groupId, [candidate]);
+      else prior.push(candidate);
+    }
+    inventories.set(kind, byParent);
+  }
+  yield* byParent.get(groupId) ?? [];
+}
+
 export type EscalationState = "debugging" | "rerunning" | "exhausted";
 
 /**
@@ -564,17 +603,9 @@ export type EscalationState = "debugging" | "rerunning" | "exhausted";
  * `exhausted` (level 3, needs you): the debug group failed, refused or could not fold, or the rerun failed again.
  */
 export function escalationsOf(store: ControlStore, groupId: string): Array<{ taskId: string; debugGroupId: string; state: EscalationState; reason: string | null }> {
-  // One read of the ladder groups first: a group with none (nearly every group) costs no work item or run read, so a
-  // summary's reads stay independent of its task count (controlPollPerformance's bound).
-  const ladders = store.db.prepare("SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid").all().flatMap((row) => {
-    let mark: SystemDebugMark | null;
-    try { mark = readSystemDebugMark(JSON.parse(String(row.body))); } catch { return []; }
-    return mark !== null && mark.source.kind === "ladder" && mark.source.groupId === groupId && mark.source.taskId !== null ? [{ debugGroupId: String(row.id), mark }] : [];
-  });
-  if (ladders.length === 0) return [];
+  // A parent with no candidate needs no separate work or run read. Selection is shared only inside a SQLite snapshot.
   const out: Array<{ taskId: string; debugGroupId: string; state: EscalationState; reason: string | null }> = [];
-  for (const { debugGroupId, mark } of ladders) {
-    const taskId = (mark.source as GroupSource).taskId!;
+  for (const { debugGroupId, taskId, runId, mark } of debugCandidatesOf(store, "ladder", groupId)) {
     const failed = terminallyFailedRun(store, groupId, taskId);
     // Done since: the rerun succeeded (or a person finished it); nothing is escalated any more.
     if (allTasksDone(store, groupId) || tasksOf(store, groupId).find((entry) => entry.id === taskId)?.work.status === "done") continue;
@@ -586,7 +617,7 @@ export function escalationsOf(store: ControlStore, groupId: string): Array<{ tas
         : { taskId, debugGroupId, state: "debugging", reason: null });
     } else if (mark.settled.state === "folded") {
       // The rerun is the task's next run; the same failed run still current means the retry has not been claimed yet.
-      out.push(failed !== null && failed.runId !== (mark.source as GroupSource).runId ? { taskId, debugGroupId, state: "exhausted", reason: "rerun-failed" } : { taskId, debugGroupId, state: "rerunning", reason: null });
+      out.push(failed !== null && failed.runId !== runId ? { taskId, debugGroupId, state: "exhausted", reason: "rerun-failed" } : { taskId, debugGroupId, state: "rerunning", reason: null });
     } else {
       out.push({ taskId, debugGroupId, state: "exhausted", reason: mark.settled.state });
     }
@@ -634,12 +665,7 @@ function debugGroupRaiseLimitTo(store: ControlStore, groupId: string, body: Reco
 
 export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null; raiseLimitTo?: number }> {
   const out: Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null; raiseLimitTo?: number }> = [];
-  for (const row of store.db.prepare("SELECT id, body FROM groups WHERE id GLOB 'sysdebug-criteria-review-*' ORDER BY rowid").all()) {
-    let body: Record<string, unknown>;
-    let mark: SystemDebugMark | null;
-    try { body = JSON.parse(String(row.body)) as Record<string, unknown>; mark = readSystemDebugMark(body); } catch { continue; }
-    if (mark === null || mark.source.kind !== "criteria-review" || mark.source.groupId !== groupId || mark.source.taskId === null) continue;
-    const debugGroupId = String(row.id);
+  for (const { body, mark, taskId, debugGroupId } of debugCandidatesOf(store, "criteria-review", groupId)) {
     // Issue #419 (lifecycle): a judge the convergence pass archived (parent terminal), or one already done, can no longer
     // conclude -- terminal `failed` with the reason, never `debugging` for the rest of the group's life. A verdict the
     // judge did record (justified/restored) is kept.
@@ -655,7 +681,7 @@ export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{
     const converged = terminal && mark.settled === null ? derivedTerminalReason(body) : null;
     const reason = mark.settled?.detail ?? converged ?? unfinished;
     const raiseLimitTo = reason === "group-cap-reached" ? debugGroupRaiseLimitTo(store, debugGroupId, body) : null;
-    out.push({ taskId: mark.source.taskId, debugGroupId, state, reason, ...(raiseLimitTo === null ? {} : { raiseLimitTo }) });
+    out.push({ taskId, debugGroupId, state, reason, ...(raiseLimitTo === null ? {} : { raiseLimitTo }) });
   }
   return out;
 }

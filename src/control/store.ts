@@ -7,7 +7,7 @@ import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
 import { pruneOwnBackups } from "./backupRetention.js";
 import { initialSchema, migrateSchema, readPathIndexes, schemaVersion, settledHandoffOutboxRepair } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
-import { invalidateReadScope } from "./readScope.js";
+import { invalidateReadScope, withReadSnapshot } from "./readScope.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
 import { acquireServiceLock, machineIdentity } from "../service/serviceLock.js";
 
@@ -35,7 +35,7 @@ export function readOnlySnapshot<T>(store: ControlStore, read: () => T): T {
   let begun = false;
   try {
     store.db.exec("BEGIN"); begun = true;
-    const value = read();
+    const value = withReadSnapshot(store, read);
     if (value !== null && typeof value === "object" && typeof (value as { then?: unknown }).then === "function") throw new ControlError("control-async-transaction");
     store.db.exec("COMMIT"); begun = false;
     return value;
