@@ -165,9 +165,11 @@ export function awaitingPersonConfirm(store: ControlStore, group: Body, defaults
  * The summaries with `awaitingConfirm` set on each draft whose automatic confirm a person must take over. A group whose
  * stored facts do not read gets no field (the overview lists it as an issue already).
  */
-export function withAwaitingConfirm<T extends { groupId: string; state?: string }>(store: ControlStore, defaults: ImportDefaults | null, groups: T[]): Array<T & { awaitingConfirm?: PersonConfirmCode }> {
+export function withAwaitingConfirm<T extends { groupId: string; state?: string }>(store: ControlStore, defaults: ImportDefaults | null, groups: T[], observed?: ReadonlyMap<string, PersonConfirmCode | null>): Array<T & { awaitingConfirm?: PersonConfirmCode }> {
   return groups.map((group) => {
     if (group.state !== "draft") return group;
+    const prior = observed?.get(group.groupId);
+    if (prior !== undefined) return prior === null ? group : { ...group, awaitingConfirm: prior };
     try {
       const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(group.groupId);
       const code = row === undefined ? null : awaitingPersonConfirm(store, JSON.parse(String(row.body)) as Body, defaults);

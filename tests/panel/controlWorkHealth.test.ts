@@ -118,6 +118,82 @@ it("sends one compact read and keeps complete text and JSON across ordered waits
   expect(Buffer.byteLength(compact.text)).toBeLessThan(Buffer.byteLength(summary.text) + Buffer.byteLength(recovery.text));
 });
 
+const confirmEstimateQuery = "SELECT 1 FROM estimates WHERE group_id=? AND state IN ('running','start-unknown') LIMIT 1";
+
+async function confirmationDraft(trace = false) {
+  const h = await setup({ trace });
+  h.importDeferred("draft");
+  archive(h, "g");
+  h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',NULL,'$.createdByPerson',json('true')) WHERE id='draft'").run();
+  return h;
+}
+
+const draftOf = (body: { groups: Array<{ groupId: string }> }) => body.groups.find(group => group.groupId === "draft");
+
+it.each([false, true])("uses one confirmation observation per decorated V1 response (defaults missing: %s)", async missing => {
+  const h = await confirmationDraft(true);
+  const counters = h.counters!;
+  const defaults = h.deps.service!.deps.defaults();
+  h.deps.service!.deps.defaults = () => missing ? null : defaults;
+  for (const route of ["summary", "groups", "group-list?fields=awaitingConfirm,needsYou", "open-groups", "work-health"]) {
+    counters.reset();
+    const result = await h.get(route);
+    expect(result.status, route).toBe(200);
+    const body = JSON.parse(result.text);
+    if (route === "work-health") {
+      expect(body).toMatchObject({ needsYou: missing ? 1 : 0, confirming: missing ? [{ groupId: "draft", reason: "defaults-missing" }] : [] });
+    } else {
+      const draft = draftOf(body);
+      expect(draft, route).toMatchObject({ groupId: "draft", needsYou: missing });
+      if (missing) expect(draft, route).toHaveProperty("awaitingConfirm", "defaults-missing");
+      else expect(draft, route).not.toHaveProperty("awaitingConfirm");
+    }
+    expect.soft(counters.snapshot().executions.filter(read => read.sql === confirmEstimateQuery), route).toHaveLength(1);
+  }
+});
+
+it("keeps independent confirmation observations when the defaults changed", async () => {
+  const h = await confirmationDraft(true);
+  const defaults = h.deps.service!.deps.defaults();
+  let observations = 0;
+  h.deps.service!.deps.defaults = () => ++observations === 1 ? null : defaults;
+  const result = await h.get("summary");
+  expect(result.status).toBe(200);
+  const draft = draftOf(JSON.parse(result.text));
+  expect(draft).toMatchObject({ needsYou: true });
+  expect(draft).not.toHaveProperty("awaitingConfirm");
+  expect(h.counters!.snapshot().executions.filter(read => read.sql === confirmEstimateQuery)).toHaveLength(2);
+});
+
+it("discards a confirmation observation if overview fails after evaluating it", async () => {
+  const h = await confirmationDraft();
+  h.deps.service!.deps.defaults = () => null;
+  let evaluated = 0, lateFailures = 0;
+  const db = h.store.db;
+  const original = db.prepare;
+  db.prepare = function(sql) {
+    const statement = original.call(db, sql);
+    if (sql === confirmEstimateQuery) evaluated++;
+    if (sql === "SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0" && evaluated === 1) {
+      const execute = statement.all.bind(statement);
+      Object.defineProperty(statement, "all", { value: (id: string) => {
+        if (id === "draft") { lateFailures++; throw new Error("fixture: wake read after confirmation"); }
+        return execute(id);
+      } });
+    }
+    return statement;
+  };
+  try {
+    const result = await h.get("summary");
+    expect(lateFailures).toBe(1);
+    expect(result.status).toBe(200);
+    const draft = draftOf(JSON.parse(result.text));
+    expect(draft).toMatchObject({ awaitingConfirm: "defaults-missing" });
+    expect(draft).not.toHaveProperty("needsYou");
+    expect(evaluated).toBe(2);
+  } finally { db.prepare = original; }
+});
+
 it("keeps earlier and global attention when a later draft fails after emitting a step", async () => {
   const h = await setup();
   const { store } = h;

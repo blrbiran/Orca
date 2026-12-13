@@ -8,7 +8,7 @@ import { readSpendCapBlock } from "../control/spendCaps.js";
 import { fullSuiteCommand } from "../control/fullSuite.js";
 import { deliveredAcceptanceProblem } from "../control/groupAcceptanceRecord.js";
 import { hasRequirementBlock } from "../control/requirementRecords.js";
-import { awaitingPersonConfirm } from "../control/autoConfirm.js";
+import { awaitingPersonConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import type { ImportDefaults } from "../control/planImport.js";
 import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type OverviewDestinationV1 } from "../control/webProtocol.js";
 import { BUSY_WORK, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
@@ -70,11 +70,11 @@ function stepCollector(): { add: Add; values(): IterableIterator<OverviewStepV1>
 }
 
 /** A group's steps and flag travel together, only after all its rules have read successfully. */
-function collectGroupAttention(store: ControlStore, source: Source, confirmDefaults: ImportDefaults | null | undefined): { needsYou: boolean; steps: OverviewStepV1[] } {
+function collectGroupAttention(store: ControlStore, source: Source, confirmDefaults: ImportDefaults | null | undefined) {
   const collected = stepCollector();
-  groupSteps(store, source, collected.add, confirmDefaults);
+  const confirmation = groupSteps(store, source, collected.add, confirmDefaults);
   const steps = [...collected.values()];
-  return { needsYou: steps.some(step => PROBLEM_KINDS.has(step.kind)), steps };
+  return { needsYou: steps.some(step => PROBLEM_KINDS.has(step.kind)), steps, confirmation };
 }
 
 /**
@@ -244,6 +244,7 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
       && (!hasRequirementBlock(body as {requirement?:unknown}) || requirement?.exportState === "done")) {
       add("start-review", groupId, repoId, "ready-to-start-review", groupDestination("dispatch"), `proposal:${proposal.proposalVersion}`);
     }
+    return confirmCode;
 }
 
 /**
@@ -260,13 +261,14 @@ function overviewGroupIds(store: ControlStore, changes: ReturnType<typeof readPr
 
 /** Synchronous, request-local stored facts only. Navigation never asserts command eligibility. `sinceChangeSeq`: only
  * the groups that moved since it, or -- when none did -- the tiny empty shape the summary also answers. */
-export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number }, membership?: MembershipRead): OverviewV1 {
+export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number }, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
   const changes = sinceChangeSeq === null || selected !== undefined ? null : readProjectionChanges(store, sinceChangeSeq);
   const changed = selected?.groupIds ?? overviewGroupIds(store, changes);
   const changeSeq = selected?.changeSeq ?? changes?.changeSeq ?? readProjectionState(store).changeSeq;
   if (changed !== null && changed.length === 0) return overviewSchema.parse({ schema: "orca-control-overview-v1", epoch, changeSeq, groups: [], steps: [], issues: [] });
   const groups: OverviewV1["groups"] = [], issues: OverviewV1["issues"] = [];
   const steps: OverviewStepV1[] = [];
+  const observed = confirmations === undefined ? undefined : new Map<string, PersonConfirmCode | null>();
   // Flow engine spec §6.2: a flow run's groups are shown by its run page (Task 16), not here.
   // #644 §9.5 A0: a complete read walks the card set (open + diagnostic), never the archived history.
   const rows = (changed ?? membershipIds(store, "cards", membership)).map((id) => ({ id }));
@@ -281,6 +283,7 @@ export function readControlOverview(store: ControlStore, epoch: string, sinceCha
       const attention = collectGroupAttention(store, source, confirmDefaults);
       for (const step of attention.steps) steps.push(step);
       groups.push({ ...source.summary, needsYou: attention.needsYou });
+      if (source.summary.state === "draft" && confirmDefaults !== undefined) observed?.set(groupId, attention.confirmation);
     } catch (error) {
       issues.push({ groupId, repoId, reason: error instanceof ControlError ? error.detail ?? error.code : "stored-group-invalid" });
     }
@@ -297,6 +300,8 @@ export function readControlOverview(store: ControlStore, epoch: string, sinceCha
   }
   if (store.dispatchBlocked) global.add("recovery-review", null, null, "dispatch-blocked", {kind:"recovery"}, JSON.stringify(["global", null, null, "dispatch-blocked"]));
   for (const step of global.values()) steps.push(step);
-  return overviewSchema.parse({ schema:"orca-control-overview-v1", epoch, changeSeq, groups,
+  const overview = overviewSchema.parse({ schema:"orca-control-overview-v1", epoch, changeSeq, groups,
     steps: steps.sort((a,b) => PRIORITY[a.kind] - PRIORITY[b.kind] || compareText(a.key,b.key)), issues });
+  if (observed !== undefined && confirmations !== undefined) for (const [groupId, verdict] of observed) confirmations.set(groupId, verdict);
+  return overview;
 }

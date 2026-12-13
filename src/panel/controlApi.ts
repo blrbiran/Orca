@@ -5,7 +5,8 @@ import { FLOW_VAULT_REPO_PREFIX } from "../flow/groups.js";
 import { readResultOutputBytes } from './taskResultOutputs.js';
 import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview.js";
 import { parseHistoryQuery, readGroupHistory } from "./controlHistory.js";
-import { withAwaitingConfirm } from "../control/autoConfirm.js";
+import { withAwaitingConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
+import { isDeepStrictEqual } from "node:util";
 import { workHealthFacts, workHealthSchema } from "../control/workHealth.js";
 import { GROUP_LIST_SCHEMA, parseGroupListFields, projectGroupSummary } from "../control/webProtocol.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
@@ -331,19 +332,27 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     res.json(controlConfigSchema.parse({ ...base, epoch: deps.epoch, errorCatalog: controlErrorCatalog() }));
   }));
 
-  // Tester #552: a draft whose automatic confirm a person must take over says why (autoConfirm.ts). Without the service
-  // the control config's defaults are unknown, and every unlimited draft would read as defaults-missing: no field then.
-  const awaitingConfirm = <T extends { groupId: string; state?: string }>(groups: T[]) =>
-    deps.service === undefined ? groups : withAwaitingConfirm(deps.store, deps.service.deps.defaults(), groups);
-  // #552: the same defaults, for the needs-you rule's confirm-review row (controlOverview.ts); undefined without the service.
+  // Undefined means no service; null is a real observation (no configured defaults).
   const confirmDefaults = () => deps.service?.deps.defaults();
+  const decorateGroups = (groups: ReturnType<typeof readControlSummary>["groups"], cache: GroupSourceCache, since: number | null,
+    selected?: { groupIds: readonly string[]; changeSeq: number }) => {
+    const defaults = confirmDefaults();
+    const sampled = defaults == null ? defaults : { ...defaults };
+    const observed = new Map<string, PersonConfirmCode | null>();
+    const overview = readControlOverview(deps.store, deps.epoch, since, cache, sampled, selected, deps.openMembershipRead, observed);
+    const decorated = withNeedsYouFromOverview(overview, groups);
+    // Retain the independent V1 defaults read and the fallback for a group the overview could not evaluate.
+    const current = confirmDefaults();
+    return current === undefined ? decorated
+      : withAwaitingConfirm(deps.store, current, decorated, isDeepStrictEqual(sampled, current) ? observed : undefined);
+  };
 
-  const readDecoratedSummary = (since: number | null) => {
+  const readDecoratedSummary = (since: number | null, forceComplete = false) => {
     // Tester #393(b): the needs-you flags are the overview pass's own result, not a second walk over the groups; the
     // request-scoped cache makes both readers decode each group's stored bodies once.
     const cache: GroupSourceCache = new Map();
-    const summary = readControlSummary(deps.store, deps.epoch, since, false, cache);
-    return { ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, since, cache, confirmDefaults(), undefined, deps.openMembershipRead), summary.groups)) };
+    const summary = readControlSummary(deps.store, deps.epoch, since, forceComplete, cache);
+    return { ...summary, groups: decorateGroups(summary.groups, cache, since) };
   };
 
   app.get("/api/control/summary", asyncRoute((req, res) => {
@@ -384,11 +393,11 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const continuation = cursor !== null && cursor.generation !== null;
       const cache: GroupSourceCache = new Map();
       const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead, continuation);
-      const overview = readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults(), { groupIds, changeSeq: summary.changeSeq });
+      const groups = decorateGroups(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq });
       // #646e: the terminal chips' exact counts, on every reset and every delta that moved anything; absent only on the
       // unchanged tick, where they are the counts at the cursor (open-deltas spec §3, §4).
       const moved = summary.resetRequired || summary.groups.length > 0 || removedGroupIds.length > 0 || (summary.unreadable?.length ?? 0) > 0;
-      return { ...summary, schema: "orca-control-open-groups-v1", groups: awaitingConfirm(withNeedsYouFromOverview(overview, summary.groups)), removedGroupIds,
+      return { ...summary, schema: "orca-control-open-groups-v1", groups, removedGroupIds,
         generation, since: cursor === null ? null : { changeSeq: cursor.since, generation: cursor.generation },
         ...(moved ? { terminalCounts: currentTerminalCounts(deps.store, deps.openMembershipRead, generation) } : {}) };
     });
@@ -437,9 +446,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   });
 
   app.get("/api/control/groups", (_req, res) => {
-    const cache: GroupSourceCache = new Map();
-    const summary = readControlSummary(deps.store, deps.epoch, null, true, cache);
-    res.json({ ...summary, groups: awaitingConfirm(withNeedsYouFromOverview(readControlOverview(deps.store, deps.epoch, null, cache, confirmDefaults(), undefined, deps.openMembershipRead), summary.groups)) });
+    res.json(readDecoratedSummary(null, true));
   });
 
   // N1 spec §11.2: a requirement's details; its group view is refused while it is clarifying (DR25).
@@ -490,7 +497,10 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     // Tester #285: with a run under way whose agent reports usage only at phase end, the brief says so (absent otherwise).
     // Tester #552 (audit 2026-12-03): the brief carries `awaitingConfirm` as the summary does, so its draft line can say
     // whether a person must confirm or Orca will.
-    const summary = awaitingConfirm([readGroupSummary(deps.store, groupId, sampledAt)])[0]!, phaseEndUsage = phaseEndUsageOf(deps.store, groupId);
+    const readSummary = readGroupSummary(deps.store, groupId, sampledAt);
+    const defaults = confirmDefaults();
+    const summary = defaults === undefined ? readSummary : withAwaitingConfirm(deps.store, defaults, [readSummary])[0]!;
+    const phaseEndUsage = phaseEndUsageOf(deps.store, groupId);
       // Tester follow-up K, item 2: the acceptance's warning (no full suite adopted, or a flaky one) as the brief's own key.
       // Tester #434: a delivery the record says was refused belongs in this list too — `state=done` beside no warning read
       // as delivered while the working-tree write had been refused.
