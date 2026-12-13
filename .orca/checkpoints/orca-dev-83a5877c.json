@@ -3,21 +3,24 @@
   "runId": "orca-dev-83a5877c",
   "runtime": "claude-code",
   "sessionRef": "83a5877c-c765-4682-9e13-23159a79ec30",
-  "writtenAt": "2026-12-13T14:44:17.612Z",
-  "head": "f7e6a9443fc35f384be0ee37345823bc2606360a",
+  "writtenAt": "2026-12-13T14:58:49.075Z",
+  "head": "c9fb90c0f577910e5dd5e4adf01c208914544a34",
   "level": {
     "kind": "reading",
-    "level": 361741,
+    "level": 451762,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Execute independently reviewed request-local group attention plan, then run both affected gates"
+    "Collect the exact S14 combined gate, align over any checkpoint-only main advance, and verify the actual merged main",
+    "Collect the #662 isolated candidate and review before deciding integration"
   ],
   "open": [
-    "Persisted status and condition contract; runs index qualification; chain teardown; ccmem release recovery"
+    "#667/#668 persisted status is not qualified; #646 V1 still derives all summaries",
+    "#678 writer drain and #686 recoverable deployment not shipped",
+    "#539/#543 original replay and #635/#661 redacted schema still missing"
   ],
   "awaitingHuman": [],
   "measurements": []
