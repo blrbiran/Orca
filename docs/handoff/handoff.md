@@ -71,6 +71,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **#646 私有制品资格，未切本机服务**：本机 `current`、激活记录与实际面板仍是 12-12 的 `44c5ad8c…`，且该制品不含 #646 V2 和两笔 #694 产品。与原台账 12-14 的部署观察区分，不猜原因。Node 22.23.4、已装精确 S14，以 `docs(handoff): distinguish refused push from observed publication` 为建树锚，隔离 `npm run build` exit 0、其后 `env -u ORCA_CCLOOP_BIN npm run verify:ccloop-pin` 3/3。`release build`／`release verify` 都完成，开私有制品 `panel run` 后以真实 `control get work-health-v2` 读回空夹具的 V2，`blockersIncomplete:false`、无 `totalGroups`。旧本机制品只读 rehash 通过，未备份生产库、未切指针、未重启；构建、首次先验 pin 缺 Web 的红、首次探针误加 `--json` 的红、最终证明都在私有 `/private/tmp/orca-646-f1e237.CBZiDi/`。实际换装需依赖确认、备份、排在途和人的服务切换；`/summary` 载荷与 Web 归档仍各自验收。
 - **其他**：#678 仍从真实迟到写反例接；#539/#543 等原材料，不跨阶段复用；#635/#661 不改真实测试者库，仍等两个 verdict／DDL；#679/#680 原宽门 exit 143、无 JSON，保留。台账、数据、安装、清理未改。检查点 `.orca/checkpoints/orca-dev-fd3ed2ac.json`；收尾发布看 `ls-remote` 当场结果。
 
+- **收尾发布**：Orca、ccmem、ccloop 本地 main 均已快进；三个普通 `push origin main` 均因公开远端的本机路径／运行细节审查被拒，各只试一次。随即 `ls-remote` 读回三仓远端仍在本轮前；SyncSkill 无改动且本地远端一致。保留本机私有交接和证据，不拆提交绕过、不重试。Orca 交接/检查点门选 0 文件、typecheck 0；ccloop 只交接、合后门选 0、build 0。ccmem 实际产品合后完整重跑 1,874/1,874，保留首轮原红，详其 §1。
+
 ### 3.上一轮（2026-12-14，#694 适用性召回轮）—— 可选任务排序读，不改投递协议
 
 - `feat(memory): accept task-ranked memory at dispatch (#694)` 已快进本地 main。`ORCA_CCMEM_TASK_RECALL=1` 才把确认目标经有界 stdin 交给绝对路径的本机 ccmem，只认 `orca-task-memory-v1`，按对方的顺序装包；空结果或旧版本不回读通用包、不阻塞派发。发送的是确认目标，不是运行时展开后的技能路径。默认仍用时效 qualified export；多仓／恢复范围、既有冻结 envelope、ccloop `work.memory`、S14 pin 与 `collect` 回执不变。
