@@ -2,7 +2,7 @@ import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { HealthRecovery, HealthSummary, WorkHealthFacts } from "../control/workHealth.js";
+import type { HealthRecovery, HealthSummary, WorkHealthFacts, WorkHealthV2 } from "../control/workHealth.js";
 import type { CommandIo, ParsedArgs } from "./types.js";
 
 /**
@@ -68,7 +68,7 @@ function sharedSummary(ctx: CheckContext): Promise<{ status: number; body: unkno
   return request;
 }
 
-type CompactHealth = { facts: WorkHealthFacts } | { status: number };
+type CompactHealth = { facts: WorkHealthFacts | WorkHealthV2 } | { status: number };
 const compactRequests = new WeakMap<CheckContext, Promise<CompactHealth | null>>();
 
 /** Null leaves the checks on the legacy reads (doctor, or a panel that predates the compact route). */
@@ -78,16 +78,28 @@ function sharedCompactHealth(ctx: CheckContext, socketPath: string): Promise<Com
   if (prior !== undefined) return prior;
   const request = (async () => {
     const { requestOverSocket } = await import("../entry/socketClient.js");
-    const { status, body } = await requestOverSocket({ socketPath, method: "GET", path: "work-health", client: "cli", timeoutMs: 10_000, rejectIncompleteResponse: true });
+    const get = (path: string) => requestOverSocket({ socketPath, method: "GET", path, client: "cli", timeoutMs: 10_000, rejectIncompleteResponse: true });
+    const parseFailure = async (path: string): Promise<never> => {
+      const { EntryRejection } = await import("../entry/envelope.js");
+      throw new EntryRejection("control-cli-response-invalid", `the panel answered 200 with an invalid ${path} body`);
+    };
+    const current = await get("work-health-v2");
+    if (current.status === 200) {
+      const { workHealthV2Schema } = await import("../control/workHealth.js");
+      const parsed = workHealthV2Schema.safeParse(current.body);
+      return parsed.success ? { facts: parsed.data } : parseFailure("work-health-v2");
+    }
+    if (current.status !== 404) return { status: current.status };
+    const { commandErrorBodySchema } = await import("../control/webProtocol.js");
+    const absence = commandErrorBodySchema.safeParse(current.body);
+    if (!absence.success || absence.data.error.code !== "route-not-found") return { status: current.status };
+
+    const { status, body } = await get("work-health");
     if (status === 404 && (body as { error?: { code?: unknown } } | null)?.error?.code === "route-not-found") return null;
     if (status !== 200) return { status };
     const { workHealthSchema } = await import("../control/workHealth.js");
     const parsed = workHealthSchema.safeParse(body);
-    if (!parsed.success) {
-      const { EntryRejection } = await import("../entry/envelope.js");
-      throw new EntryRejection("control-cli-response-invalid", "the panel answered 200 with an invalid work-health body");
-    }
-    return { facts: parsed.data };
+    return parsed.success ? { facts: parsed.data } : parseFailure("work-health");
   })();
   compactRequests.set(ctx, request);
   return request;
@@ -103,7 +115,15 @@ export async function panelSocketCheck(ctx: CheckContext): Promise<StatusCheck> 
     if (!("facts" in answer) && (!("body" in answer) || answer.status !== 200)) {
       return { level: "fail", subject: "panel", fact: `${socketPath} answered ${answer.status}`, fix: "orca panel logs" };
     }
-    const groups = "facts" in answer ? answer.facts.totalGroups : (answer.body as HealthSummary).groups?.length ?? 0;
+    if ("facts" in answer) {
+      const facts = answer.facts;
+      if ("unreadableGroups" in facts) {
+        const groups = facts.openGroups;
+        return { level: "ok", subject: "panel", fact: `answering on ${socketPath} (${groups} current group${groups === 1 ? "" : "s"}; history not checked)` };
+      }
+      return { level: "ok", subject: "panel", fact: `answering on ${socketPath} (${facts.totalGroups} group${facts.totalGroups === 1 ? "" : "s"})` };
+    }
+    const groups = (answer.body as HealthSummary).groups?.length ?? 0;
     return { level: "ok", subject: "panel", fact: `answering on ${socketPath} (${groups} group${groups === 1 ? "" : "s"})` };
   } catch (error) {
     if (error instanceof EntryRejection) return { level: "fail", subject: "panel", fact: `${error.code}: ${error.message}`, fix: "orca panel start (orca panel status says why it stopped)" };
@@ -129,7 +149,7 @@ const CONFIRM_WAIT_TEXT: Readonly<Record<string, string>> = {
 export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   const { discoverSocketPath } = await import("../entry/discovery.js");
   const { requestOverSocket } = await import("../entry/socketClient.js");
-  let health: WorkHealthFacts;
+  let health: WorkHealthFacts | WorkHealthV2;
   try {
     const socketPath = discoverSocketPath({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) });
     const answer = (await sharedCompactHealth(ctx, socketPath)) ?? await sharedSummary(ctx);
@@ -149,12 +169,18 @@ export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   return formatWorkHealth(health);
 }
 
-function formatWorkHealth({ openGroups, blocked, stopped, refused, blockers, needsYou, dispatchBlocked, confirming }: WorkHealthFacts): StatusCheck {
+function formatWorkHealth(health: WorkHealthFacts | WorkHealthV2): StatusCheck {
+  const { openGroups, blocked, stopped, refused, blockers, needsYou, dispatchBlocked, confirming } = health;
+  const current = "unreadableGroups" in health ? health : null;
   const waits = confirming.map(({ groupId, reason }) => `${groupId ?? "?"} ${CONFIRM_WAIT_TEXT[reason] ?? `waits for a person (${reason})`}: orca group confirm ${groupId ?? "<groupId>"}${reason === "full-suite-unset" ? " --without-full-suite" : ""}`);
   const facts = [`${openGroups} group${openGroups === 1 ? "" : "s"}`, `${blocked} blocked task${blocked === 1 ? "" : "s"}`, `${stopped} stopped`, `${refused} refused persistently`, `${blockers} recovery blocker${blockers === 1 ? "" : "s"}`, `${needsYou} needing you${waits.length === 0 ? "" : ` (${waits.join("; ")})`}`];
-  const needing = blocked > 0 || stopped > 0 || refused > 0 || blockers > 0 || needsYou > 0 || dispatchBlocked;
-  if (!needing) return { level: "ok", subject: "work", fact: facts.join(", ") };
-  return { level: "warn", subject: "work", fact: `${facts.join(", ")}${dispatchBlocked ? " (dispatch blocked)" : ""}: work is waiting on a person -- read: orca recovery list, orca group list` };
+  const needing = blocked > 0 || stopped > 0 || refused > 0 || blockers > 0 || needsYou > 0 || dispatchBlocked || (current !== null && waits.length > 0);
+  const incomplete = current !== null && (current.blockersIncomplete || current.unreadableGroups > 0)
+    ? `; current-work inspection incomplete (${current.unreadableGroups} unreadable groups, recovery blockers ${current.blockersIncomplete ? "not fully verified" : "verified"})`
+    : "";
+  const observed = `${facts.join(", ")}${dispatchBlocked ? " (dispatch blocked)" : ""}${incomplete}`;
+  if (!needing) return { level: incomplete === "" ? "ok" : "warn", subject: "work", fact: observed };
+  return { level: "warn", subject: "work", fact: `${observed}: work is waiting on a person -- read: orca recovery list, orca group list` };
 }
 
 

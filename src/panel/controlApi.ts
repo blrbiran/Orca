@@ -7,7 +7,7 @@ import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview
 import { parseHistoryQuery, readGroupHistory } from "./controlHistory.js";
 import { withAwaitingConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import { isDeepStrictEqual } from "node:util";
-import { workHealthFacts, workHealthSchema } from "../control/workHealth.js";
+import { currentWorkFacts, workHealthFacts, workHealthSchema, workHealthV2Schema } from "../control/workHealth.js";
 import { GROUP_LIST_SCHEMA, parseGroupListFields, projectGroupSummary } from "../control/webProtocol.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
 import { groupRepoId } from "../control/executionDriver.js";
@@ -56,7 +56,7 @@ import { suiteCountEvidenceBriefOmittedSchema, suiteCountEvidenceViewSchema, sui
 import type { TrustedControlConfig } from "./controlConfig.js";
 import { controlErrorCatalog, sendControlError, sendMappedControlError } from "./controlErrors.js";
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
-import { deliveryQuestionView, estimatorInstructionOf, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
+import { deliveryQuestionView, estimatorInstructionOf, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
 import { readStoredHandoff } from "../control/taskHandoffs.js";
 import { costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
 import { confirmKnownRed, knownRedAtBase, type KnownRedAtBase } from "../control/knownRedAtBase.js";
@@ -334,18 +334,19 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
 
   // Undefined means no service; null is a real observation (no configured defaults).
   const confirmDefaults = () => deps.service?.deps.defaults();
-  const decorateGroups = (groups: ReturnType<typeof readControlSummary>["groups"], cache: GroupSourceCache, since: number | null,
-    selected?: { groupIds: readonly string[]; changeSeq: number }) => {
+  const observeGroupDecoration = (groups: ReturnType<typeof readControlSummary>["groups"], cache: GroupSourceCache, since: number | null,
+    selected?: Parameters<typeof readControlOverview>[5]) => {
     const defaults = confirmDefaults();
     const sampled = defaults == null ? defaults : { ...defaults };
     const observed = new Map<string, PersonConfirmCode | null>();
     const overview = readControlOverview(deps.store, deps.epoch, since, cache, sampled, selected, deps.openMembershipRead, observed);
     const decorated = withNeedsYouFromOverview(overview, groups);
-    // Retain the independent V1 defaults read and the fallback for a group the overview could not evaluate.
-    const current = confirmDefaults();
-    return current === undefined ? decorated
-      : withAwaitingConfirm(deps.store, current, decorated, isDeepStrictEqual(sampled, current) ? observed : undefined);
+    // Keep V1's second observation; the scoped health read uses a single snapshot of its inputs.
+    const current = selected?.groupFactsOnly === true ? sampled : confirmDefaults();
+    return { issues: overview.issues, groups: current === undefined ? decorated
+      : withAwaitingConfirm(deps.store, current, decorated, isDeepStrictEqual(sampled, current) ? observed : undefined) };
   };
+  const decorateGroups = (...args: Parameters<typeof observeGroupDecoration>) => observeGroupDecoration(...args).groups;
 
   const readDecoratedSummary = (since: number | null, forceComplete = false) => {
     // Tester #393(b): the needs-you flags are the overview pass's own result, not a second walk over the groups; the
@@ -703,6 +704,20 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       });
       res.json(body);
     } catch (error) { sendMappedControlError(res, error); }
+  }));
+
+  if (channel === "socket") app.get("/api/control/work-health-v2", asyncRoute((_req, res) => {
+    const view = readOnlySnapshot(deps.store, () => {
+      const cache: GroupSourceCache = new Map();
+      const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, deps.openMembershipRead);
+      const { groups, issues } = observeGroupDecoration(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq, groupFactsOnly: true });
+      const unreadable = new Set((summary.unreadable ?? []).map(row => row.groupId));
+      for (const issue of issues) if (issue.groupId !== null) unreadable.add(issue.groupId);
+      const { blockers, blockersIncomplete } = readCurrentWorkBlockers(deps.store, groupIds);
+      return workHealthV2Schema.parse({ schema: "orca-control-work-health-v2",
+        ...currentWorkFacts({ groups, dispatchBlocked: summary.dispatchBlocked }, blockers), unreadableGroups: unreadable.size, blockersIncomplete });
+    });
+    res.json(view);
   }));
 
   if (channel === "socket") app.get("/api/control/work-health", (_req, res) => {

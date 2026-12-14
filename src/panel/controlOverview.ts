@@ -261,7 +261,7 @@ function overviewGroupIds(store: ControlStore, changes: ReturnType<typeof readPr
 
 /** Synchronous, request-local stored facts only. Navigation never asserts command eligibility. `sinceChangeSeq`: only
  * the groups that moved since it, or -- when none did -- the tiny empty shape the summary also answers. */
-export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number }, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
+export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number; groupFactsOnly?: true }, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
   const changes = sinceChangeSeq === null || selected !== undefined ? null : readProjectionChanges(store, sinceChangeSeq);
   const changed = selected?.groupIds ?? overviewGroupIds(store, changes);
   const changeSeq = selected?.changeSeq ?? changes?.changeSeq ?? readProjectionState(store).changeSeq;
@@ -288,18 +288,21 @@ export function readControlOverview(store: ControlStore, epoch: string, sinceCha
       issues.push({ groupId, repoId, reason: error instanceof ControlError ? error.detail ?? error.code : "stored-group-invalid" });
     }
   }
-  // Ownerless global recovery stays ownerless. A service safety latch is observable even without a blocker row.
-  const global = stepCollector();
-  for (const row of store.db.prepare("SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE scope='global' AND group_id IS NULL ORDER BY id").all()) {
-    try {
-      const blocker = decodeRecoveryBlockerRow(row,"ownerless-global");
-      global.add("recovery-review", null, null, blocker.code, {kind:"recovery"}, JSON.stringify(["global", null, blocker.runId, blocker.code]), null, blocker.runId);
-    } catch {
-      issues.push({groupId:null,repoId:null,reason:"recovery-blocker-invalid"});
+  // The scoped health reader obtains global facts from its separate blocker authority scan.
+  if (selected?.groupFactsOnly !== true) {
+    // Ownerless global recovery stays ownerless. A service safety latch is observable even without a blocker row.
+    const global = stepCollector();
+    for (const row of store.db.prepare("SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE scope='global' AND group_id IS NULL ORDER BY id").all()) {
+      try {
+        const blocker = decodeRecoveryBlockerRow(row,"ownerless-global");
+        global.add("recovery-review", null, null, blocker.code, {kind:"recovery"}, JSON.stringify(["global", null, blocker.runId, blocker.code]), null, blocker.runId);
+      } catch {
+        issues.push({groupId:null,repoId:null,reason:"recovery-blocker-invalid"});
+      }
     }
+    if (store.dispatchBlocked) global.add("recovery-review", null, null, "dispatch-blocked", {kind:"recovery"}, JSON.stringify(["global", null, null, "dispatch-blocked"]));
+    for (const step of global.values()) steps.push(step);
   }
-  if (store.dispatchBlocked) global.add("recovery-review", null, null, "dispatch-blocked", {kind:"recovery"}, JSON.stringify(["global", null, null, "dispatch-blocked"]));
-  for (const step of global.values()) steps.push(step);
   const overview = overviewSchema.parse({ schema:"orca-control-overview-v1", epoch, changeSeq, groups,
     steps: steps.sort((a,b) => PRIORITY[a.kind] - PRIORITY[b.kind] || compareText(a.key,b.key)), issues });
   if (observed !== undefined && confirmations !== undefined) for (const [groupId, verdict] of observed) confirmations.set(groupId, verdict);

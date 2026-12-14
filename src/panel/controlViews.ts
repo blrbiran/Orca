@@ -472,25 +472,55 @@ export function decodeRecoveryBlockerRow(row: RecoveryBlockerRow, mode: "owned"|
   return {scope:scope as "global"|"group"|"run", groupId: mode === "owned" ? owner : null, runId, code, evidenceIds:sortedUnique(body.evidenceIds)};
 }
 
-function blockerRows(store: ControlStore, groupId?: string, snapshot?: GroupReadSnapshot): Array<{
-  scope: "global" | "group" | "run";
-  groupId: string;
-  runId: string | null;
-  code: string;
-  evidenceIds: string[];
-}> {
+function ownedRecoveryBlocker(store: ControlStore, row: RecoveryBlockerRow, snapshot?: GroupReadSnapshot): RecoveryBlockerFact<string> {
+  const decoded = decodeRecoveryBlockerRow(row);
+  if (decoded.runId !== null) {
+    const run = snapshot === undefined ? store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(decoded.runId) : snapshot.runById.get(decoded.runId);
+    if (!run || String(run.group_id) !== decoded.groupId) return blocked("recovery-blocker-run-owner");
+  }
+  return decoded;
+}
+
+function blockerRows(store: ControlStore, groupId?: string, snapshot?: GroupReadSnapshot): Array<RecoveryBlockerFact<string>> {
   const rows = groupId === undefined
     ? store.db.prepare("SELECT group_id,run_id,scope,code,body FROM recovery_blockers").all()
     : store.db.prepare("SELECT group_id,run_id,scope,code,body FROM recovery_blockers WHERE group_id=?").all(groupId);
-  return rows.map(row => {
-    const decoded = decodeRecoveryBlockerRow(row);
-    const {runId, groupId:owner} = decoded;
-    if (runId !== null) {
-      const run = snapshot === undefined ? store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(runId) : snapshot.runById.get(runId);
-      if (!run || String(run.group_id) !== owner) return blocked("recovery-blocker-run-owner");
+  return rows.map(row => ownedRecoveryBlocker(store, row, snapshot))
+    .sort((left, right) => compareText(`${left.scope}\0${left.groupId}\0${left.runId ?? ""}\0${left.code}`, `${right.scope}\0${right.groupId}\0${right.runId ?? ""}\0${right.code}`));
+}
+
+/** Count only known blockers; archive suppression requires the same readable summary that V1 would have built. */
+export function readCurrentWorkBlockers(store: ControlStore, groupIds: readonly string[]): { blockers: number; blockersIncomplete: boolean } {
+  const current = new Set(groupIds);
+  const archived = new Map<string, boolean>();
+  let blockers = 0, blockersIncomplete = false;
+  try {
+    for (const row of store.db.prepare("SELECT group_id,run_id,scope,code,body FROM recovery_blockers").iterate()) {
+      let owner: string | null;
+      try {
+        if (row.group_id === null) {
+          const global = decodeRecoveryBlockerRow(row, "ownerless-global");
+          if (global.runId !== null) blocked("recovery-blocker-run-owner");
+          owner = null;
+        } else owner = ownedRecoveryBlocker(store, row).groupId;
+      } catch { blockersIncomplete = true; continue; }
+      if (owner !== null && !current.has(owner)) {
+        if (!archived.has(owner)) {
+          let exclude = false;
+          try {
+            const candidate = store.db.prepare(`SELECT ${openMembershipMarkSql} AS mark FROM main.groups g WHERE g.id=? AND ${flowRoleSql("g")} IS NULL`).get(owner);
+            if (candidate !== undefined && openMembershipKind(candidate.mark, () => groupBody(store, owner)) !== "open") {
+              exclude = readGroupSummary(store, owner).archived === true;
+            }
+          } catch { blockersIncomplete = true; }
+          archived.set(owner, exclude);
+        }
+        if (archived.get(owner)) continue;
+      }
+      blockers++;
     }
-    return decoded;
-  }).sort((left, right) => compareText(`${left.scope}\0${left.groupId}\0${left.runId ?? ""}\0${left.code}`, `${right.scope}\0${right.groupId}\0${right.runId ?? ""}\0${right.code}`));
+  } catch { blockersIncomplete = true; }
+  return { blockers, blockersIncomplete };
 }
 
 function stopView(store: ControlStore, groupId: string, legacyStopped: boolean, snapshot?: GroupReadSnapshot): GroupViewV1["stop"] {

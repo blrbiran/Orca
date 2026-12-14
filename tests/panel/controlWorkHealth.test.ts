@@ -20,10 +20,11 @@ const exec = promisify(execFile);
 const checkout = resolve(import.meta.dirname, "../..");
 const base = "/api/control/";
 const absent = { status: 404, body: { error: { code: "route-not-found" } } };
+const canonicalAbsent = { status: 404, body: { error: { code: "route-not-found", message: "old peer", commandRevision: null, evidenceIds: [], retryable: false } } };
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-async function setup({ epoch = "test-epoch", configured = true, indexed = false, trace = false } = {}) {
+async function setup({ epoch = "test-epoch", configured = true, indexed = false, trace = false, current = false } = {}) {
   const fixture = await webFixture(profileSnapshot(), [{ taskId: "a" }], { storeNow: () => 1_700_000_000_000 });
   cleanups.push(fixture.dispose);
   const { store, root } = fixture;
@@ -32,19 +33,21 @@ async function setup({ epoch = "test-epoch", configured = true, indexed = false,
   const requests: string[] = [];
   let override: { status: number; body: unknown } | "bad-json" | "timeout" | "drop" | "truncate" | undefined;
   const app = express();
+  let currentOverride: typeof override;
   app.use((req, res, next) => {
     const path = req.path.slice(base.length);
     requests.push(path);
-    if (path !== "work-health" || override === undefined) return next();
-    if (override === "bad-json") { res.status(200).type("json").send("{"); return; }
-    if (override === "timeout") return;
-    if (override === "drop") { req.socket.destroy(); return; }
-    if (override === "truncate") {
+    const answer = path === "work-health-v2" ? current ? currentOverride : canonicalAbsent : path === "work-health" ? override : undefined;
+    if (answer === undefined) return next();
+    if (answer === "bad-json") { res.status(200).type("json").send("{"); return; }
+    if (answer === "timeout") return;
+    if (answer === "drop") { req.socket.destroy(); return; }
+    if (answer === "truncate") {
       res.writeHead(200, { "content-type": "application/json", "content-length": 500 });
       res.write("{", () => req.socket.end());
       return;
     }
-    res.status(override.status).json(override.body);
+    res.status(answer.status).json(answer.body);
   });
   const service = new WebControlService(fixture.deps);
   const deps = { store, epoch, config: { async readView(): Promise<never> { throw new Error("unexpected provider config read"); } },
@@ -67,7 +70,8 @@ async function setup({ epoch = "test-epoch", configured = true, indexed = false,
       });
     return { ...result, requests: [...requests] };
   }
-  return { ...fixture, cli, deps, counters, get: (path: string) => overSocket(socket.path, "GET", base + path), setOverride: (answer: typeof override) => { override = answer; } };
+  return { ...fixture, cli, deps, counters, get: (path: string) => overSocket(socket.path, "GET", base + path),
+    setOverride: (answer: typeof override) => { override = answer; }, setCurrentOverride: (answer: typeof currentOverride) => { currentOverride = answer; } };
 }
 
 const compactEmpty = { schema: "orca-control-work-health-v1", totalGroups: 0, openGroups: 0, blocked: 0,
@@ -544,6 +548,9 @@ it("does not expose the compact route on the web channel", async () => {
   const compact = await overSocket(webSocket.path, "GET", base + "work-health");
   expect(compact.status).toBe(404);
   expect(JSON.parse(compact.text).error.code).toBe("route-not-found");
+  const scoped = await overSocket(webSocket.path, "GET", base + "work-health-v2");
+  expect(scoped.status).toBe(404);
+  expect(JSON.parse(scoped.text).error.code).toBe("route-not-found");
 });
 
 it("keeps doctor and all-field JSON group list on their legacy reads", async () => {
@@ -553,5 +560,102 @@ it("keeps doctor and all-field JSON group list on their legacy reads", async () 
   const groups = await h.cli("group", "list", "--json");
   expect(groups.code).toBe(0);
   expect(healthReads(groups.requests)).toEqual(["summary"]);
-  expect(JSON.parse(groups.stdout).body).toEqual(JSON.parse((await h.get("summary")).text));
+  expect(JSON.parse((await h.get("summary")).text)).toEqual(JSON.parse(groups.stdout).body);
+});
+
+it.each(modes)("scopes current-work blockers and keeps uncertainty in $mode mode", async ({ indexed }) => {
+  const h = await setup({ current: true, indexed, trace: true });
+  const { db } = h.store;
+  for (const id of ["closed", "bad-plan", "bad-proposal", "cold", "flow", "unknown"]) {
+    h.importDeferred(id, `${id}-repo`);
+    if (id !== "unknown") archive(h, id);
+  }
+  db.prepare("UPDATE groups SET body=json_set(body,'$.archived.kind','closed','$.status','done') WHERE id='closed'").run();
+  db.prepare("UPDATE groups SET body=json_set(body,'$.flow',json(?)) WHERE id='flow'").run('{"role":"child","flowRunId":"f"}');
+  const removed = db.prepare("DELETE FROM execution_snapshots WHERE hash=(SELECT json_extract(body,'$.planHash') FROM groups WHERE id='bad-plan')").run();
+  expect(removed.changes).toBe(1);
+  db.prepare("UPDATE budget_proposals SET body=' '||body WHERE group_id='bad-proposal'").run();
+  db.prepare("UPDATE groups SET body='{' WHERE id='unknown'").run();
+  const add = db.prepare("INSERT INTO recovery_blockers(id,group_id,run_id,scope,code,body) VALUES (?,?,?,?, 'fixture', ?)");
+  for (const id of ["closed", "bad-plan", "bad-proposal", "flow", "missing"]) add.run(id, id, null, "group", '{"evidenceIds":[]}');
+  add.run("global", null, null, "global", '{"evidenceIds":[]}');
+  add.run("bad-global", null, "unknown-run", "global", '{"evidenceIds":[]}');
+  add.run("bad-owned", "closed", "unknown-run", "run", '{"evidenceIds":[]}');
+  add.run("malformed", "closed", null, "group", "{");
+  // Malformed rows on an otherwise valid archive would themselves invalidate its legacy summary.
+  db.prepare("UPDATE recovery_blockers SET group_id='missing' WHERE id IN ('malformed','bad-owned')").run();
+  db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',1000000) WHERE id='g'").run();
+  if (indexed) installMembership(h.store);
+  const result = await h.get("work-health-v2");
+  expect(result.status).toBe(200);
+  expect(JSON.parse(result.text)).toMatchObject({ schema: "orca-control-work-health-v2", openGroups: 1,
+    blockers: 5, blockersIncomplete: true, unreadableGroups: 1, confirming: [{ groupId: "g", reason: "limited" }] });
+  expect(JSON.parse(result.text)).not.toHaveProperty("totalGroups");
+  const reads = h.counters!.snapshot().executions;
+  expect(reads.some(({ sql, method }) => method === "all" && (indexed ? sql.includes("FROM main.derived_group_membership AS m")
+    : sql.includes("AS mark") && sql.includes("FROM groups g WHERE") && sql.includes("ORDER BY g.id")))).toBe(true);
+  const status = await h.cli("status");
+  expect(status.code).toBe(0);
+  expect(status.requests.filter(path => path.startsWith("work-health") || path === "recovery" || path === "summary")).toEqual(["work-health-v2"]);
+  expect(healthLines(status.stdout)).toEqual([expect.stringContaining("1 current group"), expect.stringMatching(/warn work:.*confirm.*incomplete/i)]);
+  for (const id of ["bad-plan", "bad-proposal", "flow", "missing", "global"]) {
+    db.prepare("DELETE FROM recovery_blockers WHERE id=?").run(id);
+    const after = await h.get("work-health-v2");
+    expect(JSON.parse(after.text).blockers, id).toBe(4);
+    add.run(id, id === "global" ? null : id, null, id === "global" ? "global" : "group", '{"evidenceIds":[]}');
+  }
+});
+
+it("negotiates only the complete V2 absence envelope before the old V1 and legacy reads", async () => {
+  const h = await setup({ current: true });
+  const paths = (result: { requests: string[] }) => result.requests.filter(path => path.startsWith("work-health") || path === "recovery" || path === "summary");
+  h.setCurrentOverride(canonicalAbsent);
+  expect(paths(await h.cli("status"))).toEqual(["work-health-v2", "work-health"]);
+  h.setOverride(absent);
+  expect(paths(await h.cli("status"))).toEqual(["work-health-v2", "work-health", "summary", "recovery"]);
+  for (const refusal of [absent, { status: 403, body: canonicalAbsent.body }, "truncate"] as const) {
+    h.setCurrentOverride(refusal);
+    const status = await h.cli("status");
+    expect(status.code).toBe(1);
+    expect(paths(status)).toEqual(["work-health-v2"]);
+  }
+});
+
+it("observes defaults only once in scoped health, even when another read would differ", async () => {
+  const h = await setup({ current: true });
+  h.importDeferred("draft");
+  archive(h, "g");
+  h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',NULL,'$.createdByPerson',json('true')) WHERE id='draft'").run();
+  const value = h.deps.service!.deps.defaults();
+  let calls = 0;
+  h.deps.service!.deps.defaults = () => ++calls === 1 ? null : value;
+  const result = await h.get("work-health-v2");
+  expect(result.status).toBe(200);
+  expect(JSON.parse(result.text).confirming).toEqual([{ groupId: "draft", reason: "defaults-missing" }]);
+  expect(calls).toBe(1);
+});
+
+it("does not mistake an unavailable blocker scan for a healthy empty scope", async () => {
+  const h = await setup({ current: true });
+  archive(h, "g");
+  const empty = await h.get("work-health-v2");
+  expect(JSON.parse(empty.text)).toMatchObject({ openGroups: 0, unreadableGroups: 0, blockers: 0, blockersIncomplete: false });
+  expect(healthLines((await h.cli("status")).stdout)[1]).toMatch(/^ok work:/);
+  h.store.db.prepare("INSERT INTO recovery_blockers(id,scope,code,body) VALUES ('g00','global','fixture','{\"evidenceIds\":[]}')").run();
+  expect(JSON.parse((await h.get("work-health-v2")).text)).toMatchObject({ openGroups: 0, blockers: 1, blockersIncomplete: false });
+  h.store.db.exec("ALTER TABLE recovery_blockers RENAME TO unavailable_blockers");
+  const incomplete = await h.get("work-health-v2");
+  expect(incomplete.status).toBe(200);
+  expect(JSON.parse(incomplete.text)).toMatchObject({ openGroups: 0, blockers: 0, blockersIncomplete: true });
+  const line = healthLines((await h.cli("status")).stdout)[1];
+  expect(line).toMatch(/^warn work:.*inspection incomplete/);
+  expect(line).not.toContain("waiting on a person");
+});
+
+it("keeps a whole selected scope refusal distinct from incomplete blocker facts", async () => {
+  const h = await setup({ current: true, epoch: "" });
+  expect((await h.get("work-health-v2")).status).toBe(423);
+  const cli = await h.cli("status");
+  expect(cli.code).toBe(1);
+  expect(cli.requests.filter(path => path.startsWith("work-health") || path === "summary" || path === "recovery")).toEqual(["work-health-v2"]);
 });
