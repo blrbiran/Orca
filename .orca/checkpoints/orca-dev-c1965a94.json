@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "runId": "orca-dev-c1965a94",
+  "runtime": "claude-code",
+  "sessionRef": "c1965a94-a313-41ab-9a6d-b616db1f6ed5",
+  "writtenAt": "2026-12-14T18:18:27.933Z",
+  "head": "aafdb4a38cf2089d77e4ab9849bd0582f7d6b6cc",
+  "level": {
+    "kind": "reading",
+    "level": 333650,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Finish exact candidate review and full gate; repeat on actual merged tree if qualified",
+    "Qualify visible-scope index and preserve v24 until rollout guarded",
+    "Collect isolated disk-only recovery candidate and update the three handoffs"
+  ],
+  "open": [
+    "Independent spec review complete before plan; exact opt-in slice 26/26 under both Node versions, four clone mutations red, full candidate gate in flight",
+    "Listener opens now but restricted subprocess exits 134 before any real host; no cache or paid evidence",
+    "Disk-only candidate isolated; no production authority, activation or ccloop change"
+  ],
+  "awaitingHuman": [],
+  "measurements": []
+}
