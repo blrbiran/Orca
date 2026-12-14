@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "runId": "orca-dev-fd3ed2ac",
+  "runtime": "claude-code",
+  "sessionRef": "fd3ed2ac-98ed-40f6-af17-3a23b4a552f0",
+  "writtenAt": "2026-12-14T17:10:06.362Z",
+  "head": "d3a7f85b909fc10bff0c0f2b4fb6f7b699db66b9",
+  "level": {
+    "kind": "reading",
+    "level": 345249,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Review and gate shared opt-in recall worktree feature/694-recall-qualification-f1e237 before local fast-forward",
+    "Collect independently implemented #661/#693 candidate and #694 real-host isolation preflight, preserving failures",
+    "Finish three handoffs and recheck four remotes"
+  ],
+  "open": [
+    "Focused recall Node22/24 21 each; seven clone mutations red; ccmem first full candidate failed at a killed call records the output it had already generated, original log preserved",
+    "Orca #646 isolated actual artifact V2 verified under /private/tmp/orca-646-f1e237.CBZiDi; no live switch",
+    "Real host isolated listener did not bind, no alternate route. Production writers unchanged"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "Establish an effectively isolated real-host loopback test environment before provider/cache qualification."
+    }
+  ],
+  "measurements": []
+}
