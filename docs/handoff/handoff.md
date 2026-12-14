@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-15，Orca 会话 `fd3ed2ac`）—— #694 的有界召回与真实宿主资格边界
+### 3.最新（2026-12-15，Orca 会话 `9abf3e`）—— #694 精确候选独立；时效、宿主、写权分别验收
+
+- **已合实现**：ccmem `fix(memory): qualify exact recall before ordinary cues (#694)` 及配套判据。带双字中文或饱和普通候选的同一目标不再吞掉已完整判定的精确命中；只有精确已证实未命中才看普通词；精确未知或 FTS 维护漂移仍拒判。ccmem §1 记设计、独立复审、合后门及作用域索引候选。Orca 本轮只写交接与检查点；两端 opt-in 未启，`work.memory`、冻结包、ccloop 协议、S14 pin 和默认 unary 不变。
+- **真实本地 CLI 配对**：Node 22.23.4 以 `node --import tsx --input-type=module` 调 Orca 的 `produceMemoryBundle`，对合后 ccmem `test(memory): witness exact tier and maintenance independence (#694)` 的真实 CLI 和合成库做对照。明确 `save --replaces` 前读旧、后只读新；离题空，两次读取不改库文件，旧包哈希和 `ccloop-memory-v1` 不变。不是自动提取、真实制品安装或模型请求证据。
+- **宿主／写权**：普通 loopback 恢复，但 deny-default 子进程先在加载器／运行时失败；最窄探针能启动后允许 TCP 与负控一样 `EPERM`。无已证隔离、无四宿主启动／cache／付费；不要把上一轮离线工具回执算真实投递。Node 24.22.3 的合成双代 owner 探针见旧凭据被围栏拒绝，旧 CLI hook 却在新 owner 存活时仍落 `context_write_log`。#656 继续同步；#686 的磁盘恢复路线不证明旧写者排他或加载身份。
+- **续手**：#646 私有 V2 已读回，本机尚未换装；另验依赖、备份、在途、重启与 `/summary`／Web 历史。#678 从 gate 的迟到写反例继续；#539/#543 等原件，#679/#680 原宽门 exit 143 无 JSON 不改判。#635/#661/#693 等受影响库脱敏 verdict，不 apply。测试者台账、生产库、服务和安装都未改。设计与计划：ccmem `docs/superpowers/{specs,plans}/2026-12-15-scoped-recall-*`。远端与安装身份各自现查。
+
+### 3.上一轮（2026-12-15，Orca 会话 `fd3ed2ac`）—— #694 的有界召回与真实宿主资格边界
 
 - **#694**：ccmem 的 `fix(memory): qualify bounded scoped and short Han recall (#694)` 收紧 opt-in 任务排序，不改 `orca-task-memory-v1` 或默认投递。跨项目／过期候选饱和时，小库可在完整有界集合中重新资格判定；补双字中文、显式拒判回放与结构／字节护栏。大库超预算保持 unavailable；不猜「继续」。ccmem 的 `fix(admin): distinguish legacy extraction skips and CHECK drift (#661 #693)` 是独立诊断：旧库的具名跳过不算失败，CHECK 分类脱敏，不加修复准入。门和合入状态见 ccmem §1 最新。Orca 只写本交接与本轮检查点，不改 `work.memory`、既有包、产品、S14 pin 或默认 unary。
 - **真实宿主／缓存**：专用隔离预检 fixture listener `listen EPERM`，四个宿主都没启动，未绕过、未付费、未启用任何开关。协议离线 4/4 只证 `Read` 与下一请求的工具回执可关联；不是模型投递、cache 或任务收益。设计和续手见 ccmem `docs/superpowers/{specs,plans}/2026-12-15-memory-authority-and-delivery*`。原 Codex 缓存数据是关闭 ccmem 对文件投递，不是内联对照。#698/#703/#704 只补生产时效／事务／陈旧撤销设计；#695 不搬库、#702 不建 wiki、#705 不拆旧读者。#686 保 disk-only、#656 保同步，先证旧写权退场。
@@ -1442,7 +1449,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-15，会话 `fd3ed2ac`）**：先读 §3 最新、ccmem §1 和本轮 checkpoint，现核远端与制品。#694 先得一个能严格约束宿主及子进程的专用 loopback 环境，实证越界拒绝后才跑真实投递与 provider 缓存，不把离线协议当送达。#646 代码门与私有制品 V2 已证，本机生产尚未换装；后续验真实常用列表／Web 冷历史，不改变 V1 或重跑已验证树。#678 从迟到写反例接；#686 disk-only、#656 同步，#593 stash 不应用。#670 盘点归属与可重建性，不自动删历史。#635/#661 等测试者两 verdict，#539/#543 等原件，#679/#680 不改判。S14 仍默认 unary、不 repin；下列是历史入口。
+**当前入口（2026-12-15，会话 `9abf3e`）**：先读 §3 最新、ccmem §1 和检查点，现核远端与制品。#694 精确层已合，索引只候选：先验新版对旧库冻结窗口的安全发布，再开生产迁移；另找可证明允许 TCP 正控与子树越界拒绝的私有环境，才跑真实投递和 provider 缓存。#646 私有 V2 已证，本机仍待换装；另验常用列表／Web 冷历史。#678 从迟到写反例接；#686 disk-only，#656 旧 hook 仍可写、保同步，#593 stash 不应用。#670 只盘点；#635/#661/#693 等受影响库 verdict，#539/#543 等原件，#679/#680 不改判。S14 默认 unary、不 repin；下为历史入口。
 
 **下一批建议（会话 `0a258309`，2026-12-14，依据 §3 实际合后门、#678 反例与 ccmem 已审计划）**：
 
