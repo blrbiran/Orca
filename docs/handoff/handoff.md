@@ -1417,7 +1417,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-14，会话 `0a258309`）**：先读 §3 最新、checkpoint，再现查四仓。#646 以实际冻结门为准，普通冷历史与 NULL、选中组旧 run、有 blocker 的归档分别看；不建持久 status，不改变 V1。#678 从 gate descendant 在 wrapper exit 后还能写的实证接手，不合实验代码。#656 只完成设计、保同步；#686 仍是 disk-only，#593 stash 不应用；#670 自动作业要可重建、归属与排他证明，不自动删真实历史。#635/#661 等测试者两 verdict，#539/#543 等原件，#679/#680 不改判。精确 S14 默认 unary，不 repin、不动真实库。下列各轮入口为历史。
+**当前入口（2026-12-14，会话 `0a258309`）**：先读 §3 最新、checkpoint，再现查四仓。#646 两个产品提交已在本机 main（上一行），接手先收实际合后门 `/tmp/orca-wh-merged.*/affected.log`；红了按已知负载 flake 判别，不拿冻结候选门当合后门。普通冷历史与 NULL、选中组旧 run、有 blocker 的归档分别看；不建持久 status，不改变 V1。#678 从 gate descendant 在 wrapper exit 后还能写的实证接手，不合实验代码。#656 只完成设计、保同步；#686 仍是 disk-only，#593 stash 不应用；#670 自动作业要可重建、归属与排他证明，不自动删真实历史。#635/#661 等测试者两 verdict，#539/#543 等原件，#679/#680 不改判。精确 S14 默认 unary，不 repin、不动真实库。下列各轮入口为历史。
 
 **2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 已实现**（safe-batch，690→558ms per 60 artifacts；判据 C5 先红后绿）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤ccloop `writeRunState`、ccmem `release build/list/show --verify/use/rollback`＋`store backup`、SyncSkill receiver 恢复矩阵（8 条判据）已落地；ccmem 持久 intake、两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）、双门测试、ccmem/SyncSkill 的真机回滚演练未做，各带可执行 oracle 在 §9.16.D。⑥SyncSkill push 与 pull 都已批量化，无需再做。
 
