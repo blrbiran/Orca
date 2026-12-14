@@ -95,7 +95,8 @@ process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key
     roots.push(root);
     const bin = join(root, "legacy-ccmem.mjs");
     writeFileSync(bin, `#!/usr/bin/env node
-const scope = process.argv[process.argv.indexOf("--scope") + 1] ?? "global";
+const scopeIndex = process.argv.indexOf("--scope");
+const scope = scopeIndex < 0 ? "global" : process.argv[scopeIndex + 1];
 process.stdout.write(JSON.stringify({ version: "0.7", exported_at: 1, memories: [{
   id: scope === "project" ? 11 : 12, scope, project_key: scope === "project" ? "github.com/acme/x" : null,
   type: "rule", content: "could be expired", pinned: 0, source: "user_explicit", trust_score: 0.5,
