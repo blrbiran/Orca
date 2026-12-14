@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "runId": "orca-dev-fe392bdd",
+  "runtime": "claude-code",
+  "sessionRef": "fe392bdd-453f-4c95-b0ab-b1bdb681dea1",
+  "writtenAt": "2026-12-14T12:25:38.260Z",
+  "head": "1672439fd282f269f818d67f8ff41b60c085aa06",
+  "level": {
+    "kind": "reading",
+    "level": 339844,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Draft and independently review #694 slice design before the plan or implementation.",
+    "Implement isolated eval fixtures and intent continuation; separately qualify expired memories in new Orca runs.",
+    "Gate candidate and merged main; update rolling handoffs and verify live remote refs."
+  ],
+  "open": [
+    "Read-only analysis completed; both public datasets downloaded at verified commits. No private corpus import or service activation.",
+    "Treat any operation requiring approval according to the live session and gate; this checkpoint confers none."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "Original runner/TAP for #539/#543 and reporter schema verdicts for #635/#661 remain external."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "/usr/bin/git status --short --branch",
+      "exitCode": 0,
+      "commit": "1672439fd282f269f818d67f8ff41b60c085aa06",
+      "observedAt": "2026-12-14T12:25:38.195Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe392bdd-YuRDqv/1.txt"
+    }
+  ]
+}
