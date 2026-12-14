@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-14，会话 `bf2df192`）—— #646 按父组读 debug；ccmem 只读 schema 差异；#678 未解
+### 3.最新（2026-12-14，会话 `0a258309`）—— #646 当前工作窄读候选；#678 拒合反例；#656 接纳设计
+
+- **#646**：`perf(status): read current work without summarizing cold history (#646)` 候选分支 `feat/current-work-and-chain-scope`。正常 `status` 可一次读 socket-only V2，仅规范路由缺失回 V1；完整 summary/doctor/Web/恢复协议保留。已知 blocker、未证范围和确认人闸分开，不持久化 status；V2 不报历史总数。定向、独立复审、私有七臂实测及克隆红证见 `docs/superpowers/plans/2026-12-14-current-work-health-activation.md`、`/tmp/orca-current-proof.PbmG93/`；冻结合入资格另见下文。普通归档 2,000 条的候选 fixture socket p50 715.05→32.15 ms，CLI 1057.07→296.99 ms，不是生产读数。歧义 debug、当前组旧 run、需审计的归档 blocker 仍有成本。
+- **#678 保持开放**：独立复审后做了真实 gate 反例；实验启动器 exit 1、登记判 `drained`、probe 根已删，但独立后代仍可写仓库。未合 `test(panel): prove chain fixture writers end before teardown (#678)`，不取其中代码。日志 `/private/tmp/o678-gate.1nCeUN/probe.log`，候选的 14 过与四个变异没有覆盖这条真实子树。下轮先证 gate spawn 与 probe 根归属、面板接纳屏障及 file 根保留，见 `docs/superpowers/plans/2026-12-14-chain-fixture-writer-lifetime.md`。
+- **#656／#670**：`docs/superpowers/specs/2026-12-14-ccmem-intake-admission-and-retention-design.md` 已独立复审并补持久性、幂等与停接纳边界；只交付设计，ccmem 保同步。#670 人同意按可重建性和正向归属划线，不凭名字或无主删除；作者历史缺省保留，具名保留策略可免逐条审批，不授权本轮删数据。#686 仍是 disk-only 后续；#593 stash 不应用，#635/#661 仍等测试者的两个 verdict。
+- **配对／证据**：精确 S14 用 `/private/tmp/orca-s14-bf2.sfdMH5/ccloop/dist/cli.js`，默认 unary、不 repin、不动生产面板／daemon、不跑付费。#539/#543 缺原 runner/TAP/回执；#679/#680 旧宽门仍是 exit 143、无 JSON；原台账未改。
+
+### 3.上一轮（2026-12-14，会话 `bf2df192`）—— #646 按父组读 debug；ccmem 只读 schema 差异；#678 未解
 
 - **#646 按父组的 debug 读已快进本地 main**：`perf(control): bound debug inventory reads by their parent (#646)`。只给 ladder／criteria-review 加派生部分索引，键明确且与旧 JS 解码一致时按父组查；重复键、转义、深层 JSON 或原始 NUL 等不确定体走 NULL 候选与原校验。保留前缀、JS 父组比对、rowid 顺序、坏归档拒法、V1 字段和 blocker 语义。不装索引或索引定义不符的旧库照走原前缀路径；运行中不做索引替换，离线变更后重开。原只用 `json_extract` 的草稿会漏记录，未合，副本 `/tmp/orca646-unqualified.IrLXgL`。早期未隔离变异不计证据；最终四条在 `git clone --local` 的 `/private/tmp/orca646-mut-clone.McDTkD/` 分别见红，双 diff 0 B。复审更正见 `docs/superpowers/specs/2026-12-14-debug-inventory-read-boundary-design.md`。
 - **门**：候选及实际合后树（基点 `docs(handoff): record merged work-health slices and measured read limits`）在 Node 22.23.4＋精确 S14 下 `npm test -- --base <基点> --maxWorkers=3 --force --cache=false --fsModuleCache=false` 均 exit 0，46 文件／490 过、0 跳，`multiDirAccess` 与 `workerLostE2E` 延后，根/Web typecheck 0；`node scripts/check-imports.mjs` exit 0，Web 图 92／92。两版 Node 定向各 29 过。合后 `/private/tmp/orca646-merged.vD23Ro/`，候选 `/private/tmp/orca646-final.POXkeb/`。之前独立 SQL 叶模块使 Web 图到 93，被门拒后并回 mark 模块；那一轮候选门已主动停止，不混算。隔离 S14 构建 `/private/tmp/orca-s14-bf2.sfdMH5/ccloop/dist/cli.js`。
@@ -1410,7 +1417,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-14，会话 `bf2df192`）**：先读 §3 最新与 checkpoint，现查四仓。#646 的父组 debug 窄查询已合并通过实际合后门；普通归档、歧义回退、选中组旧 run 是三条成本，V2 留待剩余真实成本与严格兼容资格，不拿 membership 代替可读总数。#678 先证明所有写入者退场，不只等 supervisor PID。ccmem #635/#661 已有只读差异，先等测试者两个安全 schema verdict 再决定是否补脱敏 DDL；#686 从 disk-only 计划继续，#656 保同步，#593 stash 不应用。#539/#543 等原始证据；#679/#680 原宽门不重判。S14 默认 unary，不 repin。不删真历史或修真实库。下列各轮入口为历史。
+**当前入口（2026-12-14，会话 `0a258309`）**：先读 §3 最新、checkpoint，再现查四仓。#646 以实际冻结门为准，普通冷历史与 NULL、选中组旧 run、有 blocker 的归档分别看；不建持久 status，不改变 V1。#678 从 gate descendant 在 wrapper exit 后还能写的实证接手，不合实验代码。#656 只完成设计、保同步；#686 仍是 disk-only，#593 stash 不应用；#670 自动作业要可重建、归属与排他证明，不自动删真实历史。#635/#661 等测试者两 verdict，#539/#543 等原件，#679/#680 不改判。精确 S14 默认 unary，不 repin、不动真实库。下列各轮入口为历史。
 
 **2026-12-10 第十一轮后的直接入口**：①总方案与完成线见 §3.最新与 master spec §9.16（含两轮 review 更正表 §G/§H）。②**R10-A 已实测天花板 6.8%**（测试几乎都 spawn），不再为速度放宽；保留为选择可靠性。③**R10-B 已实现**（safe-batch，690→558ms per 60 artifacts；判据 C5 先红后绿）。④层向 gate 已落地（`check-imports` 的 `LAYER_RULES`）。⑤ccloop `writeRunState`、ccmem `release build/list/show --verify/use/rollback`＋`store backup`、SyncSkill receiver 恢复矩阵（8 条判据）已落地；ccmem 持久 intake、两个退环（`flow/kinds+kernelBase` 10 文件、`executionDriver/driverHandoff` 2 文件）、双门测试、ccmem/SyncSkill 的真机回滚演练未做，各带可执行 oracle 在 §9.16.D。⑥SyncSkill push 与 pull 都已批量化，无需再做。
 
