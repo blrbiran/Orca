@@ -69,7 +69,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - `feat(memory): accept task-ranked memory at dispatch (#694)` 已快进本地 main。`ORCA_CCMEM_TASK_RECALL=1` 才把确认目标经有界 stdin 交给绝对路径的本机 ccmem，只认 `orca-task-memory-v1`，按对方的顺序装包；空结果或旧版本不回读通用包、不阻塞派发。发送的是确认目标，不是运行时展开后的技能路径。默认仍用时效 qualified export；多仓／恢复范围、既有冻结 envelope、ccloop `work.memory`、S14 pin 与 `collect` 回执不变。
 - ccmem `feat(memory): qualify bounded applicable recall (#694)` 已合、全门已收，见其 §1 最新。四种 TUI 输入实走共用 hook，真实本地 CLI 与 Orca 合成配对按目标取不同记忆、离题为空、库字节未变；独立临时根的 Codex／OMP 安装包装替身通过。不是实付 provider 投递或缓存验收。两边 opt-in 不开，未换装。#698/#703 是隔离生命周期见证，无生产 writer、schema 或自动替换。
 - 精确 S14、Node 22.23.4 在上述产品树，`npm test -- --base <该产品提交父提交> --maxWorkers=2 --force --cache=false --fsModuleCache=false` 候选 exit 0，118 文件、1,481 过、3 跳、6 延后，导入检查 0。相对执行路径与重复排序两个合后隔离 clone 变异各见红，复原双 diff 0 字节；旧读和纠错实 CLI 独立专项 22/22（不抵销默认门的跳过）。实际合后独立 clone 同一产品树、同命令改用 `--maxWorkers=3`，exit 0、118 文件、1,481 过、3 跳、6 延后。跳过 `ccmemReal`、`correctionExport`、`driverSkillsReal`；延后 `agentSelectionE2E`、`executionDriverE2E`、`handoffE2E`、`taskResultPaired`、`tokenPolicyRuntime`、`workerLostE2E`。完整私有日志保留于本轮资格目录；spec 与 plan 在 ccmem `docs/superpowers/{specs,plans}/2026-12-14-applicable-memory-selection*`。T2 按本轮授权后继续；转录检查点写入被拒，未绕过。
-- **续手**：#694 仍需分宿主投递／真实 cache 对照；「继续」仍未有可靠活动分支来源，不启用。#646 待部署；#678 从迟到写反例接；#686 disk-only、#656 同步保留。测试者台账未改。
+- **续手**：#694 仍需分宿主投递／真实 cache 对照；「继续」仍未有可靠活动分支来源，不启用。#646 待部署；#678 从迟到写反例接；#686 disk-only、#656 同步保留。测试者台账未改。收尾普通 push 被自动审批拒绝，未再试；本轮产品和交接均保留在本地 main，远端以 `ls-remote` 为准。
 
 ### 3.上一轮（2026-12-14，会话 `fe392bdd`）—— #694 首片：离线评测、opt-in 尾部意图、过期记忆不入新 run
 
