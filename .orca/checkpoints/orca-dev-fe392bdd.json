@@ -3,38 +3,38 @@
   "runId": "orca-dev-fe392bdd",
   "runtime": "claude-code",
   "sessionRef": "fe392bdd-453f-4c95-b0ab-b1bdb681dea1",
-  "writtenAt": "2026-12-14T12:46:03.448Z",
-  "head": "bb9be5e20431df89c7fc32f20a0754c81f5753df",
+  "writtenAt": "2026-12-14T13:01:45.211Z",
+  "head": "f71a5840f2683f10c64feb09d2b349eeb8745654",
   "level": {
     "kind": "reading",
-    "level": 453207,
+    "level": 506579,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
     "band": 2
   },
   "next": [
-    "Finish candidate and actual merged gates only if eligible; hold branch if an operational or evidence gate blocks.",
-    "Review and verify the pure ccmem replay and opt-in late-identifier slice; live continuation still lacks branch provenance.",
-    "Update the three bounded rolling handoffs and recheck four remotes."
+    "Read Orca and ccmem latest handoffs; #694 first slice and merged gates are complete. Check current remotes independently.",
+    "For production continuation, qualify current-branch host evidence and bounded I/O before enabling. Keep cache placement and ccloop S14 unchanged.",
+    "#646 deployment, #678 writer lifetime, #686 disk recovery and #656 exclusion remain separately qualified work."
   ],
   "open": [
-    "Orca and ccmem candidate worktrees are 694-expiry-fe392bdd and 694-memory-eval-fe392bdd. Versioned run export and offline lexical replay are implemented in candidates; no production activation.",
-    "Default Orca gate did run; initial outbox fixture failure then corrected-protocol candidate exit 0. Logs /tmp/orca-694-default-gate.mr07T1 and /tmp/orca-694-final-candidate.enwzmt. Do not set the denied live-panel override."
+    "ccmem 1851 pass, Orca 124 pass and 2 skips on actual merged product trees. Synthetic public fixture local only. No production activation, migration or ccloop repin.",
+    "Legacy ccmem omits optional run memory on new Orca; update ccmem before panel activation."
   ],
   "awaitingHuman": [
     {
       "kind": "tied-evidence",
-      "what": "#539/#543 originals, #635/#661 schema verdicts, and the live hook current-branch witness remain unverified."
+      "what": "External runner/TAP/receipts #539/#543 and other-machine schema verdicts #635/#661; no assumption of standing publish authorization for ccmem-evals."
     }
   ],
   "measurements": [
     {
       "command": "/usr/bin/git status --short --branch",
       "exitCode": 0,
-      "commit": "bb9be5e20431df89c7fc32f20a0754c81f5753df",
-      "observedAt": "2026-12-14T12:46:03.398Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe392bdd-POynJp/1.txt"
+      "commit": "f71a5840f2683f10c64feb09d2b349eeb8745654",
+      "observedAt": "2026-12-14T13:01:45.156Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe392bdd-ixLrYT/1.txt"
     }
   ]
 }
