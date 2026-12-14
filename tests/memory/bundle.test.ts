@@ -66,23 +66,46 @@ describe("the run's memory bundle (#417/#418)", () => {
     expect(memoryBundleOf([], 1200)).toEqual({ bundle: null });
   });
 
-  it("runs both export scopes once and maps the sha256 ccloop will verify", async () => {
+  // Ruling (session fe392bdd): the two legacy reads become one time-qualified snapshot. Keep the same payload witness.
+  it("reads one qualified export and maps the sha256 ccloop will verify", async () => {
     const root = mkdtempSync(join(tmpdir(), "orca-bundle-"));
     roots.push(root);
     const bin = join(root, "fake-ccmem.mjs");
     writeFileSync(bin, `#!/usr/bin/env node
-const scope = process.argv[process.argv.indexOf("--scope") + 1];
-process.stdout.write(JSON.stringify({ version: "0.7", exported_at: 1, memories: [{
-  id: scope === "project" ? 11 : 12, scope, project_key: scope === "project" ? "github.com/acme/x" : null,
-  type: "rule", content: scope + " memory", pinned: 0, source: "user_explicit", trust_score: 0.5,
-  tags: null, created_at: 1, updated_at: 1
-}] }));
+import { writeFileSync } from 'node:fs';
+if (JSON.stringify(process.argv.slice(2)) !== '["export","--json","--current-for-run"]') process.exit(64);
+writeFileSync('seen', '', { flag: 'wx' });
+const project_key = "github.com/acme/x";
+process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key, exported_at: 1,
+  memories: ['project', 'global'].map((scope, i) => ({
+    id: 11+i, scope, project_key: i ? null : project_key,
+    type: "rule", content: scope + " memory", pinned: 0, source: "user_explicit", trust_score: 0.5,
+    tags: null, created_at: 1, updated_at: 1
+  })) }));
 `);
     chmodSync(bin, 0o755);
     const produced = await produceMemoryBundle({ ccmemBin: bin, env: process.env, cwd: root, budgetTokens: 1200, timeoutMs: 20_000 });
     expect(produced.bundle?.ids).toEqual([11, 12]);
     expect(produced.bundle?.text).toContain("project memory");
     expect(produced.bundle?.text).toContain("global memory");
+  });
+
+  it("omits optional run memory from a legacy ccmem that silently ignores the freshness flag", async () => {
+    const root = mkdtempSync(join(tmpdir(), "orca-bundle-legacy-"));
+    roots.push(root);
+    const bin = join(root, "legacy-ccmem.mjs");
+    writeFileSync(bin, `#!/usr/bin/env node
+const scope = process.argv[process.argv.indexOf("--scope") + 1] ?? "global";
+process.stdout.write(JSON.stringify({ version: "0.7", exported_at: 1, memories: [{
+  id: scope === "project" ? 11 : 12, scope, project_key: scope === "project" ? "github.com/acme/x" : null,
+  type: "rule", content: "could be expired", pinned: 0, source: "user_explicit", trust_score: 0.5,
+  tags: null, created_at: 1, updated_at: 1
+}] }));
+`);
+    chmodSync(bin, 0o755);
+    const produced = await produceMemoryBundle({ ccmemBin: bin, env: process.env, cwd: root });
+    expect(produced.bundle).toBeNull();
+    expect(produced.error).toBe("ccmem-failed:ccmem-run-export-unsupported");
   });
 
   it("records a ccmem failure instead of failing the run", async () => {

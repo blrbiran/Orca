@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { MemoryRecord } from "./adapter.js";
-import { parseCcmemExport, type CcmemScope } from "./ccmemExport.js";
+import { parseCcmemRunExport } from "./ccmemExport.js";
 
 /**
  * Memory in runs spec (`2026-11-20-memory-in-runs-and-read-api-design.md` §4.1 and the §9 decisions): Orca produces
@@ -85,26 +85,22 @@ export function memoryBundleOf(rows: readonly MemoryRecord[], budgetTokens = MEM
   };
 }
 
-function exportScope(bin: string, scope: CcmemScope, cwd: string, env: NodeJS.ProcessEnv): Promise<string> {
+function exportCurrent(bin: string, cwd: string, env: NodeJS.ProcessEnv, timeout: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(bin, ["export", "--json", "--scope", scope], { cwd, env, encoding: "utf8", timeout: CCMEM_TIMEOUT_MS, maxBuffer: CCMEM_MAX_BUFFER },
+    execFile(bin, ["export", "--json", "--current-for-run"], { cwd, env, encoding: "utf8", timeout, maxBuffer: CCMEM_MAX_BUFFER },
       (error, stdout) => { if (error === null) resolve(stdout); else reject(error); });
   });
 }
 
-/**
- * One bundle for a run whose task lives in `cwd`. Project rows first, then global, so the dedupe keeps the project
- * copy of an id; both scopes are read one after the other (the first may migrate, and two would contend for the lock).
- */
+/** Project and global rows describe the same ccmem read instant. The frozen bundle's wire stays unchanged. */
 export async function produceMemoryBundle(options: {
   ccmemBin: string; env: NodeJS.ProcessEnv; cwd: string; budgetTokens?: number; timeoutMs?: number;
 }): Promise<MemoryBundleOutcome> {
   try {
-    const project = parseCcmemExport(await exportScope(options.ccmemBin, "project", options.cwd, options.env), "project");
-    const global = parseCcmemExport(await exportScope(options.ccmemBin, "global", options.cwd, options.env), "global");
-    return memoryBundleOf([...project, ...global], options.budgetTokens ?? MEMORY_DEFAULT_BUDGET_TOKENS);
+    const stdout = await exportCurrent(options.ccmemBin, options.cwd, options.env, options.timeoutMs ?? CCMEM_TIMEOUT_MS);
+    return memoryBundleOf(parseCcmemRunExport(stdout), options.budgetTokens ?? MEMORY_DEFAULT_BUDGET_TOKENS);
   } catch (error) {
-    const code = String((error as { code?: unknown }).code ?? (error as Error).message).slice(0, 120);
-    return { bundle: null, error: `ccmem-failed:${code}` };
+    const code = String((error as { code?: unknown }).code ?? (error as Error).message);
+    return { bundle: null, error: (code.startsWith("ccmem-failed:") ? code : `ccmem-failed:${code}`).slice(0, 120) };
   }
 }

@@ -29,6 +29,11 @@ const exportSchema = z.object({
   exported_at: z.number().int(),
   memories: z.array(rowSchema),
 }).strict();
+const runExportSchema = exportSchema.extend({
+  version: z.literal("orca-run-memory-v1"),
+  project_key: z.string().min(1),
+  exported_at: epochMs,
+});
 
 /**
  * Issue #418: the supported read query. A new contract (version 1) rather than an export change, so the
@@ -88,6 +93,22 @@ export function parseCcmemExport(stdout: string, scope: CcmemScope): MemoryRecor
   return parsed.data.memories.map((row) => {
     if (row.scope !== scope) throw invalid(`row id ${row.id}: asked for --scope ${scope}, got scope ${row.scope}`);
     return toRecord(row, invalid);
+  });
+}
+
+/** A separate, time-qualified projection. A legacy CLI may ignore the flag and exit 0. */
+export function parseCcmemRunExport(stdout: string): MemoryRecord[] {
+  const invalid = (what: string): MemoryError => new MemoryError("ccmem-output-invalid", `ccmem run export: ${what}`);
+  let raw: unknown;
+  try { raw = JSON.parse(stdout); } catch { throw invalid("stdout is not JSON"); }
+  if (typeof raw === "object" && raw !== null && "version" in raw && raw.version === "0.7") {
+    throw new MemoryError("ccmem-failed:ccmem-run-export-unsupported", "ccmem did not supply a current run export");
+  }
+  const parsed = runExportSchema.safeParse(raw);
+  if (!parsed.success) throw invalid(describeIssue(raw, parsed.error.issues[0]!));
+  return parsed.data.memories.map((row) => {
+    if (row.scope === "global" && row.project_key !== null) throw invalid(`row id ${row.id}: global row has a project key`);
+    return toRecord(row, invalid, parsed.data.project_key);
   });
 }
 
