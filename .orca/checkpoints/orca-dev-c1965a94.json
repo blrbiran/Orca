@@ -3,26 +3,36 @@
   "runId": "orca-dev-c1965a94",
   "runtime": "claude-code",
   "sessionRef": "c1965a94-a313-41ab-9a6d-b616db1f6ed5",
-  "writtenAt": "2026-12-14T18:18:27.933Z",
-  "head": "aafdb4a38cf2089d77e4ab9849bd0582f7d6b6cc",
+  "writtenAt": "2026-12-14T18:48:40.577Z",
+  "head": "9883adaa71f84694456c0b4b758f1572dab00991",
   "level": {
     "kind": "reading",
-    "level": 333650,
+    "level": 452876,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Finish exact candidate review and full gate; repeat on actual merged tree if qualified",
-    "Qualify visible-scope index and preserve v24 until rollout guarded",
-    "Collect isolated disk-only recovery candidate and update the three handoffs"
+    "Read Orca §3 and ccmem §1; verify exact-recall product tree and remote state before any publication",
+    "Review disk-only candidate patch independently, run its clone mutations and frozen gate before local integration",
+    "Qualify restricted host allowed-route positive before any real request, and keep old writer admission off"
   ],
   "open": [
-    "Independent spec review complete before plan; exact opt-in slice 26/26 under both Node versions, four clone mutations red, full candidate gate in flight",
-    "Listener opens now but restricted subprocess exits 134 before any real host; no cache or paid evidence",
-    "Disk-only candidate isolated; no production authority, activation or ccloop change"
+    "Exact recall main qualified: final candidate and actual-main 1878/1878; old bundle immutability and default bytes witnessed; visible-scope index not merged",
+    "Separate disk-only worktree has candidate patch; implementer reports 88/88 on Node 22 and 24, 1893 full candidate, review and frozen mutation pack still due",
+    "Old hook wrote under a new owner epoch; no automatic correction writer or activation; no real host, cache, paid calls or repin",
+    "ccmem ordinary push blocked by publication review, no retry; Orca/ccloop overlapping handoffs not used to publish; at readback all three remote tips unchanged"
   ],
-  "awaitingHuman": [],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "If desired, review publication of the qualified and operational handoff content directly rather than bypass the rejected push."
+    },
+    {
+      "kind": "named-authorization",
+      "what": "Provide or approve a truly isolated real-host qualification environment and coordinate any live release separately."
+    }
+  ],
   "measurements": []
 }
