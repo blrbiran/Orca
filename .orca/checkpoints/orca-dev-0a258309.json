@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "runId": "orca-dev-0a258309",
+  "runtime": "claude-code",
+  "sessionRef": "0a258309-67bf-4620-baba-b6b5c217ef60",
+  "writtenAt": "2026-12-14T02:38:05.807Z",
+  "head": "c6a1561a226f28d721b91843b078c84692218867",
+  "level": {
+    "kind": "reading",
+    "level": 459136,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 2
+  },
+  "next": [
+    "Read the exact-pin frozen candidate affected gate at /tmp/orca-wh-frozen.L78SNp/affected.log; do not merge current-work activation until qualification completes. After a successful merge rerun the affected gate on actual main.",
+    "Do not integrate #678 prototype: real gate descendant wrote after drained verdict; see Orca plan and /private/tmp/o678-gate.1nCeUN/probe.log.",
+    "Read Orca §3 and §4.0, confirm four live remotes; do not repin or touch the running panel."
+  ],
+  "open": [
+    "A: seven private socket and CLI arms, independent review and clone mutations completed; frozen candidate affected gate in flight. Orca main has only the reviewed design/plan checkpoint. Candidate otherwise preserved on feat/current-work-and-chain-scope.",
+    "C #656: independent review of design delivered; no activation. #670 classify by rebuildability and positive provenance; no real deletion. ccloop/ccmem rolling handoffs fast-forwarded; SyncSkill unchanged."
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "tied-evidence",
+      "what": "#539/#543 original runner/TAP/receipts and #635/#661 reporter schema verdicts."
+    }
+  ],
+  "measurements": [
+    {
+      "command": "/usr/bin/git status --short --branch",
+      "exitCode": 0,
+      "commit": "c6a1561a226f28d721b91843b078c84692218867",
+      "observedAt": "2026-12-14T02:38:05.712Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-0a258309-TKtfq5/1.txt"
+    }
+  ]
+}
