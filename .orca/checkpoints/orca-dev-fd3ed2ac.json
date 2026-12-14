@@ -3,30 +3,34 @@
   "runId": "orca-dev-fd3ed2ac",
   "runtime": "claude-code",
   "sessionRef": "fd3ed2ac-98ed-40f6-af17-3a23b4a552f0",
-  "writtenAt": "2026-12-14T17:10:06.362Z",
-  "head": "d3a7f85b909fc10bff0c0f2b4fb6f7b699db66b9",
+  "writtenAt": "2026-12-14T17:27:32.782Z",
+  "head": "4c71eedb3cb742dde4b5827d6278c570c0413f98",
   "level": {
     "kind": "reading",
-    "level": 345249,
+    "level": 450306,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Review and gate shared opt-in recall worktree feature/694-recall-qualification-f1e237 before local fast-forward",
-    "Collect independently implemented #661/#693 candidate and #694 real-host isolation preflight, preserving failures",
-    "Finish three handoffs and recheck four remotes"
+    "Collect the second full ccmem merged-tree run, preserve the first EPERM and isolated focused checks",
+    "Finish the ccmem handoff and the final Orca docs-only affected gate; verify publishing with ls-remote",
+    "No scope expansion: #694 provider qualification and #646 production activation remain separate"
   ],
   "open": [
-    "Focused recall Node22/24 21 each; seven clone mutations red; ccmem first full candidate failed at a killed call records the output it had already generated, original log preserved",
-    "Orca #646 isolated actual artifact V2 verified under /private/tmp/orca-646-f1e237.CBZiDi; no live switch",
-    "Real host isolated listener did not bind, no alternate route. Production writers unchanged"
+    "ccmem scoped recall and legacy skip/CHECK diagnostics are on local main; combined pre-merge full gate 1874/1874; first exact merged full 1873/1874 at old container fallback stop cleanup kill EPERM; targeted old/current both exit 0; second whole merged gate in flight",
+    "Orca #646 private artifact verified on real V2 request, active local production still 12-12; Orca and ccloop handoffs locally fast-forwarded; ccmem handoff staged in candidate while logs complete",
+    "Four real hosts never launched after EPERM in loopback preflight; no cache or paid evidence. No schema, new writer, default enable or ccloop repin"
   ],
   "awaitingHuman": [
     {
       "kind": "named-authorization",
       "what": "Establish an effectively isolated real-host loopback test environment before provider/cache qualification."
+    },
+    {
+      "kind": "irreversible",
+      "what": "Coordinate the separate live #646 release activation after dependency, backup and in-flight checks."
     }
   ],
   "measurements": []
