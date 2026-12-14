@@ -3,38 +3,38 @@
   "runId": "orca-dev-fe392bdd",
   "runtime": "claude-code",
   "sessionRef": "fe392bdd-453f-4c95-b0ab-b1bdb681dea1",
-  "writtenAt": "2026-12-14T12:25:38.260Z",
-  "head": "1672439fd282f269f818d67f8ff41b60c085aa06",
+  "writtenAt": "2026-12-14T12:46:03.448Z",
+  "head": "bb9be5e20431df89c7fc32f20a0754c81f5753df",
   "level": {
     "kind": "reading",
-    "level": 339844,
+    "level": 453207,
     "windowTokens": 1000000,
     "t1": 330000,
     "t2": 450000,
-    "band": 1
+    "band": 2
   },
   "next": [
-    "Draft and independently review #694 slice design before the plan or implementation.",
-    "Implement isolated eval fixtures and intent continuation; separately qualify expired memories in new Orca runs.",
-    "Gate candidate and merged main; update rolling handoffs and verify live remote refs."
+    "Finish candidate and actual merged gates only if eligible; hold branch if an operational or evidence gate blocks.",
+    "Review and verify the pure ccmem replay and opt-in late-identifier slice; live continuation still lacks branch provenance.",
+    "Update the three bounded rolling handoffs and recheck four remotes."
   ],
   "open": [
-    "Read-only analysis completed; both public datasets downloaded at verified commits. No private corpus import or service activation.",
-    "Treat any operation requiring approval according to the live session and gate; this checkpoint confers none."
+    "Orca and ccmem candidate worktrees are 694-expiry-fe392bdd and 694-memory-eval-fe392bdd. Versioned run export and offline lexical replay are implemented in candidates; no production activation.",
+    "Default Orca gate did run; initial outbox fixture failure then corrected-protocol candidate exit 0. Logs /tmp/orca-694-default-gate.mr07T1 and /tmp/orca-694-final-candidate.enwzmt. Do not set the denied live-panel override."
   ],
   "awaitingHuman": [
     {
       "kind": "tied-evidence",
-      "what": "Original runner/TAP for #539/#543 and reporter schema verdicts for #635/#661 remain external."
+      "what": "#539/#543 originals, #635/#661 schema verdicts, and the live hook current-branch witness remain unverified."
     }
   ],
   "measurements": [
     {
       "command": "/usr/bin/git status --short --branch",
       "exitCode": 0,
-      "commit": "1672439fd282f269f818d67f8ff41b60c085aa06",
-      "observedAt": "2026-12-14T12:25:38.195Z",
-      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe392bdd-YuRDqv/1.txt"
+      "commit": "bb9be5e20431df89c7fc32f20a0754c81f5753df",
+      "observedAt": "2026-12-14T12:46:03.398Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fe392bdd-POynJp/1.txt"
     }
   ]
 }
