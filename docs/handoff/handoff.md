@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-14，#694 适用性召回轮）—— 可选任务排序读，不改投递协议
+### 3.最新（2026-12-15，Orca 会话 `fd3ed2ac`）—— #694 的有界召回与真实宿主资格边界
+
+- **#694**：ccmem 的 `fix(memory): qualify bounded scoped and short Han recall (#694)` 收紧 opt-in 任务排序，不改 `orca-task-memory-v1` 或默认投递。跨项目／过期候选饱和时，小库可在完整有界集合中重新资格判定；补双字中文、显式拒判回放与结构／字节护栏。大库超预算保持 unavailable；不猜「继续」。ccmem 的 `fix(admin): distinguish legacy extraction skips and CHECK drift (#661 #693)` 是独立诊断：旧库的具名跳过不算失败，CHECK 分类脱敏，不加修复准入。门和合入状态见 ccmem §1 最新。Orca 只写本交接与本轮检查点，不改 `work.memory`、既有包、产品、S14 pin 或默认 unary。
+- **真实宿主／缓存**：专用隔离预检 fixture listener `listen EPERM`，四个宿主都没启动，未绕过、未付费、未启用任何开关。协议离线 4/4 只证 `Read` 与下一请求的工具回执可关联；不是模型投递、cache 或任务收益。设计和续手见 ccmem `docs/superpowers/{specs,plans}/2026-12-15-memory-authority-and-delivery*`。原 Codex 缓存数据是关闭 ccmem 对文件投递，不是内联对照。#698/#703/#704 只补生产时效／事务／陈旧撤销设计；#695 不搬库、#702 不建 wiki、#705 不拆旧读者。#686 保 disk-only、#656 保同步，先证旧写权退场。
+- **#646 私有制品资格，未切本机服务**：本机 `current`、激活记录与实际面板仍是 12-12 的 `44c5ad8c…`，且该制品不含 #646 V2 和两笔 #694 产品。与原台账 12-14 的部署观察区分，不猜原因。Node 22.23.4、已装精确 S14，以 `docs(handoff): distinguish refused push from observed publication` 为建树锚，隔离 `npm run build` exit 0、其后 `env -u ORCA_CCLOOP_BIN npm run verify:ccloop-pin` 3/3。`release build`／`release verify` 都完成，开私有制品 `panel run` 后以真实 `control get work-health-v2` 读回空夹具的 V2，`blockersIncomplete:false`、无 `totalGroups`。旧本机制品只读 rehash 通过，未备份生产库、未切指针、未重启；构建、首次先验 pin 缺 Web 的红、首次探针误加 `--json` 的红、最终证明都在私有 `/private/tmp/orca-646-f1e237.CBZiDi/`。实际换装需依赖确认、备份、排在途和人的服务切换；`/summary` 载荷与 Web 归档仍各自验收。
+- **其他**：#678 仍从真实迟到写反例接；#539/#543 等原材料，不跨阶段复用；#635/#661 不改真实测试者库，仍等两个 verdict／DDL；#679/#680 原宽门 exit 143、无 JSON，保留。台账、数据、安装、清理未改。检查点 `.orca/checkpoints/orca-dev-fd3ed2ac.json`；收尾发布看 `ls-remote` 当场结果。
+
+### 3.上一轮（2026-12-14，#694 适用性召回轮）—— 可选任务排序读，不改投递协议
 
 - `feat(memory): accept task-ranked memory at dispatch (#694)` 已快进本地 main。`ORCA_CCMEM_TASK_RECALL=1` 才把确认目标经有界 stdin 交给绝对路径的本机 ccmem，只认 `orca-task-memory-v1`，按对方的顺序装包；空结果或旧版本不回读通用包、不阻塞派发。发送的是确认目标，不是运行时展开后的技能路径。默认仍用时效 qualified export；多仓／恢复范围、既有冻结 envelope、ccloop `work.memory`、S14 pin 与 `collect` 回执不变。
 - ccmem `feat(memory): qualify bounded applicable recall (#694)` 已合、全门已收，见其 §1 最新。四种 TUI 输入实走共用 hook，真实本地 CLI 与 Orca 合成配对按目标取不同记忆、离题为空、库字节未变；独立临时根的 Codex／OMP 安装包装替身通过。不是实付 provider 投递或缓存验收。两边 opt-in 不开，未换装。#698/#703 是隔离生命周期见证，无生产 writer、schema 或自动替换。
@@ -1433,7 +1440,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-14，会话 `0a258309`）**：先读 §3 最新、checkpoint，再现查四仓。#646 两个产品提交及实际合后门均已收口（见 §3 最新）；尚未部署。checkpoint 中「待收 #646 门」是历史状态，不再重放或重跑同一棵树。普通冷历史与 NULL、选中组旧 run、有 blocker 的归档分别看；不建持久 status，不改变 V1。#678 从 gate descendant 在 wrapper exit 后还能写的实证接手，不合实验代码。#656 只完成设计、保同步；#686 仍是 disk-only，#593 stash 不应用；#670 自动作业要可重建、归属与排他证明，不自动删真实历史。#635/#661 等测试者两 verdict，#539/#543 等原件，#679/#680 不改判。精确 S14 默认 unary，不 repin、不动真实库。下列各轮入口为历史。
+**当前入口（2026-12-15，会话 `fd3ed2ac`）**：先读 §3 最新、ccmem §1 和本轮 checkpoint，现核远端与制品。#694 先得一个能严格约束宿主及子进程的专用 loopback 环境，实证越界拒绝后才跑真实投递与 provider 缓存，不把离线协议当送达。#646 代码门与私有制品 V2 已证，本机生产尚未换装；后续验真实常用列表／Web 冷历史，不改变 V1 或重跑已验证树。#678 从迟到写反例接；#686 disk-only、#656 同步，#593 stash 不应用。#670 盘点归属与可重建性，不自动删历史。#635/#661 等测试者两 verdict，#539/#543 等原件，#679/#680 不改判。S14 仍默认 unary、不 repin；下列是历史入口。
 
 **下一批建议（会话 `0a258309`，2026-12-14，依据 §3 实际合后门、#678 反例与 ccmem 已审计划）**：
 
