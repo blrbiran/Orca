@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { isAbsolute } from "node:path";
 import type { MemoryRecord } from "./adapter.js";
-import { parseCcmemRunExport } from "./ccmemExport.js";
+import { CCMEM_TASK_EXPORT_MAX_BYTES, parseCcmemRunExport, parseCcmemTaskExport } from "./ccmemExport.js";
 
 /**
  * Memory in runs spec (`2026-11-20-memory-in-runs-and-read-api-design.md` §4.1 and the §9 decisions): Orca produces
@@ -48,12 +49,12 @@ function renderRow(record: MemoryRecord): string {
 }
 
 /** The ranking: pinned first, then trust, then the most recently updated, then the numeric id (ties are stable). */
-export function selectMemoryRows(rows: readonly MemoryRecord[], budgetTokens: number): MemoryRecord[] {
+export function selectMemoryRows(rows: readonly MemoryRecord[], budgetTokens: number, preserveRank = false): MemoryRecord[] {
   const seen = new Set<string>();
   const ranked = rows
     .filter((record) => !record.tags.includes("retrieval_only") || record.tags.includes("orca-correction"))
-    .filter((record) => (seen.has(record.ref) ? false : (seen.add(record.ref), true)))
-    .sort((a, b) =>
+    .filter((record) => (seen.has(record.ref) ? false : (seen.add(record.ref), true)));
+  if (!preserveRank) ranked.sort((a, b) =>
       Number(b.pinned) - Number(a.pinned)
       || (b.trust ?? 0) - (a.trust ?? 0)
       || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
@@ -68,8 +69,8 @@ export function selectMemoryRows(rows: readonly MemoryRecord[], budgetTokens: nu
 }
 
 /** The bundle for one ccmem answer, or the named reason there is none. */
-export function memoryBundleOf(rows: readonly MemoryRecord[], budgetTokens = MEMORY_DEFAULT_BUDGET_TOKENS): MemoryBundleOutcome {
-  const selected = selectMemoryRows(rows, budgetTokens);
+export function memoryBundleOf(rows: readonly MemoryRecord[], budgetTokens = MEMORY_DEFAULT_BUDGET_TOKENS, preserveRank = false): MemoryBundleOutcome {
+  const selected = selectMemoryRows(rows, budgetTokens, preserveRank);
   if (selected.length === 0) return { bundle: null };
   const text = `${HEADER}${selected.map(renderRow).join("\n")}\n`;
   // The cap is measured on the exact bytes ccloop will hash; an over-size bundle is dropped whole, never cut.
@@ -85,21 +86,46 @@ export function memoryBundleOf(rows: readonly MemoryRecord[], budgetTokens = MEM
   };
 }
 
-function exportCurrent(bin: string, cwd: string, env: NodeJS.ProcessEnv, timeout: number): Promise<string> {
+function exportCurrent(bin: string, cwd: string, env: NodeJS.ProcessEnv, timeout: number, query?: string): Promise<string> {
+  const argv = ["export", "--json", "--current-for-run"];
+  if (query !== undefined) argv.push("--query-stdin");
   return new Promise((resolve, reject) => {
-    execFile(bin, ["export", "--json", "--current-for-run"], { cwd, env, encoding: "utf8", timeout, maxBuffer: CCMEM_MAX_BUFFER },
-      (error, stdout) => { if (error === null) resolve(stdout); else reject(error); });
+    let stdinFailed = false;
+    const child = execFile(bin, argv, { cwd, env, encoding: "utf8", timeout,
+      ...(query === undefined ? { maxBuffer: CCMEM_MAX_BUFFER } : { maxBuffer: CCMEM_TASK_EXPORT_MAX_BYTES, killSignal: "SIGKILL" }) },
+      (error, stdout) => {
+        if (stdinFailed) reject(new Error("ccmem task stdin unavailable"));
+        else if (error === null) resolve(stdout);
+        else reject(error);
+      });
+    if (query !== undefined) {
+      child.stdin?.on("error", () => { stdinFailed = true; child.kill("SIGKILL"); });
+      child.stdin?.end(query);
+    }
   });
 }
 
 /** Project and global rows describe the same ccmem read instant. The frozen bundle's wire stays unchanged. */
 export async function produceMemoryBundle(options: {
-  ccmemBin: string; env: NodeJS.ProcessEnv; cwd: string; budgetTokens?: number; timeoutMs?: number;
+  ccmemBin: string; env: NodeJS.ProcessEnv; cwd: string; budgetTokens?: number; timeoutMs?: number; taskGoal?: string;
 }): Promise<MemoryBundleOutcome> {
+  const ranked = options.env.ORCA_CCMEM_TASK_RECALL === "1";
+  if (ranked && !isAbsolute(options.ccmemBin)) return { bundle: null, error: "ccmem-failed:ccmem-task-bin-invalid" };
+  const goal = options.taskGoal;
+  if (ranked && (!goal?.trim() || goal.includes("\0") || Buffer.byteLength(goal) > 16 * 1024)) {
+    return { bundle: null, error: "ccmem-failed:ccmem-task-query-invalid" };
+  }
   try {
-    const stdout = await exportCurrent(options.ccmemBin, options.cwd, options.env, options.timeoutMs ?? CCMEM_TIMEOUT_MS);
-    return memoryBundleOf(parseCcmemRunExport(stdout), options.budgetTokens ?? MEMORY_DEFAULT_BUDGET_TOKENS);
+    const stdout = await exportCurrent(options.ccmemBin, options.cwd, options.env, options.timeoutMs ?? CCMEM_TIMEOUT_MS, ranked ? goal : undefined);
+    return memoryBundleOf(ranked ? parseCcmemTaskExport(stdout) : parseCcmemRunExport(stdout),
+      options.budgetTokens ?? MEMORY_DEFAULT_BUDGET_TOKENS, ranked);
   } catch (error) {
+    if (ranked) {
+      const code = (error as { code?: unknown }).code;
+      // Neither a subprocess diagnostic nor a malformed row may make private goal bytes durable.
+      return { bundle: null, error: code === "ccmem-failed:ccmem-task-export-unsupported" || code === "ccmem-failed:ccmem-task-export-invalid"
+        ? code : "ccmem-failed:ccmem-task-memory-unavailable" };
+    }
     const code = String((error as { code?: unknown }).code ?? (error as Error).message);
     return { bundle: null, error: (code.startsWith("ccmem-failed:") ? code : `ccmem-failed:${code}`).slice(0, 120) };
   }

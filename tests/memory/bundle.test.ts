@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -107,6 +107,49 @@ process.stdout.write(JSON.stringify({ version: "0.7", exported_at: 1, memories: 
     const produced = await produceMemoryBundle({ ccmemBin: bin, env: process.env, cwd: root });
     expect(produced.bundle).toBeNull();
     expect(produced.error).toBe("ccmem-failed:ccmem-run-export-unsupported");
+  });
+
+  it.each([
+    ["ranked",[31,32],undefined], ["empty",null,undefined],
+    ["0.7",null,"ccmem-failed:ccmem-task-export-unsupported"],
+    ["orca-run-memory-v1",null,"ccmem-failed:ccmem-task-export-unsupported"],
+    ["stderr",null,"ccmem-failed:ccmem-task-memory-unavailable"],
+    ["foreign",null,"ccmem-failed:ccmem-task-export-invalid"],
+    ["too-many",null,"ccmem-failed:ccmem-task-export-invalid"],
+    ["too-wide",null,"ccmem-failed:ccmem-task-export-invalid"],
+  ] as const)("uses one private, ranked request for %s", async (mode,ids,error) => {
+    const cwd=mkdtempSync(join(tmpdir(),"orca-task-memory-"));
+    roots.push(cwd);
+    const bin=join(cwd,"task-ccmem.mjs");
+    const taskGoal="private test goal 43061";
+    writeFileSync(bin,`#!/usr/bin/env node
+import { readFileSync, appendFileSync } from 'node:fs';
+appendFileSync('seen', 'called\\n', {mode:0o600});
+const mode=${JSON.stringify(mode)};
+if (JSON.stringify(process.argv.slice(2)) !== '["export","--json","--current-for-run","--query-stdin"]') process.exit(64);
+const goal=readFileSync(0,'utf8');
+if (goal !== ${JSON.stringify(taskGoal)}) process.exit(65);
+if (mode==='stderr') {console.error(goal);process.exit(1);}
+const version=['0.7','orca-run-memory-v1'].includes(mode)?mode:'orca-task-memory-v1';
+const project_key='demo';
+const envelope={version,exported_at:1,...(version==='0.7'?{}:{project_key})};
+process.stdout.write(JSON.stringify({...envelope,memories:mode==='empty'?[]:
+  Array.from({length:mode==='too-many'?7:2},(_,i)=>({id:31+i,scope:'project',project_key:mode==='foreign'?goal:project_key,type:'rule',
+  content:mode==='too-wide'?'q'.repeat(8193):'qualified',pinned:i?1:0,source:'user_explicit',trust_score:0.5,tags:null,created_at:1,updated_at:1}))}));
+`,{mode:0o700});
+    const result=await produceMemoryBundle({ccmemBin:bin,cwd,env:{...process.env,ORCA_CCMEM_TASK_RECALL:"1"},taskGoal});
+    expect(result.bundle?.ids ?? null).toEqual(ids);
+    expect(result.error).toBe(error);
+    expect(readFileSync(join(cwd,"seen"),"utf8")).toBe("called\n");
+  });
+
+  it("does not send task text to a relative executable in the target repository", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "orca-relative-ccmem-"));
+    roots.push(cwd);
+    writeFileSync(join(cwd,"ccmem"),"#!/bin/sh\nprintf invoked > invoked\n",{mode:0o700});
+    const result = await produceMemoryBundle({ccmemBin:"./ccmem",cwd,taskGoal:"private goal",env:{...process.env,ORCA_CCMEM_TASK_RECALL:"1"}});
+    expect(existsSync(join(cwd,"invoked"))).toBe(false);
+    expect(result).toEqual({bundle:null,error:"ccmem-failed:ccmem-task-bin-invalid"});
   });
 
   it("records a ccmem failure instead of failing the run", async () => {

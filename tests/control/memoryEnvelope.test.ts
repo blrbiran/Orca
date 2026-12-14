@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { readStartEnvelope, stepA1, stepA2, stepB, stepC } from "../../src/control/executionDriver.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loop } from "./fixtures/taskLoop.js";
 
 /**
  * Memory in runs spec 2026-11-20 §3–§4: A2 produces one bundle from ccmem and freezes it into the envelope; a ccmem
@@ -41,6 +42,31 @@ async function prepared(memoryBin: string | null) {
   expect(await stepA2(t.deps, runId)).toBe(true);
   return { t, runId };
 }
+
+it("sends the confirmed goal only on stdin and freezes the ranked answer at A2", async () => {
+  const bin = fakeCcmem(`
+import { readFileSync } from 'node:fs';
+if (JSON.stringify(process.argv.slice(2)) !== '["export","--json","--current-for-run","--query-stdin"]') process.exit(64);
+const goal = readFileSync(0,'utf8');
+const id = { 'write amber': 43, 'write cobalt': 61 }[goal];
+if (!id || Object.values(process.env).includes(goal)) process.exit(65);
+process.stdout.write(JSON.stringify({version:'orca-task-memory-v1',project_key:'github.com/acme/x',exported_at:1,
+  memories:[{id,scope:'global',project_key:null,type:'rule',content:'specific to '+goal,pinned:0,source:'user_explicit',trust_score:0.9,tags:null,created_at:1,updated_at:1}]}));
+`);
+  for (const [taskId,id] of [["amber",43],["cobalt",61]] as const) {
+    const t=await driverHarness([{taskId,loop:loop(taskId)}],{memory:true});
+    try {
+      t.deps.memory={ccmemBin:bin,env:{...process.env,ORCA_CCMEM_TASK_RECALL:"1"}};
+      const runId=await t.claim();
+      expect(stepA1(t.deps,runId)).toBe(true);
+      expect(await stepA2(t.deps,runId)).toBe(true);
+      const {work}=readStartEnvelope(t.h.store,t.body(runId));
+      if(work.kind!=="loop")throw new Error("loop work expected");
+      expect(work.memory?.ids).toEqual([id]);
+      expect(work.memory?.text).toContain(`specific to write ${taskId}`);
+    } finally { await t.h.dispose(); }
+  }
+});
 
 describe("the run's memory bundle in the envelope (#417/#418)", () => {
   it("freezes the bundle, records it, and keeps collect's echo as the dispatch proof", async () => {

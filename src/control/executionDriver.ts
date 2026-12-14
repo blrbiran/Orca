@@ -600,7 +600,7 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   if (deps.memory !== undefined && (await portFor(deps, run).readFeatures?.())?.memory === "v1" && recovery === null && run.mode === undefined) {
     memoryOutcome = isDirGroup(store, run.groupId)
       ? { bundle: null, error: "dir-project-memory-unsupported" }
-      : await produceMemoryBundle({ ccmemBin: deps.memory.ccmemBin, env: deps.memory.env, cwd: targetRepo });
+      : await produceMemoryBundle({ ccmemBin: deps.memory.ccmemBin, env: deps.memory.env, cwd: targetRepo, taskGoal: confirmed.contract.objective.goal });
   }
   const memoryRecord = memoryOutcome.bundle !== null
     ? { sha256: memoryOutcome.bundle.sha256, ids: memoryOutcome.bundle.ids, tokens: memoryOutcome.bundle.tokens }

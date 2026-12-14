@@ -112,6 +112,31 @@ export function parseCcmemRunExport(stdout: string): MemoryRecord[] {
   });
 }
 
+export const CCMEM_TASK_EXPORT_MAX_BYTES = 512 * 1024;
+const taskExportSchema = runExportSchema.extend({
+  version: z.literal("orca-task-memory-v1"),
+  project_key: z.string().min(1).refine((key) => Buffer.byteLength(key) <= 512),
+  memories: z.array(rowSchema).max(6),
+});
+
+/** This path must never report a response value or a query echoed by a child. */
+export function parseCcmemTaskExport(stdout: string): MemoryRecord[] {
+  const invalid = () => new MemoryError("ccmem-failed:ccmem-task-export-invalid", "ccmem task export invalid");
+  if (Buffer.byteLength(stdout) > CCMEM_TASK_EXPORT_MAX_BYTES) throw invalid();
+  let raw: unknown;
+  try { raw = JSON.parse(stdout); } catch { throw invalid(); }
+  if (typeof raw === "object" && raw !== null && "version" in raw &&
+      (raw.version === "0.7" || raw.version === "orca-run-memory-v1")) {
+    throw new MemoryError("ccmem-failed:ccmem-task-export-unsupported", "ccmem did not supply a task-ranked export");
+  }
+  const parsed = taskExportSchema.safeParse(raw);
+  if (!parsed.success) throw invalid();
+  return parsed.data.memories.map((row) => {
+    if (Buffer.byteLength(row.content) > 8192 || (row.scope === "global" && row.project_key !== null)) throw invalid();
+    return toRecord(row, invalid, parsed.data.project_key);
+  });
+}
+
 /** One `ccmem list ... --json` stdout. Project rows must belong to the key ccmem resolved from the cwd. */
 export function parseCcmemList(stdout: string): CcmemList {
   const invalid = (what: string): MemoryError => new MemoryError("ccmem-output-invalid", `ccmem list: ${what}`);
