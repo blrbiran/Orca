@@ -35,3 +35,19 @@ Valid clarifying and closed archives, malformed secondary authority, incomplete 
 
 - [ ] With equivalent private sockets on the exact same candidate, compare V1/V2 at fixed current work over ordinary history, ordinary/ambiguous debug, selected runs and excludable archive blockers. Count real decisions/query work and report complete timed endpoint and stock CLI samples. Exercise the actual selected-mode fallback and correct count diagnostics; do not imply constant time for ambiguous or selected history.
 - [ ] Clone mutation witnesses for narrower selection, preserved blockers/unknowns, single-snapshot observation, and strict fallback. Use full unfiltered logs and restored index/worktree diff byte counts. Run `npm test -- --base <pre-product base> --maxWorkers=3 --force --cache=false --fsModuleCache=false` and `node scripts/check-imports.mjs`. After qualified `--ff-only`, repeat affected gate from the same pre-product base on the merged tree. A missing/disqualifying witness leaves the switch unlanded.
+
+## Qualification readout — 2026-12-14, session `0a258309`
+
+On candidate `32c65c60`, Node 22.23.4, `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-s14-bf2.sfdMH5/ccloop/dist/cli.js node --disable-warning=ExperimentalWarning --import tsx docs/research/2026-12-14-current-work-health-qualification.mts` exited 0. Raw samples `/tmp/orca-current-proof.PbmG93/bench-32c65c60.log`. Stock CLI V1 is measured using the candidate CLI with a canonical V2-absent response, not the old executable. The pairs below are fixture medians in milliseconds, V1 → V2; exact warmups and alternating sample order are in the script.
+
+| Arm | Private socket p50 | Stock CLI p50 | Residual work |
+|---|---:|---:|---|
+| Four live, no archives | 6.67 → 6.71 | 256.28 → 262.66 | No speed claim on the empty contrast. |
+| 200 ordinary archives | 79.42 → 9.15 | 326.72 → 257.59 | Unrelated ordinary archive body decodes 200 → 0. |
+| 2,000 ordinary archives | 715.05 → 32.15 | 1057.07 → 296.99 | Body decodes 2,000 → 0, though elapsed socket time still rises. |
+| 200 ordinary unrelated debug rows | 15.88 → 5.60 | 272.14 → 262.68 | Debug body decodes 400 → 0. |
+| 200 ambiguous debug rows | 19.80 → 10.58 | 287.25 → 276.17 | Still 800 decodes across four selected parents, not zero. |
+| 200 additional selected inactive runs | 18.25 → 17.63 | 294.86 → 280.57 | Selected parent's run decodes are 201 in both versions. |
+| 200 archives each with an excludable blocker | 74.50 → 78.95 | 333.39 → 329.49 | Both read 200 archives; V2 has more instrumented statements (2,715 → 3,291). No claim of a speedup in this arm. |
+
+The per-group blocker query used `SEARCH recovery_blockers USING INDEX recovery_blockers_by_group`. Instrumented statement events are not a census of SQLite work (in particular, the `iterate()` scan is not counted as an `all` event). The measured difference does not speak to production latency, old-build activation or system-wide work. Five compile-shaped clone mutations separately restored the full reader, suppressed an unproved archive, made scan failure look clear, loosened fallback and sampled defaults twice. Each yielded its named assertion and both restored diffs were 0 bytes (`/tmp/orca-wh-witness.6RuHP3/mutation-proof.txt`); the initial verification script matched `0` instead of Vitest's `+0`, so its partial run is retained separately.

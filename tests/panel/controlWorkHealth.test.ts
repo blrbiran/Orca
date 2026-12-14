@@ -10,6 +10,9 @@ import { WebControlService } from "../../src/control/webService.js";
 import { readControlSummary } from "../../src/panel/controlViews.js";
 import { groupNeedsYou, readControlOverview } from "../../src/panel/controlOverview.js";
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
+import { updateRevision } from "../../src/control/commandLedger.js";
+import { insertClarifyingGroup } from "../../src/control/requirementRecords.js";
+import { clarifyingInput } from "../control/fixtures/requirement.js";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import { bindControlSocket, buildControlSocketApp, controlSocketPath } from "../../src/panel/controlSocket.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
@@ -650,6 +653,37 @@ it("does not mistake an unavailable blocker scan for a healthy empty scope", asy
   const line = healthLines((await h.cli("status")).stdout)[1];
   expect(line).toMatch(/^warn work:.*inspection incomplete/);
   expect(line).not.toContain("waiting on a person");
+});
+
+it("excludes a readable archived clarification without requiring a plan or proposal", async () => {
+  const h = await setup({ current: true });
+  h.store.transaction(() => {
+    insertClarifyingGroup(h.store, clarifyingInput("archived-clarification"));
+    updateRevision(h.store, "archived-clarification", 1);
+    archive(h, "archived-clarification");
+    h.store.db.prepare("INSERT INTO recovery_blockers(id,group_id,scope,code,body) VALUES ('clarifying','archived-clarification','group','fixture','{\"evidenceIds\":[]}')").run();
+  });
+  const result = await h.get("work-health-v2");
+  expect(result.status).toBe(200);
+  expect(JSON.parse(result.text)).toMatchObject({ openGroups: 1, blockers: 0, blockersIncomplete: false });
+  expect(h.store.db.prepare("SELECT 1 FROM budget_proposals WHERE group_id='archived-clarification'").get()).toBeUndefined();
+});
+
+it("cold secondary corruption does not refuse the scoped read, but cannot hide a blocker", async () => {
+  const h = await setup({ current: true });
+  h.importDeferred("archive", "archive-repo");
+  archive(h, "archive");
+  const { db } = h.store;
+  db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('past','archive','a',1,0,'{}')").run();
+  db.prepare("INSERT INTO pending_decisions(id,group_id,run_id,ledger_run,entry_index,state,body) VALUES ('pending','archive','past','ledger',0,'pending','{')").run();
+  expect((await h.get("work-health")).status).toBe(400);
+  const cold = await h.get("work-health-v2");
+  expect(cold.status).toBe(200);
+  expect(JSON.parse(cold.text)).toMatchObject({ blockers: 0, blockersIncomplete: false });
+  db.prepare("INSERT INTO recovery_blockers(id,group_id,scope,code,body) VALUES ('archived','archive','group','fixture','{\"evidenceIds\":[]}')").run();
+  const withBlocker = await h.get("work-health-v2");
+  expect(withBlocker.status).toBe(200);
+  expect(JSON.parse(withBlocker.text)).toMatchObject({ blockers: 1, blockersIncomplete: true });
 });
 
 it("keeps a whole selected scope refusal distinct from incomplete blocker facts", async () => {
