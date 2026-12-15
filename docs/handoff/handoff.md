@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-15，Orca 会话 `cfea66`）—— #694 共享评分证据；#686 暂缓
+### 3.最新（2026-12-15，Orca 会话 `c4f74d`）—— #694 共用复合任务选择；#646 独立窄读边界
+
+- ccmem `feat(memory): share a bounded compound-task recall decision (#694)` 与复审修正：TUI 可选补充、确认目标导出和离线 applicable 回放共用不超过四条任务线索、同一个读快照、轮转去重；中段显式目标、精确项与普通词双目标可独立入选。引用、围栏、标题、混合换行与文件名有真实入口判据；未能判完不冒充空或部分成功。无新开关、索引／迁移 025、embedding 调用或默认切换。设计、计划、候选与合后门见 ccmem §1 最新。
+- Node 22.23.4 用真实 ccmem CLI 配对本仓现有 `produceMemoryBundle`（合成隔离数据库），确认排序保留、`retrieval_only` 不进 run、离题和饱和省略（后者具名）、读前后库字节与既有冻结包不变。**本仓产品、`work.memory`、`ccloop-memory-v1`、S14 pin 和默认 unary 不改、未换装**。#701 独立只读复核仍无通过正控的隔离 runner；只记历史 `EPERM`，未重启真实宿主、未测 cache、未付费。#696 私有包需具名来源及落盘目录；合成回放不能裁默认语义质量或缓存。
+- #646 最新测试者台账已记一次换装后 V2 正常，但默认 `group list --json` 仍走完整 `/summary`；`/group-list` 仍先计算完整结果才裁字段。读侧复核：下一片在同一快照**先按 membership 分当前、终态和诊断，再按 ID 投影**；默认窄读与显式全读分协议，保留详情、文本、旧 Web rollback delta 和命令候选集合，不直接拿 `/group-ids` 替换它。本轮只分析，不改路由；无当前运行实例新读回。#678 接迟到写反例；#539/#543 等原 runner/TAP/回执，不跨阶段复用；#679/#680 原宽门不改。
+- #686 磁盘候选原样保留，先证测试路由、迟到第三态和 intent 退休重试。#656 保同步，#698/#703/#704 未启自动写者，#635/#661/#693 等受影响库 verdict。#695/#702/#705 不搬库、不建 wiki、不删活路径。T1 本地 checkpoint 已写；记录的 ccmem 测量命令在 Orca 根执行而 exit 127，**不是 ccmem 验收**。开工 `ls-remote` 四仓与本地齐，覆盖旧轮交接发布失败当时的远端状态；收尾以 `ls-remote` 读回为准。SyncSkill 无改动。
+
+### 3.上一轮（2026-12-15，Orca 会话 `cfea66`）—— #694 共享评分证据；#686 暂缓
 
 - ccmem `fix(memory): score shared recall from actual FTS hits (#694)` 统一词法回退、混合与 OR shadow 评分；仅修正词法候选凭空取得的 FTS 分。已发布的精确候选、`orca-task-memory-v1`、冻结 `work.memory`、`ccloop-memory-v1` 与 S14 默认 unary 边界不变。门、变异、授权的金样更正与独立复审见 ccmem §1；方案在 ccmem `docs/superpowers/{specs,plans}/2026-12-15-shared-recall-evidence*`。作用域索引仍候选，未启默认、未安装。
 - #701 的允许 TCP 正控复验仍 `EPERM`，未启动宿主、无 cache 或付费。本轮确认历史 Codex 数字是关闭 ccmem 与文件投递的对照，不能用于内联裁定。私有 replay 和转录 checkpoint 被权限层拒绝，不重试、不另走通道；公开合成回放不是私有质量基线。
