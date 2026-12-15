@@ -68,7 +68,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 - ccmem `fix(memory): exclude future definitions from current run exports (#694)`：两种新 run 导出共用当前快照的 scope／资格／时间语义；创建等于观察点可见，过期等于观察点不可见。默认读不会装入未来行；`0.7`、排序预算与 wire 不改。`feat(eval): qualify closed evidence and atomic recall revisions (#694)` 从空隔离副本里的合成已封闭证据生成 A，再把 B 替代、审计和进度一起提交；限制和反例见 ccmem §1。**线上 v1 迟到覆盖未修**，没有启自动写者。#656 仍需旧入口排他，#686 保持磁盘候选，#698/#703/#704 续做已认证宿主来源和生产接纳。没有 025、数据迁移或新默认键。
 - 以 ccmem `test(memory): pair real hook and Orca bundle decisions offline (#694)` 的 `scripts/acceptance/memory-consumer-pair.mjs`、Orca `docs(handoff): record blocked main publication (#694)` 的相同产品树，在 Orca 根用 Node 22.23.4 `node --disable-warning=ExperimentalWarning --import tsx <ccmem>/scripts/acceptance/memory-consumer-pair.mjs <ccmem> <Orca>` 两次同字节。真 CLI＋`produceMemoryBundle` 的旧产物、哈希及只读库不变；新产物只取更新。词法旧 hook 可收未来行并错过中段显式目标；可选替代在这组消除两种误召。Orca 默认读取不按目标，ranked 离题为空、无法判定具名；换说法仍漏召。本仓产品、既有 freeze 逻辑、`work.memory`、`ccloop-memory-v1`、S14 pin 和默认 unary 不变，不以配对脚本冒充真实发运行或供应商缓存。
-- #696/#697 合成对照不能代替私有冻结基线；仍需具名来源与私有落盘目录。#701 在隔离 Linux 的真实 Pi 1.7.0 已证 stock 文件读结果确实到达下一模型请求（合成端点、不是 provider cache），不改默认、不换装。#695 不搬库、#702 不建 wiki、#705 不退仍用的路径。#646 默认列表窄读仍开放，#678 从迟到写反例接，#539/#543 等原 runner/TAP/回执；原宽门结论不改。
+- #696/#697 合成对照不能代替私有冻结基线；仍需具名来源与私有落盘目录。#701 在隔离 Linux 的真实 Pi 1.7.0 已证 stock 文件读结果确实到达下一模型请求（合成端点、不是 provider cache），不改默认、不换装。#695 不搬库、#702 不建 wiki、#705 不退仍用的路径。#646 默认列表窄读仍开放，#678 从迟到写反例接，#539/#543 等原 runner/TAP/回执；原宽门结论不改。交接已本地快进；Node 22.23.4 `npm test -- --base <交接提交父提交> --maxWorkers=2 --force` 合后选 0 文件、typecheck exit 0。普通 push 被发布审查拒绝一次，未重试；以 `git ls-remote` 判断现时远端。
 
 ### 3.上一轮（2026-12-15，Orca 会话 `c4f74d`）—— #694 共用复合任务选择；#646 独立窄读边界
 
