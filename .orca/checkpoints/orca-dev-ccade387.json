@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "runId": "orca-dev-ccade387",
+  "runtime": "claude-code",
+  "sessionRef": "ccade387-f128-42b8-b37b-d49b600bbaf4",
+  "writtenAt": "2026-12-15T12:28:12.038Z",
+  "head": "4b3773462c09110853a7b4746260a85083626261",
+  "level": {
+    "kind": "reading",
+    "level": 343279,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Complete independent review and isolated qualification of the ccmem shared task recall candidate before integration."
+  ],
+  "open": [
+    "The real-host network isolation positive control is not qualified. Default transport, persisted formats and ccloop pin are unchanged."
+  ],
+  "awaitingHuman": [],
+  "measurements": [
+    {
+      "command": "sh scripts/run-tests.sh --test-concurrency=1 --test-reporter=spec tests/integration/applicable-memory.test.mjs",
+      "exitCode": 127,
+      "commit": "4b3773462c09110853a7b4746260a85083626261",
+      "observedAt": "2026-12-15T12:28:11.980Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-ccade387-9avJ3V/1.txt"
+    }
+  ]
+}
