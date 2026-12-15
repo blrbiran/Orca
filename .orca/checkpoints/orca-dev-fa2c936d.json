@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "runId": "orca-dev-fa2c936d",
+  "runtime": "claude-code",
+  "sessionRef": "fa2c936d-0012-4786-b6c8-b321329f558d",
+  "writtenAt": "2026-12-15T17:29:09.665Z",
+  "head": "66818eca5251b9ae0a2c28353c0e15829662347b",
+  "level": {
+    "kind": "reading",
+    "level": 334206,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Implement and verify the independently reviewed Pi continuation slice in ccmem",
+    "Qualify actual synthetic host and paired run consumers, then update three handoffs"
+  ],
+  "open": [
+    "#694 #696–#704 as scoped by the reviewed spec; #646 remains separate"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "Explicit private sample sources and private output directory for the two memory baselines"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "ccmem: sh scripts/run-tests.sh --test-reporter=spec tests/unit/pi-continuation.test.mjs (old adapter red on binding and stale reply)",
+      "exitCode": 2,
+      "commit": "66818eca5251b9ae0a2c28353c0e15829662347b",
+      "observedAt": "2026-12-15T17:29:09.599Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-fa2c936d-QS77fR/1.txt"
+    }
+  ]
+}
