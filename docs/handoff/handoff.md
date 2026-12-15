@@ -64,7 +64,13 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-15，Orca 会话 `c4f74d`）—— #694 共用复合任务选择；#646 独立窄读边界
+### 3.最新（2026-12-16，Orca 会话 `9ce799`）—— #694：闭合证据的离线替代、两端真实消费者对照
+
+- ccmem `fix(memory): exclude future definitions from current run exports (#694)`：两种新 run 导出共用当前快照的 scope／资格／时间语义；创建等于观察点可见，过期等于观察点不可见。默认读不会装入未来行；`0.7`、排序预算与 wire 不改。`feat(eval): qualify closed evidence and atomic recall revisions (#694)` 从空隔离副本里的合成已封闭证据生成 A，再把 B 替代、审计和进度一起提交；限制和反例见 ccmem §1。**线上 v1 迟到覆盖未修**，没有启自动写者。#656 仍需旧入口排他，#686 保持磁盘候选，#698/#703/#704 续做已认证宿主来源和生产接纳。没有 025、数据迁移或新默认键。
+- 以 ccmem `test(memory): pair real hook and Orca bundle decisions offline (#694)` 的 `scripts/acceptance/memory-consumer-pair.mjs`、Orca `docs(handoff): record blocked main publication (#694)` 的相同产品树，在 Orca 根用 Node 22.23.4 `node --disable-warning=ExperimentalWarning --import tsx <ccmem>/scripts/acceptance/memory-consumer-pair.mjs <ccmem> <Orca>` 两次同字节。真 CLI＋`produceMemoryBundle` 的旧产物、哈希及只读库不变；新产物只取更新。词法旧 hook 可收未来行并错过中段显式目标；可选替代在这组消除两种误召。Orca 默认读取不按目标，ranked 离题为空、无法判定具名；换说法仍漏召。本仓产品、既有 freeze 逻辑、`work.memory`、`ccloop-memory-v1`、S14 pin 和默认 unary 不变，不以配对脚本冒充真实发运行或供应商缓存。
+- #696/#697 合成对照不能代替私有冻结基线；仍需具名来源与私有落盘目录。#701 在隔离 Linux 的真实 Pi 1.7.0 已证 stock 文件读结果确实到达下一模型请求（合成端点、不是 provider cache），不改默认、不换装。#695 不搬库、#702 不建 wiki、#705 不退仍用的路径。#646 默认列表窄读仍开放，#678 从迟到写反例接，#539/#543 等原 runner/TAP/回执；原宽门结论不改。
+
+### 3.上一轮（2026-12-15，Orca 会话 `c4f74d`）—— #694 共用复合任务选择；#646 独立窄读边界
 
 - ccmem `feat(memory): share a bounded compound-task recall decision (#694)` 与复审修正：TUI 可选补充、确认目标导出和离线 applicable 回放共用不超过四条任务线索、同一个读快照、轮转去重；中段显式目标、精确项与普通词双目标可独立入选。引用、围栏、标题、混合换行与文件名有真实入口判据；未能判完不冒充空或部分成功。无新开关、索引／迁移 025、embedding 调用或默认切换。设计、计划、候选与合后门见 ccmem §1 最新。
 - Node 22.23.4 用真实 ccmem CLI 配对本仓现有 `produceMemoryBundle`（合成隔离数据库），确认排序保留、`retrieval_only` 不进 run、离题和饱和省略（后者具名）、读前后库字节与既有冻结包不变。**本仓产品、`work.memory`、`ccloop-memory-v1`、S14 pin 和默认 unary 不改、未换装**。#701 独立只读复核仍无通过正控的隔离 runner；只记历史 `EPERM`，未重启真实宿主、未测 cache、未付费。#696 私有包需具名来源及落盘目录；合成回放不能裁默认语义质量或缓存。
