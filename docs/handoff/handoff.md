@@ -64,7 +64,13 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-15，Orca 会话 `9abf3e`）—— #694 精确候选独立；时效、宿主、写权分别验收
+### 3.最新（2026-12-15，Orca 会话 `cfea66`）—— #694 共享评分证据；#686 暂缓
+
+- ccmem `fix(memory): score shared recall from actual FTS hits (#694)` 统一词法回退、混合与 OR shadow 评分；仅修正词法候选凭空取得的 FTS 分。已发布的精确候选、`orca-task-memory-v1`、冻结 `work.memory`、`ccloop-memory-v1` 与 S14 默认 unary 边界不变。门、变异、授权的金样更正与独立复审见 ccmem §1；方案在 ccmem `docs/superpowers/{specs,plans}/2026-12-15-shared-recall-evidence*`。作用域索引仍候选，未启默认、未安装。
+- #701 的允许 TCP 正控复验仍 `EPERM`，未启动宿主、无 cache 或付费。本轮确认历史 Codex 数字是关闭 ccmem 与文件投递的对照，不能用于内联裁定。私有 replay 和转录 checkpoint 被权限层拒绝，不重试、不另走通道；公开合成回放不是私有质量基线。
+- #686 独立复审拒绝现候选：真实 CLI 仅用合成路径和假 supervisor 证测试路由越过私有 HOME；迟到第三态和 intent 退休重试仍需证明，不改原补丁、不生产切换。#656 保同步。#646 本机仍是未含 V2 的旧制品；#678 从迟到写反例接，#539/#543 等原 runner/TAP/回执，#679/#680 原宽门结论不改。Orca 与 ccloop 本轮只更新交接，SyncSkill 无改动，发布状态用 `ls-remote` 读回。
+
+### 3.上一轮（2026-12-15，Orca 会话 `9abf3e`）—— #694 精确候选独立；时效、宿主、写权分别验收
 
 - **已合实现**：ccmem `fix(memory): qualify exact recall before ordinary cues (#694)` 及配套判据。带双字中文或饱和普通候选的同一目标不再吞掉已完整判定的精确命中；只有精确已证实未命中才看普通词；精确未知或 FTS 维护漂移仍拒判。ccmem §1 记设计、独立复审、合后门及作用域索引候选。Orca 本轮只写交接与检查点；两端 opt-in 未启，`work.memory`、冻结包、ccloop 协议、S14 pin 和默认 unary 不变。
 - **真实本地 CLI 配对**：Node 22.23.4 以 `node --import tsx --input-type=module` 调 Orca 的 `produceMemoryBundle`，对合后 ccmem `test(memory): witness exact tier and maintenance independence (#694)` 的真实 CLI 和合成库做对照。明确 `save --replaces` 前读旧、后只读新；离题空，两次读取不改库文件，旧包哈希和 `ccloop-memory-v1` 不变。不是自动提取、真实制品安装或模型请求证据。
