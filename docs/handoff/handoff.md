@@ -69,7 +69,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - ccmem `feat(memory): share a bounded compound-task recall decision (#694)` 与复审修正：TUI 可选补充、确认目标导出和离线 applicable 回放共用不超过四条任务线索、同一个读快照、轮转去重；中段显式目标、精确项与普通词双目标可独立入选。引用、围栏、标题、混合换行与文件名有真实入口判据；未能判完不冒充空或部分成功。无新开关、索引／迁移 025、embedding 调用或默认切换。设计、计划、候选与合后门见 ccmem §1 最新。
 - Node 22.23.4 用真实 ccmem CLI 配对本仓现有 `produceMemoryBundle`（合成隔离数据库），确认排序保留、`retrieval_only` 不进 run、离题和饱和省略（后者具名）、读前后库字节与既有冻结包不变。**本仓产品、`work.memory`、`ccloop-memory-v1`、S14 pin 和默认 unary 不改、未换装**。#701 独立只读复核仍无通过正控的隔离 runner；只记历史 `EPERM`，未重启真实宿主、未测 cache、未付费。#696 私有包需具名来源及落盘目录；合成回放不能裁默认语义质量或缓存。
 - #646 最新测试者台账已记一次换装后 V2 正常，但默认 `group list --json` 仍走完整 `/summary`；`/group-list` 仍先计算完整结果才裁字段。读侧复核：下一片在同一快照**先按 membership 分当前、终态和诊断，再按 ID 投影**；默认窄读与显式全读分协议，保留详情、文本、旧 Web rollback delta 和命令候选集合，不直接拿 `/group-ids` 替换它。本轮只分析，不改路由；无当前运行实例新读回。#678 接迟到写反例；#539/#543 等原 runner/TAP/回执，不跨阶段复用；#679/#680 原宽门不改。
-- #686 磁盘候选原样保留，先证测试路由、迟到第三态和 intent 退休重试。#656 保同步，#698/#703/#704 未启自动写者，#635/#661/#693 等受影响库 verdict。#695/#702/#705 不搬库、不建 wiki、不删活路径。T1 本地 checkpoint 已写；记录的 ccmem 测量命令在 Orca 根执行而 exit 127，**不是 ccmem 验收**。开工 `ls-remote` 四仓与本地齐，覆盖旧轮交接发布失败当时的远端状态；收尾以 `ls-remote` 读回为准。SyncSkill 无改动。
+- #686 磁盘候选原样保留，先证测试路由、迟到第三态和 intent 退休重试。#656 保同步，#698/#703/#704 未启自动写者，#635/#661/#693 等受影响库 verdict。#695/#702/#705 不搬库、不建 wiki、不删活路径。T1 本地 checkpoint 已写；记录的 ccmem 测量命令在 Orca 根执行而 exit 127，**不是 ccmem 验收**。开工 `ls-remote` 四仓与本地齐，覆盖旧轮交接发布失败当时的远端状态。收尾 Orca、ccmem、ccloop 的常规 push 各被自动审查拒绝一次（会话 hook 接纳了当轮 `allow-push`，审查不把粘贴块算作直接授权）；未重试、不改道。随后 `ls-remote` 读回三仓远端仍在轮前，SyncSkill 无改动、本地远端同位。
 
 ### 3.上一轮（2026-12-15，Orca 会话 `cfea66`）—— #694 共享评分证据；#686 暂缓
 
