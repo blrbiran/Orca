@@ -83,7 +83,8 @@ describe("a failed group acceptance needs you (tester follow-up E §5)", () => {
     };
     const problem = { code: acceptance.problem!, why: "group-acceptance-failed", next: ["orca group recheck g"] };
     render(<BoardView groups={[{ ...g(acceptance), groupProblem: problem }]} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
-    const details = screen.getAllByTestId("board-card-acceptance-diagnostics")[0]!.textContent ?? "";
+    // The card must explain the failure once, even when it has both retry and count evidence.
+    const details = screen.getByTestId("board-card-acceptance-diagnostics").textContent ?? "";
     expect(details).toContain("The red output from npm test || npm test could not be compared with the base.");
     expect(details).toContain("npm test || npm test invocation exits: 1, 0");
     expect(details).toContain("Full-suite test count comparison is unavailable at the base.");
