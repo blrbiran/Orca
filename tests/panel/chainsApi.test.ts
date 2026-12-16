@@ -24,6 +24,7 @@ import { recordFixture } from "../helpers/chainRecord.js";
 import { ORCA_ROOT, makeChainRepo } from "../helpers/chainRepo.js";
 import { TSX_CLI } from "../helpers/tsxCli.js";
 import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
+import { tempRepo } from "../helpers/tempRepo.js";
 import { foreignKeyCookie, login, quietPanelAuth, seedUser, sessionFor, type Session } from "./fixtures/auth.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -63,31 +64,35 @@ it("keeps a failed teardown from leaking into the next cleanup scope", async () 
 
 async function distFixture(): Promise<string> {
   const dist = await mkdtemp(join(tmpdir(), "orca-panel-dist-"));
-  await writeFile(join(dist, "index.html"), "<!doctype html><html><body></body></html>");
   cleanups.push(() => rm(dist, { recursive: true, force: true }));
+  await writeFile(join(dist, "index.html"), "<!doctype html><html><body></body></html>", { mode: 0o600 });
   return dist;
 }
-async function setup(opts: { gate?: boolean; over?: Partial<PanelOptions> } = {}) {
-  const target = await makeChainRepo({ gate: opts.gate ?? true });
-  const fake = await fakeClaude();
+async function setupPanel(repos: PanelOptions["repos"], over: Partial<PanelOptions> = {}) {
   const store = await mkdtemp(join(tmpdir(), "orca-panel-chain-store-"));
-  cleanups.push(target.cleanup, fake.teardown, () => rm(store, { recursive: true, force: true }));
+  cleanups.push(() => rm(store, { recursive: true, force: true }));
   const options: PanelOptions = {
     by: "tester",
     bind: "127.0.0.1",
     port: 0,
     confirmedExternal: false,
     correctionsDir: store,
-    repos: [{ projectKey: "chains", path: target.path }],
-    // Assembly plan Task 1: this criterion is about chains, not about the control plane, so it
-    // builds the same options a `--no-control` boot produces. Fixture shape only; no assertion moved.
+    repos,
+    // Use the same control options as a `--no-control` boot.
     control: controlDisabled(),
     distDir: await distFixture(),
-    chainEnv: fake.env(),
-    ...opts.over,
+    ...over,
   };
   const panel = await createPanelServer(options);
   cleanups.push(() => panel.close());
+  return { panel, options };
+}
+async function setup(opts: { gate?: boolean; over?: Partial<PanelOptions> } = {}) {
+  const target = await makeChainRepo({ gate: opts.gate ?? true });
+  cleanups.push(target.cleanup);
+  const fake = await fakeClaude();
+  cleanups.push(fake.teardown);
+  const { panel, options } = await setupPanel([{ projectKey: "chains", path: target.path }], { chainEnv: fake.env(), ...opts.over });
   return { repo: target.path, fake, panel, options };
 }
 type Target = { url: string; session?: Session };
@@ -103,6 +108,10 @@ async function call(p: Target, path: string, init: RequestInit, wrong: boolean):
 const post = (p: Target, path: string, body: unknown, wrong = false) =>
   call(p, path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, wrong);
 const get = (p: Target, path: string, wrong = false) => call(p, path, {}, wrong);
+
+async function newFakeClaudeRoots(before: ReadonlySet<string>): Promise<string[]> {
+  return (await readdir(tmpdir())).filter((entry) => !before.has(entry) && entry.startsWith("orca-fake-claude-"));
+}
 
 /** Polls GET /api/chains until the repository's latest chain has stopped; then waits for the supervisor to be gone. */
 async function untilStopped(p: Target, repo: string, chainId: string): Promise<any> {
@@ -221,29 +230,49 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
   });
 
   it("C6 status: a running record without a live holder is shown as holder gone; with one, not; a missing cost is null", async () => {
-    const s = await setup({ gate: false });
+    const before = new Set(await readdir(tmpdir()));
+    const repo = await tempRepo();
+    cleanups.push(() => rm(repo, { recursive: true, force: true }));
+    const { panel } = await setupPanel([{ projectKey: "chains", path: repo }]);
+    expect.soft(await newFakeClaudeRoots(before)).toEqual([]);
+    const chainId = "chain-0000000a";
     await commitChainRecord(
-      s.repo,
+      repo,
       recordFixture({
+        chainId,
         sessions: [
           { n: 1, sessionRef: "s", startedAt: "2026-09-18T00:00:00.000Z", endedAt: "2026-09-18T00:01:00.000Z", outcome: "exited", exitCode: 0, subtype: "success", costUsd: null, exitCheckpoint: null, chain: null, commits: 1, leftoverProcesses: 0 },
         ],
       }),
       "m",
     );
-    const gone = ((await (await get(s.panel, "/api/chains")).json()) as { repos: Array<{ chain: any }> }).repos[0].chain;
-    expect([gone.holderGone, gone.costUsd, gone.sessionsDone]).toEqual([true, null, 1]);
-    const lock = await acquireChainLock(s.repo, "chain-0000000a");
+    const gone = await get(panel, "/api/chains");
+    const goneView = (await gone.json()) as { repos: ServerChainRepoView[] };
+    expect(gone.status).toBe(200);
+    expect(goneView.repos[0]?.chain).toMatchObject({ chainId, state: "running", holderGone: true, costUsd: null, sessionsDone: 1 });
+    const lock = await acquireChainLock(repo, chainId);
     cleanups.push(() => lock.release());
-    const live = ((await (await get(s.panel, "/api/chains")).json()) as { repos: Array<{ chain: any }> }).repos[0].chain;
-    expect(live.holderGone).toBe(false);
+    const live = await get(panel, "/api/chains");
+    const liveView = (await live.json()) as { repos: ServerChainRepoView[] };
+    expect(live.status).toBe(200);
+    expect(liveView.repos[0]?.chain).toMatchObject({ chainId, state: "running", holderGone: false });
   });
 
   it("C7 every chain route needs a session (a cookie signed by another key is none)", async () => {
-    const s = await setup({ gate: false });
-    expect((await get(s.panel, "/api/chains", true)).status).toBe(401);
-    expect((await post(s.panel, "/api/chains", {}, true)).status).toBe(401);
-    expect((await post(s.panel, "/api/chains/chain-0000000a/stop", {}, true)).status).toBe(401);
+    const before = new Set(await readdir(tmpdir()));
+    const { panel } = await setupPanel([]);
+    expect.soft(await newFakeClaudeRoots(before)).toEqual([]);
+    const p = { url: panel.url, session: await sessionFor(panel) };
+    expect((await get(p, "/api/chains", true)).status).toBe(401);
+    expect((await post(p, "/api/chains", {}, true)).status).toBe(401);
+    expect((await post(p, "/api/chains/chain-0000000a/stop", {}, true)).status).toBe(401);
+
+    const started = await post(p, "/api/chains", { repoKey: "missing", goal: "g", maxSessions: 1, maxCostUsd: 1 });
+    expect([started.status, ((await started.json()) as { code: string }).code]).toEqual([404, "repo-not-found"]);
+    const stopped = await post(p, "/api/chains/chain-0000000a/stop", { repoKey: "missing" });
+    expect([stopped.status, ((await stopped.json()) as { code: string }).code]).toEqual([404, "repo-not-found"]);
+    const inventory = await get(p, "/api/chains");
+    expect([inventory.status, await inventory.json()]).toEqual([200, { repos: [] }]);
   });
 
   it("C8 external mode opens the same routes (rulings R11, R13): an app built for a confirmed external bind starts a chain", async () => {
