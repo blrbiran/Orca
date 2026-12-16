@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-16，Orca 会话 `0531dc`）—— #694 离线撤回闭环；#543 看板诊断去重
+### 3.最新（2026-12-16，会话 `0531dc` 续）—— #646 默认 JSON 窄读候选，未合
+
+- 人在选项框选「本轮切默认」。`feature/646-narrow-list-0531dc` 的 `perf(cli): make the default JSON group list a narrow inventory (#646)`：默认走 socket `group-list-current` 的版本化契约，普通归档只给 ID／repo／状态，当前组全字段；总数按实际行计、`--project` 重算，显式 `--json --full` 兼容旧输出。文本、`--fields`、旧 `/summary` 和历史增量不动。旧面板仅在完整的具名 route-not-found 后回退；旧摘要只有 unreadable 的坏归档不猜归属。当前/终态在同一快照；终态 repo 用实时事实，不信旧写者可能留下的同 kind 陈旧索引。当前组的真实依赖仍可读取终态前置证据。设计独立审后修订、再写计划与实现，见 `docs/superpowers/{specs/2026-12-16-narrow-group-list-design.md,plans/2026-12-16-narrow-group-list.md}`。
+- 候选 Node 22.23.4＋精确 S14，`vitest run tests/panel/controlGroupList.test.ts tests/commands/leadingGlobals.test.ts --maxWorkers=2 --reporter=dot` 22/22，exit 0；冷归档 fixture 断言响应小于 full 的一半、少至少 30 次 proposal 读，非生产时延。五条 clone 变异各见红、双 diff 0 B。首轮门缺正确 ccloop 前提，未跑；随后精确针的旧工作树门与最终冻结门分开。**冻结候选门尚未在本会话收口**：`/private/tmp/orca-646-frozen.gqAH79/affected.log`，命令 `TMPDIR=/tmp ORCA_CCLOOP_BIN=<精确 S14 realpath> npm test -- --base <产品提交父提交> --maxWorkers=3 --force`。T2 检查点已写；候选在检查点另一侧，先核 gate 退出码与失败、在新 main 基点等值集成，再跑实际合后门。未部署、未推、未改台账。
+- #678 下一片：旧反例的真实 gate probe 已在内部 `finally` 先删，单修外层 cleanup 不够。先在私有 fixture 接住实际 probe 与已登记独立 writer 的最终回执，证未知时 repo／probe／file 根皆保留，再接 panel start/stop 接纳和后代完整退场，不改生产 detach 或信 PID。
+- #694 下一片：Orca 闭合判定和取原决定分两次解可移动 ref，可能混用树；现有调用后才记账，ccmem 已提交而 Orca 掉线后撤回可能被误跳过。先在隔离 Git＋SQLite 证明同一固定 OID 的闭合证据及发送前 durable intent，跨重启重放相同字节，保持生产 v1 唯一路径。没有第二权威、不宣称旧写者排他。具名私有样本、Pi 包许可及生产发布仍单独处理。
+
+### 3.上一轮（2026-12-16，Orca 会话 `0531dc`）—— #694 离线撤回闭环；#543 看板诊断去重
 
 - ccmem `feat(eval): qualify reversal as a new memory revision (#694 #703)` 与游标见证：隔离副本按已接纳事实的直接前驱撤回，新增恢复行，不复活旧行；旧事件迟到、跨事实、旧 owner、事务故障和回执重放各有判据。Node 22.23.4／24.22.3 用 ccmem `scripts/acceptance/memory-consumer-pair.mjs` 在 Orca 根经 `node --disable-warning=ExperimentalWarning --import tsx <脚本> <ccmem> <Orca>` 查真实 CLI：已生成包不变，新包取新 ID，离题空，读取不改库。不是已派发 envelope 或真模型请求。设计与记录见 ccmem §1 最新；本仓 `work.memory`、精确 S14 pin 和默认 unary 不变，无需 repin。
 - `fix(web): show Board acceptance diagnostics once (#543)` 已快进本地 main，删完全重复的 JSX，不改验收、基线资格、重试或原始诊断。旧码和 clone 还原第二份均见重复元素红，clone 双 diff 0 B。该产品树 Node 22.23.4 用 `TMPDIR=/tmp npm test -- --base <该提交父提交> --maxWorkers=2 --force` 在冻结候选及实际合后独立 clone 各 18 文件／188 过、0 跳、0 延后，exit 0。保留首门在 `flowBoard` 的图片默认值一红；相同用例文件在 base 和候选单跑均绿（重跑），最终两道整门独立通过。会话 T1 检查点已写，其内两条测量在错误位置／参数执行而失败，不是上述验收。
