@@ -34,7 +34,7 @@
  * before reading it. Unsent input that must outlive leaving a section lives here, in App's draft stores.
  * A group renders only its selected detail region too (tester follow-up G; GroupDetailRegions.tsx, regionDraft.ts).
  */
-import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -96,6 +96,7 @@ import {
   refusalFromAnswer,
   sendControlCommand,
   sendIntegrationScheme,
+  STALE_CONTROL_READ,
   workspaceModePath,
   writeUncertainCommands,
 } from "./controlApi.js";
@@ -1079,17 +1080,20 @@ export function App(): JSX.Element {
   if (terminalWanted && (!terminalOpening.current.wanted || terminalOpening.current.surface !== terminalSurface)) {
     terminalOpening.current = { wanted: true, surface: terminalSurface, n: terminalOpening.current.n + 1 };
   } else if (!terminalWanted && terminalOpening.current.wanted) terminalOpening.current = { ...terminalOpening.current, wanted: false };
-  const terminalWalk = useRef<{ epoch: string | null; opening: number; running: boolean; complete: boolean }>({ epoch: null, opening: 0, running: false, complete: false });
+  const terminalWalk = useRef<{ opening: number; running: boolean; complete: boolean } | null>(null);
+  // Retire the walk during commit when this App or epoch goes away. Closing the surface within that lifetime leaves it running.
+  useLayoutEffect(() => () => { terminalWalk.current = null; }, [control.epoch]);
   useEffect(() => {
     const epoch = control.epoch, opening = terminalOpening.current.n, surface = terminalSurface;
     if (!terminalWanted || epoch === null) return;
     const prior = terminalWalk.current;
-    if (prior.epoch === epoch && (prior.running || (prior.complete && prior.opening === opening))) return;
-    const walk = { epoch, opening, running: true, complete: false };
+    if (prior !== null && (prior.running || (prior.complete && prior.opening === opening))) return;
+    const walk = { opening, running: true, complete: false };
     terminalWalk.current = walk;
+    const isCurrent = (): boolean => terminalWalk.current === walk;
     const fail = (refusal: ControlRefusal): void => {
       walk.running = false;
-      if (terminalWalk.current === walk) dispatchControl({ type: "refusal", place: "panel", groupId: null, value: refusal });
+      dispatchControl({ type: "refusal", place: "panel", groupId: null, value: refusal });
     };
     void (async () => {
       const groups: GroupSummaryV1[] = [];
@@ -1097,9 +1101,15 @@ export function App(): JSX.Element {
       let cursor: string | undefined, restarts = 0;
       for (;;) {
         let page: Awaited<ReturnType<typeof fetchGroupHistory>>;
-        try { page = await fetchGroupHistory(surface, cursor); } catch (err) { fail(controlFailureFrom(err)); return; }
-        // A walk of another epoch stops; the next tick starts the new epoch's.
-        if (page.epoch !== epoch || controlNow.current.epoch !== epoch) { walk.running = false; return; }
+        try {
+          page = await fetchGroupHistory(surface, cursor, isCurrent);
+        } catch (err) {
+          if (isCurrent()) fail(controlFailureFrom(err));
+          return;
+        }
+        if (page === STALE_CONTROL_READ || !isCurrent()) return;
+        // A page of another epoch stops the walk; the open poll supplies the next epoch.
+        if (page.epoch !== epoch) { walk.running = false; return; }
         // The anchor went away under the walk (v2 cursor): start over, a few times at most, then say so.
         if (page.resetRequired) {
           if (++restarts > 3) {

@@ -13,11 +13,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
+import { AuthGate } from "../src/AuthGate.js";
 import { BoardView } from "../src/BoardView.js";
 import { GroupList } from "../src/GroupList.js";
 import { RequirementsPanel } from "../src/RequirementsPanel.js";
 import { initialControlState, reduceControlState, summaryView, type ControlClientState } from "../src/controlState.js";
-import type { ControlSummaryV1, GroupSummaryV1, OpenGroupsV1, TerminalCountV1 } from "../src/controlTypes.js";
+import type { ControlSummaryV1, GroupHistoryV1, GroupSummaryV1, OpenGroupsV1, TerminalCountV1 } from "../src/controlTypes.js";
 import { ALPHA, BETA, groupSummary, installFakePanel, planGroupView, twoConfig, type FakePanel } from "./fixtures/twoProjects.js";
 import { terminalCountsOf } from "./fixtures/openRead.js";
 
@@ -193,6 +194,107 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
     const x1 = groupSummary("x1", ALPHA, { ...done, archived: true });
     panel.summary = { ...panel.summary, groups: [groupSummary("o1", ALPHA), x1] };
     panel.groupViews = { o1: planGroupView(groupSummary("o1", ALPHA)), x1: planGroupView(x1) };
+  });
+
+  const historyPageUrl = "/api/control/group-history?kind=terminal&surface=tasks&limit=100";
+  const firstHistoryPage: GroupHistoryV1 = {
+    schema: "orca-control-group-history-v1", epoch: "epoch-a", changeSeq: 1, resetRequired: false,
+    groups: [groupSummary("x1", ALPHA, { ...done, archived: true })], unreadable: [], nextCursor: "next-page",
+  };
+  const loginRequired = { error: { code: "login-required", message: "log in to this panel", commandRevision: null, evidenceIds: [], retryable: false } };
+
+  function holdFirstHistoryJson(status: number): { decoding: Promise<void>; release: (body: unknown) => void } {
+    let beganDecoding!: () => void;
+    let release!: (body: unknown) => void;
+    const decoding = new Promise<void>((resolve) => { beganDecoding = resolve; });
+    const body = new Promise<unknown>((resolve) => { release = resolve; });
+    const response = new Response(null, { status });
+    vi.spyOn(response, "json").mockImplementation(() => { beganDecoding(); return body; });
+    const base = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (String(input) === "/api/auth/me") {
+        return Response.json({ user: { id: "u1", name: "amy", roles: ["member"], mustChangePassword: false },
+          expiresAt: Date.now() + 14 * 86_400_000, sessionDays: 15 });
+      }
+      if (String(input) === historyPageUrl && history().length === 0) {
+        panel.requests.push(`GET ${historyPageUrl}`);
+        return response;
+      }
+      return base(input, init);
+    };
+    return { decoding, release };
+  }
+
+  it.each([
+    { status: 401, body: loginRequired },
+    { status: 200, body: firstHistoryPage },
+  ])("ignores a retired history $status decoded after the same user logs in again", async ({ status, body }) => {
+    const held = holdFirstHistoryJson(status);
+    window.location.hash = "#tasks";
+    render(<AuthGate><App /></AuthGate>);
+    fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+    await held.decoding;
+
+    fireEvent.click(screen.getByRole("button", { name: /log out/i }));
+    await screen.findByRole("form", { name: /log in/i });
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: "amy" } });
+    fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: "password" } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    await screen.findByRole("button", { name: /^x1 · / });
+    const replacementRequests = history();
+
+    await act(async () => { held.release(body); });
+    expect(screen.queryByRole("form", { name: /log in/i })).toBeNull();
+    expect(history()).toEqual(replacementRequests);
+  });
+
+  it("ends the current session when its history body decodes a login-required 401", async () => {
+    const held = holdFirstHistoryJson(401);
+    window.location.hash = "#tasks";
+    render(<AuthGate><App /></AuthGate>);
+    fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+    await held.decoding;
+    await act(async () => { held.release(loginRequired); });
+    expect(await screen.findByRole("form", { name: /log in/i })).toBeTruthy();
+  });
+
+  it("continues history after closing Archived in the same App and epoch", async () => {
+    const held = holdFirstHistoryJson(200);
+    window.location.hash = "#tasks";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+    await held.decoding;
+    fireEvent.click(screen.getByRole("button", { name: /^All\b/ }));
+    await act(async () => { held.release(firstHistoryPage); });
+    expect(history()).toEqual([`GET ${historyPageUrl}`, `GET ${historyPageUrl}&cursor=next-page`]);
+  });
+
+  it("drops an old epoch's history network failure while the surface is closed", async () => {
+    const base = globalThis.fetch;
+    let rejectOldPage!: (error: Error) => void;
+    const oldPage = new Promise<Response>((_, reject) => { rejectOldPage = reject; });
+    globalThis.fetch = async (input, init) => {
+      if (String(input) === historyPageUrl && history().length === 0) {
+        panel.requests.push(`GET ${historyPageUrl}`);
+        return oldPage;
+      }
+      return base(input, init);
+    };
+    window.location.hash = "#tasks";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+    await waitFor(() => expect(history()).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: /^All\b/ }));
+
+    panel.summary = { ...panel.summary, epoch: "epoch-b", groups: [groupSummary("o2", ALPHA), groupSummary("x2", ALPHA, { ...done, archived: true })] };
+    panel.recovery = { ...panel.recovery, epoch: "epoch-b" };
+    document.dispatchEvent(new Event("visibilitychange"));
+    await screen.findByRole("button", { name: /^o2 · / });
+
+    await act(async () => { rejectOldPage(new Error("retired history network failure")); });
+    expect(screen.queryByText(/http-unreachable/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
+    expect(await screen.findByRole("button", { name: /^x2 · / })).toBeTruthy();
   });
 
   // mutant "always wanted": terminalWanted ignores the surfaces -> history is read on the All chip -> red

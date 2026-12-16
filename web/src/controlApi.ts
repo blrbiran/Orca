@@ -131,14 +131,21 @@ export async function controlGetAdvisory(path: string, isCurrent: () => boolean,
   }
 }
 
-export async function controlGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+export const STALE_CONTROL_READ = Symbol();
+
+export function controlGet<T>(path: string, signal?: AbortSignal): Promise<T>;
+export function controlGet<T>(path: string, signal: AbortSignal | undefined, isCurrent: () => boolean): Promise<T | typeof STALE_CONTROL_READ>;
+export async function controlGet<T>(path: string, signal?: AbortSignal, isCurrent?: () => boolean): Promise<T | typeof STALE_CONTROL_READ> {
+  if (isCurrent?.() === false) return STALE_CONTROL_READ;
   let res: Response;
   try {
     res = await fetch(path, signal === undefined ? undefined : { signal });
   } catch (err) {
+    if (isCurrent?.() === false) return STALE_CONTROL_READ;
     throw new ControlRequestError(refusalOf(`GET ${path}`, null, undefined, err instanceof Error ? err.message : i18n.t("panelErrors.noAnswer")));
   }
   const body: unknown = await res.json().catch(() => undefined);
+  if (isCurrent?.() === false) return STALE_CONTROL_READ;
   noteAnswer(res.status, body);
   if (!res.ok) throw new ControlRequestError(refusalOf(`GET ${path}`, res.status, body, i18n.t("panelErrors.answered", { status: res.status })));
   return body as T;
@@ -184,9 +191,9 @@ export function fetchOpenGroups(cursor?: { changeSeq: number; generation: number
  * #646e spec §3 item 3: GET /api/control/group-history -- one page of the terminal groups a surface shows (v2 keyset
  * cursor): every one for Tasks and the board, only requirement groups for Requirements.
  */
-export function fetchGroupHistory(surface: "tasks" | "requirements", cursor?: string): Promise<GroupHistoryV1> {
+export function fetchGroupHistory(surface: "tasks" | "requirements", cursor: string | undefined, isCurrent: () => boolean): Promise<GroupHistoryV1 | typeof STALE_CONTROL_READ> {
   const query = `?kind=terminal&surface=${surface}&limit=100${cursor === undefined ? "" : `&cursor=${cursor}`}`;
-  return controlGet<GroupHistoryV1>(`/api/control/group-history${query}`);
+  return controlGet<GroupHistoryV1>(`/api/control/group-history${query}`, undefined, isCurrent);
 }
 /** GET /api/control/groups/:groupId -- the canonical view of one group. */
 export const fetchControlGroup = (groupId: string): Promise<GroupViewV1> =>
