@@ -72,6 +72,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **#694 B / #656**：`docs(memory): record the legacy replacement partial-write witness (#694 #656)`，九个隔离合成库，真旧 ccmem CLI／Node 24.22.3。按行围栏挡住所测 v1 upsert/withdraw，放行无关键；旧 `save --replaces` 对受管行 exit 1 后，新普通记忆已提交、真 `export --json --current-for-run` 同时返回新旧行。故原行围栏不能当完整接纳，**不启 B，保 v1 同步**。先设计约束旧入口的完整命令，或独立有效写权限边界／唯一可见历史；`revert`、已开旧句柄、维护、正式回退未证。`docs/research/2026-12-17-correction-writer-negative-qualification.md`；#694 A、`work.memory`、冻结包及 S14 default unary 不变。
 - **资格和收尾**：候选在 `worktree-feedback-followup-20261217`，原始冻结日志、变异与用例 readback 在该检出的 `node_modules/.feedback-evidence.uGyWq8`、`.vitest` 和 `.superpowers/sdd`；三仓 docs 滚动更新。未部署、未付费、未改测试者台账、未 repin、未开启生产记忆 writer。#686 独立；#635/#661/#693 等受影响库 verdict，#539/#543 等 runner／完整 TAP／回执，#629/#626 等目标机。会话按人要求在 T2 后继续，私有转录未读取；本节和上述证据作接手入口。
 
+- **本地合入与回执**：两次 `--ff-only`，先合 `fix(web): ignore history responses from a retired app or epoch (#646)` 及其祖先，再合 `docs(handoff): record dense and sparse archive read measurements` 及窄归档接口。服务端最终冻结独立克隆用 Node 22.23.4、精确 S14，`npm test -- --base <服务端提交父笔> --maxWorkers=2 --force --reporter=dot`，270 文件／2,894 过、0 跳、17 延后、exit 0，回执 `clean-endpoints`。延后见 `.vitest/646-server-frozen/.git/orca-gate/last-run.json`（相对于候选检出），都是实际 ccloop 慢档。两个实际合后克隆 `.vitest/feedback-main.7ieeos`（以本轮前 main 为基点）与 `.vitest/feedback-main-server.Zdpzjn`（以前次合入为基点）分别保留 `main-gate.log`／`repo/.git/orca-gate/last-run.json`；运行按机器锁串行，最终结论须读各自回执而非沿用候选计数。ccloop、ccmem 两仓交接各已快进本地 main，文档 `git diff --check` 通过，未跑其产品测试。尚有工作未验收，不能套用四仓条件式发布授权。
+
 ### 3.上一轮（2026-12-16，会话 `26bcf944`）—— #694 落地纠正取证、#646 配对、#678 重建反例
 
 - **#694 A 已快进本地 main**：`fix(memory): publish the landed correction from one Git observation (#694)` 与 `fix(memory): bind correction delivery to exact source and destination routing (#694)`。只从选定 Git ref 的确定 commit 取闭合、原决定及替代边；最终文案用实际落地 `chose/because`，保留 agent 代填标记。不存在的目标名不接受同尾 tag；同次关闭的矛盾边拒发；同文件按树条目身份比。生产取证与 v1 cwd 同源，发送过滤 `GIT_*`，保接收配置；单条路由／取证拒绝不拦其它纠正。公共关闭列表、命令、v1 线协议、`work.memory`、冻结包、精确 S14 默认 unary 不变。独立评审后分别见红，九条最终 clone 变异各红、双 diff 0 B。设计 `docs/superpowers/specs/2026-12-16-landed-decision-publication-design.md`，计划 `docs/superpowers/plans/2026-12-16-landed-correction-source.md`。
@@ -1517,6 +1519,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 ## 四、⛔ 下一件事（按顺序）
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
+
+**当前入口（2026-12-17，会话 `93b2c0`）**：先读 §3.最新和实际合后回执。#646 新服务端已合，接 Tasks 选择/会话级分页，验终态增量、归档详情及旧响应后才切默认；保自动续读。#678 C6/C7 已减重，接真实写入者完成与三层保留权。#694 B 的旧普通替代反例已否决仅围栏原行，先重定写权／唯一可见值边界，不启第二写者。其余以下为历史记录。
 
 **当前入口（2026-12-15，会话 `9abf3e`）**：先读 §3 最新、ccmem §1 和检查点，现核远端与制品。#694 精确层已合，索引只候选：先验新版对旧库冻结窗口的安全发布，再开生产迁移；另找可证明允许 TCP 正控与子树越界拒绝的私有环境，才跑真实投递和 provider 缓存。#646 私有 V2 已证，本机仍待换装；另验常用列表／Web 冷历史。#678 从迟到写反例接；#686 disk-only，#656 旧 hook 仍可写、保同步，#593 stash 不应用。#670 只盘点；#635/#661/#693 等受影响库 verdict，#539/#543 等原件，#679/#680 不改判。S14 默认 unary、不 repin；下为历史入口。
 
