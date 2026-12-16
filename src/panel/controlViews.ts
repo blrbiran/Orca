@@ -62,7 +62,7 @@ import { readCanonicalRecord } from "../control/snapshot.js";
 import { sameProfileHash } from "../control/profiles.js";
 import { compareIdeaCodeShapes } from "../control/ideaCodeShapes.js";
 import { fullSuiteCommand } from "../control/fullSuite.js";
-import { clarifyLimits, hasRequirementBlock, latestDraft, latestRound, readDrafts, readRequirementGroup, readRounds, refuseClarifying } from "../control/requirementRecords.js";
+import { clarifyLimits, hasRequirementBlock, latestDraft, latestRound, readDrafts, readRequirementGroup, readRounds, refuseClarifying, requirementBlockSchema } from "../control/requirementRecords.js";
 import { QUOTA_PROBE_MAX_OUTPUT_TOKENS, probeVerdictSchema, quotaProbeIdentitySchema } from "../control/quotaProbeCall.js";
 import { isGroupCallPurpose, isGroupCallWorkItem, readGroupCallContract } from "../control/groupSingleCall.js";
 import { reviewNote, reviewOf, reviewProblem, terminalExhaustedReviewFix } from "../control/requirementReviewRecord.js";
@@ -85,7 +85,8 @@ import { integrationChosen, readGroupIntegration } from "../control/integrationS
 import { workingTreeWaitingFor } from "../control/workingTreeDelivery.js";
 import { historyAcceptanceRecordSchema, historySatisfied } from "../control/historyAcceptance.js";
 import { readSchedule } from "../control/schedules/store.js";
-import { archivedMarkOf, terminalKindOf } from "../control/archivedMark.js";
+import { archivedMarkOf, terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
+import { terminalCountKey } from "../control/terminalCounts.js";
 import { indexedOpenMembershipIds, membershipIds, openMembershipKind, openMembershipMarkSql, type MembershipRead } from "../control/groupMembershipProjection.js";
 import { workItemCategory, type WorkItemCategory } from "../control/workItemCategory.js";
 import { workBranchRef } from "../control/workspace.js";
@@ -565,6 +566,16 @@ function categoryOf(snapshot: GroupReadSnapshot, work: { status?: unknown; curre
   return workItemCategory({ status: String(work.status), currentRunBlocked, dependenciesDone });
 }
 
+function completedTask(work: { status?: unknown } | null | undefined): boolean {
+  return work?.status === "done" || work?.status === "completed";
+}
+
+const completionOf = (done: number, total: number, verdictGroup: boolean) => ({ done: verdictGroup ? total : done, total });
+
+function settledCriteriaReview(mark: ReturnType<typeof readSystemDebugMark>): boolean {
+  return mark?.source.kind === "criteria-review" && (mark.settled?.state === "justified" || mark.settled?.state === "restored");
+}
+
 /**
  * Labels and progress spec §4.1 (§8 R14): `done` is the plan tasks whose work item the view shows as `completed` (stored
  * `done`, or already `completed`); `total` is the archived plan's task count, never the work_items rows (a handoff has
@@ -585,7 +596,7 @@ function taskCompletion(snapshot: GroupReadSnapshot, plan: ReturnType<typeof rea
     type StoredWork = { status?: unknown; currentRunId?: unknown; dependsOn?: unknown };
     let work: StoredWork | null = null;
     try { work = decodedValue(snapshot.decodeWork(task.taskId)) as StoredWork ?? null; } catch { work = null; }
-    if (work?.status === "done" || work?.status === "completed") done += 1;
+    if (completedTask(work)) done += 1;
     if (work !== null) {
       try {
         const category = categoryOf(snapshot, work);
@@ -606,6 +617,139 @@ function taskCompletion(snapshot: GroupReadSnapshot, plan: ReturnType<typeof rea
   const allPendingBehindBlocked = [...categories].every(([taskId, category]) =>
     (category !== "idle" && category !== "waiting") || behindBlocked(taskId, new Set()));
   return { completion: { done, total: plan.tasks.length }, counts, allPendingBehindBlocked };
+}
+
+const repositoryMismatch = "group-summary:repository-mismatch";
+const requirementAgreesWithPlan = (planRepo: string, requirementRepo: string | null) => requirementRepo === null || requirementRepo === planRepo;
+
+/** Live state/owner contradictions are not attributable to either project. */
+export class TaskHistoryOwnerError extends ControlError {
+  constructor(reason: string) { super("recovery-blocked", reason); }
+}
+
+interface TaskHistoryOwner { repoId: string; storedState: z.infer<typeof groupStateSchema> }
+
+/** No downstream reads here: an excluded row must not open canonical or auxiliary records to find a different owner. */
+export function taskHistoryOwner(groupId: string, body: Record<string, unknown>): TaskHistoryOwner {
+  if (body.groupId !== groupId) throw new TaskHistoryOwnerError("group-identity");
+  const status = groupStateSchema.safeParse(body.status);
+  if (!status.success) throw new TaskHistoryOwnerError(`group-body-invalid:${status.error.issues[0]?.message ?? "invalid"}`);
+  const { repoId, requirement } = terminalCountKey(body);
+  if (!idSchema.safeParse(repoId).success || repoId === null) {
+    throw new TaskHistoryOwnerError(status.data === "clarifying" ? "requirement-block:repoId" : "group-plan-owner-invalid");
+  }
+  if (status.data !== "clarifying" && requirement) {
+    const recorded = idSchema.safeParse((body.requirement as { repoId?: unknown } | null)?.repoId);
+    if (!recorded.success) throw new TaskHistoryOwnerError("requirement-block:repoId");
+    if (!requirementAgreesWithPlan(repoId, recorded.data)) throw new TaskHistoryOwnerError(repositoryMismatch);
+  }
+  return { repoId, storedState: status.data };
+}
+
+function readTaskHistoryPlan(store: ControlStore, groupId: string, body: Record<string, unknown>, repoId: string) {
+  try { return readArchivedPlan(store, groupId); }
+  catch (error) {
+    if (!(error instanceof ControlError) || error.code !== "recovery-blocked") throw error;
+    const hash = hashSchema.safeParse(body.planHash);
+    if (!hash.success) throw error;
+    // The canonical reader owns admission. Its generic refusal covers both an unavailable fact and an owner conflict.
+    // Only on that path, inspect the hash-verified plan for positive evidence of a conflicting repository. Do not turn
+    // a missing/pruned/damaged snapshot or an unrelated bad contract into an owner verdict.
+    const recorded = body.plan as { planHash?: unknown };
+    if (recorded.planHash !== hash.data) throw error;
+    let bytes: string;
+    try { bytes = readCanonicalRecord(store, hash.data); }
+    catch (recordError) {
+      if (recordError instanceof ControlError && recordError.code === "recovery-blocked") throw error;
+      throw recordError;
+    }
+    let decoded: unknown;
+    try { decoded = JSON.parse(bytes); }
+    catch (parseError) { if (parseError instanceof SyntaxError) throw error; throw parseError; }
+    const plan = controlPlanSchema.safeParse(decoded);
+    if (plan.success && plan.data.repoId !== repoId) {
+      let canonical: Buffer;
+      try { canonical = canonicalBytes(plan.data); }
+      catch (encodeError) {
+        if (encodeError instanceof ControlError && encodeError.code === "control-non-canonical-json") throw error;
+        throw encodeError;
+      }
+      if (canonical.toString("utf8") === bytes) throw new TaskHistoryOwnerError(repositoryMismatch);
+    }
+    throw error;
+  }
+}
+
+const checkpointConflictMarker = '"blockedReason":"checkpoint-id-conflict"';
+function countableBlockedRun(active: number, decode: () => unknown): boolean {
+  try {
+    const run = decode() as { runId?: unknown; phase?: unknown; state?: unknown; checkpointId?: unknown; liveCeilingStop?: unknown;
+      drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } } | null | undefined;
+    return run?.phase === "work" && ((active === 1 && resumableBlockedRun(run)) || repairableCeilingBlock(run, active));
+  } catch (error) {
+    if (error instanceof SyntaxError) return false; // The full detail owns unreadable run bodies.
+    throw error;
+  }
+}
+
+const taskHistoryCardSchema = z.object({
+  groupId: idSchema, repoId: idSchema, kind: z.enum(["archived", "closed"]), storedState: groupStateSchema,
+  title: z.string().min(1).optional(), goal: z.string().min(1),
+  completion: z.object({ done: safeInteger, total: safeInteger }).strict().optional(),
+  branch: z.string().min(1), updatedAt: safeInteger.nullable(),
+  stopMode: stopBodySchema.shape.mode.nullable(), stopState: stopBodySchema.shape.state.nullable(),
+  recoveryBlockerCount: safeInteger, needsYou: z.literal(false),
+}).strict();
+export type TaskHistoryCard = z.infer<typeof taskHistoryCardSchema>;
+
+const taskHistoryRequirementTitle = requirementBlockSchema.pick({ title: true }).strip();
+const taskHistoryRequirementIdea = taskHistoryRequirementTitle.extend({ idea: requirementBlockSchema.shape.idea });
+
+/** A Tasks card is list evidence, not a full summary, detail authorization, or a command revision. */
+export function readTaskHistoryCard(store: ControlStore, groupId: string, kind: TerminalKind, rawBody: string,
+  body: Record<string, unknown>, { repoId, storedState }: TaskHistoryOwner): TaskHistoryCard {
+  return withReadScope(store, () => {
+    memoized(store, "groupBodies", groupId, () => rawBody);
+    parsedGroupBody(store, groupId, () => body);
+    const archived = storedState === "clarifying" ? null : readTaskHistoryPlan(store, groupId, body, repoId);
+    const requirementSchema = archived === null ? taskHistoryRequirementIdea : taskHistoryRequirementTitle;
+    const requirement = hasRequirementBlock(body) ? requirementSchema.safeParse(body.requirement) : null;
+    if (requirement !== null && !requirement.success) return blocked(`requirement-block:${requirement.error.issues[0]?.path.join(".") ?? "invalid"}`);
+    const stopped = groupBodySchema.shape.stopped.safeParse(body.stopped);
+    if (!stopped.success) return blocked(`group-body-invalid:${stopped.error.issues[0]?.message ?? "invalid"}`);
+    const stop = stopView(store, groupId, stopped.data);
+    const blockers = blockerRows(store, groupId);
+    let completion: TaskHistoryCard["completion"];
+    let recoveryBlockerCount = blockers.length;
+    if (archived !== null) {
+      const verdict = settledCriteriaReview(readSystemDebugMark(body));
+      const tasks = archived.plan.tasks;
+      let done = 0;
+      if (!verdict) {
+        const rows = store.db.prepare(`SELECT w.body FROM json_each(?) tasks CROSS JOIN work_items w ON w.group_id=? AND w.id=tasks.value`)
+          .all(JSON.stringify(tasks.map(task => task.taskId)), groupId);
+        for (const row of rows) {
+          try { if (completedTask(JSON.parse(String(row.body)))) done++; }
+          catch (error) { if (!(error instanceof SyntaxError)) throw error; } // Same lenient tally as the summary.
+        }
+      }
+      completion = completionOf(done, tasks.length, verdict);
+      const runs = store.db.prepare("SELECT active,body FROM runs WHERE group_id=? AND (active=1 OR instr(body,?)>0)")
+        .all(groupId, checkpointConflictMarker);
+      for (const row of runs) if (countableBlockedRun(Number(row.active), () => JSON.parse(String(row.body)))) recoveryBlockerCount++;
+    }
+    return parseStoredCard({ groupId, repoId, kind, storedState,
+      ...(requirement?.data.title === undefined ? {} : { title: requirement.data.title }),
+      goal: archived?.plan.goal ?? (requirement !== null && "idea" in requirement.data ? requirement.data.idea : undefined),
+      ...(completion === undefined ? {} : { completion }),
+      branch: workBranchRef(groupId).slice("refs/heads/".length), updatedAt: latestGroupActivityAt(store, groupId),
+      stopMode: stop?.mode ?? null, stopState: stop?.state ?? null, recoveryBlockerCount, needsYou: false });
+  });
+}
+
+function parseStoredCard(card: unknown): TaskHistoryCard {
+  const parsed = taskHistoryCardSchema.safeParse(card);
+  return parsed.success ? parsed.data : blocked(`task-history-card:${parsed.error.issues[0]?.message ?? "invalid"}`);
 }
 
 const SETTLING_RUN_STATES: ReadonlySet<string> = new Set(["landed", "settled"]);
@@ -994,8 +1138,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   // Project filtering spec §4: the group's repository, from its archived plan, or from its requirement while it
   // is still clarifying. An accepted requirement group must agree with its plan; a disagreement is never guessed.
   const requirementRepoId = requirementBlock ? readRequirementGroup(store, groupId).requirement.repoId : null;
-  if (archived !== null && requirementRepoId !== null && requirementRepoId !== archived.plan.repoId) {
-    return blocked("group-summary:repository-mismatch");
+  if (archived !== null && !requirementAgreesWithPlan(archived.plan.repoId, requirementRepoId)) {
+    return blocked(repositoryMismatch);
   }
   const repoId = archived !== null ? archived.plan.repoId : readRequirementGroup(store, groupId).requirement.repoId;
   const readSnapshot = snapshot ?? (archived === null ? undefined : readGroupSnapshot(store, groupId));
@@ -1018,8 +1162,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   const systemDebugMark = readSystemDebugMark(body);
   // Tester #179: a judge that reached its verdict is a success, not a blocked task. The review group is done by its
   // verdict (groupDone.ts), so its completion must say so too instead of the D14-blocked judge task's `done 0/1`.
-  const verdictGroup = systemDebugMark?.source.kind === "criteria-review" && (systemDebugMark.settled?.state === "justified" || systemDebugMark.settled?.state === "restored");
-  const completion = verdictGroup && archived !== null ? { done: archived.plan.tasks.length, total: archived.plan.tasks.length } : tally?.completion;
+  const verdictGroup = settledCriteriaReview(systemDebugMark);
+  const completion = tally === null ? undefined : completionOf(tally.completion.done, tally.completion.total, verdictGroup);
   const counts: (Record<WorkItemCategory, number> & { settling?: number }) | undefined = verdictGroup && archived !== null
     ? { idle: 0, running: 0, waiting: 0, blocked: 0, done: archived.plan.tasks.length }
     : tally?.counts;
@@ -1090,14 +1234,9 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     claimBlocked: blockers.length > 0,
     // Tester follow-up I (seat L): a blocked run that recovery retry resumes is something a person must act on too
     // (blockedRunRows); it does not hold the group's other claims, so claimBlocked stays the blocker rows' alone.
-    recoveryBlockerCount: blockers.length + (readSnapshot === undefined ? 0 : readSnapshot.runsByRowid.filter((row) => {
-      // The shared snapshot must not decode every historical inactive run to find the one stale ceiling block.
-      if (Number(row.active) !== 1 && !row.body.includes('"blockedReason":"checkpoint-id-conflict"')) return false;
-      try { const run = decodedValue(readSnapshot.decodeRun(String(row.id))) as { runId?: unknown; phase?: unknown; state?: unknown; checkpointId?: unknown; liveCeilingStop?: unknown;
-        drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } } | undefined;
-        return run !== undefined && run !== null && run.phase === "work" &&
-          ((Number(row.active) === 1 && resumableBlockedRun(run)) || repairableCeilingBlock(run, Number(row.active))); } catch { return false; }
-    }).length),
+    recoveryBlockerCount: blockers.length + (readSnapshot === undefined ? 0 : readSnapshot.runsByRowid.filter(row =>
+      (Number(row.active) === 1 || row.body.includes(checkpointConflictMarker)) &&
+      countableBlockedRun(Number(row.active), () => decodedValue(readSnapshot.decodeRun(row.id)))).length),
     ...(completion === undefined || counts === undefined ? {} : { completion, counts }),
     goal: archived !== null ? archived.plan.goal : readRequirementGroup(store, groupId).requirement.idea,
     branch: workBranchRef(groupId).slice("refs/heads/".length),

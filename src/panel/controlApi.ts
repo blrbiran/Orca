@@ -4,7 +4,7 @@ import { asFlowControlError, dirProjectOf, registeredDirProject } from "../flow/
 import { FLOW_VAULT_REPO_PREFIX } from "../flow/groups.js";
 import { readResultOutputBytes } from './taskResultOutputs.js';
 import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview.js";
-import { parseHistoryQuery, readGroupHistory } from "./controlHistory.js";
+import { parseHistoryQuery, parseTaskHistoryQuery, readGroupHistory, readTaskHistory } from "./controlHistory.js";
 import { withAwaitingConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import { isDeepStrictEqual } from "node:util";
 import { currentWorkFacts, workHealthFacts, workHealthSchema, workHealthV2Schema } from "../control/workHealth.js";
@@ -420,6 +420,13 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     try {
       const query = parseHistoryQuery(req.query);
       res.json(readOnlySnapshot(deps.store, () => readGroupHistory(deps.store, deps.epoch, query)));
+    } catch (error) { sendMappedControlError(res, error); }
+  });
+
+  app.get("/api/control/task-history", (req, res) => {
+    try {
+      const query = parseTaskHistoryQuery(req.query);
+      res.json(readOnlySnapshot(deps.store, () => readTaskHistory(deps.store, deps.epoch, query)));
     } catch (error) { sendMappedControlError(res, error); }
   });
 
