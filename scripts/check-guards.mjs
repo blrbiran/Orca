@@ -8,36 +8,54 @@
  *        node scripts/check-guards.mjs --paths a b  (explicit paths; used by the criterion)
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { guardTestsFor } from "./guardTests.mjs";
+import { guardTestsFor, regularGuardAt } from "./guardTests.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
-function stagedPaths() {
-  const r = spawnSync("git", ["diff", "--cached", "--name-only", "-z"], { cwd: root, encoding: "utf8" });
+function git(args) {
+  const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
   if (r.status !== 0) {
-    console.error(`check-guards: git diff --cached failed: ${r.stderr.trim()}`);
+    console.error(`check-guards: git ${args[0]} failed: ${r.error?.message ?? r.stderr.trim()}`);
     process.exit(2);
   }
   return r.stdout.split("\0").filter(Boolean);
 }
 
 const flagAt = process.argv.indexOf("--paths");
-const paths = flagAt === -1 ? stagedPaths() : process.argv.slice(flagAt + 1);
-const guards = [...new Set(guardTestsFor(paths).map((entry) => entry.test))].filter((test) => existsSync(join(root, test)));
+// A delete plus add covers both sides of a rename without a similarity walk.
+const paths = flagAt === -1 ? git(["diff", "--cached", "--no-renames", "--name-only", "-z"]) : process.argv.slice(flagAt + 1);
+const routes = guardTestsFor(paths);
+const guards = [...new Set(routes.map((entry) => entry.test))];
 if (guards.length === 0) process.exit(0);
 
-console.log(`check-guards: ${paths.filter((p) => guardTestsFor([p]).length).join(", ")} -> ${guards.join(", ")}`);
-// Output to a file first, read back whole (CLAUDE.md Rule 14: never filter a verification run).
-const dir = mkdtempSync(join(tmpdir(), "orca-check-guards-"));
+const staged = new Map(flagAt === -1 ? git(["ls-files", "--stage", "-z", "--", ...guards]).flatMap((line) => {
+  const match = /^(100644|100755) ([a-f0-9]{40}|[a-f0-9]{64}) 0\t(.+)$/s.exec(line);
+  return match ? [[match[3], match[2]]] : [];
+}) : []);
+for (const test of guards) {
+  if (!regularGuardAt(root, test) || (flagAt === -1 && !staged.has(test))) {
+    console.error(`check-guards: guard-unavailable: ${test} must be a regular test file${flagAt === -1 ? " in the index and worktree" : ""}`);
+    process.exit(2);
+  }
+  if (flagAt === -1) {
+    const oid = staged.get(test);
+    // Compare in Git's object format, respecting checkout transformations such as core.autocrlf.
+    const actual = git(["hash-object", `--path=${test}`, "--", test])[0]?.trim();
+    if (actual !== oid) {
+      console.error(`check-guards: guard-unavailable: ${test} differs from the index`);
+      process.exit(2);
+    }
+  }
+}
+
+console.log(`check-guards: ${[...new Set(routes.map((entry) => entry.path))].join(", ")} -> ${guards.join(", ")}`);
+// Read both captured streams in full; preserve the runner's exit status.
 const r = spawnSync(join(root, "node_modules", ".bin", "vitest"), ["run", ...guards, "--maxWorkers=1"], {
   cwd: root,
   encoding: "utf8",
   env: { ...process.env, TMPDIR: "/tmp" },
 });
-rmSync(dir, { recursive: true, force: true });
 console.log(`${r.stdout ?? ""}${r.stderr ?? ""}`);
 if (r.status !== 0) {
   console.error("check-guards: a guard test failed; the commit is refused (full output above).");

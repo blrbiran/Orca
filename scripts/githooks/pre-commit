@@ -5,8 +5,8 @@
 # done" should not be left as "must be remembered."
 set -e
 
-# CLAUDE.md's line budget (spec §2.1) -- checked on every commit, it's cheap.
-node scripts/check-claude-md-lines.mjs
+# Check the staged policy, including the canonical body's budget (spec §2.1).
+node scripts/check-claude-md-lines.mjs --staged
 
 # #591: two guards read a file's output and never import it, so npm test's module graph could not select them and two
 # red guards reached main. Run them when their inputs are staged; exit code is the commit's.

@@ -12,6 +12,9 @@
  *
  * The table lives here, not in the selector, so the pre-commit hook and `scripts/test-affected.mjs` cannot drift.
  */
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+
 const GUARD_FILES = [
   { path: "src/control/errors.ts", test: "tests/commands/drift.test.ts" },
   { path: "src/control/migrations.ts", test: "tests/control/artifactReclaim.test.ts" },
@@ -34,13 +37,17 @@ const GUARD_FILES = [
 
 const matches = (entry, path) => entry.path.endsWith("/") ? path.startsWith(entry.path) : path === entry.path;
 
+export function regularGuardAt(root, test) {
+  return lstatSync(join(root, test), { throwIfNoEntry: false })?.isFile() === true;
+}
+
 /** The guards a staged path activates, one entry per guarded path, duplicates collapsed. */
 export function guardTestsFor(paths) {
   const out = [];
   for (const path of new Set(paths)) {
-    for (const entry of GUARD_FILES.filter((candidate) => matches(candidate, path))) {
-      if (!out.some((seen) => seen.path === entry.path && seen.test === entry.test)) out.push({ path, test: entry.test });
-    }
+    // A guard that is itself changed (including removed) is also an input to the route.
+    const tests = new Set(GUARD_FILES.filter((entry) => matches(entry, path) || entry.test === path).map((entry) => entry.test));
+    for (const test of tests) out.push({ path, test });
   }
   return out;
 }

@@ -186,10 +186,10 @@ export function loadRecord(gitDir, suite, file, key) {
 }
 
 /** Record a green, atomically (temp + rename); prune to the newest three keys for the file. */
-export function storeRecord(gitDir, { suite, file, key, durationMs, skippedTests, head, at = new Date().toISOString() }) {
+export function storeRecord(gitDir, { suite, file, key, durationMs, skippedTests, skipCountKind, head, at = new Date().toISOString() }) {
   const dir = join(resultsDir(gitDir), suite, sanitize(file));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const record = { version: RECORD_VERSION, suite, file, key, status: "green", head, at, durationMs, skippedTests };
+  const record = { version: RECORD_VERSION, suite, file, key, status: "green", head, at, durationMs, skippedTests, skipCountKind };
   const target = recordPath(gitDir, suite, file, key);
   const temp = join(dirname(target), `.${key}.tmp`);
   writeFileSync(temp, `${JSON.stringify(record)}\n`, { mode: 0o600 });

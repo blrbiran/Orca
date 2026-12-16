@@ -87,6 +87,8 @@ const GRAPH: Record<string, string> = {
   "src/control/migrations.ts": "export const schema = 0;\n",
   "tests/commands/drift.test.ts": T(""),
   "tests/control/artifactReclaim.test.ts": T(""),
+  // #707: web inputs already route to this guard. Supply the file rather than exercising the old silent skip.
+  "tests/panel/scanPanelText.test.ts": T(""),
 };
 const ALL_ROOT = Object.keys(GRAPH).filter((p) => /^tests\/.+\.test\.ts$/.test(p)).map((p) => `root ${p}`).sort();
 
@@ -190,7 +192,8 @@ describe("selection rows (dry run against the real module graph)", () => {
     write(repo, "web/src/w.ts", "export const w = 2;\n");
     commit(repo);
     const r = dry(repo);
-    expect(r.files).toEqual(["root tests/panel/parity.test.ts", "web web/tests/w.test.ts"]);
+    // Ruling: session 125039 authorized necessary criterion changes. Keep both original dependants and require the registered web guard too.
+    expect(r.files).toEqual(["root tests/panel/parity.test.ts", "root tests/panel/scanPanelText.test.ts", "web web/tests/w.test.ts"]);
     expect(r.out).toContain("typecheck: npm run typecheck ; node_modules/.bin/tsc --noEmit -p web/tsconfig.json\n");
   });
 

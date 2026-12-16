@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,7 +47,8 @@ const out = process.argv.find((a) => a.startsWith("--outputFile.json="));
 // Default: every test file named on the command line is reported (tester #612: a selected file vitest never reports
 // is a worker that never started, and fails the run).
 const named = () => ({ testResults: process.argv.slice(2).filter((a) => /\.test\.tsx?$/.test(a)).map((a) => ({ name: require("path").resolve(a), status: "passed", assertionResults: [] })) });
-if (out) fs.writeFileSync(out.slice("--outputFile.json=".length), process.env.FAKE_VITEST_JSON || JSON.stringify(named()));
+// #707: opt-in only, to exercise an exit without a current result. Keep the existing default report unchanged.
+if (out && !process.env.FAKE_NO_REPORT) fs.writeFileSync(out.slice("--outputFile.json=".length), process.env.FAKE_VITEST_JSON || JSON.stringify(named()));
 process.exit(Number(process.env.FAKE_VITEST_EXIT || 0));
 `;
 const RECORD = (tool: string) => `require("fs").appendFileSync(process.env.FAKE_LOG, JSON.stringify({ tool: "${tool}" }) + "\\n");\n`;
@@ -156,6 +157,173 @@ function seedGreen(repo: string, log: string, lock: string, file: string, webMar
   cache.storeRecord(join(repo, ".git"), { suite, file, key, durationMs: 0, skippedTests: 0, head: "seed" });
 }
 
+describe("guard coverage in the default gate (#707)", () => {
+  const guard = "tests/commands/drift.test.ts";
+  const guardedRepo = (cache = CACHE) => tierRepo(cache, { [guard]: T("") });
+
+  it.each(["removed", "directory", "symlink"])("refuses a registered guard changed into %s instead of silently covering less", (kind) => {
+    const { repo, run, calls } = guardedRepo();
+    git(repo, "rm", guard);
+    if (kind === "directory") write(repo, `${guard}/not-a-test.txt`, "not a regular test\n");
+    if (kind === "symlink") {
+      mkdirSync(dirname(join(repo, guard)), { recursive: true });
+      symlinkSync(join(repo, "tests/c/plain.test.ts"), join(repo, guard));
+    }
+    const r = run(["--base", "main", "--force"]);
+    expect(r.code, r.out).not.toBe(0);
+    expect(r.out).toContain(`guard-unavailable: ${guard}`);
+    expect(calls()).toEqual([]);
+  });
+
+  it("runs the required slow guard but defers an ordinary slow importer", () => {
+    const ordinary = "tests/a/util.test.ts";
+    const { repo, run, calls } = guardedRepo({ ...CACHE, [guard]: 45000, [ordinary]: 45000 });
+    write(repo, "src/control/errors.ts", "export const CODES = ['changed'];\n");
+    write(repo, "src/a/util.ts", "export const a = 2;\n");
+    const r = run(["--base", "main", "--force"]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain(`deferred root ${ordinary}:`);
+    const files = calls().filter(call => call.tool === "vitest").flatMap(call => call.argv ?? []);
+    expect(files).toContain(guard);
+    expect(files).not.toContain(ordinary);
+  });
+
+  it("allows Git's configured CRLF worktree copy of the staged guard", () => {
+    const { repo, log, calls } = guardedRepo();
+    for (const file of ["scripts/check-guards.mjs", "scripts/guardTests.mjs"]) write(repo, file, readFileSync(resolve(file), "utf8"));
+    git(repo, "config", "core.autocrlf", "true");
+    write(repo, guard, T("").replaceAll("\n", "\r\n"));
+    write(repo, "src/control/errors.ts", "export const CODES = ['change'];\n");
+    git(repo, "add", "src/control/errors.ts");
+    const r = spawnSync(process.execPath, ["scripts/check-guards.mjs"], { cwd: repo, encoding: "utf8", env: { ...process.env, FAKE_LOG: log } });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(calls().some(call => call.tool === "vitest" && call.argv?.includes(guard))).toBe(true);
+  });
+
+  it("the real pre-commit hook refuses a staged guard deletion hidden by a working copy", () => {
+    const { repo, calls } = guardedRepo();
+    for (const file of ["scripts/githooks/pre-commit", "scripts/check-guards.mjs", "scripts/guardTests.mjs", "scripts/check-claude-md-lines.mjs"]) {
+      write(repo, file, readFileSync(resolve(file), "utf8"));
+    }
+    write(repo, "CLAUDE.md", "@AGENTS.md\n");
+    write(repo, "AGENTS.md", "# Test policy\n");
+    git(repo, "add", "CLAUDE.md", "AGENTS.md");
+    git(repo, "rm", guard);
+    write(repo, guard, T(""));
+    const r = spawnSync("/bin/sh", ["scripts/githooks/pre-commit"], { cwd: repo, encoding: "utf8", env: { ...process.env, FAKE_LOG: join(repo, "..", "calls.log") } });
+    expect(r.status, r.stdout + r.stderr).not.toBe(0);
+    expect(r.stderr).toContain(`guard-unavailable: ${guard}`);
+    expect(calls()).toEqual([]);
+  });
+});
+
+describe("current gate evidence (#707)", () => {
+  const reportPath = (repo: string) => join(repo, ".git/orca-gate/last-run.json");
+  const receipt = (repo: string) => JSON.parse(readFileSync(reportPath(repo), "utf8"));
+  const selected = "tests/a/util.test.ts";
+
+  it("binds the receipt to its Git inputs and reports deferred separately from files the runner reported", () => {
+    const { repo, run, calls } = tierRepo({ ...CACHE, "tests/c/world.test.ts": 45000 });
+    const baseCommit = git(repo, "rev-parse", "main").trim();
+    write(repo, "src/a/util.ts", "export const a = 2;\n");
+    commit(repo);
+    const r = run(["--base", "main", "--force"]);
+    expect(r.code, r.out).toBe(0);
+    expect(calls().some(call => call.tool === "vitest" && call.argv?.includes(selected))).toBe(true);
+    expect(receipt(repo)).toMatchObject({ startHead: git(repo, "rev-parse", "HEAD").trim(), baseCommit,
+      startClean: true,
+      deferred: expect.arrayContaining([expect.objectContaining({ suite: "root", file: "tests/c/heavy.test.ts", reason: expect.stringContaining("recorded 45.0") })]),
+      observed: { root: { report: "current", reported: [selected], unreported: [], skipped: 0 } } });
+  });
+
+  it("does not count an old sidecar when this invocation exits zero without a JSON report", () => {
+    const { repo, run } = tierRepo();
+    write(repo, "src/a/util.ts", "export const a = 2;\n");
+    expect(run(["--base", "main", "--force"]).code).toBe(0);
+    const r = run(["--base", "main", "--force"], { FAKE_NO_REPORT: "1" });
+    expect(r.code, r.out).toBe(1);
+    expect(receipt(repo).observed?.root).toEqual({ report: "missing", reported: [], unreported: [selected], skipped: null });
+  });
+
+  it("records the reported files and identifies a silent worker independently", () => {
+    const { repo, run } = tierRepo(null);
+    write(repo, "src/a/util.ts", "export const a = 2;\n");
+    const r = run(["--base", "main", "--force"], { FAKE_VITEST_JSON: JSON.stringify({ testResults: [
+      { name: join(repo, selected), status: "passed", assertionResults: [] },
+    ] }) });
+    expect(r.code, r.out).toBe(1);
+    expect(receipt(repo).observed?.root).toEqual({ report: "current", reported: [selected], unreported: ["tests/c/heavy.test.ts"], skipped: null });
+  });
+
+  it("preserves the same actual skipped and todo count when reusing a new report", () => {
+    const { repo, run } = tierRepo();
+    write(repo, "src/a/util.ts", "export const a = 2;\n");
+    const args = ["--base", "main"];
+    const first = run(args, { FAKE_VITEST_JSON: JSON.stringify({ testResults: [{ name: join(repo, selected), status: "passed",
+      assertionResults: [{ status: "passed" }, { status: "skipped" }, { status: "todo" }] }] }) });
+    expect(first.code, first.out).toBe(0);
+    expect(receipt(repo).observed?.root?.skipped).toBe(2);
+    const second = run(args);
+    expect(second.code, second.out).toBe(0);
+    const reuse = receipt(repo);
+    expect(reuse.reused.root).toEqual([selected]);
+    expect(reuse.observed?.root).toEqual({ report: "not-run", reported: [], unreported: [], skipped: 0 });
+    expect(reuse.reusedSkips).toMatchObject({ known: 2, unknownFiles: [] });
+  });
+
+  it("refuses to give a clean revision a green if the worktree changed while the gate queued", async () => {
+    const { repo, log, lock, calls } = tierRepo();
+    write(repo, "src/a/util.ts", "export const a = 2;\n");
+    commit(repo);
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, root: repo, at: new Date().toISOString() }));
+    const child = spawn(process.execPath, [script, "--base", "main", "--force"], { cwd: repo,
+      env: { ...process.env, FAKE_LOG: log, ORCA_GATE_LOCK: lock }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let changed = false;
+    child.stdout.on("data", text => {
+      out += text;
+      if (changed || !out.includes("waiting: another gate")) return;
+      changed = true;
+      write(repo, "tests/b/user.test.ts", "// changed after selection\n");
+      rmSync(lock);
+    });
+    child.stderr.on("data", text => { out += text; });
+    const result = await new Promise<number | null>((resolve, reject) => {
+      const budget = setTimeout(() => { child.kill(); reject(new Error(out)); }, 8000);
+      child.once("error", error => { clearTimeout(budget); reject(error); });
+      child.once("close", code => { clearTimeout(budget); resolve(code); });
+    });
+    expect(changed, out).toBe(true);
+    expect(result, out).toBe(1);
+    expect(out).toContain("gate inputs changed after selection");
+    expect(calls()).toEqual([]);
+    expect(receipt(repo)).toMatchObject({ status: 1, revisionEvidence: "changed-before-run" });
+  }, 10_000);
+
+  it("refuses a rerun from the sidecar that this gate rejected as malformed", () => {
+    const { repo, run, calls } = tierRepo();
+    write(repo, "src/a/util.ts", "export const a = 2;\n");
+    const red = run(["--base", "main", "--force"], { FAKE_VITEST_JSON: JSON.stringify({ testResults: [{ name: join(repo, selected), status: "passed" }] }) });
+    expect(red.code, red.out).toBe(1);
+    expect(red.out).toContain("unreadable JSON result");
+    const n = calls().length;
+    const retry = run(["--rerun-failed"]);
+    expect(retry.code, retry.out).not.toBe(0);
+    expect(retry.out).toContain("no usable current vitest report");
+    expect(calls()).toHaveLength(n);
+  });
+
+  it("does not vouch for the skipped count of a legacy reused observation", () => {
+    const { repo, run, log, lock } = tierRepo();
+    write(repo, "src/a/util.ts", "export const a = 2;\n");
+    seedGreen(repo, log, lock, selected, null);
+    const r = run(["--base", "main"]);
+    expect(r.code, r.out).toBe(0);
+    expect(receipt(repo).reused.root).toEqual([selected]);
+    expect(receipt(repo).reusedSkips).toEqual({ known: 0, unknownFiles: [selected] });
+  });
+});
+
 describe("npm test (the changed part, per patch set and per merge)", () => {
   it("selects the mirror directory and direct importers, not the transitive or type-only ones, and names test:full for the rest", () => {
     const { repo, run } = tierRepo();
@@ -194,7 +362,8 @@ describe("npm test (the changed part, per patch set and per merge)", () => {
   });
 
   it("errors.ts selects the catalogue tables even when they do not import it (#328 ②)", () => {
-    const { repo, run } = tierRepo();
+    // #707: supply the real independent route for errors.ts as well as the catalogue witness below.
+    const { repo, run } = tierRepo(CACHE, { "tests/commands/drift.test.ts": T("") });
     write(repo, "src/control/errors.ts", `export const CODES = ["x", "y"];\n`);
     commit(repo);
     const r = run(["--dry-run", "--base", "main"]);

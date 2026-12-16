@@ -35,7 +35,7 @@ import { createRequire } from "node:module";
 import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { acquireGateLock, gateLockPath, nestedLockEnv, recordedDurations as recordedDurationsOf, releaseGateLock, uptimeText } from "./gateShared.mjs";
-import { guardTestsFor } from "./guardTests.mjs";
+import { guardTestsFor, regularGuardAt } from "./guardTests.mjs";
 import { checkTestPrerequisites } from "./testPrerequisites.mjs";
 import { failureLines, loadFromUptime, neverRanFiles, neverRanLines, summarizeFailures } from "./failureBuckets.mjs";
 // R10-A (spec 2026-12-10-content-addressed-test-results-design.md): the key, the static "cannot be cached" verdict and
@@ -192,6 +192,8 @@ function ensureWebDist(files) {
 }
 
 const skipped = [];
+const skipCountKind = "skipped-or-todo-v1";
+const countSkips = (assertions) => assertions.filter((t) => t.status === "skipped" || t.status === "todo").length;
 /** Per-suite vitest JSON, kept so the summary can bucket this run's failures (#595). */
 const reports = new Map();
 const userReporter = vitestArgs.some((a) => a === "--reporter" || a.startsWith("--reporter="));
@@ -208,9 +210,17 @@ function runVitest(suite, cwd, files) {
     console.error(`test-affected: vitest wrote no JSON result in ${relative(root, cwd) || "."}; skips unknown`);
     return status || 1;
   }
-  const report = JSON.parse(readFileSync(result, "utf8"));
-  for (const file of report.testResults ?? []) {
-    const n = (file.assertionResults ?? []).filter((t) => t.status === "skipped" || t.status === "todo").length;
+  let report;
+  try {
+    report = JSON.parse(readFileSync(result, "utf8"));
+    if (!Array.isArray(report?.testResults) || report.testResults.some((file) => typeof file?.name !== "string"
+      || !Array.isArray(file.assertionResults))) throw new Error("invalid testResults");
+  } catch {
+    console.error(`test-affected: vitest wrote an unreadable JSON result in ${relative(root, cwd) || "."}; skips unknown`);
+    return status || 1;
+  }
+  for (const file of report.testResults) {
+    const n = countSkips(file.assertionResults);
     if (n) skipped.push([relative(root, file.name), n]);
   }
   reports.set(suite, report);
@@ -300,9 +310,19 @@ function partition(suite, files) {
 const pendingKeys = new Map();
 
 // Runs typechecks and the two suites under the lock, writes last-run.json, returns the exit status.
-async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = true, record = true } = {}) {
+async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = true, record = true, inputs = null, deferred = [] } = {}) {
+  const startHead = inputs?.startHead ?? git(["rev-parse", "HEAD"]).trim();
   mkdirSync(reportDir, { recursive: true, mode: 0o700 });
   await acquireLock();
+  const headNow = () => git(["rev-parse", "HEAD"]).trim();
+  const waitedHead = headNow();
+  if (waitedHead !== startHead || (inputs?.startClean && !treeClean())) {
+    console.error("test-affected: gate inputs changed after selection; run the gate again");
+    writeFileSync(lastRunPath, JSON.stringify({ kind, at: new Date().toISOString(), head: waitedHead, base: base ?? null,
+      startHead, baseCommit: inputs?.baseCommit ?? null, startClean: inputs?.startClean ?? null,
+      revisionEvidence: "changed-before-run", status: 1, selection: { root: rootFiles, web: webFiles }, suites: {} }, null, 2) + "\n");
+    return 1;
+  }
   uptime("start");
   // web/dist is an input of a panel test's key (fileKey): build a missing or stale dist before any key is taken, so a
   // green is recorded against the bytes the test served, never the pre-build bytes the build just replaced.
@@ -319,7 +339,11 @@ async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = tru
     if (record) for (const suite of ["root", "web"]) for (const file of parts[suite].run) { const k = fileKey(suite, file); if (!k.notCacheable) pendingKeys.set(`${suite}\0${file}`, k.key); }
   }
   const reusedTime = Object.values(parts).flatMap((p) => p.reuse).reduce((s, [, , rec]) => s + (rec.durationMs ?? 0), 0);
-  const reusedSkips = Object.values(parts).flatMap((p) => p.reuse).reduce((s, [, , rec]) => s + (rec.skippedTests ?? 0), 0);
+  const reusedSkips = { known: 0, unknownFiles: [] };
+  for (const [file, , rec] of Object.values(parts).flatMap((p) => p.reuse)) {
+    if (rec.skipCountKind === skipCountKind && Number.isSafeInteger(rec.skippedTests) && rec.skippedTests >= 0) reusedSkips.known += rec.skippedTests;
+    else reusedSkips.unknownFiles.push(file);
+  }
   const blindAll = Object.values(parts).flatMap((p) => p.blind);
   const rootToRun = parts.root.run;
   const webToRun = parts.web.run;
@@ -328,7 +352,8 @@ async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = tru
   if (reuse) {
     if (nReused) {
       for (const [suite, files] of [["root", parts.root], ["web", parts.web]]) for (const [file] of files.reuse) console.log(`  reused ${suite} ${file}`);
-      if (reusedSkips) console.log(`test-affected: ${reusedSkips} skipped tests in reused files (reported, not hidden)`);
+      if (reusedSkips.known) console.log(`test-affected: ${reusedSkips.known} known skipped tests in reused files`);
+      if (reusedSkips.unknownFiles.length) console.log(`test-affected: skipped count unknown for ${reusedSkips.unknownFiles.length} reused files with legacy observations`);
     }
     if (blindAll.length) {
       console.log(`test-affected: ${blindAll.length} files not cacheable (they run every gate)`);
@@ -362,10 +387,16 @@ async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = tru
     neverRan[suite] = neverRanFiles(entry.files, report, root);
     if (neverRan[suite].length > 0 && entry.status === 0) entry.status = 1;
   }
+  const head = headNow();
+  const inputsMoved = head !== startHead || (inputs?.startClean && !treeClean());
+  const revisionEvidence = inputsMoved ? "changed-during-run" : inputs?.startClean ? "clean-endpoints" : "worktree-unbound";
+  if (inputsMoved) {
+    console.error("test-affected: gate inputs changed during execution; run the gate again");
+    statuses.push(1);
+  }
   // R10-A: record greens per file from this run. A red file in the suite does not suppress the greens of the others
   // (review finding 9). Per-file: passed, no failed assertion, not never-ran. A re-run (record: false) writes nothing.
-  if (built === 0 && record) {
-    const head = git(["rev-parse", "HEAD"]).trim();
+  if (built === 0 && record && !inputsMoved) {
     for (const suite of Object.keys(suites)) {
       const report = reports.get(suite);
       if (report === undefined) continue;
@@ -376,21 +407,37 @@ async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = tru
         if (!key || neverRanSet.has(file)) continue;
         const assertions = t.assertionResults ?? [];
         const failed = assertions.filter((a) => a.status === "failed").length;
-        const pending = assertions.filter((a) => a.status === "pending" || a.status === "todo").length;
         if (failed > 0 || t.status !== "passed" || assertions.some((a) => a.status !== "passed" && !["pending", "todo", "skipped"].includes(a.status))) continue;
         try {
-          storeRecord(resultsGitDir, { suite, file, key, durationMs: durations[suite]?.get(file) ?? 0, skippedTests: pending, head });
+          storeRecord(resultsGitDir, { suite, file, key, durationMs: durations[suite]?.get(file) ?? 0,
+            skippedTests: countSkips(assertions), skipCountKind, head });
         } catch (error) { console.log(`test-affected: could not record a result for ${file}: ${error.message}`); }
       }
     }
   }
   for (const s of Object.values(suites)) statuses.push(s.status);
   const status = statuses.find((s) => s !== 0) ?? 0;
-  writeFileSync(lastRunPath, JSON.stringify({ kind, at: new Date().toISOString(), head: git(["rev-parse", "HEAD"]).trim(), base: base ?? null, status, typecheckStatus, selection: { root: rootFiles, web: webFiles }, reused: Object.fromEntries(Object.entries(parts).map(([s, p]) => [s, p.reuse.map(([f]) => f)])), suites }, null, 2) + "\n");
+  const observed = Object.fromEntries(Object.entries(parts).map(([suite, part]) => {
+    const report = reports.get(suite);
+    const unreported = neverRan[suite] ?? part.run;
+    const missing = new Set(unreported);
+    return [suite, {
+      report: report ? "current" : suites[suite] ? "missing" : "not-run",
+      reported: part.run.filter((file) => !missing.has(file)),
+      unreported,
+      skipped: unreported.length ? null : (report?.testResults ?? []).reduce((n, file) => n + countSkips(file.assertionResults), 0),
+    }];
+  }));
+  writeFileSync(lastRunPath, JSON.stringify({ kind, at: new Date().toISOString(), head,
+    base: base ?? null, startHead, baseCommit: inputs?.baseCommit ?? null, startClean: inputs?.startClean ?? null, revisionEvidence,
+    status, typecheckStatus, selection: { root: rootFiles, web: webFiles },
+    deferred: deferred.map(([suite, file, reason, selectedBecause]) => ({ suite, file, reason, selectedBecause })),
+    reused: Object.fromEntries(Object.entries(parts).map(([s, p]) => [s, p.reuse.map(([f]) => f)])), reusedSkips, observed, suites }, null, 2) + "\n");
   if (rootFiles.length + webFiles.length) {
     // A skip is reported, not hidden: this is how a missing ORCA_CCLOOP_BIN / ORCA_AGENTS_TABLE shows up.
-    const totalSkips = skipped.reduce((sum, [, n]) => sum + n, 0) + reusedSkips;
-    console.log(`test-affected: ${totalSkips} skipped tests${reusedSkips ? ` (${reusedSkips} of them in reused files)` : ""}`);
+    const totalSkips = skipped.reduce((sum, [, n]) => sum + n, 0) + reusedSkips.known;
+    const incomplete = reusedSkips.unknownFiles.length > 0 || Object.values(observed).some((o) => o.skipped === null);
+    console.log(`test-affected: ${incomplete ? "at least " : ""}${totalSkips} skipped tests${reusedSkips.known ? ` (${reusedSkips.known} of them in reused files)` : ""}`);
     for (const [file, n] of skipped) console.log(`  ${file}: ${n} skipped`);
   }
   console.log(`test-affected: JSON report: ${lastRunPath} (vitest results beside it: last-run.root.json, last-run.web.json)`);
@@ -408,11 +455,13 @@ async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = tru
 if (rerunFailed) {
   if (!existsSync(lastRunPath)) fail(`--rerun-failed: no report of a last run at ${lastRunPath}; run npm test or npm run test:full first`);
   const last = JSON.parse(readFileSync(lastRunPath, "utf8"));
+  if (["changed-before-run", "changed-during-run"].includes(last.revisionEvidence)) fail("--rerun-failed: last gate inputs changed; run the gate again");
   const failed = { root: [], web: [] };
   for (const [suite, entry] of Object.entries(last.suites ?? {})) {
     if (entry.status === 0) continue;
     const result = join(reportDir, `last-run.${suite}.json`);
     if (!existsSync(result)) fail(`--rerun-failed: the last run's ${suite} suite failed but left no vitest JSON at ${result}; cannot tell which files failed`);
+    if (last.observed?.[suite]?.report === "missing") fail(`--rerun-failed: no usable current vitest report for ${suite}; run the gate again`);
     const report = JSON.parse(readFileSync(result, "utf8"));
     failed[suite].push(...(report.testResults ?? []).filter((t) => t.status === "failed").map((t) => relative(root, t.name)));
     // A file the run selected but vitest never reported (a worker crash) failed as far as anyone can tell (#612).
@@ -467,11 +516,16 @@ function nameStatusPaths(out) {
   return paths;
 }
 
-const changed = [...new Set([
-  ...nameStatusPaths(git(["diff", "--name-status", "-z", "-M", `${base}...HEAD`])),
-  ...nameStatusPaths(git(["diff", "--name-status", "-z", "-M", "--cached"])),
+const startHead = git(["rev-parse", "HEAD"]).trim();
+const baseCommit = git(["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`]).trim();
+const localChanges = [
+  ...nameStatusPaths(git(["diff", "--name-status", "-z", "-M", "--cached", startHead])),
   ...nameStatusPaths(git(["diff", "--name-status", "-z", "-M"])),
   ...git(["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean),
+];
+const changed = [...new Set([
+  ...nameStatusPaths(git(["diff", "--name-status", "-z", "-M", `${baseCommit}...${startHead}`])),
+  ...localChanges,
 ])].sort();
 
 // --- rules ------------------------------------------------------------------------------------------------------
@@ -555,7 +609,7 @@ function withoutCcloop(manifest) {
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function ccloopPinOnly() {
-  const mergeBase = spawnSync("git", ["merge-base", base, "HEAD"], { cwd: root, encoding: "utf8" });
+  const mergeBase = spawnSync("git", ["merge-base", baseCommit, startHead], { cwd: root, encoding: "utf8" });
   if (mergeBase.status !== 0) return false;
   const at = (path) => {
     const r = spawnSync("git", ["show", `${mergeBase.stdout.trim()}:${path}`], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -707,8 +761,11 @@ for (const p of changed.filter((p) => CATALOGUE_SOURCES.test(p))) {
 // guard row for `package.json` exists to catch a version bump; letting it see the pin's own package.json contradicted the
 // pin rows above. `guarded` stays the human-readable reason for the paths that do activate a guard.
 const guardPaths = changed.filter((p) => !(pinOnly && PIN_FILES.has(p)));
+const requiredGuards = new Set();
 for (const { path: guarded, test: guard } of guardTestsFor(guardPaths)) {
-  if (existsSync(join(root, guard))) select("root", [guard], `${guarded} (guard: reads its output)`, guarded);
+  if (!requiredGuards.has(guard) && !regularGuardAt(root, guard)) fail(`guard-unavailable: ${guard} (required by ${guarded})`);
+  requiredGuards.add(guard);
+  select("root", [guard], `${guarded} (guard: reads its output)`, guarded);
 }
 // A data file nothing names or imports may still be read by a test (a directory listing, a computed name): the whole
 // suite, said out loud, rather than nothing (Rule 12).
@@ -751,7 +808,7 @@ const unknownCost = { root: 0, web: 0 };
 for (const suite of full ? [] : ["root", "web"]) {
   const real = new Map(ccloopWorldTests(suite));
   for (const file of [...selection[suite].keys()]) {
-    if (changed.includes(file) || pinSelected.has(file)) continue;
+    if (changed.includes(file) || pinSelected.has(file) || (suite === "root" && requiredGuards.has(file))) continue;
     const ms = durations[suite]?.get(file);
     if (ms === undefined) unknownCost[suite] += 1;
     const why = real.has(file) ? `runs the real ccloop (${real.get(file)})` : ms !== undefined && ms >= SLOW_MS ? `recorded ${(ms / 1000).toFixed(1)} s >= ${SLOW_MS / 1000} s` : null;
@@ -833,7 +890,8 @@ if (dryRun) {
 }
 
 // --- run --------------------------------------------------------------------------------------------------------
-const status = await runSelection(tier, rootFiles, webFiles, typechecks, { reuse: !force });
+const status = await runSelection(tier, rootFiles, webFiles, typechecks, { reuse: !force, deferred,
+  inputs: { startHead, baseCommit, startClean: localChanges.length === 0 } });
 if (!full) console.log(`test-affected: that was npm test (exit ${status}); ${deferred.length} files were deferred to npm run test:full`);
 // The stamp is the tree the run started on, and only if the worktree was clean then and is still that tree and clean now.
 if (full && status === 0 && startTree && treeClean() && headTree() === startTree) {
