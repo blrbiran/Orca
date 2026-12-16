@@ -562,17 +562,23 @@ async function listFields(c: WriteContext): Promise<ReadonlySet<GroupSummaryFiel
 
 const GROUP_LIST_TEXT_FIELDS = ["repoId", "state", "storedState", "commandRevision", "goal", "counts", "completion", "stopState", "overGrant", "archived", "archiveKind"] as const satisfies readonly GroupSummaryField[];
 
-async function readCompactGroupList(context: WriteContext, fields: ReadonlySet<GroupSummaryField>): Promise<Summary> {
-  const { commandErrorBodySchema, groupListResponseSchema } = await import("../../control/webProtocol.js");
-  let body: unknown;
+async function groupListProbe(context: WriteContext, path: string): Promise<{ body: unknown } | null> {
   try {
-    body = await context.read(`group-list?fields=${encodeURIComponent([...fields].join(","))}`, { rejectIncompleteResponse: true });
+    return { body: await context.read(path, { rejectIncompleteResponse: true }) };
   } catch (error) {
     if (!(error instanceof PanelAnswer) || error.response.status !== 404) throw error;
+    const { commandErrorBodySchema } = await import("../../control/webProtocol.js");
     const refusal = commandErrorBodySchema.safeParse(error.response.body);
     if (!refusal.success || refusal.data.error.code !== "route-not-found") throw error;
-    return await context.read("summary") as Summary;
+    return null;
   }
+}
+
+async function readCompactGroupList(context: WriteContext, fields: ReadonlySet<GroupSummaryField>): Promise<Summary> {
+  const { groupListResponseSchema } = await import("../../control/webProtocol.js");
+  const found = await groupListProbe(context, `group-list?fields=${encodeURIComponent([...fields].join(","))}`);
+  if (found === null) return await context.read("summary") as Summary;
+  const {body} = found;
   if (!groupListResponseSchema(fields).safeParse(body).success) {
     throw new EntryRejection("control-cli-response-invalid", "the panel answered group-list with an invalid response");
   }
@@ -581,12 +587,34 @@ async function readCompactGroupList(context: WriteContext, fields: ReadonlySet<G
   return summary;
 }
 
+async function readCurrentGroupList(context: WriteContext, repoId: string | undefined): Promise<unknown> {
+  const { controlSummarySchema, groupListCurrentResponseSchema, groupListCurrentFromSummary, groupListCurrentBody } = await import("../../control/webProtocol.js");
+  const found = await groupListProbe(context, "group-list-current");
+  let body: unknown;
+  if (found === null) {
+    const legacy = controlSummarySchema.safeParse(await context.read("summary", { rejectIncompleteResponse: true }));
+    if (!legacy.success || !legacy.data.resetRequired) {
+      throw new EntryRejection("control-cli-response-invalid", "the old panel did not answer with a complete group summary");
+    }
+    body = groupListCurrentFromSummary(legacy.data);
+  } else body = found.body;
+  const parsed = groupListCurrentResponseSchema.safeParse(body);
+  if (!parsed.success) throw new EntryRejection("control-cli-response-invalid", "the panel answered group-list-current with an invalid response");
+  return repoId === undefined ? parsed.data : groupListCurrentBody(parsed.data,parsed.data.groups.filter(group => group.repoId === repoId));
+}
+
 async function readGroupList(context: WriteContext): Promise<unknown> {
   const repoId = context.args.global.project === undefined ? undefined : (await context.project()).repoId;
+  const full = context.args.flags.full === true;
+  if (full && (!context.args.global.json || context.args.flags.fields !== undefined)) {
+    throw new EntryRejection("control-cli-argument-invalid", "--full requires --json and cannot be combined with --fields");
+  }
   const keep = await listFields(context);
   let body: Summary;
-  if (context.args.global.json && keep === null) {
+  if (full) {
     body = await context.read("summary") as Summary;
+  } else if (context.args.global.json && keep === null) {
+    return readCurrentGroupList(context,repoId);
   } else {
     const fields = new Set<GroupSummaryField>(keep ?? GROUP_LIST_TEXT_FIELDS);
     if (repoId !== undefined) fields.add("repoId");
@@ -929,10 +957,11 @@ export const READ_ROWS: CommandDef[] = [
       };
     } }),
   // Issue 151: every group by default (spec §4); with --project, only that project's groups.
-  read({ domain: "group", action: "list", summary: "every group (with --project, that project's): id, repository, state, revision, goal",
+  read({ domain: "group", action: "list", summary: "every group (with --project, that project's); default JSON is a versioned inventory with id, repository and state only for archived/closed groups",
     paths: () => [], // The composed read probes the compact route before deciding whether to read summary.
-    flags: [{ name: "fields", type: "string", summary: "with --json: keep only these comma-separated fields of each group (groupId is always kept), e.g. state,completion" }],
-    examples: ["orca group list", "orca group list --json --fields state,completion,counts"],
+    flags: [{ name: "full", type: "boolean", summary: "with --json: keep the complete legacy summary, including archive details" },
+      { name: "fields", type: "string", summary: "with --json: keep only these comma-separated fields of each group (groupId is always kept), e.g. state,completion" }],
+    examples: ["orca group list", "orca group list --json --fields state,completion,counts", "orca group list --json --full"],
     compose: (_bodies, context) => readGroupList(context),
     format: groupList }),
   // #664: groups whose repoId no registered project owns (a removed project leaves its history behind). Read-only and

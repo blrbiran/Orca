@@ -8,7 +8,7 @@ import { parseHistoryQuery, readGroupHistory } from "./controlHistory.js";
 import { withAwaitingConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import { isDeepStrictEqual } from "node:util";
 import { currentWorkFacts, workHealthFacts, workHealthSchema, workHealthV2Schema } from "../control/workHealth.js";
-import { GROUP_LIST_SCHEMA, parseGroupListFields, projectGroupSummary } from "../control/webProtocol.js";
+import { GROUP_LIST_SCHEMA, groupListCurrentBody, parseGroupListFields, projectGroupSummary, terminalListRow } from "../control/webProtocol.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
 import { groupRepoId } from "../control/executionDriver.js";
 import { fundingPreview, limitCheck } from "../control/fundedAllowance.js";
@@ -62,7 +62,7 @@ import { costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
 import { confirmKnownRed, knownRedAtBase, type KnownRedAtBase } from "../control/knownRedAtBase.js";
 import { preexistingFailureWaiting } from "../control/preexistingFailure.js";
 import { modelFailureHistory } from "../control/modelHealth.js";
-import { currentTerminalCounts } from "../control/terminalCounts.js";
+import { currentTerminalCounts, liveTerminalGroupRows } from "../control/terminalCounts.js";
 import { observeForeignCommits } from "../control/openCursor.js";
 import { readProjectionState } from "../control/projectionJournal.js";
 
@@ -374,6 +374,17 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     }
     const summary = readDecoratedSummary(null);
     res.json({ ...summary, schema: GROUP_LIST_SCHEMA, groups: summary.groups.map((group) => projectGroupSummary(group, fields)) });
+  }));
+
+  if (channel === "socket") app.get("/api/control/group-list-current", asyncRoute((req, res) => {
+    if (Object.keys(req.query).length > 0) return sendControlError(res,400,"query-invalid","group-list-current takes no query parameters");
+    res.json(readOnlySnapshot(deps.store, () => {
+      const cache: GroupSourceCache = new Map();
+      const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, deps.openMembershipRead);
+      const current = decorateGroups(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq });
+      const terminal = liveTerminalGroupRows(deps.store).map(row => terminalListRow(row.groupId,row.repoId,row.state));
+      return groupListCurrentBody(summary,[...current,...terminal]);
+    }));
   }));
 
   app.get("/api/control/open-groups", asyncRoute((req, res) => {

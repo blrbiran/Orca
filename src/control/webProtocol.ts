@@ -2046,6 +2046,59 @@ export function groupListResponseSchema(fields: ReadonlySet<GroupSummaryField>) 
   }).superRefine(validateSummaryOrder);
 }
 
+const terminalListStateSchema = z.enum(["archived", "closed"]);
+const terminalListRowSchema = z.object({ groupId: idSchema, repoId: idSchema.nullable(), state: terminalListStateSchema }).strict();
+
+function terminalListState(row: GroupSummaryV1): "archived" | "closed" | undefined {
+  return row.archiveKind ?? (row.state === "archived" || row.state === "closed" ? row.state : row.archived === true ? "archived" : undefined);
+}
+
+export function terminalListRow(groupId: string, repoId: string | null, state: "archived" | "closed") {
+  return { groupId, repoId: idSchema.safeParse(repoId).success ? repoId : null, state };
+}
+
+type GroupListCurrentRow = GroupSummaryV1 | z.infer<typeof terminalListRowSchema>;
+const groupListCurrentBase = controlSummaryObject.omit({ resetRequired: true }).extend({
+  schema: z.literal("orca-control-group-list-current-v1"),
+  groups: z.array(z.union([terminalListRowSchema, groupSummarySchema.refine(row => terminalListState(row) === undefined)])),
+  totalGroups: safeInteger, archivedGroups: safeInteger, closedGroups: safeInteger,
+});
+
+function groupListCounts(groups: readonly GroupListCurrentRow[]) {
+  let archivedGroups = 0, closedGroups = 0;
+  for (const group of groups) {
+    if (group.state === "archived") archivedGroups++;
+    if (group.state === "closed") closedGroups++;
+  }
+  return { totalGroups: groups.length, archivedGroups, closedGroups };
+}
+
+export const groupListCurrentResponseSchema = groupListCurrentBase.superRefine((value, ctx) => {
+  validateSummaryOrder(value, ctx);
+  const counts = groupListCounts(value.groups);
+  for (const name of ["totalGroups", "archivedGroups", "closedGroups"] as const) {
+    if (value[name] !== counts[name]) ctx.addIssue({ code: "custom", path: [name], message: "count disagrees with inventory" });
+  }
+  const ids = new Set(value.groups.map(group => group.groupId));
+  if (value.unreadable?.some(row => ids.has(row.groupId))) ctx.addIssue({ code: "custom", path: ["unreadable"], message: "inventory lists the same group twice" });
+});
+
+/** Old-server summaries and snapshot inventory use the same ordering and count rules. */
+export function groupListCurrentBody(
+  { epoch, changeSeq, dispatchBlocked, unreadable }: Pick<ControlSummaryV1, "epoch" | "changeSeq" | "dispatchBlocked" | "unreadable">,
+  groups: readonly GroupListCurrentRow[],
+): z.infer<typeof groupListCurrentBase> {
+  return { schema: "orca-control-group-list-current-v1", epoch, changeSeq, dispatchBlocked, ...groupListCounts(groups),
+    groups: [...groups].sort((a, b) => compareText(a.groupId, b.groupId)), ...(unreadable === undefined ? {} : { unreadable }) };
+}
+
+export function groupListCurrentFromSummary(summary: ControlSummaryV1) {
+  return groupListCurrentBody(summary, summary.groups.map(row => {
+    const state = terminalListState(row);
+    return state === undefined ? row : terminalListRow(row.groupId,row.repoId,state);
+  }));
+}
+
 export const allocationViewSchema = z
   .object({
     ownerKind: z.enum(["estimate", "task", "goal-review", "reserve"]),

@@ -73,8 +73,8 @@ describe("group list --fields (#272)", () => {
     expect(out.code, out.stdout + out.stderr).toBe(0);
     expect(out.json().body).toEqual({ schema: "orca-control-summary-v1", epoch: "e", changeSeq: 9, resetRequired: false,
       groups: [{ groupId: "g-alpha", state: "review", completion: { done: 0, total: 1 } }, { groupId: "g-beta", state: "ready" }] });
-    // Without --fields the body is the panel's, verbatim.
-    expect((await cli(["group", "list", "--json"], w.dir)).json().body.groups).toEqual(groups);
+    // #646: explicit full JSON preserves the panel's complete item shape verbatim.
+    expect((await cli(["group", "list", "--json", "--full"], w.dir)).json().body.groups).toEqual(groups);
   });
 
   it("applies after --project picks the project's groups", async () => {

@@ -5,10 +5,12 @@ import { promisify } from "node:util";
 import express from "express";
 import { afterEach, expect, it } from "vitest";
 import { WebControlService } from "../../src/control/webService.js";
+import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { runTool } from "../../src/entry/mcp.js";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import { bindControlSocket, buildControlSocketApp, controlSocketPath } from "../../src/panel/controlSocket.js";
 import { webFixture } from "../control/fixtures/web.js";
+import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
 import { overSocket } from "./fixtures/socketPanel.js";
 
 const exec = promisify(execFile);
@@ -22,16 +24,17 @@ const probe = "group-list?fields=goal%2CstopState%2CrepoId";
 
 type Override = { status: number; body: unknown } | "bad-json" | "truncate";
 
-async function setup() {
+async function setup(indexed = false) {
   const fixture = await webFixture();
   cleanups.push(fixture.dispose);
   const { store, root } = fixture;
   const requests: Array<{ path: string; client?: string; dispatchedRun?: string }> = [];
   let override: Override | undefined;
+  let overrideRoute = "group-list";
   const app = express();
   app.use((req, res, next) => {
     requests.push({ path: req.url.slice(base.length), client: req.header("x-orca-client"), dispatchedRun: req.header("x-orca-dispatched-run") });
-    if (req.path !== `${base}group-list` || override === undefined) return next();
+    if (req.path !== `${base}${overrideRoute}` || override === undefined) return next();
     if (override === "bad-json") { res.status(404).type("json").send("{"); return; }
     if (override === "truncate") {
       res.writeHead(200, { "content-type": "application/json", "content-length": 500 });
@@ -41,6 +44,7 @@ async function setup() {
     res.status(override.status).json(override.body);
   });
   const deps = { store, epoch: "test-epoch", service: new WebControlService(fixture.deps),
+    openMembershipRead: indexed ? "verified-membership-snapshot" as const : undefined,
     config: { async readView(): Promise<never> { throw new Error("unexpected provider config read"); } } };
   app.use(buildControlSocketApp(deps, {
     opts: { repos: [{ projectKey: "known", path: join(root, "repo"), kind: "dir" }] },
@@ -66,7 +70,7 @@ async function setup() {
   }
   return { ...fixture, cli, deps, env, requests,
     get: (path: string) => overSocket(socket.path, "GET", base + path),
-    setOverride: (answer: Override | undefined) => { override = answer; } };
+    setOverride: (answer: Override | undefined, route = "group-list") => { override = answer; overrideRoute = route; } };
 }
 
 type Harness = Awaited<ReturnType<typeof setup>>;
@@ -124,9 +128,107 @@ it("lists the same scoped fields in V1 order over a smaller response", async () 
   expect(legacyText.paths).toEqual([...text.paths, "summary"]);
   expect(legacyText.stdout).toBe(text.stdout);
 
-  const complete = await h.cli("--json");
+  // #646: the user chose the narrow default; the complete V1 oracle now uses the explicit compatibility option.
+  const complete = await h.cli("--json", "--full");
   expect(complete.paths).toEqual(["summary"]);
   expect(complete.stdout).toBe(`{"schema":"orca-cli-response-v1","status":200,"body":${full.text}}\n`);
+});
+
+const currentRoute = "group-list-current";
+
+it("defaults to exact terminal inventory rows without hiding current summaries or project totals", async () => {
+  const h = await setup();
+  h.importDeferred("archive");
+  h.importDeferred("closed", "other-repo");
+  h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.archived',json(?)) WHERE id='archive'")
+    .run('{"at":100,"actor":"human"}');
+  h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.archived',json(?),'$.status','done') WHERE id='closed'")
+    .run('{"at":101,"actor":"human","kind":"closed"}');
+  const live = await h.cli("--json");
+  expect(live.code, live.stderr).toBe(0);
+  expect(live.paths).toEqual([currentRoute]);
+  expect(JSON.parse(live.stdout).body).toMatchObject({ schema: "orca-control-group-list-current-v1",
+    totalGroups: 3, archivedGroups: 1, closedGroups: 1, groups: [
+      { groupId: "archive", repoId: "repo", state: "archived" },
+      { groupId: "closed", repoId: "other-repo", state: "closed" },
+      { groupId: "g", repoId: "repo", goal: "ship" },
+    ] });
+  expect(JSON.parse(live.stdout).body.groups.slice(0,2)).toEqual([
+    { groupId: "archive", repoId: "repo", state: "archived" }, { groupId: "closed", repoId: "other-repo", state: "closed" },
+  ]);
+  const scoped = await h.cli("--project", "known", "--json");
+  expect(scoped.paths).toEqual(["projects", currentRoute]);
+  expect(JSON.parse(scoped.stdout).body).toMatchObject({ totalGroups: 2, archivedGroups: 1, closedGroups: 0 });
+  h.setOverride(await legacyRefusal(h),currentRoute);
+  const fallback = await h.cli("--json");
+  expect(fallback.paths).toEqual([currentRoute,"summary"]);
+  expect(JSON.parse(fallback.stdout)).toEqual(JSON.parse(live.stdout));
+});
+
+it("reads cold archive identity without opening its damaged proposal and sends less inventory than full", async () => {
+  const h = await setup();
+  const archive = h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.archived',json(?)) WHERE id=?");
+  for (let i=0; i<30; i++) {
+    const id = `archive-${i}`;
+    h.importDeferred(id);
+    archive.run('{"at":100,"actor":"human"}',id);
+  }
+  expect(h.store.db.prepare("UPDATE budget_proposals SET body=' '||body WHERE group_id='archive-0'").run().changes).toBe(1);
+  const counters = installControlReadCounters(h.store);
+  cleanups.push(async () => counters.restore());
+  const proposalReads = () => counters.snapshot().executions.filter(read => read.sql.includes("FROM budget_proposals WHERE group_id=?")).length;
+  const full = await h.get("summary");
+  expect(JSON.parse(full.text).unreadable).toEqual([expect.objectContaining({groupId:"archive-0"})]);
+  const fullReads = proposalReads();
+  expect(fullReads).toBeGreaterThanOrEqual(30);
+  counters.reset();
+  const narrow = await h.get(currentRoute);
+  expect(fullReads - proposalReads()).toBeGreaterThanOrEqual(30);
+  expect(narrow.status).toBe(200);
+  expect(JSON.parse(narrow.text).groups[0]).toEqual({groupId:"archive-0",repoId:"repo",state:"archived"});
+  expect(JSON.parse(narrow.text).archivedGroups).toBe(30);
+  expect(Buffer.byteLength(narrow.text)).toBeLessThan(Buffer.byteLength(full.text)/2);
+  h.setOverride(await legacyRefusal(h),currentRoute);
+  const fallback = JSON.parse((await h.cli("--json")).stdout).body;
+  expect(fallback.archivedGroups).toBe(29);
+  expect(fallback.unreadable).toEqual(JSON.parse(full.text).unreadable);
+});
+
+it("uses live identity after an indexed archive changes project and after it is reopened", async () => {
+  const h = await setup(true);
+  h.importDeferred("moved");
+  h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.archived',json(?)) WHERE id='moved'")
+    .run('{"at":100,"actor":"human"}');
+  expect(advanceGroupMembership(h.store)).toEqual({ kind: "pending", visited: 0 });
+  expect(advanceGroupMembership(h.store).kind).toBe("ready");
+  // Model a terminal fact with matching kind but stale repo metadata after a prior writer processed the dirty key.
+  h.store.db.prepare("UPDATE derived_group_terminal SET repo_id='other-repo' WHERE id='moved'").run();
+  const first = await h.get(currentRoute);
+  expect(first.status).toBe(200);
+  expect(JSON.parse(first.text).groups).toContainEqual({groupId:"moved",repoId:"repo",state:"archived"});
+  h.store.db.prepare("UPDATE groups SET body=json_remove(body,'$.archived') WHERE id='moved'").run();
+  const reopen = await h.get(currentRoute);
+  expect(reopen.status).toBe(200);
+  expect(JSON.parse(reopen.text)).toMatchObject({archivedGroups:0,totalGroups:2});
+  expect(JSON.parse(reopen.text).groups.filter((row: {groupId:string}) => row.groupId === "moved"))
+    .toEqual([expect.objectContaining({groupId:"moved",repoId:"repo",goal:"ship"})]);
+});
+
+it("does not read full history after malformed current success or a refusal other than route-not-found", async () => {
+  const h = await setup();
+  const absence = await legacyRefusal(h);
+  for (const override of [{status:200,body:{schema:"orca-control-group-list-current-v1"}},
+    {status:404,body:{error:{...absence.body.error,code:"group-not-found"}}}]) {
+    h.setOverride(override,currentRoute);
+    const answer = await h.cli("--json");
+    expect(answer.paths).toEqual([currentRoute]);
+    expect(answer.code).not.toBe(0);
+  }
+  for (const flags of [["--full"],["--json","--full","--fields","goal"]]) {
+    const answer = await h.cli(...flags);
+    expect(answer.paths).toEqual([]);
+    expect(answer.code).not.toBe(0);
+  }
 });
 
 it("falls back once after the old socket's validated 404 and keeps the CLI and MCP headers", async () => {
@@ -199,4 +301,5 @@ it("rejects invalid field queries over the socket and keeps the route off the we
   if (address === null || typeof address === "string") throw new Error("expected a local HTTP listener");
   expect((await fetch(`http://127.0.0.1:${address.port}${base}summary`)).status).toBe(200);
   expect((await fetch(`http://127.0.0.1:${address.port}${base}${probe}`)).status).toBe(404);
+  expect((await fetch(`http://127.0.0.1:${address.port}${base}${currentRoute}`)).status).toBe(404);
 });

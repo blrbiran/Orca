@@ -10,6 +10,9 @@ import { fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
 useFakePanels();
 
 const RAW: Record<string, unknown> = {
+  "group-list-current": { schema: "orca-control-group-list-current-v1", epoch: "e", changeSeq: 5, dispatchBlocked: false,
+    totalGroups: 1, archivedGroups: 0, closedGroups: 0, groups: [{ groupId: "g-alpha", repoId: "repo-1", state: "running",
+      commandRevision: 5, projectionSeq: 5, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0, executionPending: true }] },
   "summary": { schema: "orca-control-summary-v1", groups: [{ groupId: "g-alpha", state: "running", commandRevision: 5 }] },
   "projects": { source: "command-line", projects: [{ projectKey: "proj", name: "proj", path: "/repos/proj", controlRepoId: "repo-1" }] },
   "repositories/repo-1/workspace": { schema: "orca-repository-workspace-v1", repoId: "repo-1", workspaceMode: "worktree", revision: 7 },
@@ -57,7 +60,8 @@ describe("global flags before the command (#142)", () => {
     const p = await panel();
     const { code, stdout } = await run(["--json", "group", "list", "--control-state-dir", p.dir]);
     expect(code).toBe(0);
-    expect(JSON.parse(stdout)).toMatchObject({ schema: "orca-cli-response-v1", status: 200, body: RAW.summary });
+    // #646: --json still uses the default read in either position; that read has a versioned inventory now.
+    expect(JSON.parse(stdout)).toEqual({ schema: "orca-cli-response-v1", status: 200, body: RAW["group-list-current"] });
   });
 
   it("a moved flag lands before a `--`, so it stays a flag and is not read as a positional", async () => {

@@ -75,7 +75,7 @@ command topic to discover the flags available in the installed version.
 
 ### `orca group`
 
-- `orca group list [--fields <fields>]` — every group (with --project, that project's): id, repository, state, revision, goal
+- `orca group list [--full] [--fields <fields>]` — every group (with --project, that project's); default JSON is a versioned inventory with id, repository and state only for archived/closed groups
 - `orca group orphans [--details]` — groups whose repository belongs to no registered project (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible
 - `orca group show <group> [--runs <runs>]` — one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view
 - `orca group brief <group>` — one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`

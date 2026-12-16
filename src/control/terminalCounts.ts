@@ -166,6 +166,11 @@ function terminalKeys(store: ControlStore, mode?: MembershipRead): Map<string, T
   return keys;
 }
 
+/** Inventory reads live repository ids, not possibly stale same-kind facts from older writers. */
+export function liveTerminalGroupRows(store: ControlStore) {
+  return [...liveKeys(store)].map(([groupId, { repoId, kind }]) => ({groupId,repoId,state:kind}));
+}
+
 /** Every group classified live: the oracle. O(groups). */
 export function liveTerminalCounts(store: ControlStore): TerminalCount[] {
   return sorted(tallyOf(liveKeys(store)));

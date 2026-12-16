@@ -16,7 +16,8 @@ describe("orca group list goal summaries (#688)", () => {
       { groupId: "g-beta", repoId: "repo-1", state: "ready", commandRevision: 2 },
     ] };
     const w = await world({}, { "GET summary": { status: 200, body: summary } });
-    const json = await cli(["group", "list", "--json"], w.dir);
+    // #646: explicit full JSON is the old byte-shape oracle.
+    const json = await cli(["group", "list", "--json", "--full"], w.dir);
     expect(json.code, json.stderr).toBe(0);
     expect(json.json().body).toEqual(summary);
 

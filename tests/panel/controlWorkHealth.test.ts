@@ -560,7 +560,8 @@ it("keeps doctor and all-field JSON group list on their legacy reads", async () 
   const h = await setup();
   const doctor = await h.cli("doctor");
   expect(healthReads(doctor.requests)).toEqual(["summary", "recovery"]);
-  const groups = await h.cli("group", "list", "--json");
+  // #646: the old all-field view remains the oracle for explicit full JSON.
+  const groups = await h.cli("group", "list", "--json", "--full");
   expect(groups.code).toBe(0);
   expect(healthReads(groups.requests)).toEqual(["summary"]);
   expect(JSON.parse((await h.get("summary")).text)).toEqual(JSON.parse(groups.stdout).body);
