@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "runId": "orca-dev-15e832bb",
+  "runtime": "claude-code",
+  "sessionRef": "15e832bb-e206-4f1c-9d2a-9da6bdef34e4",
+  "writtenAt": "2026-12-16T02:18:39.092Z",
+  "head": "a3961f181af5a8f9e3f5363d1c3e66dde9b95076",
+  "level": {
+    "kind": "reading",
+    "level": 338482,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "Read final ccmem merged gate and write three handoffs",
+    "Check actual remote refs after permitted publication"
+  ],
+  "open": [
+    "ccmem reversal is isolated offline only; no production writer or v1 fix",
+    "Orca Board duplicate removed, affected candidate and merged gates passed",
+    "Default group list narrow read remains separate"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "Name private hook and Orca-run evaluation sources and private outputs"
+    },
+    {
+      "kind": "named-authorization",
+      "what": "Name the Pi package for isolated actual-host qualification if revisited"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "npm test -- --base <Board-fix-parent> --maxWorkers=2 --force",
+      "exitCode": 1,
+      "commit": "a3961f181af5a8f9e3f5363d1c3e66dde9b95076",
+      "observedAt": "2026-12-16T02:17:46.833Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-15e832bb-S9P8lv/1.txt"
+    },
+    {
+      "command": "npm test -- --test-concurrency=1 --test-reporter=dot",
+      "exitCode": 1,
+      "commit": "a3961f181af5a8f9e3f5363d1c3e66dde9b95076",
+      "observedAt": "2026-12-16T02:18:38.978Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-15e832bb-S9P8lv/2.txt"
+    }
+  ]
+}
