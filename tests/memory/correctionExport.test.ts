@@ -84,6 +84,12 @@ describe("the memory text (As-built template)", () => {
     expect(text).toMatch(/\[decision run-1\/agent-0; correction c1\]$/);
   });
 
+  it("preserves attribution when a debug-authored landed choice is clipped", () => {
+    const text = correctionMemoryText(correction(), null, { chose: "choice ".repeat(25) + "（agent 写，人未填）", because: "landed reason" });
+    expect(text).toContain("（agent 写，人未填）");
+    expect(text).toContain("Because: landed reason.");
+  });
+
   it("a pending-decision correction without a ledger row names the run and the pending item", () => {
     const text = correctionMemoryText(correction({ decisionId: undefined, runId: "run-9", pendingId: "p-2", kind: "wrong", chose_instead: undefined }), null);
     expect(text).toBe("Orca correction: the person ruled an agent's pending decision p-2 of run run-9 wrong. Because: the mutex does not survive a restart." +
@@ -397,10 +403,15 @@ describe("closed corrections reach ccmem through readCorrectionList", { timeout:
     const calls: Array<{ verb: string; input: unknown }> = [];
     const logs: string[] = [];
     const deps: CorrectionExporterDeps = {
-      ccmemBin: "/fake", env: {}, correctionsDir: dir,
+      ccmemBin: "/fake", env: { GIT_DIR: join(h.root, "other-git"), CCMEM_DATA_ROOT: join(h.root, "memory") }, correctionsDir: dir,
       listCorrections: (options) => readCorrectionsForPublication(source, options),
       log: (line) => logs.push(line),
-      call: async (_b, _e, cwd, verb, input) => { expect(cwd).toBe(repo); calls.push({ verb, input }); return { kind: "ok", body: { memoryId: 1 } }; },
+      call: async (_b, env, cwd, verb, input) => {
+        expect(cwd).toBe(repo);
+        if (when === "panel-alias") expect(env).toEqual({ CCMEM_DATA_ROOT: join(h.root, "memory") });
+        calls.push({ verb, input });
+        return { kind: "ok", body: { memoryId: 1 } };
+      },
     };
     // Open: nothing is written.
     expect((await exportCorrectionsPass(deps)).upserted).toEqual([]);
@@ -425,6 +436,23 @@ describe("closed corrections reach ccmem through readCorrectionList", { timeout:
       expect((await exportCorrectionsPass(deps)).upserted).toEqual([]);
       expect(logs.at(-1)).toContain("source unavailable: target");
       g(repo, ["switch", "-q", "main"]);
+    }
+    if (when === "at-close") {
+      await writeFile(closingPath, [decision, overturned, { ...overturned, correctionId: "unrelated-correction" }].map(x => JSON.stringify(x)).join("\n") + "\n");
+      g(repo, ["add", ".decisions"]); g(repo, ["commit", "-qm", "add a conflicting claim on the same closing"]);
+      expect((await exportCorrectionsPass(deps)).upserted).toEqual([]);
+      expect(logs.at(-1)).toContain("source unavailable: overturn");
+      await writeFile(closingPath, `${JSON.stringify(decision)}\n${JSON.stringify(overturned)}\n`);
+      g(repo, ["add", ".decisions"]); g(repo, ["commit", "-qm", "remove the conflicting claim"]);
+    }
+    if (when === "panel-alias") {
+      const last = await recordNewCorrection(dir, correctionRowFrom({ projectKey: "unavailable", runId: "r-later", kind: "wrong",
+        because: "a separate project's correction", by: "owner@example.invalid" }, () => new Date("2026-10-21T02:15:00.000Z")), { again: false });
+      const selected = await readCorrectionsForPublication({ ...source, repoIdOfProjectKey: (key: string) => {
+        if (key === last.projectKey) throw new Error("fixture repository lookup unavailable");
+        return source.repoIdOfProjectKey(key);
+      } });
+      expect(selected.map(({ correction, source }) => [correction.id, source.state])).toEqual([[recorded.id, "landed"], [last.id, "unavailable"]]);
     }
     const closed = (await readCorrectionList(source))[0];
     expect(closed).toEqual({ correction: recorded, repoId: "repo", debugGroups: [],

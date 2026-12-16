@@ -33,11 +33,15 @@ function add(index: Map<string, LedgerLine[]>, key: string, line: LedgerLine): v
 
 function indexLedger(lines: LedgerLine[]) {
   const decisions = new Map<string, LedgerLine[]>();
-  const edges = new Map<string, LedgerLine[]>();
+  const edges = { correction: new Map<string, LedgerLine[]>(), run: new Map<string, LedgerLine[]>(), successor: new Map<string, LedgerLine[]>() };
   for (const line of lines) {
     const row = fields(line.value);
     if (row.ev === "decision" && typeof row.id === "string") add(decisions, row.id, line);
-    if (row.ev === "overturned" && typeof row.correctionId === "string") add(edges, row.correctionId, line);
+    if (row.ev === "overturned") {
+      if (typeof row.correctionId === "string") add(edges.correction, row.correctionId, line);
+      if (typeof row.run === "string") add(edges.run, row.run, line);
+      if (typeof row.replacedBy === "string") add(edges.successor, row.replacedBy, line);
+    }
   }
   return { decisions, edges };
 }
@@ -50,7 +54,9 @@ export function correctionPublicationObserver(options?: GitOptions) {
   } };
   async function readTarget(repo: string, ref: string) {
     try {
-      const oid = (await git(repo, [...QUIET_GIT, "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], gitOptions)).trim();
+      const oid = (await git(repo, [...QUIET_GIT, "show-ref", "--verify", "--hash", "--", ref], gitOptions)).trim();
+      if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid) ||
+          (await git(repo, [...QUIET_GIT, "cat-file", "-t", oid], gitOptions)).trim() !== "commit") return null;
       let repoTrees = trees.get(repo);
       if (repoTrees === undefined) trees.set(repo, repoTrees = new Map());
       let tree = repoTrees.get(oid);
@@ -81,7 +87,11 @@ export function correctionPublicationObserver(options?: GitOptions) {
     if (closings.length !== 1 || !decision.success || decision.data.run !== fixRunId || !closesCorrection(decision.data, closingId, correction.id)) {
       return { state: "unavailable", reason: "closing" };
     }
-    const edges = observed.edges.get(correction.id) ?? [];
+    const edges = [...new Set([
+      ...observed.edges.correction.get(correction.id) ?? [],
+      ...observed.edges.run.get(fixRunId) ?? [],
+      ...observed.edges.successor.get(closingId) ?? [],
+    ])];
     let original: DecisionEvent | null = null;
     if (correction.decisionId !== undefined) {
       const originals = observed.decisions.get(correction.decisionId) ?? [];
@@ -89,7 +99,7 @@ export function correctionPublicationObserver(options?: GitOptions) {
       if (originals.length !== 1 || !row.success) return { state: "unavailable", reason: "original" };
       original = row.data;
       const edge = overturnedEventSchema.safeParse(edges[0]?.value);
-      if (edges.length !== 1 || edges[0]?.path !== closing.path || !edge.success || edge.data.id !== original.id ||
+      if (edges.length !== 1 || edges[0]?.sourceFile !== closing.sourceFile || !edge.success || edge.data.id !== original.id || edge.data.correctionId !== correction.id ||
           edge.data.run !== fixRunId || edge.data.replacedBy !== closingId || original.id === closingId) {
         return { state: "unavailable", reason: "overturn" };
       }

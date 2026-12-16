@@ -92,7 +92,7 @@ export interface CorrectionListDeps {
  * current branch, a closing there being by hand. A correction whose repository is not configured is open. Reads only:
  * no fetch, no write. A store line that does not parse refuses by name (corrections-store-unreadable).
  */
-async function* correctionCandidates(deps: CorrectionListDeps, options?: GitOptions) {
+async function* correctionCandidates(deps: CorrectionListDeps, options?: GitOptions, isolateRouteErrors = false) {
   let withdrawals: Awaited<ReturnType<typeof readWithdrawals>>;
   try { withdrawals = await readWithdrawals(deps.correctionsDir); }
   catch (error) {
@@ -109,13 +109,19 @@ async function* correctionCandidates(deps: CorrectionListDeps, options?: GitOpti
   }
   for (const correction of corrections) {
     options?.signal?.throwIfAborted();
-    const repository = await repositoryOf(deps, correction.projectKey, options);
+    let routeUnavailable = false;
+    const repository = await repositoryOf(deps, correction.projectKey, options).catch((error: unknown) => {
+      if (!isolateRouteErrors) throw error;
+      options?.signal?.throwIfAborted();
+      routeUnavailable = true;
+      return null;
+    });
     options?.signal?.throwIfAborted();
     const marks = debugGroupIds(deps.store, correction.id).map((groupId) => {
       const group = readGroup(deps.store, groupId);
       return { groupId, mark: requireDebugMark(group), live: debugGroupLive(deps.store, groupId), state: String((group as { status?: unknown }).status) };
     });
-    yield { correction, repository, marks, group: marks.at(-1), withdrawn: withdrawnBy.get(correction.id) ?? null };
+    yield { correction, repository, routeUnavailable, marks, group: marks.at(-1), withdrawn: withdrawnBy.get(correction.id) ?? null };
   }
 }
 
@@ -144,9 +150,9 @@ export async function readCorrectionsForPublication(deps: CorrectionListDeps, op
   const observe = correctionPublicationObserver(gitOptions);
   const branches = new Map<string, Promise<string>>();
   const items: CorrectionPublicationItem[] = [];
-  for await (const { correction, repository, group, withdrawn } of correctionCandidates(deps, gitOptions)) {
+  for await (const { correction, repository, routeUnavailable, group, withdrawn } of correctionCandidates(deps, gitOptions, true)) {
     const repositoryPath = repository?.path ?? null;
-    let source: CorrectionPublicationItem["source"] = { state: "open" };
+    let source: CorrectionPublicationItem["source"] = routeUnavailable ? { state: "unavailable", reason: "target" } : { state: "open" };
     if (repositoryPath !== null && withdrawn === null) {
       try {
         const { target, fallback } = await selectedTarget(deps.store, group, () => {

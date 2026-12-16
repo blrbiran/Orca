@@ -60,7 +60,7 @@ async function repository() {
   await mkdir(repo, { mode: 0o700 });
   await mkdir(correctionsDir, { mode: 0o700 });
   const env = fixtureEnvironment(root);
-  const git = (args: string[], input?: string): string => execFileSync("git", [
+  const git = (args: string[], input?: string | Buffer): string => execFileSync("git", [
     "-c", "user.name=Orca Fixture", "-c", "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null", ...args,
   ], { cwd: repo, encoding: "utf8", env, input, timeout: 5_000, maxBuffer: 256 * 1024 }).trim();
   git(["init", "-q", "-b", "work"]);
@@ -81,7 +81,7 @@ async function repository() {
     env: { ...Object.fromEntries(Object.keys(process.env).map((key) => [key, undefined])), ...env } };
   const observe = (afterResolve?: (oid: string) => void, namedRef = ref, target = correction) =>
     observeCorrectionSource({ repo, ref: namedRef, correction: target, fixRunId, gitOptions, afterResolve });
-  return { root, repo, correctionsDir, env, git, commit, a, b, observe };
+  return { root, repo, correctionsDir, env, git, gitOptions, commit, a, b, observe };
 }
 
 async function withFixtureEnvironment<T>(env: NodeJS.ProcessEnv, run: () => Promise<T>): Promise<T> {
@@ -116,6 +116,28 @@ describe("one immutable Git object for correction evidence", () => {
     }));
     expect(result.upserted).toEqual([correction.id]);
     expect(sent).toEqual([{ cwd: r.repo, verb: "upsert", input: { version: 1, id: correction.id, content: textA } }]);
+  });
+
+  it("does not treat a similarly named tag as the target ref", async () => {
+    const r = await repository();
+    const missing = "refs/remotes/fixture/main";
+    r.git(["update-ref", `refs/tags/${missing}`, r.a]);
+    // Prove the alias is actually recognized by the generic Git lookup.
+    expect(r.git(["rev-parse", "--verify", `${missing}^{commit}`])).toBe(r.a);
+    expect(await correctionPublicationObserver(r.gitOptions)(r.repo, missing, correction, fixRunId)).toEqual({ state: "unavailable", reason: "tree" });
+  });
+
+  it("does not merge a closing and overturn from distinct Git paths that decode alike", async () => {
+    const r = await repository();
+    const entries = [original, closing.decision, closing.overturned].map((row, index) => {
+      const blob = r.git(["hash-object", "-w", "--stdin"], `${JSON.stringify(row)}\n`);
+      return Buffer.concat([Buffer.from(`100644 blob ${blob}\t`), Buffer.from([0xfd + index]), Buffer.from(".jsonl\0")]);
+    });
+    const ledger = r.git(["mktree", "-z"], Buffer.concat(entries));
+    const tree = r.git(["mktree"], `040000 tree ${ledger}\t.decisions\n`);
+    const oid = r.git(["commit-tree", tree, "-m", "closing and edge in separate files"]);
+    r.git(["update-ref", ref, oid, r.a]);
+    expect(await correctionPublicationObserver(r.gitOptions)(r.repo, ref, correction, fixRunId)).toEqual({ state: "unavailable", reason: "overturn" });
   });
 
   it("renders A after the ref moves and observes open at B on a fresh read", async () => {

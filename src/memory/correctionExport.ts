@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, open, readFile, rename } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { AGENT_WRITTEN } from "../corrections/derive.js";
 import { isDirProjectKey } from "../corrections/projectKey.js";
 import type { Correction } from "../corrections/schema.js";
 import { describeCorrectionTarget } from "../corrections/target.js";
@@ -85,7 +86,9 @@ export function correctionMemoryText(correction: Correction, decision: Corrected
     ? `Orca correction: the person ruled ${named} ${kind}.`
     : `Orca correction: for "${clip(oneLine(decision.question), 100)}" an agent chose "${clip(oneLine(decision.chose), 100)}"; the person ruled it ${kind}.`;
   const chose = landed?.chose ?? correction.chose_instead;
-  const instead = chose === undefined ? "" : ` Instead: "${clip(oneLine(chose), 120)}".`;
+  const authorship = landed?.chose.endsWith(AGENT_WRITTEN) === true ? AGENT_WRITTEN : "";
+  const clippedChoice = chose === undefined ? null : clip(oneLine(chose.slice(0, chose.length - authorship.length)), 120 - authorship.length) + authorship;
+  const instead = clippedChoice === null ? "" : ` Instead: "${clippedChoice}".`;
   const tail = ` [${target}; correction ${correction.id}]`;
   const room = MEMORY_MAX_CHARS - head.length - instead.length - tail.length - " Because: .".length;
   const text = `${head}${instead} Because: ${clip(oneLine(landed?.because ?? correction.because), Math.max(room, 20))}.${tail}`;
@@ -145,6 +148,8 @@ export interface PassResult { upserted: string[]; withdrawn: string[]; refused: 
 export async function exportCorrectionsPass(deps: CorrectionExporterDeps, signal?: AbortSignal): Promise<PassResult> {
   const now = deps.now ?? Date.now;
   const call = deps.call ?? callCcmemCorrection;
+  // ccmem resolves its project with Git in cwd; keep the same unredirected repository as the source observer.
+  const receiverEnv = Object.fromEntries(Object.entries(deps.env).filter(([key]) => !key.startsWith("GIT_")));
   const result: PassResult = { upserted: [], withdrawn: [], refused: [], failed: [] };
   const options: GitOptions = { timeoutMs: GIT_READ_TIMEOUT_MS, ...(signal === undefined ? {} : { signal }) };
   const file = await readExports(deps.correctionsDir);
@@ -167,6 +172,10 @@ export async function exportCorrectionsPass(deps: CorrectionExporterDeps, signal
     }
     const row = file.rows[id];
     const repo = item.repositoryPath;
+    if (item.source.state === "unavailable" && (item.withdrawn === null || repo === null)) {
+      deps.log?.(`orca-ccmem: correction ${id} source unavailable: ${item.source.reason}\n`);
+      continue;
+    }
     if (repo === null || !isAbsolute(repo)) continue;
     const retryLater = row?.state === "failed" && row.nextAttemptAt > now();
     let outcome: { verb: "upsert" | "withdraw"; sha: string; answer: CcmemCallResult } | null = null;
@@ -175,18 +184,15 @@ export async function exportCorrectionsPass(deps: CorrectionExporterDeps, signal
       // failed upsert may still have committed (a timeout after ccmem's COMMIT), so it is withdrawn too.
       const wrote = row?.state === "exported" || row?.state === "failed";
       if (!wrote || retryLater) continue;
-      outcome = { verb: "withdraw", sha: "", answer: await call(deps.ccmemBin, deps.env, repo, "withdraw", { version: 1, id }) };
+      outcome = { verb: "withdraw", sha: "", answer: await call(deps.ccmemBin, receiverEnv, repo, "withdraw", { version: 1, id }) };
     } else if (item.source.state === "landed") {
       const content = correctionMemoryText(item.correction, item.source.original, item.source.decision);
       signal?.throwIfAborted();
       const sha = sha256(content);
       if ((row?.state === "exported" || row?.state === "refused") && row.sha256 === sha) continue;
       if (retryLater && row?.state === "failed" && row.sha256 === sha) continue;
-      outcome = { verb: "upsert", sha, answer: await call(deps.ccmemBin, deps.env, repo, "upsert", { version: 1, id, content }) };
-    } else {
-      if (item.source.state === "unavailable") deps.log?.(`orca-ccmem: correction ${id} source unavailable: ${item.source.reason}\n`);
-      continue;
-    }
+      outcome = { verb: "upsert", sha, answer: await call(deps.ccmemBin, receiverEnv, repo, "upsert", { version: 1, id, content }) };
+    } else continue;
     const at = now();
     const { verb, sha, answer } = outcome;
     if (answer.kind === "ok") {

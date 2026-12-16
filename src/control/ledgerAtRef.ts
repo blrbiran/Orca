@@ -15,7 +15,7 @@ import { QUIET_GIT } from "./workspace.js";
  */
 export type DecisionWhere = "working-tree" | "target" | "group-branch";
 export type LedgerSource = { where: DecisionWhere; ref: string | null };
-export type LedgerLine = { path: string; value: unknown };
+export type LedgerLine = { path: string; value: unknown; sourceFile?: number };
 
 /** Every non-blank line of `text` that parses as JSON; an unparseable one is skipped, as readLedgerLeniently does. */
 function parseLines(path: string, text: string): LedgerLine[] {
@@ -57,7 +57,10 @@ export async function readLedgerAtCommit(repo: string, commit: string, options?:
     });
     remaining -= bytes.length;
     if (remaining < 0) throw new Error("ledger byte budget exceeded");
-    for (const line of parseLines(path, bytes.toString("utf8"))) lines.push(line);
+    for (const line of parseLines(path, bytes.toString("utf8"))) {
+      // Distinct Git filenames can display as the same UTF-8 string. Bounded proofs compare the listing entry, not its display name.
+      lines.push(budget === undefined ? line : { ...line, sourceFile: budget.blobs - blobs });
+    }
   }
   return lines;
 }
