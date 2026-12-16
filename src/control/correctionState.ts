@@ -5,13 +5,14 @@ import type { Correction } from "../corrections/schema.js";
 import { readCorrections } from "../corrections/store.js";
 import { CORRECTION_WITHDRAWALS_UNREADABLE, readWithdrawals } from "../corrections/withdrawals.js";
 import { git, type GitOptions } from "../scheduler/gitExec.js";
+import { closesCorrection, correctionPublicationObserver, type CorrectionPublicationItem } from "./correctionPublication.js";
 import { requireDebugMark, type ClosingRecord, type DebugMark } from "./debugChecks.js";
 import { debugGroupIds, debugGroupLive, repositoryOf } from "./debugGroup.js";
 import { ControlError } from "./errors.js";
 import { integrationTargetRef, readLedgerAtRef } from "./ledgerAtRef.js";
 import { readGroup } from "./queries.js";
 import type { ControlStore } from "./store.js";
-import { QUIET_GIT } from "./workspace.js";
+import { QUIET_GIT, unsetInheritedGitEnv } from "./workspace.js";
 
 /**
  * Debug-task design §12.1 (controller ruling C1, plan Task 6): a correction is closed when the ref's tree holds its
@@ -24,11 +25,7 @@ export async function correctionClosedAtRef(repo: string, ref: string, correctio
   const lines = await readLedgerAtRef(repo, ref, options);
   if (lines === null) return false;
   const id = `${fixRunId}/1`;
-  return lines.some(({ value }) => {
-    if (typeof value !== "object" || value === null) return false;
-    const row = value as { ev?: unknown; id?: unknown; evidence?: unknown };
-    return row.ev === "decision" && row.id === id && Array.isArray(row.evidence) && row.evidence.includes(`correction ${correctionId}`);
-  });
+  return lines.some(({ value }) => closesCorrection(value, id, correctionId));
 }
 
 /** The fix run id a correction's closing rows are written under (by `--close` and by a debug landing alike). */
@@ -95,7 +92,7 @@ export interface CorrectionListDeps {
  * current branch, a closing there being by hand. A correction whose repository is not configured is open. Reads only:
  * no fetch, no write. A store line that does not parse refuses by name (corrections-store-unreadable).
  */
-export async function readCorrectionList(deps: CorrectionListDeps, options?: GitOptions): Promise<CorrectionListItemV1[]> {
+async function* correctionCandidates(deps: CorrectionListDeps, options?: GitOptions) {
   let withdrawals: Awaited<ReturnType<typeof readWithdrawals>>;
   try { withdrawals = await readWithdrawals(deps.correctionsDir); }
   catch (error) {
@@ -104,7 +101,6 @@ export async function readCorrectionList(deps: CorrectionListDeps, options?: Git
     throw error;
   }
   const withdrawnBy = new Map(withdrawals.map((row) => [row.correctionId, { by: row.by, at: row.at }]));
-  const items: CorrectionListItemV1[] = [];
   let corrections: Correction[];
   try { corrections = await readCorrections(deps.correctionsDir); }
   catch (error) {
@@ -119,18 +115,54 @@ export async function readCorrectionList(deps: CorrectionListDeps, options?: Git
       const group = readGroup(deps.store, groupId);
       return { groupId, mark: requireDebugMark(group), live: debugGroupLive(deps.store, groupId), state: String((group as { status?: unknown }).status) };
     });
-    const newest = marks.at(-1);
-    let closed: CorrectionClosedState = { state: "open" };
-    if (repository !== null) {
-      const groupTarget = newest === undefined ? null : await integrationTargetRef(deps.store, newest.groupId);
-      closed = await correctionClosedState(repository.path, correction,
-        groupTarget === null ? { ref: await currentBranchRef(repository.path, options), via: "by-hand" } : { ref: groupTarget, via: closedVia(newest!.mark) }, options);
-    }
-    items.push({
-      correction, repoId: repository?.repoId ?? null,
+    yield { correction, repository, marks, group: marks.at(-1), withdrawn: withdrawnBy.get(correction.id) ?? null };
+  }
+}
+
+async function selectedTarget(store: ControlStore, group: { groupId: string; mark: DebugMark } | undefined, branch: () => Promise<string>) {
+  const integrated = group === undefined ? null : await integrationTargetRef(store, group.groupId);
+  const target: ClosedTarget = integrated === null ? { ref: await branch(), via: "by-hand" } : { ref: integrated, via: closedVia(group!.mark) };
+  return { target, fallback: integrated === null };
+}
+
+export async function readCorrectionList(deps: CorrectionListDeps, options?: GitOptions): Promise<CorrectionListItemV1[]> {
+  const items: CorrectionListItemV1[] = [];
+  for await (const { correction, repository, marks, group, withdrawn } of correctionCandidates(deps, options)) {
+    const path = repository?.path;
+    const closed = path === undefined ? { state: "open" as const } : await correctionClosedState(path, correction,
+      (await selectedTarget(deps.store, group, () => currentBranchRef(path, options))).target, options);
+    items.push({ correction, repoId: repository?.repoId ?? null,
       debugGroups: marks.map(({ groupId, mark, live, state }) => ({ groupId, ordinal: mark.ordinal, live, state })),
-      closed, closing: newest?.mark.closing ?? null, withdrawn: withdrawnBy.get(correction.id) ?? null,
-    });
+      closed, closing: group?.mark.closing ?? null, withdrawn });
+  }
+  return items;
+}
+
+/** No private publication evidence is returned via the public correction list. */
+export async function readCorrectionsForPublication(deps: CorrectionListDeps, options?: GitOptions): Promise<CorrectionPublicationItem[]> {
+  const gitOptions = { ...options, env: { ...unsetInheritedGitEnv(), ...options?.env } };
+  const observe = correctionPublicationObserver(gitOptions);
+  const branches = new Map<string, Promise<string>>();
+  const items: CorrectionPublicationItem[] = [];
+  for await (const { correction, repository, group, withdrawn } of correctionCandidates(deps, gitOptions)) {
+    const repositoryPath = repository?.path ?? null;
+    let source: CorrectionPublicationItem["source"] = { state: "open" };
+    if (repositoryPath !== null && withdrawn === null) {
+      try {
+        const { target, fallback } = await selectedTarget(deps.store, group, () => {
+          let branch = branches.get(repositoryPath);
+          if (branch === undefined) branches.set(repositoryPath, branch = currentBranchRef(repositoryPath, gitOptions));
+          return branch;
+        });
+        source = fallback && (!target.ref.startsWith("refs/heads/") || target.ref.startsWith("refs/heads/orca/"))
+          ? { state: "unavailable", reason: "target" }
+          : await observe(repositoryPath, target.ref, correction, fixRunIdOf(correction));
+      } catch {
+        options?.signal?.throwIfAborted();
+        source = { state: "unavailable", reason: "target" };
+      }
+    }
+    items.push({ correction, repositoryPath, withdrawn, source });
   }
   return items;
 }

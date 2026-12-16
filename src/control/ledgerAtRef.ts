@@ -36,15 +36,28 @@ export async function readLedgerAtRef(repo: string, ref: string, options?: GitOp
     if (options?.timeoutMs !== undefined && (error as { killed?: boolean }).killed === true) throw error;
     return null;
   }
+  return readLedgerAtCommit(repo, commit, options);
+}
+
+/** Reads an already resolved commit; a bounded caller gets no partial evidence on overflow. */
+export async function readLedgerAtCommit(repo: string, commit: string, options?: GitOptions, budget?: { bytes: number; blobs: number }): Promise<LedgerLine[]> {
   const listing = await git(repo, [...QUIET_GIT, "ls-tree", "-r", "-z", commit, "--", ".decisions/"], options);
   const lines: LedgerLine[] = [];
+  let remaining = budget?.bytes ?? Infinity;
+  let blobs = budget?.blobs ?? Infinity;
   for (const entry of listing.split("\0").filter(Boolean)) {
     // `<mode> <type> <object>\t<path>`
     const tab = entry.indexOf("\t");
     const path = entry.slice(tab + 1);
     const [, type, object] = entry.slice(0, tab).split(" ");
     if (type !== "blob" || !path.endsWith(".jsonl")) continue;
-    lines.push(...parseLines(path, (await gitBytes(repo, [...QUIET_GIT, "cat-file", "blob", object!], options)).toString("utf8")));
+    if (--blobs < 0) throw new Error("ledger blob budget exceeded");
+    const bytes = await gitBytes(repo, [...QUIET_GIT, "cat-file", "blob", object!], budget === undefined ? options : {
+      ...options, maxBuffer: Math.max(1, Math.min(remaining, options?.maxBuffer ?? remaining)),
+    });
+    remaining -= bytes.length;
+    if (remaining < 0) throw new Error("ledger byte budget exceeded");
+    for (const line of parseLines(path, bytes.toString("utf8"))) lines.push(line);
   }
   return lines;
 }

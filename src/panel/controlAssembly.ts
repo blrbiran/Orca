@@ -31,7 +31,7 @@ import { createTrustedControlConfig, type TrustedControlConfig } from "./control
 import { applyPanelShutdown } from "./controlLifecycle.js";
 import { controlRepoKey } from "./controlOptions.js";
 import { createMultiDirProjects, type MultiDirProjects } from "../control/multiGroup.js";
-import { readCorrectionList } from "../control/correctionState.js";
+import { readCorrectionsForPublication } from "../control/correctionState.js";
 import { createCorrectionExporter } from "../memory/correctionExport.js";
 import type { ControlOptions } from "./server.js";
 import { createOrchestrationPump } from "./orchestrationPump.js";
@@ -396,8 +396,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
   const correctionsDir = input.corrections?.dir;
   const correctionExporter = input.ccmemCorrections === undefined || correctionsDir === undefined ? null : createCorrectionExporter({
     ccmemBin: input.ccmemCorrections.ccmemBin, env: input.ccmemCorrections.env, correctionsDir,
-    listCorrections: (options) => readCorrectionList({ store, correctionsDir, listRepositories: () => config.listRepositories(), repoIdOfProjectKey: controlRepoKey }, options),
-    repositoryPath: (repoId) => config.listRepositories().find((repository) => repository.repoId === repoId)?.path ?? null,
+    listCorrections: (options) => readCorrectionsForPublication({ store, correctionsDir, listRepositories: () => config.listRepositories(), repoIdOfProjectKey: controlRepoKey }, options),
     log: (line) => process.stderr.write(line),
   });
 

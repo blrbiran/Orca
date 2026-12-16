@@ -5,8 +5,7 @@ import { isAbsolute, join } from "node:path";
 import { isDirProjectKey } from "../corrections/projectKey.js";
 import type { Correction } from "../corrections/schema.js";
 import { describeCorrectionTarget } from "../corrections/target.js";
-import type { CorrectionListItemV1 } from "../control/correctionState.js";
-import { readLedgerAtRef } from "../control/ledgerAtRef.js";
+import type { CorrectionPublicationItem } from "../control/correctionPublication.js";
 import type { GitOptions } from "../scheduler/gitExec.js";
 
 /**
@@ -76,7 +75,7 @@ export interface CorrectedDecision { question: string; chose: string }
  * As-built template. Fields are clipped to fixed shares so the person's reason survives a long question: question 100,
  * agent's choice 100, the person's choice 120, the reason whatever is left; the whole text never exceeds MEMORY_MAX_CHARS.
  */
-export function correctionMemoryText(correction: Correction, decision: CorrectedDecision | null): string {
+export function correctionMemoryText(correction: Correction, decision: CorrectedDecision | null, landed?: { chose: string; because: string }): string {
   // Flow engine spec §13.4: the head names the target -- a decision (pending or recorded), a run, or the repository.
   const target = describeCorrectionTarget(correction);
   const kind = correction.kind === "wrong" ? "wrong" : correction.kind === "stale" ? "stale" : "not to the person's taste";
@@ -85,10 +84,11 @@ export function correctionMemoryText(correction: Correction, decision: Corrected
   const head = decision === null
     ? `Orca correction: the person ruled ${named} ${kind}.`
     : `Orca correction: for "${clip(oneLine(decision.question), 100)}" an agent chose "${clip(oneLine(decision.chose), 100)}"; the person ruled it ${kind}.`;
-  const instead = correction.chose_instead === undefined ? "" : ` Instead: "${clip(oneLine(correction.chose_instead), 120)}".`;
+  const chose = landed?.chose ?? correction.chose_instead;
+  const instead = chose === undefined ? "" : ` Instead: "${clip(oneLine(chose), 120)}".`;
   const tail = ` [${target}; correction ${correction.id}]`;
   const room = MEMORY_MAX_CHARS - head.length - instead.length - tail.length - " Because: .".length;
-  const text = `${head}${instead} Because: ${clip(oneLine(correction.because), Math.max(room, 20))}.${tail}`;
+  const text = `${head}${instead} Because: ${clip(oneLine(landed?.because ?? correction.because), Math.max(room, 20))}.${tail}`;
   return clip(text, MEMORY_MAX_CHARS);
 }
 
@@ -128,10 +128,8 @@ export interface CorrectionExporterDeps {
   ccmemBin: string;
   env: NodeJS.ProcessEnv;
   correctionsDir: string;
-  /** readCorrectionList, bound to the control store and the panel's repositories. */
-  listCorrections: (options: GitOptions) => Promise<CorrectionListItemV1[]>;
-  /** The repository path of a configured repoId, or null. */
-  repositoryPath: (repoId: string) => string | null;
+  /** The same observation supplies the verified source and the receiver working directory. */
+  listCorrections: (options: GitOptions) => Promise<CorrectionPublicationItem[]>;
   now?: () => number;
   /** Test seam; the real call by default. */
   call?: typeof callCcmemCorrection;
@@ -139,14 +137,6 @@ export interface CorrectionExporterDeps {
 }
 
 export interface PassResult { upserted: string[]; withdrawn: string[]; refused: string[]; failed: string[] }
-
-/** The decision row `decisionId` names at `ref`, or null (a pending target, an unreadable ref, a row not there). */
-async function correctedDecision(repo: string, ref: string, decisionId: string | undefined, options: GitOptions): Promise<CorrectedDecision | null> {
-  if (decisionId === undefined) return null;
-  const lines = await readLedgerAtRef(repo, ref, options);
-  const row = lines?.find(({ value }) => typeof value === "object" && value !== null && (value as { ev?: unknown }).ev === "decision" && (value as { id?: unknown }).id === decisionId)?.value as { question?: unknown; chose?: unknown } | undefined;
-  return typeof row?.question === "string" && typeof row.chose === "string" ? { question: row.question, chose: row.chose } : null;
-}
 
 /**
  * One pass over every correction, one ccmem call at a time (ccmem takes its write lock per call). The file is written
@@ -176,7 +166,7 @@ export async function exportCorrectionsPass(deps: CorrectionExporterDeps, signal
       continue;
     }
     const row = file.rows[id];
-    const repo = item.repoId === null ? null : deps.repositoryPath(item.repoId);
+    const repo = item.repositoryPath;
     if (repo === null || !isAbsolute(repo)) continue;
     const retryLater = row?.state === "failed" && row.nextAttemptAt > now();
     let outcome: { verb: "upsert" | "withdraw"; sha: string; answer: CcmemCallResult } | null = null;
@@ -186,14 +176,17 @@ export async function exportCorrectionsPass(deps: CorrectionExporterDeps, signal
       const wrote = row?.state === "exported" || row?.state === "failed";
       if (!wrote || retryLater) continue;
       outcome = { verb: "withdraw", sha: "", answer: await call(deps.ccmemBin, deps.env, repo, "withdraw", { version: 1, id }) };
-    } else if (item.closed.state === "closed") {
-      const content = correctionMemoryText(item.correction, await correctedDecision(repo, item.closed.ref, item.correction.decisionId, options));
+    } else if (item.source.state === "landed") {
+      const content = correctionMemoryText(item.correction, item.source.original, item.source.decision);
       signal?.throwIfAborted();
       const sha = sha256(content);
       if ((row?.state === "exported" || row?.state === "refused") && row.sha256 === sha) continue;
       if (retryLater && row?.state === "failed" && row.sha256 === sha) continue;
       outcome = { verb: "upsert", sha, answer: await call(deps.ccmemBin, deps.env, repo, "upsert", { version: 1, id, content }) };
-    } else continue;
+    } else {
+      if (item.source.state === "unavailable") deps.log?.(`orca-ccmem: correction ${id} source unavailable: ${item.source.reason}\n`);
+      continue;
+    }
     const at = now();
     const { verb, sha, answer } = outcome;
     if (answer.kind === "ok") {

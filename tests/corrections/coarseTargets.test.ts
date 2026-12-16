@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CorrectionListItemV1 } from "../../src/control/correctionState.js";
+import type { CorrectionPublicationItem } from "../../src/control/correctionPublication.js";
 import { deriveCoarseRows } from "../../src/corrections/derive.js";
 import { canonicalCorrectionJson, deriveCorrectionId, deriveFixRunId, type CorrectionRow } from "../../src/corrections/fields.js";
 import { correctionsFile } from "../../src/corrections/paths.js";
@@ -164,14 +164,15 @@ describe("ccmem export of coarse corrections (spec §13.1, §13.4)", () => {
     const dir = await realpath(await mkdtemp(join(tmpdir(), "orca-corr-exports-")));
     const repo = await realpath(await mkdtemp(join(tmpdir(), "orca-corr-repo-")));
     cleanups.push(() => rm(dir, { recursive: true, force: true }), () => rm(repo, { recursive: true, force: true }));
-    const item = (c: Correction): CorrectionListItemV1 => ({
-      correction: c, repoId: "repo", debugGroups: [], closed: { state: "closed", ref: "refs/heads/main", via: "by-hand" }, closing: null, withdrawn: null,
+    const item = (c: Correction): CorrectionPublicationItem => ({
+      correction: c, repositoryPath: repo, withdrawn: null,
+      source: { state: "landed", oid: "fixture", original: null, decision: deriveCoarseRows({ correction: c, choseInstead: "Keep the totals row",
+        undo: { how: "Undo the change" }, at: AT, runId: "orca-fix-00000000", authored: undefined, located: null }).decision },
     });
     const calls: string[] = [];
     const deps: CorrectionExporterDeps = {
       ccmemBin: "/fake/ccmem", env: {}, correctionsDir: dir, now: () => 1,
       listCorrections: async () => [item({ id: "c_dir", ...repoOnly, projectKey: `${DIR_PROJECT_KEY_PREFIX}notes` }), item({ id: "c_git", ...repoOnly })],
-      repositoryPath: (repoId) => (repoId === "repo" ? repo : null),
       call: async (_bin, _env, _cwd, verb, input) => { calls.push(`${verb}:${(input as { id: string }).id}`); return { kind: "ok", body: { memoryId: 1 } }; },
     };
     const result = await exportCorrectionsPass(deps);

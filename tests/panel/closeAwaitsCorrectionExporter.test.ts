@@ -15,9 +15,10 @@ import { until } from "../helpers/loadScale.js";
 // One closed correction of the configured repository, so the pass the pump starts has exactly one ccmem call to make.
 vi.mock("../../src/control/correctionState.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../src/control/correctionState.js")>();
-  return { ...real, readCorrectionList: async (deps: Parameters<typeof real.readCorrectionList>[0]) => [{
+  return { ...real, readCorrectionsForPublication: async (deps: Parameters<typeof real.readCorrectionsForPublication>[0]) => [{
     correction: { id: "c1", projectKey: "example.invalid/o/r", kind: "wrong", because: "why", at: "2026-12-03T00:00:00.000Z", by: "owner" },
-    repoId: deps.listRepositories()[0]!.repoId, debugGroups: [], closed: { state: "closed", ref: "refs/heads/main", via: "by-hand" }, closing: null, withdrawn: null,
+    repositoryPath: deps.listRepositories()[0]!.path, withdrawn: null,
+    source: { state: "landed", oid: "fixture", original: null, decision: { chose: "persist", because: "why" } },
   }] as never };
 });
 

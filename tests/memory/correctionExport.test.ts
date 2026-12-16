@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CorrectionListItemV1 } from "../../src/control/correctionState.js";
-import { readCorrectionList } from "../../src/control/correctionState.js";
+import { readCorrectionsForPublication, readCorrectionList } from "../../src/control/correctionState.js";
+import type { CorrectionPublicationItem } from "../../src/control/correctionPublication.js";
 import { unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { deriveRows } from "../../src/corrections/derive.js";
 import { deriveFixRunId } from "../../src/corrections/fields.js";
@@ -44,6 +45,13 @@ const item = (c: Correction, over: Partial<CorrectionListItemV1> = {}): Correcti
   correction: c, repoId: "repo", debugGroups: [], closed: { state: "closed", ref: "refs/heads/main", via: "by-hand" }, closing: null, withdrawn: null, ...over,
 });
 
+function publicationForFixture(item: CorrectionListItemV1, repo: string): CorrectionPublicationItem {
+  const c = item.correction;
+  return { correction: c, repositoryPath: item.repoId === "repo" ? repo : null, withdrawn: item.withdrawn,
+    source: item.closed.state === "closed" ? { state: "landed", oid: "fixture", original: null,
+      decision: { ...DECISION, chose: c.chose_instead ?? "fixture choice", because: c.because } } : { state: "open" } };
+}
+
 /** A pass world: `items` is what readCorrectionList would answer; `answers` is what each ccmem call returns, in order. */
 async function passWorld(items: () => CorrectionListItemV1[], answers: CcmemCallResult[] = []) {
   const dir = await tempDir("orca-corr-exports-");
@@ -51,8 +59,8 @@ async function passWorld(items: () => CorrectionListItemV1[], answers: CcmemCall
   const calls: Array<{ verb: string; input: Record<string, unknown>; cwd: string }> = [];
   let clock = 1_000_000;
   const deps: CorrectionExporterDeps = {
-    ccmemBin: "/fake/ccmem", env: {}, correctionsDir: dir, listCorrections: async () => items(),
-    repositoryPath: (repoId) => (repoId === "repo" ? repo : null), now: () => clock,
+    ccmemBin: "/fake/ccmem", env: {}, correctionsDir: dir, listCorrections: async () => items().map((row) => publicationForFixture(row, repo)),
+    now: () => clock,
     call: async (_bin, _env, cwd, verb, input) => {
       calls.push({ verb, input: input as Record<string, unknown>, cwd });
       return answers.shift() ?? { kind: "ok", body: { action: "inserted", memoryId: 7 } };
@@ -176,7 +184,7 @@ describe("the exporter", () => {
     const intervalMs = 1000;
     const exporter = createCorrectionExporter({
       ccmemBin: "/fake", env: {}, correctionsDir: "/nonexistent/never", now: () => clock, log: (line) => logs.push(line),
-      listCorrections: async () => { lists += 1; throw new Error("store unreadable"); }, repositoryPath: () => null,
+      listCorrections: async () => { lists += 1; throw new Error("store unreadable"); },
     }, intervalMs);
     expect(await exporter.maybeRun()).toBeNull();
     expect(lists).toBe(1);
@@ -229,7 +237,7 @@ describe("the exporter's stop", () => {
       listing = true;
       await hold;
       signal?.throwIfAborted();
-      return [item(correction())];
+      return [publicationForFixture(item(correction()), w.repo)];
     } });
     const pass = exporter.maybeRun();
     try {
@@ -250,7 +258,7 @@ describe("the exporter's stop", () => {
     let lists = 0, calling = false;
     // The injected delay: the first ccmem call does not answer until released.
     const exporter = createCorrectionExporter({ ...w.deps,
-      listCorrections: async () => { lists += 1; return [item(correction({ id: "c1" })), item(correction({ id: "c2" }))]; },
+      listCorrections: async () => { lists += 1; return ["c1", "c2"].map((id) => publicationForFixture(item(correction({ id })), w.repo)); },
       call: async (...args) => { if (!calling) { calling = true; await held; } return call(...args); } }, 1000);
     const pass = exporter.maybeRun();
     try {
@@ -368,7 +376,7 @@ const g = (cwd: string, args: string[]): string => execFileSync("git", ["-c", "u
   { cwd, encoding: "utf8", stdio: "pipe", env: { ...process.env, ...unsetInheritedGitEnv() } }).trim();
 
 describe("closed corrections reach ccmem through readCorrectionList", { timeout: loadScaledMs(60_000) }, () => {
-  it("a correction closed by hand is written with the decision's text; withdrawing it archives it", async () => {
+  it.each(["recorded", "at-close", "panel-alias"] as const)("publishes the %s choice from the closed decision; withdrawing it archives it", async (when) => {
     const h = await webFixture(undefined, [{ taskId: "a" }], { preferences: { defaultAgent: "claude", perAgent: {} } });
     cleanups.push(async () => { await h.dispose(); });
     const repo = join(h.root, "target");
@@ -380,27 +388,54 @@ describe("closed corrections reach ccmem through readCorrectionList", { timeout:
     g(repo, ["add", ".decisions"]); g(repo, ["commit", "-qm", "ledger"]);
     const dir = join(h.root, "corrections");
     await mkdir(dir, { mode: 0o700 });
-    const recorded = await recordNewCorrection(dir, correctionRowFrom({ projectKey: await projectKeyOf(repo), decisionId: DECISION.id, kind: "not_my_taste",
-      chose_instead: "file lease", because: "it must survive a restart", by: "owner@example.invalid" }, () => new Date("2026-10-21T01:00:00.000Z")), { again: false });
+    const projectKey = when === "panel-alias" ? "my-repo" : await projectKeyOf(repo);
+    const recorded = await recordNewCorrection(dir, correctionRowFrom({ projectKey, decisionId: DECISION.id, kind: "wrong",
+      ...(when === "recorded" ? { chose_instead: "file lease" } : {}),
+      because: "it must survive a restart", by: "owner@example.invalid" }, () => new Date("2026-10-21T01:00:00.000Z")), { again: false });
     const listRepositories = () => [{ repoId: "repo", path: repo }];
+    const source = { store: h.store, correctionsDir: dir, listRepositories, repoIdOfProjectKey: (key: string) => key === "my-repo" ? "repo" : "" };
     const calls: Array<{ verb: string; input: unknown }> = [];
+    const logs: string[] = [];
     const deps: CorrectionExporterDeps = {
-      ccmemBin: "/fake", env: {}, correctionsDir: dir, repositoryPath: (repoId) => listRepositories().find((r) => r.repoId === repoId)?.path ?? null,
-      listCorrections: () => readCorrectionList({ store: h.store, correctionsDir: dir, listRepositories }),
-      call: async (_b, _e, _c, verb, input) => { calls.push({ verb, input }); return { kind: "ok", body: { memoryId: 1 } }; },
+      ccmemBin: "/fake", env: {}, correctionsDir: dir,
+      listCorrections: (options) => readCorrectionsForPublication(source, options),
+      log: (line) => logs.push(line),
+      call: async (_b, _e, cwd, verb, input) => { expect(cwd).toBe(repo); calls.push({ verb, input }); return { kind: "ok", body: { memoryId: 1 } }; },
     };
     // Open: nothing is written.
     expect((await exportCorrectionsPass(deps)).upserted).toEqual([]);
     const { id, ...row } = recorded;
     const fixRunId = deriveFixRunId(row, id);
     const { decision, overturned } = deriveRows({ correction: recorded, original: DECISION, choseInstead: "file lease", undo: { how: "git revert --no-edit HEAD" }, at: "2026-10-21T02:00:00.000Z", runId: fixRunId });
-    await writeFile(join(repo, ".decisions", `${fixRunId}.jsonl`), `${JSON.stringify(decision)}\n${JSON.stringify(overturned)}\n`);
+    const closingPath = join(repo, ".decisions", `${fixRunId}.jsonl`);
+    const beforeClose = g(repo, ["rev-parse", "HEAD"]);
+    if (when === "at-close") {
+      await writeFile(closingPath, `${JSON.stringify(decision)}\n${JSON.stringify({ ...overturned, replacedBy: "unrelated/1" })}\n`);
+      g(repo, ["add", ".decisions"]); g(repo, ["commit", "-qm", "close with the wrong edge"]);
+      expect((await readCorrectionList(source))[0]?.closed.state).toBe("closed");
+      expect((await exportCorrectionsPass(deps)).upserted).toEqual([]);
+      expect(calls).toEqual([]);
+      expect(logs.at(-1)).toContain("source unavailable: overturn");
+    }
+    await writeFile(closingPath, `${JSON.stringify(decision)}\n${JSON.stringify(overturned)}\n`);
     g(repo, ["add", ".decisions"]); g(repo, ["commit", "-qm", "close"]);
+    if (when === "at-close") {
+      g(repo, ["switch", "-qc", "orca/private-work"]);
+      expect((await readCorrectionList(source))[0]?.closed.state).toBe("closed");
+      expect((await exportCorrectionsPass(deps)).upserted).toEqual([]);
+      expect(logs.at(-1)).toContain("source unavailable: target");
+      g(repo, ["switch", "-q", "main"]);
+    }
+    const closed = (await readCorrectionList(source))[0];
+    expect(closed).toEqual({ correction: recorded, repoId: "repo", debugGroups: [],
+      closed: { state: "closed", ref: "refs/heads/main", via: "by-hand" }, closing: null, withdrawn: null });
     expect((await exportCorrectionsPass(deps)).upserted).toEqual([recorded.id]);
-    expect(calls).toEqual([{ verb: "upsert", input: { version: 1, id: recorded.id, content: expect.stringContaining('for "which lock" an agent chose "in-process mutex"') } }]);
+    expect(calls).toEqual([{ verb: "upsert", input: { version: 1, id: recorded.id, content: expect.stringContaining(
+      'for "which lock" an agent chose "in-process mutex"; the person ruled it wrong. Instead: "file lease". Because: it must survive a restart.',
+    ) } }]);
     // Orca refuses to withdraw a closed correction (withdrawals.ts), so the withdraw path is reached only after the
     // closing left the branch (here: the closing commit is reset away) and the person then withdrew it.
-    g(repo, ["reset", "-q", "--hard", "HEAD~1"]);
+    g(repo, ["switch", "-qc", "without-closure", beforeClose]);
     await withdrawCorrection(dir, { correctionId: recorded.id, by: "owner@example.invalid", at: "2026-10-21T03:00:00.000Z", isClosed: () => false });
     expect((await exportCorrectionsPass(deps)).withdrawn).toEqual([recorded.id]);
     expect(calls.at(-1)).toEqual({ verb: "withdraw", input: { version: 1, id: recorded.id } });

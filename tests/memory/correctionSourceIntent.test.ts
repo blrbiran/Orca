@@ -7,7 +7,8 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { correctionClosedState, fixRunIdOf } from "../../src/control/correctionState.js";
+import { fixRunIdOf } from "../../src/control/correctionState.js";
+import { correctionPublicationObserver } from "../../src/control/correctionPublication.js";
 import { deriveRows } from "../../src/corrections/derive.js";
 import type { Correction } from "../../src/corrections/schema.js";
 import type { DecisionEvent } from "../../src/ledger/schema.js";
@@ -23,12 +24,10 @@ const correction: Correction = {
 };
 const original: DecisionEvent = {
   ev: "decision", id: "fixture-run/1", run: "fixture-run", at: "2026-12-16T00:00:00Z", scope: "repo", kind: "interface",
-  question: "Where is A recorded?", chose: "A memory buffer", alternatives: [], because: "Synthetic reason",
+  question: "Where is A recorded?", chose: "A memory buffer", alternatives: [{ option: "disk journal", why_not: "cost" }], because: "Synthetic reason",
   undo: { how: "Restore the journal", cost: "one file", blast_radius: "fixture only" },
 };
 const textA = 'Orca correction: for "Where is A recorded?" an agent chose "A memory buffer"; the person ruled it wrong.'
-  + ' Instead: "disk journal". Because: Recovery needs a record. [decision fixture-run/1; correction fixture-correction]';
-const textB = 'Orca correction: for "Where is B recorded?" an agent chose "B volatile cache"; the person ruled it wrong.'
   + ' Instead: "disk journal". Because: Recovery needs a record. [decision fixture-run/1; correction fixture-correction]';
 const fixRunId = fixRunIdOf(correction);
 const closing = deriveRows({ correction, original, choseInstead: "disk journal", undo: { how: "Restore the journal" },
@@ -97,17 +96,18 @@ function identity(oid: string | null, namedRef = ref) {
 }
 
 describe("one immutable Git object for correction evidence", () => {
-  it("exposes the v1 two-read mismatch at the actual exporter seam", async () => {
+  // Ruling: 2026-12-16 user authorized the necessary criterion change; the approved source slice replaces the
+  // witnessed legacy B publication with the A content from the actual production observer.
+  it("does not read a moved ref again after the production observer prepared a publication", async () => {
     const r = await repository();
     const sent: unknown[] = [];
     const result = await withFixtureEnvironment(r.env, () => exportCorrectionsPass({
       ccmemBin: "/unused-fixture-receiver", env: r.env, correctionsDir: r.correctionsDir,
-      repositoryPath: (id) => id === "fixture-repo" ? r.repo : null,
       listCorrections: async (options) => {
-        const closed = await correctionClosedState(r.repo, correction, { ref, via: "by-hand" }, options);
-        expect(closed).toEqual({ state: "closed", ref, via: "by-hand" });
+        const source = await correctionPublicationObserver(options)(r.repo, ref, correction, fixRunId);
+        expect(source).toMatchObject({ state: "landed", oid: r.a });
         r.git(["update-ref", ref, r.b, r.a]);
-        return [{ correction, closed, repoId: "fixture-repo", debugGroups: [], closing: null, withdrawn: null }];
+        return [{ correction, source, repositoryPath: r.repo, withdrawn: null }];
       },
       call: async (_bin, _env, cwd, verb, input) => {
         sent.push({ cwd, verb, input });
@@ -115,7 +115,7 @@ describe("one immutable Git object for correction evidence", () => {
       },
     }));
     expect(result.upserted).toEqual([correction.id]);
-    expect(sent).toEqual([{ cwd: r.repo, verb: "upsert", input: { version: 1, id: correction.id, content: textB } }]);
+    expect(sent).toEqual([{ cwd: r.repo, verb: "upsert", input: { version: 1, id: correction.id, content: textA } }]);
   });
 
   it("renders A after the ref moves and observes open at B on a fresh read", async () => {
@@ -328,9 +328,9 @@ describe("pending intent through a process interruption (fixture receiver)", () 
     const receiver = startPeer(r.root, "receiver");
     let withdrawn: { by: string; at: string } | null = null;
     const pass = () => withFixtureEnvironment(r.env, () => exportCorrectionsPass({
-      ccmemBin: "/unused-fixture-receiver", env: r.env, correctionsDir: r.correctionsDir, repositoryPath: () => r.repo,
-      listCorrections: async (options) => [{ correction, repoId: "fixture-repo", debugGroups: [], closing: null, withdrawn,
-        closed: await correctionClosedState(r.repo, correction, { ref, via: "by-hand" }, options) }],
+      ccmemBin: "/unused-fixture-receiver", env: r.env, correctionsDir: r.correctionsDir,
+      listCorrections: async (options) => [{ correction, repositoryPath: r.repo, withdrawn,
+        source: withdrawn === null ? await correctionPublicationObserver(options)(r.repo, ref, correction, fixRunId) : { state: "open" } }],
       call: async (_bin, _env, cwd, verb, input) => {
         expect(cwd).toBe(r.repo);
         const legacy = await receiver.ask({ type: "legacy", verb, destination: projectKey, bytes: Buffer.from(JSON.stringify(input)) });
