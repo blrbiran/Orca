@@ -70,6 +70,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - `fix(web): show Board acceptance diagnostics once (#543)` 已快进本地 main，删完全重复的 JSX，不改验收、基线资格、重试或原始诊断。旧码和 clone 还原第二份均见重复元素红，clone 双 diff 0 B。该产品树 Node 22.23.4 用 `TMPDIR=/tmp npm test -- --base <该提交父提交> --maxWorkers=2 --force` 在冻结候选及实际合后独立 clone 各 18 文件／188 过、0 跳、0 延后，exit 0。保留首门在 `flowBoard` 的图片默认值一红；相同用例文件在 base 和候选单跑均绿（重跑），最终两道整门独立通过。会话 T1 检查点已写，其内两条测量在错误位置／参数执行而失败，不是上述验收。
 - 接手先核 Orca 源订正的不可变顺序、接纳和旧写者排他。当前 v1 迟到覆盖未修，#656 保同步，#686 保独立磁盘候选。#699 实读 Pi 1.7.0，`before_agent_start` 缺 `input` 的来源和共同请求标识，继续拒合原候选。#696/#697 等两类具名私有证据和落盘目录；#700 改写与 #701 真实缓存无测量。未启动、未换装、未付费。#646 默认列表窄读未动；#678 接迟到写反例；#539/#543 原 runner、完整 TAP 和绑定回执仍缺；#679/#680 旧宽门不改判。台账未写；发布状态只看 `git ls-remote`。
 
+- 发布读回：ccmem 普通推送成功；Orca 普通推送因跨仓交接内容的公开发布审查被拒，ccloop 因授权首行在粘贴块被拒；均只试一次，未拆提交或改道。随后 `git ls-remote` 核两仓远端仍是轮前；SyncSkill 零改动、本地与远端相同。两仓最新交接留本地 main。
+
 ### 3.上一轮（2026-12-16，Orca 会话 `724800`）—— #694：根据活跃分支解释「继续」的候选，未切换
 
 - 方案是「先确认任务，再按有效证据召回；有来源的新版事实独立落地；按宿主实际请求验投递」。本轮独立规格复审后，ccmem `feature/694-task-lineage-724800` 实现可选 Pi 读取候选；设计及计划以候选树中的 `docs/superpowers/{specs/2026-12-16-task-lineage-and-memory-delivery-design.md,plans/2026-12-16-pi-task-lineage.md}` 为准。既有稳定预留、旧包、`work.memory`、精确 S14 pin 与默认 unary 不动。真实 Pi 1.7.0 的新候选投递命令被自动审查拦下（需具名许可该 Pi 包），未绕过；真实请求的旧 stock 文件证据在下一节。未付费、未量 cache、未换装。
