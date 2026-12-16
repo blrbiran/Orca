@@ -64,7 +64,7 @@ Distinguish run, skip, defer, reuse, and absence of evidence. Do not report comp
 
 ## Rule 15 — Irreversible actions require individual authorization
 
-- A plain `git push origin <ref>` requires the person's own message to start with `allow-push`; this allows normal pushes for that session for 12 hours. `deny-push` revokes it. Approval does not carry to another session.
+- A plain `git push origin <ref>` requires the person's own message to start with `allow-push`; this allows normal pushes for that session for 12 hours, never force, remote deletion, or mirror pushes. `deny-push` revokes it. Approval does not carry to another session. See the Tier 0 gate design, §12.
 - Force operations (`push --force`, `branch -D`, `branch -d -f`, `worktree remove --force`, `worktree prune`), a non-fast-forward merge into `main`, and `gh pr merge` require individual authorization. The Tier 0 gate mechanically blocks these even if the person approves in chat. The person performs them in their own terminal; record them under `awaitingHuman`, not by retrying or rephrasing. See `docs/superpowers/specs/2026-09-18-tier0-gate-design.md`.
 - Git-protected local forms are permitted: `git merge --ff-only` into `main`, `git branch -d` for merged branches, and unforced `git worktree remove`. Agent merges into `main` are fast-forward only.
 - Mutate or inject faults only in a `git clone --local` copy; keep the primary worktree untouched. Prove restoration by the byte counts of `git diff` and `git diff --cached`, not by visual inspection.
@@ -75,10 +75,10 @@ Orca's development rules never relax another repository's rules, especially cclo
 
 ## Rule 17 — Test only redirected external state
 
-- Any path outside the repository that Orca writes must have a redirect such as `ORCA_CORRECTIONS_DIR`. Tests always use isolated roots, never the real user's data.
+- Any path outside the repository that Orca writes must be redirectable by an environment variable such as `ORCA_CORRECTIONS_DIR`. Tests always use isolated roots, never the real user's data.
 - Create directories as `0700` and files as `0600` explicitly; leave the modes of existing files alone. Register every external writer in its spec with the path, trigger, and possible residue on failure.
 
 ## Rule 18 — Test scope
 
-- Every patch set and local main integration uses `npm test`, the affected gate. `scripts/test-affected.mjs` defines the selection and deferral rules. Use its actual receipt; explicit filters and `npm test -- --rerun-failed` are focused runs, not gates. Zero selected files is not a test pass. Report skips and deferrals by name.
+- Every patch set and local main integration uses `npm test`, the affected gate. `scripts/test-affected.mjs` defines the selection and deferral rules. On red, rerun only failed files with `npm test -- --rerun-failed` and report it as a rerun, not a gate. Zero selected files is not a test pass. Report skips and deferrals by name.
 - Run `npm run test:full` only for releases or an explicit request. The full gate reuses a green stamp on the same clean tree unless explicitly forced. Full/release testing is not an iteration or merge prerequisite. Run `ORCA_RELEASE_TAG=<tag> npm run verify` only when the person requests a tagged release; without it the command refuses.

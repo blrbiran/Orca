@@ -22,7 +22,7 @@ function fixture() {
   };
   const check = (staged = false) => {
     const r = staged ? spawnSync("/bin/sh", [hook], { cwd, encoding: "utf8" })
-      : spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
+      : spawnSync(process.execPath, [script, "--worktree"], { cwd, encoding: "utf8" });
     return { code: r.status, out: r.stdout + r.stderr };
   };
   git("init", "-q", "-b", "main");
@@ -68,6 +68,26 @@ it.each([false, true])("rejects the broken %s stage even with correct working fi
   const good = f.check(true);
   expect(good.code, good.out).toBe(0);
   expect(good.out).toContain("AGENTS.md is");
+});
+
+it("a linked checkout still using the old no-flag hook cannot commit a hidden broken loader", () => {
+  const f = fixture();
+  f.write("CLAUDE.md", "@wrong.md\n");
+  f.write("AGENTS.md", policy);
+  f.git("add", "CLAUDE.md", "AGENTS.md");
+  f.write("CLAUDE.md", loader);
+  mkdirSync(join(f.cwd, "hooks"));
+  writeFileSync(join(f.cwd, "hooks/pre-commit"), "#!/bin/sh\nnode scripts/check-claude-md-lines.mjs\n", { mode: 0o700 });
+  const r = spawnSync("git", ["-c", "core.hooksPath=hooks", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "probe"], { cwd: f.cwd, encoding: "utf8" });
+  expect(r.status, r.stdout + r.stderr).toBe(1);
+  expect(r.stderr).toContain("CLAUDE.md must contain only");
+  expect(spawnSync("git", ["rev-parse", "--verify", "HEAD"], { cwd: f.cwd }).status).not.toBe(0);
+});
+
+it("a missing Claude loader cannot be replaced by a correct canonical body", () => {
+  const f = fixture();
+  f.write("AGENTS.md", policy);
+  expect(f.check()).toMatchObject({ code: 1, out: expect.stringContaining("CLAUDE.md must be a regular file") });
 });
 
 it("rejects a second copy of instructions in the loader", () => {
