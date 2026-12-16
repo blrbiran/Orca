@@ -143,9 +143,8 @@ const CONFIRM_WAIT_TEXT: Readonly<Record<string, string>> = {
   "full-suite-unset": "names a full suite no task runs, and this project sets no full-suite command (orca check set integration-check --command '<the suite>' --as-person): or confirm without it",
 };
 
-/** Issue #182: the work layer, not the service. Blocked tasks, stopped groups and recovery blockers are a warning
- * (a person is needed), never a `fail`: a healthy panel with work waiting on a person is not a broken panel, and many
- * scripts rely on status exiting 0 while work is stuck. */
+/** Issue #182: the work layer, not the service. A healthy panel with work waiting on a person is not a broken panel,
+ * and scripts rely on status exiting 0 while work is stuck. Scoped work health distinguishes work state from action. */
 export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   const { discoverSocketPath } = await import("../entry/discovery.js");
   const { requestOverSocket } = await import("../entry/socketClient.js");
@@ -174,13 +173,16 @@ function formatWorkHealth(health: WorkHealthFacts | WorkHealthV2): StatusCheck {
   const current = "unreadableGroups" in health ? health : null;
   const waits = confirming.map(({ groupId, reason }) => `${groupId ?? "?"} ${CONFIRM_WAIT_TEXT[reason] ?? `waits for a person (${reason})`}: orca group confirm ${groupId ?? "<groupId>"}${reason === "full-suite-unset" ? " --without-full-suite" : ""}`);
   const facts = [`${openGroups} group${openGroups === 1 ? "" : "s"}`, `${blocked} blocked task${blocked === 1 ? "" : "s"}`, `${stopped} stopped`, `${refused} refused persistently`, `${blockers} recovery blocker${blockers === 1 ? "" : "s"}`, `${needsYou} needing you${waits.length === 0 ? "" : ` (${waits.join("; ")})`}`];
-  const needing = blocked > 0 || stopped > 0 || refused > 0 || blockers > 0 || needsYou > 0 || dispatchBlocked || (current !== null && waits.length > 0);
+  const needing = blockers > 0 || needsYou > 0 || (current === null
+    ? blocked > 0 || stopped > 0 || refused > 0 || dispatchBlocked
+    : waits.length > 0);
   const incomplete = current !== null && (current.blockersIncomplete || current.unreadableGroups > 0)
     ? `; current-work inspection incomplete (${current.unreadableGroups} unreadable groups, recovery blockers ${current.blockersIncomplete ? "not fully verified" : "verified"})`
     : "";
   const observed = `${facts.join(", ")}${dispatchBlocked ? " (dispatch blocked)" : ""}${incomplete}`;
-  if (!needing) return { level: incomplete === "" ? "ok" : "warn", subject: "work", fact: observed };
-  return { level: "warn", subject: "work", fact: `${observed}: work is waiting on a person -- read: orca recovery list, orca group list` };
+  if (!needing) return { level: dispatchBlocked || incomplete !== "" ? "warn" : "ok", subject: "work", fact: observed };
+  const next = current === null ? "read: orca recovery list, orca group list" : "see the panel Overview";
+  return { level: "warn", subject: "work", fact: `${observed}: work is waiting on a person -- ${next}` };
 }
 
 

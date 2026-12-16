@@ -4,6 +4,8 @@ import { promisify } from "node:util";
 import express from "express";
 import { afterEach, expect, it } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
+import { canonicalBytes } from "../../src/control/canonicalJson.js";
+import { systemDebugGroupId } from "../../src/control/systemDebug.js";
 import { projectionJournalRetention, readProjectionState, recordProjectionChange } from "../../src/control/projectionJournal.js";
 import { readOnlySnapshot } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
@@ -637,6 +639,74 @@ it("observes defaults only once in scoped health, even when another read would d
   expect(result.status).toBe(200);
   expect(JSON.parse(result.text).confirming).toEqual([{ groupId: "draft", reason: "defaults-missing" }]);
   expect(calls).toBe(1);
+});
+
+it.each([
+  ["active escalation", "1 blocked task"],
+  ["requested pause", "1 stopped"],
+  ["completed handoff", "1 stopped"],
+] as const)("current-work action or merely observed state: %s", async (state, fact) => {
+  const h = await setup({ current: true, configured: false });
+  const db = h.store.db;
+  if (state === "active escalation") {
+    db.prepare("UPDATE work_items SET body=json_set(body,'$.status','blocked') WHERE group_id='g' AND id='a'").run();
+    const source = { kind: "ladder", groupId: "g", taskId: "a", runId: "r-ladder" } as const;
+    const debugId = systemDebugGroupId(source);
+    h.importDeferred(debugId);
+    db.prepare("UPDATE groups SET body=json_set(body,'$.systemDebug',json(?)) WHERE id=?")
+      .run(JSON.stringify({ source, stackOn: null, inputHash: "a".repeat(64), settled: null }), debugId);
+  } else {
+    const mode = state === "requested pause" ? "pause" : "handoff";
+    db.prepare("UPDATE groups SET body=json_set(body,'$.stopped',json('true')) WHERE id='g'").run();
+    db.prepare("INSERT INTO stop_intents(group_id,mode,revision,body) VALUES ('g',?,1,?)").run(mode, canonicalBytes({
+      mode, state: mode === "pause" ? "paused" : "handoff-complete", frozenRunIds: [],
+      acceptedAt: mode === "pause" ? null : "2026-10-10T00:00:00.000Z",
+      deadlineAt: mode === "pause" ? null : "2026-10-10T00:01:00.000Z",
+    }).toString());
+  }
+  const line = healthLines((await h.cli("status")).stdout)[1];
+  expect(line).toContain(fact);
+  expect(line).toContain("0 needing you");
+  expect(line).toMatch(/^ok work:/);
+  expect(line).not.toContain("waiting on a person");
+});
+
+it("warns about only the dispatch latch without asserting a person is needed on V2", async () => {
+  const h = await setup({ current: true, configured: false });
+  h.store.dispatchBlocked = true;
+  const current = healthLines((await h.cli("status")).stdout)[1];
+  expect(current).toMatch(/^warn work:.*0 needing you \(dispatch blocked\)$/);
+  h.setCurrentOverride(canonicalAbsent);
+  const compatible = healthLines((await h.cli("status")).stdout)[1];
+  expect(compatible).toMatch(/^warn work:.*\(dispatch blocked\).*waiting on a person/);
+  h.setOverride(canonicalAbsent);
+  expect(healthLines((await h.cli("status")).stdout)[1]).toBe(compatible);
+});
+
+it.each(["spend cap", "ownerless blocker", "confirmation"] as const)("independent current-work action: %s", async (action) => {
+  const h = await setup({ current: true, configured: false });
+  const db = h.store.db;
+  if (action === "spend cap") {
+    db.prepare("INSERT INTO spend_cap_blocks(group_id,body) VALUES ('g','{\"code\":\"spend-cap-reached\",\"claim\":\"start\"}')").run();
+  } else if (action === "ownerless blocker") {
+    archive(h, "g");
+    const add = db.prepare("INSERT INTO recovery_blockers(id,scope,code,body) VALUES (?,'global','fixture',?)");
+    add.run("global-known", '{"evidenceIds":[]}');
+    add.run("global-unreadable", "{");
+  } else {
+    h.setCurrentOverride({ status: 200, body: { schema: "orca-control-work-health-v2", openGroups: 1, blocked: 0,
+      stopped: 0, refused: 0, blockers: 0, needsYou: 0, dispatchBlocked: false,
+      confirming: [{ groupId: "g", reason: "limited" }], unreadableGroups: 1, blockersIncomplete: false } });
+  }
+  const result = await h.cli("status", "--json");
+  const work = JSON.parse(result.stdout).body.checks.find((check: { subject: string }) => check.subject === "work");
+  expect(work).toMatchObject({ level: "warn", fact: expect.stringMatching(/waiting on a person.*Overview/) });
+  if (action === "spend cap") expect(work.fact).toContain("0 recovery blockers, 1 needing you");
+  if (action === "ownerless blocker") {
+    expect(work.fact).toContain("1 recovery blocker, 0 needing you");
+    expect(work.fact).toContain("inspection incomplete");
+  }
+  if (action === "confirmation") expect(work.fact).toContain("0 recovery blockers, 0 needing you (g has a token limit");
 });
 
 it("does not mistake an unavailable blocker scan for a healthy empty scope", async () => {
