@@ -5,7 +5,9 @@ import express from "express";
 import { afterEach, expect, it } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { canonicalBytes } from "../../src/control/canonicalJson.js";
-import { systemDebugGroupId } from "../../src/control/systemDebug.js";
+import { systemDebugGroupId, terminallyFailedRun } from "../../src/control/systemDebug.js";
+import { recordCapBlock } from "../../src/control/spendCaps.js";
+import { driverHarness } from "../control/fixtures/driverHarness.js";
 import { projectionJournalRetention, readProjectionState, recordProjectionChange } from "../../src/control/projectionJournal.js";
 import { readOnlySnapshot } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
@@ -29,8 +31,8 @@ const canonicalAbsent = { status: 404, body: { error: { code: "route-not-found",
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-async function setup({ epoch = "test-epoch", configured = true, indexed = false, trace = false, current = false } = {}) {
-  const fixture = await webFixture(profileSnapshot(), [{ taskId: "a" }], { storeNow: () => 1_700_000_000_000 });
+async function setup({ epoch = "test-epoch", configured = true, indexed = false, trace = false, current = false } = {}, existing?: Awaited<ReturnType<typeof webFixture>>) {
+  const fixture = existing ?? await webFixture(profileSnapshot(), [{ taskId: "a" }], { storeNow: () => 1_700_000_000_000 });
   cleanups.push(fixture.dispose);
   const { store, root } = fixture;
   const counters = trace ? installControlReadCounters(store) : undefined;
@@ -646,11 +648,14 @@ it.each([
   ["requested pause", "1 stopped"],
   ["completed handoff", "1 stopped"],
 ] as const)("current-work action or merely observed state: %s", async (state, fact) => {
-  const h = await setup({ current: true, configured: false });
+  const driven = state === "active escalation" ? await driverHarness([{ taskId: "a" }], { behaviour: () => "failed" }) : undefined;
+  const h = await setup({ current: true, configured: false }, driven?.h);
   const db = h.store.db;
-  if (state === "active escalation") {
-    db.prepare("UPDATE work_items SET body=json_set(body,'$.status','blocked') WHERE group_id='g' AND id='a'").run();
-    const source = { kind: "ladder", groupId: "g", taskId: "a", runId: "r-ladder" } as const;
+  if (driven !== undefined) {
+    const runId = await driven.claim();
+    await driven.until(driven.driver(), () => driven.body(runId).state === "blocked");
+    expect(terminallyFailedRun(h.store, "g", "a")?.runId).toBe(runId);
+    const source = { kind: "ladder", groupId: "g", taskId: "a", runId } as const;
     const debugId = systemDebugGroupId(source);
     h.importDeferred(debugId);
     db.prepare("UPDATE groups SET body=json_set(body,'$.systemDebug',json(?)) WHERE id=?")
@@ -687,7 +692,8 @@ it.each(["spend cap", "ownerless blocker", "confirmation"] as const)("independen
   const h = await setup({ current: true, configured: false });
   const db = h.store.db;
   if (action === "spend cap") {
-    db.prepare("INSERT INTO spend_cap_blocks(group_id,body) VALUES ('g','{\"code\":\"spend-cap-reached\",\"claim\":\"start\"}')").run();
+    h.store.transaction(() => recordCapBlock(h.store, "g", { scope: "all", period: "total", tokens: 20,
+      used: 20, committed: 0, headroom: 0, from: null, to: null, updatedAt: h.store.now(), updatedBy: "human" }, 1, "start"));
   } else if (action === "ownerless blocker") {
     archive(h, "g");
     const add = db.prepare("INSERT INTO recovery_blockers(id,scope,code,body) VALUES (?,'global','fixture',?)");
