@@ -1,6 +1,7 @@
 import { TASK_HISTORY_EXACT_LIMIT, type TaskHistoryCard, type TaskHistoryDiagnostic, type TaskHistoryScope, type TaskHistoryV1 } from "../../src/control/taskHistoryProtocol.js";
 import { controlFailureFrom, fetchTaskHistory, STALE_CONTROL_READ } from "./controlApi.js";
 import type { ControlRefusal } from "./controlState.js";
+import i18n from "./i18n.js";
 
 export type TaskHistorySource = Pick<TaskHistoryV1, "epoch" | "generation" | "changeSeq">;
 export interface OpenHistoryChange extends TaskHistorySource {
@@ -160,13 +161,13 @@ export class TaskHistoryOpening {
       if (!sameBoundary(this.source, answer)) { this.waitingForSource = true; return; }
       if (answer.resetRequired) {
         this.clearWalk();
-        if (++this.restarts > maxRestarts) this.pageError = problem("group-history-restarted", "The Tasks cursor expired repeatedly.");
+        if (++this.restarts > maxRestarts) this.pageError = problem("group-history-restarted", i18n.t("panelErrors.taskHistoryRestartLimit"));
         this.publish();
         this.pump();
         return;
       }
       if (answer.changeSeq < this.startSeq) {
-        this.pageError = problem("task-history-stale-page", "The Tasks page predates the open snapshot.");
+        this.pageError = problem("task-history-stale-page", i18n.t("panelErrors.taskHistoryStalePage"));
       } else {
         for (const rows of [answer.cards, answer.unreadable]) for (const row of rows) {
           if (!this.touched.has(row.groupId)) this.put(row.groupId, row);
@@ -200,7 +201,7 @@ export class TaskHistoryOpening {
       for (const [id, ticket] of tickets) {
         if (this.pending.get(id) !== ticket) continue;
         if (answer.changeSeq < ticket.floor) {
-          this.exactError = problem("task-history-stale-id", "The Tasks check predates a known change.");
+          this.exactError = problem("task-history-stale-id", i18n.t("panelErrors.taskHistoryStaleCheck"));
           continue;
         }
         this.pending.delete(id);

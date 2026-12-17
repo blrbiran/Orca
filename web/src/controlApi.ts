@@ -212,7 +212,7 @@ export async function fetchTaskHistory(read: TaskHistoryRead, isCurrent: () => b
   if (value === STALE_CONTROL_READ || !isCurrent()) return STALE_CONTROL_READ;
   const answer = readTaskHistoryResponse(value, read);
   if (answer === null) throw new ControlRequestError({ status: 200, code: "task-history-response-invalid",
-    message: "The panel did not answer the requested Tasks history scope.", commandRevision: null });
+    message: i18n.t("panelErrors.taskHistoryResponseInvalid"), commandRevision: null });
   return answer;
 }
 /** GET /api/control/groups/:groupId -- the canonical view of one group. */
@@ -508,7 +508,8 @@ export async function recoverUncertainCommand(groupId: string, commandId: string
   const path = `/api/control/groups/${segment(groupId)}/commands/${segment(commandId)}`;
   try {
     const lookup = await (active === undefined ? controlGet<CommandLookupV1>(path) : controlGet<CommandLookupV1>(path, undefined, active));
-    if (lookup === STALE_CONTROL_READ) return { kind: "unresolved", refusal: refusalOf(`GET ${path}`, null, undefined, "The login has ended.") };
+    if (lookup === STALE_CONTROL_READ) return { kind: "unresolved", refusal: { status: null, code: "login-required",
+      message: i18n.t("auth.sessionEnded"), commandRevision: null } };
     return { kind: "found", lookup };
   } catch (err) {
     const refusal = controlFailureFrom(err);

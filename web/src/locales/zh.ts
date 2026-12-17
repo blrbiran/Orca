@@ -2329,6 +2329,10 @@ export const zh: Translation<typeof en> = {
     mayNotHaveCommitted: "面板可能没有提交这条命令",
     noOutcome: "面板的回答里没有命令结果。",
     terminalWalkRestarted: "无法读取已归档和已关闭的组，正在重试。",
+    taskHistoryResponseInvalid: "面板返回的任务历史与请求的范围不符。",
+    taskHistoryRestartLimit: "加载期间任务历史多次变动，请重新读取。",
+    taskHistoryStalePage: "返回的任务历史页早于当前任务列表。",
+    taskHistoryStaleCheck: "返回的任务历史核对结果早于已知变更。"
   },
   refusal: {
     planRejected: "计划没有导入。请在计划文件里改掉下面每一个问题，然后重新导入。",
