@@ -285,7 +285,9 @@ describe("group brief (issue 199)", () => {
     expect(out.code, out.stderr).toBe(0);
     expect(out.stdout).toContain("problem: test-change-pending on orca/g-alpha at aaaaaaaaaaaa");
     expect(out.stdout).toContain("  changed test paths: tests/a.test.ts");
-    expect(out.stdout).toContain("next: orca group accept-test-changes g-alpha --note '<why>' --tip <tip> --digest <digest>");
+    // Ruling (Orca session 2ccd35ef, 2026-12-17): bind #721 advice to the current assessed tip and digest.
+    // The older panel's placeholder above is deliberate: CLI output should still use the evidence, not the template.
+    expect(out.stdout).toContain(`next: orca group accept-test-changes g-alpha --note '<why>' --tip ${acceptance.tip} --digest ${acceptance.testChanges.digest} --as-person`);
   });
 
   it("a blocked group brief labels the exhausted review-fix and offers its safe person exit", async () => {
