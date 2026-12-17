@@ -231,7 +231,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
   ])("ignores a retired history $status decoded after the same user logs in again", async ({ status, body }) => {
     const held = holdFirstHistoryJson(status);
     window.location.hash = "#tasks";
-    render(<AuthGate><App /></AuthGate>);
+    render(<AuthGate><App scopedTasksHistory={false} /></AuthGate>);
     fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
     await held.decoding;
 
@@ -251,7 +251,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
   it("ends the current session when its history body decodes a login-required 401", async () => {
     const held = holdFirstHistoryJson(401);
     window.location.hash = "#tasks";
-    render(<AuthGate><App /></AuthGate>);
+    render(<AuthGate><App scopedTasksHistory={false} /></AuthGate>);
     fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
     await held.decoding;
     await act(async () => { held.release(loginRequired); });
@@ -261,7 +261,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
   it("continues history after closing Archived in the same App and epoch", async () => {
     const held = holdFirstHistoryJson(200);
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
     await held.decoding;
     fireEvent.click(screen.getByRole("button", { name: /^All\b/ }));
@@ -281,7 +281,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
       return base(input, init);
     };
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
     await waitFor(() => expect(history()).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: /^All\b/ }));
@@ -300,7 +300,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
   // mutant "always wanted": terminalWanted ignores the surfaces -> history is read on the All chip -> red
   it("polls /open-groups, never /summary, and walks the history only while the Archived chip is chosen", async () => {
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     const nav = await screen.findByRole("navigation", { name: "Control groups" });
     await within(nav).findByRole("button", { name: /^o1 · / });
     expect(panel.requests.some((request) => request.startsWith("GET /api/control/summary"))).toBe(false);
@@ -318,7 +318,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
     panel.groupViews = { ...panel.groupViews, o1: planGroupView(o1) };
     panel.recovery = { ...panel.recovery, blockers: [{ scope: "group", groupId: "x1", runId: null, code: "cleanup-pending", evidenceIds: [] }] };
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     const recovery = await screen.findByRole("region", { name: "Recovery" });
     await waitFor(() => expect(within(recovery).getByText(/x1 · Alpha/)).toBeTruthy());
     fireEvent.click(await within(screen.getByRole("navigation", { name: "Control groups" })).findByRole("button", { name: /^o1 · / }));
@@ -334,7 +334,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
       ? new Response(JSON.stringify({ schema: "orca-command-lookup-v1", originalStatus: 200, body: { schema: "orca-command-success-v1", commandId: "lost-archive", commandRevision: 7, projectionSeq: 5 } }), { status: 200, headers: { "content-type": "application/json" } })
       : base(input, init)) as typeof fetch;
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem("orca.control.uncertain") ?? "[]")).toEqual([]));
     await waitFor(() => expect(panel.requests).toContain("GET /api/control/groups/x1"));
   });
@@ -342,7 +342,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
   // a card on a terminal surface: the owner comes from the terminal map (sendGroupCardAction, sendControl's owner)
   it("unarchives a card of the Archived chip, its owner read from the terminal map", async () => {
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
     const nav = screen.getByRole("navigation", { name: "Control groups" });
     const card = await within(nav).findByRole("button", { name: /^x1 · / });
@@ -369,7 +369,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
       return base(input, init);
     }) as typeof fetch;
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     const recovery = await screen.findByRole("region", { name: "Recovery" });
     await waitFor(() => expect(within(recovery).getByText(/x1 · Alpha/)).toBeTruthy(), { timeout: 5_000 });
     expect(refused).toBe(2);
@@ -378,7 +378,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
   // review 2 -- mutant "no by-id read for a departed id": the group that just turned archived is not loaded -> red
   it("a group that leaves the open set while Archived is shown joins it by id, without walking from page 1 again", async () => {
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
     const nav = screen.getByRole("navigation", { name: "Control groups" });
     await within(nav).findByRole("button", { name: /^x1 · / });
@@ -401,7 +401,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
       return base(input, init);
     }) as typeof fetch;
     window.location.hash = "#tasks";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
     expect(await screen.findByText(/panel-busy/)).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Control groups" });
@@ -411,7 +411,7 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
   // review 5 -- mutant "always surface=tasks": the requirements' part walks every terminal group -> red
   it("the requirements' Archived part walks requirement groups only", async () => {
     window.location.hash = "#requirements";
-    render(<App />);
+    render(<App scopedTasksHistory={false} />);
     fireEvent.click(await screen.findByRole("button", { name: /^Archived \(\d+\)$/ }));
     await waitFor(() => expect(history().length).toBeGreaterThan(0));
     expect(history().every((request) => request.includes("surface=requirements"))).toBe(true);

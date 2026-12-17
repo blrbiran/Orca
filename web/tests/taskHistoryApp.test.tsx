@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { App } from "../src/App.js";
+import { requirementView } from "./fixtures/requirement.js";
 import { ALPHA, groupSummary, installFakePanel, planGroupView } from "./fixtures/twoProjects.js";
 
 afterEach(() => { cleanup(); window.sessionStorage.clear(); window.localStorage.clear(); window.location.hash = ""; });
@@ -23,7 +24,7 @@ it("starts only the selected project's archived walk and keeps going through an 
         branch: "orca/late", updatedAt: null, stopMode: null, stopState: null, recoveryBlockerCount: 0, needsYou: false }] });
   };
   window.location.hash = "#tasks";
-  render(<App scopedTasksHistory />);
+  render(<App />);
   const chip = await screen.findByRole("button", { name: "Archived (1)" });
   expect(requested).toEqual([]);
   fireEvent.click(chip);
@@ -106,4 +107,24 @@ it("a second poll does not supersede a slow first recovery response", async () =
   expect(openReads).toBe(1);
   await act(async () => released(Response.json({ schema: "orca-control-recovery-v1", epoch: "epoch-a", dispatchBlocked: false, blockers: [] })));
   expect(await screen.findByRole("navigation", { name: "Control groups" })).toBeTruthy();
+});
+
+
+it("opens the same archived requirement when the canonical group read says it is not split", async () => {
+  const panel = installFakePanel();
+  const card = groupSummary("archived-idea", ALPHA, { archived: true, state: "archived", storedState: "draft" });
+  const idea = requirementView("awaiting-answers");
+  panel.summary = { ...panel.summary, groups: [card] };
+  panel.requirementViews[card.groupId] = { ...idea, epoch: panel.summary.epoch,
+    summary: { ...idea.summary, groupId: card.groupId, repoId: ALPHA, archived: true, state: "archived", storedState: "clarifying" },
+    requirement: { ...idea.requirement, repoId: ALPHA } };
+  const base = globalThis.fetch;
+  globalThis.fetch = async (input, init) => String(input) === "/api/control/groups/archived-idea"
+    ? Response.json({ error: { code: "requirement-not-split" } }, { status: 422 }) : base(input, init);
+  window.location.hash = "#tasks";
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^archived-idea · / }));
+  expect(await screen.findByRole("article", { name: "markdown-export" })).toBeTruthy();
+  expect(window.location.hash).toBe("#requirements/archived-idea");
 });

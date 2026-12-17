@@ -62,7 +62,9 @@ export type BulkVerb = "archive-group" | "close-group";
 export type BulkOutcome = "succeeded" | "refused" | "skipped" | "uncertain";
 /** Tester #357: close is offered for a selection only when the server could take it for every group: each one is done. */
 export function bulkCloseOpen(groups: readonly (GroupSummaryV1 | TaskHistoryCard)[]): boolean {
-  return groups.length > 0 && groups.every((group) => !("kind" in group) && group.state === "done" && group.archiveKind !== "closed");
+  return groups.length > 0 && groups.every((group) => "kind" in group
+    ? group.storedState === "done" && group.kind !== "closed"
+    : (group.storedState ?? group.state) === "done" && group.archiveKind !== "closed");
 }
 
 /**
@@ -177,21 +179,26 @@ export function GroupList(props: GroupListProps): JSX.Element {
   const [busy, setBusy] = useState(false);
   // Tester #390 (human ruling 2026-11-20, 「选择模式」): the boxes exist only while the Select toggle is on.
   const [selecting, setSelecting] = useState(false);
-  const choose = (next: GroupFilter): void => { if (props.filterControl === undefined) setFilter(next); else props.filterControl.onChange(next); writeGroupFilter(groupFilterStorage(), next); setPicked(new Set()); setOutcomes([]); };
+  const choose = (next: GroupFilter): void => { interaction.current++; if (props.filterControl === undefined) setFilter(next); else props.filterControl.onChange(next); writeGroupFilter(groupFilterStorage(), next); setPicked(new Set()); setOutcomes([]); };
   // #355 review (minor 2): another project scope starts a new selection too, and its outcomes go with the old one.
   const scopeKey = scope === undefined ? "" : JSON.stringify(scope);
-  const scopeNow = useRef(scopeKey);
-  scopeNow.current = scopeKey;
+  const interactionKey = `${scopeKey}\0${filter}`;
+  const interaction = useRef(0);
+  const lastInteractionKey = useRef(interactionKey);
+  if (lastInteractionKey.current !== interactionKey) { lastInteractionKey.current = interactionKey; interaction.current++; }
   useEffect(() => { setPicked(new Set()); setOutcomes([]); setSelecting(false); }, [scopeKey]);
   const bulk = props.onBulkAction;
   const selection = shown.filter((group) => picked.has(group.groupId));
-  const pick = (groupId: string) => (checked: boolean): void => setPicked((all) => {
-    const next = new Set(all);
-    if (checked) next.add(groupId); else next.delete(groupId);
-    return next;
-  });
+  const pick = (groupId: string) => (checked: boolean): void => {
+    interaction.current++;
+    setPicked((all) => {
+      const next = new Set(all);
+      if (checked) next.add(groupId); else next.delete(groupId);
+      return next;
+    });
+  };
   // Tester #390: leaving the mode clears what it held, so the list comes back plain.
-  const exitSelection = (): void => { setSelecting(false); setPicked(new Set()); setOutcomes([]); };
+  const exitSelection = (): void => { interaction.current++; setSelecting(false); setPicked(new Set()); setOutcomes([]); };
   const selectBox = (groupId: string): JSX.Element | undefined => bulk === undefined || !selecting ? undefined
     : <SelectBox groupId={groupId} checked={picked.has(groupId)} onChange={pick(groupId)} />;
   // One command per group, in order, each at the revision its own fresh read gives (App's card action); a refusal stops
@@ -199,17 +206,18 @@ export function GroupList(props: GroupListProps): JSX.Element {
   const run = async (verb: BulkVerb): Promise<void> => {
     if (bulk === undefined || busy) return;
     setBusy(true);
-    const scopeAtRun = scopeNow.current;
+    const runInteraction = interaction.current;
+    const selectionAtRun = [...selection];
     const done: Array<{ groupId: string; verb: BulkVerb; outcome: BulkOutcome }> = [];
     try {
-      for (const group of selection) {
+      for (const group of selectionAtRun) {
         let outcome: BulkOutcome;
         try { outcome = await bulk(group.groupId, verb, group.repoId); } catch { outcome = "refused"; }
         done.push({ groupId: group.groupId, verb, outcome });
       }
     } finally {
-      // A run that ends after the scope changed leaves the new scope's empty selection alone.
-      if (scopeNow.current === scopeAtRun) {
+      // A batch's receipts belong to the opening it started in; another project, chip or selection keeps its own state.
+      if (interaction.current === runInteraction) {
         setOutcomes(done);
         setPicked(new Set(done.filter((row) => row.outcome === "refused").map((row) => row.groupId)));
       }
@@ -243,7 +251,7 @@ export function GroupList(props: GroupListProps): JSX.Element {
             <button type="button" disabled={busy || !closeOpen} aria-describedby={closeOpen ? undefined : "group-bulk-close-reason"}
               onClick={() => { void run("close-group"); }}>{t("control.groupBulk.close")}</button>
             {!closeOpen && <small id="group-bulk-close-reason">{t("control.groupBulk.closeNeedsDone")}</small>}
-            <button type="button" className="btn-quiet" disabled={busy} onClick={() => setPicked(new Set())}>{t("control.groupBulk.clear")}</button>
+            <button type="button" className="btn-quiet" disabled={busy} onClick={() => { interaction.current++; setPicked(new Set()); }}>{t("control.groupBulk.clear")}</button>
           </>}
           <button type="button" className="btn-quiet" disabled={busy} onClick={exitSelection}>{t("control.groupBulk.exitSelection")}</button>
           {outcomes.length > 0 && (

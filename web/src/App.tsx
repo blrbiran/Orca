@@ -105,6 +105,7 @@ import type { BulkOutcome } from "./GroupList.js";
 import { AccountContext, AccountLifetimeContext } from "./AuthGate.js";
 import { groupFilterStorage, readGroupFilter, type GroupFilter } from "./groupCategory.js";
 import { TaskHistoryOpening } from "./taskHistory.js";
+import type { TaskHistoryCard } from "../../src/control/taskHistoryProtocol.js";
 import { ControlPanel, IMPORT_TARGET_DRAFT } from "./ControlPanel.js";
 import { initialControlState, reduceControlState, startQueuedEvent, keptForDeliveryOf, type KeptForDelivery, summaryView, groupSummaryOf, OPEN_READ } from "./controlState.js";
 import type { ControlAnswer } from "./controlApi.js";
@@ -235,7 +236,7 @@ interface HomeState {
 /** A refusal without its retry field: an Agree has no correction to record again, whatever the server named. */
 const withoutRetry = ({ retry_field: _dropped, ...rest }: PanelRefusal): PanelRefusal => rest;
 
-const SCOPED_TASKS_HISTORY = false;
+const SCOPED_TASKS_HISTORY = true;
 const NO_TERMINAL_ROWS = {};
 const SCOPED_POLL_REQUEST_MS = 15_000;
 const isTerminalCardVerb = (verb: string | undefined): boolean => verb === "archive-group" || verb === "unarchive-group" || verb === "close-group" || verb === "unclose-group";
@@ -246,6 +247,8 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
   const scopedTasks = OPEN_READ && scopedTasksHistory;
   const taskHistory = useRef<TaskHistoryOpening | null>(null);
   const retireTasks = (): void => { taskHistory.current?.retire(); taskHistory.current = null; };
+  const tasksVisit = useRef(0);
+  const leaveTasks = (): void => { tasksVisit.current++; retireTasks(); };
   const [taskFilter, setTaskFilter] = useState<GroupFilter>(() => readGroupFilter(groupFilterStorage()));
   const [, redrawTasks] = useReducer((n: number) => n + 1, 0);
   const openPollSerial = useRef(0);
@@ -336,7 +339,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
   const navigate = (asked: Route, options: { replace?: boolean } = {}): void => {
     // Review minor 4: the route kept is the one its hash reads back as (a task with no region is not written, so not kept).
     const next = parseRoute(formatRoute(asked));
-    if (next.section !== "tasks") retireTasks();
+    if (next.section !== "tasks" && routeNow.current.section === "tasks") leaveTasks();
     setPendingRoute(null); setRouteNotice(null);
     const hash = formatRoute(next);
     const leaving = window.location.hash;
@@ -374,6 +377,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
       navigationSeq.current++;
       setRouteNotice(null);
       const next = parseRoute(hash);
+      if (next.section !== "tasks" && routeNow.current.section === "tasks") leaveTasks();
       // Review I3: before the first reads settle, the newest route replaces the pending one (it is applied once they do).
       if (pendingNow.current !== null) {
         setRoute(next);
@@ -455,10 +459,14 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
   const [control, dispatchControl] = useReducer(reduceControlState, undefined, () => ({
     ...initialControlState(), uncertainCommandIds: readUncertainCommands(browserSession()),
   }));
-  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [selectedGroup, setSelectedGroupState] = useState<string | null>(null);
+  const groupSelection = useRef(0);
+  const setSelectedGroup = (id: string | null): void => { groupSelection.current++; setSelectedGroupState(id); };
   /** N1 spec §11.2: each requirement's view as last read, and the one open in Requirements. */
   const [requirementViews, setRequirementViews] = useState<Record<string, RequirementViewV1>>({});
-  const [selectedRequirement, setSelectedRequirement] = useState<string | null>(null);
+  const [selectedRequirement, setSelectedRequirementState] = useState<string | null>(null);
+  const requirementSelection = useRef(0);
+  const setSelectedRequirement = (id: string | null): void => { requirementSelection.current++; setSelectedRequirementState(id); };
   /**
    * Project filtering spec §11 R2: unsent detail inputs (requirement answers, split feedback, a raised limit, a new
    * requirement per target, a decision correction), keyed by owner. Held here so closing a detail or switching scope
@@ -616,16 +624,18 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     const read = (async (): Promise<GroupSummaryV1 | undefined> => {
       // A view of another epoch than the page's is not taken: a lookup must never be what voids the page's caches.
       const sameEpoch = (valueEpoch: string): boolean => valueEpoch === controlNow.current.epoch;
+      const stillCurrent = (valueEpoch: string): boolean => sameEpoch(valueEpoch) && (activeLogin?.() ?? true);
       let summary: GroupSummaryV1 | undefined, valueEpoch: string;
       try {
-        const value = await fetchControlGroup(groupId);
-        if (!sameEpoch(value.epoch)) return undefined;
+        const value = activeLogin === null ? await fetchControlGroup(groupId) : await fetchControlGroup(groupId, activeLogin);
+        if (value === STALE_CONTROL_READ || !stillCurrent(value.epoch)) return undefined;
         dispatchControl({ type: "group", value });
         summary = value.summary; valueEpoch = value.epoch;
       } catch (groupErr) {
+        if (activeLogin?.() === false) return undefined;
         try {
-          const value = await fetchRequirement(groupId);
-          if (!sameEpoch(value.epoch)) return undefined;
+          const value = activeLogin === null ? await fetchRequirement(groupId) : await fetchRequirement(groupId, activeLogin);
+          if (value === STALE_CONTROL_READ || !stillCurrent(value.epoch)) return undefined;
           setRequirementViews((all) => ({ ...all, [groupId]: value }));
           summary = value.summary; valueEpoch = value.epoch;
         } catch (requirementErr) {
@@ -737,6 +747,8 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     dispatchControl({ type: "command-uncertain", value: command });
     // Spec §5: an answer that arrives after the scope changed may fill the cache, but must not reopen a detail.
     const scopeAtSend = scopeKeyNow.current;
+    const navigationAtSend = navigationSeq.current;
+    const groupAtSend = groupSelection.current, requirementAtSend = requirementSelection.current;
     const answer = await sendControlCommand(controlCommandPath(action), commandEnvelope(commandId, action), activeLogin ?? undefined);
     if (activeLogin?.() === false) return null; // The original ID stays durable for a later lookup.
     if (answer.kind === "uncertain") {
@@ -774,20 +786,21 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     // "Show archived" brings both back. Not after a scope change: that already closed every detail (scopeKey effect).
     // The URL follows only when it names that group, so an archive from the Board or a list stays on its page.
     // Tester #355: a closed group leaves the list the same way.
-    if (answer.status < 400 && (action.verb === "archive-group" || action.verb === "close-group") && scopeKeyNow.current === scopeAtSend) {
+    if (answer.status < 400 && (action.verb === "archive-group" || action.verb === "close-group")
+      && scopeKeyNow.current === scopeAtSend) {
       const shown = routeNow.current;
-      if (selectedGroupNow.current === action.groupId) {
+      if (selectedGroupNow.current === action.groupId && groupSelection.current === groupAtSend) {
         navigationSeq.current++; setSelectedGroup(null);
         if (shown.kind === "group" && shown.groupId === action.groupId) navigate({ kind: "section", section: "tasks" }, { replace: true });
       }
-      if (requirementNow.current === action.groupId) {
+      if (requirementNow.current === action.groupId && requirementSelection.current === requirementAtSend) {
         navigationSeq.current++; setSelectedRequirement(null);
         if (shown.kind === "requirement" && shown.groupId === action.groupId) navigate({ kind: "section", section: "requirements" }, { replace: true });
       }
     }
     // A refused open made no group: reading it would only replace the refusal on screen with group-not-found.
     if (requirementVerb && (action.verb !== "requirement-open" || answer.status < 400)) {
-      if (action.verb === "requirement-open" && scopeKeyNow.current === scopeAtSend) setSelectedRequirement(action.groupId);
+      if (action.verb === "requirement-open" && scopeKeyNow.current === scopeAtSend && navigationSeq.current === navigationAtSend) setSelectedRequirement(action.groupId);
       await readRequirement(action.groupId);
     }
     // Accept turns the group into a plan group: Task control reads it from here on.
@@ -810,6 +823,44 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     }
   };
 
+  /** The stored state on a history card is a hint; the current detail still owns the destination. */
+  const readHistoryOwner = async (card: TaskHistoryCard, current: () => boolean) => {
+    const readRequirementOwner = () => fetchRequirement(card.groupId, current);
+    if (card.storedState === "clarifying") {
+      const requirement = await readRequirementOwner();
+      if (requirement === STALE_CONTROL_READ || (requirement.summary.storedState ?? requirement.summary.state) === "clarifying") return requirement;
+    }
+    try { return await fetchControlGroup(card.groupId, current); }
+    catch (error) {
+      if (!current() || controlFailureFrom(error).code !== "requirement-not-split") throw error;
+      return readRequirementOwner();
+    }
+  };
+
+  const openHistoryCard = async (card: TaskHistoryCard, opening: TaskHistoryOpening): Promise<void> => {
+    const request = ++navigationSeq.current;
+    const epoch = control.epoch;
+    const current = () => navigationSeq.current === request && controlNow.current.epoch === epoch
+      && taskHistory.current === opening && (activeLogin?.() ?? true);
+    try {
+      const detail = await readHistoryOwner(card, current);
+      if (detail === STALE_CONTROL_READ || !current()) return;
+      if (detail.epoch !== epoch || detail.summary.groupId !== card.groupId || detail.summary.repoId !== card.repoId) return;
+      setOverviewFocus(null);
+      if (detail.schema === "orca-requirement-view-v1") {
+        setRequirementViews(all => ({ ...all, [card.groupId]: detail }));
+        setSelectedRequirement(card.groupId);
+        navigate({ kind: "requirement", section: "requirements", groupId: card.groupId });
+      } else {
+        dispatchControl({ type: "group", value: detail });
+        setSelectedGroup(card.groupId);
+        navigate({ kind: "group", section: "tasks", groupId: card.groupId, region: null, taskId: null });
+      }
+    } catch (error) {
+      if (current()) dispatchControl({ type: "group-read-failed", groupId: card.groupId, value: controlFailureFrom(error) });
+    }
+  };
+
   /**
    * Card actions read the exact owner at click time; a stale card cannot submit its old revision. Tester #357: answers how
    * it went, for the list's bulk toolbar (skipped: the group is already as the verb would set it, or changed under the click).
@@ -827,8 +878,9 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
       const current = () => (activeLogin?.() ?? true) && controlNow.current.epoch === epoch
         && (historyCard === undefined ? scopeAtClick === scopeKeyNow.current && sourceAtClick === sourceIdentityNow.current
           : bulk || taskHistory.current === displayedHistory);
-      const clarifying = (historyCard?.storedState ?? summaryOwner?.state) === "clarifying";
-      const fresh = clarifying ? await fetchRequirement(groupId, current) : await fetchControlGroup(groupId, current);
+      const clarifying = (summaryOwner?.storedState ?? summaryOwner?.state) === "clarifying";
+      const fresh = historyCard !== undefined ? await readHistoryOwner(historyCard, current)
+        : clarifying ? await fetchRequirement(groupId, current) : await fetchControlGroup(groupId, current);
       if (fresh === STALE_CONTROL_READ || !current() || fresh.epoch !== epoch || fresh.summary.groupId !== groupId || fresh.summary.repoId !== repoId) return "skipped";
       // Tester #355: the mark's kind decides; archive and close each convert the other kind (human ruling 「同意允许互转」).
       const kind = fresh.summary.archived === true ? (fresh.summary as { archiveKind?: "archived" | "closed" }).archiveKind ?? "archived" : null;
@@ -1237,7 +1289,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     try { setControlConfig(await fetchControlConfig()); } catch { /* keep the config already on screen */ }
   };
   const chooseProject = (projectKey: string): void => {
-    if (projectKey !== project || projectView === "all") retireTasks();
+    if (projectKey !== project || projectView === "all") { navigationSeq.current++; leaveTasks(); }
     setFrom(null);
     setProject(projectKey);
     setProjectView("project");
@@ -1245,7 +1297,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     writeProjectView(browserStorage(), "project");
   };
   const chooseAll = (): void => {
-    if (projectView !== "all") retireTasks();
+    if (projectView !== "all") { navigationSeq.current++; leaveTasks(); }
     setProjectView("all");
     writeProjectView(browserStorage(), "all");
   };
@@ -1273,7 +1325,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     redrawTasks();
     owner.retry();
     return () => { owner.retire(); if (taskHistory.current === owner) taskHistory.current = null; };
-  }, [taskSource, taskKind, taskRepo, taskProject, control.epoch, control.generation, activeLogin]);
+  }, [taskSource, taskKind, taskRepo, taskProject, control.epoch, control.generation, activeLogin, tasksVisit.current]);
   useLayoutEffect(() => {
     const queue = control.acceptedHistory;
     if (queue === undefined || queue.length === 0) return;
@@ -2200,10 +2252,18 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
           importFocusRequest={overviewFocus?.target.kind === "global-control" && overviewFocus.target.region === "import" ? overviewFocus.request : undefined}
           onFlowStarted={(flowRunId) => navigate({ kind: "flow-run", section: "board", flowRunId })}
           focus={overviewFocus?.target.kind === "group" ? overviewFocus.target : null}
-          onSelect={(id) => { navigationSeq.current++; setOverviewFocus(null); setSelectedGroup(id); navigate({ kind: "group", section: "tasks", groupId: id, region: null, taskId: null }); }}
+          onSelect={(id) => {
+            const card = displayedHistory?.snapshot().cards.find(row => row.groupId === id);
+            if (card !== undefined && displayedHistory !== null) { void openHistoryCard(card, displayedHistory); return; }
+            navigationSeq.current++; setOverviewFocus(null); setSelectedGroup(id); navigate({ kind: "group", section: "tasks", groupId: id, region: null, taskId: null });
+          }}
           route={route.kind === "group" ? route : selectedGroup === null ? null : groupRoutes.current[selectedGroup] ?? null}
           onRouteChange={(groupId, region, taskId) => navigate({ kind: "group", section: "tasks", groupId, region, taskId }, { replace: true })}
-          onSelectRequirement={(id) => { navigationSeq.current++; setOverviewFocus(null); setSelectedRequirement(id); navigate({ kind: "requirement", section: "requirements", groupId: id }); void readRequirement(id); }}
+          onSelectRequirement={(id) => {
+            const card = displayedHistory?.snapshot().cards.find(row => row.groupId === id);
+            if (card !== undefined && displayedHistory !== null) { void openHistoryCard(card, displayedHistory); return; }
+            navigationSeq.current++; setOverviewFocus(null); setSelectedRequirement(id); navigate({ kind: "requirement", section: "requirements", groupId: id }); void readRequirement(id);
+          }}
           onSourceRequirement={(id) => { navigationSeq.current++; setOverviewFocus(null); setSelectedRequirement(id); navigate({ kind: "requirement", section: "requirements", groupId: id }); void readRequirement(id); }}
           onGroupAction={(groupId, verb, repoId) => { void sendGroupCardAction(groupId, verb, repoId); }}
           onGroupBulk={(id, verb, owner) => sendGroupCardAction(id, verb, owner, true)}
@@ -2217,7 +2277,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
           {...(control.terminalCounts === undefined ? {} : { terminalCounts: control.terminalCounts })}
           onTerminalWanted={scopedTasks ? undefined : setListWantsTerminal}
           filterControl={scopedTasks ? { value: taskFilter, onChange: (next) => {
-            if (next !== taskFilter) retireTasks();
+            if (next !== taskFilter) leaveTasks();
             setTaskFilter(next);
           } } : undefined}
           history={displayedHistory === null ? undefined : { ...displayedHistory.snapshot(), retry: () => displayedHistory.retry() }}

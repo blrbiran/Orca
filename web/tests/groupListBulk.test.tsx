@@ -6,7 +6,7 @@
  * Ruling (2026-11-20, human 「选择模式」, tester #390): the boxes are behind the toolbar's Select toggle; every test that
  * wants one enters select mode first, and the plain list shows none.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../src/i18n.js";
@@ -215,6 +215,24 @@ describe("the bulk toolbar after the #355 review", () => {
   });
 
   // Minor 4: a command sent with no answer may have happened; it is not said as refused.
+  it("keeps a finished batch's outcomes and refused selection out of a later chip selection", async () => {
+    let resolve!: (outcome: BulkOutcome) => void;
+    const pending = new Promise<BulkOutcome>((done) => { resolve = done; });
+    const onBulkAction = vi.fn(() => pending);
+    render(<GroupList groups={GROUPS} selected={null} onSelect={vi.fn()} now={0} onBulkAction={onBulkAction} />);
+    enterSelect();
+    fireEvent.click(box("d1"));
+    fireEvent.click(within(toolbar()).getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(onBulkAction).toHaveBeenCalledTimes(1));
+    fireEvent.click(chip("Archived"));
+    fireEvent.click(box("x1"));
+    expect((box("x1") as HTMLInputElement).checked).toBe(true);
+    await act(async () => { resolve("refused"); await pending; });
+    await waitFor(() => expect(toolbar().getAttribute("aria-busy")).toBe("false"));
+    expect(screen.queryByTestId("bulk-outcome-d1")).toBeNull();
+    expect((box("x1") as HTMLInputElement).checked).toBe(true);
+  });
+
   it("labels an outcome with no answer as unknown, not as not archived", async () => {
     render(<Owner groups={GROUPS} calls={[]} answer={() => "uncertain"} />);
     enterSelect();

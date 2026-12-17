@@ -36,7 +36,7 @@ const REPORT = { as_of: "2026-09-26T00:00:00.000Z", as_of_mode: "wall_clock", re
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /** Each models request, in the order the page sent it, held until the test answers it. */
-let modelReads: Array<{ url: string; method: string; csrf: string | null; answer: (view: AgentModelsViewV1) => void }>;
+let modelReads: Array<{ url: string; method: string; csrf: string | null; signal: AbortSignal | null | undefined; answer: (view: AgentModelsViewV1) => void }>;
 let agentsReads: number;
 
 beforeEach(() => {
@@ -59,7 +59,7 @@ beforeEach(() => {
       const method = init?.method ?? "GET", csrf = new Headers(init?.headers).get("x-orca-csrf");
       return new Promise<Response>((resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
-        modelReads.push({ url, method, csrf, answer: (view) => resolve(json(view)) });
+        modelReads.push({ url, method, csrf, signal: init?.signal, answer: (view) => resolve(json(view)) });
       });
     }
     return json({ error: { code: "not-found", message: url } }, 404);
@@ -132,17 +132,21 @@ describe("App's model-list reads (spec 2026-10-15 §5, Task 14 fix round 1)", ()
   // the list shows as unavailable and the next background read goes out.
   it("releases a read that never answers at its bound, so the next background read goes out", async () => {
     // Ruling: R1 (plan 2026-11-10-tester-followup-b T8, #219) -- the model lists are on the Agents settings; the page opens there.
-    const bounds: number[] = [];
-    const fired: AbortController[] = [];
-    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => { bounds.push(ms); const c = new AbortController(); fired.push(c); return c.signal; });
+    const deadlines = new Map<AbortSignal, { ms: number; controller: AbortController }>();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      const controller = new AbortController();
+      deadlines.set(controller.signal, { ms, controller });
+      return controller.signal;
+    });
     window.location.hash = "#settings/agents";
     render(<App />);
     await waitFor(() => expect(modelReads).toHaveLength(1));
-    expect(bounds).toEqual([MODEL_READ_TIMEOUT_MS]);
+    const deadline = deadlines.get(modelReads[0]!.signal!);
+    expect(deadline?.ms).toBe(MODEL_READ_TIMEOUT_MS);
     fireEvent.focus(window);
     await settle();
     expect(modelReads).toHaveLength(1);
-    fired[0]!.abort(new DOMException("timed out", "TimeoutError"));
+    deadline!.controller.abort(new DOMException("timed out", "TimeoutError"));
     await waitFor(() => expect(screen.getAllByText(/model list/i).length).toBeGreaterThan(0));
     fireEvent.focus(window);
     await waitFor(() => expect(modelReads).toHaveLength(2));

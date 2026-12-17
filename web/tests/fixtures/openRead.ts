@@ -5,9 +5,10 @@
  * the same open groups each tick; terminal (archived or closed) groups leave the open set and are counted by
  * `terminalCounts`, and `/group-history` lists them in one page.
  */
+import { taskHistoryCardSchema, type TaskHistoryV1 } from "../../../src/control/taskHistoryProtocol.js";
 import type { ControlSummaryV1, GroupHistoryV1, OpenGroupsV1, TerminalCountV1 } from "../../src/controlTypes.js";
 
-export const isOpenRead = (url: string): boolean => url.startsWith("/api/control/open-groups") || url.startsWith("/api/control/group-history");
+export const isOpenRead = (url: string): boolean => url.startsWith("/api/control/open-groups") || url.startsWith("/api/control/group-history") || url.startsWith("/api/control/task-history");
 
 export function terminalCountsOf(groups: ControlSummaryV1["groups"]): TerminalCountV1[] {
   const counts = new Map<string, TerminalCountV1>();
@@ -21,7 +22,20 @@ export function terminalCountsOf(groups: ControlSummaryV1["groups"]): TerminalCo
   return [...counts.values()];
 }
 
-export function openReadAnswer(url: string, summary: ControlSummaryV1): OpenGroupsV1 | GroupHistoryV1 {
+export function openReadAnswer(url: string, summary: ControlSummaryV1): OpenGroupsV1 | GroupHistoryV1 | TaskHistoryV1 {
+  if (url.startsWith("/api/control/task-history")) {
+    const query = new URL(url, "http://panel").searchParams;
+    const kind = query.get("kind"), repoId = query.get("repoId"), ids = query.get("ids")?.split(",");
+    if (kind !== "archived" && kind !== "closed") throw new Error("fixture received invalid task history kind");
+    const cards = summary.groups.filter(group => group.archived === true && (group.archiveKind ?? "archived") === kind
+      && (repoId === null || group.repoId === repoId) && (ids === undefined || ids.includes(group.groupId))).map(group => taskHistoryCardSchema.parse({
+      groupId: group.groupId, kind, repoId: group.repoId, goal: group.goal ?? group.groupId, branch: group.branch ?? group.groupId,
+      storedState: group.storedState ?? group.state, title: group.requirement?.title, completion: group.completion,
+      updatedAt: group.updatedAt ?? null, stopMode: group.stopMode, stopState: group.stopState, needsYou: false, recoveryBlockerCount: group.recoveryBlockerCount,
+    }));
+    return { schema: "orca-control-task-history-v1", epoch: summary.epoch, generation: 0, changeSeq: summary.changeSeq, kind, repoId,
+      resetRequired: false, nextCursor: null, unreadable: [], cards };
+  }
   if (url.startsWith("/api/control/group-history")) {
     return { schema: "orca-control-group-history-v1", epoch: summary.epoch, changeSeq: summary.changeSeq, resetRequired: false,
       groups: summary.groups.filter((group) => group.archived === true), unreadable: [], nextCursor: null };

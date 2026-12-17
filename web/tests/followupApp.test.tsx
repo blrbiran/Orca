@@ -86,7 +86,7 @@ it.each(["estimate", "integration"] as const)("an enabled Archive with a fresh %
 });
 
 it.each([false, true])("accepted requirement opens the same group's Preparation tab (previously mounted: %s)", async (mounted) => {
-  const accepted = requirementView("awaiting-review");
+  const accepted = { ...requirementView("awaiting-review"), epoch: panel.summary.epoch };
   accepted.summary = { ...accepted.summary, groupId: "r", repoId: ALPHA, state: "ready" };
   accepted.requirement = { ...accepted.requirement, repoId: ALPHA, acceptedDraftNo: 1 };
   accepted.drafts[0]!.state = "accepted";

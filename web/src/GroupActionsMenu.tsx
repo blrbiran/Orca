@@ -40,7 +40,8 @@ export function GroupActionsMenu(props: {
   // the other (human ruling 「同意允许互转」). Close is offered on a done group only (the server refuses any other).
   const kind = "kind" in group ? group.kind : group.archived === true ? group.archiveKind ?? "archived" : null;
   const archiveVerb: GroupCardVerb = kind === "archived" ? "unarchive-group" : "archive-group";
-  const closeVerb: GroupCardVerb | null = kind === "closed" ? "unclose-group" : !("kind" in group) && group.state === "done" ? "close-group" : null;
+  const storedState = "kind" in group ? group.storedState : group.storedState ?? group.state;
+  const closeVerb: GroupCardVerb | null = kind === "closed" ? "unclose-group" : storedState === "done" ? "close-group" : null;
   return <div className={`group-card-row ${groupCardRow}`}>
     {props.children(context)}
     <span id={ownerDescriptionId} className="sr-only">{t("control.groupMenu.owner", { groupId: props.group.groupId })}</span>
