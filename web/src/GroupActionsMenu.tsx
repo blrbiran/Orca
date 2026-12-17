@@ -1,5 +1,6 @@
 import { useId, useState, type JSX, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import type { TaskHistoryCard } from "../../src/control/taskHistoryProtocol.js";
 import type { GroupSummaryV1 } from "./controlTypes.js";
 import type { ControlRefusal } from "./controlState.js";
 import type { GroupCardVerb } from "./controlApi.js";
@@ -17,7 +18,7 @@ export function cardArchivePending(group: GroupSummaryV1): boolean {
 
 /** A card's visible button and context gesture share one menu and one owner. */
 export function GroupActionsMenu(props: {
-  group: GroupSummaryV1;
+  group: GroupSummaryV1 | TaskHistoryCard;
   onOpen: () => void;
   onAction?: (groupId: string, verb: GroupCardVerb, repoId: string) => void;
   refusal?: ControlRefusal | null;
@@ -30,15 +31,16 @@ export function GroupActionsMenu(props: {
   const { t } = useTranslation();
   const ownerDescriptionId = useId();
   const [open, setOpen] = useState(false);
-  const dispatchVerb = props.onDispatch === undefined ? null : cardDispatchVerb(props.group);
-  const archivePending = cardArchivePending(props.group);
+  const group = props.group;
+  const dispatchVerb = props.onDispatch === undefined || "kind" in group ? null : cardDispatchVerb(group);
+  const archivePending = !("kind" in group) && cardArchivePending(group);
   const archiveBlocked = props.onAction === undefined || archivePending;
   const context = (event: MouseEvent<HTMLElement>): void => { event.preventDefault(); setOpen(true); };
   // Tester #355: archive and close are the terminal mark's two kinds, each with its own undo; a mark of one kind converts to
   // the other (human ruling 「同意允许互转」). Close is offered on a done group only (the server refuses any other).
-  const kind = props.group.archived === true ? props.group.archiveKind ?? "archived" : null;
+  const kind = "kind" in group ? group.kind : group.archived === true ? group.archiveKind ?? "archived" : null;
   const archiveVerb: GroupCardVerb = kind === "archived" ? "unarchive-group" : "archive-group";
-  const closeVerb: GroupCardVerb | null = kind === "closed" ? "unclose-group" : props.group.state === "done" ? "close-group" : null;
+  const closeVerb: GroupCardVerb | null = kind === "closed" ? "unclose-group" : !("kind" in group) && group.state === "done" ? "close-group" : null;
   return <div className={`group-card-row ${groupCardRow}`}>
     {props.children(context)}
     <span id={ownerDescriptionId} className="sr-only">{t("control.groupMenu.owner", { groupId: props.group.groupId })}</span>

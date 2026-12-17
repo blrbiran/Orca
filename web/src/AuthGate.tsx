@@ -29,6 +29,8 @@ import { Select } from "./ui/Select.js";
 
 /** The logged-in person, for the parts of the page that differ by role (web/src/UsagePanel.tsx). */
 export const AccountContext = createContext<Me | null>(null);
+/** A stable predicate for this login, retired synchronously before rendering the login screen. */
+export const AccountLifetimeContext = createContext<(() => boolean) | null>(null);
 
 /** Additive surface: credentials and the session transition still belong to AuthGate. */
 const AccountSettingsContext = createContext<{ me: Me; onPasswordChanged: () => void } | null>(null);
@@ -61,7 +63,7 @@ type GateState =
   | { kind: "failed"; refusal: PanelRefusal }
   | { kind: "login"; ended: boolean; changed?: boolean }
   | { kind: "change"; me: Me }
-  | { kind: "ready"; me: Me };
+  | { kind: "ready"; me: Me; active: () => boolean };
 
 /** A refusal the page made itself (a check before sending), in the shape `Refusal` shows. */
 const localRefusal = (code: string, message: string): PanelRefusal => ({ status: null, code, message });
@@ -78,36 +80,52 @@ export function AuthGate({ children }: { children: ReactNode }): JSX.Element {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  const sessionRead = useRef(0);
+  const login = useRef<object | null>(null);
+  const retireLogin = useCallback(() => { login.current = null; sessionRead.current++; }, []);
+  const leave = (changed = false) => { retireLogin(); setState({ kind: "login", ended: false, changed }); };
   const readSession = useCallback(async (): Promise<void> => {
+    retireLogin();
+    const request = sessionRead.current;
     try {
       const me = await fetchMe();
+      if (request !== sessionRead.current) return;
       if (me === null) setState({ kind: "login", ended: false });
-      else setState(me.user.mustChangePassword ? { kind: "change", me } : { kind: "ready", me });
+      else if (me.user.mustChangePassword) setState({ kind: "change", me });
+      else {
+        const token = login.current = {};
+        setState({ kind: "ready", me, active: () => login.current === token });
+      }
     } catch (err) {
-      setState({ kind: "failed", refusal: failureFrom(err) });
+      if (request === sessionRead.current) setState({ kind: "failed", refusal: failureFrom(err) });
     }
-  }, []);
+  }, [retireLogin]);
 
-  useEffect(() => { void readSession(); }, [readSession]);
+  useEffect(() => { void readSession(); return retireLogin; }, [readSession, retireLogin]);
 
   // A session that ends mid-page (logout in another tab, a disabled user, a rotated key) returns to the login form. A
   // 401 that lands once the page is already at the login form (a read still in flight at a deliberate logout) says nothing.
-  useEffect(() => onLoginRequired(() => setState((current) => (current.kind === "login" ? current : { kind: "login", ended: true }))), []);
+  useEffect(() => onLoginRequired(() => {
+    retireLogin();
+    setState((current) => current.kind === "login" ? current : { kind: "login", ended: true });
+  }), [retireLogin]);
 
   // Spec §3.3: refresh once less than half the lifetime is left -- checked on entering the panel, whenever the page
   // becomes visible again, and every 10 minutes while it stays open, so a short daily visit refreshes too.
   // At most one refresh per check period, whatever the answer: a server clock ahead of this browser's could answer an
   // expiry that still looks due here, and each answer re-runs this effect.
   const me = state.kind === "ready" ? state.me : null;
+  const active = state.kind === "ready" ? state.active : null;
   const lastRefreshAsk = useRef(Number.NEGATIVE_INFINITY);
   useEffect(() => {
-    if (me === null) return;
+    if (me === null || active === null) return;
     const check = (): void => {
       const now = Date.now();
       if (now - lastRefreshAsk.current < REFRESH_CHECK_MS || !shouldRefresh(me, now)) return;
       lastRefreshAsk.current = now;
       void refreshSession().then((answer) => {
-        if (answer !== null) setState((current) => (current.kind === "ready" ? { kind: "ready", me: { ...current.me, expiresAt: answer.expiresAt } } : current));
+        if (answer !== null && active()) setState((current) => (current.kind === "ready" && current.active === active
+          ? { ...current, me: { ...current.me, expiresAt: answer.expiresAt } } : current));
       });
     };
     const onVisible = (): void => { if (document.visibilityState === "visible") check(); };
@@ -115,7 +133,7 @@ export function AuthGate({ children }: { children: ReactNode }): JSX.Element {
     const timer = setInterval(check, REFRESH_CHECK_MS);
     document.addEventListener("visibilitychange", onVisible);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
-  }, [me]);
+  }, [me, active]);
 
   if (state.kind === "loading") return <main className={authPage}><p>{t("auth.loading")}</p></main>;
   if (state.kind === "failed") {
@@ -133,15 +151,17 @@ export function AuthGate({ children }: { children: ReactNode }): JSX.Element {
     return <CliLoginPage code={cliLoginCode} onBack={() => { window.location.hash = ""; setCliLoginCode(null); }} />;
   }
   return (
-    <AccountContext.Provider value={state.me}>
-      <AccountSettingsContext.Provider value={{ me: state.me, onPasswordChanged: () => setState({ kind: "login", ended: false, changed: true }) }}>
-        {/* `relative` (#317): the locked frame contains the content's absolutely positioned hidden elements, so they cannot make the document scroll too. */}
-        <div className="authenticated-shell relative flex h-dvh flex-col overflow-hidden narrow:h-auto narrow:min-h-dvh narrow:overflow-visible">
-          <AccountBar me={state.me} onLoggedOut={() => setState({ kind: "login", ended: false })} />
-          {children}
-        </div>
-      </AccountSettingsContext.Provider>
-    </AccountContext.Provider>
+    <AccountLifetimeContext.Provider value={state.active}>
+      <AccountContext.Provider value={state.me}>
+        <AccountSettingsContext.Provider value={{ me: state.me, onPasswordChanged: () => leave(true) }}>
+          {/* `relative` (#317): the locked frame contains the content's absolutely positioned hidden elements, so they cannot make the document scroll too. */}
+          <div className="authenticated-shell relative flex h-dvh flex-col overflow-hidden narrow:h-auto narrow:min-h-dvh narrow:overflow-visible">
+            <AccountBar me={state.me} onLoggedOut={() => leave()} />
+            {children}
+          </div>
+        </AccountSettingsContext.Provider>
+      </AccountContext.Provider>
+    </AccountLifetimeContext.Provider>
   );
 }
 

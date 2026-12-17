@@ -86,6 +86,7 @@ import { workingTreeWaitingFor } from "../control/workingTreeDelivery.js";
 import { historyAcceptanceRecordSchema, historySatisfied } from "../control/historyAcceptance.js";
 import { readSchedule } from "../control/schedules/store.js";
 import { archivedMarkOf, terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
+import { storedGroupStateSchema, taskHistoryCardSchema, type TaskHistoryCard } from "../control/taskHistoryProtocol.js";
 import { terminalCountKey } from "../control/terminalCounts.js";
 import { indexedOpenMembershipIds, membershipIds, openMembershipKind, openMembershipMarkSql, type MembershipRead } from "../control/groupMembershipProjection.js";
 import { workItemCategory, type WorkItemCategory } from "../control/workItemCategory.js";
@@ -141,7 +142,7 @@ import {
 } from "../control/webProtocol.js";
 
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
-const groupStateSchema = z.enum(["clarifying", "draft", "ready", "running", "review", "done", "blocked"]);
+const groupStateSchema = storedGroupStateSchema;
 const workStatusSchema = z.enum(["draft", "ready", "running", "done", "blocked", "starting", "start-unknown", "active", "held", "continuing", "completed"]);
 const groupBodySchema = z.object({
   groupId: idSchema,
@@ -691,16 +692,6 @@ function countableBlockedRun(active: number, decode: () => unknown): boolean {
     throw error;
   }
 }
-
-const taskHistoryCardSchema = z.object({
-  groupId: idSchema, repoId: idSchema, kind: z.enum(["archived", "closed"]), storedState: groupStateSchema,
-  title: z.string().min(1).optional(), goal: z.string().min(1),
-  completion: z.object({ done: safeInteger, total: safeInteger }).strict().optional(),
-  branch: z.string().min(1), updatedAt: safeInteger.nullable(),
-  stopMode: stopBodySchema.shape.mode.nullable(), stopState: stopBodySchema.shape.state.nullable(),
-  recoveryBlockerCount: safeInteger, needsYou: z.literal(false),
-}).strict();
-export type TaskHistoryCard = z.infer<typeof taskHistoryCardSchema>;
 
 const taskHistoryRequirementTitle = requirementBlockSchema.pick({ title: true }).strip();
 const taskHistoryRequirementIdea = taskHistoryRequirementTitle.extend({ idea: requirementBlockSchema.shape.idea });

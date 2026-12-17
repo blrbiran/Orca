@@ -9,6 +9,8 @@
  * a selection mode; only then does a card show its box; Exit selection leaves the mode and clears the selection.
  */
 import { useEffect, useId, useRef, useState } from "react";
+import type { TaskHistoryCard } from "../../src/control/taskHistoryProtocol.js";
+import type { TaskHistorySnapshot } from "./taskHistory.js";
 import type { GroupCardVerb } from "./controlApi.js";
 import { RefusalNotice } from "./RefusalNotice.js";
 import type { JSX } from "react";
@@ -51,14 +53,16 @@ export interface GroupListProps {
   terminalCounts?: readonly TerminalCountV1[];
   /** #646e spec §3 item 3: told whether the chosen chip shows terminal groups (Closed or Archived), so they load only then. */
   onTerminalWanted?: (wanted: boolean) => void;
+  history?: TaskHistorySnapshot & { retry: () => void };
+  filterControl?: { value: GroupFilter; onChange: (value: GroupFilter) => void };
 }
 
 export type BulkVerb = "archive-group" | "close-group";
 /** #355 review (minor 4): `uncertain` -- the command was sent and no answer came back, so it may or may not have happened. */
 export type BulkOutcome = "succeeded" | "refused" | "skipped" | "uncertain";
 /** Tester #357: close is offered for a selection only when the server could take it for every group: each one is done. */
-export function bulkCloseOpen(groups: readonly GroupSummaryV1[]): boolean {
-  return groups.length > 0 && groups.every((group) => group.state === "done" && group.archiveKind !== "closed");
+export function bulkCloseOpen(groups: readonly (GroupSummaryV1 | TaskHistoryCard)[]): boolean {
+  return groups.length > 0 && groups.every((group) => !("kind" in group) && group.state === "done" && group.archiveKind !== "closed");
 }
 
 /**
@@ -100,11 +104,12 @@ function updatedText(t: TFunction, minutes: number): string {
   return hours < 48 ? t("control.groupCard.updatedHours", { hours }) : t("control.groupCard.updatedDays", { days: Math.floor(hours / 24) });
 }
 
-function GroupCard(props: { group: GroupSummaryV1; selected: boolean; repoText: string; now: number; onSelect: () => void; onAction?: GroupListProps["onAction"]; refusal?: ControlRefusal; onOpenDispatch?: () => void; selectBox?: JSX.Element }): JSX.Element {
+function GroupCard(props: { group: GroupSummaryV1 | TaskHistoryCard; selected: boolean; repoText: string; now: number; onSelect: () => void; onAction?: GroupListProps["onAction"]; refusal?: ControlRefusal; onOpenDispatch?: () => void; selectBox?: JSX.Element }): JSX.Element {
   const { t } = useTranslation();
   const { group } = props;
   const base = useId();
-  const category = groupCategory(group);
+  const category = "kind" in group ? group.kind : groupCategory(group);
+  const displayState = "kind" in group ? { state: group.kind, archived: true, archiveKind: group.kind } : group;
   const stop = stopLabel(group);
   const updated = group.updatedAt === undefined || group.updatedAt === null ? null : Math.max(0, Math.floor((props.now - group.updatedAt) / 60_000));
   return <GroupActionsMenu group={group} onOpen={props.onSelect} onAction={props.onAction} refusal={props.selected ? null : props.refusal} onOpenDispatch={props.onOpenDispatch}>{(onContextMenu) => (<span className={`group-card-anchor ${groupCardAnchor}`}>
@@ -121,12 +126,12 @@ function GroupCard(props: { group: GroupSummaryV1; selected: boolean; repoText: 
       onContextMenu={onContextMenu}
     >
       {/* Tester #17: what the group is for leads the card; its id and state follow as the smaller line. */}
-      <span id={`${base}-goal`} className={`group-card-lead ${groupCardLead}`}><CardGoal group={group} className={`group-card-goal ${groupCardGoal}`} /></span>
+      <span id={`${base}-goal`} className={`group-card-lead ${groupCardLead}`}><CardGoal group={"kind" in group ? { goal: group.goal, requirement: { title: group.title } } : group} className={`group-card-goal ${groupCardGoal}`} /></span>
       <span id={`${base}-name`} className={`group-card-name ${groupCardName}`}>
         {/* Ruling H8: the status light; decorative, the state is in this text. */}
-        <span className="led" data-led={groupLed(group)} aria-hidden="true" />
+        <span className="led" data-led={"kind" in group ? "idle" : groupLed(group)} aria-hidden="true" />
         {/* Tester #370: an archived group's stored state is not what it is now. */}
-        {group.groupId} · {stop !== null && <><strong data-testid="group-card-stop">{t(`control.groupCard.stop.${stop}` as const)}</strong> · </>}{groupStateText(group)}
+        {group.groupId} · {stop !== null && <><strong data-testid="group-card-stop">{t(`control.groupCard.stop.${stop}` as const)}</strong> · </>}{groupStateText(displayState)}
         {group.completion !== undefined ? t("control.groupDone", { done: group.completion.done, total: group.completion.total }) : ""}
         {group.recoveryBlockerCount > 0 ? t("control.groupBlockers", { n: group.recoveryBlockerCount }) : ""}
       </span>
@@ -137,7 +142,7 @@ function GroupCard(props: { group: GroupSummaryV1; selected: boolean; repoText: 
         )}
         <span className={`group-chip ${groupChip}`} data-category={category}>{t(`control.groupCategory.${category}` as const)}</span>
         {/* Issue #218: the chip already says "Needs attention"; the badge adds it only where the chip says something else (archived). */}
-        {needsAttention(group) && category !== "attention" && <span className={`group-badge ${groupBadge}`}>{t("control.groupCard.attention")}</span>}
+        {!("kind" in group) && needsAttention(group) && category !== "attention" && <span className={`group-badge ${groupBadge}`}>{t("control.groupCard.attention")}</span>}
         {group.branch !== undefined && <code>{group.branch}</code>}
         {updated !== null && <span>{updatedText(t, updated)}</span>}
       </span>
@@ -148,12 +153,15 @@ function GroupCard(props: { group: GroupSummaryV1; selected: boolean; repoText: 
 
 export function GroupList(props: GroupListProps): JSX.Element {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<GroupFilter>(() => readGroupFilter(groupFilterStorage()));
+  const [localFilter, setFilter] = useState<GroupFilter>(() => readGroupFilter(groupFilterStorage()));
+  const filter = props.filterControl?.value ?? localFilter;
   const ticking = useClock(30_000);
   const now = props.now ?? ticking;
   const scope = props.scope;
   const listed = scope === undefined ? props.groups : props.groups.filter((group) => inScope(scope, group.repoId));
-  const shown = listed.filter((group) => matchesGroupFilter(group, filter));
+  const scoped = props.filterControl !== undefined && (filter === "closed" || filter === "archived");
+  const history = scoped ? props.history : undefined;
+  const shown = scoped ? history?.cards ?? [] : listed.filter((group) => matchesGroupFilter(group, filter));
   const counts = props.terminalCounts;
   const chipCount = (option: GroupFilter): number => counts !== undefined && (option === "closed" || option === "archived")
     ? terminalCountIn(counts, scope, { kind: option }) : listed.filter((group) => matchesGroupFilter(group, option)).length;
@@ -169,7 +177,7 @@ export function GroupList(props: GroupListProps): JSX.Element {
   const [busy, setBusy] = useState(false);
   // Tester #390 (human ruling 2026-11-20, 「选择模式」): the boxes exist only while the Select toggle is on.
   const [selecting, setSelecting] = useState(false);
-  const choose = (next: GroupFilter): void => { setFilter(next); writeGroupFilter(groupFilterStorage(), next); setPicked(new Set()); setOutcomes([]); };
+  const choose = (next: GroupFilter): void => { if (props.filterControl === undefined) setFilter(next); else props.filterControl.onChange(next); writeGroupFilter(groupFilterStorage(), next); setPicked(new Set()); setOutcomes([]); };
   // #355 review (minor 2): another project scope starts a new selection too, and its outcomes go with the old one.
   const scopeKey = scope === undefined ? "" : JSON.stringify(scope);
   const scopeNow = useRef(scopeKey);
@@ -210,7 +218,7 @@ export function GroupList(props: GroupListProps): JSX.Element {
   };
   const closeOpen = bulkCloseOpen(selection);
   // #355 review (minor 3): archive is offered while some selected group is not archived already (a closed one converts).
-  const archiveOpen = selection.some((group) => !(group.archived === true && (group.archiveKind ?? "archived") === "archived"));
+  const archiveOpen = selection.some((group) => "kind" in group ? group.kind !== "archived" : !(group.archived === true && (group.archiveKind ?? "archived") === "archived"));
   return (
     <>
       <div className={groupToolbar}>
@@ -255,8 +263,14 @@ export function GroupList(props: GroupListProps): JSX.Element {
         {scope?.kind === "unresolved" ? (
           // Plan decision P1: with no project list a row could belong to any project, so none is shown.
           <p role="note">{t("project.listUnavailable")}</p>
-        ) : none ? <p>{t("control.noGroups")} <a href={hashFor("requirements")}>{t("control.startFromRequirement")}</a></p> : shown.length === 0 && <p>{t("control.groupFilter.empty")}</p>}
-        {shown.map((group) => group.state === "clarifying" ? (
+        ) : shown.length === 0 && (history === undefined || (history.exhausted && history.unreadable.length === 0)) && (none ? <p>{t("control.noGroups")} <a href={hashFor("requirements")}>{t("control.startFromRequirement")}</a></p> : <p>{t("control.groupFilter.empty")}</p>)}
+        {history !== undefined && !history.exhausted && history.pageError === null && <p role="status">{t("control.loading")}</p>}
+        {(history?.unreadable ?? []).map(row => <p role="alert" key={row.groupId}>{t("control.unreadableGroup", { groupId: row.groupId, reason: row.reason })}</p>)}
+        {history !== undefined && (history.pageError !== null || history.exactError !== null) && <>
+          {[history.pageError, history.exactError].map((refusal, lane) => refusal === null ? null : <RefusalNotice key={lane} testId={`task-history-refusal-${lane}`} refusal={refusal} />)}
+          <button type="button" onClick={history.retry}>{t("control.retryRead")}</button>
+        </>}
+        {shown.map((group) => !("kind" in group) && group.state === "clarifying" ? (
           // N1 spec §11.2: a clarifying group has no group view (DR25); it is operated in Requirements until accept.
           <GroupActionsMenu key={group.groupId} group={group} onOpen={() => props.onSelectRequirement?.(group.groupId)} onAction={props.onAction} refusal={props.refusals?.[group.groupId]}>{(onContextMenu) => (
             <span className={`group-card-anchor ${groupCardAnchor}`}>{selectBox(group.groupId)}<a className={`group-card ${groupCard}`} href={hashFor("requirements")} onClick={() => props.onSelectRequirement?.(group.groupId)} onContextMenu={onContextMenu}
@@ -267,7 +281,7 @@ export function GroupList(props: GroupListProps): JSX.Element {
             </a></span>
           )}</GroupActionsMenu>
         ) : (
-          <GroupCard key={group.groupId} group={group} selected={group.groupId === props.selected} repoText={label(group.repoId)} now={now} onSelect={() => props.onSelect(group.groupId)} onAction={props.onAction} refusal={props.refusals?.[group.groupId]} onOpenDispatch={props.onOpenDispatch && (() => props.onOpenDispatch!(group.groupId))} selectBox={selectBox(group.groupId)} />
+          <GroupCard key={group.groupId} group={group} selected={group.groupId === props.selected} repoText={label(group.repoId)} now={now} onSelect={() => "kind" in group && group.storedState === "clarifying" ? props.onSelectRequirement?.(group.groupId) : props.onSelect(group.groupId)} onAction={props.onAction} refusal={props.refusals?.[group.groupId]} onOpenDispatch={props.onOpenDispatch && (() => props.onOpenDispatch!(group.groupId))} selectBox={selectBox(group.groupId)} />
         ))}
       </nav>
     </>

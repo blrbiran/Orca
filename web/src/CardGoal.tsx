@@ -1,5 +1,4 @@
 import type { JSX } from "react";
-import type { GroupSummaryV1 } from "./controlTypes.js";
 import { cardGoal } from "./ui/classes.js";
 
 /** Task 10a: past this many characters a goal is cut for a card (the CSS clamp then holds it to two lines). */
@@ -28,7 +27,7 @@ export function goalSummary(goal: string): string {
  * short title when there is one, else a summary of the goal; clamped to two lines by CSS, the whole goal in `title`.
  * Detail pages show the goal itself, never this. With neither, `fallback` is shown, and without one nothing is.
  */
-export function CardGoal(props: { group: Pick<GroupSummaryV1, "goal" | "requirement">; as?: "p" | "span"; className?: string; fallback?: string }): JSX.Element | null {
+export function CardGoal(props: { group: { goal?: string; requirement?: { title?: string } }; as?: "p" | "span"; className?: string; fallback?: string }): JSX.Element | null {
   const { goal, requirement } = props.group;
   const text = requirement?.title ?? (goal === undefined ? "" : goalSummary(goal));
   if (text === "" && props.fallback !== undefined) return <>{props.fallback}</>;

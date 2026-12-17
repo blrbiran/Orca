@@ -82,13 +82,17 @@ export interface ControlClientState {
    * A new array only when something left; ids the client never held open (a terminal group rewritten) are not in it.
    */
   departed?: readonly string[];
+  acceptedHistory?: readonly AcceptedHistoryChange[];
 }
+
+interface AcceptedHistoryChange { owner: object; change: import("./taskHistory.js").OpenHistoryChange }
 
 export type ControlClientEvent =
   | { type: "summary"; value: ControlSummaryV1; partial?: boolean }
   // #646e spec §7.7: its own event, so reduceSummary's purge path is not reused. `keep`: the selected or displayed ids,
   // whose canonical views are never pruned.
-  | { type: "open-summary"; value: OpenGroupsV1; keep?: readonly (string | null)[] }
+  | { type: "open-summary"; value: OpenGroupsV1; keep?: readonly (string | null)[]; historyOwner?: object }
+  | { type: "history-consumed"; through: AcceptedHistoryChange }
   // #646e spec §3 item 3: terminal groups read by a history walk (`complete`: the whole set) or by id.
   | { type: "terminal-groups"; epoch: string; groups: readonly GroupSummaryV1[]; unreadable?: NonNullable<ControlSummaryV1["unreadable"]>; complete: boolean }
   | { type: "group"; value: GroupViewV1 }
@@ -349,8 +353,23 @@ export function reduceControlState(state: ControlClientState, event: ControlClie
   switch (event.type) {
     case "summary":
       return reduceSummary(state, event);
-    case "open-summary":
-      return reduceOpenSummary(state, event);
+    case "open-summary": {
+      const next = reduceOpenSummary(state, event);
+      const value = event.value;
+      if (event.historyOwner === undefined || next === state || next.generation !== value.generation) return next;
+      const same = next.epoch === state.epoch && next.generation === state.generation && next.changeSeq === state.changeSeq;
+      if (same && (value.resetRequired || (value.groups.length + (value.unreadable?.length ?? 0) + value.removedGroupIds.length === 0))) return next;
+      // An effect may see multiple admitted snapshots in one React commit. Keep the entire unconsumed prefix.
+      return { ...next, acceptedHistory: [...(next.acceptedHistory ?? []), { owner: event.historyOwner, change: {
+        epoch: value.epoch, generation: value.generation, changeSeq: value.changeSeq, reset: value.resetRequired,
+        openIds: [...value.groups.map(row => row.groupId), ...(value.unreadable ?? []).map(row => row.groupId)],
+        nonOpenIds: value.removedGroupIds,
+      } }] };
+    }
+    case "history-consumed": {
+      const at = state.acceptedHistory?.indexOf(event.through) ?? -1;
+      return at < 0 ? state : { ...state, acceptedHistory: state.acceptedHistory!.slice(at + 1) };
+    }
     case "terminal-groups":
       return reduceTerminalGroups(state, event);
     case "group":

@@ -14,6 +14,7 @@ import { WEB_ACTIVITY_KINDS } from "./controlTypes.js";
  */
 import { csrfHeader, failureFrom, noteAnswer } from "./api.js";
 import { CONTROL_COMMAND_PATHS } from "../../src/shared/controlCommandPaths.js";
+import { readTaskHistoryResponse, TASK_HISTORY_PAGE_LIMIT, type TaskHistoryRead, type TaskHistoryV1 } from "../../src/control/taskHistoryProtocol.js";
 import i18n from "./i18n.js";
 import type {
   AgentPreferencesViewV1,
@@ -183,9 +184,13 @@ export function fetchControlSummary(sinceChangeSeq?: number): Promise<ControlSum
  * #646e spec §3, open-deltas spec §3: GET /api/control/open-groups -- the open groups only. With the client's cursor
  * (both keys together) the answer is a delta to it, or a reset when the server cannot answer one; without, a reset.
  */
-export function fetchOpenGroups(cursor?: { changeSeq: number; generation: number }): Promise<OpenGroupsV1> {
+type OpenGroupCursor = { changeSeq: number; generation: number };
+export function fetchOpenGroups(cursor?: OpenGroupCursor): Promise<OpenGroupsV1>;
+export function fetchOpenGroups(cursor: OpenGroupCursor | undefined, active: () => boolean): Promise<OpenGroupsV1 | typeof STALE_CONTROL_READ>;
+export function fetchOpenGroups(cursor?: OpenGroupCursor, active?: () => boolean): Promise<OpenGroupsV1 | typeof STALE_CONTROL_READ> {
   const query = cursor === undefined ? "" : `?sinceChangeSeq=${cursor.changeSeq}&generation=${cursor.generation}`;
-  return controlGet<OpenGroupsV1>(`/api/control/open-groups${query}`);
+  return active === undefined ? controlGet<OpenGroupsV1>(`/api/control/open-groups${query}`)
+    : controlGet<OpenGroupsV1>(`/api/control/open-groups${query}`, undefined, active);
 }
 /**
  * #646e spec §3 item 3: GET /api/control/group-history -- one page of the terminal groups a surface shows (v2 keyset
@@ -195,15 +200,38 @@ export function fetchGroupHistory(surface: "tasks" | "requirements", cursor: str
   const query = `?kind=terminal&surface=${surface}&limit=100${cursor === undefined ? "" : `&cursor=${cursor}`}`;
   return controlGet<GroupHistoryV1>(`/api/control/group-history${query}`, undefined, isCurrent);
 }
+export async function fetchTaskHistory(read: TaskHistoryRead, isCurrent: () => boolean, signal?: AbortSignal): Promise<TaskHistoryV1 | typeof STALE_CONTROL_READ> {
+  const query = new URLSearchParams({ kind: read.kind });
+  if (read.repoId !== null) query.set("repoId", read.repoId);
+  if ("ids" in read) query.set("ids", read.ids.join(","));
+  else {
+    query.set("limit", String(TASK_HISTORY_PAGE_LIMIT));
+    if (read.cursor !== null) query.set("cursor", read.cursor);
+  }
+  const value = await controlGet<unknown>(`/api/control/task-history?${query}`, signal, isCurrent);
+  if (value === STALE_CONTROL_READ || !isCurrent()) return STALE_CONTROL_READ;
+  const answer = readTaskHistoryResponse(value, read);
+  if (answer === null) throw new ControlRequestError({ status: 200, code: "task-history-response-invalid",
+    message: "The panel did not answer the requested Tasks history scope.", commandRevision: null });
+  return answer;
+}
 /** GET /api/control/groups/:groupId -- the canonical view of one group. */
-export const fetchControlGroup = (groupId: string): Promise<GroupViewV1> =>
-  controlGet<GroupViewV1>(`/api/control/groups/${segment(groupId)}`);
+export function fetchControlGroup(groupId: string): Promise<GroupViewV1>;
+export function fetchControlGroup(groupId: string, active: () => boolean): Promise<GroupViewV1 | typeof STALE_CONTROL_READ>;
+export function fetchControlGroup(groupId: string, active?: () => boolean): Promise<GroupViewV1 | typeof STALE_CONTROL_READ> {
+  const path = `/api/control/groups/${segment(groupId)}`;
+  return active === undefined ? controlGet<GroupViewV1>(path) : controlGet<GroupViewV1>(path, undefined, active);
+}
 /** GET /api/control/groups/:groupId/confirm-known-red -- the confirm step's own read (#341 L4, Task 4 review I-1). */
 export const fetchConfirmKnownRed = (groupId: string): Promise<ConfirmKnownRedV1> =>
   controlGet<ConfirmKnownRedV1>(`/api/control/groups/${segment(groupId)}/confirm-known-red`);
 /** GET /api/control/groups/:groupId/requirement -- one requirement in full (N1 spec §11.2). */
-export const fetchRequirement = (groupId: string): Promise<RequirementViewV1> =>
-  controlGet<RequirementViewV1>(`/api/control/groups/${segment(groupId)}/requirement`);
+export function fetchRequirement(groupId: string): Promise<RequirementViewV1>;
+export function fetchRequirement(groupId: string, active: () => boolean): Promise<RequirementViewV1 | typeof STALE_CONTROL_READ>;
+export function fetchRequirement(groupId: string, active?: () => boolean): Promise<RequirementViewV1 | typeof STALE_CONTROL_READ> {
+  const path = `/api/control/groups/${segment(groupId)}/requirement`;
+  return active === undefined ? controlGet<RequirementViewV1>(path) : controlGet<RequirementViewV1>(path, undefined, active);
+}
 /** GET /api/control/groups/:groupId/decisions -- control run decisions plan Task 8: the group's decisions, read from refs. */
 export const fetchGroupDecisions = (groupId: string): Promise<GroupDecisionsViewV1> =>
   controlGet<GroupDecisionsViewV1>(`/api/control/groups/${segment(groupId)}/decisions`);
@@ -213,7 +241,11 @@ export const fetchTaskHandoff = (groupId: string, taskId: string, runId: string)
 /** GET /api/control/corrections -- debug task plan Task 10: every correction, its debug groups and its closed state. */
 export const readCorrections = (): Promise<CorrectionListV1> => controlGet<CorrectionListV1>("/api/control/corrections");
 /** GET /api/control/recovery -- every blocker the panel can see, across groups. */
-export const fetchControlRecovery = (): Promise<RecoveryViewV1> => controlGet<RecoveryViewV1>("/api/control/recovery");
+export function fetchControlRecovery(): Promise<RecoveryViewV1>;
+export function fetchControlRecovery(active: () => boolean): Promise<RecoveryViewV1 | typeof STALE_CONTROL_READ>;
+export function fetchControlRecovery(active?: () => boolean): Promise<RecoveryViewV1 | typeof STALE_CONTROL_READ> {
+  return active === undefined ? controlGet<RecoveryViewV1>("/api/control/recovery") : controlGet<RecoveryViewV1>("/api/control/recovery", undefined, active);
+}
 /** GET /api/control/runs/:runId/evidence -- the manifest of raw evidence retained for one run. */
 export const fetchRunEvidence = (runId: string): Promise<EvidenceManifestV1> =>
   controlGet<EvidenceManifestV1>(`/api/control/runs/${segment(runId)}/evidence`);
@@ -430,7 +462,7 @@ export type ControlAnswer = { kind: "answered"; status: number; body: CommandSuc
  * back as `answered`; anything that leaves the outcome unknown comes back
  * `uncertain` rather than as a swallowed error.
  */
-export async function sendControlCommand(path: string, envelope: CommandEnvelopeV1): Promise<ControlAnswer> {
+export async function sendControlCommand(path: string, envelope: CommandEnvelopeV1, active?: () => boolean): Promise<ControlAnswer> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -442,7 +474,7 @@ export async function sendControlCommand(path: string, envelope: CommandEnvelope
     return { kind: "uncertain", refusal: refusalOf(`POST ${path}`, null, undefined, err instanceof Error ? err.message : i18n.t("panelErrors.neverAnswered")) };
   }
   const body: unknown = await res.json().catch(() => undefined);
-  noteAnswer(res.status, body);
+  if (active?.() !== false) noteAnswer(res.status, body);
   if (res.status >= 500) return { kind: "uncertain", refusal: refusalOf(`POST ${path}`, res.status, body, i18n.t("panelErrors.mayNotHaveCommitted")) };
   return { kind: "answered", status: res.status, body: body as CommandSuccessV1 | { error: CommandErrorV1 } };
 }
@@ -472,10 +504,12 @@ export type CommandRecovery =
  * `unresolved`, because dropping the id there would turn a re-issue into a
  * second execution rather than a retry of this one.
  */
-export async function recoverUncertainCommand(groupId: string, commandId: string): Promise<CommandRecovery> {
+export async function recoverUncertainCommand(groupId: string, commandId: string, active?: () => boolean): Promise<CommandRecovery> {
   const path = `/api/control/groups/${segment(groupId)}/commands/${segment(commandId)}`;
   try {
-    return { kind: "found", lookup: await controlGet<CommandLookupV1>(path) };
+    const lookup = await (active === undefined ? controlGet<CommandLookupV1>(path) : controlGet<CommandLookupV1>(path, undefined, active));
+    if (lookup === STALE_CONTROL_READ) return { kind: "unresolved", refusal: refusalOf(`GET ${path}`, null, undefined, "The login has ended.") };
+    return { kind: "found", lookup };
   } catch (err) {
     const refusal = controlFailureFrom(err);
     if (refusal.code === "command-result-not-found") return { kind: "absent", refusal };

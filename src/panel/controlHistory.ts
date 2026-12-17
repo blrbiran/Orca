@@ -9,7 +9,8 @@ import { idSchema, safeInteger } from "../control/schema.js";
 import type { ControlStore } from "../control/store.js";
 import type { GroupSummaryV1 } from "../control/webProtocol.js";
 import { flowRoleSql } from "../flow/groups.js";
-import { readGroupSummary, readTaskHistoryCard, taskHistoryOwner, TaskHistoryOwnerError, type TaskHistoryCard } from "./controlViews.js";
+import { readGroupSummary, readTaskHistoryCard, taskHistoryOwner, TaskHistoryOwnerError } from "./controlViews.js";
+import { TASK_HISTORY_EXACT_LIMIT as exactIdCap, taskHistoryKindSchema as taskKindSchema, type TaskHistoryScope, type TaskHistoryV1 } from "../control/taskHistoryProtocol.js";
 
 const scanBudget = 128;
 const kindSchema = z.enum(["archived", "closed", "terminal"]);
@@ -140,26 +141,13 @@ export function readGroupHistory(store: ControlStore, epoch: string, query: Hist
   return view;
 }
 
-const taskKindSchema = z.enum(["archived", "closed"]);
 const taskCursorSchema = z.tuple([z.literal("task-history-v1"), z.string().min(1).max(200), safeInteger, taskKindSchema, idSchema.nullable(), rowIdSchema, digestSchema]);
 type TaskHistoryCursor = z.infer<typeof taskCursorSchema>;
-const exactIdCap = 32;
 const taskQuerySchema = querySchema.omit({ surface: true }).extend({
   kind: taskKindSchema,
   ids: z.string().min(1).max(exactIdCap * 201 - 1).optional(),
 });
-interface TaskHistoryScope { kind: TerminalKind; repoId: string | null }
 type TaskHistoryQuery = TaskHistoryScope & ({ ids: string[] } | { limit: number; cursor: TaskHistoryCursor | null });
-interface TaskHistoryV1 extends TaskHistoryScope {
-  schema: "orca-control-task-history-v1";
-  epoch: string;
-  generation: number;
-  changeSeq: number;
-  resetRequired: boolean;
-  cards: TaskHistoryCard[];
-  unreadable: { groupId: string; kind: TerminalKind; repoId: string | null; reason: string; requirement: boolean | null }[];
-  nextCursor: string | null;
-}
 
 export function parseTaskHistoryQuery(raw: Record<string, unknown>): TaskHistoryQuery {
   const bad = (): never => { throw new ControlError("query-invalid", "invalid task history query or cursor"); };

@@ -102,7 +102,9 @@ import {
 } from "./controlApi.js";
 import type { ControlAction, GroupCardVerb } from "./controlApi.js";
 import type { BulkOutcome } from "./GroupList.js";
-import { AccountContext } from "./AuthGate.js";
+import { AccountContext, AccountLifetimeContext } from "./AuthGate.js";
+import { groupFilterStorage, readGroupFilter, type GroupFilter } from "./groupCategory.js";
+import { TaskHistoryOpening } from "./taskHistory.js";
 import { ControlPanel, IMPORT_TARGET_DRAFT } from "./ControlPanel.js";
 import { initialControlState, reduceControlState, startQueuedEvent, keptForDeliveryOf, type KeptForDelivery, summaryView, groupSummaryOf, OPEN_READ } from "./controlState.js";
 import type { ControlAnswer } from "./controlApi.js";
@@ -233,8 +235,20 @@ interface HomeState {
 /** A refusal without its retry field: an Agree has no correction to record again, whatever the server named. */
 const withoutRetry = ({ retry_field: _dropped, ...rest }: PanelRefusal): PanelRefusal => rest;
 
-export function App(): JSX.Element {
+const SCOPED_TASKS_HISTORY = false;
+const NO_TERMINAL_ROWS = {};
+const isTerminalCardVerb = (verb: string | undefined): boolean => verb === "archive-group" || verb === "unarchive-group" || verb === "close-group" || verb === "unclose-group";
+
+export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasksHistory?: boolean } = {}): JSX.Element {
   const account = useContext(AccountContext);
+  const activeLogin = useContext(AccountLifetimeContext);
+  const scopedTasks = OPEN_READ && scopedTasksHistory;
+  const taskHistory = useRef<TaskHistoryOpening | null>(null);
+  const retireTasks = (): void => { taskHistory.current?.retire(); taskHistory.current = null; };
+  const [taskFilter, setTaskFilter] = useState<GroupFilter>(() => readGroupFilter(groupFilterStorage()));
+  const [, redrawTasks] = useReducer((n: number) => n + 1, 0);
+  const openPollSerial = useRef(0);
+  useLayoutEffect(() => () => { openPollSerial.current++; retireTasks(); }, []);
   const { t } = useTranslation();
   const [metricsFailure, setMetricsFailure] = useState<PanelRefusal | null>(null);
   type OwnedSource<T> = OverviewSource<T> & { identity: string };
@@ -320,6 +334,7 @@ export function App(): JSX.Element {
   const navigate = (asked: Route, options: { replace?: boolean } = {}): void => {
     // Review minor 4: the route kept is the one its hash reads back as (a task with no region is not written, so not kept).
     const next = parseRoute(formatRoute(asked));
+    if (next.section !== "tasks") retireTasks();
     setPendingRoute(null); setRouteNotice(null);
     const hash = formatRoute(next);
     const leaving = window.location.hash;
@@ -465,7 +480,7 @@ export function App(): JSX.Element {
   const controlNow = useRef(control);
   controlNow.current = control;
   /** Receipts may consult the poll already requested by the page, never start another list request. */
-  const summaryPoll = useRef<Promise<Pick<ControlSummaryV1, "epoch" | "groups">> | null>(null);
+  const summaryPoll = useRef<Promise<Pick<ControlSummaryV1, "epoch" | "groups"> | null> | null>(null);
   /** #646e spec §7.6: by-id reads in flight, so a lookup that misses open ∪ terminal asks once (an effect, never a render). */
   const byIdReads = useRef<Map<string, Promise<GroupSummaryV1 | undefined>>>(new Map());
   /** Ids a by-id read found nowhere under this epoch, so a render-driven want does not ask again every render. */
@@ -506,16 +521,23 @@ export function App(): JSX.Element {
    */
   const readControlTick = async (): Promise<void> => {
     const state = controlNow.current;
+    const poll = ++openPollSerial.current;
+    const current = () => (activeLogin?.() ?? true) && poll === openPollSerial.current;
     const since = state.epoch !== null && !state.refetchRequired ? state.changeSeq : undefined;
     try {
       if (OPEN_READ) {
         // #646e spec §3 item 1, open-deltas spec §5: the open groups only, from the (generation, changeSeq) cursor; a
         // voided cache or no cursor yet asks cold. The reducer drops an answer that is not to its cursor.
         const generation = state.generation ?? null;
-        const pending = fetchOpenGroups(since !== undefined && generation !== null ? { changeSeq: since, generation } : undefined);
-        summaryPoll.current = pending;
+        const cursor = since !== undefined && generation !== null ? { changeSeq: since, generation } : undefined;
+        const pending = scopedTasks ? fetchOpenGroups(cursor, current) : fetchOpenGroups(cursor);
+        summaryPoll.current = pending.then(value => value === STALE_CONTROL_READ ? null : value).catch(() => null);
         const answer = await pending;
-        dispatchControl({ type: "open-summary", value: answer, keep: [selectedGroupNow.current, requirementNow.current] });
+        if (answer === STALE_CONTROL_READ || (scopedTasks && !current())) return;
+        const owner = taskHistory.current;
+        dispatchControl({ type: "open-summary", value: answer, keep: [selectedGroupNow.current, requirementNow.current],
+          ...(owner === null ? {} : { historyOwner: owner }) });
+        if (scopedTasks && owner !== null && controlNow.current.epoch === answer.epoch) owner.retry();
         // N1 spec §11.2: the open requirement's details move with the pull -- re-read when it is listed or left the open set.
         const open = requirementNow.current;
         if (open !== null && (answer.groups.some((group) => group.groupId === open) || answer.removedGroupIds.includes(open))) void readRequirement(open);
@@ -529,13 +551,17 @@ export function App(): JSX.Element {
         if (open !== null && summary.groups.some((group) => group.groupId === open)) void readRequirement(open);
       }
     } catch (err) {
+      if (scopedTasks && !current()) return;
       dispatchControl({ type: "refusal", place: "panel", groupId: null, value: controlFailureFrom(err) });
     }
     // Tester #298 (follow-up J): recovery is read whether or not the summary was, so its blockers are current the moment a
     // summary arrives; until then the panes say "not available" with the summary's refusal (controlLoadState).
     try {
-      dispatchControl({ type: "recovery", value: await fetchControlRecovery() });
+      const recovery = await (scopedTasks ? fetchControlRecovery(current) : fetchControlRecovery());
+      if (recovery === STALE_CONTROL_READ || (scopedTasks && !current())) return;
+      dispatchControl({ type: "recovery", value: recovery });
     } catch (err) {
+      if (scopedTasks && !current()) return;
       dispatchControl({ type: "refusal", place: "panel", groupId: null, value: controlFailureFrom(err) });
     }
     for (const command of controlNow.current.uncertainCommandIds) void resolveUncertain(command);
@@ -543,8 +569,8 @@ export function App(): JSX.Element {
 
   const readControlGroup = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
     try {
-      const value = await fetchControlGroup(groupId);
-      if (stillCurrent?.(value.epoch) !== false) dispatchControl({ type: "group", value });
+      const value = await (stillCurrent === undefined ? fetchControlGroup(groupId) : fetchControlGroup(groupId, () => stillCurrent()));
+      if (value !== STALE_CONTROL_READ && stillCurrent?.(value.epoch) !== false) dispatchControl({ type: "group", value });
     } catch (err) {
       if (stillCurrent?.() === false) return;
       dispatchControl({ type: "group-read-failed", groupId, value: controlFailureFrom(err) });
@@ -553,8 +579,8 @@ export function App(): JSX.Element {
 
   const readRequirement = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
     try {
-      const value = await fetchRequirement(groupId);
-      if (stillCurrent?.(value.epoch) !== false) setRequirementViews((all) => ({ ...all, [groupId]: value }));
+      const value = await (stillCurrent === undefined ? fetchRequirement(groupId) : fetchRequirement(groupId, () => stillCurrent()));
+      if (value !== STALE_CONTROL_READ && stillCurrent?.(value.epoch) !== false) setRequirementViews((all) => ({ ...all, [groupId]: value }));
     } catch (err) {
       if (stillCurrent?.() !== false) dispatchControl({ type: "refusal", place: "panel", groupId, value: controlFailureFrom(err) });
     }
@@ -614,9 +640,9 @@ export function App(): JSX.Element {
     if ((!explicit && (command.parked || closedLookups.current.has(id))) || resolving.current.has(id)) return;
     resolving.current.add(id);
     const lookupAuth = authNow.current, lookupScope = scopeKeyNow.current;
-    const result = await recoverUncertainCommand(command.groupId, command.commandId);
+    const result = await recoverUncertainCommand(command.groupId, command.commandId, activeLogin ?? undefined);
     resolving.current.delete(id);
-    if (lookupAuth !== authNow.current) return;
+    if (activeLogin?.() === false || (activeLogin === null && lookupAuth !== authNow.current)) return;
     if (result.kind === "missing-group") {
       closedLookups.current.add(id);
       dispatchControl({ type: "command-parked", value: command, reason: "group-missing" });
@@ -638,7 +664,10 @@ export function App(): JSX.Element {
     const succeeded = result.kind === "found" && result.lookup.originalStatus < 400;
     const refusal = result.kind === "absent" ? result.refusal : succeeded ? null
       : refusalFromAnswer({ kind: "answered", status: result.lookup.originalStatus, body: result.lookup.body });
-    if (succeeded) dispatchControl({ type: "command-succeeded", place, groupId: command.groupId });
+    if (succeeded) {
+      if (isTerminalCardVerb(command.verb)) taskHistory.current?.localChange(command.groupId);
+      dispatchControl({ type: "command-succeeded", place, groupId: command.groupId });
+    }
     if (refusal !== null) dispatchControl({ type: "refusal", place, groupId: command.groupId, value: refusal });
     const expectedEpoch = controlNow.current.epoch ?? controlConfig?.epoch;
     const current = (epoch?: string) => lookupAuth === authNow.current && lookupScope === scopeKeyNow.current
@@ -672,12 +701,13 @@ export function App(): JSX.Element {
    * Send one intent. Whatever the ledger says afterwards is read, not inferred here. Answers the commandRevision a
    * success carries, or null when the command did not succeed (refused, or its outcome unknown).
    */
-  const sendControl = async (action: ControlAction, sent?: { uncertain: boolean }): Promise<number | null> => {
+  const sendControl = async (action: ControlAction, sent?: { uncertain: boolean }, checkedOwner?: GroupSummaryV1): Promise<number | null> => {
     // N1 spec §11.2: a requirement's details come from its own view; a clarifying group has no group view (DR25).
     const archiveVerb = action.verb === "archive-group" || action.verb === "unarchive-group" || action.verb === "close-group" || action.verb === "unclose-group";
     // #646e spec §3 item 4: open ∪ terminal; the verbs that judge their owner read it by id when both miss.
-    const owner = !OPEN_READ ? controlNow.current.groups[action.groupId] : groupSummaryOf(controlNow.current, action.groupId)
-      ?? (archiveVerb || action.verb === "recovery-retry" || action.verb === "handoff-stop" || action.verb === "set-limit" ? await loadGroupById(action.groupId) : undefined);
+    const owner = checkedOwner ?? (!OPEN_READ ? controlNow.current.groups[action.groupId] : groupSummaryOf(controlNow.current, action.groupId)
+      ?? (archiveVerb || action.verb === "recovery-retry" || action.verb === "handoff-stop" || action.verb === "set-limit" ? await loadGroupById(action.groupId) : undefined));
+    if (activeLogin?.() === false) return null;
     const requirementArchive = (action.verb === "archive-group" || action.verb === "unarchive-group" || action.verb === "close-group" || action.verb === "unclose-group") && owner?.requirement !== undefined;
     const requirementVerb = action.verb.startsWith("requirement-") || requirementArchive
       || ((action.verb === "recovery-retry" || action.verb === "handoff-stop" || action.verb === "set-limit") && owner?.state === "clarifying");
@@ -690,7 +720,8 @@ export function App(): JSX.Element {
     dispatchControl({ type: "command-uncertain", value: command });
     // Spec §5: an answer that arrives after the scope changed may fill the cache, but must not reopen a detail.
     const scopeAtSend = scopeKeyNow.current;
-    const answer = await sendControlCommand(controlCommandPath(action), commandEnvelope(commandId, action));
+    const answer = await sendControlCommand(controlCommandPath(action), commandEnvelope(commandId, action), activeLogin ?? undefined);
+    if (activeLogin?.() === false) return null; // The original ID stays durable for a later lookup.
     if (answer.kind === "uncertain") {
       // The id stays where it is: sessionStorage keeps it across a reload, and the
       // next tick looks it up. The page shows that the outcome is unknown.
@@ -702,7 +733,10 @@ export function App(): JSX.Element {
     }
     dispatchControl({ type: "command-resolved", value: command });
     // A success clears the refusal shown where the person acted; another group's stays (spec 2026-10-08 §2.2(d)).
-    if (answer.status < 400) dispatchControl({ type: "command-succeeded", place, groupId: action.groupId });
+    if (answer.status < 400) {
+      if (archiveVerb) taskHistory.current?.localChange(action.groupId);
+      dispatchControl({ type: "command-succeeded", place, groupId: action.groupId });
+    }
     // Review-exit spec 2026-11-05 §3.4 (D4): a start at the cap is queued; the group view says how many go first.
     const queued = startQueuedEvent(action.groupId, answer.status, answer.body);
     if (queued !== null) dispatchControl(queued);
@@ -763,28 +797,33 @@ export function App(): JSX.Element {
    * Card actions read the exact owner at click time; a stale card cannot submit its old revision. Tester #357: answers how
    * it went, for the list's bulk toolbar (skipped: the group is already as the verb would set it, or changed under the click).
    */
-  const sendGroupCardAction = async (groupId: string, verb: GroupCardVerb, repoId: string): Promise<BulkOutcome> => {
+  const sendGroupCardAction = async (groupId: string, verb: GroupCardVerb, repoId: string, bulk = false): Promise<BulkOutcome> => {
     try {
       const scopeAtClick = scopeKeyNow.current;
       const sourceAtClick = sourceIdentityNow.current;
       // #646e spec §3 item 4: a card on a terminal surface is a terminal group: open ∪ terminal, else read by id.
       const ownerOf = (): GroupSummaryV1 | undefined => OPEN_READ ? groupSummaryOf(controlNow.current, groupId) : controlNow.current.groups[groupId];
-      const summaryOwner = ownerOf() ?? (OPEN_READ ? await loadGroupById(groupId) : undefined);
-      if (summaryOwner === undefined || summaryOwner.repoId !== repoId) return "skipped";
-      const fresh = summaryOwner.state === "clarifying" ? await fetchRequirement(groupId) : await fetchControlGroup(groupId);
-      if (fresh.summary.groupId !== groupId || fresh.summary.repoId !== repoId) return "skipped";
+      const historyCard = displayedHistory?.snapshot().cards.find(card => card.groupId === groupId);
+      const summaryOwner = historyCard === undefined ? ownerOf() ?? (OPEN_READ ? await loadGroupById(groupId) : undefined) : undefined;
+      if ((historyCard?.repoId ?? summaryOwner?.repoId) !== repoId) return "skipped";
+      const epoch = control.epoch;
+      const current = () => (activeLogin?.() ?? true) && controlNow.current.epoch === epoch
+        && (historyCard === undefined ? scopeAtClick === scopeKeyNow.current && sourceAtClick === sourceIdentityNow.current
+          : bulk || taskHistory.current === displayedHistory);
+      const clarifying = (historyCard?.storedState ?? summaryOwner?.state) === "clarifying";
+      const fresh = clarifying ? await fetchRequirement(groupId, current) : await fetchControlGroup(groupId, current);
+      if (fresh === STALE_CONTROL_READ || !current() || fresh.epoch !== epoch || fresh.summary.groupId !== groupId || fresh.summary.repoId !== repoId) return "skipped";
       // Tester #355: the mark's kind decides; archive and close each convert the other kind (human ruling 「同意允许互转」).
       const kind = fresh.summary.archived === true ? (fresh.summary as { archiveKind?: "archived" | "closed" }).archiveKind ?? "archived" : null;
       const already = verb === "archive-group" ? kind === "archived" : verb === "close-group" ? kind === "closed"
         : verb === "unarchive-group" ? kind !== "archived" : kind !== "closed";
       if (already) return "skipped";
       // A project/auth/epoch change during the GET invalidates this click. The ledger judges all remaining archive guards.
-      if (scopeAtClick !== scopeKeyNow.current || sourceAtClick !== sourceIdentityNow.current
-        || ownerOf()?.repoId !== repoId) return "skipped";
+      if (historyCard === undefined && ownerOf()?.repoId !== repoId) return "skipped";
       if (fresh.schema === "orca-requirement-view-v1") setRequirementViews((all) => ({ ...all, [groupId]: fresh }));
       else dispatchControl({ type: "group", value: fresh });
       const sent = { uncertain: false };
-      const revision = await sendControl({ verb, groupId, expectedRevision: fresh.summary.commandRevision, payload: {} }, sent);
+      const revision = await sendControl({ verb, groupId, expectedRevision: fresh.summary.commandRevision, payload: {} }, sent, fresh.summary);
       return revision !== null ? "succeeded" : sent.uncertain ? "uncertain" : "refused";
     } catch (err) {
       dispatchControl({ type: "refusal", place: "group", groupId, value: controlFailureFrom(err) });
@@ -1073,7 +1112,7 @@ export function App(): JSX.Element {
   const [listWantsTerminal, setListWantsTerminal] = useState(false);
   const [requirementsWantTerminal, setRequirementsWantTerminal] = useState(false);
   const terminalWanted = OPEN_READ && controlConfig !== null
-    && ((section === "tasks" && listWantsTerminal) || (section === "requirements" && requirementsWantTerminal) || (section === "board" && boardPrefs.showArchived));
+    && ((section === "tasks" && !scopedTasks && listWantsTerminal) || (section === "requirements" && requirementsWantTerminal) || (section === "board" && boardPrefs.showArchived));
   const terminalSurface = section === "requirements" ? "requirements" as const : "tasks" as const;
   /** Which surface opening the current walk serves; a new opening (or another kind of surface) asks for a new walk. */
   const terminalOpening = useRef({ wanted: false, surface: terminalSurface as string, n: 0 });
@@ -1181,6 +1220,7 @@ export function App(): JSX.Element {
     try { setControlConfig(await fetchControlConfig()); } catch { /* keep the config already on screen */ }
   };
   const chooseProject = (projectKey: string): void => {
+    if (projectKey !== project || projectView === "all") retireTasks();
     setFrom(null);
     setProject(projectKey);
     setProjectView("project");
@@ -1188,6 +1228,7 @@ export function App(): JSX.Element {
     writeProjectView(browserStorage(), "project");
   };
   const chooseAll = (): void => {
+    if (projectView !== "all") retireTasks();
     setProjectView("all");
     writeProjectView(browserStorage(), "all");
   };
@@ -1200,6 +1241,27 @@ export function App(): JSX.Element {
   }, [projectCount, projectView]);
   // The scope the lists are filtered by (spec §3, §5).
   const scope = groupScope(projectsAnswer, project, projectView);
+  const taskKind = taskFilter === "closed" || taskFilter === "archived" ? taskFilter : null;
+  const taskRepo = scope.kind === "all" ? null : scope.kind === "project" && scope.repoId !== null ? scope.repoId : undefined;
+  const taskProject = scope.kind === "all" ? null : project;
+  const taskSource = scopedTasks && section === "tasks" && controlConfig !== null && taskKind !== null && taskRepo !== undefined;
+  const displayedHistory = taskSource ? taskHistory.current : null;
+  useLayoutEffect(() => {
+    if (!taskSource || taskKind === null || taskRepo === undefined || control.epoch === null || control.generation == null) return;
+    const owner: TaskHistoryOpening = new TaskHistoryOpening({ kind: taskKind, repoId: taskRepo },
+      { epoch: control.epoch, generation: control.generation, changeSeq: control.changeSeq },
+      redrawTasks, undefined, (): boolean => taskHistory.current === owner && (activeLogin?.() ?? true));
+    taskHistory.current = owner;
+    redrawTasks();
+    owner.retry();
+    return () => { owner.retire(); if (taskHistory.current === owner) taskHistory.current = null; };
+  }, [taskSource, taskKind, taskRepo, taskProject, control.epoch, control.generation, activeLogin]);
+  useLayoutEffect(() => {
+    const queue = control.acceptedHistory;
+    if (queue === undefined || queue.length === 0) return;
+    for (const { owner, change } of queue) if (taskHistory.current === owner) taskHistory.current.observe(change);
+    dispatchControl({ type: "history-consumed", through: queue[queue.length - 1]! });
+  }, [control.acceptedHistory]);
   // Spec §5: the open group, requirement and decision close when the scope changes. The first resolved scope (nothing
   // was chosen before it) closes nothing, and a failed project list (no project) neither closes nor counts as a
   // change. Drafts are the person's own data and are never touched.
@@ -2091,7 +2153,7 @@ export function App(): JSX.Element {
           resultsScope={JSON.stringify([account?.user.id, scope])}
           roles={account?.user.roles ?? []}
           config={controlConfig}
-          summary={summaryView(control)}
+          summary={summaryView(scopedTasks ? { ...control, terminal: NO_TERMINAL_ROWS, terminalUnreadable: NO_TERMINAL_ROWS } : control)}
           recovery={control.recovery}
           groups={control.canonical}
           selected={selectedGroup}
@@ -2125,7 +2187,7 @@ export function App(): JSX.Element {
           onSelectRequirement={(id) => { navigationSeq.current++; setOverviewFocus(null); setSelectedRequirement(id); navigate({ kind: "requirement", section: "requirements", groupId: id }); void readRequirement(id); }}
           onSourceRequirement={(id) => { navigationSeq.current++; setOverviewFocus(null); setSelectedRequirement(id); navigate({ kind: "requirement", section: "requirements", groupId: id }); void readRequirement(id); }}
           onGroupAction={(groupId, verb, repoId) => { void sendGroupCardAction(groupId, verb, repoId); }}
-          onGroupBulk={sendGroupCardAction}
+          onGroupBulk={(id, verb, owner) => sendGroupCardAction(id, verb, owner, true)}
           onOpenDispatch={(groupId) => { navigate({ kind: "group", section: "tasks", groupId, region: null, taskId: null }); const request = ++navigationSeq.current; setSelectedGroup(groupId); setOverviewFocus({ target: { kind: "group", groupId, region: "dispatch", taskId: null, runId: null }, request }); }}
           onDraft={(key, text) => dispatchControl({ type: "draft", key, text })}
           onCommand={(action) => sendControl(action)}
@@ -2134,7 +2196,12 @@ export function App(): JSX.Element {
           }}
           controlState={control}
           {...(control.terminalCounts === undefined ? {} : { terminalCounts: control.terminalCounts })}
-          onTerminalWanted={setListWantsTerminal}
+          onTerminalWanted={scopedTasks ? undefined : setListWantsTerminal}
+          filterControl={scopedTasks ? { value: taskFilter, onChange: (next) => {
+            if (next !== taskFilter) retireTasks();
+            setTaskFilter(next);
+          } } : undefined}
+          history={displayedHistory === null ? undefined : { ...displayedHistory.snapshot(), retry: () => displayedHistory.retry() }}
           onRecoveryRetry={(target) => {
             // Spec §11 R1: built now, from the target's own current summary; nothing is sent when it may not be.
             const action = recoveryRetryAction(controlNow.current, target);

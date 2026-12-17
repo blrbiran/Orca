@@ -129,6 +129,8 @@ export interface ControlPanelProps {
   /** #646e spec §3 items 2-3: the server's terminal counts for the list's chips, and whether the chosen chip shows terminal groups. */
   terminalCounts?: readonly TerminalCountV1[];
   onTerminalWanted?: (wanted: boolean) => void;
+  history?: GroupListProps["history"];
+  filterControl?: GroupListProps["filterControl"];
   onRecoveryRetry?: (target: RecoveryTarget) => void;
   onRecoveryReread?: () => void;
   /** Issue-fixes spec §6.4: the clock "updated N minutes ago" is read against; the list reads it itself when absent. */
@@ -408,7 +410,7 @@ export function ControlPanel(props: ControlPanelProps): JSX.Element {
         <p role="alert" data-tone="warn" key={row.groupId}>{t("control.unreadableGroup", { groupId: row.groupId, reason: row.reason })}</p>
       ))}
       <GroupList groups={summary.groups} selected={selected} scope={scope} repoLabel={props.repoLabel} onSelect={props.onSelect}
-        {...(props.terminalCounts === undefined ? {} : { terminalCounts: props.terminalCounts })} onTerminalWanted={props.onTerminalWanted}
+        {...(props.terminalCounts === undefined ? {} : { terminalCounts: props.terminalCounts })} onTerminalWanted={props.onTerminalWanted} history={props.history} filterControl={props.filterControl}
         onSelectRequirement={props.onSelectRequirement} onAction={props.onGroupAction} onBulkAction={props.onGroupBulk} refusals={props.groupRefusals} now={props.now} onOpenDispatch={props.onOpenDispatch} />
       {/* Issue #56: the keys an open group's view takes (r, the arrows on its region tabs and menus), above that view and
           outside it, so the group's own actions stay exactly its actions. */}
