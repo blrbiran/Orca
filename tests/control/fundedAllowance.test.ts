@@ -32,6 +32,28 @@ describe("joint funded allowances",()=>{
    expect(groupScans).toBe(1);
   } finally { reads.restore(); }
  });
+ it("reads each shared spend-cap fact once per funding decision", async () => {
+  const h = await setup([
+    { g: "a", repo: "r", id: "a", handoff: 10 }, { g: "b", repo: "r", id: "b", handoff: 10 },
+    { g: "c", repo: "s", id: "c", handoff: 10 }, { g: "d", repo: "s", id: "d", handoff: 10 },
+  ], 400);
+  h.store.db.prepare("INSERT INTO spend_caps VALUES ('all','week',1000,0,'human'), ('repo:r','total',100,0,'human'), ('repo:s','total',200,0,'human')").run();
+  const reads = installControlReadCounters(h.store);
+  try {
+    const result = funded.decideFundedAllowance(h.store, "a", "a", 0);
+    expect(result.allowance?.grant.work.tokens).toBe(40);
+    const { executions } = reads.snapshot();
+    const capReads = {
+      definitions: executions.filter(q => q.sql.includes("FROM spend_caps ORDER BY")).length,
+      usage: executions.filter(q => q.sql.includes("SUM(tokens)") && q.sql.includes("FROM usage_ledger")).length,
+      commitments: executions.filter(q => q.sql.includes("FROM runs r JOIN groups g")).length,
+    };
+    expect(executions.some(q => q.method === "run")).toBe(false);
+    console.info(`funding cap fixture: ${JSON.stringify(capReads)} statements=${executions.length}`);
+    expect(capReads).toEqual({ definitions: 1, usage: 4, commitments: 3 });
+    expect(["b", "c", "d"].map(id => funded.decideFundedAllowance(h.store, id, id, 0).allowance?.grant.work.tokens)).toEqual([40, 90, 90]);
+  } finally { reads.restore(); }
+ });
  it("does not solve globally for only completed tasks",async()=>{
   const h=await setup([{g:"g",repo:"r",id:"a",handoff:10}],100);
   saveWork(h.store,"g",{...readWork(h.store,"g","a"),status:"done"});
@@ -141,6 +163,25 @@ it("deducts real start-unknown commitments and never includes the occupied work 
  const run=readRun(h.store,claim.runId);run.state="unknown";h.store.transaction(()=>saveRun(h.store,run));
  expect(funded.allocateFundedAllowance(h.store,"b","b",0)?.grant.work.tokens).toBe(40);
  expect(funded.allocateFundedAllowance(h.store,"a","a",0)).toBeNull();
+});
+
+it("reads a changed commitment in the next decision inside one transaction", async () => {
+ const h = await setup([{ g: "a", repo: "r", id: "a", handoff: 10 }, { g: "b", repo: "s", id: "b", handoff: 10 }], 100);
+ const first = claimWork(h.store, { groupId: "a", workItemId: "a", graphVersion: 2, targetVersion: 1, commandId: "claim", expectedRevision: 2, by: "service", capabilities: caps });
+ expect(first.grant.work.tokens).toBe(40);
+ h.store.transaction(() => {
+   expect(funded.decideFundedAllowance(h.store, "b", "b", 0).allowance?.grant.work.tokens).toBe(40);
+   const run = readRun(h.store, first.runId);
+   run.state = "settled";
+   saveRun(h.store, run);
+   h.store.db.prepare("UPDATE runs SET active=0 WHERE id=?").run(first.runId);
+   saveWork(h.store, "a", { ...readWork(h.store, "a", "a"), status: "done" });
+   // An inactive funded run with unmeasured use still holds its full commitment.
+   expect(funded.decideFundedAllowance(h.store, "b", "b", 0).allowance?.grant.work.tokens).toBe(40);
+   run.unknown = { work: false, handoff: false }; // Fixture: authority has settled both buckets at zero.
+   saveRun(h.store, run);
+   expect(funded.decideFundedAllowance(h.store, "b", "b", 0).allowance?.grant.work.tokens).toBe(90);
+ });
 });
 
 it("rollover keeps a previous-period start-unknown lease occupied",async()=>{

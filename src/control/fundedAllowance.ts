@@ -17,7 +17,7 @@ import { ControlError } from "./errors.js";
 import { continuableRun } from "./driveRecord.js";
 import { allWork, readBudgetProposal, readGroup, readWork } from "./queries.js";
 import { amountSchema, budgetAmountSchema, safeInteger, grantSchema, tokenPolicySchema } from "./schema.js";
-import { capStatuses, type CapStatus } from "./spendCaps.js";
+import { capStatusReader, type CapStatus } from "./spendCaps.js";
 import type { ControlStore } from "./store.js";
 import { remainingBudget, type TokenPolicy } from "./tokenPolicy.js";
 import type { Amount, Grant } from "./types.js";
@@ -120,6 +120,7 @@ function jointFunding(store:ControlStore,groupId:string,at:number,options:Funded
   let item=binders.get(id);if(!item){item={id,cause,remaining:headroom,candidates:0,...(cap?{cap}:{})};binders.set(id,item);}return item;
  };
  if(store.dispatchBlocked)return {funded,refused,fallback:"control-recovery-required"};
+ const readCapStatuses=capStatusReader(store,at);
  for(const row of store.db.prepare("SELECT id FROM groups ORDER BY id").all()) {
   const id=String(row.id),group=readGroup(store,id);
   const previewing=options.previewGroupId===id;
@@ -131,7 +132,7 @@ function jointFunding(store:ControlStore,groupId:string,at:number,options:Funded
   const waiting=expectationModelApplies(group)?reconcileWaitTokens(store,id):0;
   if(limit.tokens!==null)applicable.push(binder(`group:${id}`,"group",limit.tokens-group.used.tokens-group.reserved.tokens-waiting-(previewing?options.extraReserved?.tokens??0:0)));
   const repo=groupRepoIdOf(group as unknown as Record<string,unknown>);
-  for(const cap of capStatuses(store,repo,at))applicable.push(binder(`cap:${cap.scope}:${cap.period}`,"spend-cap",cap.headroom,cap));
+  for(const cap of readCapStatuses(repo))applicable.push(binder(`cap:${cap.scope}:${cap.period}`,"spend-cap",cap.headroom,cap));
   const works=allWork(store,id).sort((a,b)=>a.workItemId<b.workItemId?-1:a.workItemId>b.workItemId?1:0);
   // Tester follow-up I (seat K; dogfood g-28d9b560): before confirmation every task is `draft`, so the preview `proposal show`
   // and `group confirm` print said "funds nothing (task-budget-unavailable)" for every task that then ran at once.

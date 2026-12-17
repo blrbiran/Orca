@@ -45,23 +45,43 @@ export function committedTokens(store: ControlStore, scope: UsageScope, excludeG
   return total;
 }
 
+/** A single synchronous, read-only evaluation. Recreate after each decision, even inside the same write transaction. */
+export function capStatusReader(store: ControlStore, at: number, excludeGroupId: string | null = null): (repoId: string | null) => CapStatus[] {
+  let definitions: { calendar: ReturnType<typeof readUsageCalendar>; byScope: Map<UsageScope, SpendCap[]> } | undefined;
+  const statuses = new Map<UsageScope, CapStatus[]>();
+  const readScope = (scope: UsageScope): CapStatus[] => {
+    const observed = statuses.get(scope);
+    if (observed !== undefined) return observed;
+    if (definitions === undefined) {
+      const calendar = readUsageCalendar(store);
+      const byScope = new Map<UsageScope, SpendCap[]>();
+      for (const cap of readCaps(store)) {
+        const entries = byScope.get(cap.scope);
+        if (entries === undefined) byScope.set(cap.scope, [cap]); else entries.push(cap);
+      }
+      definitions = { calendar, byScope };
+    }
+    const { calendar, byScope } = definitions;
+    let held: number | undefined;
+    const result = (byScope.get(scope) ?? []).map(cap => {
+      const { from, to } = cap.period === "total" ? { from: null, to: null } : periodBounds(cap.period, at, calendar);
+      const used = usedTokens(store, scope, from, to);
+      held ??= committedTokens(store, scope, excludeGroupId);
+      return { ...cap, used, committed: held, headroom: cap.tokens - used - held, from, to };
+    });
+    statuses.set(scope, result);
+    return result;
+  };
+  return repoId => [...readScope("all"), ...(repoId === null ? [] : readScope(`repo:${repoId}`))]
+    .sort((a, b) => a.headroom - b.headroom || compareText(a.scope, b.scope) || compareText(a.period, b.period));
+}
+
 /**
  * Spec §6.2: every cap that applies to a group of `repoId` (the `all` caps and that repository's), at `at`, the binding
  * one (least headroom) first. `repoId` null: the `all` caps only. Headroom is not clamped.
  */
 export function capStatuses(store: ControlStore, repoId: string | null, at: number, excludeGroupId: string | null = null): CapStatus[] {
-  const calendar = readUsageCalendar(store);
-  const committed = new Map<UsageScope, number>();
-  return readCaps(store)
-    .filter((cap) => cap.scope === "all" || (repoId !== null && cap.scope === `repo:${repoId}`))
-    .map((cap) => {
-      const bounds = cap.period === "total" ? { from: null, to: null } : periodBounds(cap.period, at, calendar);
-      const used = usedTokens(store, cap.scope, bounds.from, bounds.to);
-      if (!committed.has(cap.scope)) committed.set(cap.scope, committedTokens(store, cap.scope, excludeGroupId));
-      const held = committed.get(cap.scope)!;
-      return { ...cap, used, committed: held, headroom: cap.tokens - used - held, from: bounds.from, to: bounds.to };
-    })
-    .sort((a, b) => a.headroom - b.headroom || compareText(a.scope, b.scope) || compareText(a.period, b.period));
+  return capStatusReader(store, at, excludeGroupId)(repoId);
 }
 
 /** Spec §6.3: the binding cap a grant of `grantTokens` does not fit into, or null when it fits (or no cap applies). */
