@@ -2509,7 +2509,7 @@ export const OPERATIONS: OperationSurface = {
             }
           ],
           "flags": [],
-          "summary": "run a failed group acceptance again on the same tip (a flaky check)",
+          "summary": "run failed acceptance again on the same tip or delivered commit",
           "examples": []
         }
       ]

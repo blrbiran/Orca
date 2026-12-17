@@ -380,14 +380,18 @@ export function adoptFullSuiteLine(suggestion: string | null | undefined): strin
   return typeof suggestion === "string" ? [`  Orca detected ${suggestion}; it runs only once adopted: orca check adopt --as-person`] : [];
 }
 
-const ACCEPTANCE_REASON_TEXT: Record<NonNullable<AcceptanceIdentityComparison["reason"]>, string> = {
-  "new-failure": "the tip introduced a failing test identity",
-  "non-comparable": "the red output could not be parsed",
-  "baseline-unavailable": "no base result is available",
-  "base-green": "the suite passed at the base",
-  "intermittent-introduced": "red, then green on a re-run, but a failing test is in a file this group changed (or the group changed test support) -- make it deterministic",
-  "intermittent-unidentified-touched": "red, then green on a re-run; the failing tests could not be read and this group changed test files",
-};
+type AcceptanceTarget = "tip" | "delivered commit";
+
+function acceptanceReasonText(reason: NonNullable<AcceptanceIdentityComparison["reason"]>, target: AcceptanceTarget): string {
+  switch (reason) {
+    case "new-failure": return `the ${target} has a failing test identity not found at the base`;
+    case "non-comparable": return `red output from the ${target} or the base could not be used to compare failing tests`;
+    case "baseline-unavailable": return "no base result is available";
+    case "base-green": return "the suite passed at the base";
+    case "intermittent-introduced": return "red, then green on a re-run, but a failing test is in a file this group changed (or the group changed test support) -- make it deterministic";
+    case "intermittent-unidentified-touched": return "red, then green on a re-run; the failing tests could not be read and this group changed test files";
+  }
+}
 
 /** Spec 2026-12-02 V1-b: a check red first and green on a whole re-run, nothing owned -- information, never a problem. */
 function intermittentLines(intermittent: ReadonlyArray<{ command: string; classification: string; exits: string[]; tests: Array<{ file: string; testPath: string[] }> }> | undefined): string[] {
@@ -396,10 +400,13 @@ function intermittentLines(intermittent: ReadonlyArray<{ command: string; classi
     : "the failing tests could not be read; this group changed no test file"}`);
 }
 
-function acceptanceDiagnosticLines(a: Pick<AcceptanceView, "identityComparisons" | "evidence" | "fullSuite"> & Partial<Pick<AcceptanceView, "intermittent">>): string[] {
+function acceptanceDiagnosticLines(
+  a: Pick<AcceptanceView, "identityComparisons" | "evidence" | "fullSuite"> & Partial<Pick<AcceptanceView, "intermittent">>,
+  target: AcceptanceTarget = "tip",
+): string[] {
   const lines: string[] = [...intermittentLines(a.intermittent)];
   for (const comparison of a.identityComparisons ?? []) {
-    if (comparison.reason !== undefined) lines.push(`comparison: ${comparison.command} — ${comparison.reason}: ${ACCEPTANCE_REASON_TEXT[comparison.reason]}`);
+    if (comparison.reason !== undefined) lines.push(`comparison: ${comparison.command} — ${comparison.reason}: ${acceptanceReasonText(comparison.reason, target)}`);
     if (comparison.tipAttempts.length > 1) {
       const red = comparison.tipAttempts.filter((attempt) => attempt.exit !== "0");
       const observed = red.map((attempt) => attempt.reportedFailures === undefined || attempt.reportedFailures === null
@@ -414,10 +421,10 @@ function acceptanceDiagnosticLines(a: Pick<AcceptanceView, "identityComparisons"
   if (count?.state === "unavailable") lines.push("  full-suite count comparison unavailable at the base");
   else if (count?.state === "counted" && count.tests !== null) {
     const tipTests = a.evidence?.tests ?? a.fullSuite?.tests;
-    if (tipTests !== undefined && tipTests !== null) lines.push(`  suite counts: tip ${tipTests} tests, base ${count.tests} tests`);
+    if (tipTests !== undefined && tipTests !== null) lines.push(`  suite counts: ${target} ${tipTests} tests, base ${count.tests} tests`);
   }
   if (a.evidence?.shortfall !== undefined) {
-    lines.push(`  the tip's suite ran ${a.evidence.shortfall.tests} tests; the base ran ${a.evidence.shortfall.baselineTests}`);
+    lines.push(`  the ${target}'s suite ran ${a.evidence.shortfall.tests} tests; the base ran ${a.evidence.shortfall.baselineTests}`);
     lines.push("  a measured suite-count shortfall cannot be waived");
   }
   return lines;
@@ -481,8 +488,7 @@ export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, 
     ...acceptanceDiagnosticLines(a),
     ...(a.tail ?? "").split("\n").filter((line) => line !== "").map((line) => `  ${line}`),
     // Tester #359 review (M2): the commands are the summary's groupProblem.next (groupProblemAnswers.ts).
-    ...answerLines(acceptanceAnswers(groupId, a.evidence?.shortfall !== undefined), (command) =>
-      command.startsWith("orca group recheck ") ? "  (a flaky check: run it again on this tip)" : "  (a person accepts this tip anyway)"),
+    ...answerLines(acceptanceAnswers(groupId, a.evidence?.shortfall !== undefined)),
   ];
 }
 
@@ -544,8 +550,8 @@ export function deliveryLines(groupId: string, delivered: DeliveredView | undefi
     lines.push(`delivered acceptance: ${delivered.result} ${on}`);
     if (delivered.testChanges?.disposition !== undefined) lines.push(`  delivered test changes accepted by ${delivered.testChanges.disposition.by}: ${delivered.testChanges.paths.join(", ")} (paths digest ${delivered.testChanges.disposition.digest.slice(0, 12)})`);
   } else lines.push(`problem: ${delivered.problem ?? "delivered-acceptance-failed"} ${on}`, ...(delivered.tail ? [`  ${delivered.tail.split("\n").slice(-3).join(" | ")}`] : []),
-    ...acceptanceDiagnosticLines({ identityComparisons: delivered.identityComparisons, evidence: delivered.evidence }),
-    ...answerLines(deliveredAcceptanceAnswers(groupId, delivered.evidence?.shortfall !== undefined), (command) => command.startsWith("orca group recheck-acceptance") ? "   (a flaky check)" : ""));
+    ...acceptanceDiagnosticLines(delivered, "delivered commit"),
+    ...answerLines(deliveredAcceptanceAnswers(groupId, delivered.evidence?.shortfall !== undefined)));
   return lines;
 }
 

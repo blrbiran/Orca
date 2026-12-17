@@ -98,7 +98,7 @@ command topic to discover the flags available in the installed version.
 - `orca group retry-integration <group>` — a blocked or conflicted integration back to idle
 - `orca group integrate <group>` — integrate the group's finished work at the next round (an idle integration; skips only the retry wait)
 - `orca group resolve-integration <group>` — approve an agent resolving the group's integration conflict
-- `orca group recheck <group>` — run a failed group acceptance again on the same tip (a flaky check)
+- `orca group recheck <group>` — run failed acceptance again on the same tip or delivered commit
 - `orca group review-accept <group> --note <note>` — accept a group whose requirement review did not pass as it is, with why
 - `orca group review-rerun <group> --note <note>` — run a group's requirement review again, telling the reviewer what to look at
 - `orca group review-fix <group> --goal <goal> [--path <path>]` — open a fix task in the group for what its requirement review found (does not use up an automatic round)

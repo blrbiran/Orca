@@ -64,9 +64,9 @@ export function groupCapRaise(groupId: string, limitTokens: number | null | unde
 }
 
 /** Follow-up E §5 (#241): a failed acceptance is rechecked; only command failures are waivable, never a measured test-count shortfall. */
-export function acceptanceAnswers(groupId: string, shortfall = false): string[] {
+export function acceptanceAnswers(groupId: string, shortfall = false, waiverNote = "why"): string[] {
   const recheck = `orca group recheck ${groupId}`;
-  return shortfall ? [recheck] : [recheck, asPerson(`orca group waive-acceptance ${groupId} --note '<why>'`)];
+  return shortfall ? [recheck] : [recheck, asPerson(`orca group waive-acceptance ${groupId} --note '<${waiverNote}>'`)];
 }
 
 export function acceptanceTestChangeAnswers(groupId: string): string[] {
@@ -75,6 +75,5 @@ export function acceptanceTestChangeAnswers(groupId: string): string[] {
 
 /** Delivery tail spec D3: a failed acceptance on the delivered commit -- recheck it, or a person waives it. */
 export function deliveredAcceptanceAnswers(groupId: string, shortfall = false): string[] {
-  const recheck = `orca group recheck-acceptance ${groupId}`;
-  return shortfall ? [recheck] : [recheck, asPerson(`orca group waive-acceptance ${groupId} --note '<why the delivered tree is accepted>'`)];
+  return acceptanceAnswers(groupId, shortfall, "why the delivered tree is accepted");
 }

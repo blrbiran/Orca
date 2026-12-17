@@ -78,7 +78,10 @@ describe("the descriptor carries every CLI spelling the hand REGISTRY carried (#
       expect(got, expected.key).toBeDefined();
       // Compare field by field so a failure names the field: a whole-row toEqual prints a 20-field diff.
       for (const field of ["verb", "domain", "action", "summary", "hidden", "raw", "answersUnmounted", "exitCodes", "positionals", "flags", "access", "examples", "requiresIfRevision", "hasPayload", "hasRoute", "hasScopeId", "hasConflictDocument", "scope", "hasHint", "hasNext", "hasFormatWith", "hasJsonBody"] as const) {
-        expect(got![field], `${expected.key}.${field}`).toEqual(expected[field]);
+        // #543 changes help, not the spelling or route. Keep the historical snapshot intact.
+        const value = expected.key === "group recheck" && field === "summary"
+          ? "run failed acceptance again on the same tip or delivered commit" : expected[field];
+        expect(got![field], `${expected.key}.${field}`).toEqual(value);
       }
     }
   });

@@ -261,7 +261,7 @@ approve an agent resolving the group's integration conflict
 
 ## `orca group recheck <group>`
 
-run a failed group acceptance again on the same tip (a flaky check)
+run failed acceptance again on the same tip or delivered commit
 
 - What it does: sends control verb `recheck-acceptance`.
 - Who may: open over the socket (a flag marked human-only still needs a person token).

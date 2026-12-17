@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { deliveryLines } from "../../src/commands/domains/verbs.js";
 import { readGroupActivity } from "../../src/control/activity.js";
 import { deliveredAcceptanceSatisfied } from "../../src/control/groupAcceptanceRecord.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
@@ -104,7 +105,15 @@ describe("acceptance on the delivered commit (delivery tail D3)", { timeout: 240
       // #359 review I2: the group's own problem names it too, with the delivered acceptance's answers (the card shows it).
       // mutation: drop the delivered branch of groupProblemOf -> absent, red here
       expect(readGroupSummary(t.h.store, "g").groupProblem).toEqual({ code: `delivered-acceptance-failed:${CHECK}`, why: "delivered-acceptance-failed",
-        next: ["orca group recheck-acceptance g", "orca group waive-acceptance g --note '<why the delivered tree is accepted>' --as-person"] });
+        next: ["orca group recheck g", "orca group waive-acceptance g --note '<why the delivered tree is accepted>' --as-person"] });
+      const failed = body(t).deliveredAcceptance;
+      const recheck = t.service.recheckAcceptance(t.h.command("recheck-acceptance", {}));
+      expect(recheck).toMatchObject({ result: { kind: "acceptance-recheck-requested", groupId: "g", tip: failed.tip } });
+      expect(body(t).deliveredAcceptance).toBeUndefined();
+      const retryDriver = t.driver();
+      await t.until(retryDriver, () => body(t).deliveredAcceptance?.result === "failed", 120);
+      await retryDriver.stop();
+      expect(body(t).deliveredAcceptance).toMatchObject({ result: "failed", commit: failed.commit });
       const command = t.h.command("waive-acceptance", { note: "poison.txt is the person's own fixture" });
       const answer = withCommandContext(command.commandId, { client: "web", principal: "user:owner" }, () => t.service.waiveAcceptance(command as never));
       expect(answer).toMatchObject({ result: { kind: "acceptance-waived" } });
@@ -129,6 +138,10 @@ describe("acceptance on the delivered commit (delivery tail D3)", { timeout: 240
     try {
       expect(body(t).acceptance.result).toBe("passed");
       expect(body(t).deliveredAcceptance).toMatchObject({ result: "failed", identityComparisons: [{ reason: "new-failure", baselineSource: "collected" }] });
+      const delivered = readGroupSummary(t.h.store, "g").deliveredAcceptance;
+      expect(deliveryLines("g", delivered, undefined)).toContain(
+        `comparison: ${check} — new-failure: the delivered commit has a failing test identity not found at the base`,
+      );
     } finally { await t.h.dispose(); }
   });
 

@@ -27,8 +27,8 @@ describe("group show names the group acceptance (tester follow-up E §5)", () =>
     expect(at).toBeGreaterThan(-1);
     expect(lines.slice(at + 1, at + 5)).toEqual([
       "  FAIL a.test.ts", "  2 failed",
-      "next: orca group recheck g-alpha  (a flaky check: run it again on this tip)",
-      "  or: orca group waive-acceptance g-alpha --note '<why>' --as-person  (a person accepts this tip anyway)",
+      "next: orca group recheck g-alpha",
+      "  or: orca group waive-acceptance g-alpha --note '<why>' --as-person",
     ]);
   });
 
@@ -56,8 +56,8 @@ describe("group show names the group acceptance (tester follow-up E §5)", () =>
         comparison("go test ./...", "base-green"),
       ],
     });
-    expect(lines).toContain("comparison: npm test || npm test — new-failure: the tip introduced a failing test identity");
-    expect(lines).toContain("comparison: pytest -q — non-comparable: the red output could not be parsed");
+    expect(lines).toContain("comparison: npm test || npm test — new-failure: the tip has a failing test identity not found at the base");
+    expect(lines).toContain("comparison: pytest -q — non-comparable: red output from the tip or the base could not be used to compare failing tests");
     expect(lines).toContain("comparison: npx vitest run — baseline-unavailable: no base result is available");
     expect(lines).toContain("comparison: go test ./... — base-green: the suite passed at the base");
     // The counts come from whatever runner output ccloop read (TAP, node:test's spec reporter, vitest): the line named

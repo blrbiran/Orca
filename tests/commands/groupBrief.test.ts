@@ -217,23 +217,34 @@ describe("group brief (issue 199)", () => {
       acceptance, groupProblem: { code: acceptance.problem, why: "group-acceptance-failed", next: ["orca group recheck g-alpha"] } } } });
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
-    expect(out.stdout).toContain("comparison: npm test || npm test — non-comparable: the red output could not be parsed");
+    expect(out.stdout).toContain("comparison: npm test || npm test — non-comparable: red output from the tip or the base could not be used to compare failing tests");
     expect(out.stdout).toContain("npm test || npm test invocation exits: 1, 0; red branch reported 1 failure in 1 test summary");
     expect(out.stdout).toContain("full-suite count comparison unavailable at the base");
   });
 
-  it("group brief retains delivered shortfall counts and withholds a waiver command", async () => {
+  it("group brief retains delivered shortfall counts and offers a runnable recheck, not a waiver", async () => {
     const deliveredAcceptance = { tip: "a".repeat(40), commit: "c".repeat(40), result: "failed", commands: [{ command: "npm test", exit: "0", ms: 1 }], at: 1,
       problem: "delivered-acceptance-failed:npm test",
       evidence: { cwd: null, head: "c".repeat(40), trackedFiles: 4, testFiles: 2, tests: 79, suiteTests: [79], baselineTests: 552,
         baselineCount: { state: "counted", tests: 552, source: "base-suite" }, shortfall: { tests: 79, baselineTests: 552 } } };
-    const p = await fakePanel({ ...routes, "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary,
-      deliveredAcceptance, groupProblem: { code: deliveredAcceptance.problem, why: "delivered-acceptance-failed", next: ["orca group recheck-acceptance g-alpha"] } } } });
+    const receipt = { kind: "acceptance-recheck-requested", groupId: "g-alpha", tip: deliveredAcceptance.tip };
+    const p = await fakePanel({
+      ...routes,
+      "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary,
+        deliveredAcceptance, groupProblem: { code: deliveredAcceptance.problem, why: "delivered-acceptance-failed", next: ["orca group recheck g-alpha"] } } },
+      "POST groups/g-alpha/acceptance/recheck": { status: 200, body: { commandId: "c", commandRevision: 8, result: receipt } },
+    });
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
-    expect(out.stdout).toContain("  suite counts: tip 79 tests, base 552 tests");
-    expect(out.stdout).toContain("  the tip's suite ran 79 tests; the base ran 552");
-    expect(out.stdout).toContain("next: orca group recheck-acceptance g-alpha");
+    // Copy the whole command, not just its first three arguments: stray explanatory text also breaks it.
+    const command = /^next: orca (.+)$/m.exec(out.stdout)?.[1];
+    expect(command).toBeDefined();
+    const recheck = await cli([...command!.split(/\s+/), "--json"], p.dir);
+    expect(recheck.code, recheck.stderr || recheck.stdout).toBe(0);
+    expect(recheck.json().body.result).toEqual(receipt);
+    expect(out.stdout).toContain("  suite counts: delivered commit 79 tests, base 552 tests");
+    expect(out.stdout).toContain("  the delivered commit's suite ran 79 tests; the base ran 552");
+    expect(out.stdout.split("\n")).toContain("next: orca group recheck g-alpha");
     expect(out.stdout).not.toContain("waive-acceptance");
   });
 

@@ -28,7 +28,7 @@ const asOwner = <T>(commandId: string, action: () => T): T => withCommandContext
 
 it("a measured suite-count shortfall offers a recheck but no waiver", () => {
   expect(acceptanceAnswers("g", true)).toEqual(["orca group recheck g"]);
-  expect(deliveredAcceptanceAnswers("g", true)).toEqual(["orca group recheck-acceptance g"]);
+  expect(deliveredAcceptanceAnswers("g", true)).toEqual(["orca group recheck g"]);
 });
 
 async function pendingTestChange() {

@@ -1011,7 +1011,8 @@ export const WORK_ROWS: CommandDef[] = [
   empty("group", "integrate", "integrate the group's finished work at the next round (an idle integration; skips only the retry wait)", "integrate-now", "integration/now"),
   empty("group", "resolve-integration", "approve an agent resolving the group's integration conflict", "resolve-integration-conflict", "integration/resolve"),
   // Tester follow-up E §5 (#241): the ways out of a failed group acceptance besides a moved tip.
-  empty("group", "recheck", "run a failed group acceptance again on the same tip (a flaky check)", "recheck-acceptance", "acceptance/recheck"),
+  verb({ domain: "group", action: "recheck", verb: "recheck-acceptance",
+    route: (c) => `groups/${group(c)}/acceptance/recheck`, payload: () => ({}) }),
   // Tester follow-up G spec §3.5: the exits of a requirement review that did not pass (a person or an orchestrating agent).
   verb({ domain: "group", action: "review-accept", verb: "review-accept",
     route: (c) => `groups/${group(c)}/review/accept`, payload: (c) => ({ note: str(c, "note") }) }),

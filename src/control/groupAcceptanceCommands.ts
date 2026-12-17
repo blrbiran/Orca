@@ -11,8 +11,8 @@ import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from
 /**
  * Tester follow-up E §5 (#241): the two ways out of a failed group acceptance besides a moved tip (which the driver's
  * acceptance pass checks again by itself). Both answer a failed record only (`group-acceptance-not-failed` otherwise).
- * - `recheck-acceptance` (any principal): a flaky check -- the failed record is removed, so the next round checks the same
- *   tip again (groupAcceptance.ts acceptGroup: no record for the tip, more than one landing).
+ * - `recheck-acceptance` (any principal): the failed record is removed, so the next round checks the same tip or delivered
+ *   commit again.
  * - `waive-acceptance` (human only, socket tier token): a person accepts a failed command check anyway; a measured suite-count
  *   shortfall is not waivable because it proves the intended test coverage did not run. A normal waiver records who accepted the
  *   failed tip and why, and a `group-acceptance` activity row names them. It holds for that tip only: a tip that moves is checked again.

@@ -26,6 +26,12 @@ describe("orca help (spec §4, §5)", () => {
     expect(text).toContain("exit 2");
   });
 
+  it("describes acceptance recheck without assuming a flaky test (#543)", () => {
+    const help = renderHelp(["group", "recheck"]);
+    expect(help).toContain("run failed acceptance again on the same tip or delivered commit");
+    expect(help).not.toContain("flaky");
+  });
+
   it("an unknown help topic is exit 1 with a suggestion", async () => {
     const { result, stderr } = await captureStreams(() => main(["help", "dvv"]));
     expect(result).toBe(1);
