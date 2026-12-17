@@ -64,7 +64,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-17，会话 `24e513fe`）—— #717 停点指路、额度等待、#721 审批命令已合本地 main
+### 3.最新（2026-12-17，会话 `2ccd35ef`）—— #718 单次预算预览、#717 续跑红证、#678 拒绝夹具、ccmem #686 残留保全
+
+- **已进 Orca 本地 main**：`fix(budget): project funding once and compare each task with its own offer (#718)`，同一快照一次联合计算，仍保原分配、账本、缺省与共享 caps；告警比较该任务自己的报价，不把依赖等待当下一个已资助 lane，不假设等分。Node 22.23.4/S14 合成的 4/16 任务加一竞争组，SQL 执行 185→53／1,685→125，work/run JSON decode 44→14／560→50；不是面板时延。三条 clone 变异各见红、双 diff 0 B。设计与计划 `docs/superpowers/{specs/2026-12-17-reusable-budget-capacity-design,plans/2026-12-17-reusable-budget-capacity}.md`，独立审后收窄。也合入 `test(cli): require the checked acceptance identity in group brief (#721)`；首门发现旧主线同一占位符断言红，产品未再改，点名按用户授权改为完整 tip/digest＋`--as-person`，重跑 41/41。最终冻结和实际合后 `npm test -- --base <本轮起点> --maxWorkers=3 --force --reporter=dot` 均 60 文件／571 过、零跳、6 延后、typecheck 0、exit 0；日志 `.vitest/budget-authority-20261217.fQmHWb/preview-final-affected.log` 与 `.vitest/budget-preview-postmerge.Th3tbZ/affected.log`／各自 `repo/.git/orca-gate/last-run.json`。延后 `dirRequirementE2E`、`multiDirSites`、`reconcileFunding`、`tokenPolicyRuntime`、`workerLostE2E`、`controlWorkHealth`；合后用精确 pin 另测 `tokenPolicyRuntime` 3/3，不并入门计数。
+- **#717/#718 自动复用已授权余额另验**：旧码双真实领取／SQLite／停点 fixture（非付费 provider）见 A 停时 30 万可用，B 正常结算后 280 万，组仍 800 万，重建 driver 读到 `idle` 而没有续领。证据 `.vitest/budget-authority-20261217.fQmHWb/capacity-witness.LZN2xD/old-capacity-v3.log` 和该 clone 的 `tests/control/groupCapacityWitness.test.ts`。自动续跑候选须守同 attempt、精确前驱／checkpoint、并发名额、无外部 cap、真正可资助、停组拒绝与过期 wake；不扩大授权或改分配。上轮「原合后门待查」已读：143、无 Vitest JSON；该树另一次整门 3,406 过／1 红、347 文件、19 延后，`postMergeCheckStopped` 26.4 s 超时（历史亦见同判据），单文件 1/1 是重跑。见 `.vitest/quota-postmerge-recheck.aNXtr1/{affected,rerun}.log`。
+- **#678**：`test(panel): isolate chain refusal fixtures (#678)` 已快进。C3 真实认证 HTTP→真实 CLI→Git 具名拒绝，Git-only PATH 由子进程读回；C11 保留实际 spawn ENOENT、具名 500 和同面板后续 GET，均不分配无关 fake。原冻结、等值候选、实际合后门各 1 文件／12 过，无跳延。`.vitest/chain-cooperative.gfk9fd/affected-frozen.log`、`.vitest/chain-refusals-integration.AxvKMh/affected.log` 与 `.vitest/chain-refusals-postmerge.9yrmhz/affected.log`；三条隔离变异见红、双 diff 0 B。完整 CLI 归属接线被自动审批拒绝，未改道；局部试验在 `.vitest/chain-writer-lifetime.VzE1yO/`，**不要合入或执行未接通 launcher**。两 POST、同一 writer 最终 Git／锁／通知退场、外层保留与 C4 仍开放。
+- **ccmem #686**：`fix(release): preserve interrupted first selection evidence (#686)` 已合本地，`use`/`rollback` 不覆盖无法证明可恢复的旧 `.next`；候选全套 1,970/1,970，实际合后定向 134/134，见 ccmem §1.最新。不是恢复、部署或旧 writer 撤权。#694 B 不开、#656 保同步。ccloop 只更新滚动交接，SyncSkill 无变更。无 repin；精确 S14、默认 unary、`work.memory`、冻结包未变。未部署、未付费、未改测试者台账；按用户批准越 T2 后继续。四仓发布按 `ls-remote` 核；全任务完成的条件式推送授权未满足。
+
+### 3.上一轮（2026-12-17，会话 `24e513fe`）—— #717 停点指路、额度等待、#721 审批命令已合本地 main
 
 - **方向**：Orca 负责工作暂停、归属与续跑，不做 provider 订阅台账。普通需求本已缺省 `tokens:null`、不限组无任务暂停线；#718 三次抬限是显式有限组，未改默认、未撤既有授权、未写新组字段。无 Magpie 依赖、无额度余量／预测、无真实 provider 或部署，无 repin；精确 S14、unary、`work.memory` 与冻结包不变。
 - **已快进本地 main**（产品主题 `fix(control): guide budget-stopped work and bind acceptance advice (#717 #721)`）：#717 验已提交文件与记录、核所属 run 和等待后，`task continue` 指向原 `set-limit` 或 `decide-usage`；不替人改变额度，不把 allowance wait 注册成 held handoff。损坏停点继续拒绝，旧 checkpoint writer／bundle 不改。额度的既有休息观察尊重可解析且仍在未来的恢复点，过时／坏值走原退避，不猜小时、周或月。#721 业务与交付验收命令带完整 tip／交付 commit 与摘要；历史交付不给审批命令，权限检查未改。
@@ -1535,7 +1542,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-17，会话 `d7b3d5`）**：先读 §3.最新／实际合后回执。#646/#716 Tasks 窄历史已默认启用、已快进合本地 main，由测试者实机验收；后续按反馈修，不将真浏览器作为合入前置。#678 C2/C5/C6/C7 夹具减重已合，协作 writer 取证后仍要证真实两 POST、最后 Git 与退场。#686 已完成选择重试保 A，下一片才是 disk 中途恢复。#694 B 先解决整代写者／唯一当前值，保持 v1 同步；不把当前命令原子性当旧写者排他。以下入口为历史。
+**当前入口（2026-12-17，会话 `2ccd35ef`）**：以 §3.最新的候选／实际合后回执为准。#717/#718 先保同 attempt 与预算授权，再从双任务红证做可恢复等待，不根据旧用量预测将来；#678 已收拒绝用例，完整探针被拒不重试。ccmem #686 旧 `.next` 只能保全，受管写入才可持久恢复；#694 B／#656 待整代 writer 排他和唯一当前读。#646/#716 Tasks 已默认窄读，真实浏览器时延由测试者复核，Board/Requirements 兼容保留。全部任务未完成，无 repin、发布或部署。以下入口为历史。
 
 **当前入口（2026-12-15，会话 `9abf3e`）**：先读 §3 最新、ccmem §1 和检查点，现核远端与制品。#694 精确层已合，索引只候选：先验新版对旧库冻结窗口的安全发布，再开生产迁移；另找可证明允许 TCP 正控与子树越界拒绝的私有环境，才跑真实投递和 provider 缓存。#646 私有 V2 已证，本机仍待换装；另验常用列表／Web 冷历史。#678 从迟到写反例接；#686 disk-only，#656 旧 hook 仍可写、保同步，#593 stash 不应用。#670 只盘点；#635/#661/#693 等受影响库 verdict，#539/#543 等原件，#679/#680 不改判。S14 默认 unary、不 repin；下为历史入口。
 
