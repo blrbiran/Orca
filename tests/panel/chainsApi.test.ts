@@ -7,6 +7,7 @@ import express from "express";
 import { afterEach, describe, expect, it } from "vitest";
 import { acquireChainLock, lockState } from "../../src/chain/lock.js";
 import { stopRequestPath } from "../../src/chain/paths.js";
+import { findExecutable } from "../../src/chain/preflight.js";
 import { commitChainRecord } from "../../src/chain/record.js";
 import { readChainRecord } from "../../src/chain/recordSchema.js";
 import { buildApi } from "../../src/panel/api.js";
@@ -25,7 +26,7 @@ import { recordFixture } from "../helpers/chainRecord.js";
 import { ORCA_ROOT, makeChainRepo } from "../helpers/chainRepo.js";
 import { TSX_CLI } from "../helpers/tsxCli.js";
 import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
-import { tempRepo } from "../helpers/tempRepo.js";
+import { commitFile, tempRepo } from "../helpers/tempRepo.js";
 import { foreignKeyCookie, login, quietPanelAuth, seedUser, sessionFor, type Session } from "./fixtures/auth.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -88,19 +89,34 @@ async function setupPanel(repos: PanelOptions["repos"], over: Partial<PanelOptio
   cleanups.push(() => panel.close());
   return { panel, options };
 }
-async function setup(opts: { gate?: boolean; over?: Partial<PanelOptions> } = {}) {
-  const target = await makeChainRepo({ gate: opts.gate ?? true });
+async function setup(opts: { over?: Partial<PanelOptions> } = {}) {
+  const target = await makeChainRepo({ gate: true });
   cleanups.push(target.cleanup);
   const fake = await fakeClaude();
   cleanups.push(fake.teardown);
   const { panel, options } = await setupPanel([{ projectKey: "chains", path: target.path }], { chainEnv: fake.env(), ...opts.over });
   return { repo: target.path, fake, panel, options };
 }
-async function setupSmallPanel() {
+async function setupSmallPanel(launcher: "missing" | "real" = "missing") {
   const repo = await tempRepo();
   cleanups.push(() => rm(repo, { recursive: true, force: true }));
-  // Even a regression that reaches spawn cannot launch a real agent in these cases.
-  const { panel } = await setupPanel([{ projectKey: "chains", path: repo }], { chainTsxBin: join(repo, "no-chain-launcher") });
+  const chainTsxBin = launcher === "missing" ? join(repo, "no-chain-launcher") : undefined;
+  let chainEnv: NodeJS.ProcessEnv | undefined;
+  if (launcher === "real") {
+    // Keep the actual Git executable but no real agent on the child's PATH, even if the CLI resolves the wrong repo.
+    // The fixture lives under .git so neither the wrapper nor its receipt can be the reason the worktree is dirty.
+    const gitBin = await findExecutable("git", process.env);
+    if (gitBin === null) throw new Error("C3 requires Git");
+    const bin = join(repo, ".git", "cli-bin");
+    await mkdir(bin, { mode: 0o700 });
+    await writeFile(join(bin, "git"), `#!/bin/sh
+umask 077
+printf '%s\\n' "$PATH" > "$ORCA_TEST_CLI_PATH_RECEIPT"
+exec "$ORCA_TEST_CLI_GIT" "$@"
+`, { mode: 0o700 });
+    chainEnv = { ...process.env, PATH: bin, ORCA_TEST_CLI_GIT: gitBin, ORCA_TEST_CLI_PATH_RECEIPT: join(repo, ".git", "cli-path") };
+  }
+  const { panel } = await setupPanel([{ projectKey: "chains", path: repo }], { chainTsxBin, chainEnv });
   return { repo, panel };
 }
 
@@ -204,14 +220,20 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
   });
 
   it("C3 a refusal by the CLI comes back as soon as the CLI exits, with its code (spec §2)", async () => {
-    const s = await setup();
-    await writeFile(join(s.repo, "stray.txt"), "x\n");
+    const before = new Set(await readdir(tmpdir()));
+    const s = await setupSmallPanel("real");
+    await commitFile(s.repo, ".gitignore", ".orca/chain-logs/\n", "allow panel supervisor log");
+    await writeFile(join(s.repo, "stray.txt"), "x\n", { mode: 0o600 });
     const started = Date.now();
     const res = await post(s.panel, "/api/chains", { repoKey: "chains", goal: "g", maxSessions: 1, maxCostUsd: 1 });
     expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([409, "worktree-dirty"]);
     // Nominal: one tsx start-up. The bound is loose for the full suite's load (review M6) but stays strictly below the
     // panel's 10 s wait, which is what a panel that ignores the child's exit (mutation MP-2) would take.
     expect(Date.now() - started).toBeLessThan(10_000);
+    await expect(readFile(join(s.repo, ".git", "cli-path"), "utf8")).resolves.toBe(`${join(s.repo, ".git", "cli-bin")}\n`);
+    expect.soft(await newFakeClaudeRoots(before)).toEqual([]);
+    expect.soft(existsSync(join(s.repo, "scripts", "gate-prefilter.mjs"))).toBe(false);
+    expect(existsSync(join(s.repo, "node_modules"))).toBe(false);
   }, 30_000);
 
   it("C4 no `started` line within the wait is 500 by name, naming the log and the pid", async () => {
@@ -349,14 +371,15 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
   });
 
   it("C11 a spawn failure (bad executable path) answers 500 chain-start-failed instead of crashing the panel (review fix round 1)", async () => {
-    const noTsxDir = await mkdtemp(join(tmpdir(), "orca-panel-no-tsx-"));
-    cleanups.push(() => rm(noTsxDir, { recursive: true, force: true }));
-    const s = await setup({ gate: false, over: { chainTsxBin: join(noTsxDir, "does-not-exist") } });
+    const before = new Set(await readdir(tmpdir()));
+    const s = await setupSmallPanel();
     const res = await post(s.panel, "/api/chains", { repoKey: "chains", goal: "g", maxSessions: 1, maxCostUsd: 1 });
     expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([500, "chain-start-failed"]);
     // The bug this guards against was an unhandled 'error' event that crashed the WHOLE panel process on a spawn
     // failure -- so the real assertion is that the process is still alive and serving ordinary requests afterwards.
     expect((await get(s.panel, "/api/chains")).status).toBe(200);
+    expect.soft(await newFakeClaudeRoots(before)).toEqual([]);
+    expect(existsSync(join(s.repo, "node_modules"))).toBe(false);
   });
 });
 
