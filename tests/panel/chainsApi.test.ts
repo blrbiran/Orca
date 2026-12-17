@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -95,6 +96,14 @@ async function setup(opts: { gate?: boolean; over?: Partial<PanelOptions> } = {}
   const { panel, options } = await setupPanel([{ projectKey: "chains", path: target.path }], { chainEnv: fake.env(), ...opts.over });
   return { repo: target.path, fake, panel, options };
 }
+async function setupSmallPanel() {
+  const repo = await tempRepo();
+  cleanups.push(() => rm(repo, { recursive: true, force: true }));
+  // Even a regression that reaches spawn cannot launch a real agent in these cases.
+  const { panel } = await setupPanel([{ projectKey: "chains", path: repo }], { chainTsxBin: join(repo, "no-chain-launcher") });
+  return { repo, panel };
+}
+
 type Target = { url: string; session?: Session };
 /** As the logged-in browser; `wrong`: the same cookie re-signed under another key (and its CSRF header), as C7 needs. */
 async function call(p: Target, path: string, init: RequestInit, wrong: boolean): Promise<Response> {
@@ -173,11 +182,25 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
   }, 120_000);
 
   it("C2 an unknown repository is 404 and bad arguments are 400, both before anything is spawned or written", async () => {
-    const s = await setup({ gate: false });
-    expect((await post(s.panel, "/api/chains", { repoKey: "nope", goal: "g", maxSessions: 1, maxCostUsd: 1 })).status).toBe(404);
-    const bad = await post(s.panel, "/api/chains", { repoKey: "chains", goal: " ", maxSessions: 1, maxCostUsd: 1 });
-    expect([bad.status, ((await bad.json()) as { code: string }).code]).toEqual([400, "chain-args-invalid"]);
-    expect(existsSync(join(s.repo, ".orca", "chain-logs"))).toBe(false);
+    const before = new Set(await readdir(tmpdir()));
+    const { panel, repo } = await setupSmallPanel();
+    expect.soft(await newFakeClaudeRoots(before)).toEqual([]);
+    const p = { url: panel.url, session: await sessionFor(panel) };
+    // These refusals do not need Git or any other child. Count attempts even if the launcher is missing.
+    const children = channel("child_process");
+    let attempts = 0;
+    const observe = () => { attempts += 1; };
+    children.subscribe(observe);
+    try {
+      const unknown = await post(p, "/api/chains", { repoKey: "nope", goal: "g", maxSessions: 1, maxCostUsd: 1 });
+      expect.soft([unknown.status, ((await unknown.json()) as { code: string }).code]).toEqual([404, "repo-not-found"]);
+      const bad = await post(p, "/api/chains", { repoKey: "chains", goal: " ", maxSessions: 1, maxCostUsd: 1 });
+      expect.soft([bad.status, ((await bad.json()) as { code: string }).code]).toEqual([400, "chain-args-invalid"]);
+      expect(attempts).toBe(0);
+    } finally {
+      children.unsubscribe(observe);
+    }
+    expect(existsSync(join(repo, ".orca"))).toBe(false);
   });
 
   it("C3 a refusal by the CLI comes back as soon as the CLI exits, with its code (spec §2)", async () => {
@@ -216,17 +239,22 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
   }, 60_000);
 
   it("C5 stop: shape, repository, existence and state are each refused by name; a running chain gets the request", async () => {
-    const s = await setup({ gate: false });
-    expect((await post(s.panel, "/api/chains/chain-XYZ/stop", { repoKey: "chains" })).status).toBe(400);
-    expect((await post(s.panel, "/api/chains/chain-0000000a/stop", { repoKey: "nope" })).status).toBe(404);
-    const missing = await post(s.panel, "/api/chains/chain-0000000a/stop", { repoKey: "chains" });
+    const before = new Set(await readdir(tmpdir()));
+    const { panel, repo } = await setupSmallPanel();
+    expect.soft(await newFakeClaudeRoots(before)).toEqual([]);
+    const invalid = await post(panel, "/api/chains/chain-XYZ/stop", { repoKey: "chains" });
+    expect([invalid.status, ((await invalid.json()) as { code: string }).code]).toEqual([400, "chain-id-invalid"]);
+    const unknown = await post(panel, "/api/chains/chain-0000000a/stop", { repoKey: "nope" });
+    expect([unknown.status, ((await unknown.json()) as { code: string }).code]).toEqual([404, "repo-not-found"]);
+    const missing = await post(panel, "/api/chains/chain-0000000a/stop", { repoKey: "chains" });
     expect([missing.status, ((await missing.json()) as { code: string }).code]).toEqual([404, "chain-not-found"]);
-    await commitChainRecord(s.repo, recordFixture({ chainId: "chain-0000000b", state: "stopped", stop: { reason: "done", category: "done", at: "2026-09-18T01:00:00.000Z", awaitingHuman: [], detail: null } }), "m");
-    expect((await post(s.panel, "/api/chains/chain-0000000b/stop", { repoKey: "chains" })).status).toBe(409);
-    await commitChainRecord(s.repo, recordFixture({ chainId: "chain-0000000a" }), "m");
-    const ok = await post(s.panel, "/api/chains/chain-0000000a/stop", { repoKey: "chains" });
+    await commitChainRecord(repo, recordFixture({ chainId: "chain-0000000b", state: "stopped", stop: { reason: "done", category: "done", at: "2026-09-18T01:00:00.000Z", awaitingHuman: [], detail: null } }), "m");
+    const stopped = await post(panel, "/api/chains/chain-0000000b/stop", { repoKey: "chains" });
+    expect([stopped.status, ((await stopped.json()) as { code: string }).code]).toEqual([409, "chain-not-running"]);
+    await commitChainRecord(repo, recordFixture({ chainId: "chain-0000000a" }), "m");
+    const ok = await post(panel, "/api/chains/chain-0000000a/stop", { repoKey: "chains" });
     expect([ok.status, await ok.json()]).toEqual([200, { chainId: "chain-0000000a", stopRequested: true }]);
-    expect(existsSync(await stopRequestPath(s.repo, "chain-0000000a"))).toBe(true);
+    expect(await readFile(await stopRequestPath(repo, "chain-0000000a"), "utf8")).toMatch(/^requested [^\n]+\n$/);
   });
 
   it("C6 status: a running record without a live holder is shown as holder gone; with one, not; a missing cost is null", async () => {
