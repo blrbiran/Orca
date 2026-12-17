@@ -186,11 +186,11 @@ export function fetchControlSummary(sinceChangeSeq?: number): Promise<ControlSum
  */
 type OpenGroupCursor = { changeSeq: number; generation: number };
 export function fetchOpenGroups(cursor?: OpenGroupCursor): Promise<OpenGroupsV1>;
-export function fetchOpenGroups(cursor: OpenGroupCursor | undefined, active: () => boolean): Promise<OpenGroupsV1 | typeof STALE_CONTROL_READ>;
-export function fetchOpenGroups(cursor?: OpenGroupCursor, active?: () => boolean): Promise<OpenGroupsV1 | typeof STALE_CONTROL_READ> {
+export function fetchOpenGroups(cursor: OpenGroupCursor | undefined, active: () => boolean, signal?: AbortSignal): Promise<OpenGroupsV1 | typeof STALE_CONTROL_READ>;
+export function fetchOpenGroups(cursor?: OpenGroupCursor, active?: () => boolean, signal?: AbortSignal): Promise<OpenGroupsV1 | typeof STALE_CONTROL_READ> {
   const query = cursor === undefined ? "" : `?sinceChangeSeq=${cursor.changeSeq}&generation=${cursor.generation}`;
   return active === undefined ? controlGet<OpenGroupsV1>(`/api/control/open-groups${query}`)
-    : controlGet<OpenGroupsV1>(`/api/control/open-groups${query}`, undefined, active);
+    : controlGet<OpenGroupsV1>(`/api/control/open-groups${query}`, signal, active);
 }
 /**
  * #646e spec §3 item 3: GET /api/control/group-history -- one page of the terminal groups a surface shows (v2 keyset
@@ -242,9 +242,9 @@ export const fetchTaskHandoff = (groupId: string, taskId: string, runId: string)
 export const readCorrections = (): Promise<CorrectionListV1> => controlGet<CorrectionListV1>("/api/control/corrections");
 /** GET /api/control/recovery -- every blocker the panel can see, across groups. */
 export function fetchControlRecovery(): Promise<RecoveryViewV1>;
-export function fetchControlRecovery(active: () => boolean): Promise<RecoveryViewV1 | typeof STALE_CONTROL_READ>;
-export function fetchControlRecovery(active?: () => boolean): Promise<RecoveryViewV1 | typeof STALE_CONTROL_READ> {
-  return active === undefined ? controlGet<RecoveryViewV1>("/api/control/recovery") : controlGet<RecoveryViewV1>("/api/control/recovery", undefined, active);
+export function fetchControlRecovery(active: () => boolean, signal?: AbortSignal): Promise<RecoveryViewV1 | typeof STALE_CONTROL_READ>;
+export function fetchControlRecovery(active?: () => boolean, signal?: AbortSignal): Promise<RecoveryViewV1 | typeof STALE_CONTROL_READ> {
+  return active === undefined ? controlGet<RecoveryViewV1>("/api/control/recovery") : controlGet<RecoveryViewV1>("/api/control/recovery", signal, active);
 }
 /** GET /api/control/runs/:runId/evidence -- the manifest of raw evidence retained for one run. */
 export const fetchRunEvidence = (runId: string): Promise<EvidenceManifestV1> =>

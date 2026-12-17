@@ -12,6 +12,7 @@ export interface TaskHistorySnapshot {
   cards: readonly TaskHistoryCard[];
   unreadable: readonly TaskHistoryDiagnostic[];
   exhausted: boolean;
+  pending: boolean;
   pageError: ControlRefusal | null;
   exactError: ControlRefusal | null;
 }
@@ -42,7 +43,8 @@ export class TaskHistoryOpening {
   private exactError: ControlRefusal | null = null;
 
   constructor(readonly scope: TaskHistoryScope, source: TaskHistorySource, private readonly changed: () => void,
-    private readonly read: typeof fetchTaskHistory = fetchTaskHistory, private readonly owns: () => boolean = () => true) {
+    private readonly read: typeof fetchTaskHistory = fetchTaskHistory, private readonly owns: () => boolean = () => true,
+    private readonly isOpen: (id: string) => boolean = () => false) {
     this.source = source;
     this.startSeq = source.changeSeq;
   }
@@ -54,7 +56,7 @@ export class TaskHistoryOpening {
       const row = this.rows.get(id)!;
       if ("storedState" in row) cards.push(row); else unreadable.push(row);
     }
-    return this.cached = { cards, unreadable, exhausted: this.exhausted, pageError: this.pageError, exactError: this.exactError };
+    return this.cached = { cards, unreadable, exhausted: this.exhausted, pending: this.pending.size > 0, pageError: this.pageError, exactError: this.exactError };
   }
 
   private publish(): void { this.cached = undefined; this.changed(); }
@@ -68,6 +70,7 @@ export class TaskHistoryOpening {
     return lo;
   }
   private put(id: string, row: Row | undefined): void {
+    if (row !== undefined && this.isOpen(id)) return;
     const had = this.rows.has(id);
     if (row === undefined) {
       if (had) { this.rows.delete(id); this.keys.splice(this.index(id), 1); }

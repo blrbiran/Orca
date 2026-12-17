@@ -106,6 +106,8 @@ export function AuthGate({ children }: { children: ReactNode }): JSX.Element {
   // A session that ends mid-page (logout in another tab, a disabled user, a rotated key) returns to the login form. A
   // 401 that lands once the page is already at the login form (a read still in flight at a deliberate logout) says nothing.
   useEffect(() => onLoginRequired(() => {
+    // The sign-in probe itself may receive its expected 401. There is no login to retire in that state.
+    if (login.current === null) return;
     retireLogin();
     setState((current) => current.kind === "login" ? current : { kind: "login", ended: true });
   }), [retireLogin]);

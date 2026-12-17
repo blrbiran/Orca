@@ -11,11 +11,12 @@ const reply = (cards: string[], partial: Partial<TaskHistoryV1> = {}): TaskHisto
   schema: "orca-control-task-history-v1", resetRequired: false, cards: cards.map(card), unreadable: [], nextCursor: null, ...partial });
 const settled = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
-function setup() {
+function setup(openIds: readonly string[] = []) {
   const pending: { read: TaskHistoryRead; current: () => boolean; signal: AbortSignal | undefined;
     finish: (value: TaskHistoryV1 | typeof STALE_CONTROL_READ) => void; fail: (error: Error) => void }[] = [];
   const opening = new model.TaskHistoryOpening(scope, source, () => {}, (read, current, signal) =>
-    new Promise((finish, fail) => pending.push({ read, current, signal, finish, fail })));
+    new Promise((finish, fail) => pending.push({ read, current, signal, finish, fail })),
+  () => true, id => openIds.includes(id));
   opening.retry();
   const ids = () => opening.snapshot().cards.map(row => row.groupId);
   const changes = (changeSeq: number, openIds: string[], nonOpenIds: string[]) => opening.observe({ ...source, changeSeq, reset: false, openIds, nonOpenIds });
@@ -92,4 +93,22 @@ it("resumes the accepted page after a failure and cannot restart after retiremen
   opening.retry();
   expect(pending).toHaveLength(3);
   expect(ids()).toEqual(["q"]);
+});
+
+
+it("does not show a card or diagnostic for an ID still in the latest open snapshot", async () => {
+  const open = ["a"];
+  const { opening, pending, ids, changes } = setup(open);
+  pending[0]!.finish(reply(["a"]));
+  await settled();
+  expect(ids()).toEqual([]);
+  opening.localChange("a");
+  pending[1]!.finish(reply(["a"]));
+  await settled();
+  expect(ids()).toEqual([]);
+  open.pop();
+  changes(10, [], ["a"]);
+  pending[2]!.finish(reply(["a"], { changeSeq: 10 }));
+  await settled();
+  expect(ids()).toEqual(["a"]);
 });

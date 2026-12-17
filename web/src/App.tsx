@@ -237,6 +237,7 @@ const withoutRetry = ({ retry_field: _dropped, ...rest }: PanelRefusal): PanelRe
 
 const SCOPED_TASKS_HISTORY = false;
 const NO_TERMINAL_ROWS = {};
+const SCOPED_POLL_REQUEST_MS = 15_000;
 const isTerminalCardVerb = (verb: string | undefined): boolean => verb === "archive-group" || verb === "unarchive-group" || verb === "close-group" || verb === "unclose-group";
 
 export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasksHistory?: boolean } = {}): JSX.Element {
@@ -248,6 +249,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
   const [taskFilter, setTaskFilter] = useState<GroupFilter>(() => readGroupFilter(groupFilterStorage()));
   const [, redrawTasks] = useReducer((n: number) => n + 1, 0);
   const openPollSerial = useRef(0);
+  const scopedPollInFlight = useRef(false);
   useLayoutEffect(() => () => { openPollSerial.current++; retireTasks(); }, []);
   const { t } = useTranslation();
   const [metricsFailure, setMetricsFailure] = useState<PanelRefusal | null>(null);
@@ -520,6 +522,12 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
    * everything instead.
    */
   const readControlTick = async (): Promise<void> => {
+    if (!scopedTasks) return readControlTickOnce();
+    if (scopedPollInFlight.current) return;
+    scopedPollInFlight.current = true;
+    try { await readControlTickOnce(); } finally { scopedPollInFlight.current = false; }
+  };
+  const readControlTickOnce = async (): Promise<void> => {
     const state = controlNow.current;
     const poll = ++openPollSerial.current;
     const current = () => (activeLogin?.() ?? true) && poll === openPollSerial.current;
@@ -530,7 +538,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
         // voided cache or no cursor yet asks cold. The reducer drops an answer that is not to its cursor.
         const generation = state.generation ?? null;
         const cursor = since !== undefined && generation !== null ? { changeSeq: since, generation } : undefined;
-        const pending = scopedTasks ? fetchOpenGroups(cursor, current) : fetchOpenGroups(cursor);
+        const pending = scopedTasks ? fetchOpenGroups(cursor, current, AbortSignal.timeout(SCOPED_POLL_REQUEST_MS)) : fetchOpenGroups(cursor);
         summaryPoll.current = pending.then(value => value === STALE_CONTROL_READ ? null : value).catch(() => null);
         const answer = await pending;
         if (answer === STALE_CONTROL_READ || (scopedTasks && !current())) return;
@@ -557,7 +565,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     // Tester #298 (follow-up J): recovery is read whether or not the summary was, so its blockers are current the moment a
     // summary arrives; until then the panes say "not available" with the summary's refusal (controlLoadState).
     try {
-      const recovery = await (scopedTasks ? fetchControlRecovery(current) : fetchControlRecovery());
+      const recovery = await (scopedTasks ? fetchControlRecovery(current, AbortSignal.timeout(SCOPED_POLL_REQUEST_MS)) : fetchControlRecovery());
       if (recovery === STALE_CONTROL_READ || (scopedTasks && !current())) return;
       dispatchControl({ type: "recovery", value: recovery });
     } catch (err) {
@@ -567,22 +575,30 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     for (const command of controlNow.current.uncertainCommandIds) void resolveUncertain(command);
   };
 
+  const detailGuard = (stillCurrent?: (epoch?: string) => boolean): ((epoch?: string) => boolean) | undefined => {
+    if (!scopedTasks) return stillCurrent;
+    const epoch = controlNow.current.epoch, navigation = navigationSeq.current;
+    return (answerEpoch) => (activeLogin?.() ?? true) && navigation === navigationSeq.current && controlNow.current.epoch === epoch
+      && (answerEpoch === undefined || epoch === null || answerEpoch === epoch) && stillCurrent?.(answerEpoch) !== false;
+  };
   const readControlGroup = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
+    const current = detailGuard(stillCurrent);
     try {
-      const value = await (stillCurrent === undefined ? fetchControlGroup(groupId) : fetchControlGroup(groupId, () => stillCurrent()));
-      if (value !== STALE_CONTROL_READ && stillCurrent?.(value.epoch) !== false) dispatchControl({ type: "group", value });
+      const value = await (current === undefined ? fetchControlGroup(groupId) : fetchControlGroup(groupId, () => current()));
+      if (value !== STALE_CONTROL_READ && current?.(value.epoch) !== false) dispatchControl({ type: "group", value });
     } catch (err) {
-      if (stillCurrent?.() === false) return;
+      if (current?.() === false) return;
       dispatchControl({ type: "group-read-failed", groupId, value: controlFailureFrom(err) });
     }
   };
 
   const readRequirement = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
+    const current = detailGuard(stillCurrent);
     try {
-      const value = await (stillCurrent === undefined ? fetchRequirement(groupId) : fetchRequirement(groupId, () => stillCurrent()));
-      if (value !== STALE_CONTROL_READ && stillCurrent?.(value.epoch) !== false) setRequirementViews((all) => ({ ...all, [groupId]: value }));
+      const value = await (current === undefined ? fetchRequirement(groupId) : fetchRequirement(groupId, () => current()));
+      if (value !== STALE_CONTROL_READ && current?.(value.epoch) !== false) setRequirementViews((all) => ({ ...all, [groupId]: value }));
     } catch (err) {
-      if (stillCurrent?.() !== false) dispatchControl({ type: "refusal", place: "panel", groupId, value: controlFailureFrom(err) });
+      if (current?.() !== false) dispatchControl({ type: "refusal", place: "panel", groupId, value: controlFailureFrom(err) });
     }
   };
 
@@ -688,13 +704,14 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
       readById = group !== undefined;
     }
     if (group === undefined || !current()) return;
-    const requirement = group.state === "clarifying" || group.requirement !== undefined;
+    const stored = group.storedState ?? group.state;
+    const requirement = stored === "clarifying" || group.requirement !== undefined;
     if (requirement) {
       setRequirementRefusal(refusal);
       await readRequirement(command.groupId, current);
     }
     // A group just read by id (after the lookup) is already the view this read would bring.
-    if (current() && !readById && group.state !== "clarifying" && (succeeded || requirement)) await readControlGroup(command.groupId, current);
+    if (current() && !readById && stored !== "clarifying" && (succeeded || requirement)) await readControlGroup(command.groupId, current);
   };
 
   /**
@@ -776,7 +793,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     // Accept turns the group into a plan group: Task control reads it from here on.
     // A refused import made no group either (mirrors the requirement-open guard above).
     if (place === "import" && answer.status >= 400) return null;
-    if (!requirementVerb || (requirementArchive && owner?.state !== "clarifying") || (action.verb === "requirement-draft-accept" && answer.status < 400)) await readControlGroup(action.groupId);
+    if (!requirementVerb || (requirementArchive && (owner?.storedState ?? owner?.state) !== "clarifying") || (action.verb === "requirement-draft-accept" && answer.status < 400)) await readControlGroup(action.groupId);
     return answer.status < 400 ? (answer.body as CommandSuccessV1).commandRevision : null;
   };
 
@@ -1250,7 +1267,8 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     if (!taskSource || taskKind === null || taskRepo === undefined || control.epoch === null || control.generation == null) return;
     const owner: TaskHistoryOpening = new TaskHistoryOpening({ kind: taskKind, repoId: taskRepo },
       { epoch: control.epoch, generation: control.generation, changeSeq: control.changeSeq },
-      redrawTasks, undefined, (): boolean => taskHistory.current === owner && (activeLogin?.() ?? true));
+      redrawTasks, undefined, (): boolean => taskHistory.current === owner && (activeLogin?.() ?? true),
+      id => Object.hasOwn(controlNow.current.groups, id) || Object.hasOwn(controlNow.current.unreadable, id));
     taskHistory.current = owner;
     redrawTasks();
     owner.retry();
@@ -2153,7 +2171,8 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
           resultsScope={JSON.stringify([account?.user.id, scope])}
           roles={account?.user.roles ?? []}
           config={controlConfig}
-          summary={summaryView(scopedTasks ? { ...control, terminal: NO_TERMINAL_ROWS, terminalUnreadable: NO_TERMINAL_ROWS } : control)}
+          summary={summaryView(control)}
+          listSummary={scopedTasks ? summaryView({ ...control, terminal: NO_TERMINAL_ROWS, terminalUnreadable: NO_TERMINAL_ROWS }) : undefined}
           recovery={control.recovery}
           groups={control.canonical}
           selected={selectedGroup}

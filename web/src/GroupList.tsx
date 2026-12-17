@@ -263,8 +263,8 @@ export function GroupList(props: GroupListProps): JSX.Element {
         {scope?.kind === "unresolved" ? (
           // Plan decision P1: with no project list a row could belong to any project, so none is shown.
           <p role="note">{t("project.listUnavailable")}</p>
-        ) : shown.length === 0 && (history === undefined || (history.exhausted && history.unreadable.length === 0)) && (none ? <p>{t("control.noGroups")} <a href={hashFor("requirements")}>{t("control.startFromRequirement")}</a></p> : <p>{t("control.groupFilter.empty")}</p>)}
-        {history !== undefined && !history.exhausted && history.pageError === null && <p role="status">{t("control.loading")}</p>}
+        ) : shown.length === 0 && (history === undefined || (history.exhausted && !history.pending && history.pageError === null && history.exactError === null && history.unreadable.length === 0)) && (none ? <p>{t("control.noGroups")} <a href={hashFor("requirements")}>{t("control.startFromRequirement")}</a></p> : <p>{t("control.groupFilter.empty")}</p>)}
+        {history !== undefined && (!history.exhausted || history.pending) && history.pageError === null && history.exactError === null && <p role="status">{t("control.loading")}</p>}
         {(history?.unreadable ?? []).map(row => <p role="alert" key={row.groupId}>{t("control.unreadableGroup", { groupId: row.groupId, reason: row.reason })}</p>)}
         {history !== undefined && (history.pageError !== null || history.exactError !== null) && <>
           {[history.pageError, history.exactError].map((refusal, lane) => refusal === null ? null : <RefusalNotice key={lane} testId={`task-history-refusal-${lane}`} refusal={refusal} />)}

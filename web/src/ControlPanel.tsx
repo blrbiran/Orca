@@ -48,6 +48,7 @@ export interface ControlPanelProps {
   roles?: readonly import("./auth.js").Role[];
   config: ControlConfigV1;
   summary: ControlSummaryV1;
+  listSummary?: ControlSummaryV1;
   recovery: RecoveryViewV1;
   groups: Record<string, GroupViewV1>;
   selected: string | null;
@@ -406,10 +407,10 @@ export function ControlPanel(props: ControlPanelProps): JSX.Element {
         </Dialog>
       </div>
       {/* Issue 94: a group whose stored body does not parse is named here, so the others still render. */}
-      {(summary.unreadable ?? []).map((row) => (
+      {((props.listSummary ?? summary).unreadable ?? []).map((row) => (
         <p role="alert" data-tone="warn" key={row.groupId}>{t("control.unreadableGroup", { groupId: row.groupId, reason: row.reason })}</p>
       ))}
-      <GroupList groups={summary.groups} selected={selected} scope={scope} repoLabel={props.repoLabel} onSelect={props.onSelect}
+      <GroupList groups={(props.listSummary ?? summary).groups} selected={selected} scope={scope} repoLabel={props.repoLabel} onSelect={props.onSelect}
         {...(props.terminalCounts === undefined ? {} : { terminalCounts: props.terminalCounts })} onTerminalWanted={props.onTerminalWanted} history={props.history} filterControl={props.filterControl}
         onSelectRequirement={props.onSelectRequirement} onAction={props.onGroupAction} onBulkAction={props.onGroupBulk} refusals={props.groupRefusals} now={props.now} onOpenDispatch={props.onOpenDispatch} />
       {/* Issue #56: the keys an open group's view takes (r, the arrows on its region tabs and menus), above that view and

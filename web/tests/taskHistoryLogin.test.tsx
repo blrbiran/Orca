@@ -36,3 +36,13 @@ it("retires a login before the child unmounts and never reuses its identity for 
     vi.unstubAllGlobals();
   }
 });
+
+
+it("an initial anonymous read is a normal login, not an expired session", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ error: { code: "login-required" } }, { status: 401 }));
+  try {
+    render(<auth.AuthGate><p>private</p></auth.AuthGate>);
+    await screen.findByRole("form", { name: /log in/i });
+    expect(screen.queryByText(/session (has )?ended/i)).toBeNull();
+  } finally { cleanup(); vi.unstubAllGlobals(); }
+});

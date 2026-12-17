@@ -84,3 +84,26 @@ it("checks a narrow card's fresh owner once and reconciles the successful comman
   await waitFor(() => expect(reads.some(url => url.endsWith("&ids=arch"))).toBe(true));
   expect(screen.queryByRole("button", { name: /^arch · / })).toBeNull();
 });
+
+
+it("a second poll does not supersede a slow first recovery response", async () => {
+  installFakePanel();
+  const base = globalThis.fetch;
+  let released!: (response: Response) => void;
+  const first = new Promise<Response>(resolve => { released = resolve; });
+  let recoveries = 0, openReads = 0;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).startsWith("/api/control/open-groups")) openReads++;
+    if (String(input) !== "/api/control/recovery") return base(input, init);
+    recoveries++;
+    return first;
+  };
+  window.location.hash = "#tasks";
+  render(<App scopedTasksHistory />);
+  await waitFor(() => expect(recoveries).toBeGreaterThan(0));
+  expect(openReads).toBe(1);
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(openReads).toBe(1);
+  await act(async () => released(Response.json({ schema: "orca-control-recovery-v1", epoch: "epoch-a", dispatchBlocked: false, blockers: [] })));
+  expect(await screen.findByRole("navigation", { name: "Control groups" })).toBeTruthy();
+});
