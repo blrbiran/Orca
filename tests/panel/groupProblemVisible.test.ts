@@ -162,14 +162,16 @@ describe("a not-passed requirement review is a group problem (#359)", { timeout:
       t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(groupBody));
       const summary = readGroupSummary(t.h.store, "g");
       expect(summary.acceptance).toMatchObject({ problem: "test-change-pending", testChanges: { paths: ["tests/a.test.ts"] } });
-      expect(summary.groupProblem).toEqual({ code: "test-change-pending", why: "test-change-pending", next: ["orca group accept-test-changes g --note '<why>' --tip <tip> --digest <digest> --as-person"] });
+      // Ruling (2026-12-17, #721): copy the checked tip and digest; approval is still person-only.
+      const approve = `orca group accept-test-changes g --note '<why>' --tip ${tip} --digest ${"d".repeat(64)} --as-person`;
+      expect(summary.groupProblem).toEqual({ code: "test-change-pending", why: "test-change-pending", next: [approve] });
       groupBody.requirementReview = { state: "not-passed", why: "test-change-only", autoFixRounds: 0,
         rounds: [{ roundNo: 1, tip, runId: null, at: 1, result: "not-met", summary: "only the changed test", criteria: [
           { id: "AC1", verdict: "not-met", evidence: [{ path: "tests/a.test.ts", line: 1 }], missing: "the test change is not accepted", fixableBy: "work" },
         ] }] };
       t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(groupBody));
       expect(readGroupSummary(t.h.store, "g").groupProblem).toEqual({ code: "test-change-pending", why: "test-change-review", next: [
-        "orca group accept-test-changes g --note '<why>' --tip <tip> --digest <digest> --as-person", "orca group review-rerun g --note '<after restoring the changed test paths>'", "orca group review-accept g --note '<why accept as is>'",
+        approve, "orca group review-rerun g --note '<after restoring the changed test paths>'", "orca group review-accept g --note '<why accept as is>'",
       ] });
     } finally { await t.h.dispose(); }
   });
