@@ -5,7 +5,7 @@
  * the same open groups each tick; terminal (archived or closed) groups leave the open set and are counted by
  * `terminalCounts`, and `/group-history` lists them in one page.
  */
-import { taskHistoryCardSchema, type TaskHistoryV1 } from "../../../src/control/taskHistoryProtocol.js";
+import { taskHistoryCardSchema, type TaskHistoryV1 } from "../../../src/contracts/taskHistoryProtocol.js";
 import type { ControlSummaryV1, GroupHistoryV1, OpenGroupsV1, TerminalCountV1 } from "../../src/controlTypes.js";
 
 export const isOpenRead = (url: string): boolean => url.startsWith("/api/control/open-groups") || url.startsWith("/api/control/group-history") || url.startsWith("/api/control/task-history");

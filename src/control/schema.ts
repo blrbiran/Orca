@@ -1,6 +1,7 @@
 import { recoveryOfSchema } from "./savedResultProtocol.js";
 import { z } from "zod";
-export const safeInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+import { idSchema, safeInteger } from "../contracts/taskHistoryProtocol.js";
+export { idSchema, safeInteger };
 
 /** #689: strictly bounded renderer offsets, shared by the persisted run reader and the requirement-review consumer. */
 export const REVIEW_LIST_MATERIAL_MAX_BYTES = 64 * 1024;
@@ -16,7 +17,6 @@ export type ReviewListMaterial = z.infer<typeof reviewListMaterialSchema>;
  * ccloop hands a contract's phase timeout to setTimeout. A phase timeout Orca derives never exceeds it.
  */
 export const MAX_TIMER_MS = 2_147_483_647;
-export const idSchema = z.string().min(1).max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/);
 const canonicalTimestampPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{3})Z$/;
 export const canonicalTimestampSchema = z.string().regex(canonicalTimestampPattern).superRefine((value,ctx) => {
   const match=canonicalTimestampPattern.exec(value);

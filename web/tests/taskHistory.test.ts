@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { STALE_CONTROL_READ } from "../src/controlApi.js";
 import * as model from "../src/taskHistory.js";
-import type { TaskHistoryCard, TaskHistoryRead, TaskHistoryV1 } from "../../src/control/taskHistoryProtocol.js";
+import type { TaskHistoryCard, TaskHistoryRead, TaskHistoryV1 } from "../../src/contracts/taskHistoryProtocol.js";
 
 const scope = { kind: "archived", repoId: "repo-a" } as const;
 const source = { epoch: "epoch-a", generation: 1, changeSeq: 9 };

@@ -128,3 +128,54 @@ it("opens the same archived requirement when the canonical group read says it is
   expect(await screen.findByRole("article", { name: "markdown-export" })).toBeTruthy();
   expect(window.location.hash).toBe("#requirements/archived-idea");
 });
+
+
+it("an old close receipt does not cancel a newer archived detail read", async () => {
+  const panel = installFakePanel();
+  const a = groupSummary("a", ALPHA, { state: "archived", storedState: "done", archived: true });
+  const b = groupSummary("b", ALPHA, { state: "archived", storedState: "done", archived: true });
+  panel.summary = { ...panel.summary, groups: [a, b] };
+  panel.groupViews = { a: planGroupView(a), b: planGroupView(b) };
+  let completeClose!: (reply: Response) => void;
+  panel.onPost = () => new Promise(resolve => { completeClose = resolve; });
+  const base = globalThis.fetch;
+  let completeB!: (reply: Response) => void;
+  globalThis.fetch = (input, init) => String(input) === "/api/control/groups/b"
+    ? new Promise(resolve => { completeB = resolve; }) : base(input, init);
+  window.location.hash = "#tasks";
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Archived (2)" }));
+  const first = await screen.findByRole("button", { name: /^a · / });
+  fireEvent.click(first);
+  await screen.findByRole("region", { name: "Control group a" });
+  fireEvent.contextMenu(first);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Close group" }));
+  await waitFor(() => expect(panel.posts[0]?.url).toBe("/api/control/groups/a/close"));
+  fireEvent.click(screen.getByRole("button", { name: /^b · / }));
+  await waitFor(() => expect(completeB).toBeDefined());
+  await act(async () => completeClose(Response.json({ schema: "orca-command-success-v1", commandRevision: 7 })));
+  await act(async () => completeB(Response.json(panel.groupViews.b)));
+  expect(await screen.findByRole("region", { name: "Control group b" })).toBeTruthy();
+  expect(window.location.hash).toBe("#tasks/b");
+});
+
+it("a pending ordinary detail read can finish after leaving and returning to Tasks", async () => {
+  const panel = installFakePanel();
+  const group = groupSummary("retained", ALPHA);
+  panel.summary = { ...panel.summary, groups: [group] };
+  const base = globalThis.fetch;
+  let resolve!: (reply: Response) => void, reads = 0;
+  const pending = new Promise<Response>(done => { resolve = done; });
+  globalThis.fetch = (input, init) => String(input) === "/api/control/groups/retained"
+    ? (reads++, pending) : base(input, init);
+  window.location.hash = "#tasks";
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /^retained · / }));
+  await waitFor(() => expect(reads).toBe(1));
+  fireEvent.click(screen.getByRole("link", { name: "Board" }));
+  await screen.findByRole("heading", { name: "Board" });
+  fireEvent.click(screen.getByRole("link", { name: "Task control" }));
+  await screen.findByRole("navigation", { name: "Control groups" });
+  await act(async () => resolve(Response.json(planGroupView(group))));
+  expect(await screen.findByRole("region", { name: "Control group retained" })).toBeTruthy();
+});

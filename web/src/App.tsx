@@ -105,7 +105,7 @@ import type { BulkOutcome } from "./GroupList.js";
 import { AccountContext, AccountLifetimeContext } from "./AuthGate.js";
 import { groupFilterStorage, readGroupFilter, type GroupFilter } from "./groupCategory.js";
 import { TaskHistoryOpening } from "./taskHistory.js";
-import type { TaskHistoryCard } from "../../src/control/taskHistoryProtocol.js";
+import type { TaskHistoryCard } from "../../src/contracts/taskHistoryProtocol.js";
 import { ControlPanel, IMPORT_TARGET_DRAFT } from "./ControlPanel.js";
 import { initialControlState, reduceControlState, startQueuedEvent, keptForDeliveryOf, type KeptForDelivery, summaryView, groupSummaryOf, OPEN_READ } from "./controlState.js";
 import type { ControlAnswer } from "./controlApi.js";
@@ -583,14 +583,15 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     for (const command of controlNow.current.uncertainCommandIds) void resolveUncertain(command);
   };
 
-  const detailGuard = (stillCurrent?: (epoch?: string) => boolean): ((epoch?: string) => boolean) | undefined => {
+  const detailGuard = (selection: { current: number }, stillCurrent?: (epoch?: string) => boolean): ((epoch?: string) => boolean) | undefined => {
     if (!scopedTasks) return stillCurrent;
-    const epoch = controlNow.current.epoch, navigation = navigationSeq.current;
-    return (answerEpoch) => (activeLogin?.() ?? true) && navigation === navigationSeq.current && controlNow.current.epoch === epoch
+    const epoch = controlNow.current.epoch, version = selection.current, scope = scopeKeyNow.current;
+    // A section change can retain the very same selection; it does not invalidate that detail read.
+    return (answerEpoch) => (activeLogin?.() ?? true) && selection.current === version && scopeKeyNow.current === scope && controlNow.current.epoch === epoch
       && (answerEpoch === undefined || epoch === null || answerEpoch === epoch) && stillCurrent?.(answerEpoch) !== false;
   };
   const readControlGroup = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
-    const current = detailGuard(stillCurrent);
+    const current = detailGuard(groupSelection, stillCurrent);
     try {
       const value = await (current === undefined ? fetchControlGroup(groupId) : fetchControlGroup(groupId, () => current()));
       if (value !== STALE_CONTROL_READ && current?.(value.epoch) !== false) dispatchControl({ type: "group", value });
@@ -601,7 +602,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
   };
 
   const readRequirement = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
-    const current = detailGuard(stillCurrent);
+    const current = detailGuard(requirementSelection, stillCurrent);
     try {
       const value = await (current === undefined ? fetchRequirement(groupId) : fetchRequirement(groupId, () => current()));
       if (value !== STALE_CONTROL_READ && current?.(value.epoch) !== false) setRequirementViews((all) => ({ ...all, [groupId]: value }));
@@ -789,13 +790,20 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     if (answer.status < 400 && (action.verb === "archive-group" || action.verb === "close-group")
       && scopeKeyNow.current === scopeAtSend) {
       const shown = routeNow.current;
+      const ownsNavigation = navigationSeq.current === navigationAtSend;
       if (selectedGroupNow.current === action.groupId && groupSelection.current === groupAtSend) {
-        navigationSeq.current++; setSelectedGroup(null);
-        if (shown.kind === "group" && shown.groupId === action.groupId) navigate({ kind: "section", section: "tasks" }, { replace: true });
+        setSelectedGroup(null);
+        if (ownsNavigation && shown.kind === "group" && shown.groupId === action.groupId) {
+          navigationSeq.current++;
+          navigate({ kind: "section", section: "tasks" }, { replace: true });
+        }
       }
       if (requirementNow.current === action.groupId && requirementSelection.current === requirementAtSend) {
-        navigationSeq.current++; setSelectedRequirement(null);
-        if (shown.kind === "requirement" && shown.groupId === action.groupId) navigate({ kind: "section", section: "requirements" }, { replace: true });
+        setSelectedRequirement(null);
+        if (ownsNavigation && shown.kind === "requirement" && shown.groupId === action.groupId) {
+          navigationSeq.current++;
+          navigate({ kind: "section", section: "requirements" }, { replace: true });
+        }
       }
     }
     // A refused open made no group: reading it would only replace the refusal on screen with group-not-found.

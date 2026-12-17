@@ -10,7 +10,7 @@ import type { ControlStore } from "../control/store.js";
 import type { GroupSummaryV1 } from "../control/webProtocol.js";
 import { flowRoleSql } from "../flow/groups.js";
 import { readGroupSummary, readTaskHistoryCard, taskHistoryOwner, TaskHistoryOwnerError } from "./controlViews.js";
-import { TASK_HISTORY_EXACT_LIMIT as exactIdCap, taskHistoryKindSchema as taskKindSchema, type TaskHistoryScope, type TaskHistoryV1 } from "../control/taskHistoryProtocol.js";
+import { TASK_HISTORY_EXACT_LIMIT as exactIdCap, taskHistoryKindSchema as taskKindSchema, type TaskHistoryScope, type TaskHistoryV1 } from "../contracts/taskHistoryProtocol.js";
 
 const scanBudget = 128;
 const kindSchema = z.enum(["archived", "closed", "terminal"]);

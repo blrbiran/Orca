@@ -1,6 +1,6 @@
 import { useId, useState, type JSX, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { TaskHistoryCard } from "../../src/control/taskHistoryProtocol.js";
+import type { TaskHistoryCard } from "../../src/contracts/taskHistoryProtocol.js";
 import type { GroupSummaryV1 } from "./controlTypes.js";
 import type { ControlRefusal } from "./controlState.js";
 import type { GroupCardVerb } from "./controlApi.js";

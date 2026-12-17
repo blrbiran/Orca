@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { idSchema, safeInteger } from "./schema.js";
+export const safeInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+export const idSchema = z.string().min(1).max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/);
 
 export const taskHistoryKindSchema = z.enum(["archived", "closed"]);
 export const storedGroupStateSchema = z.enum(["clarifying", "draft", "ready", "running", "review", "done", "blocked"]);

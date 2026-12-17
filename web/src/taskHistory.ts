@@ -1,4 +1,4 @@
-import { TASK_HISTORY_EXACT_LIMIT, type TaskHistoryCard, type TaskHistoryDiagnostic, type TaskHistoryScope, type TaskHistoryV1 } from "../../src/control/taskHistoryProtocol.js";
+import { TASK_HISTORY_EXACT_LIMIT, type TaskHistoryCard, type TaskHistoryDiagnostic, type TaskHistoryScope, type TaskHistoryV1 } from "../../src/contracts/taskHistoryProtocol.js";
 import { controlFailureFrom, fetchTaskHistory, STALE_CONTROL_READ } from "./controlApi.js";
 import type { ControlRefusal } from "./controlState.js";
 import i18n from "./i18n.js";

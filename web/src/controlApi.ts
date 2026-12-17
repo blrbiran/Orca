@@ -14,7 +14,7 @@ import { WEB_ACTIVITY_KINDS } from "./controlTypes.js";
  */
 import { csrfHeader, failureFrom, noteAnswer } from "./api.js";
 import { CONTROL_COMMAND_PATHS } from "../../src/shared/controlCommandPaths.js";
-import { readTaskHistoryResponse, TASK_HISTORY_PAGE_LIMIT, type TaskHistoryRead, type TaskHistoryV1 } from "../../src/control/taskHistoryProtocol.js";
+import { readTaskHistoryResponse, TASK_HISTORY_PAGE_LIMIT, type TaskHistoryRead, type TaskHistoryV1 } from "../../src/contracts/taskHistoryProtocol.js";
 import i18n from "./i18n.js";
 import type {
   AgentPreferencesViewV1,

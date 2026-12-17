@@ -86,7 +86,7 @@ import { workingTreeWaitingFor } from "../control/workingTreeDelivery.js";
 import { historyAcceptanceRecordSchema, historySatisfied } from "../control/historyAcceptance.js";
 import { readSchedule } from "../control/schedules/store.js";
 import { archivedMarkOf, terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
-import { storedGroupStateSchema, taskHistoryCardSchema, type TaskHistoryCard } from "../control/taskHistoryProtocol.js";
+import { storedGroupStateSchema, taskHistoryCardSchema, type TaskHistoryCard } from "../contracts/taskHistoryProtocol.js";
 import { terminalCountKey } from "../control/terminalCounts.js";
 import { indexedOpenMembershipIds, membershipIds, openMembershipKind, openMembershipMarkSql, type MembershipRead } from "../control/groupMembershipProjection.js";
 import { workItemCategory, type WorkItemCategory } from "../control/workItemCategory.js";

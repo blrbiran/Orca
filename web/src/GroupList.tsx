@@ -9,7 +9,7 @@
  * a selection mode; only then does a card show its box; Exit selection leaves the mode and clears the selection.
  */
 import { useEffect, useId, useRef, useState } from "react";
-import type { TaskHistoryCard } from "../../src/control/taskHistoryProtocol.js";
+import type { TaskHistoryCard } from "../../src/contracts/taskHistoryProtocol.js";
 import type { TaskHistorySnapshot } from "./taskHistory.js";
 import type { GroupCardVerb } from "./controlApi.js";
 import { RefusalNotice } from "./RefusalNotice.js";
