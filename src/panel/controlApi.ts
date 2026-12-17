@@ -980,10 +980,12 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     try {
       // Issue #202: `?retry=<task>&tokens=<n>` also answers what retrying that task with that top-up funds (task retry --work).
       const retry = retryPreviewQuery(req);
-      const rows = fundingPreview(deps.store, groupId, deps.store.now());
-      // Tester #479: the limit's arithmetic beside the rows (only-add; absent with no finite limit).
-      const check = limitCheck(deps.store, groupId, rows);
-      res.json({ schema: "orca-funding-preview-v1", groupId, rows, ...(check === null ? {} : { limitCheck: check }), ...(retry === null ? {} : { retry: retryFundingPreview(deps.store, groupId, retry.taskId, retry.tokens) }) });
+      res.json(readOnlySnapshot(deps.store, () => {
+        const rows = fundingPreview(deps.store, groupId, deps.store.now());
+        // Tester #479: the limit's arithmetic beside the rows (only-add; absent with no finite limit).
+        const check = limitCheck(deps.store, groupId, rows);
+        return { schema: "orca-funding-preview-v1", groupId, rows, ...(check === null ? {} : { limitCheck: check }), ...(retry === null ? {} : { retry: retryFundingPreview(deps.store, groupId, retry.taskId, retry.tokens) }) };
+      }));
     }
     catch (error) {
       if (error instanceof ControlError && error.code === "group-not-found") { sendControlError(res, 404, error.code, "No control group was found."); return; }

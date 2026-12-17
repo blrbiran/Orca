@@ -38,7 +38,7 @@ describe("a group limit below its authored allocations (#479)", () => {
       expect(check.warnings.map((w) => w.code)).toContain("limit-below-allocations");
       const message = check.warnings.find((w) => w.code === "limit-below-allocations")!.message;
       expect(message).toContain("allocations 3,400,000 > limit 3,000,000");
-      expect(message).toContain("the limit 3,000,000 pays goal-review (1,000,000) and handoffs (2,400,000) first; the lane share = remainder / concurrent candidates");
+      expect(message).toContain("the limit 3,000,000 pays goal-review (1,000,000) and handoffs (2,400,000) first; current offers also account for existing reservations and applicable caps");
       await shape(h, 3_400_000, 1_000_000, 300_000);
       expect(limitCheck(h.store, "g", fundingPreview(h.store, "g", Date.now()))!.warnings.map((w) => w.code)).not.toContain("limit-below-allocations");
       await shape(h, null, 1_000_000, 300_000);
@@ -60,6 +60,42 @@ describe("a group limit below its authored allocations (#479)", () => {
       expect(check.warnings[0]!.message).toContain(`task t3 expects ${(lane + 1).toLocaleString("en-US")} tokens > the ${lane.toLocaleString("en-US")} a claim gets now`);
       h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id='g' AND id='t3'").run(JSON.stringify({ ...work, tokenIntent: { tokens: lane, hard: false, provenance: "human", estimateId: null } }));
       expect(limitCheck(h.store, "g", fundingPreview(h.store, "g", Date.now()))!.warnings).toEqual([]);
+    } finally { await h.dispose(); }
+  });
+
+  it("does not compare a dependent's expectation with the currently funded lane", async () => {
+    const h = await webFixture(profileSnapshot(), [{ taskId: "a", tokenBudget: null }, { taskId: "b", tokenBudget: null, dependsOn: ["a"] }],
+      { tokenPolicy: "optional-v1", modelVersion: "followup-g" });
+    try {
+      const service = new (await import("../../src/control/webService.js")).WebControlService(h.deps);
+      const proposal = readBudgetProposal(h.store, "g");
+      const edited = service.editProposal(h.command("proposal-edit", { baseProposalVersion: proposal.proposalVersion, operations: [], proposedGroupLimit: { ...proposal.groupLimit, tokens: 20_000_000 } }));
+      expect(edited).toMatchObject({ result: expect.anything() });
+      const setExpectation = h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.tokenIntent',json(?)) WHERE group_id='g' AND id=?");
+      setExpectation.run(JSON.stringify({ tokens: 1_000_000, hard: false, provenance: "human", estimateId: null }), "a");
+      setExpectation.run(JSON.stringify({ tokens: 100_000_000, hard: false, provenance: "human", estimateId: null }), "b");
+      const rows = fundingPreview(h.store, "g", Date.now());
+      expect(rows.map(({ taskId, reason }) => [taskId, reason])).toEqual([["a", null], ["b", "dependencies-pending"]]);
+      expect(rows[0]!.fundableTokens).toBeGreaterThan(1_000_000);
+      const check = limitCheck(h.store, "g", rows)!;
+      expect(check.largestExpected).toEqual({ taskId: "b", tokens: 100_000_000 });
+      expect(check.warnings).toEqual([]);
+    } finally { await h.dispose(); }
+  });
+
+  it("describes unequal current offers without claiming the remaining budget is split equally", async () => {
+    const h = await fixture();
+    try {
+      await shape(h, 40_000_000, 1_000_000, 300_000);
+      h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.grant.work.tokens',1000000,'$.tokenIntent',json(?)) WHERE group_id='g' AND id='t1'")
+        .run(JSON.stringify({ tokens: 2_000_000, hard: false, provenance: "human", estimateId: null }));
+      h.store.db.prepare("UPDATE token_policies SET tokens=1000000 WHERE group_id='g' AND work_item_id='t1'").run();
+      const rows = fundingPreview(h.store, "g", Date.now());
+      expect(rows.find(row => row.taskId === "t1")).toMatchObject({ reason: null, fundableTokens: 1_000_000 });
+      const check = limitCheck(h.store, "g", rows)!;
+      expect(check.laneTokens).toBeGreaterThan(2_000_000);
+      expect(check.warnings[0]?.message).toContain("task t1 expects 2,000,000 tokens > the 1,000,000 a claim gets now");
+      expect(check.warnings[0]?.message).not.toContain("= remainder / concurrent candidates");
     } finally { await h.dispose(); }
   });
 

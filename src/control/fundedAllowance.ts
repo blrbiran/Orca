@@ -107,12 +107,19 @@ export interface FundedDecisionOptions {
 }
 /** Null workId chooses the first jointly funded ready task, so an unfit earlier task cannot stall its group. */
 export function decideFundedAllowance(store:ControlStore,groupId:string,workId:string|null,at:number,options:FundedDecisionOptions = {}):FundedDecision {
- let blocked:FundedDecision={allowance:null,workItemId:workId,reason:"task-budget-unavailable"};
+ const { funded, refused, fallback }=jointFunding(store,groupId,at,options);
+ if(workId!==null)return funded.get(workId)??refused.get(workId)??{allowance:null,workItemId:workId,reason:fallback};
+ return funded.values().next().value??[...refused.values()].at(-1)??{allowance:null,workItemId:null,reason:fallback};
+}
+
+/** Share one ordered evaluation with the group preview; other groups still participate in shared caps. */
+function jointFunding(store:ControlStore,groupId:string,at:number,options:FundedDecisionOptions) {
+ const funded=new Map<string,FundedDecision>(),refused=new Map<string,FundedDecision>();
  const binders=new Map<string,Binder>(),ready:Demand[]=[];
  const binder=(id:string,cause:Binder["cause"],headroom:number,cap?:CapStatus)=>{
   let item=binders.get(id);if(!item){item={id,cause,remaining:headroom,candidates:0,...(cap?{cap}:{})};binders.set(id,item);}return item;
  };
- if(store.dispatchBlocked)return {...blocked,reason:"control-recovery-required"};
+ if(store.dispatchBlocked)return {funded,refused,fallback:"control-recovery-required"};
  for(const row of store.db.prepare("SELECT id FROM groups ORDER BY id").all()) {
   const id=String(row.id),group=readGroup(store,id);
   const previewing=options.previewGroupId===id;
@@ -133,7 +140,7 @@ export function decideFundedAllowance(store:ControlStore,groupId:string,workId:s
    if(work.kind!=="task"||!eligible.includes(work.status)||store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id,work.workItemId))continue;
    // Tester follow-up G §6.1 (#192): a dependency that landed releases its dependent before its own settle.
    // Tester follow-up I (seat K): the preview names that wait instead of the generic task-budget-unavailable.
-   if(work.dependsOn.some(dep=>!dependencyReady(store,id,dep))){if(previewing&&id===groupId&&(workId===null||workId===work.workItemId))blocked={allowance:null,workItemId:work.workItemId,reason:"dependencies-pending"};continue;}
+   if(work.dependsOn.some(dep=>!dependencyReady(store,id,dep))){if(previewing&&id===groupId)refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:"dependencies-pending"});continue;}
    const fixed=!hasOptionalTaskPolicy(store,id,work.workItemId);
    const observed=inheritedWorkUsage(store,id,work.workItemId);if(observed===null)continue;
    const inheritedUsage=fixed?zero():observed;
@@ -146,7 +153,7 @@ export function decideFundedAllowance(store:ControlStore,groupId:string,workId:s
    // Credit only that group's existing allocation; global/project caps still need the full fixed minimum.
    const groupCredit=(b:Binder)=>fixed&&"planHash" in group&&b.cause==="group"?handoff.tokens+minimum:0;
    const short=applicable.find(b=>b.remaining+groupCredit(b)<handoff.tokens+minimum);
-   if(short){if(id===groupId&&(workId===null||workId===work.workItemId))blocked={allowance:null,workItemId:work.workItemId,reason:short.cause==="group"?"group-budget-unavailable":"spend-cap-reached",...(short.cap?{cap:short.cap,minimumTokens:handoff.tokens+minimum}:{})};continue;}
+   if(short){if(id===groupId)refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:short.cause==="group"?"group-budget-unavailable":"spend-cap-reached",...(short.cap?{cap:short.cap,minimumTokens:handoff.tokens+minimum}:{})});continue;}
    for(const b of applicable){b.remaining+=groupCredit(b)-handoff.tokens-minimum;if(!fixed)b.candidates++;}
    ready.push({groupId:id,workId:work.workItemId,minimum,fixed,binders:applicable,allowance:{authoredTokenCeiling:authored.tokens,bindingCauses:[...(authored.tokens===null?[]:["task" as const]),...new Set(applicable.map(b=>b.cause))],inheritedUsage,grant:{work:remaining,handoff}}});
   }
@@ -160,8 +167,8 @@ export function decideFundedAllowance(store:ControlStore,groupId:string,workId:s
   demand.allowance.grant.work.tokens=tokens;
   for(const b of demand.binders){b.remaining-=extra!;b.candidates--;}
  }
- const chosen=ready.find(d=>d.groupId===groupId&&(workId===null||d.workId===workId));
- return chosen?{allowance:chosen.allowance,workItemId:chosen.workId,reason:"funded"}:blocked;
+ for(const demand of ready)if(demand.groupId===groupId)funded.set(demand.workId,{allowance:demand.allowance,workItemId:demand.workId,reason:"funded"});
+ return {funded,refused,fallback:"task-budget-unavailable"};
 }
 /** Display-only: what a claim would fund each task at the current group limit. */
 export interface FundingPreviewRow { taskId:string; authoredTokens:number|null; fundableTokens:number|null; reason:string|null; minimumTokens?:number; expectation?:boolean; taskCapTokens?:number; warning?:"budget-slice-zero" }
@@ -184,6 +191,7 @@ export function fundingPreview(store:ControlStore,groupId:string,at:number):Fund
   const proposal=readBudgetProposal(store,groupId);
   if((proposal as {state?:string}).state!=="confirmed")for(const a of proposal.allocations)if(a.ownerKind==="goal-review")extraReserved=add(extraReserved,amountSchema.parse(a.amount));
  }
+ let solution: ReturnType<typeof jointFunding> | undefined;
  return allWork(store,groupId).sort((a,b)=>a.workItemId<b.workItemId?-1:a.workItemId>b.workItemId?1:0).flatMap(work=>{
   if(work.kind!=="task"||work.taskId===null)return [];
   const authored=budgetAmountSchema.parse(work.grant.work);
@@ -194,7 +202,8 @@ export function fundingPreview(store:ControlStore,groupId:string,at:number):Fund
   const cap=taskCapTokens===null?{}:{taskCapTokens};
   const named=taskReason(work);
   if(named!==null)return [{taskId:work.taskId,authoredTokens:authored.tokens,fundableTokens:null,reason:named,...(expectation?{expectation}:{}),...cap}];
-  const decision=decideFundedAllowance(store,groupId,work.workItemId,at,{previewGroupId:groupId,extraReserved});
+  const { funded, refused, fallback }=solution??=jointFunding(store,groupId,at,{previewGroupId:groupId,extraReserved});
+  const decision:FundedDecision=funded.get(work.workItemId)??refused.get(work.workItemId)??{allowance:null,workItemId:work.workItemId,reason:fallback};
   // The claim's generic skip reason still names the task's real state where the preview can see it (#291).
   const reason=decision.allowance===null&&decision.reason==="task-budget-unavailable"?previewSkipReason(store,groupId,work):decision.allowance===null?decision.reason:null;
   const fundable=decision.allowance?.grant.work.tokens??null;
@@ -226,27 +235,35 @@ export interface LimitCheck { limitTokens:number; goalReviewTokens:number; hando
 const thousands=(n:number):string=>n.toLocaleString("en-US");
 /**
  * Tester #479: the arithmetic `proposal show` and `group confirm` (CLI and Web) print beside the funding preview -- (a) the
- * authored allocations above the limit, (b) the largest task expectation above the lane share a claim would get now (the
- * preview's own funded rows: `lanes` candidates, the largest share). Display only, like the preview (ruling #212).
+ * authored allocations above the limit, (b) an expectation above that task's currently offered share. The largest share
+ * and largest expectation are independent descriptive facts. Display only, like the preview (ruling #212).
  */
 export function limitCheck(store:ControlStore,groupId:string,rows:readonly FundingPreviewRow[]):LimitCheck|null {
  const limitTokens=(readGroup(store,groupId).limit as {tokens:number|null}).tokens;
  if(limitTokens===null||!store.db.prepare("SELECT group_id FROM budget_proposals WHERE group_id=?").get(groupId))return null;
  const sums=authoredAllocationTokens(readBudgetProposal(store,groupId));
- const funded=rows.filter(r=>r.reason===null&&r.fundableTokens!==null);
- const laneTokens=funded.length===0?null:Math.max(...funded.map(r=>r.fundableTokens!));
+ const funded=new Map<string,number>();
+ let laneTokens:number|null=null;
+ for(const row of rows)if(row.reason===null&&row.fundableTokens!==null){
+  funded.set(row.taskId,row.fundableTokens);
+  laneTokens=laneTokens===null?row.fundableTokens:Math.max(laneTokens,row.fundableTokens);
+ }
  let largestExpected:{taskId:string;tokens:number}|null=null;
+ let underfunded:{taskId:string;tokens:number;offer:number}|null=null;
  for(const work of allWork(store,groupId)){
   if(work.kind!=="task"||work.taskId===null||["done","completed"].includes(work.status))continue;
   const expected=taskExpectation(store,groupId,work)?.tokens;
-  if(expected!==undefined&&(largestExpected===null||expected>largestExpected.tokens))largestExpected={taskId:work.taskId,tokens:expected};
+  if(expected===undefined)continue;
+  if(largestExpected===null||expected>largestExpected.tokens)largestExpected={taskId:work.taskId,tokens:expected};
+  const offer=funded.get(work.taskId);
+  if(offer!==undefined&&expected>offer&&(underfunded===null||expected>underfunded.tokens))underfunded={taskId:work.taskId,tokens:expected,offer};
  }
- const first=`the limit ${thousands(limitTokens)} pays goal-review (${thousands(sums.goalReviewTokens)}) and handoffs (${thousands(sums.handoffTokens)}) first; the lane share = remainder / concurrent candidates`;
- const lane=laneTokens===null?"no lane can be funded now":`each lane ≈ ${thousands(laneTokens)} (${funded.length} concurrent candidate${funded.length===1?"":"s"})`;
+ const first=`the limit ${thousands(limitTokens)} pays goal-review (${thousands(sums.goalReviewTokens)}) and handoffs (${thousands(sums.handoffTokens)}) first; current offers also account for existing reservations and applicable caps`;
+ const lane=laneTokens===null?"no lane can be funded now":`largest share now: ${thousands(laneTokens)} (${funded.size} concurrent candidate${funded.size===1?"":"s"})`;
  const warnings:LimitWarning[]=[];
  if(sums.allocationTokens>limitTokens)warnings.push({code:"limit-below-allocations",message:`allocations ${thousands(sums.allocationTokens)} > limit ${thousands(limitTokens)}; ${first}; ${lane}`});
- if(largestExpected!==null&&laneTokens!==null&&largestExpected.tokens>laneTokens)warnings.push({code:"lane-below-expected",message:`task ${largestExpected.taskId} expects ${thousands(largestExpected.tokens)} tokens > the ${thousands(laneTokens)} a claim gets now; ${first}; ${lane}`});
- return {limitTokens,...sums,lanes:funded.length,laneTokens,largestExpected,warnings};
+ if(underfunded!==null)warnings.push({code:"lane-below-expected",message:`task ${underfunded.taskId} expects ${thousands(underfunded.tokens)} tokens > the ${thousands(underfunded.offer)} a claim gets now; ${first}; ${lane}`});
+ return {limitTokens,...sums,lanes:funded.size,laneTokens,largestExpected,warnings};
 }
 
 /** #291 display-only: the reason a ready task's claim would still be skipped, named from the same facts the claim reads. */

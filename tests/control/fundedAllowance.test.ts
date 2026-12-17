@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openTestStore, amount, fixtureAgent } from "./fixtures/store.js";
 import { createGroup, putWork } from "../../src/control/commands.js";
 import * as funded from "../../src/control/fundedAllowance.js";
+import { installControlReadCounters } from "./fixtures/controlReadCounters.js";
 const opened: Awaited<ReturnType<typeof openTestStore>>[]=[];
 afterEach(async()=>{for(const h of opened.splice(0))await h.dispose();});
 async function setup(tasks: Array<{g:string;repo:string;id:string;handoff:number;tokens?:number|null}>,cap:number|null) {
@@ -16,6 +17,30 @@ async function setup(tasks: Array<{g:string;repo:string;id:string;handoff:number
  return h;
 }
 describe("joint funded allowances",()=>{
+ it.each([4,16])("evaluates the shared funding population once per preview of %i tasks",async count=>{
+  const tasks=Array.from({length:count},(_,i)=>({g:"g",repo:"r",id:`task-${i}`,handoff:10}));
+  const h=await setup([...tasks,{g:"rival",repo:"other",id:"other",handoff:10}],(count+1)*110);
+  const reads=installControlReadCounters(h.store);
+  try {
+   const rows=funded.fundingPreview(h.store,"g",0);
+   const measured=reads.snapshot();
+   const groupScans=measured.executions.filter(q=>q.sql==="SELECT id FROM groups ORDER BY id").length;
+   console.info(`funding-preview fixture: tasks=${count} group scans=${groupScans} statements=${measured.executions.length} work/run parses=${[...measured.parses.values()].reduce((a,b)=>a+b,0)}`);
+   expect(rows).toHaveLength(count);
+   expect(rows.map(r=>[r.reason,r.fundableTokens])).toEqual(Array.from({length:count},()=>[null,100]));
+   expect(measured.executions.filter(q=>q.method==="run")).toEqual([]);
+   expect(groupScans).toBe(1);
+  } finally { reads.restore(); }
+ });
+ it("does not solve globally for only completed tasks",async()=>{
+  const h=await setup([{g:"g",repo:"r",id:"a",handoff:10}],100);
+  saveWork(h.store,"g",{...readWork(h.store,"g","a"),status:"done"});
+  const reads=installControlReadCounters(h.store);
+  try {
+   expect(funded.fundingPreview(h.store,"g",0)).toEqual([{taskId:"a",authoredTokens:null,fundableTokens:null,reason:"task-done"}]);
+   expect(reads.snapshot().executions.some(q=>q.sql==="SELECT id FROM groups ORDER BY id")).toBe(false);
+  } finally { reads.restore(); }
+ });
  it("reserves unequal handoffs before distributing residual work",async()=>{
   const h=await setup([{g:"g",repo:"r",id:"a",handoff:10},{g:"g",repo:"r",id:"b",handoff:30}],100);
   expect(funded.allocateFundedAllowance(h.store,"g","a",0)?.grant).toEqual({work:amount(30),handoff:amount(10,0,0,0)});
