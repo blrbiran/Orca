@@ -1019,7 +1019,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
 function groupProblemOf(store: ControlStore, groupId: string, body: unknown, acceptanceProblemCode: string | null): { code: string; why: string; next: string[] } | null {
   if (acceptanceProblemCode !== null) {
     const acceptance = acceptanceOf(body), review = reviewOf(body);
-    const next = acceptanceTestChangeAnswers(groupId);
+    const next = acceptanceTestChangeAnswers(groupId, acceptance?.tip, acceptance?.testChanges?.digest);
     if (review?.why === "test-change-only") next.push(...reviewAnswers(groupId, review.why, leftToPerson(review.rounds.at(-1))));
     if (acceptance?.result === "test-change-pending") return { code: acceptanceProblemCode, why: review?.why === "test-change-only" ? "test-change-review" : "test-change-pending", next };
     return { code: acceptanceProblemCode, why: "group-acceptance-failed", next: acceptanceAnswers(groupId, acceptance?.evidence?.shortfall !== undefined) };
@@ -1027,7 +1027,8 @@ function groupProblemOf(store: ControlStore, groupId: string, body: unknown, acc
   const delivered = deliveredAcceptanceProblem(body);
   if (delivered !== null) {
     if (delivered === "test-change-pending") {
-      const review = reviewOf(body), next = acceptanceTestChangeAnswers(groupId);
+      const review = reviewOf(body), checked = deliveredAcceptanceOf(body);
+      const next = acceptanceTestChangeAnswers(groupId, checked?.commit, checked?.testChanges?.digest);
       if (review?.why === "test-change-only") next.push(...reviewAnswers(groupId, review.why, leftToPerson(review.rounds.at(-1))));
       return { code: delivered, why: review?.why === "test-change-only" ? "test-change-review" : "test-change-pending", next };
     }

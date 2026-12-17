@@ -110,6 +110,17 @@ describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { tim
       await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
       expect(t.body(first)).toMatchObject({ recoverable: true, ceilingContinuation: { nextPhase: "verify", resumesAttempt: true } });
       expect(work(t)).toMatchObject({ status: "blocked", groupCapStop: { runId: first } });
+      const checkpointId = t.body(first).checkpointId;
+      const next = await t.service.continueTask(t.h.taskCommand("continue-task", "a", { predecessorRunId: first, checkpointId }) as never);
+      expect(next).toMatchObject({ error: { code: "work-already-active", message: expect.stringContaining("orca group set-limit g --limit") } });
+      expect(work(t)).toMatchObject({ status: "blocked", groupCapStop: { runId: first } });
+      // Change only the row so a bypass of the existing file/row proof would issue the same advice.
+      const row = t.h.store.db.prepare("SELECT body FROM checkpoints WHERE id=?").get(checkpointId)!;
+      t.h.store.db.prepare("UPDATE checkpoints SET body=? WHERE id=?").run(`${String(row.body)}\n`, checkpointId);
+      const corrupted = await t.service.continueTask(t.h.taskCommand("continue-task", "a", { predecessorRunId: first, checkpointId }) as never);
+      expect(corrupted).toMatchObject({ error: { code: "continuation-predecessor-unrecoverable" } });
+      expect(JSON.stringify(corrupted)).not.toContain("set-limit");
+      t.h.store.db.prepare("UPDATE checkpoints SET body=? WHERE id=?").run(String(row.body), checkpointId);
       expect(setLimit(t, 13 * M)).toMatchObject({ result: { kind: "limit-set" } });
       knobs.exhausted = false;
       const second = await nextRun(t, driver);
@@ -128,6 +139,9 @@ describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { tim
       const first = await t.claim();
       await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
       expect(t.body(first)).toMatchObject({ recoverable: true, ceilingContinuation: { nextPhase: "execute", resumesAttempt: true } });
+      expect(work(t)).toMatchObject({ status: "blocked", usagePause: { runId: first } });
+      const next = await t.service.continueTask(t.h.taskCommand("continue-task", "a", { predecessorRunId: first, checkpointId: t.body(first).checkpointId }) as never);
+      expect(next).toMatchObject({ error: { code: "work-already-active", message: expect.stringContaining("orca task decide-usage g a --decision continue") } });
       expect(work(t)).toMatchObject({ status: "blocked", usagePause: { runId: first } });
       const answer = t.service.usagePauseDecide(t.h.taskCommand("usage-pause-decide", "a", { decision: "continue" } as never));
       expect(answer).toMatchObject({ result: { kind: "usage-pause-decided", decision: "continue" } });

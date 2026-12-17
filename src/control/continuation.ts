@@ -13,6 +13,7 @@ import { readBudgetProposal, readGroup, readWork, saveGroup, saveWork } from "./
 import { add, readGroupBody, readRun, setAllocationStates, subtract, type RunRecord } from "./budget.js";
 import { ControlError } from "./errors.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
+import { readCommittedCheckpointSync } from "./checkpoints.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { idSchema, operatorNoteSchema, safeInteger, type OperatorNote } from "./schema.js";
 import { refuseClarifying } from "./requirementRecords.js";
@@ -53,6 +54,7 @@ export function claimContinuation(store:ControlStore,input:ContinuationClaimInpu
 // stays byte-identical; the functions below are the Web command surface.
 
 export type ContinuationDeps = StopDeps;
+type BudgetWaitAnswer = (store: ControlStore, groupId: string, run: RunBody & { liveCeilingStop?: unknown }) => string | null;
 export type ResumeFromHandoffCommand = Extract<RawAuthorityCommandV1, { verb: "resume-from-handoff" }>;
 export type ContinueTaskCommand = Extract<RawAuthorityCommandV1, { verb: "continue-task" }>;
 export type ContinuationCommandResult = CommandSuccessV1 | CommandErrorBodyV1;
@@ -141,7 +143,7 @@ function runBody(store: ControlStore, runId: string): RunBody | null {
  * recoverable, holding the committed checkpoint the caller named, with the commitment
  * still parked as `held`.
  */
-function assertPredecessor(store: ControlStore, groupId: string, work: ContinuationWork, predecessorRunId: string, checkpointId: string): RunBody {
+function assertPredecessor(store: ControlStore, groupId: string, work: ContinuationWork, predecessorRunId: string, checkpointId: string, budgetWait?: BudgetWaitAnswer): RunBody {
   const unrecoverable = (): ControlError => new ControlError("continuation-predecessor-unrecoverable", `${groupId}:${work.workItemId}:${predecessorRunId}`);
   // Issue #150: a finished task has nothing to continue; its complete checkpoint would otherwise read as "unrecoverable".
   if (work.status === "done") throw new ControlError("work-already-done", work.workItemId);
@@ -149,24 +151,44 @@ function assertPredecessor(store: ControlStore, groupId: string, work: Continuat
   if(run?.mode==="verify-saved-result"||run?.recoveryOf!==undefined)throw new ControlError("resume-handoff-invalid","saved-result-explicit-command-required");
   if (!run || run.groupId !== groupId || run.workItemId !== work.workItemId || run.taskId !== work.taskId) throw unrecoverable();
   if (run.state !== "settled-recoverable" || run.recoverable !== true || run.checkpointId !== checkpointId) throw unrecoverable();
+  if (work.currentRunId !== predecessorRunId) throw unrecoverable();
+  // A ceiling wait belongs to allowance recovery, not held handoff registration. Verify the
+  // committed source before directing the operator to its existing authorized action.
+  const waiting = work as ContinuationWork & {
+    allowancePredecessorRunId?: string; groupCapStop?: { runId?: string }; usagePause?: { runId?: string };
+  };
+  const stopped = run as RunBody & { liveCeilingStop?: { cause?: string } };
+  if (budgetWait && work.status === "blocked" && waiting.allowancePredecessorRunId === predecessorRunId) {
+    const cause = stopped.liveCeilingStop?.cause;
+    const wait = cause === "group" && waiting.usagePause === undefined ? waiting.groupCapStop
+      : cause === "pause-line" && waiting.groupCapStop === undefined ? waiting.usagePause : undefined;
+    if (wait?.runId === predecessorRunId) {
+      let candidate: ReturnType<typeof readCommittedCheckpointSync>;
+      try { candidate = readCommittedCheckpointSync(store, predecessorRunId); } catch { throw unrecoverable(); }
+      if (candidate.checkpointId !== checkpointId || candidate.runId !== predecessorRunId || candidate.groupId !== groupId
+        || candidate.workItemId !== work.workItemId || candidate.taskId !== work.taskId || candidate.result !== "partial"
+        || candidate.snapshot == null || !Array.isArray(candidate.missing) || candidate.missing.length !== 0) throw unrecoverable();
+      const detail = budgetWait(store, groupId, stopped);
+      if (detail !== null) throw new ControlError("work-already-active", detail);
+    }
+  }
   const checkpoint = store.db.prepare("SELECT run_id,hash,body FROM checkpoints WHERE id=?").get(checkpointId);
   if (!checkpoint || String(checkpoint.run_id) !== predecessorRunId) throw unrecoverable();
   const candidate = JSON.parse(String(checkpoint.body)) as { checkpointId: string; runId: string; taskId: string; result: string };
   if (candidate.checkpointId !== checkpointId || candidate.runId !== predecessorRunId || candidate.taskId !== work.taskId
     || sha256Canonical(candidate) !== String(checkpoint.hash) || candidate.result !== "partial") throw unrecoverable();
-  if (work.currentRunId !== predecessorRunId) throw unrecoverable();
   if (work.status !== "held") throw new ControlError("work-already-active", work.workItemId);
   return run;
 }
 
-function registerContinuation(store: ControlStore, groupId: string, selection: { taskId: string; predecessorRunId: string; checkpointId: string }, resumeRevision: number, operatorNote?: OperatorNote): RegisteredContinuation {
+function registerContinuation(store: ControlStore, groupId: string, selection: { taskId: string; predecessorRunId: string; checkpointId: string }, resumeRevision: number, operatorNote?: OperatorNote, budgetWait?: BudgetWaitAnswer): RegisteredContinuation {
   const row = store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id=?").get(groupId, selection.taskId);
   if (!row) throw new ControlError("work-not-found", selection.taskId);
   const work = JSON.parse(String(row.body)) as ContinuationWork;
   if (work.kind !== "task" || work.taskId !== selection.taskId || work.workItemId !== selection.taskId) {
     throw new ControlError("continuation-predecessor-unrecoverable", selection.taskId);
   }
-  const run = assertPredecessor(store, groupId, work, selection.predecessorRunId, selection.checkpointId);
+  const run = assertPredecessor(store, groupId, work, selection.predecessorRunId, selection.checkpointId, budgetWait);
   const proposal = readBudgetProposal(store, groupId);
   for (const allocation of hasTokenPolicy(store,groupId)?[]:proposal.allocations) {
     if (allocation.ownerKind !== "task" || allocation.ownerId !== work.workItemId) continue;
@@ -315,7 +337,7 @@ export function applyResumeFromHandoff(deps: ContinuationDeps, command: ResumeFr
 }
 
 /** Continue one held task directly while the group is dispatch-enabled. */
-export function applyContinueTask(deps: ContinuationDeps, command: ContinueTaskCommand): ContinuationCommandResult {
+export function applyContinueTask(deps: ContinuationDeps, command: ContinueTaskCommand, budgetWait?: BudgetWaitAnswer): ContinuationCommandResult {
   const { store } = deps;
   const release = deps.admissionGate?.enter();
   try {
@@ -331,7 +353,7 @@ export function applyContinueTask(deps: ContinuationDeps, command: ContinueTaskC
         const group = readGroupBody(store, groupId);
         if (group.stopped || readStopIntent(store, groupId) !== null) throw new ControlError("group-stopped");
         const { operatorNote, ...predecessor } = command.payload;
-        const registered = registerContinuation(store, groupId, { taskId, ...predecessor }, context.nextCommandRevision, operatorNote);
+        const registered = registerContinuation(store, groupId, { taskId, ...predecessor }, context.nextCommandRevision, operatorNote, budgetWait);
         const wakeId = armContinuationWake(store, groupId, context.nextCommandRevision, [registered]);
         deps.beforeCommit?.();
         return commandSuccess(context, {

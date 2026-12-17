@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StatementSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installationStreaks, parseResetAt, REST_CAP_MS, REST_DEFAULT_MS, REST_VENDOR_CAP_MS, type InstallationRest } from "../../src/control/quotaRest.js";
+import { installationStreaks, parseResetAt, REST_CAP_MS, REST_DEFAULT_MS, type InstallationRest } from "../../src/control/quotaRest.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 
 /**
@@ -54,7 +54,8 @@ function reference(store: ControlStore): Map<string, { rest: InstallationRest | 
     const lastSuccessAt = lastSuccess < 0 ? null : list[lastSuccess]!.at;
     if (last === undefined) { streaks.set(installation, { rest: null, lastSuccessAt }); continue; }
     const named = parseResetAt(last.detail, last.at);
-    const vendor = named === null ? null : Math.min(named, last.at + REST_VENDOR_CAP_MS);
+    // 2026-12-17 ruling: the index compares with the same rest policy, without the former 24 h clamp.
+    const vendor = named !== null && named > last.at ? named : null;
     const until = vendor ?? last.at + Math.min(REST_CAP_MS, REST_DEFAULT_MS * 2 ** Math.min(streak.length - 1, 10));
     streaks.set(installation, { rest: { installation, until, source: vendor === null ? "default" : "vendor", runId: last.runId, since: streak[0]!.at, detail: last.detail }, lastSuccessAt });
   }

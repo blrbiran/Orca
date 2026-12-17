@@ -19,6 +19,20 @@ it("names a failed test-change scan without presenting it as a flaky test (#565)
 // Delivery tail spec D3/D5 (#333, #336): `group show` says a delivery backing off (when, why, what tries now) and the
 // acceptance on the delivered commit, with what answers a red one.
 describe("group show's delivery lines", () => {
+  it("binds the approval to the delivered commit, not the group's tip (#721)", () => {
+    const commit = "b".repeat(64), digest = "d".repeat(64);
+    const record = { tip: "a".repeat(64), commit, result: "test-change-pending", commands: [],
+      testChanges: { paths: ["tests/a.test.ts"], weakeningSignals: [], digest } };
+    const lines = deliveryLines("g1", { ...record, problem: "test-change-pending" }, undefined);
+    expect(lines).toContain(`next: orca group accept-test-changes g1 --note '<why>' --tip ${commit} --digest ${digest} --as-person  (a person approves these exact delivered test paths)`);
+  });
+
+  it("does not offer approval for a delivered record the panel no longer calls current (#721)", () => {
+    const lines = deliveryLines("g1", { tip: "a".repeat(40), commit: "b".repeat(40), result: "test-change-pending", commands: [],
+      testChanges: { paths: ["tests/a.test.ts"], weakeningSignals: [], digest: "d".repeat(64) } }, undefined);
+    expect(lines.join("\n")).not.toContain("accept-test-changes");
+  });
+
   it("names a backoff with the next retry, the failure and the integrate command", () => {
     // mutation: drop the backoff line -> [], red
     expect(deliveryLines("g1", undefined, { retryAfter: Date.UTC(2026, 10, 17, 4, 0, 0), transient: 2, transientReason: "ssh timed out" }))

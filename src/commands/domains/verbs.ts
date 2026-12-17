@@ -1,7 +1,7 @@
 /** Helpers every write row uses: the row builder, the reads pins come from, and argument conversions. */
 import { asPerson } from "../../control/asPerson.js";
 import { sessionCleanupCommand } from "../../shared/sessionCleanupCommand.js";
-import { acceptanceAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
+import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -455,7 +455,7 @@ export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, 
       `problem: test-change-pending on orca/${groupId}${a.tip === null ? "" : ` at ${a.tip.slice(0, 12)}`}`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
       ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
-      `next: ${asPerson(`orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>`)}  (a person approves these exact test paths and tip)`,
+      `next: ${acceptanceTestChangeAnswers(groupId, a.tip, changes?.digest)[0]}  (a person approves these exact test paths and tip)`,
       ...(changes === undefined ? [] : [`  or restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} on orca/${groupId}, commit the restored tip, and Orca checks it again`]),
     ];
   }
@@ -538,11 +538,13 @@ export function deliveryLines(groupId: string, delivered: DeliveredView | undefi
   if (delivered.result === "failed" && delivered.testChanges?.error !== undefined) {
     lines.push(`problem: ${delivered.testChanges.error} ${on}`, "next: orca doctor  (inspect the repository before rechecking; the test-change scan could not finish)");
   } else if (delivered.result === "test-change-pending") {
+    // The panel names this problem only while the record belongs to the current delivery.
+    if (delivered.problem !== "test-change-pending") return [...lines, `delivered acceptance: no current approval ${on}`];
     const changes = delivered.testChanges;
     lines.push(`problem: test-change-pending ${on}`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
       ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
-      `next: ${asPerson(`orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>`)}  (a person approves these exact delivered test paths)`,
+      `next: ${acceptanceTestChangeAnswers(groupId, delivered.commit, changes?.digest)[0]}  (a person approves these exact delivered test paths)`,
       ...(changes === undefined ? [] : [`  or restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} in the delivered tree, then deliver a new commit` ]));
   } else if (delivered.result === "not-needed") lines.push(`delivered acceptance: not needed (${delivered.why ?? "?"})`);
   else if (delivered.result === "waived") lines.push(`delivered acceptance: waived ${on} by ${delivered.waived?.by ?? "?"}: ${delivered.waived?.note ?? ""}`);

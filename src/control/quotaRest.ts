@@ -1,7 +1,6 @@
 /**
  * Quota failover spec 2026-11-03 §3 "Remember", D3, D4 (human rulings §8, session e2ad4802): an installation whose quota
- * ran out rests, for every group, until its vendor's reset time when the CLI's own error text names one (at most 24 hours
- * ahead, REST_VENDOR_CAP_MS), else 15 minutes
+ * ran out rests, for every group, until a valid future reset time named by the CLI error text, else 15 minutes
  * doubling per consecutive quota failure, capped at 8 hours. Code only (Rule 5). Derived from the runs already stored
  * (ccloop's typed `quota` cause and its `detail`, the CLI's error row): no table of its own, so nothing to keep in step.
  * A run on the installation that succeeded after the quota failures ends the rest.
@@ -11,13 +10,8 @@ import type { ControlStore } from "./store.js";
 
 export const REST_DEFAULT_MS = 15 * 60_000;
 export const REST_CAP_MS = 8 * 60 * 60_000;
-/**
-/**
- * Session 3cfc2e73 (independent review minor: "a vendor-named reset has no cap"): a reset the error text names is trusted
- * at most 24 hours ahead of the failure, so a misread or a far reset never parks an installation for days. A longer limit
- * (codex's weekly one) costs one more run a day, which fails at once and names the reset again.
- */
-export const REST_VENDOR_CAP_MS = 24 * 60 * 60_000;
+// Correction (2026-12-17): the former 24 h clamp prematurely retried a known longer wait.
+// Keep syntactically valid future observations; a successful call still clears a rest.
 /**
  * `since`: the first quota failure of the streak the rest comes from; `detail`: the CLI's own error text of the last one
  * (ccloop's `failureCause.detail`), for the agents page (session 3cfc2e73, batch FB).
@@ -38,7 +32,7 @@ export function parseResetAt(detail: string | null, at: number): number | null {
   if (detail === null) return null;
   const epoch = /limit reached\|(\d{10})(?!\d)/i.exec(detail);
   if (epoch !== null) return Number(epoch[1]) * 1000;
-  const dated = /try again at ([A-Z][a-z]{2})[a-z]* (\d{1,2})(?:st|nd|rd|th)?,? (\d{4}),? (\d{1,2}):(\d{2})\s*([AP]M)?/i.exec(detail);
+  const dated = /try again at ([A-Z][a-z]{2})[a-z]* (\d{1,2})(?:st|nd|rd|th)?,? (\d{4}),? (\d{1,2}):(\d{2})(?![\d:])\s*([AP]M)?\b/i.exec(detail);
   if (dated !== null) {
     const month = MONTHS.indexOf(dated[1]!.toLowerCase());
     let hour = Number(dated[4]);
@@ -46,8 +40,11 @@ export function parseResetAt(detail: string | null, at: number): number | null {
     if (month < 0 || hour > 23 || Number(dated[5]) > 59 || (meridiem !== undefined && (hour < 1 || hour > 12))) return null;
     if (meridiem === "PM" && hour !== 12) hour += 12;
     if (meridiem === "AM" && hour === 12) hour = 0;
-    const value = new Date(Number(dated[3]), month, Number(dated[2]), hour, Number(dated[5])).getTime();
-    return Number.isFinite(value) ? value : null;
+    const year = Number(dated[3]), day = Number(dated[2]), minute = Number(dated[5]);
+    const value = new Date(year, month, day, hour, minute);
+    if (value.getFullYear() !== year || value.getMonth() !== month || value.getDate() !== day
+      || value.getHours() !== hour || value.getMinutes() !== minute) return null;
+    return value.getTime();
   }
   const timeOnly = /try again at (\d{1,2}):(\d{2})\s*([AP]M)?(?![\d,])/i.exec(detail);
   if (timeOnly !== null) {
@@ -115,7 +112,7 @@ export function installationStreaks(store: ControlStore): Map<string, { rest: In
     const last = streak.at(-1);
     if (last === undefined) { streaks.set(installation, { rest: null, lastSuccessAt }); continue; }
     const named = parseResetAt(last.detail, last.at);
-    const vendor = named === null ? null : Math.min(named, last.at + REST_VENDOR_CAP_MS);
+    const vendor = named !== null && named > last.at ? named : null;
     const until = vendor ?? last.at + Math.min(REST_CAP_MS, REST_DEFAULT_MS * 2 ** Math.min(streak.length - 1, 10));
     streaks.set(installation, { rest: { installation, until, source: vendor === null ? "default" : "vendor", runId: last.runId, since: streak[0]!.at, detail: last.detail }, lastSuccessAt });
   }

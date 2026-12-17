@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
-import { installationRests, parseResetAt, REST_CAP_MS, REST_DEFAULT_MS, REST_VENDOR_CAP_MS } from "../../src/control/quotaRest.js";
+import { installationRests, parseResetAt, REST_CAP_MS, REST_DEFAULT_MS } from "../../src/control/quotaRest.js";
 import { failoverCommandId } from "../../src/control/systemDebug.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { permissionRefusal } from "../../src/panel/permissions.js";
@@ -157,8 +157,10 @@ describe("a quota failure switches the task's installation and retries it (§8)"
 
 describe("a resting installation is not switched to (D3, D4)", { timeout: 120_000 }, () => {
   it("never switches to the installation the task is on, even when its named reset time has passed", async () => {
-    // The vendor's reset (Oct 22nd) is long past at the failure (Nov 5th): codex is not resting, yet it is the one that failed.
+    // 2026-12-17 ruling: a stale reset falls back to a bounded rest. Observe after that rest to keep the original
+    // predicate that the current installation is excluded even when it is no longer resting.
     const w = await world({ detail: "You've hit your usage limit ... try again at Oct 22nd, 2026 2:13 PM" }); try {
+      w.clock.value += REST_DEFAULT_MS;
       expect(installationRests(w.t.h.store, w.clock.value).has("codex")).toBe(false);
       await w.service.systemDebugPass();
       expect(w.retries()).toEqual([[failoverCommandId("a", w.runId), "orca-auto"]]);
@@ -209,6 +211,14 @@ describe("rests from the stored runs (D3)", () => {
   const store = runStore;
   const run = (id: string, agent: string, endedAt: number, drive: object): Row => ({ id, body: JSON.stringify({ agent: { agent }, endedAt, drive }) });
   const quota = (detail: string | null = null) => ({ outcome: "failed", failureCause: { cause: "quota", detail } });
+  it("waits for a valid future reset, but backs off on a past or impossible date", () => {
+    const t0 = new Date(2026, 10, 5, 10).getTime();
+    const rest = (detail: string) => installationRests(store([run("r1", "codex", t0, quota(detail))]), t0).get("codex");
+    expect(rest("try again at Nov 10th, 2026 10:00 AM")).toMatchObject({ until: new Date(2026, 10, 10, 10).getTime(), source: "vendor" });
+    expect(rest("try again at Nov 4th, 2026 10:00 AM")).toMatchObject({ until: t0 + REST_DEFAULT_MS, source: "default" });
+    expect(rest("try again at Nov 31st, 2026 10:00 AM")).toMatchObject({ until: t0 + REST_DEFAULT_MS, source: "default" });
+    expect(rest("try again at Nov 10th, 2026 10:001 AM")).toMatchObject({ until: t0 + REST_DEFAULT_MS, source: "default" });
+  });
   it("doubles per consecutive quota failure up to 8 hours, takes a named reset time, and ends on a success", () => {
     const t0 = new Date(2026, 10, 5, 10, 0).getTime();
     expect(installationRests(store([run("r1", "codex", t0, quota())]), t0).get("codex")).toMatchObject({ until: t0 + REST_DEFAULT_MS, source: "default" });
@@ -491,7 +501,7 @@ describe("a failover refused recovery-blocked is booked and not tried again (ses
   });
 });
 
-describe("claude's reset time, and a cap on every named one (session 3cfc2e73)", () => {
+describe("Claude and Codex reset time observations", () => {
   type Row = { id: string; body: string };
   const store = runStore;
   const run = (id: string, agent: string, endedAt: number, detail: string): Row => ({ id, body: JSON.stringify({ agent: { agent }, endedAt, drive: { outcome: "failed", failureCause: { cause: "quota", detail } } }) });
@@ -506,13 +516,13 @@ describe("claude's reset time, and a cap on every named one (session 3cfc2e73)",
     expect(parseResetAt("Claude AI usage limit reached", at)).toBeNull();
     expect(installationRests(store([run("r1", "claude", at, `Claude AI usage limit reached|${reset}`)]), at).get("claude")).toMatchObject({ until: reset * 1000, source: "vendor" });
   });
-  it("trusts a named reset at most 24 hours past the failure", () => {
+  it("keeps a long named reset without guessing which quota window it is", () => {
     const at = new Date(2026, 10, 5, 10, 0).getTime();
-    // Four days ahead (a weekly limit, or a misread): rests 24 hours, then one run asks again.
-    expect(installationRests(store([run("r1", "codex", at, "You've hit your usage limit ... try again at Nov 9th, 2026 2:13 PM")]), at).get("codex")).toMatchObject({ until: at + REST_VENDOR_CAP_MS, source: "vendor" });
+    // 2026-12-17 ruling: the provider's future observation is a not-before time, not a promise of success.
+    expect(installationRests(store([run("r1", "codex", at, "You've hit your usage limit ... try again at Nov 9th, 2026 2:13 PM")]), at).get("codex")).toMatchObject({ until: new Date(2026, 10, 9, 14, 13).getTime(), source: "vendor" });
     const far = Math.floor(at / 1000) + 3 * 24 * 3600;
-    expect(installationRests(store([run("r1", "claude", at, `Claude AI usage limit reached|${far}`)]), at).get("claude")!.until).toBe(at + REST_VENDOR_CAP_MS);
-    // Within the cap the named time stands.
+    expect(installationRests(store([run("r1", "claude", at, `Claude AI usage limit reached|${far}`)]), at).get("claude")!.until).toBe(Number(far) * 1000);
+    // A compatible same-day time-only hint still stands.
     expect(installationRests(store([run("r1", "codex", at, "try again at 16:12")]), at).get("codex")!.until).toBe(new Date(2026, 10, 5, 16, 12).getTime());
   });
 });

@@ -12,7 +12,7 @@ import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, bu
 import { appliedWorkAttempts } from "../shared/budgetSuggestions.js";
 import { EXPECTATION_FLOOR_TOKENS, expectationModelApplies, writeTokenIntent } from "./expectationModel.js";
 import { repoTaskHistory } from "./estimateHistory.js";
-import { applyUsagePauseDecide, continueGroupCapStops, type UsagePauseDecideCommand } from "./usagePause.js";
+import { applyUsagePauseDecide, ceilingStopWait, continueGroupCapStops, type UsagePauseDecideCommand } from "./usagePause.js";
 import { hasTokenPolicy, enableOptionalTokenPolicy } from "./fundedAllowance.js";
 import { budgetAmountSchema, safeInteger } from "./schema.js";
 import { z } from "zod";
@@ -2402,7 +2402,7 @@ export class WebControlService {
     return applyResumeFromHandoff(this.stopDeps(), command) as WebCommandResult;
   }
   async continueTask(command: ContinueTaskCommand): Promise<WebCommandResult> {
-    return applyContinueTask(this.stopDeps(), command) as WebCommandResult;
+    return applyContinueTask(this.stopDeps(), command, ceilingStopWait) as WebCommandResult;
   }
   /** Tester follow-up G spec §2.5: continue or stop a task waiting at its pause line (usagePause.ts). */
   usagePauseDecide(command: UsagePauseDecideCommand): WebCommandResult {

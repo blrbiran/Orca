@@ -84,7 +84,7 @@ describe("group show names the group acceptance (tester follow-up E §5)", () =>
     // Tester #498: "none detected" read as "not weakened"; the scan only knows a few patterns, so the line says what it
     // does not know. mutation: put "none detected" back -> red
     expect(lines).toContain("  weakening signals: none of the patterns this scan knows; the test content changed and the scan cannot judge whether it is looser -- read the diff before approving");
-    expect(lines).toContain("next: orca group accept-test-changes g-alpha --note '<why>' --tip <tip> --digest <digest> --as-person  (a person approves these exact test paths and tip)");
+    expect(lines).toContain(`next: orca group accept-test-changes g-alpha --note '<why>' --tip ${TIP} --digest ${"d".repeat(64)} --as-person  (a person approves these exact test paths and tip)`);
     expect(lines).toContain("  or restore the paths from base bbbbbbbbbbbb on orca/g-alpha, commit the restored tip, and Orca checks it again");
   });
 

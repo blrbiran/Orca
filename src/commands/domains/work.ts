@@ -507,6 +507,10 @@ async function closeRunNext(error: { code: string; message: string }, c: WriteCo
  * the complete four-field limit a further attempt needs (its tokens raised by what this run used).
  */
 async function continueNext(error: { code: string; message: string }, c: WriteContext): Promise<string[] | undefined> {
+  if (error.code === "work-already-active") {
+    const next = ceilingStopNext(refusalDetail(error));
+    return next === undefined ? undefined : [next];
+  }
   if (error.code !== "checkpoint-not-found") return undefined;
   const runId = await currentRun(c);
   const view = await groupView(c);

@@ -5,6 +5,7 @@
  */
 
 import { asPerson } from "./asPerson.js";
+import { commitShaSchema } from "./webProtocol.js";
 
 /** Tester #343: a not-met criterion no automatic fix covers, with who can meet it (`plan`, else a person). */
 export interface LeftCriterion { id: string; by: string }
@@ -69,8 +70,9 @@ export function acceptanceAnswers(groupId: string, shortfall = false, waiverNote
   return shortfall ? [recheck] : [recheck, asPerson(`orca group waive-acceptance ${groupId} --note '<${waiverNote}>'`)];
 }
 
-export function acceptanceTestChangeAnswers(groupId: string): string[] {
-  return [asPerson(`orca group accept-test-changes ${groupId} --note '<why>' --tip <tip> --digest <digest>`)];
+export function acceptanceTestChangeAnswers(groupId: string, tip?: string | null, digest?: string): string[] {
+  const bound = commitShaSchema.safeParse(tip).success && typeof digest === "string" && /^[0-9a-f]{64}$/.test(digest);
+  return [asPerson(`orca group accept-test-changes ${groupId} --note '<why>' --tip ${bound ? tip : "<tip>"} --digest ${bound ? digest : "<digest>"}`)];
 }
 
 /** Delivery tail spec D3: a failed acceptance on the delivered commit -- recheck it, or a person waives it. */
