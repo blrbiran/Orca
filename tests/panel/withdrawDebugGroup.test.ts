@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { projectKeyOf } from "../../src/corrections/projectKey.js";
 import { acquireReviewsLock } from "../../src/panel/reviewsLock.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/panel/server.js";
 import { ORIGINAL, makeTargetRepo, type TargetRepo } from "../corrections/harness.js";
 import { sessionFor } from "./fixtures/auth.js";

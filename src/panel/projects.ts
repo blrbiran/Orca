@@ -9,13 +9,13 @@
 import type { Express } from "express";
 import { compareText } from "../control/webProtocol.js";
 import { discoverRepos } from "../metrics/discover.js";
-import { controlRepoKey } from "./controlOptions.js";
+import { controlRepoKey } from "../control/repoKey.js";
 import { sendControlError } from "./controlErrors.js";
 import { PROJECT_REMOVE_SOCKET, principalLabel, projectAddRefusal, type Principal } from "./permissions.js";
 import type { ProjectGroupsPort } from "./projectGroups.js";
 import { PANEL_BAD_REQUEST } from "./rejection.js";
 import { ProjectRegistryError, type ProjectRegistry } from "./projectRegistry.js";
-import { projectKindOf, type MultiDirProjectEntryV1, type ProjectEntryV1 } from "./projectsFile.js";
+import { projectKindOf, type MultiDirProjectEntryV1, type ProjectEntryV1 } from "../control/projectsFile.js";
 import type { PanelOptions } from "./server.js";
 
 export interface ProjectsDeps {

@@ -7,7 +7,7 @@ import type { ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import { readCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
 import { sourceDirOf, workspacePathOf, type WorkspaceRoots } from "./workspace.js";
-import type { WorkspaceMode } from "./workspaceSettings.js";
+import type { WorkspaceMode } from "./repositorySettingsRecord.js";
 
 /** spec §2.2 B': consecutive unknown inspections before the run is blocked. A controller choice (spec §9). */
 export const INSPECT_UNKNOWN_LIMIT = 10;

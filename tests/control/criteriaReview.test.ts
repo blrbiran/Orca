@@ -9,7 +9,7 @@ import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import { orchestrationRevision, readOrchestrationSettings } from "../../src/control/orchestration.js";
 import { readSystemDebugMark, systemDebugGroupId } from "../../src/control/systemDebug.js";
-import { readRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";

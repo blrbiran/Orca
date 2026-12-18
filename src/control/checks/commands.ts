@@ -6,7 +6,7 @@ import { readOrchestrationSettings, writeOrchestrationSettings } from "../orches
 import type { ControlStore } from "../store.js";
 import { readUsageCalendar } from "../usageCalendar.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "../webProtocol.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../repositorySettingsRecord.js";
 import { validateSchedule } from "./cron.js";
 import { projectTargets } from "./pass.js";
 import { BUILTIN_CHECKS } from "./settings.js";

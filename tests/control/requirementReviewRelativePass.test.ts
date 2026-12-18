@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
 import { relativePasses } from "../../src/control/requirementReview.js";
 import type { CriterionVerdict } from "../../src/control/requirementReviewRecord.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { reviewLines } from "../../src/commands/domains/verbs.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
 import { groupSummarySchema } from "../../src/control/webProtocol.js";

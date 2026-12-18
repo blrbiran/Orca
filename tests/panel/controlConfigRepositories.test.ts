@@ -7,7 +7,8 @@ import { createExecutionProfileRouter, resolveProfile } from "../../src/control/
 import { createTrustedControlConfig, type TrustedControlConfigInput } from "../../src/panel/controlConfig.js";
 import type { ExecutionProfileSnapshotV1 } from "../../src/control/webProtocol.js";
 import { assembleControlRuntime } from "../../src/panel/controlAssembly.js";
-import { controlRepoKey, resolveControlOptions } from "../../src/panel/controlOptions.js";
+import { resolveControlOptions } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { ControlError } from "../../src/control/errors.js";
 
 /**

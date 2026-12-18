@@ -15,7 +15,8 @@ import { correctionsFile, withdrawalsFile } from "../../src/corrections/paths.js
 import { correctionRowFrom, recordNewCorrection } from "../../src/corrections/record.js";
 import { readCorrections } from "../../src/corrections/store.js";
 import type { Correction } from "../../src/corrections/schema.js";
-import { controlRepoKey, controlRoot } from "../../src/panel/controlOptions.js";
+import { controlRoot } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { reviewsFile } from "../../src/panel/paths.js";
 import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/panel/server.js";
 import { ORIGINAL, makeTargetRepo, type TargetRepo } from "../corrections/harness.js";

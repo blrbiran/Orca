@@ -13,7 +13,8 @@ import { readGroup, readBudgetProposal, readWork, saveGroup, saveWork, type Grou
 import { abandonOf, abandonSettlementOf, RUN_ABANDONED } from "./abandonRun.js";
 import { ADOPTABLE_STATES, commandSuccess, groupCommandTarget, readStopIntent, settleAbandonedRunInTransaction, settleManuallyFailedRequestInTransaction, settleRecoveredRequestInTransaction } from "./stopIntent.js";
 import { latestRequestForRun } from "./handoffRequest.js";
-import { knownZeroProved, releasedSettlementCheckpoint, settlementProof, settlementSame, unmeteredChargeSchema, usageSettlementSchema, workerLostRun, type SettlementRun, type UsageSettlement } from "./usageSettlement.js";
+import { knownZeroProved, releasedSettlementCheckpoint, settlementProof, settlementSame, workerLostRun, type SettlementRun } from "./usageSettlement.js";
+import { unmeteredChargeSchema, usageSettlementSchema, type UsageSettlement } from "./usageSettlementSchema.js";
 import { bookSettledUsage } from "./usageLedger.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";

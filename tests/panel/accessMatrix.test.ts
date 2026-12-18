@@ -12,7 +12,7 @@ import express from "express";
 import { openControlStore } from "../../src/control/store.js";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import { describe, expect, it } from "vitest";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { DISPATCHED_RUN_REFUSED, HUMAN_ONLY_FIELDS, HUMAN_ONLY_VERBS, SOCKET_TIER, VERB_ACCESS, humanOnlyRefusal } from "../../src/panel/humanOnly.js";
 import { permissionRefusal, projectAddRefusal, type Principal } from "../../src/panel/permissions.js";
 import type { StartedPanel } from "../../src/panel/server.js";

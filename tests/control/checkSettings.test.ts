@@ -11,7 +11,7 @@ import { ControlError } from "../../src/control/errors.js";
 import { orchestrationRevision, readOrchestrationSettings, writeOrchestrationSettings } from "../../src/control/orchestration.js";
 import { applySetCheckLocks, applySetCheckSettings, applySetScheduledCheck } from "../../src/control/checks/commands.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 
 /**
  * Checks spec 2026-10-22 §2.2: a trigger written into settings is validated by code on write. The bounds keep a person's

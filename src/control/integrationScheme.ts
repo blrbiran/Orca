@@ -8,7 +8,7 @@ import type { ControlStore } from "./store.js";
 import { historyExpectationSchema, integrationSchemeSchema } from "./webProtocol.js";
 import { historyBindingSchema, historyChainSchema } from "./historyExpectation.js";
 import { ChildSpawnFailed, ChildTimeout, runChild } from "./integrationGit.js";
-import { readRepositorySettingsBody } from "./workspaceSettings.js";
+import { readRepositorySettingsBody } from "./repositorySettingsRecord.js";
 
 /** Integration spec §3: what happens to a group's work once it lands on `orca/<g>`. The schema is the protocol's. */
 export { integrationSchemeSchema };

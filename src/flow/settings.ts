@@ -11,7 +11,7 @@
  */
 import { readOrchestrationSettings } from "../control/orchestration.js";
 import type { ControlStore } from "../control/store.js";
-import { readRepositorySettingsBody } from "../control/workspaceSettings.js";
+import { readRepositorySettingsBody } from "../control/repositorySettingsRecord.js";
 import { FLOW_EFFECT_CLASSES, type FlowEffectClass, type FlowLevel, type FlowLevelSetting, type FlowLockablePath, type FlowsLayer, type GlobalFlowsLayer } from "./settingsSchema.js";
 
 export type SettingSource = "project" | "global" | "builtin";

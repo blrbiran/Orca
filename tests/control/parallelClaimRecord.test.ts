@@ -9,7 +9,7 @@
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { readRunDiagnosis } from "../../src/panel/runDiagnosis.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 

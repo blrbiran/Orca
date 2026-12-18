@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import type { StartedPanel } from "../../src/panel/server.js";
 import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
 import { login, seedUser, sessionFor } from "./fixtures/auth.js";

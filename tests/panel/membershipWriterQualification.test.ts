@@ -7,7 +7,7 @@ import { advanceGroupMembership } from "../../src/control/groupMembershipBackfil
 import { applySetOrchestrationSettings } from "../../src/control/orchestrationCommands.js";
 import { openControlStore, readOnlySnapshot, type ControlStore } from "../../src/control/store.js";
 import { QUIET_GIT, unsetInheritedGitEnv } from "../../src/control/workspace.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { readOpenGroupSummary } from "../../src/panel/controlViews.js";
 import { createPanelServer, parsePanelArgs } from "../../src/panel/server.js";
 import { createHarness } from "./fixtures/controlPanel.js";

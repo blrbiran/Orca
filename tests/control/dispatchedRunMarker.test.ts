@@ -13,7 +13,7 @@ import { childEnv } from "../../src/chain/launch/claudeCode.js";
 import { runIntegrationCheck } from "../../src/control/integrationCheck.js";
 import { AgentsRunRefused, runTask } from "../../src/scheduler/ccloopRunner.js";
 import { controlCommandRoutes } from "../../src/panel/controlApi.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { HUMAN_ONLY_FIELDS, HUMAN_ONLY_VERBS, humanOnlyRefusal } from "../../src/panel/humanOnly.js";
 import type { StartedPanel } from "../../src/panel/server.js";
 import { boot, overSocket, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";

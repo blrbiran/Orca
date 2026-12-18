@@ -28,7 +28,7 @@ import { MetricsRejection } from "../metrics/rejection.js";
 import type { DecisionObservation } from "../metrics/types.js";
 import { registerChainRoutes } from "./chains.js";
 import { registerMemoryRoutes } from "./memoryApi.js";
-import { controlRepoKey } from "./controlOptions.js";
+import { controlRepoKey } from "../control/repoKey.js";
 import { projectsDepsOf, registerProjectRoutes } from "./projects.js";
 import { projectGroupsPort } from "./projectGroups.js";
 import type { ProjectRegistry } from "./projectRegistry.js";

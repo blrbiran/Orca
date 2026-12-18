@@ -16,7 +16,7 @@ import { answerAsk } from "../../src/flow/kinds/ask.js";
 import { childGroupIdOf } from "../../src/flow/kinds/work.js";
 import { getFlowRun, listExecutions } from "../../src/flow/store.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { bindControlSocket, buildControlSocketApp } from "../../src/panel/controlSocket.js";
 import { readOpenGroupSummary } from "../../src/panel/controlViews.js";
 import { seedPanelOperator } from "../control/fixtures/agents.js";

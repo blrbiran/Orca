@@ -6,7 +6,7 @@ import { acceptanceSetupDigest, failureIdentitiesOf } from "../../src/control/ac
 import { listFlaggedDecisions, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
 import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";

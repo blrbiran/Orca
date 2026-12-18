@@ -51,9 +51,10 @@ import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../src
 import { latestDraft, readDraft, readDrafts, readRequirementGroup, readRound, readRounds, taskWrites } from "../src/control/requirementRecords.js";
 import { readCanonicalRecord } from "../src/control/snapshot.js";
 import { readWebGroup } from "../src/control/webService.js";
-import { writeRepositorySettingsBody } from "../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../src/control/repositorySettingsRecord.js";
 import { assembleControlRuntime, type ControlRuntime } from "../src/panel/controlAssembly.js";
-import { controlRepoKey, resolveControlOptions } from "../src/panel/controlOptions.js";
+import { resolveControlOptions } from "../src/panel/controlOptions.js";
+import { controlRepoKey } from "../src/control/repoKey.js";
 
 const VALUE_FLAGS = new Set(["ccloop-bin", "output", "codex", "claude", "omp", "model", "omp-config-dir", "call-usd", "deadline-ms",
   "max-rounds", "max-drafts", "context-window", "group-tokens", "task-tokens"]);

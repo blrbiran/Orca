@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { openControlStore } from "../../src/control/store.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { readOrphanDetails, readOrphanGroups } from "../../src/control/orphans.js";
 import { groupOwnerKey } from "../../src/control/orphanOwner.js";
 

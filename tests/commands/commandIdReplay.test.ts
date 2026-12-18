@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { commandArgumentsHash } from "../../src/control/commandArguments.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
 import { cli, useFakePanels, type Recorded, type Route } from "./fixtures/fakePanel.js";
 import { groupView, world } from "./fixtures/world.js";

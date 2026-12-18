@@ -30,7 +30,8 @@ import { readDraft, readDrafts, readRequirementGroup, readRound, readRounds } fr
 import { readCanonicalRecord } from "../src/control/snapshot.js";
 import { readWebGroup } from "../src/control/webService.js";
 import { assembleControlRuntime, type ControlRuntime } from "../src/panel/controlAssembly.js";
-import { controlRepoKey, resolveControlOptions } from "../src/panel/controlOptions.js";
+import { resolveControlOptions } from "../src/panel/controlOptions.js";
+import { controlRepoKey } from "../src/control/repoKey.js";
 
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};

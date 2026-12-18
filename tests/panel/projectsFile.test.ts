@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync, chmodSync, readdirS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { deriveProjectId, projectsFilePath, readProjectsFile, sameSignature, writeProjectsFile, type ProjectsFileV1 } from "../../src/panel/projectsFile.js";
+import { deriveProjectId, projectsFilePath, readProjectsFile, sameSignature, writeProjectsFile, type ProjectsFileV1 } from "../../src/control/projectsFile.js";
 
 const dir = (): string => mkdtempSync(join(tmpdir(), "projects-file-"));
 const config = (over: Partial<ProjectsFileV1> = {}): ProjectsFileV1 => ({ version: 1, projects: [{ id: "orca", name: "orca", path: "/abs/orca" }], ...over });

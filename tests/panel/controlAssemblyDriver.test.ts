@@ -12,7 +12,8 @@ import * as projection from "../../src/control/projection.js";
 import * as kernel from "../../src/flow/kernel.js";
 import { assembleControlRuntime, type ControlAssemblyInput, type ControlRuntime } from "../../src/panel/controlAssembly.js";
 import { shutdownCommandId } from "../../src/panel/controlLifecycle.js";
-import { controlRepoKey, resolveControlOptions } from "../../src/panel/controlOptions.js";
+import { resolveControlOptions } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 
 // Execution driver spec §2.1: the driver exists only with a configured port; without one the panel is
 // byte-for-byte what it was, which includes creating no run or workspace directories.

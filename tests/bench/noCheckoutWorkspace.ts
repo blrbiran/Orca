@@ -18,7 +18,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { cleanupRunWorkspace, controlWorkspaceRoots, ensureWorkspace, workspacePathOf } from "../../src/control/workspace.js";
-import type { WorkspaceMode } from "../../src/control/workspaceSettings.js";
+import type { WorkspaceMode } from "../../src/control/repositorySettingsRecord.js";
 import { privateDirectory } from "../../src/control/paths.js";
 
 const ENSURE_MS_MAX = 2_000;

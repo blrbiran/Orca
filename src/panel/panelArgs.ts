@@ -7,7 +7,7 @@ import { isAbsolute } from "node:path";
 import { correctionsDir } from "../corrections/paths.js";
 import type { CcmemAdapterOptions } from "../memory/ccmem.js";
 import { controlRoot, resolveControlOptions, type ControlOptionsResolution } from "./controlOptions.js";
-import { projectsFilePath, readProjectsFile, type ProjectsFileRead } from "./projectsFile.js";
+import { projectsFilePath, readProjectsFile, type ProjectsFileRead } from "../control/projectsFile.js";
 import { NO_VIEWER_IDENTITY, PanelRejection } from "./rejection.js";
 
 export interface PanelOptions {

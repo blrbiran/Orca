@@ -743,3 +743,18 @@ describe("web/dist before the panel tests", () => {
       .toEqual(["tests/panel/refusalCoverage.test.ts"]);
   });
 });
+
+describe("the dependency gate runs in npm test (2026-12-19)", () => {
+  it("runs scripts/check-imports.mjs with the typechecks, and its red fails the gate even when nothing is selected", () => {
+    const { repo, calls, run } = tierRepo(CACHE, {
+      "scripts/check-imports.mjs": `import { appendFileSync } from "node:fs";\nappendFileSync(process.env.FAKE_LOG, JSON.stringify({ tool: "check-imports" }) + "\\n");\nprocess.exit(Number(process.env.FAKE_IMPORTS_EXIT ?? 0));\n`,
+    });
+    write(repo, "README.md", "changed, selects nothing\n");
+    commit(repo);
+    const green = run(["--base", "main"]);
+    expect(calls().some((c) => c.tool === "check-imports")).toBe(true);
+    expect(green.code).toBe(0);
+    const red = run(["--base", "main", "--force"], { FAKE_IMPORTS_EXIT: "1" });
+    expect(red.code).not.toBe(0);
+  });
+});

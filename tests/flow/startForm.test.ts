@@ -18,7 +18,7 @@ import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { orchestrationRevision, writeOrchestrationSettings } from "../../src/control/orchestration.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { getFlowRun } from "../../src/flow/store.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
 

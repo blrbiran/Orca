@@ -6,7 +6,7 @@ import { taskContractSchema } from "../../src/scheduler/planFile.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { needsAttention } from "../../web/src/groupCategory.js";
 import type { GroupSummaryV1 } from "../../web/src/controlTypes.js";

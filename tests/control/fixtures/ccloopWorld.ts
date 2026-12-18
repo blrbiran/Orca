@@ -14,7 +14,8 @@ import type { CrashPoint } from "../../../src/control/driverCore.js";
 import type { ExecutionPort } from "../../../src/control/executionPort.js";
 import { readArchivedPlan, readBudgetProposal } from "../../../src/control/queries.js";
 import { assembleControlRuntime, type ControlRuntime } from "../../../src/panel/controlAssembly.js";
-import { controlRepoKey, resolveControlOptions } from "../../../src/panel/controlOptions.js";
+import { resolveControlOptions } from "../../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../../src/control/repoKey.js";
 import { readControlGroup } from "../../../src/panel/controlViews.js";
 import { profileSnapshot, seedHistoricalFiniteBudget } from "./web.js";
 

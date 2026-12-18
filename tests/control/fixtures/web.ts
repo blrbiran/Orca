@@ -14,7 +14,7 @@ import { withCommandContext } from "../../../src/control/commandClient.js";
 import { readArchivedPlan, readBudgetProposal } from "../../../src/control/queries.js";
 import type { ExecutionPort } from "../../../src/control/executionPort.js";
 import type { IntegrationScheme } from "../../../src/control/integrationScheme.js";
-import { writeRepositorySettingsBody } from "../../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../../src/control/repositorySettingsRecord.js";
 import type { AgentSelection, OperatorPreferences, PartialSelection } from "../../../src/control/agentSelection.js";
 import { FIXTURE_AGENT_ID, fixtureResolveAgent, seedPanelOperator, seedPreferences } from "./agents.js";
 import type { CapabilityViewV1, ExecutionProfileSnapshotV1, RawAuthorityCommandV1, ConfirmPayload } from "../../../src/control/webProtocol.js";

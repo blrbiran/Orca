@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { orchestrationRevision, writeOrchestrationSettings } from "../../src/control/orchestration.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { childGroupIdOf } from "../../src/flow/kinds/work.js";
 import { acceptMessage } from "../../src/flow/messages.js";
 import { planStep } from "../../src/flow/planStep.js";

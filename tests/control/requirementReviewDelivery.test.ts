@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildReviewPrompt } from "../../src/control/requirementReview.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { git } from "./fixtures/driverHarness.js";
 import { CRITERIA, reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 

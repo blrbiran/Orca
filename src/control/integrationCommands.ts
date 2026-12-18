@@ -11,7 +11,7 @@ import { ControlError } from "./errors.js";
 import { acceptanceSatisfied } from "./groupAcceptanceRecord.js";
 import { approveResolution, type ResolutionPrepared } from "./integrationResolve.js";
 import { ENVIRONMENT_CHECKS, integrationChosen, newGroupIntegration, readGroupIntegration, readIntegrationDefault, schemeHash, type GroupIntegration, type IntegrationScheme } from "./integrationScheme.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody, type RepositorySettingsBody } from "./workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody, type RepositorySettingsBody } from "./repositorySettingsRecord.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";

@@ -6,7 +6,7 @@ import { readOrchestrationSettings } from "./orchestration.js";
 import { readSystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "./workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "./repositorySettingsRecord.js";
 
 /**
  * Protect-acceptance-criteria spec 2026-10-21 §5 (human: "同意加这个逻辑，但是这个逻辑也要能被关闭"), as built (spec §9):

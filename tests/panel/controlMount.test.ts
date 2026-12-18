@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPanelServer, panelEnvWithCcloop, parsePanelArgs, type PanelMode, type StartedPanel } from "../../src/panel/server.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { sessionFor } from "./fixtures/auth.js";
 
 /**

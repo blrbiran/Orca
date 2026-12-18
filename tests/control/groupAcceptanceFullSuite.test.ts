@@ -9,7 +9,7 @@ import { landingWatchOf } from "../../src/control/landingWatchRecord.js";
 import { deliverSchedulerWakes } from "../../src/control/dispatch.js";
 import { createWebWakeHandlers } from "../../src/control/webDispatch.js";
 import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { acceptanceSetupDigest, failureIdentitiesOf, recordAcceptanceFailureIdentities } from "../../src/control/acceptanceFailureIdentity.js";
 import { readSuiteCountBaseline } from "../../src/control/acceptanceSuiteBaseline.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";

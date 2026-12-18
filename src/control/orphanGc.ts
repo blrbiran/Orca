@@ -10,8 +10,8 @@ import { readOrchestrationSettings } from "./orchestration.js";
 import { DAY_MS, orphanKeysOf, planOrphanReclaim, type OrphanFkRow, type OrphanPlan, type OrphanPlannedGroup, type OrphanSkip } from "./orphanReclaim.js";
 import { exportAndDeleteOrphanRows, ORPHAN_EXPORT_DIR } from "./orphanRows.js";
 import type { ControlStore } from "./store.js";
-import { controlRepoKey } from "../panel/controlOptions.js";
-import { readProjectsFile } from "../panel/projectsFile.js";
+import { controlRepoKey } from "./repoKey.js";
+import { readProjectsFile } from "./projectsFile.js";
 
 /**
  * #670 orphan GC, Slice A (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §4, R2.1, R2.5-R2.12, R3.1-R3.6):

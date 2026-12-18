@@ -10,11 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
 import { afterEach, describe, expect, it } from "vitest";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { createProjectRegistry, ProjectRegistryError, type ProjectRegistry, type RegistryControl } from "../../src/panel/projectRegistry.js";
 import { PANEL_BAD_REQUEST } from "../../src/panel/rejection.js";
 import { listProjects, projectsDepsOf, registerProjectRoutes } from "../../src/panel/projects.js";
-import { readProjectsFile, writeProjectsFile, type MultiDirProjectEntryV1, type ProjectEntryV1, type ProjectsFileV1 } from "../../src/panel/projectsFile.js";
+import { readProjectsFile, writeProjectsFile, type MultiDirProjectEntryV1, type ProjectEntryV1, type ProjectsFileV1 } from "../../src/control/projectsFile.js";
 
 let server: Server | undefined;
 afterEach(async () => {

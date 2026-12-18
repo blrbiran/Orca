@@ -13,7 +13,7 @@ import { applyScheduleCommand, type ScheduleCommand } from "../../src/control/sc
 import { readSchedule } from "../../src/control/schedules/store.js";
 import { WebControlService, type ConfirmCommand } from "../../src/control/webService.js";
 import type { IntegrationScheme } from "../../src/control/integrationScheme.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { groupScheduleStarter } from "../../src/panel/orchestrationPump.js";
 import { FIXTURE_AGENT_ID } from "./fixtures/agents.js";

@@ -13,7 +13,8 @@ import { correctionsFile, withdrawalsFile } from "../../src/corrections/paths.js
 import { readCorrections } from "../../src/corrections/store.js";
 import { readWithdrawals } from "../../src/corrections/withdrawals.js";
 import { readWithdrawalsLeniently } from "../../src/metrics/lenientRead.js";
-import { controlRepoKey, controlRoot } from "../../src/panel/controlOptions.js";
+import { controlRoot } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/panel/server.js";
 import { ORIGINAL, makeTargetRepo } from "../corrections/harness.js";
 import { login, seedUser, sessionFor, type Session } from "../panel/fixtures/auth.js";

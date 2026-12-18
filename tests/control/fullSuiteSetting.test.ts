@@ -6,7 +6,7 @@ import { checksRead } from "../../src/control/checks/settings.js";
 import { fullSuiteCommand } from "../../src/control/fullSuite.js";
 import { readOrchestrationSettings, writeOrchestrationSettings } from "../../src/control/orchestration.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 
 // Full suite spec 2026-11-12 §2-§3 (#279): the project's full-suite command is its integration-check command, read as every
 // check setting is (project > global > none, under the global lock), whatever `enabled` says -- that switch is the

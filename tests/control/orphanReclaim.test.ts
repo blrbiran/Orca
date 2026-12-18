@@ -16,7 +16,7 @@ import { ORPHAN_RECLAIM_META_PREFIX } from "../../src/control/orphanMeta.js";
 import { dryRunArtifactReclaim } from "../../src/control/artifactReclaim.js";
 import { readProjectionChanges, readProjectionState } from "../../src/control/projectionJournal.js";
 import { repositoryAbsent } from "../../src/control/gc.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 18);

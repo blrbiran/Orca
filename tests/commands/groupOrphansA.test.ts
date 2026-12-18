@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { openControlStore } from "../../src/control/store.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { readOrphanGroups } from "../../src/control/orphans.js";
 import { runRegistered } from "../../src/commands/run.js";
 

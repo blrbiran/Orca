@@ -13,7 +13,7 @@ import {
 } from "./stopIntent.js";
 import { latestRequestForRun } from "./handoffRequest.js";
 import { abandonOf, abandonSettlementOf, lowerAbandonedCeiling, RUN_ABANDONED } from "./abandonRun.js";
-import { readWorkspaceSetting } from "./workspaceSettings.js";
+import { readWorkspaceSetting } from "./repositorySettingsRecord.js";
 import { isSingleCallRun, isWebWorkRun } from "./webDispatch.js";
 import { singleCallPurposeOf } from "./singleCall.js";
 import { cleanupExtraWorkspace, cleanupRunWorkspace, revParse, workBranchRef } from "./workspace.js";

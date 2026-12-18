@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readProjectsFile, writeProjectsFile, type ProjectsFileV1 } from "../../src/panel/projectsFile.js";
+import { readProjectsFile, writeProjectsFile, type ProjectsFileV1 } from "../../src/control/projectsFile.js";
 
 const dir = (): string => mkdtempSync(join(tmpdir(), "projects-multi-file-"));
 const single = { id: "alpha", name: "Alpha", path: "/abs/alpha" };

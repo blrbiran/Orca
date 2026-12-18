@@ -3,7 +3,7 @@ import { listFlaggedDecisions } from "../flaggedDecisions.js";
 import { orchestrationRevision, readOrchestrationSettings } from "../orchestration.js";
 import type { ControlStore } from "../store.js";
 import { readUsageCalendar } from "../usageCalendar.js";
-import { readRepositorySettingsBody } from "../workspaceSettings.js";
+import { readRepositorySettingsBody } from "../repositorySettingsRecord.js";
 import { nextSlots, parseCron } from "./cron.js";
 import { LOCKABLE_PATHS, scheduledCheckSchema, type ChecksLayer, type GlobalChecksLayer, type LockablePath, type ScheduledCheck } from "./settingsSchema.js";
 import { checkStateSchema, listCheckStates } from "./state.js";

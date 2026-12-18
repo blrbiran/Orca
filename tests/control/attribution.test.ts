@@ -15,7 +15,7 @@ import { flagDecision, readFlaggedDecision } from "../../src/control/flaggedDeci
 import { WebControlService } from "../../src/control/webService.js";
 import type { WebServiceDeps } from "../../src/control/webServiceTypes.js";
 import { readCorrections } from "../../src/corrections/store.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { attributionOf, principalLabel, type Principal } from "../../src/panel/permissions.js";
 import { createPanelServer, parsePanelArgs } from "../../src/panel/server.js";
 import { ORIGINAL, makeTargetRepo } from "../corrections/harness.js";

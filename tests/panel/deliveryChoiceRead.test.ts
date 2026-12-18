@@ -4,7 +4,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { createHarness, get, json, GROUP } from "./fixtures/controlPanel.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 
 const h = createHarness();
 afterAll(() => h.dispose());

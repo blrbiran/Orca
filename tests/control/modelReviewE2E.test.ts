@@ -14,7 +14,7 @@ import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { readSystemDebugMark } from "../../src/control/systemDebug.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 

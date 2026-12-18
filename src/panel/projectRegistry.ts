@@ -19,12 +19,12 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join as joinPath, posix, relative, sep } from "node:path";
 import { compareText } from "../control/webProtocol.js";
 import type { TrustedPlanConfig, TrustedRepositoryConfig } from "./controlConfig.js";
-import { controlRepoKey } from "./controlOptions.js";
+import { controlRepoKey } from "../control/repoKey.js";
 import {
   deriveProjectId, isFiledPlanPath, projectKindOf, readProjectsFile, sameSignature, writeProjectsFile,
   type FileSignature, type MultiDirMember, type MultiDirProjectEntryV1, type ProjectEntryV1, type ProjectPlanV1,
   type ProjectKind, type ProjectsFileRead, type ProjectsFileV1,
-} from "./projectsFile.js";
+} from "../control/projectsFile.js";
 
 export interface RegistryControl {
   check(entry: TrustedRepositoryConfig): void;

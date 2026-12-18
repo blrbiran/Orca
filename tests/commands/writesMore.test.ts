@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { cli, useFakePanels } from "./fixtures/fakePanel.js";
 import { accept, H, world } from "./fixtures/world.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 
 useFakePanels();
 useSocketPanels();

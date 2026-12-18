@@ -13,7 +13,7 @@ import { dirTargetRepoId, createMultiDirProjects, multiDirOf, multiPrimaryRepoId
 import { WebControlService } from "../../src/control/webService.js";
 import { flowVaultRepoId } from "../../src/flow/groups.js";
 import { vaultKeyOf } from "../../src/flow/vault/paths.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 
 afterEach(() => { vi.unstubAllEnvs(); });

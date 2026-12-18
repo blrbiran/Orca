@@ -10,7 +10,7 @@ import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readStartEnvelope, stepCleanupFailed } from "../../src/control/executionDriver.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { applySetWorkspaceMode } from "../../src/control/workspaceSettings.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { requestState, stop } from "./fixtures/handoffHarness.js";

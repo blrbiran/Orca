@@ -7,7 +7,7 @@ import { acceptMessage } from "../../src/flow/messages.js";
 import { getFlowRun, listPlans } from "../../src/flow/store.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { readFlowSettings } from "../../src/flow/settings.js";
 import { applySetFlowLocks, applySetFlowSettings } from "../../src/flow/settingsCommands.js";
 import { FLOW_LOCKABLE_PATHS, FLOW_SETTING_FIELDS, flowsLayerSchema } from "../../src/flow/settingsSchema.js";

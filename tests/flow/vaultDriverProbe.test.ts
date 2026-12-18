@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { flowVaultRepoId } from "../../src/flow/groups.js";
 import { getFlowRun, listExecutions } from "../../src/flow/store.js";
 import { vaultKeyOf } from "../../src/flow/vault/paths.js";

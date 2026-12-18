@@ -876,7 +876,10 @@ const selectedRealCcloop = rootFiles.some((f) => realCcloopTests("root").some(([
 }
 const typechecks = [["npm", ["run", "typecheck"]]];
 if (webTypecheck || (full && existsSync(join(root, "web", "tsconfig.json")))) typechecks.push([join(root, "node_modules", ".bin", "tsc"), ["--noEmit", "-p", "web/tsconfig.json"]]);
-console.log(`test-affected: typecheck: ${typechecks.map(([cmd, args]) => [cmd === "npm" ? cmd : relative(root, cmd), ...args].join(" ")).join(" ; ")}`);
+// The dependency gate (scripts/check-imports.mjs, about 2 s) runs with the typechecks on every gate: run only from
+// `gate`/`verify`, it went red on main unnoticed (2026-12-19). Absent in a repository that does not have it.
+if (existsSync(join(root, "scripts", "check-imports.mjs"))) typechecks.push([process.execPath, [join(root, "scripts", "check-imports.mjs")]]);
+console.log(`test-affected: typecheck: ${typechecks.map(([cmd, args]) => [cmd === "npm" ? cmd : cmd === process.execPath ? "node" : relative(root, cmd), ...args.map((a) => a.startsWith(root) ? relative(root, a) : a)].join(" ")).join(" ; ")}`);
 if (dryRun) {
   // R10-A: show the partition without writing anything (review finding 24).
   if (!force) {

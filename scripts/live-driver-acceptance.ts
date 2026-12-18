@@ -102,7 +102,8 @@ import { readDriverRun } from "../src/control/driverCore.js";
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../src/control/queries.js";
 import { latestDraft, readDrafts, readRequirementGroup, readRound, readRounds } from "../src/control/requirementRecords.js";
 import { assembleControlRuntime, type ControlRuntime } from "../src/panel/controlAssembly.js";
-import { controlRepoKey, resolveControlOptions } from "../src/panel/controlOptions.js";
+import { resolveControlOptions } from "../src/panel/controlOptions.js";
+import { controlRepoKey } from "../src/control/repoKey.js";
 import { readControlGroup } from "../src/panel/controlViews.js";
 
 // Task 7 of the estimate usable-answer plan (session 4de777f4, 2026-10-17): an unknown flag is a usage error, so a

@@ -14,7 +14,7 @@ import { deriveCorrectionId, deriveFixRunId } from "../../src/corrections/fields
 import type { Correction } from "../../src/corrections/schema.js";
 import { readCorrections } from "../../src/corrections/store.js";
 import type { DecisionEvent } from "../../src/ledger/schema.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { reviewsFile } from "../../src/panel/paths.js";
 import { createPanelServer, parsePanelArgs } from "../../src/panel/server.js";
 import { makeTargetRepo } from "../corrections/harness.js";

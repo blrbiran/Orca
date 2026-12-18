@@ -12,7 +12,7 @@ import { openControlStore } from "../../src/control/store.js";
 import { readIntegrationCheckSetting } from "../../src/control/integrationCheck.js";
 import { orchestrationRevision, readOrchestrationSettings, writeOrchestrationSettings } from "../../src/control/orchestration.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { checksWorld, g } from "./fixtures/checksWorld.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");

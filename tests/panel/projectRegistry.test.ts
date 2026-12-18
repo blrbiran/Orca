@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createProjectRegistry, ProjectRegistryError, type RegistryControl } from "../../src/panel/projectRegistry.js";
-import { readProjectsFile, writeProjectsFile, type ProjectsFileV1 } from "../../src/panel/projectsFile.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { readProjectsFile, writeProjectsFile, type ProjectsFileV1 } from "../../src/control/projectsFile.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 
 function world() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "registry-")));

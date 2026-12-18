@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { controlRepoKey } from "../control/repoKey.js";
 
 /**
  * Assembly plan Task 1 / design spec §3-§5. The one place that answers three questions a shipped
@@ -61,21 +61,6 @@ export function controlRoot(env: NodeJS.ProcessEnv): string {
 
 const nonEmpty = (value: string | undefined): value is string => value !== undefined && value.length > 0;
 
-/**
- * A `--repo` project key is whatever the operator typed, and in this repository the convention is a
- * normalised remote URL: `github.com/biran/orca`. That is neither a path component nor an id --
- * joining it onto a root makes nested directories (and, for a key containing `..`, makes them
- * somewhere else entirely), and `repoId` is an `idSchema`.
- *
- * So the key is encoded once, here, for both uses. The readable part is for a person looking at a
- * directory listing; the hash is what keeps two different keys from landing in one store, which
- * sanitising alone would not: `a/b` and `a-b` sanitise to the same thing.
- */
-export function controlRepoKey(projectKey: string): string {
-  const readable = projectKey.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^[^a-zA-Z0-9]+/, "").slice(0, 60);
-  const digest = createHash("sha256").update(projectKey).digest("hex").slice(0, 8);
-  return readable.length > 0 ? `${readable}-${digest}` : `repo-${digest}`;
-}
 
 /**
  * The off shape, in one place. A hand-built `PanelOptions` in a criterion uses this rather than

@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { resolveControlOptions, controlRoot, controlRepoKey, DEFAULT_CONTROL_WAKE_MS } from "../../src/panel/controlOptions.js";
+import { resolveControlOptions, controlRoot, DEFAULT_CONTROL_WAKE_MS } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 
 /**
  * Assembly plan Task 1. This module is the single place that decides whether the control plane

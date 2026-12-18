@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { describe, expect, it } from "vitest";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { useFakePanels } from "../commands/fixtures/fakePanel.js";
 import { world } from "../commands/fixtures/world.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";

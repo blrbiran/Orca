@@ -9,7 +9,7 @@ import { readArchivedPlan } from "./queries.js";
 import type { ControlStore } from "./store.js";
 import { removeOwnPath, type WorkspaceRoots } from "./workspace.js";
 import { unionSetup } from "./setupUnion.js";
-import { readRepositorySettingsBody } from "./workspaceSettings.js";
+import { readRepositorySettingsBody } from "./repositorySettingsRecord.js";
 
 /**
  * Kanban spec 2026-10-20 §7 layer 1 (human: "同意，但是不要那么频繁，并且可以关闭。有的代码跑test 太费时间"): after groups

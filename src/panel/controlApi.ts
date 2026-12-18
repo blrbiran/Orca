@@ -40,7 +40,7 @@ import { installationRests } from "../control/quotaRest.js";
 import { orchestrationViewSchema, savedResultEligibilityViewSchema, agentModelsViewSchema, agentVersionRefreshSchema, agentPreferencesViewSchema, agentsViewSchema, usageViewSchema, commandEnvelopeSchema, controlConfigSchema, rawAuthorityCommandSchema, repositoryIntegrationSchema, repositoryWorkspaceSchema, taskHandoffContentSchema, type CommandTargetV1, type CommandVerbV1, type RawAuthorityCommandV1 } from "../control/webProtocol.js";
 import { parseUsageScope, readUsageView, type UsageGroupBy, type UsageQuery } from "../control/usageQuery.js";
 import { groupRepoIdOf } from "../control/usageLedger.js";
-import { readWorkspaceSetting } from "../control/workspaceSettings.js";
+import { readWorkspaceSetting } from "../control/repositorySettingsRecord.js";
 import { integrationChosen, readGroupIntegration, readIntegrationDefault } from "../control/integrationScheme.js";
 import { checksRead, readReviewRecord, reviewDismissals } from "../control/checks/settings.js";
 import { suggestFullSuiteCommand } from "../control/fullSuite.js";

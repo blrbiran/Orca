@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { ControlError } from "../../src/control/errors.js";
 import { hasPersonAuthority, principalLabel, type Principal } from "../../src/panel/permissions.js";
 import { autoConfirmBlocker, autoConfirmCommandId, awaitingPersonConfirm, withAwaitingConfirm } from "../../src/control/autoConfirm.js";

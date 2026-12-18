@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { lookupCommandResult } from "../../src/control/commandLedger.js";
 import { createMultiDirProjects } from "../../src/control/multiGroup.js";
 import { assembleControlRuntime } from "../../src/panel/controlAssembly.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { parsePanelArgs } from "../../src/panel/server.js";
 
 const UNSUPPORTED = "multi-dir-project-setting-unsupported";

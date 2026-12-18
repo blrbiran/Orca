@@ -6,7 +6,7 @@ import type { ChecksLayer } from "../../src/control/checks/settingsSchema.js";
 import { unsetNamedSuite } from "../../src/control/fullSuite.js";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 import { readDraft, readRequirementGroup } from "../../src/control/requirementRecords.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 

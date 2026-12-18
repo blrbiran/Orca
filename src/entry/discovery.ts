@@ -2,7 +2,7 @@ import { lstatSync, readdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { controlRoot } from "../panel/controlOptions.js";
 import { CONTROL_SOCKET_NAME } from "../panel/controlSocketPath.js";
-import { projectsFilePath, readProjectsFile } from "../panel/projectsFile.js";
+import { projectsFilePath, readProjectsFile } from "../control/projectsFile.js";
 import { readPanelJson } from "../service/instance.js";
 import { panelDir } from "../service/paths.js";
 import { isProcessAlive } from "../service/processInfo.js";

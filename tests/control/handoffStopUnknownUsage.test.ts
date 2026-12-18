@@ -7,7 +7,7 @@ import { readBudgetProposal, readWork } from "../../src/control/queries.js";
 import { groupStopState, latestRequestForRun, saveHandoffRequest } from "../../src/control/stopIntent.js";
 import { unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { usageSettlementSchema } from "../../src/control/usageSettlement.js";
+import { usageSettlementSchema } from "../../src/control/usageSettlementSchema.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 

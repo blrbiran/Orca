@@ -11,7 +11,7 @@ import { readSystemDebugMark } from "../../src/control/systemDebug.js";
 import { readArchivedPlan } from "../../src/control/queries.js";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { readRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
 

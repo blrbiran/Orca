@@ -11,7 +11,7 @@ import { join } from "node:path";
 import express from "express";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApi } from "../../src/panel/api.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { registerProjectRoutes } from "../../src/panel/projects.js";
 import { ReviewsWriter } from "../../src/panel/reviewsStore.js";
 import type { PanelAuth } from "../../src/panel/auth.js";

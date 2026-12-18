@@ -20,7 +20,7 @@ import { buildSplitPrompt, SPLIT_INSTRUCTION_MULTI_V7, SPLIT_INSTRUCTION_V6, SPL
 import { multiSplitOutputSchema } from "../../src/control/requirementSchemas.js";
 import { readRequirementGroup } from "../../src/control/requirementRecords.js";
 import { vaultKeyOf } from "../../src/flow/vault/paths.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { writeTree } from "./fixtures/dirRequirement.js";
 import { multiHarness } from "./fixtures/multiRequirement.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";

@@ -16,7 +16,8 @@ import { bookObservedFloor, finishUsageSettlement, settlementAdmission } from ".
 import { approximateCommandId, softLoopSince } from "./softLoopSince.js";
 import { commandSuccess, groupCommandTarget } from "./stopIntent.js";
 import { latestRequestForRun } from "./handoffRequest.js";
-import { releasedSettlementCheckpoint, settlementProof, usageSettlementSchema, type SettlementRun } from "./usageSettlement.js";
+import { releasedSettlementCheckpoint, settlementProof, type SettlementRun } from "./usageSettlement.js";
+import { usageSettlementSchema } from "./usageSettlementSchema.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";

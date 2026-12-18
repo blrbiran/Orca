@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import { WebControlService } from "../../../src/control/webService.js";
 import { flowVaultRepoId, vaultPathOfRepoId } from "../../../src/flow/groups.js";
 import { vaultKeyOf } from "../../../src/flow/vault/paths.js";
-import { controlRepoKey } from "../../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../../src/control/repoKey.js";
 import { writeTree } from "./dirRequirement.js";
 import { requirementHarness, type QueuedAnswer } from "./requirementHarness.js";
 

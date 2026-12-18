@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { openControlStore } from "../../src/control/store.js";
-import { applySetWorkspaceMode, readWorkspaceSetting, type SetWorkspaceModeCommand } from "../../src/control/workspaceSettings.js";
+import { applySetWorkspaceMode, type SetWorkspaceModeCommand } from "../../src/control/workspaceSettings.js";
+import { readWorkspaceSetting } from "../../src/control/repositorySettingsRecord.js";
 import { createAdmissionGate } from "../../src/control/admissionGate.js";
 import { openTestStore } from "./fixtures/store.js";
 

@@ -91,7 +91,7 @@ export type {
   ClarifyResultV1, MultiSplitTaskV1, MultiSplitWriteV1, RequirementCallRecordV1, RequirementClassificationV1,
   RequirementConflictV1, RoundBodyV1, SplitTaskV1,
 };
-import type { UnmeteredChargeV1, UsageSettlement as UsageSettlementV1 } from "../../src/control/usageSettlement.js";
+import type { UnmeteredChargeV1, UsageSettlement as UsageSettlementV1 } from "../../src/control/usageSettlementSchema.js";
 export type { UnmeteredChargeV1, UsageSettlementV1 };
 import type { ScheduledCheck as ScheduledCheckV1 } from "../../src/control/checks/settingsSchema.js";
 export type { ScheduledCheckV1 };

@@ -4,7 +4,7 @@ import { interruptFlowCall, isFlowCallRun } from "../flow/calls.js";
 import { refuseFlowChild } from "../flow/groups.js";
 import { queueStartForSlot, recordStarted } from "./orchestration.js";
 import { hasOptionalTaskPolicy, hasTokenPolicy } from "./fundedAllowance.js";
-import type { UsageSettlement } from "./usageSettlement.js";
+import type { UsageSettlement } from "./usageSettlementSchema.js";
 import { createHash } from "node:crypto";
 import { readCommittedCheckpointSync } from "./checkpoints.js";
 import { z } from "zod";

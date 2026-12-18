@@ -14,7 +14,7 @@ import { ORCHESTRATION_ACTOR } from "../../src/control/orchestration.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
 import { writeArtifact } from "../../src/control/archive.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { CHILD_CONFIRM_COMMAND_ID, createDriverChildPort } from "../../src/flow/childPort.js";
 import { flowVaultRepoId } from "../../src/flow/groups.js";
 import type { FlowChildOpen } from "../../src/flow/kinds/work.js";

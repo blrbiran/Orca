@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { git } from "./fixtures/driverHarness.js";
 import { allMet, reviewWorld, verdicts } from "./fixtures/reviewWorld.js";
 

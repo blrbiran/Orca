@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { commandArgumentsHash } from "../../src/control/commandArguments.js";
 import { controlSummarySchema } from "../../src/control/webProtocol.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
 
 useSocketPanels();

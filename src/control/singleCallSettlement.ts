@@ -15,7 +15,7 @@ import { settleableSingleCallBlock } from "./singleCall.js";
 import { singleCallHandler, type SingleCallRunRow } from "./singleCallPurposes.js";
 import { interruptEstimate, readStopIntent } from "./stopIntent.js";
 import { isFlowCallRun } from "../flow/calls.js";
-import { singleCallSettlementSchema, type SingleCallSettlement } from "./usageSettlement.js";
+import { singleCallSettlementSchema, type SingleCallSettlement } from "./usageSettlementSchema.js";
 import type { ControlStore } from "./store.js";
 
 /**

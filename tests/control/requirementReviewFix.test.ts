@@ -7,7 +7,7 @@ import { frozenWorkAgent } from "../../src/control/agentFreeze.js";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
 import { newDraft, writeDraft } from "../../src/control/requirementRecords.js";
 import { readArchivedContract, readWork } from "../../src/control/queries.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { git } from "./fixtures/driverHarness.js";
 import { CRITERIA, reviewWorld, verdicts } from "./fixtures/reviewWorld.js";
 import { autoFixTokenCeiling, classifyReviewOutput, fixTaskContract, fixTaskPaths, PRE_EXISTING_TESTS_RULE, requirementReviewResponseSchema } from "../../src/control/requirementReview.js";

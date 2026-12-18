@@ -38,7 +38,7 @@ import { readDraft, readRequirementGroup, readRound } from "../../src/control/re
 // call send instruction version 9; the fake claude queue matches that head (still: the queue answers the split call Orca sends).
 import { SPLIT_PROMPT_HEAD_V10 as SPLIT_PROMPT_HEAD } from "../../src/control/requirementSplit.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { schedulerControlPlanSourceOf } from "../../src/scheduler/planFile.js";
 import { vaultKeyOf } from "../../src/flow/vault/paths.js";
 import { ccloopWorlds, raw, realBinary, until } from "./fixtures/ccloopWorld.js";

@@ -53,11 +53,11 @@ import { readDraft, readRequirementGroup, readRound } from "../../src/control/re
 import { SPLIT_PROMPT_HEAD_V10 as SPLIT_PROMPT_HEAD } from "../../src/control/requirementSplit.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { controlWorkspaceRoots } from "../../src/control/workspace.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { vaultKeyOf } from "../../src/flow/vault/paths.js";
 import { registerControlReadRoutes, verifyControlJsonBody, type ControlReadApiDeps } from "../../src/panel/controlApi.js";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import type { Principal } from "../../src/panel/permissions.js";
 import { schedulerControlPlanSourceOf } from "../../src/scheduler/planFile.js";
 import { ccloopWorlds, g, noBlocked, raw, realBinary, until, workRuns } from "./fixtures/ccloopWorld.js";

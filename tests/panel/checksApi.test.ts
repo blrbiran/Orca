@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { BUILTIN_TRIGGERS } from "../../src/control/checks/trigger.js";
 import { checksReadSchema } from "../../src/control/checks/settings.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import type { StartedPanel } from "../../src/panel/server.js";
 import { sessionFor } from "./fixtures/auth.js";
 import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";

@@ -9,7 +9,7 @@ import { readBudgetProposal } from "../../src/control/queries.js";
 import { readDraft } from "../../src/control/requirementRecords.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
@@ -20,7 +20,8 @@ import {
   checkBranchName, checkScheme, githubRepoOf, integrationSchemeSchema, newGroupIntegration, preflightScheme, readGroupIntegration, readIntegrationDefault, schemeHash, targetFailureDetail,
   validBranchName, validRemoteName, type GroupIntegration, type IntegrationScheme,
 } from "../../src/control/integrationScheme.js";
-import { applySetWorkspaceMode, readWorkspaceSetting, type SetWorkspaceModeCommand } from "../../src/control/workspaceSettings.js";
+import { applySetWorkspaceMode, type SetWorkspaceModeCommand } from "../../src/control/workspaceSettings.js";
+import { readWorkspaceSetting } from "../../src/control/repositorySettingsRecord.js";
 import { openTestStore } from "./fixtures/store.js";
 
 // Integration spec §3.1: the repository default lives in the repository_settings body next to workspaceMode, under the

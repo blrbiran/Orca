@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { schedulesPass } from "../../src/control/schedules/pass.js";
 import { insertSchedule, readFire, readSchedule, type ScheduleFire } from "../../src/control/schedules/store.js";
 import { FlowCatalogueUnavailable } from "../../src/flow/refusal.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { createAdmissionGate } from "../../src/control/admissionGate.js";
 import type { ScheduleBody } from "../../src/control/schedules/model.js";
 import type { ControlStore } from "../../src/control/store.js";

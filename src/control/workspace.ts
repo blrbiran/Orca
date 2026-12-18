@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { ORCA_IDENTITY, git } from "../scheduler/gitExec.js";
 import { within } from "./archive.js";
 import { privateDirectory } from "./paths.js";
-import type { WorkspaceMode } from "./workspaceSettings.js";
+import type { WorkspaceMode } from "./repositorySettingsRecord.js";
 
 /**
  * Execution driver spec §3 and §5. Every git command the driver runs in a repository a person owns,

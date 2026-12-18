@@ -5,7 +5,7 @@ import { flagDecision } from "../../../src/control/flaggedDecisions.js";
 import { newGroupIntegration } from "../../../src/control/integrationScheme.js";
 import { WebControlService } from "../../../src/control/webService.js";
 import { unsetInheritedGitEnv } from "../../../src/control/workspace.js";
-import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../../src/control/repositorySettingsRecord.js";
 import type { ChecksLayer } from "../../../src/control/checks/settingsSchema.js";
 import { profileSnapshot, webFixture } from "./web.js";
 

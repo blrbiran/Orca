@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { stepA1, stepA2, stepCleanupFailed } from "../../src/control/executionDriver.js";
 import { archiveRun } from "../../src/control/archive.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { flowVaultRepoId } from "../../src/flow/groups.js";
 import { readWorkClaimEnvelope } from "../../src/control/webDispatch.js";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";

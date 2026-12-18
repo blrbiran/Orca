@@ -9,9 +9,9 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/panel/server.js";
-import { readProjectsFile } from "../../src/panel/projectsFile.js";
+import { readProjectsFile } from "../../src/control/projectsFile.js";
 import { overSocket } from "./fixtures/socketPanel.js";
 
 const started: StartedPanel[] = [];

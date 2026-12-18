@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { assembleControlRuntime } from "../../src/panel/controlAssembly.js";
-import { controlRepoKey, resolveControlOptions } from "../../src/panel/controlOptions.js";
+import { resolveControlOptions } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { shutdownCommandId } from "../../src/panel/controlLifecycle.js";
 
 /**

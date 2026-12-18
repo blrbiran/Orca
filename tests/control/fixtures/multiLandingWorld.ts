@@ -14,7 +14,7 @@ import { freezeDirWorkspace, importFolder, openDirWorkspace } from "../../../src
 import { applyMultiDirLanding, landMultiDirGroups, readMultiLanding, type MultiLanding, type MultiLandingCrashPoint, type MultiLandingDeps, type MultiPrecheck } from "../../../src/control/multiLanding.js";
 import { initialLanding, type LandingScheme } from "../../../src/control/multiLandingRecord.js";
 import { placementRefs } from "../../../src/control/dirPlacement.js";
-import { writeRepositorySettingsBody } from "../../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../../src/control/repositorySettingsRecord.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../../src/control/workspace.js";
 import { flowVaultRepoId, vaultPathOfRepoId } from "../../../src/flow/groups.js";
 import type { FolderChangeAction } from "../../../src/control/webProtocol.js";

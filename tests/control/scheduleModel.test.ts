@@ -17,7 +17,7 @@ import { idSchema } from "../../src/control/schema.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { rawAuthorityCommandSchema } from "../../src/control/webProtocol.js";
 import type { IntegrationScheme } from "../../src/control/integrationScheme.js";
-import { writeRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { loadBuiltin } from "../../src/flow/template/load.js";
 import { webFixture } from "./fixtures/web.js";
 

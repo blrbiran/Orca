@@ -5,7 +5,7 @@ import { recordCheckStarted } from "../../src/control/checks/pass.js";
 import { EMPTY_CHECK_STATE, readCheckState, writeCheckState } from "../../src/control/checks/state.js";
 import type { ScheduledCheck } from "../../src/control/checks/settingsSchema.js";
 import { readOrchestrationSettings, writeOrchestrationSettings } from "../../src/control/orchestration.js";
-import { readRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
+import { readRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { controlWorkspaceRoots } from "../../src/control/workspace.js";
 import { checksWorld, g } from "./fixtures/checksWorld.js";
 import { WebControlService } from "../../src/control/webService.js";

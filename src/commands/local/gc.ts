@@ -7,7 +7,7 @@ import type { ArtifactReclaimResult } from "../../control/artifactReclaim.js";
 import type { RecordPruneDryRun } from "../../control/recordPrune.js";
 import { DISPATCHED_RUN_ENV } from "../../control/commandClient.js";
 import { printResponse } from "../output.js";
-import { projectsFilePath, readProjectsFile } from "../../panel/projectsFile.js";
+import { projectsFilePath, readProjectsFile } from "../../control/projectsFile.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 import type { OrphanGcResult } from "../../control/orphanGc.js";
 import { groupCommands } from "../groupCommands.js";

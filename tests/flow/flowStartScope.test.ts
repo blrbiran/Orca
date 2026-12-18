@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assembleControlRuntime } from "../../src/panel/controlAssembly.js";
-import { controlRepoKey } from "../../src/panel/controlOptions.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { parsePanelArgs } from "../../src/panel/server.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { getFlowRun } from "../../src/flow/store.js";
