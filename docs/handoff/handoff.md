@@ -64,7 +64,18 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-11-11 压缩：当时的 `3.最新`（会话 `3153bf70`，现为 `3.上一轮`）原样保留；其下 40 余个历轮小节（会话 `9179cdad` 回溯到 `a3b2a7a7`，2026-10-18 → 11-10）压成 §3.A「仍成立的结论」。那些轮次的分支都已合入 main、三仓 main 已推（2026-11-11 `/usr/bin/git ls-remote` 现核：Orca／ccloop／ccmem 本地 main＝`origin/main`），删去的是过程（门的计数、变异清单、付费明细、push／repin／清理请求），出处指到 spec／plan／台账或提交主题行；原文按 §十 取回。§3.1–§3.3 是 2026-10-18 会话 `a3b2a7a7` 压出的结论（2026-11-11 按现状改掉了过期处：profile 版本、schema、Codex 模型、指向已删小节的引用；§3.2 表补上后来几次真 agent 跑通），§3.4 只留门的规则。
 
-### 3.最新（2026-12-18，会话 `ac5a8726`）—— #718 共享额度读侧、受管续跑独立复审、#686 离线见证
+### 3.最新（2026-12-18 下午，会话 `c371d66d`）—— 测试者台账批处理：#717/#718 预算续跑、#668 单一来源、#646/#716 窄读、ccmem 安装与写入收敛
+
+- **Orca 已本地快进**（主题行按序）：`fix(level): default T1/T2 to shares of the model window (#709)`、`docs(agents): require measured numbers to name bottleneck, noise and errors (#711)`、`refactor(cli): render the panel's group problems and budget waits (#668)`、`fix(service): remove retired service locks after recovery (#658)`、`fix(cli): say a pre-existing failure answer is optional (#719)`、`test(panel): run every chain teardown step and wait for supervisor groups to exit (#678)`、`fix(control): re-decide group-cap waits from funding every pass and ask once per group (#717 #718)`＋`fix(panel): omit an empty budget next …`、`perf(cli): read one group's revision and one run's group, not the summary (#646)`、两笔 #716。
+- **#717/#718 设计**（`docs/superpowers/specs/2026-12-18-funding-derived-cap-wait-design.md` rev2，两轮独立复审）：保留 `blocked+groupCapStop` 标记，但每个 driver pass（归还预留之后、加高之前）与 set-limit 都用 `jointFunding(includeParked)` 双向重判：资助得起（续跑最低额 1M）就复活、同 attempt 续跑，不改 limit、不问人；资助不起的 ready 续跑重新停泊。`jointFunding` 一次评估全部组、按组返回并给出 `requiredLimit`；`groupCapWait` 派生唯一组级 ask，有工作中的 run 或 reconcile 等待时不问人。`continueGroupCapStops` 已删，classify 不再有 headroom 捷径。取代 `unified-budget-admission-20261218` 工作树里那份 spec 的上线范围；旧私有候选 `work/2026-12-17-reusable-capacity-a` 不合。
+- **#668**：`budgetWaitOf`/`groupProblemsOf` 是服务端唯一推导，CLI 只渲染；顺带修扫描失败 `digest:""` 使 summary recovery-blocked。偏离 12-17 裁定：CLI 不再自行重绑占位符（旧 panel 才会显示占位符）。**#716**：Board/Requirements 未改走 task-history（卡片字段不够），而是 group-history 按项目过滤并用 Tasks 的归属规则；`historyFactsQualification` 判据按授权改写。
+- **候选门**：各切片 affected 门均 exit 0（#717 rebase 后 381 文件／3,511 过／1 skip／28 延后，日志 `Orca-wt/admission-717-718-20261218/.vitest/gate-admission-2.log`）。**合后门**在独立 clone `/private/tmp/orca-postmerge-1218/repo`（`npm test -- --base 36f7d8fc`，日志 `affected.log`，延后相关四文件 `deferred.log`）：最终 main（主题行 `fix(history): attribute group-history's project filter by Tasks' owner rule (#716)`）exit 0，541 根文件／5,200 过／3 skip、94 web 文件／948 过、typecheck 0、22 延后（真实 ccloop E2E 等）；延后中相关的 `tokenPolicyRuntime`、`workerLostE2E`、`groupAllowancePaths` 定向补跑 3 文件／15 过（`deferred2.log`，是补跑不是门）。首跑因我在 web workspace 里另跑 `npm ci` 冲掉根依赖（缺 zod）而无效，日志 `affected.log` 保留；有效的是 `affected2.log`。syncskill 最终 main 独立 clone `npm test` 102 文件／1,281 过。
+- **ccloop**：仅 `docs(agents): make AGENTS.md the single English rule source (#708)`，无产品改动，**无需 repin**，pin 仍是 `8f520378…`。**syncskill**：#708 英文 AGENTS.md；#626 doctor include-presence（`feat(doctor): explain why included skills are not available locally (#626)` 等两笔）。
+- **ccmem**（详见 ccmem §1.最新）：#708；#662 备份连同 -wal/-shm 轮换、immutable 校验；#705 F1 停写正则反馈；#698 止血（周审计限最近 7 天×3 近邻、周预算 100 次）；126/127 视为后端不可用；#686/#695 `<dataRoot>/current` 单链安装（真机迁移待人）；#696 评测重建（付费 2.515945 USD，工具报数）：两候选因大库饱和返回 0 行，默认不切；#699 head+tail 截断；写入收敛 spec（待人裁 Q1–Q5）。daemon 已自重启加载新代码（`admin daemon status` 无 STALE）。
+- **推送排查**：github.com 解析到本机代理 fake-IP 198.18.1.47，`ls-remote`/push 间歇性 `Connection closed`（12 次中 5 次失败），重试即成；与 Tier 0 闸门、auto 分类拒绝是三类不同原因。另：闸门遇到 `git -C $VAR` 会因无法解析路径而拒，用字面路径、每条命令一个 git 动作。
+- 本轮越过 T1/T2（用户明示本轮忽略上下文大小），两次检查点已提交。未部署面板、未改测试者台账。
+
+### 3.上一轮（2026-12-18，会话 `ac5a8726`）—— #718 共享额度读侧、受管续跑独立复审、#686 离线见证
 
 - **Orca #718 读侧已本地快进**：`perf(control): share cap facts within each budget decision (#718)`。同一同步 `jointFunding` 按实际 scope/period 复用定义、用量与承诺；同一事务里下一笔仍重新取事实。保持全局／项目共享、原分摊顺序与有符号余量、排除组语义、未知用量持有和跨期计数。四组同一合成用例 SQL 69→50，定义 4→1、用量 12→4、承诺 8→3，无写入，不是墙钟提速。Node 22.23.4 候选定向 31/31，隔离克隆重开重复读取仅目标判据红，复原双 diff 0 B。独立代码复审无阻断。候选 `npm test -- --base <本轮产品基点> --maxWorkers=2 --force --reporter=dot` 16 文件／176 过、零跳、typecheck 0、exit 0；延后 `tokenPolicyRuntime`、`workerLostE2E`，未把 npm 制品当配对源码。证据见预算工作树 `.vitest/admission-20261218.3MOTPl` 与 `.vitest/admission-cap-mutation.*`，实际合后独立 clone `.vitest/admission-postmerge.*`，以最终回执为准。
 - **自动续跑未发布**：`docs/superpowers/specs/2026-12-18-unified-budget-admission-design.md` 的独立复审更正优先。旧 `work/2026-12-17-reusable-capacity-a` 不合。不得先把 paused demand 混入改变普通 offer；同一真实 wake／所选 worker 与 handoff 身份须和领取锁定，自动 hint 不持久占槽；固定前驱字节与 v2 `attemptRef` 在 A2 fail closed，不回退 fresh。已有 reconcile、本轮合法普通 offer 和有用额度门先于再分配；受管分支必须同片收掉结算、提额的伪 `ready` 路和误导指引。仍缺实际配对和所有权验收。不换方式重试前轮精确 S14 拒绝；本轮核到的 npm 制品不自带源码假 agent 夹具。
@@ -1551,7 +1562,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-18，会话 `ac5a8726`）**：先看 §3.最新与合后回执。Orca 共享 cap 只读切片已本地入主线；受管续跑先按 12-18 spec 复审更正处理同一领取、前驱、名额和 reconcile 优先级，不合旧私有候选。ccmem #686 的私有 SQLite oracle 不代替真实 CLI；读保留 worktree 的计划。#719 不从报告揣测权限；SyncSkill #626 与 #629 分开读回。四仓远端现查；此前未满足推送条件，不继承旧授权。精确 S14、默认 unary、`work.memory` 和冻结包不变。
+**当前入口（2026-12-18 下午，会话 `c371d66d`）**：先看 §3.最新。#717/#718 已按 rev2 spec 落地（每轮按 funding 重判停泊任务，组级唯一 ask），不再推进 `unified-budget-admission` 那份 spec 的旧范围。待人：ccmem current-link 真机迁移、ccmem 写入收敛 Q1–Q5、#678 一次未复现红、面板换装。下一步建议：修 ccmem ranked/replacement 大库饱和后用 `~/.claude/ccmem-eval/{hook,orca-run}-20261218` 重跑同判据；skill 名输入/输出边界 P3（syncskill）；Web Overview needsYou 收敛到 groupProblem（#668 余项）。
+
+**历史入口（2026-12-18，会话 `ac5a8726`）**：先看 §3.最新与合后回执。Orca 共享 cap 只读切片已本地入主线；受管续跑先按 12-18 spec 复审更正处理同一领取、前驱、名额和 reconcile 优先级，不合旧私有候选。ccmem #686 的私有 SQLite oracle 不代替真实 CLI；读保留 worktree 的计划。#719 不从报告揣测权限；SyncSkill #626 与 #629 分开读回。四仓远端现查；此前未满足推送条件，不继承旧授权。精确 S14、默认 unary、`work.memory` 和冻结包不变。
 
 **历史入口（2026-12-17，会话 `2ccd35ef`）**：以 §3.最新的候选／实际合后回执为准。#717/#718 私有候选保同 attempt 与预算授权，最终精确 S14 命令被拒，留待有权限的后续资格，不据定向绿合入。#678 已收拒绝用例，完整探针被拒不重试。ccmem #686 旧 `.next` 只能保全，受管写入才可持久恢复；#694 B／#656 待整代 writer 排他和唯一当前读。#646/#716 Tasks 已默认窄读，真实浏览器时延由测试者复核，Board/Requirements 兼容保留。全部任务未完成，无 repin、发布或部署。以下入口为历史。
 
@@ -1762,6 +1775,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 ## 八、什么在等人（awaitingHuman）
 
 > 2026-11-11 压缩：删去已了结的条目——各轮的 push 请求（2026-11-11 `ls-remote` 现核三仓本地 main＝`origin/main`）、已做的 repin（当时 pin 是 `chore(deps): pin ccloop to the zero-usage and prompt-mode exhausted fixes`）、`~~划掉~~` 的条目、已答复的问题（UI 信息架构四问、#158／#138 方向、#162／#173 取舍、#212、profile 升 v4、#168／#179／#157、流程第一期安全裁定、soft／failover D1–D6、F5／F6、O9 claude 付费段）、已查清的 `multiDirLandingD` 间歇红与 `dev checkpoint write`「挂住」（见 §3.A）、已不存在的清理路径（`/tmp/orca158-*`、`/tmp/chk-x`、`/private/tmp/orca-{ffec7b28,0e13a9b7,b37f7ce9}`、`.claude/worktrees/tester-followup-20261108`、ccloop 的 prunable worktree，2026-11-11 现测都已不在）；同类项各并成一条。更早（会话 `a3b2a7a7`）删过的见 git 历史。
+
+000. **会话 `c371d66d`（2026-12-18 下午）待人**：
+   - **ccmem current-link 真机迁移**（人执行，需 sudo）：先 `sqlite3 ~/.claude/ccmem/global.db ".backup ~/.claude/ccmem/global.db.bak.<ms>"`；在 ccmem 检出依次 `./bin/ccmem admin release status`（dry-run）→ `sudo ln -sfn /Users/biran/.claude/ccmem/current/bin/ccmem /usr/local/bin/ccmem` → `./bin/ccmem install claude --bin-link /usr/local/bin/ccmem` → `./bin/ccmem install codex`（随后在 Codex `/hooks` 重新批准）→ `install omp` → `install pi` → `admin daemon install` → 再 `admin release status` 应六面 through-current。之后可 `release build` + `release use <id> --restart` 脱离 dev 模式。marketplace 旧条目（指向已不存在的 `/Users/biran/code/skills/ccmem`）是 Claude Code 自己的状态，需人手清。
+   - **ccmem 写入收敛 spec Q1–Q5**（`ccmem/docs/superpowers/specs/2026-12-18-write-time-convergence-design.md` 末尾）：替换 12-15 authority 设计的五项保障、rule↔fact 互替、0.85 档存量付费计划（外推 130–510 USD）、指令文件重复抽取另开 issue、周审计删除后 0.80 以下矛盾检查取舍。
+   - **#668 偏离 12-17 裁定**：CLI 不再把旧 panel 的 `<tip>/<digest>` 占位符重绑为真实值（单一来源后服务端本就输出绑定好的命令）；请确认可接受。
+   - **#678**：16 次插桩运行中 1 次未解释红（日志未完整保存），保持开放。
+   - **ccmem `post-checkout` Qoder 钩子**仍在主仓 `.git/hooks`，分支 checkout 会触发；是否移除由人定。`~/.claude/ccmem/config.json` 有明文 OpenAI key（未外泄），建议轮换或移到环境变量。
+   - **面板换装**：本轮未部署；需要时按 release build/use/restart。
 
 00. **#644 第十一轮（2026-12-10，会话 `c6ce913e`）待人**：
    - **推送**：本会话有 `allow-push`（约到 2026-12-10T13:44Z）。ccloop、ccmem 的提交**已推**（`ls-remote` 现核）；syncskill 与远端一致。**Orca 的 6 笔被 auto 模式分类器拒绝**（理由：仓库被判为 public、内容是私有架构材料）——人已授权 `origin main`，但闸门不认这条目的地，需人在自己的终端 `git push origin main`（或加一条 Bash 允许规则）。
