@@ -23,10 +23,11 @@ describe("group show's budget lines (spec §2.2-§2.5)", () => {
       "task a: waiting for a decision: used 10400000, ×10.4 of the expectation (pause line 10000000)",
       "  next: orca task decide-usage g1 a --decision continue",
       "  or: orca task decide-usage g1 a --decision stop",
-      "task b: group cap reached (the group has used its token limit; this run used 2900000)",
+      // Ruling: human approved rewriting necessary assertions (2026-12-18, #717/#718): one raise continues every parked task.
+      "task b: group cap reached (this run used 2900000); one raise continues every parked task with its work",
       // Ruling: 「这次批准改写所有必要的判据。」(human, tester follow-up K) -- "stops between turns ... by one turn" was wrong:
       // `codex exec` runs one turn per phase, so its ceiling is checked only after the phase ends (#297, a hint only).
-      "  note: the task continues with its work once answered; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap",
+      "  note: a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap",
       "  next: orca group set-limit g1 --limit <a higher limit> --as-person",
       "task c: hard cap 400000 tokens (a person's; no pause line)",
       "task c: stopped over its expectation by agent:claude",

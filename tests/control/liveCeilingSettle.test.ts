@@ -19,6 +19,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import type { ExecutionPort, StartEnvelope } from "../../src/control/executionPort.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
+import { groupCapWait } from "../../src/control/usagePause.js";
 import { ceilingStopNext } from "../../src/commands/domains/verbs.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
@@ -446,7 +447,9 @@ describe("a run stopped at its live ceiling (spec §2.1, §2.5)", { timeout: 300
       // mutation: drop the ceilingStopWait check in retryRun -> recovery-observed resolved:false, red
       expect(recovery.error).toMatchObject({ code: "recovery-blocked", message: expect.stringContaining("live-ceiling-stop:group-cap:") });
       const next = ceilingStopNext(retried.error.message.slice("task-not-retryable:".length))!;
-      expect(next).toBe(`orca group set-limit g --limit ${3 * M + knobs.workTokens} --as-person`);
+      // Ruling: human approved rewriting necessary assertions (2026-12-18, #717/#718): the group-cap ask is one group-level
+      // limit that funds every parked task (usagePause.ts groupCapWait), asked only when nothing can return budget.
+      expect(next).toBe(groupCapWait(t.h.store, "g")!.next);
       expect(ceilingStopNext(recovery.error.message.slice("recovery-blocked:".length))).toBe(next);
       // The printed exit works: its limit is a top-up, which continues the task with its work.
       expect(setLimit(t, Number(/--limit (\d+)/.exec(next)![1]))).toMatchObject({ result: { kind: "limit-set" } });

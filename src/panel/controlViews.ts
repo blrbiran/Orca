@@ -1861,7 +1861,7 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
     // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on (usagePause.ts ceilingStopExits).
     ...(() => { const exits = ceilingStopExits(store, groupId, body); return exits === null ? {} : { ceilingStop: { runId: exits.runId, next: exits.next } }; })(),
     // #668: the commands that answer the task's budget wait, as the card's firstFailure names them; absent with no wait.
-    ...((wait) => wait === null ? {} : { next: wait.next })(budgetWaitOf(store, groupId, String(body.taskId ?? ""), body,
+    ...((wait) => wait === null || wait.next.length === 0 ? {} : { next: wait.next })(budgetWaitOf(store, groupId, String(body.taskId ?? ""), body,
       () => ((groupBody(store, groupId).limit as { tokens?: unknown } | undefined)?.tokens ?? null) as number | null)),
   } };
 }

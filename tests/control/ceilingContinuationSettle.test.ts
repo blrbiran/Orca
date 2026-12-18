@@ -3,6 +3,7 @@
 // validates it inside the ceiling settle, settles the run continuable, routes the task as before (auto-continue, group-cap
 // wait, pause-line wait), and the next claim continues that run -- resuming its attempt, which is counted once (goal 2).
 // The synthetic ccloop (fixtures/driverPort.ts `ceilingContinuation`) writes ccloop's packet shape (ccloop handoff.ts).
+import { groupCapWait } from "../../src/control/usagePause.js";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -266,7 +267,10 @@ describe("a waiting ceiling stop's exits (#478 §5.3, §5.4)", { timeout: 300_00
     const knobs: Knobs = { exhausted: true, workTokens: 0, cause: "group", nextPhase: "execute" };
     const { t, driver, first } = await capWait(knobs);
     try {
-      const raise = `orca group set-limit g --limit ${3 * M + knobs.workTokens} --as-person`;
+      // Ruling: human approved rewriting necessary assertions (2026-12-18, #717/#718): the group-cap ask is one group-level
+      // limit that funds every parked task (usagePause.ts groupCapWait), asked only when nothing can return budget.
+      const raise = groupCapWait(t.h.store, "g")!.next!;
+      expect(raise).toMatch(/^orca group set-limit g --limit \d+ --as-person$/);
       const take = `orca task accept-attempt g a --run ${first} --note '<why the attempt is enough>' --as-person`;
       // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): one derivation (controlViews.ts
       // budgetWaitOf) gives the card its next and alternatives and group show its budgetState.next.

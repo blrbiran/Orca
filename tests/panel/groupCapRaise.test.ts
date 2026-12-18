@@ -7,6 +7,7 @@ import { groupCapRaise } from "../../src/control/groupProblemAnswers.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { budgetStateLines } from "../../src/commands/domains/verbs.js";
+import { groupCapWait } from "../../src/control/usagePause.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
 
 const M = 1_000_000;
@@ -27,7 +28,16 @@ describe("a task stopped at its group cap names the limit to set (#478)", () => 
       work.status = "blocked";
       work.groupCapStop = { runId: "run-capped", at: 1, observedTokens: 2_900_000 };
       t.h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id='g' AND id='a'").run(JSON.stringify(work));
-      const raise = `orca group set-limit g --limit ${20 * M + 2_900_000} --as-person`;
+      // Ruling: human approved rewriting necessary assertions (2026-12-18, #717/#718): the group-cap ask is one group-level
+      // limit that funds every parked task (usagePause.ts groupCapWait), asked only when nothing can return budget.
+      // A limit that already funds the parked task asks nobody (the next driver pass continues it).
+      // mutation: treat a "continues" wait as the group's failure in cardFacts -> group-cap-reached at 20M, red
+      expect(readGroupSummary(t.h.store, "g").card?.firstFailure ?? null).toBeNull();
+      expect(budgetStateLines(readControlGroup(t.h.store, "epoch", "g") as never).join("\n")).not.toContain("set-limit");
+      // A limit that cannot fund it names the one limit that does.
+      t.h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',100000) WHERE id='g'").run();
+      const raise = groupCapWait(t.h.store, "g")!.next!;
+      expect(raise).toMatch(/^orca group set-limit g --limit \d+ --as-person$/);
       // mutation: put `<a higher limit>` back in the card's group-cap-reached next -> red
       expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toMatchObject({ taskId: "a", cause: "group-cap-reached", next: raise });
       // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): group show renders the server's

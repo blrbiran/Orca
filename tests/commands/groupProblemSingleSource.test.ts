@@ -4,6 +4,7 @@
 // blocked task's budget wait (budgetWaitOf) -- and the CLI renders what it sends. For representative states, read from
 // one store, the problem codes and commands `group show` and `group brief` print are exactly the panel's, in order, and
 // the CLI prints no `next:` of its own.
+import { groupCapWait } from "../../src/control/usagePause.js";
 import { describe, expect, it } from "vitest";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "../control/fixtures/driverHarness.js";
@@ -146,11 +147,16 @@ describe("a blocked task's budget wait: group show's next and the brief's first 
     expect(taskCommands(brief, (line) => line.startsWith(`problem: ${failure.cause} — task a`))).toEqual(expected);
   }
 
-  it("at the group cap: the raise to the limit plus what the run used", async () => {
+  it("at the group cap: the one group-level raise that continues every parked task", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
-      patchGroup(t, { limit: { ...(JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)) as { limit: object }).limit, tokens: 20_000_000 } });
+      // Ruling: human approved rewriting necessary assertions (2026-12-18, #717/#718): the group-cap ask is one group-level
+      // limit that funds every parked task (usagePause.ts groupCapWait), asked only when nothing can return budget.
+      patchGroup(t, { limit: { ...(JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)) as { limit: object }).limit, tokens: 100_000 } });
       patchWork(t, "a", { status: "blocked", groupCapStop: { runId: "run-capped", at: 1, observedTokens: 2_900_000 } });
-      await expectBudgetWaitRendered(t, "group cap reached", [`orca group set-limit g --limit ${20_000_000 + 2_900_000} --as-person`]);
+      const wait = groupCapWait(t.h.store, "g")!;
+      expect(wait).toMatchObject({ state: "limit", taskIds: ["a"] });
+      expect(wait.requiredLimit!.tokens).toBeGreaterThan(100_000);
+      await expectBudgetWaitRendered(t, "group cap reached", [`orca group set-limit g --limit ${wait.requiredLimit!.tokens} --as-person`]);
     } finally { await t.h.dispose(); }
   });
 
