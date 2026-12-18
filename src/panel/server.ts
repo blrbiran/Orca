@@ -102,6 +102,7 @@ export async function createPanelServer(opts: PanelOptions, env: NodeJS.ProcessE
   let control: ControlRuntime | null = null;
   if (opts.control.enabled) {
     try { control = await assembleControlRuntime({ control: opts.control, repos: opts.repos, epoch, env, multiDirProjects,
+      ...(opts.projectsFile === undefined ? {} : { projectsFile: opts.projectsFile.file }),
       ...(mode.executionPortReason === undefined ? {} : { executionPortReason: mode.executionPortReason }), corrections: { dir: opts.correctionsDir, by: opts.by, panel: panelCorrections(opts, reviews) },
       ...(opts.ccmemCorrections === true && opts.memory?.ccmemBin != null ? { ccmemCorrections: { ccmemBin: opts.memory.ccmemBin, env: opts.memory.env } } : {}),
       // Memory in runs spec 2026-11-20 §4.1: A2 produces the run's bundle from this ccmem, whenever it is configured.

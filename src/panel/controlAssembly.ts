@@ -36,6 +36,7 @@ import { createCorrectionExporter } from "../memory/correctionExport.js";
 import type { ControlOptions } from "./server.js";
 import { createOrchestrationPump } from "./orchestrationPump.js";
 import type { MultiDirMember } from "./projectsFile.js";
+import { recordRegistry, registryKeysOf } from "../control/orphanGc.js";
 import { DISPATCHED_PERSON_DIRNAME } from "../control/commandClient.js";
 import { vaultPathOfRepoId } from "../flow/groups.js";
 
@@ -159,6 +160,12 @@ export interface ControlAssemblyInput {
    * panel's own `server.ts` creates one and fills it through the registry's control hooks).
    */
   multiDirProjects?: MultiDirProjects;
+  /**
+   * #670 orphan GC spec R2.1 / R3.1: the projects file of a file-mode panel. Recorded in the store at every boot (the
+   * CLI's dry run reads it) and, with the mounted repositories, the registry `gc --orphans --apply` answers for. Absent
+   * (`--repo` mode): no group is ever reclaimable.
+   */
+  projectsFile?: string;
   /** Issue 92: why the boot left ORCA_CCLOOP_BIN unset (the installed ccloop could not be used); served in the config read. */
   executionPortReason?: string;
   /** Test-only fault injection for the execution driver (spec §7.2 R1). Never set by the CLI. */
@@ -269,6 +276,8 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
   // Tester #364 (b): once, what opening the store swept from staging (an interrupted archive's leftovers).
   const swept = store.stagingSweep === undefined ? null : stagingSweepLine(join(store.stateDir, "staging"), store.stagingSweep);
   if (swept !== null) process.stderr.write(swept);
+  // #670 orphan GC spec R3.1: a file-mode panel names its projects file in the store at every boot, whatever the settings.
+  if (input.projectsFile !== undefined) recordRegistry(store, input.projectsFile);
   // Spec 2026-11-06 soft-mode loop run settlement §3.6 (Q1): the first start of this version marks the cutoff, once.
   recordSoftLoopSince(store, Date.now());
   // #381 (session 3ba26002, human ruling 6): bindings frozen before the binding hash keep resolving through an alias of
@@ -375,6 +384,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     multiDirProjectOf,
     // Debug task plan Task 6: correction-debug-open finds the repository a correction's projectKey names among these.
     listRepositories: () => config.listRepositories(),
+    ...(input.projectsFile === undefined ? {} : { orphanRegistry: () => registryKeysOf(input.projectsFile!, config.listRepositories().map((repository) => repository.repoId)) }),
     // A correction recorded on the panel names the panel's project key; its repository's repoId is that key's.
     repoIdOfProjectKey: controlRepoKey,
     // Ruling R7: the commands that need an estimate refuse by name. Nothing is substituted, and in

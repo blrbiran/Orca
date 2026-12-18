@@ -59,6 +59,7 @@ export function buildControlSocketApp(deps: ControlReadApiDeps, projects?: Proje
   // CLI v2 spec §14 R4: plan registration over the socket, by the HTTP route's own handler (projects.ts).
   if (projects !== undefined) registerSocketProjectRoutes(app, projects);
   registerArtifactReclaimRoute(app, deps);
+  registerOrphanReclaimRoute(app, deps);
   registerControlReadRoutes(app, deps, "socket");
   app.use((_req, res) => { sendControlError(res, 404, "route-not-found", "The control socket serves only /api/control routes."); });
   return app;
@@ -99,6 +100,52 @@ function registerArtifactReclaimRoute(app: Express, deps: ControlReadApiDeps): v
     deps.service.reclaimArtifacts(options).then(
       (result) => { res.json({ schema: "orca-gc-artifacts-v1", ...result }); },
       (error: unknown) => { sendMappedControlError(res, error); },
+    );
+  });
+}
+
+/**
+ * #670 orphan GC (spec §4.1-§4.2): `orca gc --orphans --apply` asks the panel, the store's only writer. Socket only; a run
+ * Orca dispatched is refused (as gc/artifacts). No person token (owner ruling 2026-12-18). A panel without a projects file
+ * cannot tell which groups no project owns: `registry-not-authoritative`.
+ */
+function registerOrphanReclaimRoute(app: Express, deps: ControlReadApiDeps): void {
+  app.post("/api/control/gc/orphans", (req, res) => {
+    const principal = res.locals.orcaPrincipal as Principal;
+    if (principal.kind === "agent" && principal.dispatchedRun !== undefined) {
+      sendControlError(res, 403, "control-dispatched-run-refused", `orca gc --orphans --apply is not done by a run Orca dispatched (${principal.dispatchedRun}); a person runs it from a terminal they attend.`);
+      return;
+    }
+    if (deps.service === undefined) {
+      sendControlError(res, 409, "gc-orphans-needs-control", "this panel runs without the task control plane, so it holds no groups to reclaim");
+      return;
+    }
+    if (!deps.service.orphanReclaimAvailable()) {
+      sendControlError(res, 409, "registry-not-authoritative", "this panel runs on --repo projects, not a projects file; it cannot say which groups no project owns, so nothing is reclaimed");
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const known = ["olderThanDays", "includeUncleaned", "groupId", "expect"];
+    const expectValid = Array.isArray(body.expect) && body.expect.every((entry) => typeof entry === "object" && entry !== null
+      && typeof (entry as { groupId?: unknown }).groupId === "string" && Number.isSafeInteger((entry as { revision?: unknown }).revision));
+    if (typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => !known.includes(key))
+      || !integerAtLeast0(body.olderThanDays) || (body.includeUncleaned !== undefined && typeof body.includeUncleaned !== "boolean")
+      || (body.groupId !== undefined && typeof body.groupId !== "string") || !expectValid) {
+      sendControlError(res, 400, "query-invalid", "gc/orphans takes { olderThanDays: integer >= 0, includeUncleaned?: boolean, groupId?: string, expect: [{ groupId, revision }] }");
+      return;
+    }
+    const options = {
+      olderThanDays: body.olderThanDays as number,
+      ...(body.includeUncleaned === true ? { includeUncleaned: true } : {}),
+      ...(typeof body.groupId === "string" ? { groupId: body.groupId } : {}),
+    };
+    deps.service.reclaimOrphans(options, body.expect as Array<{ groupId: string; revision: number }>).then(
+      (result) => { res.json({ schema: "orca-gc-orphans-v1", ...result }); },
+      (error: unknown) => {
+        const code = (error as { code?: unknown } | null)?.code;
+        if (typeof code === "string" && code.startsWith("orphan-")) { sendControlError(res, 409, code, (error as Error).message); return; }
+        sendMappedControlError(res, error);
+      },
     );
   });
 }

@@ -73,6 +73,11 @@ export interface WebServiceDeps extends AsyncImportDeps {
    * repository whose projectKey a correction names. Absent, no repository matches (correction-repository-unknown).
    */
   listRepositories?: () => Array<{ repoId: string; path: string }>;
+  /**
+   * #670 orphan GC spec R2.1: the registry this panel process answers for -- its projects file's keys plus every mounted
+   * repository. Absent (a `--repo` panel, no projects file): `orca gc --orphans --apply` is refused.
+   */
+  orphanRegistry?: () => import("./orphanGc.js").OrphanRegistry;
   /** Debug task plan Task 6 (fix round 1): the repoId the panel gives a project key (controlRepoKey); absent, only remote-derived keys match. */
   repoIdOfProjectKey?: (projectKey: string) => string;
   /** Test seams into approve's and reject's git/store steps (decisionCommands.ts), passed through unchanged. */

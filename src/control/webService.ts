@@ -586,7 +586,32 @@ export class WebControlService {
    * are read first without blocking; then, in one synchronous step inside the admission gate, the plan is made again from
    * the store as it is and carried out (artifactReclaim.ts applyArtifactReclaim), skipping every id this process published.
    */
+  /** #670 orphan GC spec R2.6: one deleter at a time -- artifact reclaim and orphan reclaim share this chain. */
+  private gcChain: Promise<unknown> = Promise.resolve();
+  private serializeGc<T>(action: () => Promise<T>): Promise<T> {
+    const next = this.gcChain.then(action);
+    this.gcChain = next.catch(() => undefined);
+    return next;
+  }
+  /**
+   * #670 orphan GC (spec §4.2): `orca gc --orphans --apply`. Refused without a file-mode registry (R2.1). The apply keeps
+   * only the groups the person's dry run listed at the same revision.
+   */
+  /** R2.1: a file-mode panel only; the route refuses `registry-not-authoritative` otherwise. */
+  orphanReclaimAvailable(): boolean { return this.deps.orphanRegistry !== undefined; }
+  async reclaimOrphans(options: import("./orphanGc.js").OrphanGcOptions, expect: ReadonlyArray<{ groupId: string; revision: number }>): Promise<import("./orphanGc.js").OrphanGcResult> {
+    const registry = this.deps.orphanRegistry!();
+    return this.serializeGc(async () => {
+      const { applyOrphanReclaim } = await import("./orphanGc.js");
+      const { publishedArtifactIds } = await import("./archive.js");
+      const repoPaths = new Map((this.deps.listRepositories?.() ?? []).map((repo) => [repo.repoId, repo.path] as const));
+      return applyOrphanReclaim({ store: this.store, registry, gate: (fn) => this.mutate(fn), pinned: publishedArtifactIds(), repoResolver: (repoId) => repoPaths.get(repoId) ?? null }, options, expect);
+    });
+  }
   async reclaimArtifacts(options: import("./artifactReclaim.js").ArtifactReclaimOptions): Promise<import("./artifactReclaim.js").ArtifactReclaimResult> {
+    return this.serializeGc(() => this.reclaimArtifactsNow(options));
+  }
+  private async reclaimArtifactsNow(options: import("./artifactReclaim.js").ArtifactReclaimOptions): Promise<import("./artifactReclaim.js").ArtifactReclaimResult> {
     const { applyArtifactReclaim, prescanArtifactContents } = await import("./artifactReclaim.js");
     const { publishedArtifactIds } = await import("./archive.js");
     const { runDirectories } = await import("./diskUsage.js");

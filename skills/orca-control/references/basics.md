@@ -19,7 +19,7 @@ orca status --json
 orca status --disk
 ```
 
-## `orca gc [--apply] [--older-than <older-than>] [--keep-last <keep-last>] [--include-uncleaned] [--include-artifacts] [--include-records] [--group <group>]`
+## `orca gc [--apply] [--older-than <older-than>] [--keep-last <keep-last>] [--include-uncleaned] [--include-artifacts] [--include-records] [--group <group>] [--orphans]`
 
 reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <stateDir>.workspaces/<runId>, and with --include-artifacts the stored artifacts only they name; dry run by default
 
@@ -30,9 +30,10 @@ reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <
 - `--keep-last <n>`: keep the newest N runs regardless of age
 - `--include-uncleaned`: also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts
 - `--include-artifacts`: also plan the stored artifacts (<stateDir>/artifacts) that only retired runs and archived groups name, and say what holds the rest, by reason and bytes. With --apply the panel deletes them (it must be running)
-- `--include-records`: also show what the panel's daily record prune would drop: the prompt text of single calls that ended over 30 days ago (their digest and size are kept), what keeps the rest by reason, every control-database record kind by rows and bytes, the last pass, and every control-database table with its rows, bytes and retention class (kept, capped, pruned-field, owner-deletes, state) plus the page facts (free pages, auto_vacuum mode). Read-only even with --apply; `orca orchestration set --record-prune off` stops the pass
-- `--group <group>`: limit to one group's runs
-- Exit codes: 0 the plan ran (dry run, or applied); 1 refused here: no control store, or it cannot be read; with --include-artifacts --apply, no panel running (nothing removed); 2 --include-artifacts --apply: the panel refused (nothing removed).
+- `--include-records`: also show what the panel's daily record prune would drop: the prompt text of single calls that ended over 30 days ago (their digest and size are kept), what keeps the rest by reason, every control-database record kind by rows and bytes, the last pass, and every control-database table with its rows, bytes and retention class (kept, capped, pruned-field, owner-deletes, state, orphan-reclaim) plus the page facts (free pages, auto_vacuum mode). Read-only even with --apply; `orca orchestration set --record-prune off` stops the pass
+- `--group <group>`: limit to one group's runs (with --orphans: that group and the groups it must be deleted with)
+- `--orphans`: plan deleting archived groups whose project is no longer registered (and every row, run tree, workspace and exclusive artifact they own), idle for --older-than days (default 30). Spend and command-audit rows are kept. Any live state or outside reference keeps a group, named by reason. With --apply the panel exports the rows to <stateDir>/orphan-reclaim/ and deletes only the groups this dry run listed (it must be running, in file mode); also removes usage events whose run is gone (#666)
+- Exit codes: 0 the plan ran (dry run, or applied); 1 refused here: no control store, or it cannot be read; with --include-artifacts --apply, no panel running (nothing removed); 2 --include-artifacts --apply or --orphans --apply: the panel refused (nothing removed).
 
 ```
 orca gc
@@ -42,6 +43,8 @@ orca gc --apply --include-uncleaned --older-than 30
 orca gc --include-artifacts
 orca gc --include-records
 orca gc --include-artifacts --apply
+orca gc --orphans
+orca gc --orphans --apply
 orca gc --json
 ```
 

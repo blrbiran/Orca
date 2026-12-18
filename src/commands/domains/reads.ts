@@ -942,7 +942,7 @@ export const READ_ROWS: CommandDef[] = [
   // #670 Slot A: --details adds typed unplaceable bodies and SQL last activity, still without bytes or removal.
   {
     domain: "group", action: "orphans",
-    summary: "groups whose repository belongs to no registered project (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible",
+    summary: "groups whose project is no longer registered (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible. A flow, dir or multi-directory group is owned by its project, not by the vault its plan names; a group whose owner cannot be named is not listed here (--details names it as unplaceable). `orca gc --orphans` deletes archived ones",
     positionals: [], flags: [
       { name: "details", type: "boolean", summary: "with an explicit --control-state-dir: report typed body diagnostics and each orphan's last recorded activity. Read-only, no discovery, no byte counts" },
     ], access: "panel-local",
