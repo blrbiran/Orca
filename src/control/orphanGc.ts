@@ -326,13 +326,19 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
   return deps.gate(() => {
     expectHolds();
     const registry = deps.registry();
-    const plan = replan(store.db, registry, options, now, held);
+    // Review N2: a group this plan would add that the earlier steps did not keep is held, and the plan re-made, so what it
+    // ties to is held with it (never a closure cut in two).
+    let plan = replan(store.db, registry, options, now, held);
+    for (let round = 0; round < 8 && plan.planned.some((group) => !selected.has(group.groupId)); round += 1) {
+      for (const group of plan.planned) if (!selected.has(group.groupId)) held.set(group.groupId, { reason: "not-in-first-plan" });
+      plan = replan(store.db, registry, options, now, held);
+    }
     // #666 repair is a person's act only (spec §4.3), and only the rows the person's dry run listed (review N1).
     const listedFk = expectFk === undefined ? null : new Set(expectFk);
     const fkRepair = options.trigger === "auto" ? [] : plan.fkRepair.filter((row) => listedFk === null || listedFk.has(row.rowid));
     // A group whose files are not all gone stays (I2): only groups every earlier step kept are deleted.
     const groups = plan.planned.filter((group) => selected.has(group.groupId));
-    const late = plan.planned.filter((group) => !selected.has(group.groupId)).map((group): OrphanSkip => ({ groupId: group.groupId, repoId: group.repoId, reason: "not-in-first-plan" }));
+    const late: OrphanSkip[] = [];
     const heldSkips = first.plan.planned.filter((group) => !selected.has(group.groupId) && held.has(group.groupId) && !plan.skipped.some((s) => s.groupId === group.groupId))
       .map((group): OrphanSkip => ({ groupId: group.groupId, repoId: group.repoId, ...held.get(group.groupId)! }));
     const skipped = [...plan.skipped, ...late, ...heldSkips].sort((a, b) => a.groupId.localeCompare(b.groupId));
