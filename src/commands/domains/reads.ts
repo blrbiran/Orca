@@ -262,7 +262,9 @@ function preexistingFailureWaitingLines(entries: unknown, groupId: string | unde
         ? `A pre-existing failure is recorded; a review-rerun would use this answer: ${report}; ${answerCommand(command)}${afterAnswering}`
         : `A pre-existing failure is recorded (the group is finished${state.archived === true ? " and archived" : state.review === undefined ? "" : `, its requirement review ${state.review}`}; no review will read an answer): ${report}`
       : answerable
-        ? `A pre-existing failure waits for your answer: ${report}; ${answerCommand(command)}${afterAnswering}`
+        // #719: nothing waits on the answer; without one the review judges by the accepted requirement, and only allow-fix
+        // changes its verdict (requirementReview.ts relativePasses).
+        ? `A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): ${report}; ${answerCommand(command)}${afterAnswering}`
         : `A pre-existing failure is reported for information only (no requirement review to answer): ${report}`;
     return [line, ...(explanations ?? []).flatMap((by) => {
       const lines = stripVTControlCharacters(by.said).replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "").split(/\r\n|\r|\n/);

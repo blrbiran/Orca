@@ -64,15 +64,16 @@ describe("group brief (#402)", () => {
     const out = await cli(["group", "brief", "g-alpha"], waiting.dir);
     expect(out.code, out.stderr).toBe(0);
     // mutation: drop `...preexistingFailureWaitingLines(field(body, "preexistingFailuresWaiting"))` -> no line, red
+    // #719: the answer is optional -- nothing waits on it; without one the review judges by the accepted requirement.
     // Tester #609: the line a person copies must carry --as-person; without it the socket refuses with
     // `control-person-token-required`. Ruling (2026-12-01): the assertion changes with the fix, not around it.
     expect(out.stdout.split("\n")).toEqual(expect.arrayContaining([
-      "A pre-existing failure waits for your answer: `npm test` reports unrelated queue flakes; orca group preexisting-failure g-alpha --command \"npm test\" --answer <allow-fix|relative|edit-requirement> --as-person",
+      "A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): `npm test` reports unrelated queue flakes; orca group preexisting-failure g-alpha --command \"npm test\" --answer <allow-fix|relative|edit-requirement> --as-person",
       "A pre-existing failure is reported for information only (no requirement review to answer): `npm run lint` fails on generated files",
       RECORDED,
     ]));
-    // #504: a finished group's row never says it waits; with no review to rerun it names no answer command either.
-    expect(RECORDED).not.toContain("waits for your answer");
+    // #504: a finished group's row never offers the open answer; with no review to rerun it names no answer command either.
+    expect(RECORDED).not.toContain("answering is optional");
     expect(RECORDED).not.toContain("orca group preexisting-failure");
     expect(out.stdout).not.toContain("edit-requirement>\"");
     const plain = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: BRIEF } });
@@ -85,8 +86,8 @@ describe("group brief (#402)", () => {
       "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, state: "done", preexistingFailuresWaiting: [{ command: "npm test", answerable: false, onlyRerunUsesIt: true, reportedBy: 1 }] } } });
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
-    // mutation: print the waiting line whenever the entry is unanswered -> "waits for your answer", red
-    expect(out.stdout).not.toContain("waits for your answer");
+    // mutation: print the open-answer line whenever the entry is unanswered -> "answering is optional", red
+    expect(out.stdout).not.toContain("answering is optional");
     expect(out.stdout).toContain("A pre-existing failure is recorded");
   });
 
@@ -131,6 +132,6 @@ describe("group brief (#402)", () => {
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
     expect(out.stdout.split("\n")).toContain(
-      `A pre-existing failure waits for your answer: npm test; orca group preexisting-failure g-alpha --command "npm test" --answer <allow-fix|relative|edit-requirement> --as-person${after}`);
+      `A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): npm test; orca group preexisting-failure g-alpha --command "npm test" --answer <allow-fix|relative|edit-requirement> --as-person${after}`);
   });
 });

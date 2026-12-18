@@ -924,7 +924,7 @@ export const en = {
       choseNothing: "(it said nothing)",
       baseCheck: "Orca ran {{command}} at the group's base after task {{task}} failed it: red there too.",
       notConfirmed: "Not confirmed: Orca ran {{command}} at the group's base and it passed there, so it was not failing before this group's work began. Nothing waits for your answer.",
-      keepsRunning: "The group keeps running. Your answer is recorded for the requirement review.",
+      keepsRunning: "The group keeps running and answering is optional: without an answer the requirement review judges this check by the accepted requirement. Choose \"Allow the fix\" only to permit the change that repaired it; any answer is recorded for the review.",
       notAnswerable: "This group has no requirement review to tell, so there is nothing to answer: this is shown for information.",
       onlyRerun: "This group is done. The row is recorded; a review-rerun would use this answer.",
       finished: "This group is finished and no review will read an answer: the row is shown for information.",

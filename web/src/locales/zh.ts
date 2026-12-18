@@ -766,7 +766,7 @@ export const zh: Translation<typeof en> = {
       choseNothing: "（它没有说明）",
       baseCheck: "任务 {{task}} 没有通过 {{command}} 之后，Orca 在组的基线上运行了它：那里也是红的。",
       notConfirmed: "未证实：Orca 在组的基线上运行了 {{command}}，结果是绿的，说明本组开工前它并没有失败。不需要你回答。",
-      keepsRunning: "组会继续运行。你的回答会记录下来，交给需求复核。",
+      keepsRunning: "组会继续运行，回答是可选的：不回答时，需求复核按已接受的需求判断这项检查。只有要允许修复它的那处改动时才需要选「允许修复」；任何回答都会记录下来，交给需求复核。",
       notAnswerable: "这个组没有需求复核可以告知，所以无需回答：这里只是告知。",
       onlyRerun: "这个组已经完成。这条记录会保留；重新复核时会用到这个回答。",
       finished: "这个组已经结束，不会再有复核读取回答：这条记录仅供告知。",
