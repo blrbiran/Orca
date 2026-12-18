@@ -10,7 +10,7 @@ import { readFailureCode, readGroupIds, readRunGroup } from "../narrowReads.js";
 import { PanelAnswer } from "../panelAnswer.js";
 import { ProjectNotMounted, resolveId } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
-import { compact, field, scalarText, text } from "./format.js";
+import { compact, field, isoTime, scalarText, text } from "./format.js";
 import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
 import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
@@ -221,7 +221,7 @@ type KnownRedEntry = { command: string; source: "acceptance" | "base-check"; gro
 function knownRedAtBaseLines(entries: unknown): string[] {
   if (!Array.isArray(entries)) return [];
   return (entries as KnownRedEntry[]).map(({ command, source, groupId, taskId, at }) => {
-    const date = new Date(at).toISOString().slice(0, 10);
+    const date = isoTime(at).slice(0, 10);
     const where = source === "acceptance" ? `group ${groupId}'s acceptance` : `task ${taskId ?? "?"} of group ${groupId}, run at the base`;
     return `At this group's base, \`${command}\` was red (${where}, ${date})`;
   });
@@ -884,7 +884,7 @@ function agentList(body: unknown): string {
   const b = body as { installations?: Array<{ id: string; kind?: string; version?: string; defaults?: { model?: string } }>; rests?: Array<{ installation: string; until: number; source: string }> };
   const lines = (b.installations ?? []).map((i) => `${i.id}  ${i.kind ?? "?"}  ${i.version ?? "?"}  default model ${i.defaults?.model ?? "?"}`);
   if (lines.length === 0) lines.push("no agent installations");
-  for (const rest of b.rests ?? []) lines.push(`${rest.installation} rests until ${new Date(rest.until).toISOString()} (${rest.source})`);
+  for (const rest of b.rests ?? []) lines.push(`${rest.installation} rests until ${isoTime(rest.until)} (${rest.source})`);
   return lines.join("\n");
 }
 

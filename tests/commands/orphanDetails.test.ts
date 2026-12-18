@@ -297,7 +297,7 @@ describe("#670 Slot A: the CLI surface", () => {
     expect(await runOrphans(args({ controlStateDir: w.stateDir }, { details: true }), text.io)).toBe(0);
     const printed = text.out.join("");
     expect(printed).toContain("g1");
-    expect(printed).toContain("200 (run-ended)");
+    expect(printed).toContain("1970-01-01T00:00:00.200Z (run-ended)");
     expect(printed).toContain("never");
     expect(printed).toMatch(/read-only/);
     expect(readFileSync(join(w.stateDir, "control.sqlite")).equals(before[0]!)).toBe(true);
@@ -320,5 +320,15 @@ describe("#670 Slot A: details text", () => {
     const text = formatOrphanDetails(readOrphanDetails(w.stateDir, w.projectsFile));
     expect(text).toMatch(/read-only/);
     expect(text).toContain("g-null (body-not-an-object)");
+  });
+
+  // Tester #738: the last activity printed `1795407917505`; times in the text go through the one formatter (format.ts
+  // isoTime). Zero is a recorded archive time, so it reads as 1970, not as `never`. Mutation: print `${activity.at}` -> red.
+  it("prints the last recorded activity as ISO 8601", () => {
+    const orphan = (groupId: string, at: number) => ({ groupId, repoId: "gone", state: "done" as const, archived: true, archiveActor: "recorded" as const, lastActivity: { at, source: "activity" as const } });
+    const text = formatOrphanDetails({ schema: "orca-orphan-groups-details-v1", orphans: [orphan("g1", 1795407917505), orphan("g0", 0)], unplaceable: [], projectsWithoutGroups: [] } as never);
+    expect(text).toContain("last recorded activity 2026-11-23T04:25:17.505Z (activity)");
+    expect(text).toContain("last recorded activity 1970-01-01T00:00:00.000Z (activity)");
+    expect(text).not.toMatch(/\b\d{13}\b/);
   });
 });

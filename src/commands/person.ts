@@ -17,6 +17,7 @@ import { requestOverSocket } from "../entry/socketClient.js";
 import { readStdin } from "./local/stdin.js";
 import { PASSWORD_STDIN_FLAG, REAL_PANEL_REFUSAL, STDIN_INVALID_MESSAGE, STDIN_INVALID_REFUSAL, passwordFromStdin, realOrcaDir, realPanelMessage, realPanelPath } from "./passwordStdin.js";
 import type { CommandIo, ParsedArgs } from "./types.js";
+import { isoTime } from "./domains/format.js";
 
 export const PERSON_TOKEN_SCHEMA = "orca-person-token-v1";
 export const PERSON_TOKEN_HEADER = "x-orca-person-token";
@@ -104,7 +105,7 @@ export async function runLogin(args: ParsedArgs, io: CommandIo): Promise<number>
   if (status !== 200) { const e = errorOf(body); return fail(io, 2, e.code, e.message); }
   const answer = body as { token: string; sid: string; user: { name: string }; expiresAt: number };
   store(dir, { schema: PERSON_TOKEN_SCHEMA, token: answer.token, sid: answer.sid, user: answer.user.name, expiresAt: answer.expiresAt });
-  if (!args.global.quiet) io.stdout(`logged in as ${answer.user.name} until ${new Date(answer.expiresAt).toISOString()}; token in ${join(dir, TOKEN_FILE)} (sent only with --as-person)\n`);
+  if (!args.global.quiet) io.stdout(`logged in as ${answer.user.name} until ${isoTime(answer.expiresAt)}; token in ${join(dir, TOKEN_FILE)} (sent only with --as-person)\n`);
   return 0;
 }
 
@@ -182,7 +183,7 @@ export async function runAuthLogin(args: ParsedArgs, io: CommandIo): Promise<num
         const user = String(body.user?.name);
         const expiresAt = Number(body.expiresAt);
         store(dir, { schema: PERSON_TOKEN_SCHEMA, token: body.token, sid: String(body.sid), user, expiresAt });
-        if (!args.global.quiet) io.stdout(`logged in as ${user} until ${new Date(expiresAt).toISOString()}; token in ${join(dir, TOKEN_FILE)} (sent only with --as-person)\n`);
+        if (!args.global.quiet) io.stdout(`logged in as ${user} until ${isoTime(expiresAt)}; token in ${join(dir, TOKEN_FILE)} (sent only with --as-person)\n`);
         return 0;
       }
       if (Date.now() > deadline) { await cancel(); return fail(io, 2, "cli-login-expired", "the login request expired: run orca auth login again"); }
@@ -204,7 +205,7 @@ export async function runAuthStatus(_args: ParsedArgs, io: CommandIo): Promise<n
   catch { return fail(io, 1, "person-token-missing", `no person token at ${file}: run orca auth login`); }
   if (stored.schema !== PERSON_TOKEN_SCHEMA || typeof stored.user !== "string" || typeof stored.expiresAt !== "number") return fail(io, 1, "person-token-missing", `${file} is not an orca person token: run orca auth login`);
   const expired = stored.expiresAt <= Date.now() ? " (expired)" : "";
-  io.stdout(`stored person token: ${stored.user}, expires ${new Date(stored.expiresAt).toISOString()}${expired}\n`);
+  io.stdout(`stored person token: ${stored.user}, expires ${isoTime(stored.expiresAt)}${expired}\n`);
   return 0;
 }
 

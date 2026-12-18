@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HealthRecovery, HealthSummary, WorkHealthFacts, WorkHealthV2 } from "../control/workHealth.js";
 import type { CommandIo, ParsedArgs } from "./types.js";
+import { isoTime } from "./domains/format.js";
 
 /**
  * CLI v2 spec §8: `orca status`, and the checks `orca doctor` shares. Each check is one injectable function that reads
@@ -609,7 +610,7 @@ export async function artifactsNudge(ctx: CheckContext): Promise<StatusCheck | n
   if (size === null || size.bytes < ARTIFACTS_NUDGE_BYTES) return null;
   const unarchived = await doneUnarchivedGroups(join(stateDir, "control.sqlite"));
   const held = unarchived === null || unarchived.length === 0 ? "" : `; ${unarchived.length} done group${unarchived.length === 1 ? " is" : "s are"} not archived or closed, so gc keeps their artifacts: ${groupCommands("orca group close", unarchived)} (archive instead of close to set one aside) first`;
-  return { level: "warn", subject: "artifacts", fact: `${formatBytes(size.bytes)}${size.truncated ? " or more" : ""} in ${join(stateDir, "artifacts")} (measured by the panel ${new Date(size.at).toISOString()}); next: orca gc --include-artifacts is a dry run listing what archived groups would free (--apply removes it)${held}` };
+  return { level: "warn", subject: "artifacts", fact: `${formatBytes(size.bytes)}${size.truncated ? " or more" : ""} in ${join(stateDir, "artifacts")} (measured by the panel ${isoTime(size.at)}); next: orca gc --include-artifacts is a dry run listing what archived groups would free (--apply removes it)${held}` };
 }
 
 /**
@@ -639,9 +640,9 @@ export async function recordPruneFact(dbPath: string, formatBytes: (bytes: numbe
   if (!facts.enabled) return "off (orca orchestration set --record-prune on)";
   const pass = facts.lastPass;
   if (pass === null) return "never";
-  if (pass.failure !== undefined) return `failed: ${pass.failure.code} at ${new Date(pass.failure.at).toISOString()}`;
-  if (pass.completedAt === undefined) return `in progress since ${new Date(pass.startedAt).toISOString()}, ${pass.pruned} prompts so far`;
-  return `${new Date(pass.completedAt).toISOString()}, ${pass.pruned} prompts, ${formatBytes(pass.bytes)}`;
+  if (pass.failure !== undefined) return `failed: ${pass.failure.code} at ${isoTime(pass.failure.at)}`;
+  if (pass.completedAt === undefined) return `in progress since ${isoTime(pass.startedAt)}, ${pass.pruned} prompts so far`;
+  return `${isoTime(pass.completedAt)}, ${pass.pruned} prompts, ${formatBytes(pass.bytes)}`;
 }
 
 /** Retention-remainder spec §3.1: the control database's page facts as `status --disk` says them. Read-only open. */

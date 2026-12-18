@@ -6,6 +6,7 @@ import { contextOf, envOf, report, runChecks, STATUS_CHECKS, type Check, type Ch
 import type { CommandIo, ParsedArgs } from "./types.js";
 import { storageIdentifier, storageRefusalMessage } from "./storageIdentifier.js";
 import { groupCommands } from "./groupCommands.js";
+import { isoTime } from "./domains/format.js";
 
 /**
  * CLI v2 spec §8: `orca doctor` -- status's checks plus slower ones, and one line per failure saying what to do.
@@ -236,7 +237,7 @@ async function orphanReclaimDates(stateDir: string): Promise<string> {
         .sort((a, b) => a.at - b.at);
       if (due.length === 0) return "";
       const shown = due.slice(0, 3);
-      const listed = shown.map((entry) => `${storageIdentifier(entry.groupId)} from ${new Date(entry.at).toISOString().slice(0, 10)}`).join(", ");
+      const listed = shown.map((entry) => `${storageIdentifier(entry.groupId)} from ${isoTime(entry.at).slice(0, 10)}`).join(", ");
       // #727: the hold command names the groups listed, not a `<group>` placeholder.
       const hold = groupCommands("orca orchestration set --orphan-hold", shown.map((entry) => storageIdentifier(entry.groupId)));
       return `; automatic reclaim may delete ${listed}${due.length > 3 ? ` and ${due.length - 3} more` : ""} (keep one: ${hold})`;

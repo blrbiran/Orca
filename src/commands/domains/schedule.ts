@@ -6,7 +6,7 @@
  */
 import { scheduleIdFor } from "../../control/schedules/scheduleId.js";
 import type { CommandDef, PositionalDef, WriteContext } from "../types.js";
-import { text } from "./format.js";
+import { isoTime, text } from "./format.js";
 import { group, invalid, list, str, verb } from "./verbs.js";
 
 const SCHEDULE: PositionalDef = { name: "schedule", summary: "a schedule id (orca schedule list)", required: true };
@@ -24,7 +24,7 @@ async function announcePin(c: WriteContext, entryId: string, sha256: string): Pr
     const entry = await c.read(`plan-library/${enc(entryId)}`) as { versions?: VersionView[] };
     const pinned = (entry.versions ?? []).find((v) => v.sha256 === sha256);
     if (pinned === undefined) return;
-    c.io.stderr(`version ${pinned.sha256} — saved by ${pinned.by} via ${pinned.via} at ${new Date(pinned.at).toISOString()} from ${pinned.origin}\n`);
+    c.io.stderr(`version ${pinned.sha256} — saved by ${pinned.by} via ${pinned.via} at ${isoTime(pinned.at)} from ${pinned.origin}\n`);
   } catch { /* best effort: the pin is what matters, not the note about it */ }
 }
 

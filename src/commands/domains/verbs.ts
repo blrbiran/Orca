@@ -10,7 +10,7 @@ import type { CommandVerbV1 } from "../../control/webProtocol.js";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { CommandDef, FlagDef, PositionalDef, VerbMapping, WriteContext } from "../types.js";
 import { OPERATIONS, type OperationCliSpelling } from "../../panel/operations.js";
-import { text } from "./format.js";
+import { isoTime, text } from "./format.js";
 import { phaseEndBudgetLines, phaseEndOfRuns, type UsageRun } from "./usageLines.js";
 import { groupUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
 import { adviceOf, usedRatio, type SuggestionView } from "../../shared/budgetSuggestions.js";
@@ -529,7 +529,7 @@ interface DeliveredView { tip: string; commit: string; result: string; why?: str
 /** Delivery tail spec D3/D5: the acceptance on the delivered commit, and a delivery backing off -- with what answers each. */
 export function deliveryLines(groupId: string, delivered: DeliveredView | undefined, integration: { retryAfter?: number; transient?: number; transientReason?: string | null } | undefined): string[] {
   const lines: string[] = [];
-  if (integration?.retryAfter !== undefined) lines.push(`integration: retrying after ${new Date(integration.retryAfter).toISOString()} (failure ${integration.transient ?? "?"} in a row: ${integration.transientReason ?? "?"}); orca group integrate ${groupId} tries at the next round`);
+  if (integration?.retryAfter !== undefined) lines.push(`integration: retrying after ${isoTime(integration.retryAfter)} (failure ${integration.transient ?? "?"} in a row: ${integration.transientReason ?? "?"}); orca group integrate ${groupId} tries at the next round`);
   if (delivered === undefined) return lines;
   const on = `on ${delivered.commit.slice(0, 12)} (delivered tip ${delivered.tip.slice(0, 12)})`;
   if (delivered.result === "failed" && delivered.testChanges?.error !== undefined) {
@@ -729,11 +729,10 @@ interface AllowanceView {
 /** Tester follow-up G §6.3 (#189): what this group lets through, each with who, how, when and from which request. */
 export function allowanceLines(allowances: readonly AllowanceView[] | undefined): string[] {
   if (allowances === undefined || allowances.length === 0) return [];
-  const iso = (at: number): string => new Date(at).toISOString();
   const what = (r: AllowanceView["request"]): string => r.type === "path" ? `paths ${r.paths.map((p) => p.repoKey === null ? p.path : `${p.repoKey}:${p.path}`).join(", ")}`
     : r.type === "pending-decision" ? `pending decisions of kind ${r.kind ?? "?"} scope ${r.scope ?? "?"}`
     : `${r.source} flags of kind ${r.kind ?? "?"} scope ${r.scope ?? "?"}`;
-  return ["allowed in this group:", ...allowances.map((a) => `  ${a.allowanceId}: ${what(a.request)} by ${a.by} via ${a.via} at ${iso(a.at)} from ${a.from.runId ?? a.from.pendingId ?? a.from.decisionId ?? "?"}${a.revoked === undefined ? "" : ` (revoked by ${a.revoked.by} at ${iso(a.revoked.at)})`}`)];
+  return ["allowed in this group:", ...allowances.map((a) => `  ${a.allowanceId}: ${what(a.request)} by ${a.by} via ${a.via} at ${isoTime(a.at)} from ${a.from.runId ?? a.from.pendingId ?? a.from.decisionId ?? "?"}${a.revoked === undefined ? "" : ` (revoked by ${a.revoked.by} at ${isoTime(a.revoked.at)})`}`)];
 }
 
 /** A run as the group view lists it, for the empty-result lines. */

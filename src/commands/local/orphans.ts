@@ -4,6 +4,7 @@ import { OrphanRefusal, orphanProjectsFileFor, readOrphanDetails, readOrphanGrou
 import { StorageInspectionRefusal } from "../../control/storageInspection.js";
 import { storageIdentifier, storageRefusalMessage } from "../storageIdentifier.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
+import { isoTime } from "../domains/format.js";
 
 /**
  * #664: `orca group orphans` -- groups whose repoId no registered project owns, read-only. It exists because a removed
@@ -51,7 +52,7 @@ export function formatOrphans(report: OrphanReport): string {
 
 /** `never` means no recorded activity. Zero can be a recorded archive timestamp. */
 function activityLine(activity: LastActivity | null): string {
-  return activity === null ? "never" : `${activity.at} (${activity.source})`;
+  return activity === null ? "never" : `${isoTime(activity.at)} (${activity.source})`;
 }
 
 /**

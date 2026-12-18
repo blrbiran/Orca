@@ -11,6 +11,7 @@ import { projectsFilePath, readProjectsFile } from "../../panel/projectsFile.js"
 import type { CommandIo, ParsedArgs } from "../types.js";
 import type { OrphanGcResult } from "../../control/orphanGc.js";
 import { groupCommands } from "../groupCommands.js";
+import { isoTime } from "../domains/format.js";
 
 /**
  * Issue #366: `orca gc` is the CLI half of the retention policy -- a local command (it needs no panel answer) that
@@ -95,8 +96,8 @@ function formatArtifacts(result: ArtifactReclaimResult): string[] {
 /** Tester #560 §2.6: the records section -- always a plan; the panel's daily pass is the only writer. */
 export function formatRecords(result: RecordPruneDryRun): string[] {
   const pass = result.lastPass;
-  const last = pass === null ? "never" : pass.completedAt === undefined ? `open since ${new Date(pass.startedAt).toISOString()}, ${pass.pruned} pruned so far`
-    : `${new Date(pass.completedAt).toISOString()}, ${pass.pruned} prompts, ${formatBytes(pass.bytes)}${pass.failure === undefined ? "" : `, failed: ${pass.failure.code}`}`;
+  const last = pass === null ? "never" : pass.completedAt === undefined ? `open since ${isoTime(pass.startedAt)}, ${pass.pruned} pruned so far`
+    : `${isoTime(pass.completedAt)}, ${pass.pruned} prompts, ${formatBytes(pass.bytes)}${pass.failure === undefined ? "" : `, failed: ${pass.failure.code}`}`;
   const lines = [
     `records: ${result.prunable} single-call prompts the daily prune would drop (${formatBytes(result.promptBytes)}; at most ${result.firstPass} in one pass); the daily prune is ${result.enabled ? "on" : "off (orca orchestration set --record-prune on)"}; last pass: ${last}`,
   ];
@@ -177,7 +178,7 @@ export function formatOrphanGc(result: OrphanGcResult): string {
   const verb = result.dryRun ? "would delete" : "deleted";
   lines.push(result.dryRun ? "orca gc --orphans: dry run (nothing removed; pass --apply to delete)" : "orca gc --orphans: applied");
   lines.push(`  registry: ${result.registry.mode} ${result.registry.path} (${result.registry.keys} registered keys)`);
-  for (const group of result.groups.slice(0, 50)) lines.push(`  ${verb} group ${group.groupId} (${group.repoId}, archived ${new Date(group.archivedAt).toISOString()}, ${group.runs.length} run${group.runs.length === 1 ? "" : "s"})`);
+  for (const group of result.groups.slice(0, 50)) lines.push(`  ${verb} group ${group.groupId} (${group.repoId}, archived ${isoTime(group.archivedAt)}, ${group.runs.length} run${group.runs.length === 1 ? "" : "s"})`);
   if (result.groups.length > 50) lines.push(`  ... and ${result.groups.length - 50} more (--json lists every id)`);
   if (result.skippedByReason.length > 0) lines.push(`  kept by reason: ${result.skippedByReason.map((entry) => `${entry.reason} ${entry.count}`).join(", ")}`);
   const rows = Object.entries(result.rows).map(([table, n]) => `${table} ${n}`).join(", ");
@@ -188,10 +189,10 @@ export function formatOrphanGc(result: OrphanGcResult): string {
   if (result.fkRepair.length > 0) lines.push(`  usage events whose run is gone (#666), ${result.dryRun ? "to delete" : "deleted"}: ${result.fkRepair.map((row) => `${row.runId}#${row.seq}`).join(", ")}`);
   if (result.notRepaired.length > 0) lines.push(`  other foreign-key violations, not repaired: ${result.notRepaired.length} (orca doctor --storage names them)`);
   if (result.exportPath !== null) lines.push(`  export of the deleted rows: ${result.exportPath}`);
-  if (result.lastPass !== null && result.dryRun) lines.push(`  last apply: ${new Date(result.lastPass.at).toISOString()}, ${result.lastPass.groups.length} groups`);
+  if (result.lastPass !== null && result.dryRun) lines.push(`  last apply: ${isoTime(result.lastPass.at)}, ${result.lastPass.groups.length} groups`);
   if (result.auto !== undefined) {
     const auto = result.auto;
-    const last = auto.lastPass === null ? "never" : `${new Date(auto.lastPass.completedAt).toISOString()}, ${auto.lastPass.deleted} deleted${auto.lastPass.note === null ? "" : ` (${auto.lastPass.note})`}`;
+    const last = auto.lastPass === null ? "never" : `${isoTime(auto.lastPass.completedAt)}, ${auto.lastPass.deleted} deleted${auto.lastPass.note === null ? "" : ` (${auto.lastPass.note})`}`;
     lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.registryPending === null ? "" : `; a changed registry is waiting (${auto.registryPending} passes)`}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
   }
   if (result.holdMissing.length > 0) lines.push(`  holds naming no group: ${result.holdMissing.join(", ")}`);

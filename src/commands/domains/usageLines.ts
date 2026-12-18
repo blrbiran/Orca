@@ -7,6 +7,7 @@ import { isTerminalRunState } from "../../control/budget.js";
 import { TRANSCRIPT_STALE_MS, transcriptLive } from "../../shared/transcriptLiveness.js";
 import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, type CostReason, type TaskCost } from "../../shared/taskCost.js";
 import type { CheckRetry } from "../../control/taskResultProtocol.js";
+import { isoTime } from "./format.js";
 
 export interface UsageRun {
   runId?: string; state?: string; endedAt?: number | null; used?: { tokens: number };
@@ -17,7 +18,7 @@ export interface UsageRun {
   liveUsage?: { attempt: number; phase: "plan" | "execute" | "verify"; tokens: number; observedAt: string; revision: number };
 }
 
-const clock = (ms: number, seconds = false): string => `${new Date(ms).toISOString().slice(11, seconds ? 19 : 16)}Z`;
+const clock = (ms: number, seconds = false): string => `${isoTime(ms).slice(11, seconds ? 19 : 16)}Z`;
 const count = (n: number): string => n.toLocaleString("en-US");
 /** Under way: not ended (issue-fixes spec §5.2), not settled, and (tester #285, follow-up J) not blocked. */
 export const underWay = (run: UsageRun): boolean => run.endedAt == null && typeof run.state === "string" && !isTerminalRunState(run.state) && run.state !== "blocked";

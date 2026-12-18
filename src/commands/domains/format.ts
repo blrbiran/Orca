@@ -15,9 +15,11 @@ export function text(body: unknown, indent = "", omit: ReadonlySet<string> = new
 const COMPACT_MAX = 160;
 const TEXT_DEPTH = 3;
 const TIME_KEY = /(?:^at|^now|At|Time)$/;
+/** Tester #738: the one way human text prints a time -- a millisecond epoch as ISO 8601 (UTC), never the bare number. */
+export const isoTime = (ms: number): string => new Date(ms).toISOString();
 /** A millisecond epoch between 2001 and 2286 under a time-named key, as ISO 8601; anything else unchanged. */
 export function scalarText(key: string, value: unknown): string {
-  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 1e12 && value < 1e13 && TIME_KEY.test(key)) return new Date(value).toISOString();
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 1e12 && value < 1e13 && TIME_KEY.test(key)) return isoTime(value);
   return String(value);
 }
 
