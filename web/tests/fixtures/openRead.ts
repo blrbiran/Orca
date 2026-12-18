@@ -37,8 +37,9 @@ export function openReadAnswer(url: string, summary: ControlSummaryV1): OpenGrou
       resetRequired: false, nextCursor: null, unreadable: [], cards };
   }
   if (url.startsWith("/api/control/group-history")) {
+    const repoId = new URL(url, "http://panel").searchParams.get("repoId");
     return { schema: "orca-control-group-history-v1", epoch: summary.epoch, changeSeq: summary.changeSeq, resetRequired: false,
-      groups: summary.groups.filter((group) => group.archived === true), unreadable: [], nextCursor: null };
+      groups: summary.groups.filter((group) => group.archived === true && (repoId === null || group.repoId === repoId)), unreadable: [], nextCursor: null };
   }
   const query = new URL(url, "http://panel").searchParams;
   const since = query.has("sinceChangeSeq") ? { changeSeq: Number(query.get("sinceChangeSeq")), generation: query.has("generation") ? Number(query.get("generation")) : null } : null;

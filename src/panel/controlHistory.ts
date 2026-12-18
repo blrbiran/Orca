@@ -4,6 +4,7 @@ import { terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
 import { ControlError } from "../control/errors.js";
 import { observeForeignCommits } from "../control/openCursor.js";
 import { readProjectionState } from "../control/projectionJournal.js";
+import { terminalCountKey } from "../control/terminalCounts.js";
 import { hasRequirementBlock } from "../control/requirementRecords.js";
 import { idSchema, safeInteger } from "../control/schema.js";
 import type { ControlStore } from "../control/store.js";
@@ -121,6 +122,10 @@ export function readGroupHistory(store: ControlStore, epoch: string, query: Hist
     if (kind === null || (query.kind !== "terminal" && kind !== query.kind)) continue;
     const requirement = body === null || typeof body !== "object" ? null : hasRequirementBlock(body as { requirement?: unknown });
     if (query.surface === "requirements" && requirement === false) continue;
+    // #716: another project's group is skipped by the owner its body records (the terminal counts' key), before it is
+    // derived; a body that names no owner is derived and judged by its summary below, so its diagnostic still surfaces.
+    const owner = body === null || typeof body !== "object" ? null : terminalCountKey(body as Record<string, unknown>).repoId;
+    if (query.repoId !== null && owner !== null && owner !== query.repoId) continue;
     try {
       const group = readGroupSummary(store, groupId);
       if (query.repoId !== null && group.repoId !== query.repoId) continue;

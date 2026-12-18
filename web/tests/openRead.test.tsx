@@ -21,6 +21,7 @@ import { initialControlState, reduceControlState, summaryView, type ControlClien
 import type { ControlSummaryV1, GroupHistoryV1, GroupSummaryV1, OpenGroupsV1, TerminalCountV1 } from "../src/controlTypes.js";
 import { ALPHA, BETA, groupSummary, installFakePanel, planGroupView, twoConfig, type FakePanel } from "./fixtures/twoProjects.js";
 import { terminalCountsOf } from "./fixtures/openRead.js";
+import { pickOption } from "./selectControl.js";
 
 afterEach(() => { cleanup(); window.sessionStorage.clear(); window.localStorage.clear(); window.location.hash = ""; vi.restoreAllMocks(); });
 
@@ -196,7 +197,8 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
     panel.groupViews = { o1: planGroupView(groupSummary("o1", ALPHA)), x1: planGroupView(x1) };
   });
 
-  const historyPageUrl = "/api/control/group-history?kind=terminal&surface=tasks&limit=100";
+  // #716: the one project in view (alpha) is the history's scope.
+  const historyPageUrl = `/api/control/group-history?kind=terminal&surface=tasks&repoId=${ALPHA}&limit=100`;
   const firstHistoryPage: GroupHistoryV1 = {
     schema: "orca-control-group-history-v1", epoch: "epoch-a", changeSeq: 1, resetRequired: false,
     groups: [groupSummary("x1", ALPHA, { ...done, archived: true })], unreadable: [], nextCursor: "next-page",
@@ -407,6 +409,35 @@ describe("App on the open read (#646e §3 items 1, 3, 4)", () => {
     const nav = screen.getByRole("navigation", { name: "Control groups" });
     expect(await within(nav).findByRole("button", { name: /^x1 · / }, { timeout: 5_000 })).toBeTruthy();
   }, 10_000);
+
+  // #716 -- mutant "unscoped walk": fetchGroupHistory drops repoId (or App passes null) -> the Board's walk reads beta's
+  // history too (an unscoped request) -> red
+  it("the Board's Show archived walks only the project in view; All projects walks every project", async () => {
+    const y1 = groupSummary("y1", BETA, { ...done, archived: true });
+    panel.summary = { ...panel.summary, groups: [...panel.summary.groups, y1] };
+    panel.groupViews = { ...panel.groupViews, y1: planGroupView(y1) };
+    window.location.hash = "#board";
+    render(<App />);
+    const board = within(await screen.findByRole("region", { name: "Board" }));
+    fireEvent.click(board.getByRole("checkbox", { name: "Show closed and archived" }));
+    expect(await screen.findByTestId("board-card-x1")).toBeTruthy();
+    expect(history().length).toBeGreaterThan(0);
+    expect(history().every((request) => request.includes(`repoId=${ALPHA}`))).toBe(true);
+    expect(screen.queryByTestId("board-card-y1")).toBeNull();
+    const scoped = history().length;
+    await pickOption(screen.getByRole("combobox", { name: "Project" }), "All projects");
+    expect(await screen.findByTestId("board-card-y1")).toBeTruthy();
+    expect(history().slice(scoped).every((request) => !request.includes("repoId="))).toBe(true);
+  });
+
+  // #716 -- mutant "unscoped walk" as above, on the requirements' Archived part -> red
+  it("the requirements' Archived part walks only the project in view", async () => {
+    window.location.hash = "#requirements";
+    render(<App scopedTasksHistory={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Archived \(\d+\)$/ }));
+    await waitFor(() => expect(history().length).toBeGreaterThan(0));
+    expect(history().every((request) => request.includes("surface=requirements") && request.includes(`repoId=${ALPHA}`))).toBe(true);
+  });
 
   // review 5 -- mutant "always surface=tasks": the requirements' part walks every terminal group -> red
   it("the requirements' Archived part walks requirement groups only", async () => {

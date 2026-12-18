@@ -194,10 +194,11 @@ export function fetchOpenGroups(cursor?: OpenGroupCursor, active?: () => boolean
 }
 /**
  * #646e spec §3 item 3: GET /api/control/group-history -- one page of the terminal groups a surface shows (v2 keyset
- * cursor): every one for Tasks and the board, only requirement groups for Requirements.
+ * cursor): every one for Tasks and the board, only requirement groups for Requirements. #716: one project's (`repoId`),
+ * or every project's (null, All projects); the server skips another project's group before deriving it.
  */
-export function fetchGroupHistory(surface: "tasks" | "requirements", cursor: string | undefined, isCurrent: () => boolean): Promise<GroupHistoryV1 | typeof STALE_CONTROL_READ> {
-  const query = `?kind=terminal&surface=${surface}&limit=100${cursor === undefined ? "" : `&cursor=${cursor}`}`;
+export function fetchGroupHistory(surface: "tasks" | "requirements", repoId: string | null, cursor: string | undefined, isCurrent: () => boolean): Promise<GroupHistoryV1 | typeof STALE_CONTROL_READ> {
+  const query = `?kind=terminal&surface=${surface}${repoId === null ? "" : `&repoId=${encodeURIComponent(repoId)}`}&limit=100${cursor === undefined ? "" : `&cursor=${cursor}`}`;
   return controlGet<GroupHistoryV1>(`/api/control/group-history${query}`, undefined, isCurrent);
 }
 export async function fetchTaskHistory(read: TaskHistoryRead, isCurrent: () => boolean, signal?: AbortSignal): Promise<TaskHistoryV1 | typeof STALE_CONTROL_READ> {
