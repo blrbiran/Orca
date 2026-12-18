@@ -10,6 +10,7 @@ import { idSchema } from "../control/schema.js";
 import { EntryRejection, type CliResponseV1 } from "../entry/envelope.js";
 import { controlSend } from "../entry/operations.js";
 import { scopesOf, targetOf } from "./commandScope.js";
+import { readGroupRevision } from "./narrowReads.js";
 import type { SentRequest } from "./output.js";
 import { PanelAnswer, type PanelSession } from "./panelCommand.js";
 import type { CommandDef, VerbMapping, WriteContext } from "./types.js";
@@ -22,8 +23,7 @@ export async function readRevision(mapping: VerbMapping, context: WriteContext):
   switch (typeof mapping.scope === "function" ? mapping.scope(context) : mapping.scope) {
     case "group": {
       const groupId = mapping.scopeId === undefined ? context.ids.group : await mapping.scopeId(context);
-      const summary = await context.read("summary") as { groups: Array<{ groupId: string; commandRevision: number }> };
-      return num(summary.groups.find((g) => g.groupId === groupId)?.commandRevision);
+      return readGroupRevision(context.read, groupId);
     }
     case "repository": {
       const repoId = mapping.scopeId === undefined ? (await context.project()).repoId : await mapping.scopeId(context);

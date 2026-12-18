@@ -118,9 +118,7 @@ describe("project, decision, correction, agent, usage, orchestration, recovery w
   });
 
   it("sends one group dependency replacement with both the old and new prerequisites (#330)", async () => {
-    const w = await world({}, { "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [
-      { groupId: "g-alpha", commandRevision: 5 }, { groupId: "g-beta", commandRevision: 1 }, { groupId: "g-gamma", commandRevision: 1 },
-    ] } } });
+    const w = await world({}, { "GET group-ids": { status: 200, body: { groupIds: ["g-alpha", "g-beta", "g-gamma"] } } });
     const out = await cli(["group", "depend", "g-alpha", "--on", "g-gamma", "--replace", "g-beta", "--json"], w.dir);
     expect(out.code, out.stdout + out.stderr).toBe(0);
     expect(w.posts().map(({ path, expectedRevision, payload }) => ({ path, expectedRevision, payload })))

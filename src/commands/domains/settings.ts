@@ -3,6 +3,7 @@
  * sends its scope's revision read now (spec §6.1): repository, operator, spend, orchestration, corrections (0), group.
  */
 import { EntryRejection } from "../../entry/envelope.js";
+import { readGroupIds, readRunGroup } from "../narrowReads.js";
 import { resolveId } from "../resolve.js";
 import type { CommandDef, WriteContext } from "../types.js";
 import { ceilingStopNext, file, group, invalid, list, str, verb } from "./verbs.js";
@@ -58,13 +59,11 @@ export const SCHEME_FLAGS = [
   { name: "history-artifact", type: "string" as const, repeatable: true, summary: "with --history-source: a file the final target tree must hold (repeatable)" },
 ];
 
-interface Summary { groups: Array<{ groupId: string }> }
-
 /** Debug task plan Task 6: a correction's debug groups are `debug-<id>`, `debug-<id>-2`, …; the newest is the one acted on. */
 export async function debugGroupOf(c: WriteContext, correctionId: string, reopen: boolean): Promise<string> {
   const base = `debug-${correctionId}`;
-  const ordinals = (await c.read("summary") as Summary).groups
-    .map((g) => (g.groupId === base ? 1 : g.groupId.startsWith(`${base}-`) ? Number(g.groupId.slice(base.length + 1)) : NaN))
+  const ordinals = (await readGroupIds(c.read))
+    .map((id) => (id === base ? 1 : id.startsWith(`${base}-`) ? Number(id.slice(base.length + 1)) : NaN))
     .filter((n) => Number.isSafeInteger(n));
   const newest = ordinals.length === 0 ? 0 : Math.max(...ordinals);
   const ordinal = reopen || newest === 0 ? newest + 1 : newest;
@@ -85,25 +84,11 @@ function recoveryFormat(def: CommandDef): CommandDef {
   } };
 }
 
-/** Resolve the recovery list's blocked work runs and single calls before reading ordinary group views. */
-export async function groupOfRunId(c: WriteContext, runId: string): Promise<string> {
-  const recovery = (await c.read("recovery")) as { blockers?: Array<{ groupId: string; runId: string | null }>; blockedCalls?: Array<{ groupId: string; runId: string }> };
-  const blocked = [...(recovery.blockers ?? []), ...(recovery.blockedCalls ?? [])].find((row) => row.runId === runId);
-  if (blocked !== undefined) return blocked.groupId;
-  for (const { groupId } of (await c.read("summary") as Summary).groups) {
-    try {
-      const view = await c.read(`groups/${groupId}`) as { runs: Array<{ runId: string }> };
-      if (view.runs.some((r) => r.runId === runId)) return groupId;
-    } catch { /* requirement groups are not exposed as ordinary group views */ }
-  }
-  throw new EntryRejection("run-not-found", `no group lists run ${JSON.stringify(runId)}`);
-}
-
 async function recoveryTarget(c: WriteContext): Promise<{ scope: "run"; runId: string } | { scope: "group"; groupId: string }> {
   const run = str(c, "run"), named = str(c, "group");
   if ((run === undefined) === (named === undefined)) throw invalid("give exactly one of --run <run> and --group <group>");
   if (run !== undefined) return { scope: "run", runId: run };
-  return { scope: "group", groupId: resolveId("group", named!, (await c.read("summary") as Summary).groups.map((g) => g.groupId)) };
+  return { scope: "group", groupId: resolveId("group", named!, await readGroupIds(c.read)) };
 }
 
 export const SETTINGS_ROWS: CommandDef[] = [
@@ -240,7 +225,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
 
   // --- recovery (the group it acts on)
   recoveryFormat(verb({ domain: "recovery", action: "retry", verb: "recovery-retry",
-    scopeId: async (c) => { const target = await recoveryTarget(c); return target.scope === "group" ? target.groupId : groupOfRunId(c, target.runId); },
+    scopeId: async (c) => { const target = await recoveryTarget(c); return target.scope === "group" ? target.groupId : readRunGroup(c.read, target.runId); },
     route: () => "recovery/retry", payload: async (c) => {
       const target = await recoveryTarget(c), acknowledge = str(c, "acknowledge");
       if (acknowledge === undefined) return target;

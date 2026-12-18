@@ -236,6 +236,27 @@ describe("group ids without the summary (#497)", () => {
   });
 });
 
+describe("a group's revision and a run's group without the summary (#646)", () => {
+  it("answers one group's commandRevision and one run's group from their rows; a missing one is its not-found", async () => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-narrow", paths);
+    const imported = await command(panel, "/api/control/groups/import-plan", {
+      commandId: "narrow-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    });
+    expect(imported.status).toBe(201);
+    const summary = controlSummarySchema.parse(await json(await get(panel, "/api/control/summary")));
+    const revision = await get(panel, `/api/control/groups/${GROUP}/revision`);
+    expect(revision.status).toBe(200);
+    expect(await json(revision)).toEqual({ groupId: GROUP, commandRevision: summary.groups.find((g) => g.groupId === GROUP)!.commandRevision });
+    const absent = await get(panel, "/api/control/groups/g-absent/revision");
+    expect([absent.status, ((await json(absent)) as { error: { code: string } }).error.code]).toEqual([404, "group-not-found"]);
+    panel.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES(?,?,?,?,?,?)").run("run-narrow", GROUP, "t1", 1, 0, "{}");
+    expect(await json(await get(panel, "/api/control/runs/run-narrow/group"))).toEqual({ runId: "run-narrow", groupId: GROUP });
+    const missingRun = await get(panel, "/api/control/runs/run-absent/group");
+    expect([missingRun.status, ((await json(missingRun)) as { error: { code: string } }).error.code]).toEqual([404, "run-not-found"]);
+  });
+});
+
 describe("web control acceptance over a real panel (task 10 step 1)", () => {
   it("takes a plan from import to a continued task, and the ledger's own state is durable at every boundary", async () => {
     const paths = await h.workspace();

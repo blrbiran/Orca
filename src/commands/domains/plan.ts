@@ -5,6 +5,7 @@
  * the panel is sent a document, never a path.
  */
 import { EntryRejection } from "../../entry/envelope.js";
+import { readGroupIds } from "../narrowReads.js";
 import { resolveId } from "../resolve.js";
 import type { CommandDef, PositionalDef, WriteContext } from "../types.js";
 import { text } from "./format.js";
@@ -43,8 +44,7 @@ async function versionOf(c: WriteContext, entry: EntryView): Promise<string> {
 async function saveSource(c: WriteContext): Promise<Record<string, unknown>> {
   const group = str(c, "group"), requirement = str(c, "requirement"), draft = c.args.flags.draft;
   if ((group === undefined) === (requirement === undefined)) throw invalid("give exactly one of --group and --requirement");
-  const summary = await c.read("summary") as { groups: Array<{ groupId: string }> };
-  const ids = summary.groups.map((g) => g.groupId);
+  const ids = await readGroupIds(c.read);
   if (group !== undefined) {
     if (draft !== undefined) throw invalid("--draft goes with --requirement");
     return { kind: "group", groupId: resolveId("group", group, ids) };

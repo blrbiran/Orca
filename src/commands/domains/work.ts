@@ -5,6 +5,7 @@
  */
 import { asPerson } from "../../control/asPerson.js";
 import { EntryRejection } from "../../entry/envelope.js";
+import { readGroupIds } from "../narrowReads.js";
 import { resolveId } from "../resolve.js";
 import type { CommandDef, WriteContext } from "../types.js";
 import {
@@ -311,8 +312,7 @@ async function archiveTarget(c: WriteContext): Promise<string> {
     return positional;
   }
   if (positional !== undefined) throw invalid("give the parent with --derived-of, not also as a positional group");
-  const summary = await c.read("summary") as { groups: Array<{ groupId: string }> };
-  return resolveId("group", derivedOf, summary.groups.map((entry) => entry.groupId));
+  return resolveId("group", derivedOf, await readGroupIds(c.read));
 }
 
 /** Issue #419: the cleanup's receipt -- what it archived and what it paused (an active run settles first). */
@@ -1072,8 +1072,7 @@ export const WORK_ROWS: CommandDef[] = [
       ? "the dependent group already started; dependencies must be set before it starts. Inspect it with orca group show <group>; use a new draft group for a different dependency order"
       : undefined,
     payload: async (c) => {
-      const summary = await c.read("summary") as { groups: Array<{ groupId: string }> };
-      const choices = summary.groups.map((g) => g.groupId), replaces = action === "depend" ? str(c, "replace") : undefined;
+      const choices = await readGroupIds(c.read), replaces = action === "depend" ? str(c, "replace") : undefined;
       return { dependsOn: resolveId("group", str(c, "on")!, choices),
         ...(replaces === undefined ? {} : { replaces: resolveId("group", replaces, choices) }) };
     },

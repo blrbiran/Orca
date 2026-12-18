@@ -10,6 +10,7 @@ import { errorOf, printResponse } from "./output.js";
 import { personTokenHeaders } from "./person.js";
 import { ProjectNotMounted, resolveId, resolveProject, type ProjectRef } from "./resolve.js";
 import type { CommandDef, CommandIo, ParsedArgs, ReadMapping, WriteContext } from "./types.js";
+import { readGroupIds } from "./narrowReads.js";
 import { PanelAnswer } from "./panelAnswer.js";
 
 export { PanelAnswer };
@@ -68,7 +69,6 @@ export function openSession(args: ParsedArgs, io: CommandIo): PanelSession {
   };
 }
 
-interface SummaryV1 { groups: Array<{ groupId: string }> }
 interface GroupViewLike { workItems?: Array<{ taskId: string }> }
 
 /** Spec §4 "Ids": `group` and `task` positionals accept a unique prefix; the rest are taken as given. */
@@ -76,16 +76,8 @@ export async function resolveIds(args: ParsedArgs, session: PanelSession): Promi
   const ids: Record<string, string> = {};
   for (const [name, value] of Object.entries(args.positionals)) if (typeof value === "string") ids[name] = value;
   if (ids.group !== undefined) {
-    // Tester #497: names only; the summary is a full projection per group. An older panel has no id route.
-    let groupIds: string[];
-    try {
-      groupIds = (await session.read("group-ids") as { groupIds: string[] }).groupIds;
-    } catch (error) {
-      const e = error as { response?: { body?: { error?: { code?: unknown } } }; code?: unknown };
-      if ((e?.response?.body?.error?.code ?? e?.code) !== "route-not-found") throw error;
-      groupIds = (await session.read("summary") as SummaryV1).groups.map((group) => group.groupId);
-    }
-    ids.group = resolveId("group", ids.group, groupIds);
+    // Tester #497: names only; the summary is a full projection per group.
+    ids.group = resolveId("group", ids.group, await readGroupIds((path) => session.read(path)));
   }
   if (ids.task !== undefined && ids.group !== undefined) {
     const view = await session.read(`groups/${ids.group}`) as GroupViewLike;

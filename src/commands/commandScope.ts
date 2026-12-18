@@ -4,6 +4,7 @@
  * controlCommandRoutes), which commandArgumentsHash covers.
  */
 import { EntryRejection } from "../entry/envelope.js";
+import { readGroupIds, readRunGroup } from "./narrowReads.js";
 import type { SentRequest } from "./output.js";
 import type { WriteContext } from "./types.js";
 
@@ -17,8 +18,7 @@ export async function scopesOf(request: SentRequest, context: WriteContext): Pro
   const debug = /^corrections\/([^/]+)\/debug-group$/.exec(route);
   if (debug) {
     const base = `debug-${debug[1]}`;
-    const groups = ((await context.read("summary")) as { groups: Array<{ groupId: string }> }).groups.map((g) => g.groupId);
-    const ids = groups.filter((id) => id === base || id.startsWith(`${base}-`));
+    const ids = (await readGroupIds(context.read)).filter((id) => id === base || id.startsWith(`${base}-`));
     return ids.length === 0 ? [base] : ids;
   }
   if (route.startsWith("corrections")) return ["@corrections"];
@@ -33,8 +33,7 @@ export async function scopesOf(request: SentRequest, context: WriteContext): Pro
   if (route === "operator/set-orchestration-settings") return ["@orchestration"];
   if (route === "recovery/retry") {
     if (payload.scope === "group") return [String(payload.groupId)];
-    const { groupOfRunId } = await import("./domains/settings.js");
-    return [await groupOfRunId(context, String(payload.runId))];
+    return [await readRunGroup(context.read, String(payload.runId))];
   }
   throw invalid(`no command scope is known for route ${JSON.stringify(route)}`);
 }

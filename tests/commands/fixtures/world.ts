@@ -66,6 +66,7 @@ export async function world(over: Parameters<typeof groupView>[0] = {}, routes: 
   const panel = await fakePanel({
     ...reads,
     "GET groups/g-alpha": () => ({ status: 200, body: state.view }),
+    "GET groups/g-alpha/revision": () => ({ status: 200, body: { groupId: "g-alpha", commandRevision: state.view.summary.commandRevision } }),
     "GET summary": () => ({ status: 200, body: { schema: "orca-control-summary-v1", groups: [{ groupId: "g-alpha", commandRevision: state.view.summary.commandRevision }, { groupId: "g-beta", commandRevision: 1 }] } }),
     "POST *": accept(() => state.view.summary.commandRevision),
     // A new group's scope starts at 0.

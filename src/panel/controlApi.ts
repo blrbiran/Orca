@@ -594,6 +594,17 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     res.json({ groupIds: (deps.store.db.prepare("SELECT id FROM groups ORDER BY id").all() as Array<{ id: unknown }>).map((row) => String(row.id)) });
   });
 
+  // Issue #646: one group's command revision, for a CLI write's expectedRevision -- one row, not the summary's derivation of
+  // every group (about 1 MB at 200 archived groups). A group not yet created answers group-not-found; the CLI reads 0.
+  app.get("/api/control/groups/:groupId/revision", (req, res) => {
+    const groupId = String(req.params.groupId);
+    try { res.json({ groupId, commandRevision: readVersions(deps.store, groupId).commandRevision }); }
+    catch (error) {
+      if (error instanceof ControlError && error.code === "group-not-found") { sendControlError(res, 404, error.code, "No control group was found."); return; }
+      sendMappedControlError(res, error);
+    }
+  });
+
   // Tester follow-up G Part 4.7: one run's stored handoff and summary (the group view lists the records). Here, so the socket
   // (agents, `orca task handoff --run`) reads it too. Ids are parsed before they name a file.
   app.get("/api/control/groups/:groupId/handoffs/:taskId/:runId", (req, res) => {
@@ -1069,6 +1080,15 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const run = deps.store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(runId);
       sendMappedControlError(res, error, run ? readErrorContext(deps.store, String(run.group_id)) : undefined);
     }
+  });
+
+  // Issue #646: the group holding a run, from the run's row -- the CLI's run-scoped writes (recovery retry --run) and an
+  // unnamed run lookup no longer walk every group's view to find it.
+  app.get("/api/control/runs/:runId/group", (req, res) => {
+    const runId = String(req.params.runId);
+    const row = deps.store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(runId);
+    if (!row) { sendControlError(res, 404, "run-not-found", "No control run was found."); return; }
+    res.json({ runId, groupId: String(row.group_id) });
   });
 
   // Issue-fixes spec §5.2: a run's newest 200 activity rows, under the evidence route's checks (the panel's login, and a

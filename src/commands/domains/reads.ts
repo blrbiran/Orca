@@ -6,6 +6,7 @@ import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShap
 import { stripVTControlCharacters } from "node:util";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { GroupSummaryField } from "../../control/webProtocol.js";
+import { readFailureCode, readGroupIds, readRunGroup } from "../narrowReads.js";
 import { PanelAnswer } from "../panelAnswer.js";
 import { ProjectNotMounted, resolveId } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
@@ -225,18 +226,8 @@ function knownRedAtBaseLines(entries: unknown): string[] {
   });
 }
 
-/**
- * Tester #497: group names for prefix resolution, without the full summary (600 KB / seconds at 168 groups). A panel
- * older than this route answers `route-not-found`; the summary is then the only source, and paying it is correct.
- */
-async function groupIds(context: WriteContext): Promise<string[]> {
-  try {
-    return (await context.read("group-ids") as { groupIds: string[] }).groupIds;
-  } catch (error) {
-    if (readFailureCode(error) !== "route-not-found") throw error;
-    return ((await context.read("summary") as Summary).groups).map((group) => group.groupId);
-  }
-}
+/** Tester #497: group names for prefix resolution, without the full summary (600 KB / seconds at 168 groups). */
+const groupIds = (context: WriteContext): Promise<string[]> => readGroupIds(context.read);
 
 /** Tester #402: an unanswered pre-existing failure, as the brief names it, with the command that answers it. */
 type PreexistingWaitingEntry = ReturnType<typeof import("../../control/preexistingFailure.js").preexistingFailureWaiting>[number];
@@ -289,7 +280,7 @@ interface GroupView { summary: { groupId: string; repoId?: string; state?: strin
 interface Summary { groups: Array<{ groupId: string; repoId?: string; state?: string; storedState?: string; commandRevision?: number; goal?: string; counts?: { running?: number; blocked?: number; done?: number; idle?: number; waiting?: number; settling?: number }; completion?: { done: number; total: number }; stopState?: string | null; overGrant?: boolean; archived?: boolean; archiveKind?: "archived" | "closed" }> }
 
 /**
- * Spec §14 R6: the group holding a run -- the one --group names, else the first group whose view lists it.
+ * Spec §14 R6: the group holding a run -- the one --group names, else the run's own (narrowReads.ts readRunGroup).
  * Tester follow-up E §3 (#242): a named group must list the run too; no server route takes a group and a run together,
  * so this is the only membership check, and it runs before the run's activity or evidence is read.
  */
@@ -301,13 +292,7 @@ async function groupOfRun(context: WriteContext, runId: string): Promise<string>
     if (!view.runs.some((run) => run.runId === runId)) throw new EntryRejection("run-not-found", `run ${runId} is not in group ${groupId}`);
     return groupId;
   }
-  const summary = await context.read("summary") as Summary;
-  for (const { groupId } of summary.groups) {
-    let view: GroupView;
-    try { view = await context.read(`groups/${groupId}`) as GroupView; } catch { continue; }
-    if (view.runs.some((run) => run.runId === runId)) return groupId;
-  }
-  throw new EntryRejection("run-not-found", `no group lists run ${JSON.stringify(runId)}; pass --group <group>`);
+  return readRunGroup(context.read, runId);
 }
 
 /**
@@ -798,13 +783,6 @@ type Eligibility = { status: string; reason?: string } | { unreadable: string };
  * code the eligibility read failed with.
  */
 interface Recoverability { recoverable: "yes" | "no" | "unknown"; reason: string | null; next: string | null }
-
-/** The refusal code of a read that failed (the panel's answer, or a refusal made here). */
-function readFailureCode(error: unknown): string {
-  const e = error as { response?: { body?: { error?: { code?: unknown } } }; code?: unknown };
-  const code = e?.response?.body?.error?.code ?? e?.code;
-  return typeof code === "string" ? code : "unreadable";
-}
 
 function recoverabilityOf(eligibility: Eligibility, b: RunResultsBody): Recoverability {
   if ("unreadable" in eligibility) return { recoverable: "unknown", reason: eligibility.unreadable, next: null };
