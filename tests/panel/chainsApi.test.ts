@@ -1,4 +1,5 @@
 import { channel } from "node:diagnostics_channel";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -29,19 +30,118 @@ import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
 import { commitFile, tempRepo } from "../helpers/tempRepo.js";
 import { foreignKeyCookie, login, quietPanelAuth, seedUser, sessionFor, type Session } from "./fixtures/auth.js";
 
-const cleanups: Array<() => Promise<void> | void> = [];
+/** A cleanup step; `removes` marks a step that deletes a root a chain writer may still be writing. */
+type Cleanup = (() => Promise<void> | void) & { removes?: string };
+const cleanups: Cleanup[] = [];
+const removal = (path: string, remove: () => Promise<void> = () => rm(path, { recursive: true, force: true })): Cleanup =>
+  Object.assign(remove, { removes: path });
+
+/** Raised when teardown cannot prove that every chain supervisor group of the case has exited (#678). */
+class WritersUnproved extends Error {}
+
+/**
+ * Runs every step LIFO even after a failure, then rethrows the first failure (#678). After a WritersUnproved, steps
+ * that remove a root are skipped: a writer that may still be running keeps its directories.
+ */
 async function runCleanups(): Promise<void> {
   // Detach before awaiting so a failed teardown cannot leave callbacks for the next test.
-  const pending = cleanups.splice(0);
-  for (const cleanup of pending.reverse()) await cleanup();
+  const pending = cleanups.splice(0).reverse();
+  const errors: unknown[] = [];
+  const kept: string[] = [];
+  for (const cleanup of pending) {
+    if (cleanup.removes !== undefined && errors.some((e) => e instanceof WritersUnproved)) {
+      kept.push(cleanup.removes);
+      continue;
+    }
+    try {
+      await cleanup();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (kept.length > 0) process.stderr.write(`chainsApi teardown kept ${kept.join(", ")}\n`);
+  if (errors.length > 0) throw errors[0];
 }
 afterEach(runCleanups);
 
-it("keeps a failed teardown from leaking into the next cleanup scope", async () => {
+/**
+ * True once no process is left in group `pgid` (ESRCH). EPERM is not gone: Darwin answers EPERM for a group whose last
+ * members are zombies not yet reaped (observed in this file's barrier case), so the barrier keeps waiting.
+ */
+function groupGone(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return false;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") return true;
+    if (code === "EPERM") return false;
+    throw error;
+  }
+}
+async function liveAfter(groups: number[], ms: number): Promise<number[]> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const live = groups.filter((g) => !groupGone(g));
+    if (live.length === 0 || Date.now() >= deadline) return live;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+const signalGroups = (groups: number[], signal: NodeJS.Signals): void => {
+  for (const g of groups) {
+    try {
+      process.kill(-g, signal);
+    } catch {
+      // Gone between the check and the signal.
+    }
+  }
+};
+
+/**
+ * The exit barrier (#678). `orca dev chain start` is spawned detached, so its pid is its process group and the
+ * group holds every non-detached descendant (tsx's child, its Git commands). Returns only once kill(-pgid, 0) is
+ * ESRCH for every group. A group that does not leave on its own within `exitMs` is a case that abandoned a running
+ * supervisor: it is ended (SIGTERM, then SIGKILL) and teardown fails with WritersUnproved, because the gate and agent
+ * groups that supervisor spawns detached are not in its group and are reaped only by the supervisor itself.
+ */
+async function endChainSupervisors(groups: number[], ms = { exitMs: 10_000, termMs: 10_000, killMs: 5_000 }): Promise<void> {
+  let live = await liveAfter(groups, ms.exitMs);
+  if (live.length === 0) return;
+  const abandoned = live;
+  signalGroups(live, "SIGTERM");
+  live = await liveAfter(live, ms.termMs);
+  signalGroups(live, "SIGKILL");
+  live = await liveAfter(live, ms.killMs);
+  throw new WritersUnproved(
+    live.length > 0
+      ? `chain supervisor groups ${live.join(", ")} survived SIGKILL`
+      : `the case left chain supervisor groups ${abandoned.join(", ")} running; teardown ended them, so their detached descendants are unproved`,
+  );
+}
+
+/** From now until teardown, collects every `orca dev chain start` this test process spawns; the cleanup is the barrier. */
+function watchChainSupervisors(): Cleanup {
+  const cli = join(ORCA_ROOT, "src", "cli.ts");
+  const spawned: ChildProcess[] = [];
+  const children = channel("child_process");
+  const observe = (message: unknown): void => {
+    spawned.push((message as { process: ChildProcess }).process);
+  };
+  children.subscribe(observe);
+  return async () => {
+    children.unsubscribe(observe);
+    // Published before spawn(): read pid and argv now. A failed spawn has no pid and no group.
+    const groups = spawned.filter((c) => c.pid !== undefined && c.spawnargs.includes(cli)).map((c) => c.pid as number);
+    await endChainSupervisors(groups);
+  };
+}
+
+it("runs every teardown step after a failure, rethrows the first, and leaves the next scope its own", async () => {
   const calls: string[] = [];
   const failure = new Error("injected panel close failure");
   cleanups.push(
-    () => { calls.push("remove repository"); },
+    removal("/repository", () => { calls.push("remove repository"); return Promise.resolve(); }),
+    async () => { calls.push("close auth"); throw new Error("second failure"); },
     async () => { calls.push("close panel"); throw failure; },
   );
 
@@ -50,12 +150,12 @@ it("keeps a failed teardown from leaking into the next cleanup scope", async () 
     // A registration made while the first await is pending belongs to the next drain.
     cleanups.push(() => { calls.push("next scope: first registered"); });
     await expect(firstDrain).rejects.toBe(failure);
-    expect(calls).toEqual(["close panel"]);
+    expect(calls).toEqual(["close panel", "close auth", "remove repository"]);
 
     cleanups.push(() => { calls.push("next scope: last registered"); });
     const nextError = await runCleanups().catch((error: unknown) => error);
-    expect({ calls, nextError }).toEqual({
-      calls: ["close panel", "next scope: last registered", "next scope: first registered"],
+    expect({ calls: calls.slice(3), nextError }).toEqual({
+      calls: ["next scope: last registered", "next scope: first registered"],
       nextError: undefined,
     });
   } finally {
@@ -64,15 +164,53 @@ it("keeps a failed teardown from leaking into the next cleanup scope", async () 
   }
 });
 
+it("keeps every root when a writer is unproved, and still runs the steps that remove nothing", async () => {
+  const calls: string[] = [];
+  const unproved = new WritersUnproved("injected");
+  cleanups.push(
+    removal("/repository", () => { calls.push("remove repository"); return Promise.resolve(); }),
+    () => { calls.push("close auth"); },
+    () => { throw unproved; },
+  );
+  try {
+    await expect(runCleanups()).rejects.toBe(unproved);
+    expect(calls).toEqual(["close auth"]);
+  } finally {
+    cleanups.length = 0;
+  }
+});
+
+describe("the chain supervisor exit barrier (#678)", () => {
+  const sh = (script: string) => spawn("/bin/sh", ["-c", script], { detached: true, stdio: "ignore" });
+
+  it("returns only after the last member of the group has exited, even when the leader exits first", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "orca-chain-barrier-"));
+    cleanups.push(removal(dir));
+    const late = join(dir, "late-write");
+    // The leader exits at once; its non-detached child stays in the group and writes 300 ms later.
+    const leader = sh(`(sleep 0.3; echo late > '${late}') & exit 0`);
+    await new Promise((r) => leader.once("exit", r));
+    await endChainSupervisors([leader.pid as number]);
+    expect(groupGone(leader.pid as number)).toBe(true);
+    expect(await readFile(late, "utf8")).toBe("late\n");
+  });
+
+  it("ends a group the case abandoned and fails loudly instead of reporting it drained", async () => {
+    const leader = sh("sleep 30");
+    await expect(endChainSupervisors([leader.pid as number], { exitMs: 100, termMs: 2_000, killMs: 2_000 })).rejects.toThrow(WritersUnproved);
+    expect(groupGone(leader.pid as number)).toBe(true);
+  });
+});
+
 async function distFixture(): Promise<string> {
   const dist = await mkdtemp(join(tmpdir(), "orca-panel-dist-"));
-  cleanups.push(() => rm(dist, { recursive: true, force: true }));
+  cleanups.push(removal(dist));
   await writeFile(join(dist, "index.html"), "<!doctype html><html><body></body></html>", { mode: 0o600 });
   return dist;
 }
 async function setupPanel(repos: PanelOptions["repos"], over: Partial<PanelOptions> = {}) {
   const store = await mkdtemp(join(tmpdir(), "orca-panel-chain-store-"));
-  cleanups.push(() => rm(store, { recursive: true, force: true }));
+  cleanups.push(removal(store));
   const options: PanelOptions = {
     by: "tester",
     bind: "127.0.0.1",
@@ -85,21 +223,23 @@ async function setupPanel(repos: PanelOptions["repos"], over: Partial<PanelOptio
     distDir: await distFixture(),
     ...over,
   };
+  // LIFO: the panel closes first, then the barrier, then any root is removed.
+  cleanups.push(watchChainSupervisors());
   const panel = await createPanelServer(options);
   cleanups.push(() => panel.close());
   return { panel, options };
 }
 async function setup(opts: { over?: Partial<PanelOptions> } = {}) {
   const target = await makeChainRepo({ gate: true });
-  cleanups.push(target.cleanup);
+  cleanups.push(removal(target.path, target.cleanup));
   const fake = await fakeClaude();
-  cleanups.push(fake.teardown);
+  cleanups.push(removal("the fake claude root", fake.teardown));
   const { panel, options } = await setupPanel([{ projectKey: "chains", path: target.path }], { chainEnv: fake.env(), ...opts.over });
   return { repo: target.path, fake, panel, options };
 }
 async function setupSmallPanel(launcher: "missing" | "real" = "missing") {
   const repo = await tempRepo();
-  cleanups.push(() => rm(repo, { recursive: true, force: true }));
+  cleanups.push(removal(repo));
   const chainTsxBin = launcher === "missing" ? join(repo, "no-chain-launcher") : undefined;
   let chainEnv: NodeJS.ProcessEnv | undefined;
   if (launcher === "real") {
@@ -167,7 +307,7 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
   it("C1 POST /api/chains starts a chain ONLY by spawning `orca dev chain start`: the supervisor is another process; the status view follows it to done", async () => {
     // CLI v2 plan Task 7: the spawned argv is pinned through a wrapper that records it, then runs the real tsx.
     const wrapperDir = await mkdtemp(join(tmpdir(), "orca-panel-tsx-wrapper-"));
-    cleanups.push(() => rm(wrapperDir, { recursive: true, force: true }));
+    cleanups.push(removal(wrapperDir));
     const argvLog = join(wrapperDir, "argv.txt");
     const wrapper = join(wrapperDir, "tsx");
     // #590 root B: `node_modules/.bin/tsx` is a `#!/usr/bin/env node` script, so exec'ing it needs node on PATH; the
@@ -282,7 +422,7 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
   it("C6 status: a running record without a live holder is shown as holder gone; with one, not; a missing cost is null", async () => {
     const before = new Set(await readdir(tmpdir()));
     const repo = await tempRepo();
-    cleanups.push(() => rm(repo, { recursive: true, force: true }));
+    cleanups.push(removal(repo));
     const { panel } = await setupPanel([{ projectKey: "chains", path: repo }]);
     expect.soft(await newFakeClaudeRoots(before)).toEqual([]);
     const chainId = "chain-0000000a";
