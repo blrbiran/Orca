@@ -122,6 +122,7 @@ import {
   recoveryViewSchema,
   requirementViewSchema,
   runActivitySchema,
+  runViewSchema,
   selectionProvenanceSchema,
   type AgentSelectionPreviewV1,
   type AllocationViewV1,
@@ -361,19 +362,23 @@ function runDecode(snapshot: GroupReadSnapshot, runId: string): { run: Persisted
   return problem === null ? { run: persistedRunSchema.parse(result.value) } : { unreadable: `run-invalid:${runId}:${problem}` };
 }
 
-/** The group's runs that do not decode, in id order: the work item each is on, and its task when that item is one. */
-function unreadableRunsOf(snapshot: GroupReadSnapshot): UnreadableRun[] {
-  return snapshot.runsByRowid.flatMap((row) => {
-    const decoded = runDecode(snapshot, String(row.id));
-    if (!("unreadable" in decoded)) return [];
-    const workItemId = String(row.work_item_id);
-    return [{ runId: String(row.id), workItemId, taskId: snapshot.workById.has(workItemId) ? workItemId : null, reason: decoded.unreadable }];
-  }).sort((left, right) => compareText(left.runId, right.runId));
+/** One unreadable run: the work item it is on, its task when that item is one, and why. */
+function unreadableRunOf(snapshot: GroupReadSnapshot, row: GroupReadSnapshot["runsByRowid"][number], reason: string): UnreadableRun {
+  const workItemId = String(row.work_item_id);
+  return { runId: String(row.id), workItemId, taskId: snapshot.workById.has(workItemId) ? workItemId : null, reason };
 }
 
-/** `group brief` (controlApi.ts): the group's unreadable runs, read from the same snapshot decode as the group view. */
+/**
+ * `group brief` (controlApi.ts): the group's runs whose body does not decode, in id order, from the same snapshot decode
+ * as the group view. Read-degrade spec 2026-12-19: the brief is the polled read and does not run every run's view checks;
+ * a run that decodes but fails them is named by the group view, the task view and its run entry (runViews).
+ */
 export function readUnreadableRuns(store: ControlStore, groupId: string): UnreadableRun[] {
-  return unreadableRunsOf(readGroupSnapshot(store, groupId));
+  const snapshot = readGroupSnapshot(store, groupId);
+  return snapshot.runsByRowid.flatMap((row) => {
+    const decoded = runDecode(snapshot, String(row.id));
+    return "unreadable" in decoded ? [unreadableRunOf(snapshot, row, decoded.unreadable)] : [];
+  }).sort((left, right) => compareText(left.runId, right.runId));
 }
 
 function blocked(detail: string): never {
@@ -1754,9 +1759,9 @@ function workViews(
   snapshot: ExecutionSnapshotV1 | null,
   imported: ReturnType<typeof readArchivedPlan>["plan"],
   readSnapshot: GroupReadSnapshot,
+  unreadable: readonly UnreadableRun[],
 ): WorkItemViewV1[] {
   const runs = readSnapshot.runsByRowid;
-  const unreadable = unreadableRunsOf(readSnapshot);
   // Retry work top-up spec 2026-11-06 §2 "The board": one read of the group's top-ups, oldest first.
   const topUps = groupTopUps(store, groupId);
   const derivedByTask = new Map(snapshot?.derivedContracts.map(contract => [contract.taskId, contract.derivedContractHash]) ?? []);
@@ -1822,7 +1827,7 @@ function workViews(
       // Tester follow-up G spec §1.2: the task's no-change record (who decided, the ordinal); omitted when it has none.
       ...noChangeView((body as { noChangeCompletion?: unknown }).noChangeCompletion),
       ...budgetStateView(store, groupId, body),
-      // Tester #348: this task's runs that do not decode, and why; absent when every one reads.
+      // Tester #348 / read-degrade spec D2: this task's unreadable runs (runViews' verdict), and why; absent when every one reads.
       ...((mine) => mine.length === 0 ? {} : { unreadableRuns: mine.map(({ runId, reason }) => ({ runId, reason })) })(unreadable.filter(entry => entry.taskId === task.taskId)),
     };
     // Tester #230: the driver blocks the run alone and leaves the stored work item `running` (scheduling, close-run and
@@ -2042,7 +2047,35 @@ function offPlanWritesView(record: OffPlanWriteBody | undefined): { offPlanWrite
   return record === undefined ? {} : { offPlanWrites: { paths: record.paths, count: record.count } };
 }
 
-function runViews(store: ControlStore, groupId: string, graphVersion: number, proposal: ReturnType<typeof readBudgetProposal> | null, snapshot: GroupReadSnapshot): RunViewV1[] {
+/**
+ * Read-degrade spec 2026-12-19 D1: the group's runs as a read shows them -- each run's view, or the run named unreadable
+ * with why. A run is unreadable when its body does not decode (#348, runDecode) or when building its view fails one of
+ * its own identity or consistency checks (a `recovery-blocked` refusal: its detail is the reason). The one per-run verdict
+ * the group view, the task view, the run entry and the evidence read share; decisions never read it. `only` builds and
+ * checks that run alone (a run entry, its evidence), so one run's record never refuses another's read.
+ */
+function runViews(store: ControlStore, groupId: string, graphVersion: number, proposal: ReturnType<typeof readBudgetProposal> | null,
+  snapshot: GroupReadSnapshot, only?: string): { runs: RunViewV1[]; unreadable: UnreadableRun[] } {
+  const runs: RunViewV1[] = [], unreadable: UnreadableRun[] = [];
+  const rows = only === undefined ? [...snapshot.runsByRowid].sort((left, right) => compareText(left.id, right.id)) : snapshot.runsByRowid.filter((row) => String(row.id) === only);
+  if (rows.length === 0) return { runs, unreadable };
+  const view = runViewBuilder(store, groupId, graphVersion, proposal, snapshot);
+  for (const row of rows) {
+    const decoded = runDecode(snapshot, String(row.id));
+    let reason: string;
+    if ("run" in decoded) {
+      try { runs.push(view(row, decoded.run)); continue; }
+      catch (error) {
+        if (!(error instanceof ControlError) || error.code !== "recovery-blocked") throw error;
+        reason = error.detail ?? error.code;
+      }
+    } else reason = decoded.unreadable;
+    unreadable.push(unreadableRunOf(snapshot, row, reason));
+  }
+  return { runs, unreadable };
+}
+
+function runViewBuilder(store: ControlStore, groupId: string, graphVersion: number, proposal: ReturnType<typeof readBudgetProposal> | null, snapshot: GroupReadSnapshot) {
   const activity = readLatestRunActivityByGroup(store, groupId);
   // Off-plan writes spec W3 (#346): the landed runs' records, one read for the group.
   const offPlan = readOffPlanWritesByRun(store, groupId);
@@ -2051,11 +2084,9 @@ function runViews(store: ControlStore, groupId: string, graphVersion: number, pr
   const createdOrdinal = new Map(snapshot.runsByRowid.map((row, index) => [String(row.id), index + 1]));
   // Read once, and only when a run needs it (quotaRest below).
   let rests: Map<string, InstallationRest> | undefined;
-  // Tester #348: a run that does not decode is left out here and named in the view's unreadableRuns instead.
-  return [...snapshot.runsByRowid].sort((left, right) => compareText(left.id, right.id)).flatMap(row => {
-    const decoded = runDecode(snapshot, String(row.id));
-    return "run" in decoded ? [{ row, run: decoded.run }] : [];
-  }).map(({ row, run }) => {
+  // N1 DR26: a requirement call's slot and profile, read once for the group (only when a run needs them).
+  let requirementGroup: ReturnType<typeof readRequirementGroup> | undefined;
+  return (row: GroupReadSnapshot["runsByRowid"][number], run: PersistedRun): RunViewV1 => {
     const runId = String(row.id);
     if (run.runId !== runId || run.groupId !== groupId || String(row.group_id) !== groupId
       || run.workItemId !== String(row.work_item_id) || run.generation !== Number(row.generation)
@@ -2093,7 +2124,7 @@ function runViews(store: ControlStore, groupId: string, graphVersion: number, pr
       profile = profileView(run.executionProfile);
     } else if (run.phase === "single-call") {
       // N1 DR26: a clarify or split call of the requirement this group was, frozen with the requirement's profile and agent.
-      const requirement = readRequirementGroup(store, groupId).requirement;
+      const requirement = (requirementGroup ??= readRequirementGroup(store, groupId)).requirement;
       if (run.taskId !== null || run.estimateId !== null || run.claimOrdinal !== null || run.handoffProfile !== null || run.purpose === undefined
         || !/^(round|draft)-[1-9]\d*$/.test(run.workItemId) || run.executionProfile.workKind !== "budget-estimate") return blocked(`run-requirement-identity:${runId}`);
       // Tester #604: `requirement set-agent` re-freezes the slot for later calls; a call no longer active may have run on a
@@ -2257,7 +2288,7 @@ function runViews(store: ControlStore, groupId: string, graphVersion: number, pr
         debugRepro: run.drive.debugRepro.state === "checking" ? { state: "checking" as const } : { state: "skipped" as const, reason: run.drive.debugRepro.reason },
       }),
     };
-  });
+  };
 }
 
 function checkpointViews(store: ControlStore, groupId: string, readSnapshot: GroupReadSnapshot): CheckpointViewV1[] {
@@ -2349,6 +2380,8 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
   const summary = readGroupSummaryFromSnapshot(store, groupId, readSnapshot);
   const blockers = blockerRows(store, groupId).map(({ groupId: _groupId, ...blocker }) => blocker);
   const commandIds = store.db.prepare("SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20").all(groupId).map(row => String(row.id));
+  // Read-degrade spec D2: one per-run verdict for the runs, the group's unreadableRuns and each task's.
+  const runRead = runViews(store, groupId, archived.graphVersion, proposal, readSnapshot);
   const allocations = [...proposal.allocations, ...estimates.allocations]
     .sort((left, right) => compareText(`${left.ownerKind}\0${left.ownerId}\0${left.bucket}`, `${right.ownerKind}\0${right.ownerId}\0${right.bucket}`));
   const view = {
@@ -2367,11 +2400,11 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     // batched run read; no extra query), never persisted; > 0 means the totals are a lower bound.
     ledger: { ...body.ledger, unmeteredRuns: 0 },
     allocations,
-    workItems: workViews(store, groupId, plan, snapshot, archived.plan, readSnapshot),
+    workItems: workViews(store, groupId, plan, snapshot, archived.plan, readSnapshot, runRead.unreadable),
     // validateExecutionSnapshot has already proved the group record's reconcile slot equals the snapshot's.
     agents: { reconcile: snapshot?.agents.reconcile ?? null },
     estimates: estimates.views,
-    runs: runViews(store, groupId, archived.graphVersion, proposal, readSnapshot),
+    runs: runRead.runs,
     checkpoints: checkpointViews(store, groupId, readSnapshot),
     handoffRequests: handoffViews(store, groupId, readSnapshot),
     stop: stopView(store, groupId, body.stopped),
@@ -2397,8 +2430,9 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     ...(proposal.state === "editable" ? { estimateHistory: estimateHistoryView(store, groupId,
       plan.tasks.map(task => task.taskId).sort(compareText), newestReadyEstimate(estimates.views, archived.planHash)) } : {}),
     // Tester #348: the group's runs that do not decode -- left out of `runs` and `checkpoints`, each named here with its
-    // work item, its task (null when the item is not a task: a probe, an estimate, a requirement call) and why. Absent when none.
-    ...((unreadable) => unreadable.length === 0 ? {} : { unreadableRuns: unreadable })(unreadableRunsOf(readSnapshot)),
+    // work item, its task (null when the item is not a task: a probe, an estimate, a requirement call) and why. Read-degrade
+    // spec D2: a run that fails its own view checks is left out of `runs` and named here too. Absent when none.
+    ...(runRead.unreadable.length === 0 ? {} : { unreadableRuns: runRead.unreadable }),
     // Pre-existing failures spec L2 (#341): absent when none, so every other group's view is what it was.
     ...((rows) => rows.length === 0 ? {} : { preexistingFailures: rows })(preexistingFailuresView(store, groupId, body, readSnapshot)),
     // Tester #381: the older estimate instruction the group's estimates used, as the brief carries it; absent otherwise.
@@ -2418,26 +2452,33 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
 
 /**
  * Tester #374 (c): one run's entry, read by its id alone (GET runs/:runId; `orca run show`). For a split group it is the
- * entry the group view lists, built and checked by that view; a group still clarifying has no group view (N1 DR25), so its
- * requirement calls' entries are built by the same run view, from the group's runs alone. A run the view leaves out as
- * unreadable (#348) is refused by name. The group view's own refusal of a clarifying group is unchanged.
+ * entry the group view lists, built by the same run view; a group still clarifying has no group view (N1 DR25), so its
+ * requirement calls' entries are built against the requirement's graph version. Read-degrade spec 2026-12-19 D2: only this
+ * run is built and checked, and a run that is unreadable (#348) or fails its own checks is answered as such, named with
+ * its reason -- never refused, and never refused for another run of its group.
  */
-export function readRunEntry(store: ControlStore, epoch: string, runId: string): { schema: "orca-run-entry-v1"; groupId: string; run: RunViewV1 } {
+export type RunEntryV1 = { schema: "orca-run-entry-v1"; groupId: string } & ({ run: RunViewV1; unreadable?: never } | { unreadable: UnreadableRun; run?: never });
+export function readRunEntry(store: ControlStore, epoch: string, runId: string): RunEntryV1 {
   const row = store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(runId);
   if (!row) throw new ControlError("run-not-found");
   const groupId = String(row.group_id);
-  const runs = groupStatusOf(store, groupId) === "clarifying" ? clarifyingRunViews(store, groupId, readGroupSnapshot(store, groupId)) : readControlGroup(store, epoch, groupId).runs;
-  const run = runs.find((entry) => entry.runId === runId);
-  if (run === undefined) return blocked(`run-unreadable:${runId}`);
-  return { schema: "orca-run-entry-v1", groupId, run };
+  const { runs: [run], unreadable: [unreadable] } = withReadScope(store, () => groupRunRead(store, groupId, readGroupSnapshot(store, groupId), runId));
+  if (unreadable !== undefined) return { schema: "orca-run-entry-v1", groupId, unreadable };
+  // The group view validated its runs as part of the whole view; one entry is validated by the same run schema.
+  const parsed = runViewSchema.safeParse(run);
+  if (!parsed.success) return blocked(`run-view:${parsed.error.issues[0]?.path.join(".")}:${parsed.error.issues[0]?.message}`);
+  return { schema: "orca-run-entry-v1", groupId, run: parsed.data };
 }
 /**
- * A clarifying group (split or never split, archived or not) has no plan or proposal (N1 DR25): its runs are its
- * requirement calls, validated against the requirement's graph version. The one rule readRunEntry and readRunEvidence
- * share (found 2026-12-19: run show's evidence read refused such a group with requirement-not-split).
+ * One run of a group, as the run view builds it: a clarifying group (split or never split, archived or not) has no plan or
+ * proposal (N1 DR25) and its runs are its requirement calls, checked against the requirement's graph version; any other
+ * group's against its archived plan and budget proposal. The one rule readRunEntry and readRunEvidence share (found
+ * 2026-12-19: run show's evidence read refused such a group with requirement-not-split).
  */
-function clarifyingRunViews(store: ControlStore, groupId: string, snapshot: ReturnType<typeof readGroupSnapshot>): RunViewV1[] {
-  return runViews(store, groupId, Number(readRequirementGroup(store, groupId).graphVersion), null, snapshot);
+function groupRunRead(store: ControlStore, groupId: string, snapshot: GroupReadSnapshot, runId: string): ReturnType<typeof runViews> {
+  return groupStatusOf(store, groupId) === "clarifying"
+    ? runViews(store, groupId, Number(readRequirementGroup(store, groupId).graphVersion), null, snapshot, runId)
+    : runViews(store, groupId, readArchivedPlan(store, groupId).graphVersion, readBudgetProposal(store, groupId), snapshot, runId);
 }
 function groupStatusOf(store: ControlStore, groupId: string): unknown {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
@@ -3074,8 +3115,9 @@ export async function readRunEvidence(store: ControlStore, runId: string): Promi
   if (!row) throw new ControlError("run-not-found");
   const groupId = String(row.group_id);
   const snapshot = readGroupSnapshot(store, groupId);
-  if (groupStatusOf(store, groupId) === "clarifying") clarifyingRunViews(store, groupId, snapshot);
-  else runViews(store, groupId, readArchivedPlan(store, groupId).graphVersion, readBudgetProposal(store, groupId), snapshot);
+  // Read-degrade spec D2: only this run is checked; its own failed check still refuses its manifest, named by its reason.
+  const [unreadable] = groupRunRead(store, groupId, snapshot, runId).unreadable;
+  if (unreadable !== undefined) return blocked(unreadable.reason);
   const run = parseSnapshot(persistedRunSchema, snapshot.decodeRun(runId), `run-invalid:${runId}`);
   const entries = await Promise.all(evidenceRefs(store, runId, groupId, run).map(async ref => {
     const downloadUrl = `/api/control/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(ref.evidenceId)}`;
