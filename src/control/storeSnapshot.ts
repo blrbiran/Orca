@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, fstatSync, lstatSync, openSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createRequire } from "node:module";
+import { idSchema } from "./schema.js";
 import { ControlError } from "./errors.js";
 import { assertServiceLock } from "../service/serviceLock.js";
 
@@ -134,6 +135,8 @@ export function snapshotStore(stateDir: string, outputDir: string, options: { na
   const source = join(stateDir, "control.sqlite");
   if (!existsSync(source)) throw new ControlError("store-snapshot-source-missing", `${source} does not exist`);
   const stamp = (options.now ?? (() => new Date()))().toISOString().replace(/[:.]/g, "-");
+  // Tester #737: a name is one path segment (the id grammar), so the snapshot and its manifest stay in outputDir.
+  if (options.name !== undefined && !idSchema.safeParse(options.name).success) throw new ControlError("store-snapshot-name-invalid", `${JSON.stringify(options.name)} is not one name: letters, digits, '.', '_' and '-', starting with a letter or digit`);
   const base = options.name ?? `control-${stamp}`;
   const snapshot = join(outputDir, `${base}${SNAPSHOT_SUFFIX}`);
   if (existsSync(snapshot)) throw new ControlError("store-snapshot-exists", `${snapshot} already exists`);

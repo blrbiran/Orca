@@ -33,18 +33,13 @@ export async function runStoreBackup(args: ParsedArgs, io: CommandIo): Promise<n
   const outputDir = typeof outFlag === "string" ? outFlag : stateDir;
   if (!existsSync(outputDir) || !statSync(outputDir).isDirectory()) throw new EntryRejection("store-backup-output-invalid", `${outputDir} is not a directory`);
   const name = typeof args.flags.name === "string" ? args.flags.name : undefined;
-  try {
-    const result = snapshotStore(stateDir, outputDir, name === undefined ? {} : { name });
-    if (args.global.json) {
-      io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-backup-v1", ...result } })}\n`);
-      return 0;
-    }
-    io.stdout(`wrote ${result.path} (${bytes(result.manifest.bytes)}, sha256 ${result.manifest.sha256.slice(0, 16)}…, schema ${result.manifest.schemaVersion}, changeSeq ${result.manifest.changeSeq})\n`);
+  const result = snapshotStore(stateDir, outputDir, name === undefined ? {} : { name });
+  if (args.global.json) {
+    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-backup-v1", ...result } })}\n`);
     return 0;
-  } catch (error) {
-    if (error instanceof ControlError) throw new EntryRejection(error.code, error.message);
-    throw error;
   }
+  io.stdout(`wrote ${result.path} (${bytes(result.manifest.bytes)}, sha256 ${result.manifest.sha256.slice(0, 16)}…, schema ${result.manifest.schemaVersion}, changeSeq ${result.manifest.changeSeq})\n`);
+  return 0;
 }
 
 export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<number> {
@@ -77,7 +72,6 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
     if (error instanceof ControlError && error.code === "control-writer-active" && socket !== null && existsSync(socket)) {
       throw new EntryRejection("store-restore-panel-running", `a panel holds the store (socket ${socket}); stop the panel (orca panel stop), then restore`);
     }
-    if (error instanceof ControlError) throw new EntryRejection(error.code, error.message);
     throw error;
   }
   try {
@@ -91,9 +85,6 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
     }
     io.stdout(`restored ${result.restoredTo} from ${snapshotName(snapshotFile)} (previous store kept at ${result.replaced})\n`);
     return 0;
-  } catch (error) {
-    if (error instanceof ControlError) throw new EntryRejection(error.code, error.message);
-    throw error;
   } finally { lock.release(); }
 }
 

@@ -1,3 +1,4 @@
+import { ControlError } from "../control/errors.js";
 import { EntryRejection, localError } from "../entry/envelope.js";
 import { renderHelp } from "./help.js";
 import { GLOBAL_FLAGS, parseArgs, rawGlobals } from "./parse.js";
@@ -83,6 +84,9 @@ export async function runRegistered(typed: readonly string[], io: CommandIo, reg
     return await execute(def, args, io, registry);
   } catch (error) {
     if (error instanceof EntryRejection) return refuse(error, global.json, io);
+    // Tester #734: a local command's ControlError is a refusal like any other -- one envelope, exit 1, its code once --
+    // not a stack. Every local command relies on this instead of re-wrapping it (which printed the code twice).
+    if (error instanceof ControlError) return refuse(new EntryRejection(error.code, error.detail ?? error.code), global.json, io);
     throw error;
   }
 }

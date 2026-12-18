@@ -605,6 +605,7 @@ export const nonDurableControlErrorClassifications = {
   // at the pin; the target lacks the base; the attempt's tree is not the recorded one; the target cannot be resolved.
   "store-snapshot-source-missing": "internal",
   "store-snapshot-exists": "internal",
+  "store-snapshot-name-invalid": "internal",
   "store-snapshot-integrity": "internal",
   "store-restore-snapshot-missing": "internal",
   "store-restore-integrity": "internal",
