@@ -10,6 +10,8 @@ usage it spent, and the decisions it recorded. Use it for one task or for a grou
 one place, on their own machine. The panel runs locally. Model calls use the accounts configured in your agent CLIs;
 Git pushes and other external actions depend on the delivery and integrations you enable.
 
+**[Run a sample task](#run-a-sample-task)** · [Empty panel smoke test](#first-run-the-panel) · [Contribute](CONTRIBUTING.md)
+
 **How the pieces fit.** Orca needs **ccloop** (installed automatically from a pinned commit) to run a task.
 **ccmem** (cross-session memory) and **SyncSkill** (frozen skill snapshots) are optional and work standalone.
 
@@ -25,8 +27,8 @@ Git pushes and other external actions depend on the delivery and integrations yo
 - macOS or Linux (`package.json` lists only `darwin` and `linux`).
 - Node.js 22.13.1 or newer (the control store uses Node's built-in SQLite).
 - git.
-- At least one agent CLI, installed and logged in: Claude Code (`claude`), Codex (`codex`) and/or oh-my-pi (`omp`). For
-  OMP configuration and a sample installation entry, see [ccloop's OMP guide](https://github.com/blrbiran/ccloop/blob/main/docs/reference.md#oh-my-pi).
+- To run real tasks, install and sign in to at least one agent CLI. Orca supports Claude Code (`claude`), Codex (`codex`),
+  and oh-my-pi (`omp`). For OMP configuration and a sample installation entry, see [ccloop's OMP guide](https://github.com/blrbiran/ccloop/blob/main/docs/reference.md#oh-my-pi).
 
 ## Install
 
@@ -36,6 +38,9 @@ cd Orca
 npm ci                            # installs the exact ccloop pin from the lockfile
 npm run build                     # compiles the CLI and builds the Web panel
 ```
+
+Use the public Git checkout for this guide. The source manifest is `orca@0.1.0` and marked `private`.
+[Git tags](https://github.com/blrbiran/Orca/tags) mark earlier snapshots. Record `git rev-parse HEAD` when reporting a result.
 
 To get a global `orca` command, link the checkout:
 
@@ -58,6 +63,29 @@ node_modules/.bin/tsx src/cli.ts <command> ...
 (`npm run ledger -- <command> ...` is the same thing through npm.) `npm run build` (the root one, not only the `web`
 one) compiles `dist/cli.js`; `orca panel install` needs it (see [Run the panel as a service](#run-the-panel-as-a-service)).
 
+### Install over HTTPS
+
+If Git asks for GitHub SSH credentials during `npm ci`, run the install with HTTPS for that command:
+
+```sh
+GIT_CONFIG_COUNT=1 \
+  GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf \
+  GIT_CONFIG_VALUE_0=ssh://git@github.com/ npm ci
+```
+
+## Run a sample task
+
+After `npm ci` in the source checkout, run the fixture on macOS or Linux with Node.js 22.13.1 or newer and Git:
+
+```sh
+npm test -- tests/control/sampleTask.test.ts
+```
+
+Orca's driver and Git run in a temporary repository with a simulated ccloop worker. Expect one passing test, a
+successful `git diff --check main..orca/g`, and a diff adding `hello.txt` to the kept `orca/g` branch. The fixture
+needs no agent login or running panel and cleans up its temporary repository. See the
+[fixture source](tests/control/sampleTask.test.ts).
+
 ## First run: the panel
 
 From the built source checkout, start an empty panel in a temporary home. This check needs no agent, model or project.
@@ -66,8 +94,8 @@ It does not use your usual Orca accounts or state.
 ```sh
 demo=$(mktemp -d)
 printf 'Demo home: %s\n' "$demo"
-env -i HOME="$demo" PATH="$PATH" node dist/cli.js panel run --by you --port 18888
-# → orca-panel ready url=http://127.0.0.1:18888
+env -i HOME="$demo" PATH="$PATH" node dist/cli.js panel run --by you --port 0
+# → orca-panel ready url=http://127.0.0.1:<assigned-port>
 ```
 
 Keep that terminal open. From another terminal in the same checkout, set `demo` to the path printed above:
@@ -79,10 +107,13 @@ env -i HOME="$demo" PATH="$PATH" node dist/cli.js status --control-state-dir "$s
 env -i HOME="$demo" PATH="$PATH" node dist/cli.js group list --control-state-dir "$state" --json
 ```
 
-`status` exits 0 with `ok panel`, and `group list` returns `body.groups: []`. No service or agents table is installed for
-this demo. Open the URL and use the initial password from the path printed on startup. Stop the demo with Ctrl-C in the first terminal.
+`status` exits 0 with `ok panel`, and `group list` returns `body.groups: []`. The service and agents-table warnings are
+expected for this demo. Open the URL printed on startup and use the initial password from the printed path. Stop the
+demo with Ctrl-C in the first terminal.
 
-**Second stop: one real task.** Create a throwaway Git repository, [configure the agents table](#1-agents-table-needed-to-run-any-work)
+### Run one task with your agent
+
+Create a throwaway Git repository, [configure the agents table](#1-agents-table-needed-to-run-any-work)
 and an [estimator profile](#3-estimator-profile-needed-to-import-a-plan-or-open-a-requirement), add the repository to the
 panel, then use **Requirements** to describe a one-file change and start it. When the group finishes, the task page shows
 the checks, the usage and any failures. Successful work is on `orca/<groupId>`; the default delivery (`keep`) does not
@@ -121,7 +152,7 @@ finished. The skill explains how to retry an uncertain submission using its orig
 ## How to read this README
 
 - **People:** [Install](#install), then [First run](#first-run-the-panel), then [Configure](#configure) as you need it.
-- **Agents developing Orca itself:** read [CLAUDE.md](CLAUDE.md) and [docs/handoff/handoff.md](docs/handoff/handoff.md)
+- **Agents developing Orca itself:** read [AGENTS.md](AGENTS.md) and [docs/handoff/handoff.md](docs/handoff/handoff.md)
   first; this README does not replace them.
 - Deep material lives in [docs/](docs/): the CLI reference is [docs/cli.md](docs/cli.md), panel operations and
   troubleshooting are [docs/troubleshooting.md](docs/troubleshooting.md).
@@ -430,6 +461,9 @@ The import form uses registered plans for the selected project; if several exist
 |---|---|
 | `ORCA_CCMEM_BIN` = absolute path to `ccmem` | Enables the **Memory** view and the memory bundle for new runs. With task control enabled, it also enables correction and run-outcome writeback by default. See [Memory](#memory) for the writer flags. |
 | `ORCA_SYNCSKILL_BIN` = absolute path to `syncskill` | lets a loop task declare `"skills": {"profile": "<name>"}` or `"skills": {"names": ["<skill>", ...]}`. Frozen task skills work with **Claude, Codex and OMP** installations. Other agent kinds are refused (`skills-unsupported-agent`); frozen task skills play no part in clarification or estimation. Unset: Orca never starts syncskill. |
+
+**Orca Studio.** For shared retesting, review the branch Orca already produced and publish it to a Git remote the team
+can read. Give Studio the repository, branch, exact commit SHA, and check commands so the team can retest that commit.
 
 ## Start the panel
 
@@ -847,7 +881,7 @@ Chains have a soft cost limit checked after each session.
 ## More
 
 - [docs/cli.md](docs/cli.md) — the CLI and development reference (the previous README).
-- [CLAUDE.md](CLAUDE.md) — rules for agents developing Orca.
+- [AGENTS.md](AGENTS.md) — rules for agents developing Orca.
 - [docs/handoff/handoff.md](docs/handoff/handoff.md) — current state and open work, for the next agent.
 
 ## Troubleshooting

@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible problem with Orca.
+body:
+  - type: markdown
+    attributes:
+      value: Keep secrets, private paths, and project data out of the report. For a potential vulnerability, use the repository's Security tab and follow SECURITY.md.
+  - type: input
+    id: environment
+    attributes:
+      label: Orca version and environment
+      description: Include the tag or commit and the relevant OS, Node.js version, browser, or agent CLI and version.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      description: Give the shortest steps or commands that reproduce the issue. A small shareable fixture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result
+      description: Include the exact error, redacted logs, or a screenshot if helpful.
+    validations:
+      required: true
