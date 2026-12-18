@@ -423,30 +423,44 @@ function summarizeSkips(skipped: readonly GcSkip[]): GcSkipReason[] {
 }
 
 /**
- * #670 spec R3.4: the repository is absent -- its path is ENOENT, the workspace's `.git` file names a gitdir that is ENOENT
- * too, and the nearest existing ancestor of the repository path is on the state directory's device (an unmounted
- * volume's mount point is not, so a missing volume stays "unreadable", never "absent").
+ * #670 spec R3.4 (and Slice A review B1): the repository is absent -- its path is ENOENT, the workspace's `.git` file
+ * names a gitdir that is ENOENT too, and the nearest existing ancestor of the repository path is an ordinary directory on
+ * the state directory's device. An unplugged volume removes `/Volumes/<X>` on macOS, leaving `/Volumes` (same device as
+ * `/`) as the nearest ancestor: a mount-point parent (`/Volumes`, `/media`, `/mnt`, `/run/media` and their direct
+ * children) or a mount point itself (its device differs from its parent's) is never evidence of absence -- unreadable.
  */
-export function repositoryAbsent(repo: string, workspace: string, stateDir: string): boolean {
-  const missing = (path: string): boolean => { try { lstatSync(path); return false; } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; } };
-  if (!missing(repo)) return false;
+export interface AbsenceIo { missing(path: string): boolean; readGit(workspace: string): string | null; dev(path: string): number | null }
+const MOUNT_PARENTS = new Set(["/Volumes", "/media", "/mnt", "/run/media"]);
+const realAbsenceIo: AbsenceIo = {
+  missing: (path) => { try { lstatSync(path); return false; } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; } },
+  readGit: (workspace) => {
+    try { return readFileSync(join(workspace, ".git"), "utf8"); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return ""; throw error; }
+  },
+  dev: (path) => { try { return statSync(path).dev; } catch { return null; } },
+};
+export function repositoryAbsent(repo: string, workspace: string, stateDir: string, io: AbsenceIo = realAbsenceIo): boolean {
+  if (!io.missing(repo)) return false;
+  let text: string | null;
+  try { text = io.readGit(workspace); } catch { return false; } // a .git directory (a clone) or unreadable
   let gitdir: string | null = null;
-  try {
-    const text = readFileSync(join(workspace, ".git"), "utf8");
+  if (text !== null && text !== "") {
     const match = /^gitdir:\s*(.+)$/m.exec(text);
     if (match === null) return false;
     gitdir = match[1]!.trim();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false; // a .git directory (a clone) or unreadable
   }
-  if (gitdir !== null && !missing(gitdir)) return false;
+  if (gitdir !== null && !io.missing(gitdir)) return false;
   let ancestor = dirname(repo);
-  while (missing(ancestor)) {
+  while (io.missing(ancestor)) {
     const parent = dirname(ancestor);
     if (parent === ancestor) return false;
     ancestor = parent;
   }
-  try { return statSync(ancestor).dev === statSync(stateDir).dev; } catch { return false; }
+  if (MOUNT_PARENTS.has(ancestor) || MOUNT_PARENTS.has(dirname(ancestor))) return false;
+  const dev = io.dev(ancestor), parentDev = io.dev(dirname(ancestor)), stateDev = io.dev(stateDir);
+  if (dev === null || stateDev === null) return false;
+  if (dirname(ancestor) !== ancestor && parentDev !== dev) return false; // the ancestor is itself a mount point
+  return dev === stateDev;
 }
 
 /** When the run last moved: its `endedAt` (stamped on entering a terminal state), else the directory's own mtime. */

@@ -264,4 +264,37 @@ describe("#670 R3.4: an absent repository", () => {
     mkdirSync(join(root, "tmp-repo"));
     expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
   });
+
+  // Review B1 -- mutations: drop the mount-parent check / drop the mount-point device check -> the volume reads absent -> red.
+  it("an unplugged volume is never absent: a /Volumes ancestor, or an ancestor that is a mount point", () => {
+    const io = (existing: string[], devs: Record<string, number>) => ({
+      missing: (path: string) => !existing.includes(path), readGit: () => "", dev: (path: string) => devs[path] ?? 1,
+    });
+    const devs = { "/": 1, "/Volumes": 1, "/state": 1, "/data": 2 };
+    expect(repositoryAbsent("/Volumes/Gone/repo", "/ws", "/state", io(["/", "/Volumes", "/state"], devs))).toBe(false);
+    expect(repositoryAbsent("/media/user/Gone/repo", "/ws", "/state", io(["/", "/media", "/media/user", "/state"], devs))).toBe(false);
+    // An ancestor on another device than its parent is a mount point: never evidence, even on the state's own device.
+    expect(repositoryAbsent("/data/gone/repo", "/ws", "/data/state", io(["/", "/data", "/data/state"], { ...devs, "/data/state": 2 }))).toBe(false);
+    // The same shape on the state directory's own device, not a mount point: absent.
+    expect(repositoryAbsent("/home/gone/repo", "/ws", "/state", io(["/", "/home", "/state"], devs))).toBe(true);
+  });
+});
+
+describe("#670 review B1: an uncleaned run never uses the absent rule", () => {
+  // Mutation: drop `!uncleaned` from gc.ts's absent branch -> the workspace is planned as a plain directory -> red.
+  it("plans a workspace of an absent repository as a plain directory, except for a run selected through --include-uncleaned", async () => {
+    const { gcControl } = await import("../../src/control/gc.js");
+    const w = await world();
+    w.addGroup("g", group(GONE)); w.addRun("run-g", "g", run({ drive: { cleanedUp: false } }));
+    const ws = join(`${w.stateDir}.workspaces`, "run-g");
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, ".git"), `gitdir: ${join(w.root, "gone-repo", ".git", "worktrees", "w")}\n`);
+    const base = { stateDir: w.stateDir, olderThanDays: 0, noAgeFloor: true, groupIds: new Set(["g"]), absentRepositories: true, repoResolver: () => join(w.root, "gone-repo") };
+    const uncleaned = await gcControl({ ...base, includeUncleaned: true });
+    expect(uncleaned.planned.filter((item) => item.kind === "workspaces")).toEqual([]);
+    expect(uncleaned.skipped.map((skip) => skip.reason)).toContain("repository-unreadable");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-g'").run(run());
+    const cleaned = await gcControl(base);
+    expect(cleaned.planned.filter((item) => item.kind === "workspaces").map((item) => item.runId)).toEqual(["run-g"]);
+  });
 });
