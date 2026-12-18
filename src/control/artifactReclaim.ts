@@ -493,6 +493,7 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
       let by: Hold | null;
       if (spec === undefined || spec.kind === "global") by = { reason: `held-by:${table}` };
       else if (spec.kind === "outbox") by = outboxHold(raw, u, ofRun, ofGroup);
+      else if (table === "commands") by = commandHold(raw, u, ofGroup);
       else by = ownedHold(spec, raw, ofOwner, table);
       const keys = new Set<string>();
       for (const [column, value] of Object.entries(raw)) {
@@ -562,6 +563,9 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
   const hashes = new Map<string, string>();
   for (const [id, { hash }] of [...u.artifacts].sort((a, b) => a[0].localeCompare(b[0]))) {
     const size = dataBytes(stateDir, id);
+    // Tester #724: a row whose bytes are already gone protects nothing, whoever names it; a view reads an absent row as
+    // missing evidence (#723), so the row goes in the plan and doctor's warning about it has an exit.
+    if (size.missing && size.unsafe === null) { planned.push({ artifactId: id, bytes: 0, dataMissing: true }); hashes.set(id, hash); continue; }
     const by = live.get(id);
     if (by !== undefined) { skipped.push({ artifactId: id, bytes: size.bytes, ...by }); continue; }
     if (!reached.has(id)) { skipped.push({ artifactId: id, bytes: size.bytes, reason: "unreferenced" }); continue; }
@@ -571,6 +575,18 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
     hashes.set(id, hash);
   }
   return { planned, skipped, hashes, scan: { artifacts: u.artifacts.size, holderRows, contentsRead, unclassified, incomplete } };
+}
+
+/**
+ * Tester #724: a command row is a receipt. One under a scope key (`@global`, `@spend`, `@repository:<id>`,
+ * `@operator:<id>`) or under a group orphan GC already removed (#670 keeps commands) has no group to wait for, so it holds
+ * nothing; a group's own receipt waits for its group as before.
+ */
+function commandHold(row: Record<string, unknown>, u: Universe, ofGroup: (groupId: string) => Hold | null): Hold | null {
+  const groupId = typeof row.group_id === "string" ? row.group_id : "";
+  if (groupId === "") return { reason: "held-by:commands" };
+  if (groupId.startsWith("@") || !u.groups.has(groupId)) return null;
+  return ofGroup(groupId);
 }
 
 function ownedHold(spec: Extract<HolderTable, { kind: "owned" }>, row: Record<string, unknown>, ofOwner: (owner: Owner, value: string) => Hold | null, table: string): Hold | null {

@@ -183,7 +183,9 @@ export async function artifactIntegrityCheck(ctx: CheckContext): Promise<StatusC
     } catch { /* an older store without an outbox counts no reports */ }
     return { level: "warn", subject: "artifact-integrity",
       fact: `${checked}: ${missing.length} without their data file (${reports} of them a run's report), e.g. ${missing.slice(0, 5).join(", ")}`,
-      fix: "the bytes are gone and Orca cannot restore them; group show and run show mark those runs \"evidence missing\" and retry and close-run refuse on them. Archive a group whose closed runs miss evidence (orca group archive <group>). Never delete under artifacts/ by hand (README: Troubleshooting)" };
+      // Tester #724/#727: the rows are the exit, not the groups (usually archived already): gc plans every row whose
+      // bytes are gone, whoever names it.
+      fix: "the bytes are gone and Orca cannot restore them; group show and run show mark those runs \"evidence missing\". Remove the rows: orca gc --include-artifacts (dry run; add --apply). Never delete under artifacts/ by hand (README: Troubleshooting)" };
   } finally { db.close(); }
 }
 

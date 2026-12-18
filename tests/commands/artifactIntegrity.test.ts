@@ -42,7 +42,8 @@ describe("orca doctor: artifact integrity (#469)", () => {
     expect(check.fact).toContain("5 artifact rows: 3 without their data file (1 of them a run's report)");
     for (const id of ["gone-data", "gone-dir", "gone-other"]) expect(check.fact).toContain(id);
     expect(check.fact).not.toContain("keep-1");
-    expect(check.fix).toContain("orca group archive <group>");
+    expect(check.fix).toContain("orca gc --include-artifacts");
+    expect(check.fix).not.toContain("<group>"); // tester #727: no placeholder the reader must fill in
     // Read-only: nothing under the state directory changed.
     expect(snapshot(dir)).toEqual(before);
   });

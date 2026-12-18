@@ -117,6 +117,36 @@ describe("orca gc --include-artifacts: every holder kind keeps what it names (#4
     } finally { await h.dispose(); }
   });
 
+  // Tester #724: a command is a receipt. One under a scope key (@global, @spend, @repository:<id>, @operator:<id>) or
+  // under a group orphan GC already removed has no group to wait for -- it used to hold what it names for good
+  // (holder-group-unknown; 209 shutdown receipts held 1,398 artifacts on the tester's machine). Mutation: drop
+  // commandHold's scope/absent branch -> x is skipped holder-group-unknown, red.
+  it.each(["@global", "g-reclaimed"])("a command receipt under %s holds nothing (#724)", async (groupId) => {
+    const { h, store, control, plan } = await world();
+    try {
+      const x = blob(store, "named by both");
+      setRunBody(store, "run-old", { artifacts: [control, x] });
+      store.db.prepare("INSERT INTO commands(group_id,id,payload_hash,result,body_json) VALUES (?,?,?,?,?)").run(groupId, "shutdown-1", sha("s"), "{}", JSON.stringify({ runs: ["run-old"], evidence: x }));
+      const result = plan();
+      expect(planned(result).sort()).toEqual([control.artifactId, x.artifactId].sort());
+    } finally { await h.dispose(); }
+  });
+
+  // Tester #724: a row whose bytes are already gone protects nothing, whoever names it; it is planned so the warning
+  // doctor raises about it has an exit. Views read an absent row as missing evidence (#723). Mutation: classify a
+  // data-missing row after the live-holder check -> skipped group-not-archived, red.
+  it("a row whose data is already missing is planned even while a live holder names it (#724)", async () => {
+    const { h, store, control, plan } = await world();
+    try {
+      const x = blob(store, "bytes gone");
+      setRunBody(store, "run-old", { artifacts: [control] });
+      setRunBody(store, "run-live", { artifacts: [x] });
+      rmSync(join(store.stateDir, "artifacts", x.artifactId), { recursive: true });
+      const result = plan();
+      expect(result.planned.find((item) => item.artifactId === x.artifactId)).toMatchObject({ dataMissing: true, bytes: 0 });
+    } finally { await h.dispose(); }
+  });
+
   it("an outbox kind in neither list holds only what it names and does not stop the plan (#509)", async () => {
     const { h, store, control, plan } = await world();
     try {
@@ -236,9 +266,10 @@ describe("the reference scan goes through artifact contents and fails closed (#4
       expect(planned(result)).toEqual([]);
       expect(result.scan.incomplete).toBe(`${held.artifactId} (data-symlink)`);
       expect(skipOf(result, control.artifactId)?.reason).toBe("reference-scan-incomplete");
-      // bytes that are gone name nothing a reader could reach: the plan stands again
+      // bytes that are gone name nothing a reader could reach: the plan stands again, and (tester #724) the row whose
+      // bytes are gone is planned too -- it protects nothing
       rmSync(join(store.stateDir, "artifacts", held.artifactId), { recursive: true });
-      expect(planned(plan())).toEqual([control.artifactId]);
+      expect(planned(plan()).sort()).toEqual([control.artifactId, held.artifactId].sort());
     } finally { await h.dispose(); }
   });
 
