@@ -46,7 +46,7 @@ describe("a derived phase timeout stays within a Node timer's reach", () => {
   it("the group view accepts that capped derived contract instead of calling it forged", async () => {
     const { h } = await confirmedWithHugeActiveTime();
     try {
-      expect(() => readControlGroup(h.store, "epoch", "g")).not.toThrow();
+      expect(readControlGroup(h.store, "epoch", "g").unreadableRuns).toBeUndefined(); // read-degrade: reads, and no run is named unreadable
     } finally { await h.dispose(); }
   });
 

@@ -82,7 +82,7 @@ describe("per-task configHash, with a distinct configHash per selection (audit 2
     const h = await webFixture(profileSnapshot(), TWO_SELECTIONS, { distinctConfigHash: true }); try {
       const confirmed = await new WebControlService(h.deps).confirm(h.command("confirm", await h.confirmPayload()));
       if ("error" in confirmed) throw new Error(`confirm refused: ${JSON.stringify(confirmed.error)}`);
-      expect(() => readControlGroup(h.store, "epoch-test", "g")).not.toThrow();
+      expect(readControlGroup(h.store, "epoch-test", "g").unreadableRuns).toBeUndefined(); // read-degrade: reads, and no run is named unreadable
       const b = workBody(h.store, "b");
       h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id='g' AND id='b'").run(JSON.stringify({ ...b, configHash: workBody(h.store, "a").configHash }));
       expect(() => readControlGroup(h.store, "epoch-test", "g")).toThrow("work-item-agent:b");

@@ -98,7 +98,7 @@ describe("retry-task --after <sibling>", { timeout: 120_000 }, () => {
       expect(retried(t, runs.a!)).toEqual([{ fromRunId: runs.a, after: "b" }]);
       // The panel reads the amended work item as authority, not as a drifted one.
       // mutation: the panel compares dependsOn with the archived plan's edges only -> work-item-authority block, red
-      expect(() => readControlGroup(t.h.store, "e", "g")).not.toThrow();
+      expect(readControlGroup(t.h.store, "e", "g").unreadableRuns).toBeUndefined(); // read-degrade: reads, and no run is named unreadable
     } finally { await t.h.dispose(); }
   });
 
@@ -342,7 +342,7 @@ describe("the panel's authority check on afterDependsOn", { timeout: 120_000 }, 
     const { t, runs } = await world({ a: "denylist match: b" });
     try {
       expect(retry(t, { taskId: "a", runId: runs.a, after: "b" }, "after-1")).not.toHaveProperty("error");
-      expect(() => readControlGroup(t.h.store, "e", "g")).not.toThrow();
+      expect(readControlGroup(t.h.store, "e", "g").unreadableRuns).toBeUndefined(); // read-degrade: reads, and no run is named unreadable
       setWork(t, "a", { dependsOn: ["a", "b"], afterDependsOn: ["a", "b"] });
       // mutation: the task's own id is not refused -> accepted, red
       blocks(t, "a");

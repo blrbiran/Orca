@@ -12,7 +12,6 @@ import { readBudgetProposal } from "../../src/control/queries.js";
 import { canonicalBytes, sha256Canonical } from "../../src/control/canonicalJson.js";
 import { lookupCommandResult, lookupWebCommandReplay } from "../../src/control/commandLedger.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
-import { ControlError } from "../../src/control/errors.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
@@ -144,7 +143,8 @@ describe("inverted invariants (task 10 step 3)", () => {
       // unaccounted run may not have its money moved back to the reserve.
       const released = { ...body, unknown: { work: true, handoff: true }, remaining: { work: zero(), handoff: zero() } };
       mutate(f.store, "UPDATE runs SET body=? WHERE id=?", JSON.stringify(released), runId);
-      expect(() => readControlGroup(f.store, "epoch", "g")).toThrow(ControlError);
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is refused on its own -- left out of runs and named in unreadableRuns with the same reason -- not the group view.
+      expect(readControlGroup(f.store, "epoch", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-identity:${runId}` })]);
       mutate(f.store, "UPDATE runs SET body=? WHERE id=?", JSON.stringify({ ...body, unknown: { work: true, handoff: true } }), runId);
       const view = readControlGroup(f.store, "epoch", "g");
       // Unknown usage keeps the grant booked against the run: the view still reports the same
@@ -154,7 +154,7 @@ describe("inverted invariants (task 10 step 3)", () => {
       expect(view.ledger.committedRemaining).toEqual(reserveBefore);
       expect(JSON.stringify(readBudgetProposal(f.store, "g"))).toBe(before);
       mutate(f.store, "UPDATE runs SET body=? WHERE id=?", canonicalBytes(body).toString("utf8"), runId);
-      expect(() => readControlGroup(f.store, "epoch", "g")).not.toThrow();
+      expect(readControlGroup(f.store, "epoch", "g").unreadableRuns).toBeUndefined(); // read-degrade: reads, and no run is named unreadable
     } finally { await f.dispose(); }
   });
 

@@ -48,6 +48,8 @@ async function settle({ t, runId }: Lost, acknowledge: string): Promise<{ error?
     () => (t.service as never as { settleUnknownUsage(c: unknown): Promise<{ error?: { message: string } }> }).settleUnknownUsage(c));
 }
 /** `orca group show`'s read: answers, or throws the recovery-blocked refusal the CLI printed as 423. */
+// Read-degrade spec 2026-12-19: a run failing its checks is named in unreadableRuns, no longer a refusal of the group; "the
+// group reads" is checked as "no run of it is named unreadable".
 const groupShow = (t: Lost["t"]) => readControlGroup(t.h.store, "epoch-test", "g");
 const zero = { activeMs: 0, attempts: 0, sessions: 0 };
 
@@ -67,7 +69,7 @@ describe("an expectation-model run whose worker was lost settles and stays reada
       // takes that stored shape since K2, so it is measured here directly)
       expect(run.remaining.work.tokens).toBeNull();
       // mutation K-B2: hasValidUsageSettlement checks every remaining-grant charge against a grant -> run-usage-settlement refusal, red
-      expect(() => groupShow(t)).not.toThrow();
+      expect(groupShow(t).unreadableRuns).toBeUndefined();
       expect(groupShow(t).runs.find((r: { runId: string }) => r.runId === runId)).toBeDefined();
       // R4 (the group cap is hard): the tokens are charged at the whole unused ceiling, as before.
       expect(run.usageSettlement.charged.work.tokens).toBe(ceiling - OBSERVED);
@@ -83,12 +85,12 @@ describe("an expectation-model run whose worker was lost settles and stays reada
       await t.service.systemDebugPass();
       // mutation K-C2: the uncharged remainder emptied anyway (keepUncharged ignored) -> remaining 0 beside the observed
       // cumulative, the read below refuses run-identity, red
-      expect(() => groupShow(t)).not.toThrow();
+      expect(groupShow(t).unreadableRuns).toBeUndefined();
       expect(t.h.store.db.prepare("SELECT body FROM activity WHERE run_id=? AND kind='ladder-skipped'").all(runId)).toEqual([]);
       const restart = t.h.store.db.prepare("SELECT original_status FROM commands WHERE group_id='g' AND id=?").get(workerLostCommandId("a", runId));
       expect(Number(restart?.original_status)).toBe(200);
       expect(readWork(t.h.store, "g", "a").status).toBe("ready");
-      expect(() => groupShow(t)).not.toThrow();
+      expect(groupShow(t).unreadableRuns).toBeUndefined();
     } finally { await t.h.dispose(); }
   });
 
@@ -112,7 +114,7 @@ describe("an expectation-model run whose worker was lost settles and stays reada
       t.h.store.db.prepare("UPDATE commands SET body_json=? WHERE group_id='g' AND id=?").run(JSON.stringify(receipt), run.usageSettlement.commandId);
       // mutation K-B3: validAccounting takes no stored shape but the invariant -> run-identity refusal (the dogfood 423), red
       // mutation K-B4: the legacy remainder admitted for any run, not only a settled live-ceiling one -> see K3, red there
-      expect(() => groupShow(t)).not.toThrow();
+      expect(groupShow(t).unreadableRuns).toBeUndefined();
       // Its retry checks the marker too (retryTask.ts `retry-settlement`); the old charge used up the task's time, so a
       // retry is refused by its budget, naming the top-up -- not by the marker.
       const retry = t.service.retryTask(t.h.command("retry-task", { taskId: "a" }) as never) as { error?: { message: string } };
@@ -124,7 +126,8 @@ describe("an expectation-model run whose worker was lost settles and stays reada
     const { t, runId } = await lostRun(); try {
       const body = t.body(runId);
       t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...body, remaining: { ...body.remaining, work: { ...body.remaining.work, tokens: 0 } } }), runId);
-      expect(() => groupShow(t)).toThrow(`run-identity:${runId}`);
+      // Read-degrade spec 2026-12-19 (criterion changed): still refused as run-identity, on the run, not the group.
+      expect(groupShow(t).unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-identity:${runId}` })]);
     } finally { await t.h.dispose(); }
   });
 
@@ -139,7 +142,7 @@ describe("an expectation-model run whose worker was lost settles and stays reada
       expect(run.remaining.work.tokens).toBeNull();
       expect(readGroup(t.h.store, "g").used.tokens).toBe(usedBefore);
       // mutation K-A2: hasValidUsageSettlement refuses an observed floor of 0 -> run-usage-settlement refusal, red
-      expect(() => groupShow(t)).not.toThrow();
+      expect(groupShow(t).unreadableRuns).toBeUndefined();
       await t.service.systemDebugPass();
       expect(Number(t.h.store.db.prepare("SELECT original_status FROM commands WHERE group_id='g' AND id=?").get(workerLostCommandId("a", runId))?.original_status)).toBe(200);
       // Once the restart released the lost run, its unused ceiling is no longer held (on the next re-derivation, as any ended
@@ -162,7 +165,7 @@ describe("an expectation-model run whose worker was lost settles and stays reada
       expect((await settle(lost, "release-known-zero")).error).toBeUndefined();
       expect(t.body(runId).usageSettlement.method).toBe("known-zero");
       // mutation K-B5: validAccounting reads no known-zero shape -> run-identity refusal, red
-      expect(() => groupShow(t)).not.toThrow();
+      expect(groupShow(t).unreadableRuns).toBeUndefined();
     } finally { await t.h.dispose(); }
   });
 

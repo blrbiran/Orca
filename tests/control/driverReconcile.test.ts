@@ -213,7 +213,7 @@ describe("reconciling a conflict (spec §5.3)", { timeout: loadScaledMs(30_000) 
       // Each synthetic task reports 10 tokens of work; the reconciliation reports 7.
       expect(readWebGroup(t.h.store, "g").used.tokens).toBe(27);
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE kind='reconcile-usage'").get()!.n).toBe(1);
-      expect(() => readControlGroup(t.h.store, "epoch-test", "g")).not.toThrow();
+      expect(readControlGroup(t.h.store, "epoch-test", "g").unreadableRuns).toBeUndefined(); // read-degrade: reads, and no run is named unreadable
       // Accounts Task 7 ruling (spec §5.1): the reconciliation's 7 is in the usage ledger too, as its run's work, so the
       // ledger adds up to what the group used (caps read the ledger).
       const ledger = t.h.store.db.prepare("SELECT run_id,source,model,tokens,quality FROM usage_ledger WHERE group_id='g' ORDER BY id").all();

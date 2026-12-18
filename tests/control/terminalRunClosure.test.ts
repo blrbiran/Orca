@@ -101,7 +101,8 @@ describe("terminal run closure (#169)", () => {
       expect(validTerminalClosure(t.h.store, t.body(runId))).toBe(false);
       // Routing refuses a forged closure, and the read model says so rather than showing a clean settled failure.
       expect(terminallyFailedRun(t.h.store, "g", "a")).toBeNull();
-      expect(() => readControlGroup(t.h.store, "epoch-test", "g")).toThrow(/run-closure-invalid/);
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is refused on its own -- left out of runs and named in unreadableRuns with the same reason -- not the group view.
+      expect(readControlGroup(t.h.store, "epoch-test", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-closure-invalid:${runId}` })]);
       expect(await (t.service as any).savedResultEligibility(runId)).toMatchObject({ status: "unavailable", reason: "saved-result-source-stale" });
     } finally { await t.h.dispose(); }
   });

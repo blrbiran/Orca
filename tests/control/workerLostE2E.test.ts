@@ -163,7 +163,7 @@ describe.skipIf(!realBinary)("a run whose ccloop worker died (#273)", { timeout:
       const settled = await withCommandContext("settle", routedCommandContext("cli", { kind: "agent", client: "cli" }, { by: "agent", via: "cli" }),
         () => runtime.service.settleUnknownUsage(raw(runtime, "settle", "settle-unknown-usage", { taskId: "a", runId: first.runId, generation: first.body.generation, acknowledge: "charge-remaining-grant" })));
       expect("error" in settled ? settled.error : "settled").toBe("settled");
-      expect(() => readControlGroup(runtime.store, runtime.epoch, "g")).not.toThrow();
+      expect(readControlGroup(runtime.store, runtime.epoch, "g").unreadableRuns).toBeUndefined(); // read-degrade: reads, and no run is named unreadable
       const lost = workRuns(runtime)[0]!.body;
       // mutation K-B1 (chargeRunRemainder empties a null remainder to 0) -> remaining 0 here, red
       expect(lost.remaining.work.tokens).toBeNull();
@@ -178,7 +178,7 @@ describe.skipIf(!realBinary)("a run whose ccloop worker died (#273)", { timeout:
       const raised = runtime.service.setLimit(raw(runtime, "raise-after", "set-limit", { limit: { ...limit, tokens: limit.tokens! + 4_000_000 } }));
       expect("error" in raised ? raised.error : "raised").toBe("raised");
       await waitFor(runtime, () => readWork(runtime.store, "g", "a").status === "done", 300_000, "the restarted task to finish");
-      expect(() => readControlGroup(runtime.store, runtime.epoch, "g")).not.toThrow();
+      expect(readControlGroup(runtime.store, runtime.epoch, "g").unreadableRuns).toBeUndefined(); // read-degrade: reads, and no run is named unreadable
       expect(blockerCodes(runtime)).toEqual([]);
       expect(await runtime.shutdown()).toBe(true);
     } finally { stderr.mockRestore(); await w.teardown(); }

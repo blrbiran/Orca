@@ -222,10 +222,12 @@ describe("import freezes the estimator slot from the primary and role layers", (
       const run = await new WebControlService(h.deps).claimEstimate("g", h.estimateId);
       expect(readControlGroup(h.store, "epoch", "g").runs.map((view) => view.runId)).toEqual([run!.runId]);
       const tamper = (patch: object) => h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, ...patch }), run!.runId);
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is refused on its own -- left out of runs and named in unreadableRuns with the same reason -- not the group view.
+      const named = () => readControlGroup(h.store, "epoch", "g").unreadableRuns;
       tamper({ agent: { ...FIXTURE_AGENT, model: "another-model" } });
-      expect(() => readControlGroup(h.store, "epoch", "g")).toThrow(`recovery-blocked:run-estimate-agent:${run!.runId}`);
+      expect(named()).toEqual([expect.objectContaining({ runId: run!.runId, reason: `run-estimate-agent:${run!.runId}` })]);
       tamper({ configHash: h.frozen.profileHash });
-      expect(() => readControlGroup(h.store, "epoch", "g")).toThrow(`recovery-blocked:run-estimate-agent:${run!.runId}`);
+      expect(named()).toEqual([expect.objectContaining({ runId: run!.runId, reason: `run-estimate-agent:${run!.runId}` })]);
     } finally { await h.dispose(); }
   });
 

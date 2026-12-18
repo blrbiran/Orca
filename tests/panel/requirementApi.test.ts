@@ -90,7 +90,8 @@ describe("a requirement's runs in the group view (N1 DR26)", () => {
     const x = await accepted();
     try {
       const runId = tamper(x, (run) => { delete run.purpose; });
-      expect(() => readControlGroup(x.store, "epoch", "r")).toThrow(`run-requirement-identity:${runId}`);
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is refused on its own -- left out of runs and named in unreadableRuns with the same reason -- not the group view.
+      expect(readControlGroup(x.store, "epoch", "r").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-requirement-identity:${runId}` })]);
     } finally { await x.dispose(); }
   });
 
@@ -98,7 +99,7 @@ describe("a requirement's runs in the group view (N1 DR26)", () => {
     const x = await accepted();
     try {
       const runId = tamper(x, (run) => { run.agent = { ...(run.agent as Record<string, unknown>), model: "another-model" }; });
-      expect(() => readControlGroup(x.store, "epoch", "r")).toThrow(`run-requirement-agent:${runId}`);
+      expect(readControlGroup(x.store, "epoch", "r").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-requirement-agent:${runId}` })]);
     } finally { await x.dispose(); }
   });
 });

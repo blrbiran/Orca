@@ -268,7 +268,10 @@ describe("after confirmation the frozen selection is the one used (spec §9 crit
       expect(readControlGroup(h.store, "epoch-test", "g").runs.map((run) => run.runId)).toEqual([delivered.runId]);
       const run = JSON.parse(String(h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(delivered.runId)!.body));
       h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, killGraceMs: run.killGraceMs + 1 }), delivered.runId);
-      expect(() => readControlGroup(h.store, "epoch-test", "g")).toThrow(`run-work-identity:${delivered.runId}`);
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is refused on its own -- left out of runs and named in unreadableRuns with the same reason -- not the group view.
+      const view = readControlGroup(h.store, "epoch-test", "g");
+      expect(view.runs).toEqual([]);
+      expect(view.unreadableRuns).toEqual([expect.objectContaining({ runId: delivered.runId, reason: `run-work-identity:${delivered.runId}` })]);
     } finally { await h.dispose(); }
   });
 

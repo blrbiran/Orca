@@ -137,9 +137,8 @@ describe("the panel refuses a targetVersion that is not the plan's integer (seam
   it("N9 refuses a run whose integer differs from its work item", async () => {
     const { h, runId } = await claimedAt3(); try {
       setBody(h.store, "runs", "id", runId, { targetVersion: 2 });
-      const error = thrown(() => readControlGroup(h.store, "epoch-test", "g"));
-      expect(error.code).toBe("recovery-blocked");
-      expect(error.detail).toBe(`run-work-identity:${runId}`);
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is refused on its own -- left out of runs and named in unreadableRuns with the same reason -- not the group view.
+      expect(readControlGroup(h.store, "epoch-test", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-work-identity:${runId}` })]);
     } finally { await h.dispose(); }
   });
 

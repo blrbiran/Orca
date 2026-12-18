@@ -2058,7 +2058,6 @@ function runViews(store: ControlStore, groupId: string, graphVersion: number, pr
   snapshot: GroupReadSnapshot, only?: string): { runs: RunViewV1[]; unreadable: UnreadableRun[] } {
   const runs: RunViewV1[] = [], unreadable: UnreadableRun[] = [];
   const rows = only === undefined ? [...snapshot.runsByRowid].sort((left, right) => compareText(left.id, right.id)) : snapshot.runsByRowid.filter((row) => String(row.id) === only);
-  if (rows.length === 0) return { runs, unreadable };
   const view = runViewBuilder(store, groupId, graphVersion, proposal, snapshot);
   for (const row of rows) {
     const decoded = runDecode(snapshot, String(row.id));
@@ -2306,7 +2305,8 @@ function checkpointViews(store: ControlStore, groupId: string, readSnapshot: Gro
   }).flat();
 }
 
-function handoffViews(store: ControlStore, groupId: string, snapshot: GroupReadSnapshot): HandoffRequestViewV1[] {
+function handoffViews(store: ControlStore, groupId: string, snapshot: GroupReadSnapshot, unreadable: readonly UnreadableRun[]): HandoffRequestViewV1[] {
+  const unreadableIds = new Set(unreadable.map((entry) => entry.runId));
   return store.db.prepare("SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? ORDER BY id").all(groupId).map(row => {
     const bodyJson = String(row.body);
     const body = parseStored(handoffBodySchema, bodyJson, `handoff-request-invalid:${String(row.id)}`);
@@ -2314,7 +2314,9 @@ function handoffViews(store: ControlStore, groupId: string, snapshot: GroupReadS
     if (body.requestId !== String(row.id) || body.runId !== String(row.run_id) || body.state !== String(row.state)
       || canonicalBytes(body).toString("utf8") !== bodyJson || !run || String(run.group_id) !== groupId
       || sortedUnique(body.evidenceIds).join("\0") !== body.evidenceIds.join("\0")) return blocked("handoff-request-identity");
-    if (body.state === "settled-failed") {
+    // Read-degrade spec D2: a run named unreadable already carries its own reason (its settlement's included); its request
+    // is listed by its own identity checks, and its settlement is not judged here a second time.
+    if (body.state === "settled-failed" && !unreadableIds.has(body.runId)) {
       const row = snapshot.runById.get(body.runId);
       const run = row ? decodedValue(snapshot.decodeRun(body.runId)) as Record<string, any> : null;
       if (!run || run.usageSettlement?.reservationDisposition !== "released" || run.usageSettlement?.handoffResolution?.requestId !== body.requestId || !hasValidUsageSettlement(store, run)) return blocked("handoff-manual-settlement-invalid");
@@ -2406,7 +2408,7 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     estimates: estimates.views,
     runs: runRead.runs,
     checkpoints: checkpointViews(store, groupId, readSnapshot),
-    handoffRequests: handoffViews(store, groupId, readSnapshot),
+    handoffRequests: handoffViews(store, groupId, readSnapshot, runRead.unreadable),
     stop: stopView(store, groupId, body.stopped),
     recoveryBlockers: blockers,
     recentCommandIds: sortedUnique(commandIds),

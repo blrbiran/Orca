@@ -216,7 +216,8 @@ describe("control poll request snapshots", () => {
       save(h, "t00", original);
       const run = JSON.parse(String(h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId)!.body));
       h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, workItemId: "foreign" }), runId);
-      expect(refusal(() => readControlGroup(h.store, "e", "g"))).toEqual({ code: "recovery-blocked", detail: `run-identity:${runId}` });
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): a run failing its own check is named in unreadableRuns; the view renders.
+      expect(readControlGroup(h.store, "e", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-identity:${runId}` })]);
     } finally { await h.dispose(); }
   });
   it("refreshes latest seq despite clock rollback and preserves null and retention results", async () => {
@@ -246,10 +247,12 @@ describe("control poll request snapshots", () => {
       const seq = Number(h.store.db.prepare("SELECT MAX(seq) AS seq FROM activity WHERE run_id=?").get(runId)!.seq);
       if (mode === "kind") h.store.db.prepare("UPDATE activity SET kind='bad-kind' WHERE seq=?").run(seq);
       else h.store.db.prepare("UPDATE activity SET body='[]' WHERE seq=?").run(seq);
-      expect(refusal(() => readControlGroup(h.store, "e", "g"))).toEqual({ code: "recovery-blocked", detail: `activity-invalid:${seq}` });
+      // Read-degrade spec 2026-12-19 (criterion changed): the run's own latest activity is part of its view; it is named.
+      expect(readControlGroup(h.store, "e", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `activity-invalid:${seq}` })]);
       const run = JSON.parse(String(h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId)!.body));
       h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, groupId: "other" }), runId);
-      expect(refusal(() => readControlGroup(h.store, "e", "g"))).toEqual({ code: "recovery-blocked", detail: `run-identity:${runId}` });
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): a run failing its own check is named in unreadableRuns; the view renders.
+      expect(readControlGroup(h.store, "e", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-identity:${runId}` })]);
     } finally { await h.dispose(); }
   });
   it("batches run evidence validation through the same strict run and work snapshots", async () => {
@@ -307,7 +310,8 @@ describe("control poll request snapshots", () => {
         counter.reset(); const view = readControlGroup(counter.store, "e", "g"); bounds(counter.snapshot(), true);
         expect(view.runs[0]?.unknownUsageSettlement).toMatchObject({ allowed: false, refusalReason: "run-usage-settled", settlement: source.usageSettlement });
         t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...source, usageSettlement: { ...source.usageSettlement, principal: "user:foreign" } }), runId);
-        expect(refusal(() => readControlGroup(counter.store, "e", "g"))).toEqual({ code: "recovery-blocked", detail: `run-usage-settlement:${runId}` });
+        // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): a run failing its own check is named in unreadableRuns; the view renders.
+        expect(readControlGroup(counter.store, "e", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-usage-settlement:${runId}` })]);
       } finally { counter.restore(); }
     } finally { await t.h.dispose(); }
   }, 30_000);

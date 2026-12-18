@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ControlError } from "../../src/control/errors.js";
 import { readDraft } from "../../src/control/requirementRecords.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { estimateHarness } from "./fixtures/estimateHarness.js";
@@ -44,14 +43,17 @@ describe("output bound on a single call's run view (spec §6.2)", () => {
   });
 
   // Task 12 review fix 1 (Rule 12): every dispatched estimate run has a contract; one that cannot be read is missing evidence,
-  // and the group read refuses naming the run -- it does not silently drop the overrun.
-  it("an estimate run whose contract is missing refuses the group read", async () => {
-    let runId = "";
-    const refusal = await run(64_100, (x) => {
-      runId = x.runId;
+  // and the read names the run -- it does not silently drop the overrun. Read-degrade spec 2026-12-19 (human-approved rule,
+  // criterion changed): the run is named in the group view's unreadableRuns with that reason instead of refusing the view.
+  it("an estimate run whose contract is missing is named unreadable by the group read", async () => {
+    const x = await estimateHarness({ tokens: 100 + 64_100, byModel: [{ model: "gpt-6-sol", input: 100, output: 64_100, cacheRead: 0, cacheWrite: 0 }] });
+    try {
+      await x.rounds(() => x.estimate().state !== "running");
       x.h.store.db.prepare("DELETE FROM outbox WHERE id=?").run(`estimate-contract:g:${x.h.estimateId}`);
-    }).then(() => null, (error: unknown) => error);
-    expect(refusal instanceof ControlError ? [refusal.code, refusal.detail] : refusal).toEqual(["recovery-blocked", `run-estimate-contract:${runId}`]);
+      const view = readControlGroup(x.h.store, "epoch", "g");
+      expect(view.runs.map((entry) => entry.runId)).not.toContain(x.runId);
+      expect(view.unreadableRuns).toEqual([expect.objectContaining({ runId: x.runId, reason: `run-estimate-contract:${x.runId}` })]);
+    } finally { await x.h.dispose(); }
   });
 
   // Plan issue 11: a requirement's single call (here the split call, whose group is then accepted into a plan group so the
