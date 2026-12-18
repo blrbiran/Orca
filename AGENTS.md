@@ -61,6 +61,7 @@ Distinguish run, skip, defer, reuse, and absence of evidence. Do not report comp
 
 - Capture verification output to a file and read it in full, without filtering or pipelines that hide exit status. Record the measurement command and observed commit for any measured result. Recheck line numbers, byte sizes, and test counts before citing them.
 - Only report cost, elapsed time and tokens from the tool's observations. If unavailable, say so rather than estimating. Do not turn a targeted rerun or a scoped fixture into a broader claim.
+- Explain every measured number: name what limited it (the bottleneck), its noise (repeat count and spread), and the error or failure count observed alongside it.
 
 ## Rule 15 — Irreversible actions require individual authorization
 
