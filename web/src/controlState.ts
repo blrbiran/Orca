@@ -225,7 +225,10 @@ function reduceSummary(state: ControlClientState, event: Extract<ControlClientEv
   // itself says resetRequired when it can no longer tell; a jump past N + 1 there is a busy group, not a gap.
   const gap = !purge && !reread && event.partial !== true && value.changeSeq > state.changeSeq + 1;
   const base = purge ? purged(state, value.epoch) : { ...state, epoch: value.epoch };
-  const canonical = purge || gap ? {} : event.partial ? base.canonical : withoutStale(base.canonical, value.groups);
+  // #670 orphan GC: a delta names groups that no longer exist; they leave every map.
+  const deleted = Object.fromEntries((value.deletedGroupIds ?? []).map((groupId) => [groupId, true]));
+  const canonicalKept = purge || gap ? {} : event.partial ? base.canonical : withoutStale(base.canonical, value.groups);
+  const canonical = without(canonicalKept, deleted);
   const unreadable = Object.fromEntries((value.unreadable ?? []).map((row) => [row.groupId, row]));
   return {
     ...base,
@@ -237,9 +240,9 @@ function reduceSummary(state: ControlClientState, event: Extract<ControlClientEv
     refetchRequired: purge || gap || (event.partial === true && base.refetchRequired),
     // A complete summary lists every group there is; a `sinceChangeSeq` answer lists
     // only the ones that moved, so the rest of the cache has to stay.
-    groups: purge || !event.partial ? summaries(value.groups) : without({ ...base.groups, ...summaries(value.groups) }, unreadable),
+    groups: purge || !event.partial ? summaries(value.groups) : without(without({ ...base.groups, ...summaries(value.groups) }, unreadable), deleted),
     // Issue 94: moved the same way; a group is in one list or the other, never both.
-    unreadable: purge || !event.partial ? { ...unreadable } : without({ ...base.unreadable, ...unreadable }, summaries(value.groups)),
+    unreadable: purge || !event.partial ? { ...unreadable } : without(without({ ...base.unreadable, ...unreadable }, summaries(value.groups)), deleted),
     canonical,
   };
 }
@@ -273,13 +276,14 @@ function reduceOpenSummary(state: ControlClientState, event: Extract<ControlClie
   const cursor = { changeSeq: value.changeSeq, generation: value.generation, resetRequired: false, dispatchBlocked: value.dispatchBlocked,
     terminalCounts: value.terminalCounts ?? state.terminalCounts };
   // Review 3: an empty delta (the steady tick) moves the cursor only; every map keeps its identity.
-  if (!value.resetRequired && value.groups.length === 0 && (value.unreadable ?? []).length === 0 && value.removedGroupIds.length === 0) {
+  const deletedIds = value.deletedGroupIds ?? [];
+  if (!value.resetRequired && value.groups.length === 0 && (value.unreadable ?? []).length === 0 && value.removedGroupIds.length === 0 && deletedIds.length === 0) {
     return { ...state, ...cursor, refetchRequired: state.refetchRequired };
   }
   const base = epochChanged ? purged(state, value.epoch) : { ...state, epoch: value.epoch };
   const listed = summaries(value.groups);
   const unreadable = Object.fromEntries((value.unreadable ?? []).map((row) => [row.groupId, row]));
-  const left = new Set(value.removedGroupIds);
+  const left = new Set([...value.removedGroupIds, ...deletedIds]);
   let groups: Record<string, GroupSummaryV1>, unread: ControlClientState["unreadable"];
   if (value.resetRequired) {
     // A reset replaces the open map only (detail caches stay). §7.7: the client diffs consecutive open sets, which also
@@ -295,7 +299,8 @@ function reduceOpenSummary(state: ControlClientState, event: Extract<ControlClie
   }
   // Open wins over terminal: an id seen open leaves the terminal map (only the listed ids are looked at).
   const seenOpen = [...Object.keys(listed), ...Object.keys(unreadable)];
-  const terminal = withoutIds(base.terminal ?? {}, seenOpen);
+  // #670 orphan GC: a deleted group leaves the terminal maps and the detail cache too (it has no row left to read).
+  const terminal = withoutIds(base.terminal ?? {}, [...seenOpen, ...deletedIds]);
   // Review 2: only an id this client held open has departed; a terminal group rewritten (in removedGroupIds, never open
   // here) moves nothing.
   const departed = [...left].filter((groupId) => (groupId in base.groups || groupId in base.unreadable) && !(groupId in groups) && !(groupId in unread));
@@ -310,9 +315,9 @@ function reduceOpenSummary(state: ControlClientState, event: Extract<ControlClie
     refetchRequired: epochChanged || (base.refetchRequired && !value.resetRequired),
     groups,
     unreadable: unread,
-    canonical: withoutLeft(base.canonical, left, { ...groups, ...unread }, terminal, event.keep ?? []),
+    canonical: withoutIds(withoutLeft(base.canonical, left, { ...groups, ...unread }, terminal, event.keep ?? []), deletedIds),
     terminal,
-    terminalUnreadable: withoutIds(base.terminalUnreadable ?? {}, seenOpen),
+    terminalUnreadable: withoutIds(base.terminalUnreadable ?? {}, [...seenOpen, ...deletedIds]),
     terminalCounts: value.terminalCounts ?? base.terminalCounts,
     departed: departed.length === 0 ? base.departed : departed,
   };

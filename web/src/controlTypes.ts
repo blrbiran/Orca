@@ -155,6 +155,8 @@ export type TerminalCountV1 = { repoId: string | null; kind: "archived" | "close
 export type OpenGroupsV1 = Omit<ControlSummaryV1, "schema"> & {
   schema: "orca-control-open-groups-v1";
   removedGroupIds: string[];
+  /** #670 orphan GC: groups deleted since the cursor (absent when none); they leave every map. */
+  deletedGroupIds?: string[];
   generation: number;
   since: { changeSeq: number; generation: number | null } | null;
   terminalCounts?: TerminalCountV1[];

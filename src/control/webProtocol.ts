@@ -2015,6 +2015,8 @@ const controlSummaryObject = z
     groups: z.array(groupSummarySchema),
     // Issue 94: groups whose stored body does not parse, by id and parse error; absent when there are none.
     unreadable: z.array(z.object({ groupId: idSchema, reason: nonemptyString, requirement: z.boolean().nullable() }).strict()).min(1).optional(),
+    // #670 orphan GC spec R2.13: on a delta, the groups deleted since the cursor; absent when there are none.
+    deletedGroupIds: z.array(idSchema).min(1).optional(),
   })
   .strict();
 

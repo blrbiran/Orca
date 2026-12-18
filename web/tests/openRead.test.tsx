@@ -110,6 +110,17 @@ describe("the open-summary reducer (open-deltas spec §5, criterion 5)", () => {
     expect(Object.keys(next.canonical)).toEqual(["a"]);
   });
 
+  // #670 orphan GC -- mutant "deleted ids ignored": a deleted terminal group stays in the terminal map and the detail cache -> red
+  it("drops deletedGroupIds from the terminal map and the detail cache, without a reset", () => {
+    let state = reduceControlState(reset(), { type: "terminal-groups", epoch: "epoch-a", groups: [groupSummary("t", ALPHA, { ...done, archived: true })], complete: true });
+    state = reduceControlState(state, { type: "group", value: { ...planGroupView(groupSummary("t", ALPHA, { ...done, archived: true })), epoch: "epoch-a", changeSeq: 5 } });
+    const next = reduce(state, open({ resetRequired: false, since: { changeSeq: 5, generation: 1 }, changeSeq: 6, deletedGroupIds: ["t"] }));
+    expect(next.terminal).toEqual({});
+    expect(Object.keys(next.canonical)).toEqual([]);
+    expect(next.resetRequired).toBe(false);
+    expect(Object.keys(next.groups).sort()).toEqual(["a", "b"]);
+  });
+
   // mutant "terminal kept over open": the reducer leaves an id seen open in the terminal map -> it is listed twice -> red
   it("lets open win: an id seen open leaves the terminal map", () => {
     let state = reset();

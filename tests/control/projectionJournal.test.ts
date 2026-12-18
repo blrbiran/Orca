@@ -10,7 +10,9 @@ import {
   projectionJournalRetention,
   readProjectionChanges,
   readProjectionState,
+  noteRemovedGroups,
   recordProjectionChange,
+  recordProjectionRemoval,
 } from "../../src/control/projectionJournal.js";
 import { getRun, readGroup, readVersions, saveGroup } from "../../src/control/queries.js";
 import type { GroupInput } from "../../src/control/types.js";
@@ -37,7 +39,7 @@ describe("projection journal", () => {
 
       expect(readVersions(h.store, "g1")).toEqual({ commandRevision: 1, projectionSeq: 2 });
       expect(readProjectionState(h.store).changeSeq).toBe(2);
-      expect(readProjectionChanges(h.store, 1)).toEqual({
+      expect(readProjectionChanges(h.store, 1)).toEqual({ deletedGroupIds: [],
         changeSeq: 2,
         resetRequired: false,
         groups: [{ groupId: "g1", projectionSeq: 2 }],
@@ -75,7 +77,7 @@ describe("projection journal", () => {
         store.db.exec("ROLLBACK TO abandoned_change; RELEASE abandoned_change");
         recordProjectionChange(store, ["g1"]);
       });
-      expect(readProjectionChanges(store, 1)).toEqual({
+      expect(readProjectionChanges(store, 1)).toEqual({ deletedGroupIds: [],
         changeSeq: 2, resetRequired: false, groups: [{ groupId: "g1", projectionSeq: 2 }],
       });
       expect(readVersions(store, "g1")).toEqual({ commandRevision: 1, projectionSeq: 2 });
@@ -97,7 +99,7 @@ describe("projection journal", () => {
         store.db.exec("ROLLBACK TO abandoned_group; RELEASE abandoned_group");
         recordProjectionChange(store, ["g2", "g1"]);
       });
-      expect(readProjectionChanges(store, 2)).toEqual({
+      expect(readProjectionChanges(store, 2)).toEqual({ deletedGroupIds: [],
         changeSeq: 3, resetRequired: false, groups: [{ groupId: "g1", projectionSeq: 2 }, { groupId: "g2", projectionSeq: 2 }],
       });
     } finally {
@@ -126,7 +128,7 @@ describe("projection journal", () => {
       expect(readRow("g1")).toEqual({ ...before, graph_version: 3, body: encoded });
       expect(readRow("g2")).toEqual({ revision: 5, graph_version: 1, body: encoded });
       expect(readRow("discarded")).toBeUndefined();
-      expect(readProjectionChanges(store, 2)).toEqual({
+      expect(readProjectionChanges(store, 2)).toEqual({ deletedGroupIds: [],
         changeSeq: 3, resetRequired: false, groups: [{ groupId: "g1", projectionSeq: 2 }, { groupId: "g2", projectionSeq: 2 }],
       });
     } finally { await h.dispose(); }
@@ -141,7 +143,7 @@ describe("projection journal", () => {
       updateRevision(store, "legacy", 3);
       expect(store.db.prepare("SELECT revision, graph_version, body FROM groups WHERE id='legacy'").get())
         .toEqual({ revision: 3, graph_version: 4, body: legacyBody });
-      expect(readProjectionChanges(store, 1)).toEqual({
+      expect(readProjectionChanges(store, 1)).toEqual({ deletedGroupIds: [],
         changeSeq: 2, resetRequired: false, groups: [{ groupId: "legacy", projectionSeq: 2 }],
       });
     } finally { await h.dispose(); }
@@ -196,7 +198,7 @@ describe("projection journal", () => {
       store.db.exec("UPDATE projection_state SET change_seq=1 WHERE singleton=1");
       saveAcceptance(store, "g1", { ...record, commands: [] });
       expect(JSON.parse(String(readBody())).acceptance).toEqual(record);
-      expect(readProjectionChanges(store, 1)).toEqual({
+      expect(readProjectionChanges(store, 1)).toEqual({ deletedGroupIds: [],
         changeSeq: 2, resetRequired: false, groups: [{ groupId: "g1", projectionSeq: 2 }],
       });
     } finally {
@@ -246,6 +248,30 @@ describe("projection journal", () => {
       })).rejects.toThrow("start-outcome-unknown");
       expect(getRun(h.store, claim.runId).state).toBe("unknown");
       expect(readVersions(h.store, "g1")).toEqual({ commandRevision: before.commandRevision, projectionSeq: before.projectionSeq + 2 });
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // #670 orphan GC spec R2.13 / R3.7: a deletion advances change_seq with no journal row; a delta names the deleted ids.
+  it("names deleted groups to a covered delta, and resets a cursor older than the removed list's window", async () => {
+    const h = await openTestStore();
+    try {
+      createGroup(h.store, group, { commandId: "create", expectedRevision: 0, by: "human" });
+      const before = readProjectionState(h.store).changeSeq;
+      const changeSeq = h.store.transaction(() => recordProjectionRemoval(h.store, ["gone-1"]));
+      noteRemovedGroups(h.store, changeSeq, ["gone-1"]);
+      expect(changeSeq).toBe(before + 1);
+      expect(readProjectionChanges(h.store, before)).toEqual({ changeSeq, resetRequired: false, groups: [], deletedGroupIds: ["gone-1"] });
+      expect(readProjectionChanges(h.store, changeSeq).deletedGroupIds).toEqual([]);
+      // More removals than the window, and no other write: the first cursor can no longer be told what left -> reset.
+      for (let index = 0; index <= projectionJournalRetention; index += 1) {
+        const seq = h.store.transaction(() => recordProjectionRemoval(h.store, [`gone-x${index}`]));
+        noteRemovedGroups(h.store, seq, [`gone-x${index}`]);
+      }
+      expect(readProjectionChanges(h.store, before).resetRequired).toBe(true);
+      const now = readProjectionState(h.store).changeSeq;
+      expect(readProjectionChanges(h.store, now - 1)).toMatchObject({ resetRequired: false, deletedGroupIds: [`gone-x${projectionJournalRetention}`] });
     } finally {
       await h.dispose();
     }

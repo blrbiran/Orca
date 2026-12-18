@@ -404,12 +404,12 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       // A cursor that names a generation and was not stale is a continuation (a stale one has no `since` left).
       const continuation = cursor !== null && cursor.generation !== null;
       const cache: GroupSourceCache = new Map();
-      const { summary, groupIds, removedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead, continuation);
+      const { summary, groupIds, removedGroupIds, deletedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead, continuation);
       const groups = decorateGroups(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq });
       // #646e: the terminal chips' exact counts, on every reset and every delta that moved anything; absent only on the
       // unchanged tick, where they are the counts at the cursor (open-deltas spec §3, §4).
-      const moved = summary.resetRequired || summary.groups.length > 0 || removedGroupIds.length > 0 || (summary.unreadable?.length ?? 0) > 0;
-      return { ...summary, schema: "orca-control-open-groups-v1", groups, removedGroupIds,
+      const moved = summary.resetRequired || summary.groups.length > 0 || removedGroupIds.length > 0 || deletedGroupIds.length > 0 || (summary.unreadable?.length ?? 0) > 0;
+      return { ...summary, schema: "orca-control-open-groups-v1", groups, removedGroupIds, ...(deletedGroupIds.length === 0 ? {} : { deletedGroupIds }),
         generation, since: cursor === null ? null : { changeSeq: cursor.since, generation: cursor.generation },
         ...(moved ? { terminalCounts: currentTerminalCounts(deps.store, deps.openMembershipRead, generation) } : {}) };
     });

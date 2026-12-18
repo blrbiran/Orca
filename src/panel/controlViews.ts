@@ -1440,7 +1440,8 @@ function readControlSummaryScoped(
   }
   const changes = readProjectionChanges(store, sinceChangeSeq);
   const groupIds = changes.resetRequired ? allGroupIds(store) : withoutFlowGroups(store, changes.groups.map(group => group.groupId));
-  return summarizeGroups(store, epoch, groupIds, changes.changeSeq, changes.resetRequired, cache);
+  // #670 spec R2.13: a delta names the groups orphan GC deleted since the cursor (they have no row left to list).
+  return summarizeGroups(store, epoch, groupIds, changes.changeSeq, changes.resetRequired, cache, changes.deletedGroupIds);
 }
 
 /** Open membership is derived from the same archive mark as V1, without loading historical group snapshots. */
@@ -1453,10 +1454,12 @@ export function readOpenGroupSummary(store: ControlStore, epoch: string, since: 
 }
 
 function readOpenGroupSummaryScoped(store: ControlStore, epoch: string, since: number | null, cache: GroupSourceCache, mode: "verified-membership-snapshot" | undefined, continuation: boolean) {
-  const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
-  const covered = since !== null && since <= changeSeq && !(oldestRetainedSeq > 0 && since < oldestRetainedSeq - 1);
+  const { changeSeq } = readProjectionState(store);
+  // #670 spec R3.7: the journal's own answer decides coverage, so a cursor older than the removed list's window resets.
+  const changes = since === null ? null : readProjectionChanges(store, since);
+  const covered = changes !== null && !changes.resetRequired;
   // The journal's changed ids since the cursor, flow groups left out (they are never cards, so never "removed").
-  const changed = covered ? withoutFlowGroups(store, readProjectionChanges(store, since).groups.map(group => group.groupId)) : null;
+  const changed = covered ? withoutFlowGroups(store, changes.groups.map(group => group.groupId)) : null;
   // Numeric v1 cursors cannot prove continuity after unjournaled repair. The opt-in reader is replacement-only: it always
   // answers the whole open set (reset), but still names what the journal says left it since the cursor (#644 §9.6), so a
   // client holding terminal groups can tell something turned terminal.
@@ -1470,6 +1473,8 @@ function readOpenGroupSummaryScoped(store: ControlStore, epoch: string, since: n
     summary: summarizeGroups(store, epoch, groupIds, changeSeq, reset, cache),
     groupIds,
     removedGroupIds: changed?.filter(groupId => !members.has(groupId)) ?? [],
+    /** #670 spec R2.13: groups orphan GC deleted since a covered cursor; a client drops them from every map. */
+    deletedGroupIds: covered ? changes!.deletedGroupIds : [],
   };
 }
 
@@ -1488,7 +1493,7 @@ function liveOpenGroupIds(store: ControlStore, changed: readonly string[] | null
   return groupIds;
 }
 
-function summarizeGroups(store: ControlStore, epoch: string, groupIds: readonly string[], changeSeq: number, resetRequired: boolean, cache?: GroupSourceCache): ControlSummaryV1 {
+function summarizeGroups(store: ControlStore, epoch: string, groupIds: readonly string[], changeSeq: number, resetRequired: boolean, cache?: GroupSourceCache, deletedGroupIds: readonly string[] = []): ControlSummaryV1 {
   // Issue 94: a group whose stored body does not parse is listed by id and parse error instead of failing every
   // group's summary. Tester #298 (follow-up J): so is a group any other stored fact of which refuses while it is read
   // (a run's body, run-invalid:<run>:..., a proposal), with the refusal's detail verbatim. Anything else -- an error that
@@ -1521,6 +1526,7 @@ function summarizeGroups(store: ControlStore, epoch: string, groupIds: readonly 
     dispatchBlocked: store.dispatchBlocked,
     groups,
     ...(unreadable.length === 0 ? {} : { unreadable }),
+    ...(deletedGroupIds.length === 0 ? {} : { deletedGroupIds: [...deletedGroupIds] }),
   };
   const parsed = controlSummarySchema.safeParse(view);
   if (!parsed.success) return blocked(`control-summary:${parsed.error.issues[0]?.message ?? "invalid"}`);

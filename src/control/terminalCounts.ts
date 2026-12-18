@@ -194,15 +194,18 @@ const counted = new WeakMap<ControlStore, CountState>();
 export function currentTerminalCounts(store: ControlStore, mode: MembershipRead | undefined, generation: number): TerminalCount[] {
   const { changeSeq, oldestRetainedSeq } = readProjectionState(store);
   const state = counted.get(store);
+  // #670 spec R3.7: the journal's answer also covers the removed list's window (orphan GC deletions).
+  const changes = state !== undefined && state.changeSeq <= changeSeq ? readProjectionChanges(store, state.changeSeq) : null;
   const covered = state !== undefined && state.generation === generation && state.changeSeq <= changeSeq
-    && !(oldestRetainedSeq > 0 && state.changeSeq < oldestRetainedSeq - 1);
+    && !(oldestRetainedSeq > 0 && state.changeSeq < oldestRetainedSeq - 1) && changes !== null && !changes.resetRequired;
   if (!covered) {
     const keys = terminalKeys(store, mode);
     counted.set(store, { generation, changeSeq, keys, tally: tallyOf(keys) });
     return sorted(counted.get(store)!.tally);
   }
   if (state.changeSeq < changeSeq) {
-    const changed = readProjectionChanges(store, state.changeSeq).groups.map(group => group.groupId);
+    // A deleted group joins as `live=0` and leaves its bucket.
+    const changed = [...changes!.groups.map(group => group.groupId), ...changes!.deletedGroupIds];
     const readBody = store.db.prepare("SELECT body FROM main.groups WHERE id=?");
     for (const row of store.db.prepare(`SELECT ids.value AS id, g.id IS NOT NULL AS live, ${liveRowSql}
         FROM json_each(?) AS ids LEFT JOIN main.groups AS g ON g.id=ids.value`).all(JSON.stringify(changed))) {
