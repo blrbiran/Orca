@@ -114,6 +114,10 @@ function openPass(deps: OrphanAutoDeps, now: number): boolean {
       state.registry.pendingPasses = state.registry.pending === digest ? state.registry.pendingPasses + 1 : 1;
       state.registry.pending = digest;
       if (state.registry.pendingPasses >= ORPHAN_REGISTRY_ACCEPT_PASSES) state.registry = { accepted: digest, pending: null, pendingPasses: 0 };
+    } else {
+      // R3.3 "consecutive": the accepted registry coming back ends any pending change, so a later change starts at 1.
+      state.registry.pending = null;
+      state.registry.pendingPasses = 0;
     }
     if (state.registry.accepted !== digest) {
       // R3.3: a registry that changed is not trusted yet; nothing is seen, advanced, or deleted on this pass.

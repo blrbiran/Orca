@@ -133,6 +133,29 @@ describe("#670 automatic orphan reclaim", () => {
     expect(state.seen["g-00"]).toEqual(before);
   });
 
+  // Review S1 (R3.3 "consecutive"). Mutation: keep `pending`/`pendingPasses` when the accepted registry comes back -> the
+  // second change counts as 2/3 -> red.
+  it("the accepted registry coming back resets a pending change, so acceptance needs three consecutive passes", async () => {
+    const w = await world(1);
+    const state = readAutoState(w.store.db);
+    state.registry = { accepted: registryDigest(registryKeysOf(w.projects).keys), pending: null, pendingPasses: 0 };
+    w.store.transaction(() => writeAutoState(w.store.db, state));
+    const shrunk = { ...registryKeysOf(w.projects), keys: new Set(["other-11111111"]) };
+    w.setRegistry(shrunk);
+    w.setNow(START);
+    await orphanAutoBatch(w.deps);
+    expect(readAutoState(w.store.db).lastPass?.note).toBe("registry-changed (1/3)");
+    w.setRegistry(registryKeysOf(w.projects));
+    w.setNow(START + DAY);
+    await orphanAutoBatch(w.deps);
+    expect(readAutoState(w.store.db).registry).toMatchObject({ pending: null, pendingPasses: 0 });
+    w.setRegistry(shrunk);
+    w.setNow(START + 2 * DAY);
+    await orphanAutoBatch(w.deps);
+    expect(readAutoState(w.store.db).lastPass?.note).toBe("registry-changed (1/3)");
+    expect(w.left()).toBe(1);
+  });
+
   it("a hold keeps a group, and an unreadable registry records a failure and changes nothing", async () => {
     const w = await world(2);
     w.trusted();
