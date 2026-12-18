@@ -47,6 +47,9 @@ every run of a clarifying group.
 - **Group view** (`GET groups/:id`): `unreadableRuns` is `runViews(...).unreadable` (it was the decode-only list). A task's
   `unreadableRuns` is the same list filtered by task. A run that fails its checks is left out of `runs` and named there,
   exactly as an undecodable run already was; Web (`UnreadableRuns.tsx`) and CLI (`unreadableRunLines`) render it as is.
+- **Handoff requests in the group view**: a `settled-failed` request whose run is already named unreadable is listed by
+  its own identity checks; its run's settlement is not judged a second time there (the run's reason already names it).
+  `groupStopState` (a decision input) still refuses `handoff-manual-settlement-invalid` unchanged.
 - **Run entry** (`GET runs/:runId`, `orca run show`): `{ schema: "orca-run-entry-v1", groupId, run }` for a readable run;
   `{ schema: "orca-run-entry-v1", groupId, unreadable: { runId, workItemId, taskId, reason } }` for an unreadable one,
   status 200. The previous `run-unreadable:<id>` 423 is gone. A readable run's entry is validated with `runViewSchema`
@@ -92,6 +95,20 @@ every run of a clarifying group.
 - `orca run show --json`: for an unreadable run, `body.unreadable` instead of `body.run`, and no `body.evidence`; exit 0.
 - `orca group show <clarifying> [--json]`: exit 0 (was 2) with the `orca-requirement-view-v1` body; `body.next` no
   longer appears for that case.
+
+## Verification record (2026-12-19)
+
+- Gate: `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-pin-ccloop-1218/dist/cli.js npm test -- --base main` at `0ca38991f`:
+  exit 0, 191 files / 1680 tests passed, 0 skipped, 68 deferred to `test:full`. `artifactDataMissing`,
+  `settleUnknownUsage`, `driverReconcile` and `workerLostE2E` (changed, slow) were also run by name: 4 files / 101 passed.
+- Mutations (in a `git clone --local` copy; each restored to 0 bytes of `git diff`/`git diff --cached`), all red: drop
+  `only`; rethrow `recovery-blocked` in `runViews`; task view on the decode-only list; run show always reads evidence;
+  compose always sets `evidence`; text prints the compact run instead of the unreadable line; group show without the
+  `requirement-not-split` fallback; group show falling back on any refusal; group show formatting the requirement view as
+  a group view; the handoff view re-judging an unreadable run's settlement; `validAccounting` refusing a settled legacy
+  remainder (caught by the strengthened "group reads, nothing unreadable" criteria).
+- Live data (scratch copy of the panel store, branch code): both requirement calls of `a3-20261120` now answer their own
+  entry `unreadable: run-requirement-agent:<own id>`; neither names the other.
 
 ## Failing observations (before the change)
 
