@@ -269,6 +269,8 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
   const runsRoot = `${stateDir}.runs`;
   const workspacesRoot = `${stateDir}.workspaces`;
   const { runs, groups } = readTables(join(stateDir, "control.sqlite"));
+  // Tester #735: a misspelt --group answered "0 planned" with rc 0; a group gc has no row for is refused by name.
+  if (options.groupId !== undefined && !groups.has(options.groupId)) throw new GcRefusal("group-not-found", options.groupId);
 
   // Only direct children named after a run, from the two roots; every other leaf is left alone silently.
   const byName = new Map<string, Candidate["runsDir"] | undefined>();
@@ -281,6 +283,8 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
   for (const runId of names) {
     const run = runs.get(runId);
     if (run === undefined) {
+      // Tester #735: a directory with no run row belongs to no group, so a --group scope does not list it.
+      if (options.groupId !== undefined || options.groupIds !== undefined) continue;
       candidates.push({ runId, run: { groupId: "", active: false, body: {} }, group: undefined, runsDir: byName.get(runId), workspacesDir: workspaceByName.get(runId), touchedAt: touchOf(byName.get(runId), workspaceByName.get(runId), undefined), skip: { reason: "run-not-found" } });
       continue;
     }

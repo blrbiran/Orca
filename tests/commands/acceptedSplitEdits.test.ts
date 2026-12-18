@@ -120,7 +120,22 @@ describe("draft-edit refusals name the edit that does apply (#379-381 review)", 
     expect(out.code, out.stderr).toBe(0);
     // mutation: drop the implicit-edge line from requirementShow -> red
     expect(out.stdout.split("\n").filter((line) => line.includes("requirement drop-path"))).toEqual([
-      "draft 2 health-model and health-report run one after the other because both list src/health/report.js as a target path; if one of them only reads it, orca requirement drop-path <group> --task <health-model|health-report> --path src/health/report.js lets them run together",
+      "draft 2 health-model and health-report run one after the other because both list src/health/report.js as a target path; if one of them only reads it, orca requirement drop-path g-alpha --task <health-model|health-report> --path src/health/report.js lets them run together",
     ]);
+  });
+
+  // Tester #739 (b): after accept, requirement show still offered feedback and draft edits, which refuse with
+  // requirement-already-accepted. Mutation: render an accepted draft's hints -> the drop-path and feedback lines appear, red.
+  it("requirement show offers no draft edit for an accepted draft, and keeps its layers", async () => {
+    const view = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5 }, rounds: [], drafts: [{
+      draftNo: 2, state: "accepted", layers: [["health-model"], ["health-report"]], output: { tasks: [{ taskId: "health-model" }, { taskId: "health-report" }] },
+      implicitEdges: [{ from: "health-model", to: "health-report", conflicts: [{ a: "src/health/report.js", b: "src/health/report.js" }] }],
+      requirementUnits: [{ kind: "unit-path", unit: "U1", taskId: "health-model", path: "src/x.js" }] }] };
+    const w = await world({}, { "GET groups/g-alpha/requirement": { status: 200, body: view } });
+    const out = await cli(["requirement", "show", "g-alpha"], w.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("draft 2 (accepted) layers: [health-model] -> [health-report]");
+    expect(out.stdout).not.toContain("drop-path");
+    expect(out.stdout).not.toContain("send feedback");
   });
 });

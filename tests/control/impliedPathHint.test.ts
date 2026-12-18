@@ -34,7 +34,7 @@ describe("a path a success condition names is suggested, not added (#353 c)", ()
       const { findCommand } = await import("../../src/commands/registry.js");
       const found = findCommand(["requirement", "show"]);
       if (!("def" in found)) throw new Error("no requirement show row");
-      expect(found.def.format(readRequirementView(x.store, "e", "r"))).toContain("(orca requirement add-implied-path <group> --task graph --path src/deps-report.js)");
+      expect(found.def.format(readRequirementView(x.store, "e", "r"))).toContain("(orca requirement add-implied-path r --task graph --path src/deps-report.js)");
     } finally { await x.dispose(); }
   });
 

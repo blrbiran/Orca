@@ -97,7 +97,9 @@ describe("orca gc (#366)", () => {
       // mutation (drop the summary line) -> red.
       expect(text).toContain("skipped by reason: group-not-archived 3, not-cleaned-up 1");
       // mutation (omit the per-reason next lines) -> both assertions red.
-      expect(text).toContain("next: 3 runs in 2 groups are not archived; archive a group first: orca group archive <groupId>");
+      // Tester #727: the next line names the groups, not a <groupId> placeholder. Mutation: render the placeholder -> red.
+      expect(text).toContain("next: 3 runs in 2 groups are not archived; archive them first: orca group archive g-open; orca group archive g-open-2");
+      expect(text).not.toContain("<groupId>");
       expect(text).toContain("next: pass --include-uncleaned to plan the 1 run whose driver never finished cleaning");
     } finally { await h.dispose(); }
   });
@@ -189,6 +191,39 @@ describe("orca gc (#366)", () => {
       expect(result.removed.map((entry) => entry.runId)).toEqual(["run-one"]);
       expect(existsSync(join(runsRoot, "run-one"))).toBe(false);
       expect(existsSync(join(runsRoot, "run-two"))).toBe(true);
+    } finally { await h.dispose(); }
+  });
+
+  // Tester #735: --group checked nothing -- a misspelt id answered rc 0, "0 planned" -- and a run directory with no DB row
+  // was listed under any --group. Mutations: drop the group check -> resolves, red; drop the unknown-run skip -> listed, red.
+  it("--group refuses a group the store does not have, and lists no run outside it", async () => {
+    const { h, stateDir, runsRoot } = await caseDir();
+    try {
+      seedGroup(h, "g-one");
+      seedRun(h, "g-one", "run-one", { endedAt: OLD, drive: { cleanedUp: true } });
+      await makeRunDir(join(runsRoot, "run-one"), 128, OLD);
+      await makeRunDir(join(runsRoot, "run-stray"), 128, OLD); // no DB row
+      await expect(gcControl({ stateDir, now: NOW, groupId: "no-such-group" })).rejects.toMatchObject({ code: "group-not-found" });
+      const result = await gcControl({ stateDir, now: NOW, groupId: "g-one" });
+      expect(result.skipped.map((entry) => entry.runId)).not.toContain("run-stray");
+      expect(result.planned.map((entry) => entry.runId)).toEqual(["run-one"]);
+    } finally { await h.dispose(); }
+  });
+
+  // Tester #733: 139 skipped runs printed one line each; the text shows the first 20 like the artifacts section does.
+  // Mutation: drop the cap -> 25 lines, red.
+  it("the text lists at most 20 skipped runs and says how many more --json has", async () => {
+    const { h, stateDir, runsRoot } = await caseDir();
+    try {
+      seedGroup(h, "g-open", false);
+      for (let i = 0; i < 25; i += 1) {
+        const id = `run-${String(i).padStart(2, "0")}`;
+        seedRun(h, "g-open", id, { endedAt: OLD });
+        await makeRunDir(join(runsRoot, id), 16, OLD);
+      }
+      const text = formatGc(await gcControl({ stateDir, now: NOW }));
+      expect(text.split("\n").filter((line) => line.startsWith("  skipped run-"))).toHaveLength(20);
+      expect(text).toContain("  ... and 5 more skipped runs (--json lists every one)");
     } finally { await h.dispose(); }
   });
 
@@ -523,7 +558,8 @@ describe("orca status --disk (#366)", () => {
       expect(await runStatus(args, run.io, [], STATUS_NUDGES)).toBe(0);
       const checks = (JSON.parse(run.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks;
       // mutation: drop the status='done' filter -> 3 (the running group counted), red; drop the archived filter -> 4, red.
-      expect(checks[0]!.fact).toContain("; 2 done groups are not archived or closed, so gc keeps their artifacts: orca group close <groupId> (or orca group archive <groupId>) first");
+      expect(checks[0]!.fact).toContain("; 2 done groups are not archived or closed, so gc keeps their artifacts: orca group close g-done-1; orca group close g-done-2 (archive instead of close to set one aside) first");
+      expect(checks[0]!.fact).not.toContain("<groupId>"); // tester #727
     } finally { await h.dispose(); }
   });
 

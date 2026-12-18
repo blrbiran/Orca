@@ -432,28 +432,38 @@ function requirementRecoveryLines(body: unknown): string[] {
   return [`next: orca recovery retry --group ${groupId}`];
 }
 
+/**
+ * Tester #739: an accepted draft is no longer edited -- feedback, drop-path and the other draft edits refuse with
+ * requirement-already-accepted -- so its hints are not offered; its layers stay as the record of what ran.
+ */
+function acceptedDraftLines(draft: { draftNo: number; layers: string[][] | null }): string[] {
+  return draft.layers === null ? [] : [`draft ${draft.draftNo} (accepted) layers: ${draft.layers.map((layer) => `[${layer.join(", ")}]`).join(" -> ")}`];
+}
+
 function requirementShow(body: unknown): string {
   const drafts = (field(body, "drafts") ?? []) as Array<{ draftNo: number; layers: string[][] | null; parallelCandidates?: Array<{ before: string; after: string }>; impliedPathsOutsideTargets?: ImpliedPathOutsideTargets[]; goalPathsOutsideTargets?: GoalPathOutsideTargets[]; requirementUnits?: RequirementUnitProblem[]; requirementDelivery?: DeliveryProblem[]; runtimeDataPaths?: Array<{ taskId: string; dir?: string; path: string }>; feedbackAfterRedraft?: FeedbackAfterRedraft; impliedPathsAdded?: ImpliedPathAddition[] | null; overlapSerialized?: Array<{ a: string; b: string; paths: string[] }>; implicitEdges?: Array<{ from: string; to: string; conflicts: Array<{ a: string; b: string }> }> | null; reasons?: string[]; autoRetry?: number; state?: string; output?: { tasks?: Array<object>; requirementConflicts?: Array<{ criterion: string; feedback?: string; why: string }> } | null }>;
-  const lines = drafts.flatMap((draft) => [
+  // Tester #727: the hints name the group; the view's summary carries its id.
+  const groupId = String((field(body, "summary") as { groupId?: unknown } | undefined)?.groupId ?? "<group>");
+  const lines = drafts.flatMap((draft) => draft.state === "accepted" ? acceptedDraftLines(draft) : [
     // Tester #440: WHY the draft came back. It sits after `output` in the JSON, so the generic 160-character compact()
     // line below always cut it off and only `--json` showed it. The explanation is the one the Web UI prints.
     ...(draft.reasons ?? []).map((reason) => `draft ${draft.draftNo} ${draft.state}: ${reason}${explainSplitReason(reason) === null ? "" : ` -- ${explainSplitReason(reason)}`}${draft.state === "invalid" && (draft.autoRetry ?? 0) > 0 ? " (Orca re-drafts on its own)" : ""}`),
     ...(draft.layers === null ? [] : [`draft ${draft.draftNo} layers: ${draft.layers.map((layer) => `[${layer.join(", ")}]`).join(" -> ")}`]),
     // Tester #384: a declared edge whose pair a broad target-path overlap already orders (#268). The declaration adds no
     // order code does not already enforce, so a person drops exactly the pairs they name (or all of them on purpose).
-    ...((draft.parallelCandidates ?? []).length === 0 ? [] : [`draft ${draft.draftNo} has dependsOn edges whose pairs their overlapping target paths already order (orca requirement apply-parallel <group> --pair <before>:<after> drops one, --pair repeatable, --all drops every listed one, or send feedback): ${draft.parallelCandidates!.map((pair) => `${pair.before} ∥ ${pair.after}`).join(", ")}`]),
+    ...((draft.parallelCandidates ?? []).length === 0 ? [] : [`draft ${draft.draftNo} has dependsOn edges whose pairs their overlapping target paths already order (orca requirement apply-parallel ${groupId} --pair <before>:<after> drops one, --pair repeatable, --all drops every listed one, or send feedback): ${draft.parallelCandidates!.map((pair) => `${pair.before} ∥ ${pair.after}`).join(", ")}`]),
     // Tester #265: a hint, one line each; tester follow-up K: `orca requirement add-implied-path` gives the task the file,
     // or feedback moves the change to its writer.
-    ...(draft.impliedPathsOutsideTargets ?? []).map((entry) => `draft ${draft.draftNo} ${impliedPathLine(entry)} (orca requirement add-implied-path <group> --task ${entry.taskId} --path ${entry.path})`),
+    ...(draft.impliedPathsOutsideTargets ?? []).map((entry) => `draft ${draft.draftNo} ${impliedPathLine(entry)} (orca requirement add-implied-path ${groupId} --task ${entry.taskId} --path ${entry.path})`),
     // Tester #345: a path a task's goal names that no task may write; the split adds only a file the base commit lacks.
     ...(draft.goalPathsOutsideTargets ?? []).map((entry) => `draft ${draft.draftNo} ${goalPathLine(entry)} (if ${entry.taskId} must change it, send feedback to give it the file)`),
     // Tester #335: a pair no dependency orders, serialised only by an overlapping broad claim; narrow-path frees it.
-    ...(draft.overlapSerialized ?? []).map((entry) => `draft ${draft.draftNo} ${entry.a} and ${entry.b} run one after the other only because their target paths overlap (${entry.paths.join(", ")}); orca requirement narrow-path <group> --task <task> --path <path> --to <file> lets them run together`),
+    ...(draft.overlapSerialized ?? []).map((entry) => `draft ${draft.draftNo} ${entry.a} and ${entry.b} run one after the other only because their target paths overlap (${entry.paths.join(", ")}); orca requirement narrow-path ${groupId} --task <task> --path <path> --to <file> lets them run together`),
     // #379-381 review (M3): a pair the write-set rule orders because both tasks list one file (an implicit edge, #268);
     // drop-path frees it when one of them only reads the file. A multi split's claim is `<dir>:<path>`.
     ...(draft.implicitEdges ?? []).flatMap((edge) => [...new Set(edge.conflicts.filter((c) => c.a === c.b && !c.a.endsWith("**")).map((c) => c.a))].map((claim) => {
       const path = (draft.output?.tasks ?? []).some((t) => "writes" in t) ? claim.slice(claim.indexOf(":") + 1) : claim;
-      return `draft ${draft.draftNo} ${edge.from} and ${edge.to} run one after the other because both list ${claim} as a target path; if one of them only reads it, orca requirement drop-path <group> --task <${edge.from}|${edge.to}> --path ${path} lets them run together`;
+      return `draft ${draft.draftNo} ${edge.from} and ${edge.to} run one after the other because both list ${claim} as a target path; if one of them only reads it, orca requirement drop-path ${groupId} --task <${edge.from}|${edge.to}> --path ${path} lets them run together`;
     })),
     ...(draft.impliedPathsAdded ?? []).map((entry) => `draft ${draft.draftNo} ${impliedPathAddedLine(entry)}`),
     // Tester #385: a unit the requirement names with no task, or with a file its own task does not list; feedback fixes both.
@@ -463,7 +473,7 @@ function requirementShow(body: unknown): string {
     ...(draft.output?.requirementConflicts ?? []).map((entry) => `draft ${draft.draftNo} requirement-conflict: ${entry.criterion} -- ${entry.why}${entry.feedback === undefined ? "" : ` (feedback: "${entry.feedback}")`}`),
     // Tester #362: a data file under a dot-directory the requirement names, listed as a target path (a hint). A multi
     // draft's entry is printed `<dir>:<path>`, as a multi claim is above; drop-path takes the path alone.
-    ...(draft.runtimeDataPaths ?? []).map((entry) => `draft ${draft.draftNo} ${entry.taskId} lists ${entry.dir === undefined ? "" : `${entry.dir}:`}${entry.path}, a data file the requirement names, as a target path; if that is where the program keeps its data (not seed data the requirement asks to commit), drop it: orca requirement drop-path <group> --task ${entry.taskId} --path ${entry.path}`),
+    ...(draft.runtimeDataPaths ?? []).map((entry) => `draft ${draft.draftNo} ${entry.taskId} lists ${entry.dir === undefined ? "" : `${entry.dir}:`}${entry.path}, a data file the requirement names, as a target path; if that is where the program keeps its data (not seed data the requirement asks to commit), drop it: orca requirement drop-path ${groupId} --task ${entry.taskId} --path ${entry.path}`),
     // Dogfood finding (3): Orca re-drafted after the person's feedback and nothing in this draft reports on it.
     ...(draft.feedbackAfterRedraft === undefined ? [] : [feedbackAfterRedraftLine(draft.draftNo, draft.feedbackAfterRedraft)]),
   ]);

@@ -1,4 +1,5 @@
 import { accessSync, constants, existsSync, readFileSync } from "node:fs";
+import { groupCommands } from "./groupCommands.js";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -589,7 +590,7 @@ export async function artifactsNudge(ctx: CheckContext): Promise<StatusCheck | n
   const size = await readArtifactsSize(stateDir);
   if (size === null || size.bytes < ARTIFACTS_NUDGE_BYTES) return null;
   const unarchived = await doneUnarchivedGroups(join(stateDir, "control.sqlite"));
-  const held = unarchived === null || unarchived === 0 ? "" : `; ${unarchived} done group${unarchived === 1 ? " is" : "s are"} not archived or closed, so gc keeps their artifacts: orca group close <groupId> (or orca group archive <groupId>) first`;
+  const held = unarchived === null || unarchived.length === 0 ? "" : `; ${unarchived.length} done group${unarchived.length === 1 ? " is" : "s are"} not archived or closed, so gc keeps their artifacts: ${groupCommands("orca group close", unarchived)} (archive instead of close to set one aside) first`;
   return { level: "warn", subject: "artifacts", fact: `${formatBytes(size.bytes)}${size.truncated ? " or more" : ""} in ${join(stateDir, "artifacts")} (measured by the panel ${new Date(size.at).toISOString()}); next: orca gc --include-artifacts is a dry run listing what archived groups would free (--apply removes it)${held}` };
 }
 
@@ -598,15 +599,15 @@ export async function artifactsNudge(ctx: CheckContext): Promise<StatusCheck | n
  * `closed` kind -- artifactReclaim.ts holds them as group-not-archived). One read-only COUNT over `groups`, no walk;
  * null when the store is absent or cannot be read (the warning then says only what it knows).
  */
-export async function doneUnarchivedGroups(dbPath: string): Promise<number | null> {
+export async function doneUnarchivedGroups(dbPath: string): Promise<string[] | null> {
   if (!existsSync(dbPath)) return null;
   try {
     const { DatabaseSync } = await import("node:sqlite");
     const db = new DatabaseSync(dbPath, { readOnly: true });
     try {
       db.exec("PRAGMA busy_timeout=5000");
-      const row = db.prepare("SELECT count(*) AS n FROM groups WHERE json_extract(body,'$.status')='done' AND json_extract(body,'$.archived') IS NULL").get() as { n: number };
-      return Number(row.n);
+      // Tester #727: the ids, so the hint names them (rowid order: the oldest first).
+      return (db.prepare("SELECT id FROM groups WHERE json_extract(body,'$.status')='done' AND json_extract(body,'$.archived') IS NULL ORDER BY rowid").all() as Array<{ id: string }>).map((row) => String(row.id));
     } finally { db.close(); }
   } catch { return null; }
 }
@@ -702,6 +703,8 @@ export function report(results: readonly StatusCheck[], args: ParsedArgs, io: Co
   for (const check of results) {
     lines.push(`${check.level} ${check.subject}: ${check.fact}\n`);
     if (fixes && check.level === "fail") lines.push(`  fix: ${check.fix ?? "no known fix; the fact above names what is wrong"}\n`);
+    // Tester #728: a warning's fix was only in --json; the text prints it too.
+    else if (fixes && check.level === "warn" && check.fix !== undefined) lines.push(`  fix: ${check.fix}\n`);
   }
   io.stdout(lines.join(""));
   return code;

@@ -10,6 +10,7 @@ import { printResponse } from "../output.js";
 import { projectsFilePath, readProjectsFile } from "../../panel/projectsFile.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 import type { OrphanGcResult } from "../../control/orphanGc.js";
+import { groupCommands } from "../groupCommands.js";
 
 /**
  * Issue #366: `orca gc` is the CLI half of the retention policy -- a local command (it needs no panel answer) that
@@ -40,7 +41,8 @@ function nextLines(result: GcResult): string[] {
   const lines: string[] = [];
   const notArchived = byReason.get("group-not-archived");
   if (notArchived !== undefined) {
-    lines.push(`  next: ${plural(notArchived.count, "run", "runs")} in ${plural(notArchived.groups, "group", "groups")} ${notArchived.count === 1 ? "is" : "are"} not archived; archive a group first: orca group archive <groupId>`);
+    const ids = result.skipped.filter((skip) => skip.reason === "group-not-archived" && skip.groupId !== undefined).map((skip) => skip.groupId!);
+    lines.push(`  next: ${plural(notArchived.count, "run", "runs")} in ${plural(notArchived.groups, "group", "groups")} ${notArchived.count === 1 ? "is" : "are"} not archived; archive ${notArchived.groups === 1 ? "it" : "them"} first: ${groupCommands("orca group archive", ids)}`);
   }
   const uncleaned = byReason.get("not-cleaned-up");
   if (uncleaned !== undefined) {
@@ -57,12 +59,16 @@ function nextLines(result: GcResult): string[] {
  * Tester #468: the artifacts section -- what would go (or went), and what holds the rest, by reason with the bytes each
  * reason keeps, so a small result reads as "held by unarchived groups", not as "gc does not work".
  */
-const ARTIFACT_LINES_SHOWN = 20;
+/** Tester #733: the text lists at most this many runs or artifacts per section; --json lists every one. */
+const LINES_SHOWN = 20;
 function artifactNext(result: ArtifactReclaimResult): string[] {
   const byReason = new Map(result.skippedByReason.map((entry) => [entry.reason, entry] as const));
   const lines: string[] = [];
   const notArchived = byReason.get("group-not-archived");
-  if (notArchived !== undefined) lines.push(`    next: ${formatBytes(notArchived.bytes)} held by ${plural(notArchived.groups, "group", "groups")} not archived; archive them first: orca group archive <groupId>`);
+  if (notArchived !== undefined) {
+    const ids = result.skipped.filter((skip) => skip.reason === "group-not-archived" && skip.groupId !== undefined).map((skip) => skip.groupId!);
+    lines.push(`    next: ${formatBytes(notArchived.bytes)} held by ${plural(notArchived.groups, "group", "groups")} not archived; archive ${notArchived.groups === 1 ? "it" : "them"} first: ${groupCommands("orca group archive", ids)}`);
+  }
   const recent = [byReason.get("too-recent"), byReason.get("group-ended-recently"), byReason.get("group-archived-recently")].filter((entry) => entry !== undefined);
   if (recent.length > 0) lines.push(`    next: ${formatBytes(recent.reduce((sum, entry) => sum + entry.bytes, 0))} held by runs or archives newer than --older-than; a smaller --older-than plans them (--older-than 0 sets no age floor)`);
   if (byReason.has("not-cleaned-up")) lines.push(`    next: pass --include-uncleaned to retire runs whose driver never finished cleaning`);
@@ -80,8 +86,8 @@ function formatArtifacts(result: ArtifactReclaimResult): string[] {
     lines.push(`  kept by reason: ${result.skippedByReason.map((entry) => `${entry.reason} ${entry.count} (${formatBytes(entry.bytes)}${entry.groups > 0 ? `, ${plural(entry.groups, "group", "groups")}` : ""})`).join(", ")}`);
     lines.push(...artifactNext(result));
   }
-  for (const item of items.slice(0, ARTIFACT_LINES_SHOWN)) lines.push(`  ${result.dryRun ? "would remove" : "removed"} artifact ${item.artifactId} (${formatBytes(item.bytes)}${item.dataMissing === true ? ", data already missing" : ""})`);
-  if (items.length > ARTIFACT_LINES_SHOWN) lines.push(`  ... and ${items.length - ARTIFACT_LINES_SHOWN} more (--json lists every id)`);
+  for (const item of items.slice(0, LINES_SHOWN)) lines.push(`  ${result.dryRun ? "would remove" : "removed"} artifact ${item.artifactId} (${formatBytes(item.bytes)}${item.dataMissing === true ? ", data already missing" : ""})`);
+  if (items.length > LINES_SHOWN) lines.push(`  ... and ${items.length - LINES_SHOWN} more (--json lists every id)`);
   if (result.scan.unclassified.length > 0) lines.push(`  note: scanned as global holders (this gc does not know them): ${result.scan.unclassified.join(", ")}`);
   return lines;
 }
@@ -115,9 +121,10 @@ export function formatGc(result: GcResult & { artifacts?: ArtifactReclaimResult;
   for (const item of result.dryRun ? result.planned : result.removed) {
     lines.push(`  ${result.dryRun ? "would remove" : "removed"} ${item.kind} ${item.path} (${formatBytes(item.bytes)}${item.worktree ? ", git worktree" : ""}${item.uncleaned === true ? ", driver cleanup incomplete" : ""})`);
   }
-  for (const skip of result.skipped) {
+  for (const skip of result.skipped.slice(0, LINES_SHOWN)) {
     lines.push(`  skipped ${skip.runId}${skip.path === null ? "" : ` ${skip.path}`}: ${skip.reason}${skip.detail === undefined ? "" : ` (${skip.detail})`}`);
   }
+  if (result.skipped.length > LINES_SHOWN) lines.push(`  ... and ${result.skipped.length - LINES_SHOWN} more skipped runs (--json lists every one)`);
   // Tester #466: attempt worktrees registered in a target repository under the runs root.
   for (const entry of result.dryRun ? result.unregisterPlanned : result.unregistered) {
     lines.push(`  ${result.dryRun ? "would unregister" : "unregistered"} worktree ${entry.path} in ${entry.repo}${entry.orphan ? " (its run directory was already gone)" : ""}`);

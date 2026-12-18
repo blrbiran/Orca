@@ -554,6 +554,16 @@ describe("orca doctor (spec §8)", () => {
     ]);
   });
 
+  // Tester #728: a warning's fix was only in --json. Mutation: print fix only under fail -> the warn line loses it, red.
+  it("prints a warning's fix when it has one, and nothing under a warning without one", async () => {
+    const { io, out } = capture();
+    expect(await runDoctor(args(), io, [
+      fixed("warn", "panel", "stale", "orca panel restart"),
+      fixed("warn", "agents", "2 launch warnings"),
+    ])).toBe(0);
+    expect(out().split("\n").filter(Boolean)).toEqual(["warn panel: stale", "  fix: orca panel restart", "warn agents: 2 launch warnings"]);
+  });
+
   // Issue 92: a panel whose ccloop bin is missing boots with no execution port, and doctor said nothing about it. The
   // check reads the environment the panel would start with -- the installed service's, when there is one, since that
   // is what launchd hands it -- and the package that resolves from that panel's own entry.
