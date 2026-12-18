@@ -273,8 +273,11 @@ export function budgetStateLines(source: { workItems?: Array<{ taskId: string; b
       lines.push(`task ${item.taskId}: waiting for a decision: used ${s.usagePause.usedTokens}${ratio} (pause line ${s.usagePause.line})`);
       if (s.usagePause.restartsFresh === true) lines.push(`  note: ${USAGE_PAUSE_FRESH_START}`);
     }
-    if (s.groupCapStop !== null) lines.push(`task ${item.taskId}: group cap reached (the group has used its token limit; this run used ${s.groupCapStop.observedTokens})`,
-      "  note: the task continues with its work once answered; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap");
+    // #717/#718: the server's next carries a set-limit only when a person is asked (one raise continues every parked task).
+    if (s.groupCapStop !== null) lines.push((s.next ?? []).some((command) => command.includes("orca group set-limit "))
+      ? `task ${item.taskId}: group cap reached (this run used ${s.groupCapStop.observedTokens}); one raise continues every parked task with its work`
+      : `task ${item.taskId}: parked at the group cap (this run used ${s.groupCapStop.observedTokens}); it continues with its work when running work returns budget -- nothing to do`,
+      "  note: a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap");
     // Tester #432: a stopped task said only why it stopped; its supported exits are a retry (a fresh claim) or -- only when
     // the view says a task is claimable now -- continuing the group's other ready work.
     if (s.usageStopped !== null) lines.push(`task ${item.taskId}: stopped over its expectation by ${s.usageStopped.principal}`,

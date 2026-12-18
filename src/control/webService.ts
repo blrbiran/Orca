@@ -12,7 +12,7 @@ import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, bu
 import { appliedWorkAttempts } from "../shared/budgetSuggestions.js";
 import { EXPECTATION_FLOOR_TOKENS, expectationModelApplies, writeTokenIntent } from "./expectationModel.js";
 import { repoTaskHistory } from "./estimateHistory.js";
-import { applyUsagePauseDecide, ceilingStopWait, continueGroupCapStops, type UsagePauseDecideCommand } from "./usagePause.js";
+import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
 import { hasTokenPolicy, enableOptionalTokenPolicy } from "./fundedAllowance.js";
 import { budgetAmountSchema, safeInteger } from "./schema.js";
 import { z } from "zod";
@@ -2706,9 +2706,10 @@ export class WebControlService {
         // §3.2: the status the block is lifted to is set by rule (overGrantBlock.ts), not restored from memory.
         if (overGrantBlocked) group.status = unblockedStatus(this.store, id, prerequisiteDone);
         saveWebAuthority(this.store, group, proposal);
-        // Tester follow-up G spec §2.1: a top-up continues every task that waits at the group cap (with its stopped run's
-        // work); a running one's ceiling is raised by the driver's next pass (liveCeilingRaise.ts).
-        if (toppedUp && expectationModelApplies(group)) continueGroupCapStops(this.store, id);
+        // Tester follow-up G spec §2.1, #717/#718 spec 2026-12-18 D3: a top-up continues every parked task the raised limit
+        // funds (the same funding decision every driver pass makes); a running one's ceiling is raised by the driver's next
+        // pass (liveCeilingRaise.ts).
+        if (toppedUp && expectationModelApplies(group)) reconcileParkedWork(this.store, this.store.now(), id);
         return success(context, { kind: "limit-set", limit });
       },
     }).body);

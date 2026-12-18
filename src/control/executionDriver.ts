@@ -17,7 +17,7 @@ import { minTokenCeiling } from "./tokenPolicy.js";
 import { boundingCeilingOf, liveCeilingOf, refreshCeilingReserves } from "./liveCeiling.js";
 import { abandonOf, abandonSettlementOf, lowerAbandonedCeiling, RUN_ABANDONED } from "./abandonRun.js";
 import { raiseCeilings } from "./liveCeilingRaise.js";
-import { classifyCeilingStop } from "./usagePause.js";
+import { classifyCeilingStop, reconcileParkedWork } from "./usagePause.js";
 import { createTaskResultCollector } from './taskResultCollector.js';
 import { createHash } from "node:crypto";
 import { mkdir, realpath, readFile, writeFile } from "node:fs/promises";
@@ -2287,6 +2287,11 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
     // Plan O3: raise running ceilings from free headroom (reserved in this write), then tell ccloop.
     try {
       if (write(deps, () => refreshCeilingReserves(deps.store)).length > 0) progressed = true;
+      // #717/#718 spec 2026-12-18 D3: re-decide parked group-cap work with the reservations just returned, before raises
+      // (a revived task is claimable, so the headroom stays for its claim). A revived task's wake is armed by the next
+      // pass's replenishStartWakes (one pass of latency).
+      const reconciled = write(deps, () => reconcileParkedWork(deps.store, (deps.now?.() ?? new Date()).getTime()));
+      if (reconciled.revived.length > 0 || reconciled.parked.length > 0) { progressed = true; deps.kickPump?.(); }
       if (write(deps, () => raiseCeilings(deps.store, (deps.now?.() ?? new Date()).getTime())).length > 0) progressed = true;
     }
     catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return false; throw error; }

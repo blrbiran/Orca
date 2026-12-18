@@ -14,7 +14,10 @@ import { PAUSE_LINE_MULTIPLE, pauseLineFor, taskExpectation } from "./expectatio
 import { refuseClarifying } from "./requirementRecords.js";
 import { commandSuccess, readStopIntent } from "./stopIntent.js";
 import { continueRestartsFresh, USAGE_PAUSE_FRESH_START } from "./driveRecord.js";
-import { hasOptionalTaskPolicy, inheritedWorkUsage } from "./fundedAllowance.js";
+import { CONTINUATION_MIN_TOKENS, continuesCeilingStop, hasOptionalTaskPolicy, hasTokenPolicy, inheritedWorkUsage, jointFunding } from "./fundedAllowance.js";
+import { expectationModelApplies } from "./expectationModel.js";
+import { allWork } from "./queries.js";
+import { reconcileWaitTokens } from "./liveCeiling.js";
 import { retryFundingOf } from "./retryFunding.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
@@ -24,13 +27,14 @@ import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from
  * is settled recoverable with its work (the caller committed its partial candidate), and its task continues from that
  * checkpoint on its next claim -- the allowance path's mechanism (`allowancePredecessorRunId`), so a continuation keeps
  * the stopped run's work:
- * - cause `group`: with at least AUTO_CONTINUE_MIN_TOKENS of free headroom the task is ready again at once; below that it
- *   waits as `groupCapStop` until a person tops the group up (webService setLimit), so a claim never starts with a ceiling
- *   too small to do anything;
+ * - cause `group`: the task is parked (`groupCapStop`) and the funding calculation decides at once, and again on every
+ *   driver pass and set-limit, whether it continues (reconcileParkedWork, spec 2026-12-18 D3) -- a continuation is never
+ *   claimed with less than CONTINUATION_MIN_TOKENS (AUTO_CONTINUE_MIN_TOKENS), and a person is asked only when nothing
+ *   in the group can return budget (groupCapWait);
  * - cause `pause-line`: the task waits as `usagePause` for a person or an orchestrating agent to continue or stop it.
  * A `task-cap` stop (a person's hard cap) is not routed here: it ends exhausted as today, with no pause line (§10.3).
  */
-export const AUTO_CONTINUE_MIN_TOKENS = 1_000_000;
+export const AUTO_CONTINUE_MIN_TOKENS = CONTINUATION_MIN_TOKENS;
 export type CeilingStop = NonNullable<ExecutionReport["liveCeilingStop"]>;
 export type CeilingStopOutcome = "auto-continued" | "group-cap-reached" | "usage-paused";
 
@@ -68,13 +72,17 @@ export function classifyCeilingStop(store: ControlStore, run: { runId: string; g
       body: { usedTokens, expectationTokens, ratio: expectationTokens === null ? null : ratioOf(usedTokens, expectationTokens), line: line?.line ?? stop.tokens, phase: stop.phase, at: stop.at } });
     outcome = "usage-paused";
   } else {
-    const headroom = groupHeadroom(group);
-    const autoContinued = !stopped && (headroom === null || headroom >= AUTO_CONTINUE_MIN_TOKENS);
-    if (autoContinued) { work.status = "ready"; delete work.groupCapStop; }
-    else { work.status = "blocked"; work.groupCapStop = { runId: run.runId, at, observedTokens: stop.observedTokens }; }
+    // Spec 2026-12-18 D3: parked first, always; whether it continues is the funding calculation's call (reconcileParkedWork,
+    // the same rule every driver pass and set-limit apply) -- no separate headroom shortcut here.
+    work.status = "blocked"; work.groupCapStop = { runId: run.runId, at, observedTokens: stop.observedTokens };
+    saveWork(store, run.groupId, work as never);
+    const autoContinued = !stopped && reconcileParkedWork(store, at, run.groupId).revived.includes(run.workItemId);
     recordActivity(store, { groupId: run.groupId, taskId: run.taskId, runId: run.runId, kind: "group-cap-reached",
-      body: { observedTokens: stop.observedTokens, ceilingTokens: stop.tokens, headroomTokens: headroom, autoContinued, phase: stop.phase, at: stop.at } });
+      body: { observedTokens: stop.observedTokens, ceilingTokens: stop.tokens, headroomTokens: groupHeadroom(group), autoContinued, phase: stop.phase, at: stop.at } });
     outcome = autoContinued ? "auto-continued" : "group-cap-reached";
+    const after = readGroup(store, run.groupId);
+    if (!after.stopped && (after as { status?: string }).status !== "blocked") { (after as { status?: string }).status = "running"; saveGroup(store, after); }
+    return outcome;
   }
   saveWork(store, run.groupId, work as never);
   const after = readGroup(store, run.groupId);
@@ -125,7 +133,12 @@ export function ceilingStopWait(store: ControlStore, groupId: string, run: { run
   const cap = work.groupCapStop as { runId?: string; observedTokens?: number } | undefined;
   const limit = (readGroup(store, groupId).limit as { tokens: number | null }).tokens;
   if (cap?.runId === run.runId && limit !== null) {
-    return `live-ceiling-stop:group-cap:the group's token limit (${limit}) stopped this run at ${cap.observedTokens ?? 0} tokens; raise it and the task continues with its work:orca group set-limit ${groupId} --limit ${limit + Math.max(1, cap.observedTokens ?? 0)} --as-person`;
+    // #717/#718 spec D4: one group-level answer -- nobody is asked while budget can still come back.
+    const wait = groupCapWait(store, groupId);
+    if (wait?.state === "releasable") return `live-ceiling-stop:group-cap-waiting:this run stopped at its share of the group's budget (${cap.observedTokens ?? 0} tokens) while other work still holds budget; it continues with its work when that budget returns -- nothing to do`;
+    if (wait?.state === "continues") return `live-ceiling-stop:group-cap-waiting:the group's budget funds this task again; it continues with its work on the next driver pass -- nothing to do`;
+    const parked = wait === null ? "" : ` (${wait.taskIds.length} parked: ${wait.taskIds.join(", ")})`;
+    return `live-ceiling-stop:group-cap:the group's token limit (${limit}) stopped this run at ${cap.observedTokens ?? 0} tokens; one raise continues every parked task${parked} with its work:${wait?.next ?? groupCapRaise(groupId, limit, cap.observedTokens)}`;
   }
   const pause = work.usagePause as { runId?: string } | undefined;
   if (pause?.runId === run.runId) return `live-ceiling-stop:pause-line:the task's pause line stopped this run; decide:orca task decide-usage ${groupId} ${run.taskId ?? run.workItemId} --decision continue`;
@@ -158,7 +171,10 @@ export function ceilingStopExits(store: ControlStore, groupId: string, work: Rec
   }
   if (work.status !== "blocked") return null;
   if (cap !== undefined) {
-    return { runId, cause: "group", next: [groupCapRaise(groupId, limit, cap.observedTokens), accept] };
+    // #717/#718 spec D4: the group-level raise, and none while budget can come back without a person.
+    const wait = groupCapWait(store, groupId);
+    const raise = wait === null || wait.state === "unknown" ? groupCapRaise(groupId, limit, cap.observedTokens) : wait.next;
+    return { runId, cause: "group", next: raise === null ? [accept] : [raise, accept] };
   }
   return { runId, cause: "pause-line", next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`, accept] };
 }
@@ -245,18 +261,85 @@ export function applyUsagePauseDecide(deps: { store: ControlStore; admissionGate
 }
 
 /**
- * Spec §2.1 "after the person tops up the group, tasks continue": inside set-limit's transaction, every task of the group
- * waiting at the group cap is ready again (it continues from its stopped run on its next claim). Answers their ids.
+ * #717/#718 (spec 2026-12-18-funding-derived-cap-wait-design.md D3): a task parked at the group cap is not a frozen verdict.
+ * Every driver pass (after returned reservations are counted) and every set-limit re-decides it with the claim's own funding
+ * calculation, in one write: a parked task the decision funds at its continuation minimum is ready again (its claim resumes
+ * the stopped attempt); a ready group-slice continuation the group's budget refuses is parked again, so no unfunded
+ * continuation holds a start wake or suppresses live raises. A parked task whose own grant is exhausted is the #513 shape
+ * (ready, its exit is a task top-up), never a group-cap wait. Only expectation-model groups with an optional token policy; a
+ * group the calculation does not evaluate (stopped, stop intent, recovery-blocked, usage unknown, archived) is left as it is.
+ * Call inside a transaction. No candidate rows: no funding work at all.
  */
-export function continueGroupCapStops(store: ControlStore, groupId: string): string[] {
-  const continued: string[] = [];
-  for (const row of store.db.prepare("SELECT id,body FROM work_items WHERE group_id=? ORDER BY id").all(groupId)) {
-    const work = JSON.parse(String(row.body)) as Record<string, unknown> & { status: string };
-    if (work.groupCapStop === undefined || work.status !== "blocked") continue;
-    delete work.groupCapStop;
-    work.status = "ready";
-    saveWork(store, groupId, work as never);
-    continued.push(String(row.id));
+export function reconcileParkedWork(store: ControlStore, at: number, onlyGroupId?: string): { revived: string[]; parked: string[] } {
+  const revived: string[] = [], parked: string[] = [];
+  const groupIds = store.db.prepare("SELECT DISTINCT group_id FROM work_items WHERE (json_extract(body,'$.status')='blocked' AND json_extract(body,'$.groupCapStop') IS NOT NULL)"
+    + " OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL) ORDER BY group_id").all()
+    .map((row) => String(row.group_id)).filter((groupId) => {
+      if (onlyGroupId !== undefined && groupId !== onlyGroupId) return false;
+      try { return expectationModelApplies(readGroup(store, groupId)) && hasTokenPolicy(store, groupId); } catch { return false; }
+    });
+  if (groupIds.length === 0) return { revived, parked };
+  const funding = jointFunding(store, at, { includeParked: true });
+  for (const groupId of groupIds) {
+    if (!funding.evaluated.has(groupId)) continue;
+    const { funded, refused, skipped } = funding.of(groupId);
+    for (const item of allWork(store, groupId)) {
+      if (item.kind !== "task" || store.db.prepare("SELECT 1 FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(groupId, item.workItemId)) continue;
+      const work = item as unknown as Record<string, unknown> & { status: string; workItemId: string; taskId?: string | null };
+      if (work.status === "blocked" && work.groupCapStop !== undefined && (funded.has(work.workItemId) || skipped.get(work.workItemId) === "grant-exhausted")) {
+        delete work.groupCapStop;
+        work.status = "ready";
+        saveWork(store, groupId, work as never);
+        revived.push(work.workItemId);
+      } else if (work.status === "ready" && refused.get(work.workItemId)?.reason === "group-budget-unavailable" && continuesCeilingStop(store, groupId, work)) {
+        const runId = String(work.allowancePredecessorRunId);
+        const run = JSON.parse(String(store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId)!.body)) as { liveCeilingStop?: { observedTokens?: number } };
+        work.status = "blocked";
+        work.groupCapStop = { runId, at, observedTokens: run.liveCeilingStop?.observedTokens ?? 0 };
+        saveWork(store, groupId, work as never);
+        parked.push(work.workItemId);
+      }
+    }
   }
-  return continued;
+  return { revived, parked };
+}
+
+/** Spec D4: the group-level answer to tasks parked at the group cap. */
+export interface GroupCapWait {
+  /** Every parked task, in task order. */
+  taskIds: string[];
+  /**
+   * releasable: a working run or a reconciliation can still return budget, nobody is asked yet; limit: one set-limit
+   * continues all of them; spend-cap: a spend cap, not the group limit, refuses them; continues: the current limit already
+   * funds them (the next driver pass continues them); unknown: the group is not evaluated now (stopped, recovery, unknown usage).
+   */
+  state: "releasable" | "limit" | "spend-cap" | "continues" | "unknown";
+  /** The smallest group limit (per limited dimension) at which every parked task is funded; null when not computable. */
+  requiredLimit: { tokens: number | null; activeMs: number | null; attempts: number | null; sessions: number | null } | null;
+  /** The one command that continues all of them (state `limit`), else null. */
+  next: string | null;
+}
+export function groupCapWait(store: ControlStore, groupId: string, at: number = store.now()): GroupCapWait | null {
+  const taskIds: string[] = [];
+  for (const item of allWork(store, groupId)) {
+    const work = item as unknown as { kind: string; status: string; groupCapStop?: unknown; taskId?: string | null; workItemId: string };
+    if (work.kind === "task" && work.status === "blocked" && work.groupCapStop !== undefined) taskIds.push(work.taskId ?? work.workItemId);
+  }
+  if (taskIds.length === 0) return null;
+  let releasable = reconcileWaitTokens(store, groupId) > 0;
+  for (const row of store.db.prepare("SELECT body FROM runs WHERE group_id=? AND active=1").all(groupId)) {
+    const body = JSON.parse(String(row.body)) as { drive?: { blockedAt?: string | null }; abandon?: unknown };
+    if ((body.drive?.blockedAt ?? null) === null && body.abandon === undefined) releasable = true;
+  }
+  if (releasable) return { taskIds, state: "releasable", requiredLimit: null, next: null };
+  const funding = jointFunding(store, at, { includeParked: true });
+  if (!funding.evaluated.has(groupId)) return { taskIds, state: "unknown", requiredLimit: null, next: null };
+  const mine = funding.of(groupId), required = mine.requiredLimit;
+  if (mine.otherBinder) return { taskIds, state: "spend-cap", requiredLimit: required, next: null };
+  const limit = readGroup(store, groupId).limit as Record<"tokens" | "activeMs" | "attempts" | "sessions", number | null>;
+  const short = (["tokens", "activeMs", "attempts", "sessions"] as const).filter((k) => limit[k] !== null && required[k] !== null && required[k]! > limit[k]!);
+  if (short.length === 0) return { taskIds, state: "continues", requiredLimit: required, next: null };
+  const raised = short.length === 1 && short[0] === "tokens" ? String(required.tokens)
+    : `'${JSON.stringify(Object.fromEntries((["tokens", "activeMs", "attempts", "sessions"] as const).map((k) => [k, limit[k] === null ? null : Math.max(limit[k]!, required[k] ?? 0)])))}'`;
+  return { taskIds, state: "limit", requiredLimit: required, next: asPerson(`orca group set-limit ${groupId} --limit ${raised}`) };
 }

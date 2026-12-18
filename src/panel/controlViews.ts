@@ -28,7 +28,7 @@ import { readAgentPreferences } from "../control/agentPreferences.js";
 import { liveUsageSchema, peerCode, sessionCleanupSchema } from "../control/ccloopPort.js";
 import { groupExecutionPending } from "../control/executionPending.js";
 import { nextClaimableTask } from "../control/webDispatch.js";
-import { ceilingStopExits } from "../control/usagePause.js";
+import { ceilingStopExits, groupCapWait } from "../control/usagePause.js";
 import { dependencyReady } from "../control/dependencyReady.js";
 import { readDebugMark } from "../control/debugGroup.js";
 import { dirWorkspaceOf, groupRepoId, readPlacement } from "../control/dirGroup.js";
@@ -945,6 +945,8 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     // Tester follow-up G spec §2.1/§2.5, #432, #478: a task waiting on a budget decision says so, with what answers it --
     // the same commands as the task's budgetState.next (#668: budgetWaitOf is the one derivation).
     const wait = budgetWaitOf(store, groupId, taskId, work as Record<string, unknown> | undefined, () => tokens(body.limit));
+    // #717/#718: a group-cap wait that budget can still answer by itself is not the group's failure (nor is its run's stop).
+    if (wait?.cause === "group-cap-waiting") continue;
     if (wait !== null) {
       firstFailure = { taskId, cause: wait.cause, next: wait.next[0]!, ...(wait.next.length > 1 ? { alternatives: wait.next.slice(1) } : {}),
         ...(wait.cause === "usage-paused" && continueRestartsFresh(store, work as never) ? { note: USAGE_PAUSE_FRESH_START } : {}) };
@@ -1871,7 +1873,7 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
  * run's attempt (usagePause.ts ceilingStopExits). The group cap's raise is groupCapRaise's figure. Null with no wait.
  */
 function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, limitTokens: () => number | null):
-  { cause: "usage-paused" | "usage-stopped" | "group-cap-reached"; next: string[] } | null {
+  { cause: "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting"; next: string[] } | null {
   if (work?.status !== "blocked") return null;
   const accept = (): string[] => {
     const command = ceilingStopExits(store, groupId, work)?.next.at(-1);
@@ -1880,8 +1882,13 @@ function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work
   if (work.usagePause !== undefined) return { cause: "usage-paused", next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`,
     `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept()] };
   if (work.usageStopped !== undefined) return { cause: "usage-stopped", next: [`orca task retry ${groupId} ${taskId} --as-person`] };
-  if (work.groupCapStop !== undefined) return { cause: "group-cap-reached",
-    next: [groupCapRaise(groupId, limitTokens(), (work.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()] };
+  if (work.groupCapStop !== undefined) {
+    // #717/#718 spec 2026-12-18 D4: one group-level answer; nobody is asked while budget can come back without a person.
+    const wait = groupCapWait(store, groupId);
+    if (wait !== null && wait.state !== "limit" && wait.state !== "unknown") return { cause: "group-cap-waiting", next: accept() };
+    return { cause: "group-cap-reached",
+      next: [wait?.next ?? groupCapRaise(groupId, limitTokens(), (work.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()] };
+  }
   return null;
 }
 

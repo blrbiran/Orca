@@ -12,6 +12,7 @@ import { awaitingPersonConfirm, type PersonConfirmCode } from "../control/autoCo
 import type { ImportDefaults } from "../control/planImport.js";
 import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type OverviewDestinationV1 } from "../control/webProtocol.js";
 import { BUSY_WORK, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
+import { groupCapWait, type GroupCapWait } from "../control/usagePause.js";
 import { membershipIds, type MembershipRead } from "../control/groupMembershipProjection.js";
 
 type Source = NonNullable<ReturnType<typeof readOverviewGroupSource>>;
@@ -178,8 +179,15 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // Tester #328 residual: a decision a task's agent recorded that the landing refused to tier 0 waits for a person to
     // approve or reject it (the task's decisions, or `orca decision approve|reject`); the row names how many, per task.
     for (const { taskId, count } of summary.card?.tier0Pending ?? []) add("task-attention", groupId, repoId, `decision-tier0-pending:${count}`, groupDestination("problem", taskId), `tier0-decisions:${taskId ?? ""}`, taskId);
+    let capWait: GroupCapWait | null | undefined;
     for (const work of workItems) {
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
+      // #717/#718 spec 2026-12-18 D4: a task parked at the group cap is not yours while budget can come back without you
+      // (or the limit already funds it again); a spend cap that refuses it has its own row.
+      if (work.status === "blocked" && (work as { groupCapStop?: unknown }).groupCapStop !== undefined) {
+        capWait ??= groupCapWait(store, groupId);
+        if (capWait !== null && capWait.state !== "limit" && capWait.state !== "unknown") continue;
+      }
       if (work.status === "blocked" || work.status === "held" || run?.state === "blocked") {
         if (run !== undefined) attendedRuns.add(run.runId);
         // The needs-you rule: a task the escalation ladder is still debugging or rerunning is Orca's, not yet yours.
