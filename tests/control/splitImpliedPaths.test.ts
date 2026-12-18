@@ -142,6 +142,18 @@ describe("the requirement's own delivery units against the draft (#385)", () => 
     expect(requirementUnitProblems(DOCUMENT, correct)).toEqual([]);
   });
 
+  // Tester #739 (a): a paragraph listing several units gave every unit every path on the line (51 false positives on
+  // views-dogfood-20261218-1). A label opens its own clause only where a clause starts; a label mentioned inside another
+  // unit's clause ("depends on T1") is a reference. Mutation: go back to whole lines -> T1 gets src/b.js, red.
+  it("splits a line into clauses at the unit labels that start one (#739)", () => {
+    const out = { tasks: [unit("T1", ["src/a.js", "test/a.test.js"]), unit("T2", ["src/b.js"]), unit("T3", ["src/c.js"])], notes: "" };
+    expect(requirementUnitProblems("T1 builds src/a.js and test/a.test.js; T2 builds src/b.js, and T3 builds src/c.js.", out)).toEqual([]);
+    expect(requirementUnitProblems("- T1 builds src/a.js\n- T2 depends on T1 and builds src/b.js\nT3: src/c.js", out)).toEqual([]);
+    // a single-unit line still owns a path written before its label, and a real miss is still named
+    expect(requirementUnitProblems("src/d.js belongs to T1.", out)).toEqual([{ unit: "T1", problem: "path", path: "src/d.js" }]);
+    expect(requirementUnitProblems("T1 builds src/a.js; T2 builds src/c.js", out)).toEqual([{ unit: "T2", problem: "path", path: "src/c.js" }]);
+  });
+
   it("a unit label may be carried by its lettered tasks (T2a/T2b), and a multi-directory draft has none", () => {
     const lettered = { tasks: [unit("T1", ["src/lock-model.js", "src/lock-store.js"]), unit("T2a", ["src/matcher.js"]), unit("T2b", ["src/actions.js"]), unit("T3", ["src/lock-engine.js"]), unit("T4", ["src/lock-render.js"]), unit("T5", ["README.md"]), unit("T6", ["test/lock-integration.test.js"])], notes: "" };
     expect(requirementUnitProblems(DOCUMENT, lettered)).toEqual([]);

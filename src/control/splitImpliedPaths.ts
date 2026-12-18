@@ -127,16 +127,44 @@ export function requirementUnitProblems(document: string, output: SplitOutput | 
   if (tasks.some((task) => "writes" in task)) return [];
   const labels = [...new Set([...document.matchAll(/(?<![\w/-])T(\d{1,2})(?![\w/-])/g)].map((match) => `T${match[1]}`))];
   if (labels.length === 0) return [];
+  const clauses = unitClauses(document);
   const problems: RequirementUnitProblem[] = [];
   for (const label of labels) {
     const own = tasks.filter((task) => task.taskId === label || new RegExp(`^${label}(?![0-9])`).test(task.taskId));
     if (own.length === 0) { problems.push({ unit: label, problem: "missing" }); continue; }
-    const clause = document.split("\n").filter((line) => new RegExp(`(?<![\\w/-])${label}(?![\\w-])`).test(line)).join("\n");
-    const named = [...new Set([...clause.matchAll(GOAL_PATH)].map((match) => match[0]))].filter(exactShape);
+    const named = [...new Set([...(clauses.get(label) ?? "").matchAll(GOAL_PATH)].map((match) => match[0]))].filter(exactShape);
     const owned = own.flatMap((task) => targetsOf(task).map(normal));
     for (const path of named) if (!owned.some((target) => coversShape(target, path))) problems.push({ unit: label, problem: "path", path });
   }
   return problems;
+}
+
+const UNIT_LABEL = /(?<![\w/-])T(\d{1,2})(?![\w/-])/g;
+// What precedes a label that opens a clause: the start of a line or list item, or a clause separator (and its "and"/"then").
+const CLAUSE_OPENS = /(?:^\s*(?:[-*•]|\d+[.)])?\s*|[;,.:(]\s*(?:and\s+|then\s+)?)$/i;
+
+/**
+ * Tester #739 (a): the text of each unit's clauses. A line used to be the clause of every label on it, so a paragraph
+ * listing several units gave every unit every path (51 false positives). A label opens a clause where a clause starts
+ * (line or list item start, after `;` `,` `.` `:` `(`), and the clause runs to the next such label or the line's end; a
+ * label inside another clause ("depends on T1") is a reference. A line where no label opens a clause belongs whole to its
+ * one label, or to none when it names several.
+ */
+function unitClauses(document: string): Map<string, string> {
+  const clauses = new Map<string, string>();
+  const add = (label: string, text: string) => clauses.set(label, `${clauses.get(label) ?? ""}\n${text}`);
+  for (const line of document.split("\n")) {
+    const hits = [...line.matchAll(UNIT_LABEL)];
+    if (hits.length === 0) continue;
+    const opens = hits.filter((hit) => CLAUSE_OPENS.test(line.slice(0, hit.index)));
+    if (opens.length === 0) {
+      const named = new Set(hits.map((hit) => `T${hit[1]}`));
+      if (named.size === 1) add([...named][0]!, line);
+      continue;
+    }
+    opens.forEach((hit, i) => add(`T${hit[1]}`, line.slice(i === 0 ? 0 : hit.index, opens[i + 1]?.index ?? line.length)));
+  }
+  return clauses;
 }
 
 /** Tester #385: the hint's one line, as `requirement show` prints it. */
