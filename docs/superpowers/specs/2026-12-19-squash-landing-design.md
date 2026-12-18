@@ -290,3 +290,101 @@ left alone unless a selected test fails on it. Gate: `npm test -- --base main` (
 Verification status of this spec: the git behaviours it relies on (a clean merge's `git show` is empty under `--cc`;
 `git revert` of a merge needs `-m`; `rebase` without `--rebase-merges` drops merge commits; `commit-tree` accepts an
 unchanged tree) are git's documented behaviour and were **not** re-run in this session — T3, T4, T6 and T8 observe them.
+
+---
+
+## Rev 2 — corrections after the independent review (2026-12-19, same session; base `aa3484e27`)
+
+The text above is kept verbatim. The coordinator adopted every review finding; each correction below supersedes the section it
+names. Where rev 1 and rev 2 disagree, rev 2 holds.
+
+### R2-B1 (supersedes §5 "the search" and "No reachable-but-unknown block")
+
+- `findLanding` drops `--first-parent`: one `git log --format=%H%x00%P%x00%B%x1e <base>..<tip>` over **all** commits in the
+  range. A commit Orca made that a person's merge moved onto a side branch is still Orca's landing and is adopted.
+- Hit, in order of `git log --reverse --topo-order` (oldest first): a message with the exact line `Orca-Run: <runId>`, or a
+  commit with exactly two parents whose second is the attempt (pre-#277 merges).
+- **One narrow block stays.** No hit, but `.decisions/<runId>.jsonl` is in the tip's tree: the run's ledger landed but no
+  commit names the run (a person rewrote the message, or folded the landing into another commit with an
+  interactive-rebase `fixup`, which keeps only the other commit's message and so drops the trailer). Orca cannot name the landing and must not land twice, so it throws
+  `recovery-blocked: landing-outcome-unknown`. Dir-flow groups write no `.decisions/` file and are unaffected (they re-land,
+  as §5 says). No hit and no ledger file: nothing of the run landed; D produces it.
+- New criterion T15: after a death at `D-after-cas`, the landing commit S is moved off the first-parent chain (the branch is
+  reset to a commit that merges S as its second parent); a restart must adopt S or block, never make a second landing.
+  Mutations: restore `--first-parent` (→ a second landing, red); remove the ledger guard with S's trailer stripped (→ a second
+  landing, red).
+
+### R2-S1 (completes §9's inventory)
+
+Also rewritten (they assert `^2` or the merge shape of a driver landing): `acceptAttemptLanding.test.ts:115-118`,
+`changeSizedReaders.test.ts:117`, `driverDecisions.test.ts:39,92,140`, `driverHandoff.test.ts:487,524`,
+`driverPostMergeRecord.test.ts:44`, `tests/flow/reconcileFlowDecisions.test.ts:71`, `debugRepro.test.ts:521`.
+`driverPostMergeRecord.test.ts:130-135`'s check script exits 0 when `HEAD^2` is missing (that is how it tells ccloop's attempt
+run from the post-merge run); under squash it would never go red. It is rewritten to read the attempt from the landing's
+`Orca-Attempt` trailer (absent in ccloop's own run → exit 0) and to diff explicitly: the sibling's side is `attempt..HEAD`,
+the task's own side is `merge-base(HEAD^1, attempt)..attempt`.
+Checked and left unchanged: `tests/control/fixtures/crashCase.ts:29` counts merges on `orca/w` made by the old scheduler's
+landing-intent path (`recovery.ts` → `schedulerBridge.ts`), not by the driver; `multiDirLandingJournal.test.ts:48` counts the
+group-level integration's merges (`multiLanding.ts`), which stay merges (§7).
+
+### R2-S2 (supersedes §6.1)
+
+`otherSideOfWeb` reads the other run's change as `netChangeSet(targetRepo, ${landed}^1, landed)`: the net change that landing
+made on the branch. It holds for both shapes (a merge's first parent and a squash commit's only parent are the tip it landed
+on), needs only the branch's own objects, and so a reconciliation never depends on attempt retention. The only extra paths it
+can name are `.decisions/<that run>.jsonl`, which no conflict ever involves (one file per run).
+
+### R2-S3 (supersedes §4 "Pin before publish")
+
+`pinLanding(repo, runId, attemptSha)` = `pinAttempt(repo, repo, runId, attemptSha)`; a refusal throws
+`ControlError("recovery-blocked", "run-ref-conflict:<held sha>")`, which the driver records as the step's block. It runs
+immediately before each compare-and-swap that publishes a landing, after any post-merge check, so a pin is left behind
+without a landing only when that swap finds the tip moved (and the next round lands the same attempt):
+
+| Path | Where |
+|---|---|
+| D, fresh produce (`landOnTip` callback in `stepD`) | at the end of the produce callback, after the commit is made and only when it is returned for an immediate swap (not when the check is deferred) |
+| D, deferred post-merge check (`stepD`, `checked.old === old`) | before its `compareAndSwap` |
+| D-multi (`stepDMulti`) | once per produced directory, in that directory's repository with that directory's attempt, after the plan is journaled and before the swap loop |
+| R (`finishReconcile`) | in `targetRepo` with `drive.attemptSha` (its objects are there: D fetched the incoming ref before the conflict), before `landOnTip` |
+| Operator acceptance (`mergeOnTip`) | after the incoming ref is set, for the accepted sha |
+
+v2 runs were pinned at C with `runRef.sha === attemptSha` (`executionDriver.ts:1245-1248,1265-1268`), so every D/R pin of a
+v2 run is a `rev-parse` no-op; it pins only v1 runs. Acceptance: a v2 snapshot's attempt was pinned by
+`ensureSnapshotV2Pinned` to the same ref, so the second pin is a no-op. A v1 snapshot is rebuilt as a new commit; a
+`run-ref-conflict` would need a v1 run (none since ccloop reads v2) whose D pin was taken and whose swap then never happened
+before the run was settled failed (a moved tip retries D; only a later post-merge or conflict block can follow). If it
+happens it refuses the acceptance with `run-ref-conflict:<sha>` by name rather than moving the ref.
+The comment at `driverLanding.ts:401` ("The attempt is an ancestor of the tip here") becomes: the recovered landing's run is
+still `collected`, so its `refs/orca/incoming/<runId>` (cleanup has not run) and, for v2, `refs/orca/runs/<runId>` keep the
+attempt's objects in `targetRepo`; `guardedOffPlan` diffs `base..attemptSha` there and, being information only, logs and
+records nothing if it cannot.
+
+### R2-S4 (supersedes T13)
+
+T13 proves reachability, not presence: after the v1 run's cleanup, `git -c gc.reflogExpire=now reflog expire --all` and
+`git gc --prune=now` in the target, then `cat-file -e <attempt>` succeeds. Mutation: skip the pin → the object is pruned, red.
+
+### R2-S5 (amends T3, T4)
+
+T3 and T4's mutation: produce with `git commit` (a merge) again → T3 fails ("is a merge but no -m option") and T4's
+`git show` lists nothing.
+
+### Nits
+
+- N1: the single rule is `landingCommit(repo, tree, old, message)` with the message built by one function from
+  `(store, run, kind, attemptSha, suffix)`; `write-tree` stays with the worktree callers (D, D-multi, acceptance). R passes the
+  reconciled tree.
+- N2: trailer matching is the exact, unindented line `Orca-Run: <runId>` (no trimming), in one leaf helper used by
+  `findLanding` and `dirPlacement.ts`. `git commit --fixup`/autosquash keeps only the target's message, so a fixup of a landing
+  drops nothing, but squashing a landing *into* another commit drops its trailer (→ the R2-B1 ledger guard).
+- N3: honest cost: today the common case (nothing landed yet) is one `merge-base --is-ancestor`; now it is one `git log` that
+  reads every commit message in `base..tip` (the group's landings plus any person commits since the run's base; a
+  continuation keeps its predecessor's base, so the range can span the group's whole history). One process, O(commits in
+  range) bytes; for a group of tens to hundreds of tasks this is milliseconds, but it is more than today.
+- N4: the undo is runnable as written:
+  `git revert --no-edit $(git log -1 --format=%H --grep='^Orca-Run: <runId>$' orca/<groupId>)`, made by one function and used
+  by acceptance and debug closing. `src/ledger/undoExecutable.ts` accepts it (`revert` followed by `--no-edit` is the command
+  shape, `hasCommandShape`).
+- N5: `criteriaReview.ts:76` says `git diff <landed>^1 <landed>` (correct for both shapes).
+- N6, N7: their text did not reach the spec author in this session; to be recorded by the coordinator.
