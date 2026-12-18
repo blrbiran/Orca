@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { readClaudeCodeTranscript } from "./claudeCode.js";
 import { DEFAULT_THRESHOLDS, type LevelConfig, LevelConfigRejection, loadLevelConfig } from "./config.js";
-import type { Thresholds } from "./trigger.js";
+import type { ConfiguredThresholds } from "./trigger.js";
 import type { NoReading, Reading } from "./types.js";
 
 /** The one place that turns (repository, session, transcript) into a reading — shared by the hook and by checkpoint write. */
@@ -9,7 +9,7 @@ export async function readLevel(
   repo: string,
   sessionRef: string,
   transcriptPath: string,
-): Promise<{ input: Reading | NoReading; thresholds: Thresholds }> {
+): Promise<{ input: Reading | NoReading; thresholds: ConfiguredThresholds }> {
   const none = (reason: string): NoReading => ({ kind: "no-reading", runtime: "claude-code", sessionRef, reason });
   let config: LevelConfig;
   try {

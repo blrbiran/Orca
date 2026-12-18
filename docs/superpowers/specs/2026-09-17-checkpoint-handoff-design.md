@@ -237,3 +237,11 @@ NoReading = { runtime, sessionRef, reason }  // 绝不以 0 代替
 第 2 项 v1 的待人队列就是检查点的 `awaitingHuman` 字段，由 `resume` 列出，不接面板；第 4 项由计划的活体验收直接现测；
 第 5 项与 v1 无关（v1 只做 Claude Code）；第 6 项 v1 只实现 Claude Code；第 7 项清单见计划；
 第 8 项对 1M 窗口不发生，`usable` 压低时按 §4 已写的「T1 与 T2 重合按 T2 处理」，间距规则待第二个运行时。
+
+## 10. 更正：默认阈值改为窗口比例（#709，2026-12-18，基线 Orca `36f7d8fc`）
+
+§4 的 `T1 = min(330,000, usable)`、`T2 = min(450,000, usable)` 与 §9 第 8 项「对 1M 窗口不发生」原文保留。
+`.orca/level.json` 的 `windows` 里登记了 200K 的 Haiku，此时 T1 与 T2 都被压到窗口上限而重合，T1 档永不单独触发。
+默认值改为窗口比例 `t1 = 0.33 × windowTokens`、`t2 = 0.45 × windowTokens`（`src/level/config.ts`），1M 窗口上仍是 330,000／450,000；
+`usable` 截断照旧。`.orca/level.json` 的 `t1`／`t2` 可写 token 整数或 `{"fraction": x}`，写了就整键替换默认值；
+两键同形式时载入即拒绝 `t1 >= t2`，异形式按窗口逐次解析，重合按 §4 归 T2。

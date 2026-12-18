@@ -1,9 +1,16 @@
 import { levelOf } from "./types.js";
 import type { NoReading, Reading } from "./types.js";
 
+/** Resolved thresholds, in tokens of context-window occupancy. */
 export interface Thresholds {
   t1: number;
   t2: number;
+}
+/** A configured threshold: absolute tokens, or a share of the reading's model window. */
+export type Threshold = number | { fraction: number };
+export interface ConfiguredThresholds {
+  t1: Threshold;
+  t2: Threshold;
 }
 export type Band = 0 | 1 | 2;
 export interface Covering {
@@ -18,9 +25,16 @@ export interface ChainMode {
 export const CHAIN_ASK =
   'This session runs in an unattended chain: write an exit checkpoint with "chain": {"status": "continue", "why": "<one sentence>"} now, then end this session.';
 
-export function effectiveThresholds(reading: Reading, configured: Thresholds): Thresholds {
+function tokensOf(threshold: Threshold, windowTokens: number): number {
+  return typeof threshold === "number" ? threshold : Math.round(threshold.fraction * windowTokens);
+}
+
+export function effectiveThresholds(reading: Reading, configured: ConfiguredThresholds): Thresholds {
   const usable = reading.windowTokens - (reading.compactionReserveTokens ?? 0);
-  return { t1: Math.min(configured.t1, usable), t2: Math.min(configured.t2, usable) };
+  return {
+    t1: Math.min(tokensOf(configured.t1, reading.windowTokens), usable),
+    t2: Math.min(tokensOf(configured.t2, reading.windowTokens), usable),
+  };
 }
 
 // When the window pulls T1 and T2 together, a level at T1 is also at T2 and lands in band 2 (spec 4).
@@ -32,7 +46,7 @@ export function bandOf(level: number, effective: Thresholds): Band {
 
 export function decide(
   input: Reading | NoReading,
-  configured: Thresholds,
+  configured: ConfiguredThresholds,
   covering: Covering | null,
   writeCommand: string,
   chain?: ChainMode,

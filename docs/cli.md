@@ -719,8 +719,9 @@ how large `npm run verify` grows.
 ## Checkpoint handoff (subsystem D, v1: Claude Code)
 
 A development session in this repository learns its own context-window level from a `PostToolUse` hook
-(`.claude/settings.json` runs `orca dev level --hook claude-code`). At T1 (330,000 tokens by default) it is told to
-write a checkpoint; past T2 (450,000) it is told to hand off; when the level cannot be read it is told so on every call.
+(`.claude/settings.json` runs `orca dev level --hook claude-code`). At T1 (33% of the model's window by default,
+330,000 on a 1M window) it is told to write a checkpoint; past T2 (45%, 450,000 on 1M) it is told to hand off; when the
+level cannot be read it is told so on every call.
 
 - `orca dev checkpoint write --session <id> --transcript <path> --draft <file>` writes and commits
   `.orca/checkpoints/<run-id>.json`. The agent's draft carries judgment only (next steps, open items, what waits
@@ -728,7 +729,8 @@ write a checkpoint; past T2 (450,000) it is told to hand off; when the level can
 - `orca dev resume` starts the next session from the latest checkpoint reachable from HEAD and re-measures everything
   that may have changed, including publish state from `git ls-remote`.
 - Thresholds and model window sizes can be set in `.orca/level.json`; that file lives in the repository and is
-  unrelated to the per-user `~/.orca` store.
+  unrelated to the per-user `~/.orca` store. A threshold is either tokens (`"t1": 330000`) or a window share
+  (`"t1": {"fraction": 0.33}`); a configured key replaces its default.
 
 Design: `docs/superpowers/specs/2026-09-17-checkpoint-handoff-design.md`.
 
