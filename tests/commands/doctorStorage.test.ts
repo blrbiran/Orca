@@ -91,6 +91,24 @@ describe("#670 Slot A: orphan-groups check", () => {
     expect(check.fact).toContain("orca group orphans --details");
   });
 
+  // #670 (spec "not done" list): the automatic reclaim's first possible deletion date per seen orphan, so a person can
+  // hold one in time. Mutation: drop the dates -> red.
+  it("names when the automatic reclaim may first delete each orphan it has seen", async () => {
+    const w = await world([orphan("g1"), orphan("g2", true)]);
+    const { DatabaseSync } = await import("node:sqlite");
+    const { emptyAutoState, writeAutoState } = await import("../../src/control/orphanMeta.js");
+    const db = new DatabaseSync(join(w.stateDir, "control.sqlite"));
+    try {
+      const state = emptyAutoState();
+      state.seen = { g1: { firstSeenAt: Date.UTC(2026, 11, 18), passes: 1 } };
+      writeAutoState(db, state);
+    } finally { db.close(); }
+    const check = await orphanGroupsCheck(ctxFor(w.stateDir, w.projectsFile));
+    expect(check.fact).toContain("automatic reclaim may delete g1 from 2027-01-17");
+    expect(check.fact).toContain("--orphan-hold");
+    expect(check.fact).not.toContain("<dir>");
+  });
+
   it("is ok without orphans, but unknown without a store", async () => {
     const w = await world([]);
     expect(await orphanGroupsCheck(ctxFor(w.stateDir, w.projectsFile))).toMatchObject({ level: "ok", subject: "orphan-groups" });

@@ -210,11 +210,34 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
     const archived = orphans.filter(group => group.archived).length;
     const ids = orphans.slice(0, 5).map(group => storageIdentifier(group.groupId)).join(", ");
     return { level: "warn", subject,
-      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details --control-state-dir <dir>` };
+      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details --control-state-dir ${ctx.stateDirFlag}${await orphanReclaimDates(ctx.stateDirFlag)}` };
   } catch (error) {
     const detail = error instanceof StorageInspectionRefusal ? storageRefusalMessage(error) : scopedOrphanRefusal(error).message;
     return { level: "warn", subject, fact: `unknown: cannot classify orphans (${detail})` };
   }
+}
+
+/**
+ * #670 (spec 2026-12-18-orphan-gc-design.md, "not done" list): when the automatic reclaim will first be allowed to delete
+ * each orphan it has seen -- the later of first seen + TTL -- so a person can hold one before it goes. Read-only; empty
+ * when the store cannot be read or nothing was seen.
+ */
+async function orphanReclaimDates(stateDir: string): Promise<string> {
+  try {
+    const { DatabaseSync } = await import("node:sqlite");
+    const { readAutoState } = await import("../control/orphanMeta.js");
+    const { orphanSettingsOf } = await import("../control/orphanGc.js");
+    const db = new DatabaseSync(join(stateDir, "control.sqlite"), { readOnly: true });
+    try {
+      const ttl = orphanSettingsOf(db as never).ttlDays;
+      if (ttl === "off") return "; automatic reclaim is off";
+      const due = Object.entries(readAutoState(db).seen).map(([groupId, seen]) => ({ groupId, at: seen.firstSeenAt + ttl * 86_400_000 }))
+        .sort((a, b) => a.at - b.at);
+      if (due.length === 0) return "";
+      const listed = due.slice(0, 3).map((entry) => `${storageIdentifier(entry.groupId)} from ${new Date(entry.at).toISOString().slice(0, 10)}`).join(", ");
+      return `; automatic reclaim may delete ${listed}${due.length > 3 ? ` and ${due.length - 3} more` : ""} (keep one: orca orchestration set --orphan-hold <group>)`;
+    } finally { db.close(); }
+  } catch { return ""; }
 }
 
 /**
