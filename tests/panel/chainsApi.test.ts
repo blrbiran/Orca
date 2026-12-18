@@ -316,8 +316,10 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
     const s = await setup({ over: { chainTsxBin: wrapper } });
     await s.fake.scenario(1, DONE_SCENARIO);
     const res = await post(s.panel, "/api/chains", { repoKey: "chains", goal: "panel goal", maxSessions: 2, maxCostUsd: 1 });
-    expect(res.status).toBe(200);
-    const { chainId } = (await res.json()) as { chainId: string };
+    const started = (await res.json()) as { chainId: string };
+    // A refusal names its code and message (#678 triage): a red here must say which 500 it was.
+    expect(res.status, JSON.stringify(started)).toBe(200);
+    const { chainId } = started;
     expect(chainId).toMatch(/^chain-[0-9a-f]{8}$/);
     const view = await untilStopped(s.panel, s.repo, chainId);
     expect(view).toEqual({
@@ -484,8 +486,10 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
     const url = `http://127.0.0.1:${address.port}`;
     const p = { url, session: await login(url) };
     const res = await post(p, "/api/chains", { repoKey: "chains", goal: "external goal", maxSessions: 1, maxCostUsd: 1 });
-    expect(res.status).toBe(200);
-    const { chainId } = (await res.json()) as { chainId: string };
+    const started = (await res.json()) as { chainId: string };
+    // A refusal names its code and message (#678 triage): a red here must say which 500 it was.
+    expect(res.status, JSON.stringify(started)).toBe(200);
+    const { chainId } = started;
     expect((await untilStopped(p, s.repo, chainId)).chain.stop.reason).toBe("done");
     expect(await lockState(s.repo)).toEqual({ kind: "free" });
   }, 120_000);
