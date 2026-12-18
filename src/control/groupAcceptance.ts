@@ -5,6 +5,7 @@ import { checkPassed, intermittentOf, runCheckObserved, runCheckRecorded, type C
 import { testIdKey } from "ccloop/test-outcomes";
 import { acceptanceSetupDigest, readAcceptanceBaselineShape, readAcceptanceFailureIdentities, recordAcceptanceFailureIdentities, type AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
 import { existingTestChanges, type ExistingTestChanges } from "./acceptanceTestChanges.js";
+import { settleTestChanges } from "./testChangeApproval.js";
 import { groupRepoId, isDirGroup } from "./dirGroup.js";
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { isMultiGroup } from "./multiGroup.js";
@@ -65,7 +66,9 @@ export function saveAcceptance(store: ControlStore, groupId: string, record: Gro
  * `done` settles once the check is over, its scratch worktree removed included (driver stop() waits on it). `suite`: the
  * full-suite command it runs after the union (full suite spec 2026-11-12 §4), null when none was set as it started.
  */
-export interface GroupAcceptanceCheck { controller: AbortController; tip: string; suite: string | null; base: string; testChanges: ExistingTestChanges; settled: { outcome: AcceptanceOutcome } | { error: unknown } | null; done: Promise<void> }
+export interface GroupAcceptanceCheck { controller: AbortController; tip: string; suite: string | null; base: string; testChanges: ExistingTestChanges; settled: { outcome: AcceptanceOutcome } | { error: unknown } | null; done: Promise<void>;
+  /** #721 S7 (delivered checks only): the tip disposition's digest whose test bytes the delivered commit was found to hold. */
+  carry?: string }
 /** The union's outcome and, after it, the full suite's: each of its runs' exits (empty when it did not run). */
 export interface AcceptanceOutcome extends PostMergeOutcome {
   suiteExits: string[];
@@ -313,6 +316,8 @@ async function acceptGroup(deps: GroupAcceptanceDeps, checks: Map<string, GroupA
     deps.write(() => {
       saveAcceptance(store, groupId, record);
       recordActivity(store, { groupId, kind: "group-acceptance", body: { ...record } });
+      // #721 (spec R2.5 site 2): a carried disposition, or the review's decision, in the same write.
+      settleTestChanges(store, groupId, "acceptance");
     });
     return true;
   }
@@ -336,7 +341,7 @@ async function acceptGroup(deps: GroupAcceptanceDeps, checks: Map<string, GroupA
   // Full suite spec §4: the project's full-suite command as this check starts; with one set, a single landing is checked too.
   if (landedTaskCount(store, groupId) <= maxLandingsWithoutAcceptance(suite)) {
     const record = gateTestChanges({ tip, result: "not-needed", why: "single-landing", commands: [], at: store.now(), fullSuite: fullSuiteRecord(suite, repo, []) }, testChanges, base);
-    deps.write(() => saveAcceptance(store, groupId, record));
+    deps.write(() => { saveAcceptance(store, groupId, record); settleTestChanges(store, groupId, "acceptance"); });
     return true;
   }
   const baselineTip = base;

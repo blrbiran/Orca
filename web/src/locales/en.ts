@@ -1400,7 +1400,8 @@ export const en = {
       doneCount: "{{done}}/{{total}} tasks done",
       doneUnread: "tasks done: not read yet",
       acceptance: "acceptance: {{result}}",
-      acceptanceResult: { passed: "passed", "passed-relative": "passed (the failing check failed on the base too)", failed: "failed", "not-needed": "not needed", "not-run": "not run", "not-recorded": "not recorded", waived: "waived", "test-change-pending": "test change pending (person review required)" },
+      acceptanceResult: { passed: "passed", "passed-relative": "passed (the failing check failed on the base too)", failed: "failed", "not-needed": "not needed", "not-run": "not run", "not-recorded": "not recorded", waived: "waived", "test-change-pending": "test change pending (approve or restore the changed tests)" },
+      testChangesByReview: "test changes accepted by requirement review round {{roundNo}}",
       delivery: "Delivery",
       deliveryKind: {
         folder: "Written into the group's folder",

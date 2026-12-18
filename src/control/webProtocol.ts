@@ -1641,7 +1641,11 @@ const acceptanceTestChangesSchema = z.object({
   base: commitShaSchema.optional(), paths: z.array(nonemptyString), weakeningSignals: z.array(nonemptyString), digest: hashSchema.or(z.literal("")),
   error: z.string().max(2048).optional(),
   pendingResult: z.enum(["passed", "failed", "passed-relative", "not-needed", "not-run", "waived"]).optional(),
-  disposition: z.object({ tip: commitShaSchema, digest: hashSchema, by: nonemptyString, note: nonemptyString, at: safeInteger }).strict().optional(),
+  disposition: z.object({ tip: commitShaSchema, digest: hashSchema, by: nonemptyString, note: nonemptyString, at: safeInteger,
+    // #721: the review round that accepted the changes; the tip a delivered commit's disposition was carried from.
+    review: z.object({ roundNo: positiveSafeInteger, runId: idSchema.nullable() }).strict().optional(), carriedFrom: commitShaSchema.optional() }).strict().optional(),
+  // #721 (N3): why the review's counting round did not accept the pending changes.
+  reviewBlockers: z.object({ roundNo: positiveSafeInteger, blockers: z.array(nonemptyString) }).strict().optional(),
 }).strict();
 
 /** Tester #552: the automatic-confirm blockers a person must act on (autoConfirm.ts says why each is, or is not, here). */
@@ -1841,6 +1845,9 @@ export const groupSummarySchema = z
         leftToPerson: z.array(nonemptyString).optional(),
         // Tester #377: optional so a round recorded before it parses unchanged.
         relativePass: z.array(z.object({ criterionId: nonemptyString, command: nonemptyString, tipExits: z.array(nonemptyString), baseExits: z.array(nonemptyString) }).strict()).optional(),
+        // #721: the changed pre-existing tests the round was shown; optional so a round recorded before it parses unchanged.
+        testChanges: z.object({ tip: nonemptyString, digest: z.string(), blockers: z.array(nonemptyString),
+          answers: z.array(z.object({ path: nonemptyString, verdict: z.enum(["follows-requirement", "unexplained"]), criteria: z.array(z.string()), because: z.string() }).strict()) }).strict().optional(),
       }).strict()),
       autoFixRounds: safeInteger,
       accepted: z.object({ by: nonemptyString, note: z.string(), at: safeInteger }).strict().optional(),

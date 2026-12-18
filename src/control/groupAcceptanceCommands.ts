@@ -6,6 +6,7 @@ import { ControlError } from "./errors.js";
 import { acceptanceOf, deliveredAcceptanceOf, deliveredAcceptanceProblem, type DeliveredAcceptance, type GroupAcceptance } from "./groupAcceptanceRecord.js";
 import { commandSuccess } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
+import { keepTestChangeDisposition, writeTestChangeDisposition } from "./testChangeApproval.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 /**
@@ -47,6 +48,8 @@ export function applyRecheckAcceptance(deps: { store: ControlStore }, command: R
       const groupId = command.target.groupId;
       const { body, field, record } = failedRecord(deps.store, groupId);
       delete body[field];
+      // #721 S6: a test-change disposition on the removed record carries to the record the recheck writes for the same tree.
+      keepTestChangeDisposition(body, field, record);
       saveBody(deps.store, groupId, body);
       return commandSuccess(context, { kind: "acceptance-recheck-requested", groupId, tip: record.tip });
     },
@@ -92,14 +95,8 @@ export function applyAcceptTestChanges(deps: { store: ControlStore }, command: A
       }
       const by = settlingPersonFor(command.commandId);
       if (by === null) throw new ControlError("group-acceptance-person-required");
-      const result = pending.changes.pendingResult;
-      if (result === undefined) throw new ControlError("group-acceptance-test-change-not-pending");
-      const at = deps.store.now();
-      const accepted = { ...pending.record, result, testChanges: { ...pending.changes,
-        disposition: { tip: checked.tip, digest: checked.digest, by, note: command.payload.note, at },
-      } };
-      saveBody(deps.store, groupId, { ...body, [pending.field]: accepted });
-      recordActivity(deps.store, { groupId, kind: pending.field === "acceptance" ? "group-acceptance" : "delivered-acceptance", body: { ...accepted } });
+      // #721 N5: the one writer of a disposition (the review's round writes through it too).
+      writeTestChangeDisposition(deps.store, groupId, pending.field, checked, { by, note: command.payload.note });
       return commandSuccess(context, { kind: "test-changes-accepted", groupId, tip: checked.tip, digest: checked.digest });
     },
   }).body;

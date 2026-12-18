@@ -187,3 +187,54 @@ describe("recheck and waive a failed group acceptance (tester follow-up E §5)",
     } finally { await t.h.dispose(); }
   });
 });
+
+/**
+ * #721 (spec 2026-12-19 R2.5, R2.8): one carry rule for every principal, at both acceptance writes. A record re-written for
+ * the identical (tip, path digest) keeps the disposition it had -- across `recheck-acceptance` too -- and a pending record
+ * written after the review's round already explained it is accepted at the write, not left for a person.
+ */
+describe("a test-change disposition survives a re-written record (#721)", () => {
+  it("a person's disposition carries across recheck-acceptance to the record the full check writes again", async () => {
+    const before = "it('works', () => { expect(1).toBe(1); });\n";
+    const t = await driverHarness([{ taskId: "a", targetPaths: ["tests/**", "a"] }, { taskId: "b" }], {
+      requiredChecks: ["true"], files: (taskId) => (taskId === "a" ? { a: "a\n", "tests/existing.test.ts": `${before}// changed in the accepted run\n` } : { b: "b\n" }),
+    });
+    try {
+      mkdirSync(join(t.repo, "tests"), { recursive: true });
+      writeFileSync(join(t.repo, "tests", "existing.test.ts"), before);
+      git(t.repo, "add", "tests/existing.test.ts"); git(t.repo, "commit", "-qm", "test baseline");
+      await t.claim(); await t.claim();
+      const driver = t.driver();
+      await t.until(driver, () => (body(t).acceptance as { result?: string } | undefined)?.result === "test-change-pending", 400);
+      const pending = body(t).acceptance as { tip: string; testChanges: { digest: string } };
+      const command = t.h.command("accept-test-changes", { note: "the expanded test is intended", tip: pending.tip, digest: pending.testChanges.digest });
+      expect(await asOwner(command.commandId, () => t.service.acceptTestChanges(command))).toMatchObject({ result: { kind: "test-changes-accepted" } });
+      // The accepted record's own commands failed (as a pendingResult `failed` would leave it); the person asks for a recheck.
+      setAcceptance(t, { ...(body(t).acceptance as Record<string, unknown>), result: "failed" });
+      expect(t.service.recheckAcceptance(t.h.command("recheck-acceptance", {}))).toMatchObject({ result: { kind: "acceptance-recheck-requested" } });
+      expect(body(t).acceptance).toBeUndefined();
+      await t.until(driver, () => (body(t).acceptance as { result?: string } | undefined)?.result !== undefined, 400);
+      // mutation: drop keepTestChangeDisposition at recheck -> test-change-pending again, the person asked twice
+      expect(body(t).acceptance).toMatchObject({ tip: pending.tip, result: "passed", testChanges: { digest: pending.testChanges.digest,
+        disposition: { by: "user:owner", note: "the expanded test is intended" } } });
+      expect(body(t).keptTestChangeDisposition).toBeUndefined();
+    } finally { await t.h.dispose(); }
+  });
+
+  it("a pending record written after the review's round explained it is accepted at the write", async () => {
+    const { t, driver } = await pendingTestChange(); try {
+      const pending = body(t).acceptance as { tip: string; testChanges: { digest: string; paths: string[] } };
+      const path = pending.testChanges.paths[0]!;
+      const round = { roundNo: 1, tip: pending.tip, runId: null, at: 1, result: "passed", summary: "ok",
+        criteria: [{ id: "AC1", verdict: "met", evidence: [{ path: "a", line: 1 }], missing: null }],
+        testChanges: { tip: pending.tip, digest: pending.testChanges.digest, blockers: [], answers: [{ path, verdict: "follows-requirement", criteria: ["AC1"], because: "AC1 asks for it" }] } };
+      // The review's round exists; the acceptance record is then written again for the same tree (it was removed).
+      const current = body(t);
+      delete current.acceptance;
+      t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...current, requirementReview: { state: "passed", rounds: [round], autoFixRounds: 0 } }));
+      await t.until(driver, () => (body(t).acceptance as { result?: string } | undefined)?.result !== undefined, 120);
+      // mutation: drop settleTestChanges at the single-landing write -> test-change-pending
+      expect(body(t).acceptance).toMatchObject({ tip: pending.tip, result: "not-needed", testChanges: { disposition: { by: "orca-requirement-review", review: { roundNo: 1, runId: null } } } });
+    } finally { await t.h.dispose(); }
+  });
+});

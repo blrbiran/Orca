@@ -87,7 +87,7 @@ describe("group show names the group acceptance (tester follow-up E §5)", () =>
     [{ code: "test-change-pending", why: "test-change-pending", next: [`orca group accept-test-changes g-alpha --note '<why>' --tip ${TIP} --digest ${"d".repeat(64)} --as-person`] }]);
     // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): problem and command are the server's.
     expect(lines).toContain("problem: test-change-pending");
-    expect(lines).toContain(`acceptance: test-change-pending on orca/g-alpha at ${TIP.slice(0, 12)} (a person approves these exact test paths and tip)`);
+    expect(lines).toContain(`acceptance: test-change-pending on orca/g-alpha at ${TIP.slice(0, 12)} (approve these exact test paths and tip, or restore them)`);
     expect(lines).toContain("  changed test paths: tests/a.test.ts");
     // Tester #498: "none detected" read as "not weakened"; the scan only knows a few patterns, so the line says what it
     // does not know. mutation: put "none detected" back -> red

@@ -110,6 +110,10 @@ export function ResultsConclusion(props: ResultsConclusionProps): JSX.Element {
           {completion === undefined ? t("control.results.doneUnread") : t("control.results.doneCount", completion)}
           {" · "}
           {t("control.results.acceptance", { result: t(`control.results.acceptanceResult.${summary.acceptance?.result ?? "not-recorded"}`) })}
+          {/* #721: test changes the requirement review accepted are named as such, beside the acceptance word. */}
+          {summary.acceptance?.testChanges?.disposition?.review !== undefined && (
+            <span className="block" data-conclusion="test-changes-review">{t("control.results.testChangesByReview", { roundNo: summary.acceptance.testChanges.disposition.review.roundNo })}</span>
+          )}
         </dd>
         <dt>{t("control.results.delivery")}</dt>
         <dd data-conclusion="delivery">

@@ -70,6 +70,12 @@ export function acceptanceAnswers(groupId: string, shortfall = false, waiverNote
   return shortfall ? [recheck] : [recheck, asPerson(`orca group waive-acceptance ${groupId} --note '<${waiverNote}>'`)];
 }
 
+/** #721 (spec R2.3): the undo of a test-change acceptance the requirement review made, as text a person can execute. */
+export function testChangeUndoHow(groupId: string): string {
+  return `git revert --no-edit <the commit this group delivered, as \`orca group show ${groupId}\` names it>; for a group that keeps its work on orca/${groupId}, `
+    + `commit the test paths restored from the group's base on orca/${groupId}, and Orca checks the new tip again`;
+}
+
 export function acceptanceTestChangeAnswers(groupId: string, tip?: string | null, digest?: string): string[] {
   const bound = commitShaSchema.safeParse(tip).success && typeof digest === "string" && /^[0-9a-f]{64}$/.test(digest);
   return [asPerson(`orca group accept-test-changes ${groupId} --note '<why>' --tip ${bound ? tip : "<tip>"} --digest ${bound ? digest : "<digest>"}`)];

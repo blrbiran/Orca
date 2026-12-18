@@ -8,10 +8,11 @@ import {
   type AcceptanceOutcome, type GroupAcceptanceCheck, type GroupAcceptanceDeps,
 } from "./groupAcceptance.js";
 import {
-  acceptanceOf, acceptanceSatisfied, deliveredAcceptanceOf, deliveredAcceptanceTarget, failedCommandOf, groupBaseCommit, type DeliveredAcceptance,
+  acceptanceOf, acceptanceSatisfied, deliveredAcceptanceOf, deliveredAcceptanceTarget, failedCommandOf, groupBaseCommit, type AcceptanceTestChangeDisposition, type DeliveredAcceptance,
 } from "./groupAcceptanceRecord.js";
 import { existingTestChanges, type ExistingTestChanges } from "./acceptanceTestChanges.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
+import { settleTestChanges } from "./testChangeApproval.js";
 import { QUIET_GIT } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 import type { ControlStore } from "./store.js";
@@ -81,8 +82,9 @@ async function acceptDelivery(deps: GroupAcceptanceDeps, checks: Map<string, Gro
     if (inFlight.settled === null) return false;
     checks.delete(keyOf(groupId));
     if ("error" in inFlight.settled) throw inFlight.settled.error;
-    const record = classifyDeliveredAcceptance(target, inFlight.settled.outcome, accepted, store.now(), inFlight.testChanges);
-    deps.write(() => save(store, groupId, record, true));
+    const carried = carriedTipDisposition(accepted, target.tip, inFlight.carry);
+    const record = classifyDeliveredAcceptance(target, inFlight.settled.outcome, accepted, store.now(), inFlight.testChanges, carried);
+    deps.write(() => { save(store, groupId, record, true); settleTestChanges(store, groupId, "deliveredAcceptance"); });
     return true;
   }
   const recorded = deliveredAcceptanceOf(body);
@@ -115,8 +117,9 @@ async function acceptDelivery(deps: GroupAcceptanceDeps, checks: Map<string, Gro
     return true;
   }
   const testChanges = { ...scan, base: baselineTip };
+  const carry = await carriedDigest(repo, accepted, target, scan);
   const controller = new AbortController();
-  const entry: GroupAcceptanceCheck = { controller, tip: key, suite, base: baselineTip, testChanges, settled: null, done: Promise.resolve() };
+  const entry: GroupAcceptanceCheck = { controller, tip: key, suite, base: baselineTip, testChanges, settled: null, done: Promise.resolve(), ...(carry === null ? {} : { carry }) };
   entry.done = runAcceptance(deps, repo, groupId, nextAcceptancePath(deps.roots, groupId), target.commit, baselineTip, setup, commands, suite, timeoutMs, controller.signal)
     .then((outcome) => { entry.settled = { outcome }; }, (error: unknown) => { entry.settled = { error }; });
   checks.set(keyOf(groupId), entry);
@@ -124,11 +127,35 @@ async function acceptDelivery(deps: GroupAcceptanceDeps, checks: Map<string, Gro
 }
 
 /**
+ * #721 S7 (spec R2.9), at settle time: the tip's disposition carries only if the tip record still holds the one whose
+ * bytes the scan compared (`carry`, its digest) for this tip.
+ */
+export function carriedTipDisposition(accepted: ReturnType<typeof acceptanceOf>, tip: string, carry: string | undefined): AcceptanceTestChangeDisposition | undefined {
+  const disposition = accepted?.testChanges?.disposition;
+  return carry !== undefined && accepted?.tip === tip && disposition !== undefined && disposition.tip === tip && disposition.digest === carry ? disposition : undefined;
+}
+
+/**
+ * #721 S7 (spec R2.9): one rule for every principal -- a test-change disposition on the tip carries to the delivered commit
+ * when every path the delivered scan names was approved on the tip and holds the same bytes and mode there (an empty
+ * `git diff --raw` over literal pathspecs). Answers the tip disposition's digest it was checked for, else null.
+ */
+async function carriedDigest(repo: string, accepted: ReturnType<typeof acceptanceOf>, target: { tip: string; commit: string }, scan: ExistingTestChanges): Promise<string | null> {
+  const disposition = accepted?.testChanges?.disposition;
+  if (scan.paths.length === 0 || disposition === undefined || accepted!.tip !== target.tip || disposition.tip !== target.tip) return null;
+  const approved = new Set(accepted!.testChanges!.paths);
+  if (!scan.paths.every((path) => approved.has(path))) return null;
+  const differs = await git(repo, [...QUIET_GIT, "diff", "--raw", "-z", "--no-renames", target.tip, target.commit, "--", ...scan.paths.map((path) => `:(literal)${path}`)]);
+  return differs === "" ? disposition.digest : null;
+}
+
+/**
  * passed; passed-relative when only the full suite is red and the tip's own acceptance classified that same suite as
  * already red at the group's base (spec D3); waived when the tip's acceptance was waived and the same command fails here
  * (Correction 1.6: the person already accepted that failure); failed otherwise.
  */
-export function classifyDeliveredAcceptance(target: { tip: string; commit: string }, outcome: AcceptanceOutcome, accepted: ReturnType<typeof acceptanceOf>, at: number, changes: ExistingTestChanges): DeliveredAcceptance {
+export function classifyDeliveredAcceptance(target: { tip: string; commit: string }, outcome: AcceptanceOutcome, accepted: ReturnType<typeof acceptanceOf>, at: number, changes: ExistingTestChanges,
+  carried?: AcceptanceTestChangeDisposition): DeliveredAcceptance {
   const comparisons = outcome.identityComparisons ?? [];
   const comparison = comparisons.find((item) => item.reason !== undefined) ?? comparisons[0];
   const failing = comparison?.command ?? outcome.commands.find((item) => item.exit !== "0" && !item.command.startsWith("baseline:"))?.command ?? null;
@@ -151,5 +178,8 @@ export function classifyDeliveredAcceptance(target: { tip: string; commit: strin
     ...(waived === undefined ? {} : { waived }),
   };
   if (changes.paths.length === 0) return { ...record, testChanges: changes };
+  // #721 S7: the tip's approval of these exact bytes stands for the delivered commit, as a tip waiver does (Correction 1.6).
+  if (carried !== undefined) return { ...record, testChanges: { ...changes, disposition: { ...carried, tip: target.commit, digest: changes.digest, at,
+    note: `carried from the tip's approval: ${carried.note}`.slice(0, 2048), carriedFrom: target.tip } } };
   return { ...record, result: "test-change-pending", testChanges: { ...changes, pendingResult: result } };
 }

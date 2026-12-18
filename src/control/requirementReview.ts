@@ -32,14 +32,15 @@ import { readWork } from "./queries.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { readDraft, readRounds, taskWrites, type TaskWrite } from "./requirementRecords.js";
 import { acceptedIdeaShapesSchema, ideaShapeLine, reviewIdeaCodeShapes, type IdeaShapeFinding } from "./ideaCodeShapes.js";
-import { reviewOf, reviewRequired, type CriterionVerdict, type RelativePass, type RequirementReview, type ReviewRound, type ReviewRoundResult, type ReviewWhy } from "./requirementReviewRecord.js";
-import type { SingleCallHandler, SingleCallRecordFacts, SingleCallRunRow } from "./singleCallPurposes.js";
+import { reviewOf, reviewRequired, type CriterionVerdict, type RelativePass, type RequirementReview, type ReviewRound, type ReviewRoundResult, type ReviewTestChangeAnswer, type ReviewWhy } from "./requirementReviewRecord.js";
+import type { SingleCallHandler, SingleCallPrepareDeps, SingleCallRecordFacts, SingleCallRunRow } from "./singleCallPurposes.js";
 import { taskWorkTokens } from "./usagePause.js";
 import { QUIET_GIT, workBranchTip } from "./workspace.js";
 import { isDirFlowGroup } from "../flow/groups.js";
 import { DEFAULT_CAPS } from "../flow/vault/snapshot.js";
 import { DEFAULT_EXCLUDES } from "../flow/vault/vault.js";
-import { git, gitPrefix } from "../scheduler/gitExec.js";
+import { git, gitBytes, gitPrefix } from "../scheduler/gitExec.js";
+import { applyReviewTestChangeDecision, MAX_REVIEW_TEST_PATHS, TEST_CHANGE_REASON_MAX } from "./testChangeApproval.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { FrozenSlot } from "./agentSelection.js";
 import type { ControlStore } from "./store.js";
@@ -75,6 +76,7 @@ const REASK_TEXT: Readonly<Record<string, string>> = {
   "inspected-unshown": "an `inspected` path is not in the material above (a changed file's diff, a file shown in full, a marked changed-files list, or an orca: record).",
   "occurrence-unshown": "an occurrence's text is not in that path's own material above (a removed `-` line does not count); copy it verbatim.",
   "list-line-not-null": "a changed-files listing has no line numbers; give `line: null` for each of its occurrences.",
+  "test-changes-unclassified": "the answer did not classify every listed pre-existing test file; give one `testChanges` entry for each listed path.",
 };
 /**
  * #689 §2.6: a refusal line. `inspected-unshown` carries a bounded JSON path; decode only to validate it, then encode
@@ -113,6 +115,10 @@ export const requirementReviewResponseSchema: Readonly<Record<string, unknown>> 
     // automatic repair and leaves both the instruction and the failing check visible instead of inventing an exception.
     checkConflict: { type: "object", additionalProperties: false, required: ["criterionId", "requiredCheck", "because"],
       properties: { criterionId: { type: "string" }, requiredCheck: { type: "string" }, because: { type: "string" } } },
+    // #721 (spec 2026-12-19 R2.1): optional in every call; one entry per listed pre-existing test file the group changed.
+    testChanges: { type: "array", items: { type: "object", additionalProperties: false, required: ["path", "verdict", "criteria", "because"],
+      properties: { path: { type: "string" }, verdict: { type: "string", enum: ["follows-requirement", "unexplained"] },
+        criteria: { type: "array", items: { type: "string" } }, because: { type: "string", maxLength: TEST_CHANGE_REASON_MAX } } } },
   },
 });
 const outputSchema = z.object({
@@ -122,6 +128,8 @@ const outputSchema = z.object({
     inspected: z.array(z.object({ path: z.string().min(1), occurrences: z.array(z.object({ line: z.number().int().nonnegative().nullable(), text: z.string() }).strict()) }).strict()) }).strict()),
   summary: z.string(),
   checkConflict: z.object({ criterionId: z.string().min(1), requiredCheck: z.string().min(1), because: z.string().min(1) }).strict().optional(),
+  // #721: read apart (parseTestChangeAnswers), so a malformed classification never makes the criteria answer invalid.
+  testChanges: z.unknown().optional(),
 }).strict();
 
 /** The three record pseudo-paths an answer may cite (#337 §4.2: matched as exact strings, never by the `orca:` prefix). */
@@ -301,7 +309,13 @@ export interface ReviewPromptInput { idea: string; statement: string; criteria: 
   reask?: ReadonlyArray<{ criterionId: string; reason: string }>;
   /** #640 disposition (2026-12-12): the idea's quoted shapes and the agreed forms; the receipt the person accepted. */
   ideaShapes?: ReadonlyArray<{ key: string; expected: readonly string[]; found: ReadonlyArray<{ location: string; signature: string }> }>;
-  acceptedIdeaShapes?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: ReadonlyArray<IdeaShapeFinding> } }
+  acceptedIdeaShapes?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: ReadonlyArray<IdeaShapeFinding> };
+  /**
+   * #721 (spec 2026-12-19 R2.1-R2.7): the pre-existing test files the group changed (at most MAX_REVIEW_TEST_PATHS), the
+   * scan's weakening signals, the whole per-file diffs the main diff does not already show (their own budget), and the
+   * paths Orca shows no diff for because they are not text.
+   */
+  testChanges?: { paths: readonly string[]; weakeningSignals: readonly string[]; diffs: ReadonlyArray<{ path: string; text: string }>; notText: readonly string[]; omitted: number } }
 
 /** #544 callers build the string; #689 adds the renderer's citable rows beside it. */
 export function buildReviewPrompt(input: ReviewPromptInput): string { return renderReviewPrompt(input).prompt; }
@@ -402,6 +416,7 @@ function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): Re
     ...(input.namedFiles === undefined || input.namedFiles.length === 0 ? [] : ["", "Files the criteria name, in full at the reviewed tip:",
       ...input.namedFiles.flatMap((file) => [fullContentHeader(file.path), file.content, ...(file.cut ? [`(cut at ${NAMED_FILE_MAX_BYTES} bytes; the rest was not shown to you)`] : []), fullContentFooter(file.path)]),
       ...(input.namedFilesOmitted !== undefined && input.namedFilesOmitted > 0 ? [`(${input.namedFilesOmitted} more named file(s) were not shown: the ${NAMED_FILES_MAX_BYTES}-byte budget was spent)`] : [])]),
+    ...(input.testChanges === undefined ? [] : testChangeLines(input.testChanges)),
     // #544 §2.4: the first answer's refusal, so the second can repair exactly that.
     ...(input.reask === undefined || input.reask.length === 0 ? [] : ["", "Orca refused your previous answer for this round:",
       ...input.reask.map((entry) => `- ${entry.criterionId}: ${reaskLine(entry.reason)}`)]),
@@ -417,6 +432,18 @@ function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): Re
     "- fixableBy, for every criterion, says who could meet it: \"work\" when changing files in the repository (or, for a folder group, the folder) can meet it; \"plan\" when it is about the accepted plan itself (its tasks, their targetPaths, dependsOn or order), which no change to files alters; \"person\" when only the person can decide (their instructions contradict each other, or it depends on a fact outside the repository). Orca opens an automatic fix task only for not-met criteria that are \"work\".",
     "If a not-met criterion asks for a change that contradicts an explicit human restriction and a required check, add checkConflict: {criterionId, requiredCheck, because}; \"checkConflict\": null when there is none. Name the exact check and the person's instruction; do not assume that two red test runs have the same cause. Orca will stop automatic repair for review, not waive the check.",
     "Every criterion id above must appear exactly once.",
+  ];
+}
+
+/** #721 (R2.6): the test-change section; it asks for a classification and says nothing of what Orca does with it. */
+function testChangeLines(section: NonNullable<ReviewPromptInput["testChanges"]>): string[] {
+  const notText = new Set(section.notText);
+  return ["",
+    `Pre-existing test files this group changed (Orca's scan; mechanical weakening signals: ${section.weakeningSignals.length === 0 ? "none" : section.weakeningSignals.join("; ")}):`,
+    ...section.paths.map((path) => `- ${listTextSafe(path) ? path : singleLineJsonString(path)}${notText.has(path) ? " (not text: its diff is not shown)" : ""}`),
+    "For each path above, add one entry to `testChanges`: {\"path\", \"verdict\", \"criteria\", \"because\"}. Verdict `follows-requirement` when the change follows from what a criterion requires -- an expectation updated to the new required behaviour, or an added assertion of it -- and loosens or removes no check of behaviour the requirement leaves unchanged; `criteria` names those criterion ids, `because` says what in the diff shows it. Otherwise `unexplained`, and `because` says why. This answer never changes a criterion's verdict.",
+    ...(section.diffs.length === 0 ? [] : ["", "Whole diffs of changed test files the diff above does not show in full:", ...section.diffs.flatMap((diff) => [diff.text])]),
+    ...(section.omitted > 0 ? [`(${section.omitted} changed test file diff(s) were not shown: the ${TEST_DIFFS_MAX_BYTES}-byte budget was spent)`] : []),
   ];
 }
 
@@ -609,7 +636,8 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
         if (acceptanceSatisfied(store, groupId, body) && !(await deliverySettled(deps.resolveRepository(groupRepoId(store, groupId)), body, tip))) continue;
       }
       deps.write(() => {
-        const current = reviewOf(JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body))) ?? { state: "pending" as const, rounds: [], autoFixRounds: 0 };
+        const fresh = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as unknown;
+        const current = reviewOf(fresh) ?? { state: "pending" as const, rounds: [], autoFixRounds: 0 };
         const roundNo = current.rounds.length + 1, at = store.now();
         const funded = boundedGroupGrant(store, groupId, { ...REQUIREMENT_REVIEW_GRANT }, REVIEW_FLOOR_TOKENS, at);
         if ("unfunded" in funded) {
@@ -625,7 +653,9 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
         const ofTips = tips === undefined ? {} : { tips };
         claimGroupSingleCallInTransaction(store, { groupId, workItemId: workItemOf(roundNo), purpose: "requirement-review",
           identity: { requirementReview: { roundNo, tip, ...ofTips } }, slot: reviewer.slot, profile: reviewer.profile, grant: funded.grant,
-          contract: { schema: "orca-requirement-review-contract-v1", roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...(current.rerun === undefined ? {} : { note: current.rerun.note }) } });
+          contract: { schema: "orca-requirement-review-contract-v1", roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...(current.rerun === undefined ? {} : { note: current.rerun.note }),
+            // #721 (R2.5): the tip's pending test changes this round is shown, frozen with the claim.
+            ...(tips === undefined ? testChangesForContract(fresh, tip) : {}) } });
         const { why: _why, ...open } = current;
         saveReview(store, groupId, { ...open, state: "reviewing" });
       });
@@ -1032,6 +1062,113 @@ async function namedFiles(repo: string, tip: string, criteria: ReadonlyArray<{ t
   return { namedFiles: out, namedFilesOmitted: omitted };
 }
 
+/** #721 (R2.7): the whole per-file diffs of changed test files have their own budget, the named files' sizes. */
+export const TEST_DIFF_MAX_BYTES = NAMED_FILE_MAX_BYTES;
+export const TEST_DIFFS_MAX_BYTES = NAMED_FILES_MAX_BYTES;
+/**
+ * #721 (R2.2): one changed test file's whole diff text, or null when it is not text; `cut` when larger than the main
+ * diff's bound (then no prompt can hold it whole). The section's own per-file bound is applied where it is emitted.
+ */
+export interface TestChangeText { path: string; text: string | null; cut: boolean }
+
+/**
+ * #721 (spec R2.2, R2.4): each path's diff as the main diff writes it (same flags, a literal pathspec), so the prompt can be
+ * searched for it. Not text -- decided here, never by the model: binary by git (numstat `-`) or a NUL byte in either
+ * blob, a typechange, a mode-only change, a symlink or a submodule. Three git children plus one per text path.
+ */
+export async function testChangeTexts(repo: string, base: string, tip: string, paths: readonly string[]): Promise<TestChangeText[]> {
+  if (paths.length === 0) return [];
+  const spec = ["--", ...paths.map((path) => `:(literal)${path}`)];
+  const notText = new Set<string>();
+  const raw = (await git(repo, [...QUIET_GIT, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, tip, ...spec], { maxBuffer: REVIEW_GIT_LIST_MAX_BYTES })).split("\0");
+  const blobs = new Map<string, string[]>();
+  for (let index = 0; index + 1 < raw.length; index += 2) {
+    const [oldMode, newMode, oldSha, newSha, status] = raw[index]!.slice(1).split(" ");
+    const path = raw[index + 1]!;
+    const special = (mode: string | undefined) => mode === "120000" || mode === "160000";
+    if (status === "T" || special(oldMode) || special(newMode) || (oldMode !== newMode && oldSha === newSha)) notText.add(path);
+    blobs.set(path, [oldSha!, newSha!].filter((sha) => !/^0+$/.test(sha)));
+  }
+  for (const line of (await git(repo, [...QUIET_GIT, "diff", "--numstat", "-z", "--no-renames", base, tip, ...spec], { maxBuffer: REVIEW_GIT_LIST_MAX_BYTES })).split("\0")) {
+    const [added, deleted, ...rest] = line.split("\t");
+    if (added === "-" && deleted === "-") notText.add(rest.join("\t"));
+  }
+  // As namedFiles: a NUL byte anywhere in either side's blob, read in one batch by object id (hex, so no path parsing).
+  const ids = [...new Set([...blobs.entries()].filter(([path]) => !notText.has(path)).flatMap(([, shas]) => shas))];
+  if (ids.length > 0) {
+    const out = await gitBytes(repo, [...QUIET_GIT, "cat-file", "--batch"], { input: `${ids.join("\n")}\n`, maxBuffer: REVIEW_GIT_LIST_MAX_BYTES });
+    const withNul = new Set<string>();
+    for (let at = 0; at < out.length;) {
+      const eol = out.indexOf(10, at);
+      const [id, , size] = out.subarray(at, eol).toString("utf8").split(" ");
+      const length = Number(size);
+      if (out.subarray(eol + 1, eol + 1 + length).includes(0)) withNul.add(id!);
+      at = eol + 1 + length + 1;
+    }
+    for (const [path, shas] of blobs) if (shas.some((sha) => withNul.has(sha))) notText.add(path);
+  }
+  const texts: TestChangeText[] = [];
+  for (const path of paths) {
+    if (notText.has(path)) { texts.push({ path, text: null, cut: false }); continue; }
+    const read = await gitPrefix(repo, [...QUIET_GIT, "-c", "core.quotePath=false", "diff", "--no-color", "--no-renames", `${base}..${tip}`, "--", `:(literal)${path}`], REVIEW_DIFF_MAX_BYTES + 4);
+    const text = read.stdout.toString("utf8");
+    texts.push({ path, text, cut: read.truncated || Buffer.byteLength(text, "utf8") > REVIEW_DIFF_MAX_BYTES });
+  }
+  return texts;
+}
+
+/** #721: the test-change section's whole diffs -- those the main diff does not already hold, within their budget. */
+export function testChangeSection(paths: readonly string[], weakeningSignals: readonly string[], texts: readonly TestChangeText[], mainDiff: string): NonNullable<ReviewPromptInput["testChanges"]> {
+  const diffs: Array<{ path: string; text: string }> = [];
+  let spent = 0, omitted = 0;
+  for (const item of texts) {
+    if (item.text === null || item.text === "" || mainDiff.includes(item.text)) continue;
+    const bytes = Buffer.byteLength(item.text, "utf8");
+    if (item.cut || bytes > TEST_DIFF_MAX_BYTES || spent + bytes > TEST_DIFFS_MAX_BYTES) { omitted += 1; continue; }
+    spent += bytes; diffs.push({ path: item.path, text: item.text });
+  }
+  return { paths, weakeningSignals, diffs, notText: texts.filter((item) => item.text === null).map((item) => item.path), omitted };
+}
+
+/** #721 (R2.1, B1): the classification as code reads it -- entries for listed paths only, each once, a reason cut to its bound. */
+const testChangeAnswerSchema = z.object({ path: z.string().min(1), verdict: z.enum(["follows-requirement", "unexplained"]), criteria: z.array(z.string()), because: z.string() }).strict();
+export function parseTestChangeAnswers(raw: unknown, paths: readonly string[]): ReviewTestChangeAnswer[] {
+  const list = (raw as { testChanges?: unknown } | null)?.testChanges;
+  if (!Array.isArray(list)) return [];
+  const answers: ReviewTestChangeAnswer[] = [];
+  for (const item of list) {
+    const parsed = testChangeAnswerSchema.safeParse(item);
+    if (!parsed.success || !paths.includes(parsed.data.path) || answers.some((answer) => answer.path === parsed.data.path) || parsed.data.because.trim() === "") continue;
+    answers.push({ ...parsed.data, because: cutUtf8(parsed.data.because, TEST_CHANGE_REASON_MAX) });
+  }
+  return answers;
+}
+
+/**
+ * #721 (R2.1): the listed paths a re-ask could still settle -- the call was shown at most MAX_REVIEW_TEST_PATHS paths, the
+ * scan found no weakening signal, and a path code did not already block has no classification.
+ */
+function unclassifiedTestPaths(contract: Record<string, unknown> | null, facts: { answers: ReviewTestChangeAnswer[]; blockers: string[] } | undefined): string[] {
+  const shown = contractTestChanges(contract);
+  if (shown === undefined || facts === undefined || shown.weakeningSignals.length > 0 || shown.paths.length > MAX_REVIEW_TEST_PATHS) return [];
+  const blocked = new Set(facts.blockers.map((blocker) => blocker.slice(blocker.indexOf(":") + 1)));
+  return shown.paths.filter((path) => !blocked.has(path) && !facts.answers.some((answer) => answer.path === path));
+}
+
+/** #721: the contract's test changes (frozen at claim), or undefined when the round was shown none. */
+interface ContractTestChanges { digest: string; paths: string[]; weakeningSignals: string[] }
+function contractTestChanges(contract: Record<string, unknown> | null): ContractTestChanges | undefined {
+  const value = contract?.testChanges as Partial<ContractTestChanges> | undefined;
+  return value !== undefined && typeof value.digest === "string" && Array.isArray(value.paths) && Array.isArray(value.weakeningSignals) ? value as ContractTestChanges : undefined;
+}
+/** #721: what a round claimed on `tip` is shown -- the tip's pending test changes, when the acceptance recorded them. */
+function testChangesForContract(body: unknown, tip: string): { testChanges: ContractTestChanges } | Record<string, never> {
+  const accepted = acceptanceOf(body);
+  const changes = accepted?.testChanges;
+  if (accepted === null || accepted.tip !== tip || accepted.result !== "test-change-pending" || changes === undefined || changes.paths.length === 0) return {};
+  return { testChanges: { digest: changes.digest, paths: changes.paths, weakeningSignals: changes.weakeningSignals } };
+}
+
 /**
  * #337 §4.1-§4.2: Orca's own paths in a group's work -- its `.decisions/` ledger and the requirement document. #382: a
  * repository group's document lives under `.orca/requirements/` (requirementExport.ts), and both are Orca's runtime files,
@@ -1120,13 +1257,17 @@ function askReviewAgain(store: ControlStore, runRow: SingleCallRunRow, roundNo: 
   claimGroupSingleCallInTransaction(store, { groupId, workItemId, purpose: "requirement-review",
     identity: { requirementReview: { roundNo, tip, ...ofTips } }, slot: reviewer.slot, profile: reviewer.profile, grant: funded.grant,
     contract: { schema: "orca-requirement-review-contract-v1", roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...note,
+      // #721: the re-asked call is shown the same test changes as the call it replaces.
+      ...(contractTestChanges(contract) === undefined ? {} : { testChanges: contractTestChanges(contract) }),
       // #544 §2.4: why the first answer was refused, rendered in the second call's prompt.
       ...(reask === undefined || reask.length === 0 ? {} : { reask: reask.map((entry) => ({ criterionId: entry.criterionId, reason: entry.reason })) }) } });
   return true;
 }
 
 type ReviewLint = { prohibition: boolean; reasons: string[]; inspected: Inspected[] };
-interface ReviewSettled { classified: ReturnType<typeof classifyReviewOutput> | null; failure: string | null; lint?: Record<string, ReviewLint> }
+interface ReviewSettled { classified: ReturnType<typeof classifyReviewOutput> | null; failure: string | null; lint?: Record<string, ReviewLint>;
+  /** #721: the reviewer's classification of the contract's test paths, and the per-path blockers code found. */
+  testChanges?: { answers: ReviewTestChangeAnswer[]; blockers: string[] } }
 
 /** #544 §2.4: the prompt the reviewer was sent (its start envelope's), or null when it cannot be read. */
 function sentPrompt(store: ControlStore, runId: string): string | null {
@@ -1140,6 +1281,18 @@ function sentPrompt(store: ControlStore, runId: string): string | null {
 }
 const reaskOf = (value: unknown): Array<{ criterionId: string; reason: string }> | undefined => Array.isArray(value)
   ? value.filter((entry): entry is { criterionId: string; reason: string } => typeof entry?.criterionId === "string" && typeof entry?.reason === "string") : undefined;
+
+/**
+ * #721 (R2.1, R2.2, B1): what code decides about the test paths a call was shown -- too many to ask, not text, or a diff
+ * that was not in the prompt in full -- and the classification read from the answer. Code facts never come from the model.
+ */
+async function testChangeFacts(deps: SingleCallPrepareDeps, run: SingleCallRunRow, shown: ContractTestChanges, rawOutput: unknown, prompt: string): Promise<{ answers: ReviewTestChangeAnswer[]; blockers: string[] }> {
+  if (shown.paths.length > MAX_REVIEW_TEST_PATHS) return { answers: [], blockers: [`too-many-test-files:${shown.paths.length}`] };
+  const { tip } = reviewIdentity(run);
+  const texts = await testChangeTexts(deps.resolveRepository(groupRepoId(deps.store, run.groupId)), groupBaseCommit(deps.store, run.groupId), tip, shown.paths);
+  const blockers = texts.flatMap((item) => item.text === null ? [`not-text:${item.path}`] : item.cut || !prompt.includes(item.text) ? [`not-shown:${item.path}`] : []);
+  return { answers: parseTestChangeAnswers(rawOutput, shown.paths), blockers };
+}
 
 export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
   purpose: "requirement-review",
@@ -1170,7 +1323,11 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
       ...(comparison === undefined ? {} : { tipIdentities: comparison.tipIdentities, baseIdentities: comparison.baseIdentities }),
       ...(suite.baseline === undefined ? {} : { baseExits: [...suite.baseline.exits], ...(suite.baseline.tail === undefined ? {} : { baseTail: cutUtf8(suite.baseline.tail, 2_000) }) }),
     };
-    const rendered = renderReviewPrompt({ ...inputs, ...changes, facts, ...(typeof contract?.note === "string" ? { note: contract.note } : {}),
+    // #721 (R2.1, R2.7): at most MAX_REVIEW_TEST_PATHS changed test files are put to the reviewer, with their own diff budget.
+    const shownChanges = contractTestChanges(contract);
+    const testChanges = shownChanges === undefined || multi !== null || shownChanges.paths.length > MAX_REVIEW_TEST_PATHS ? {} : { testChanges: testChangeSection(shownChanges.paths, shownChanges.weakeningSignals,
+      await testChangeTexts(repo, groupBaseCommit(deps.store, run.groupId), tip, shownChanges.paths), changes.diff) };
+    const rendered = renderReviewPrompt({ ...inputs, ...changes, facts, ...testChanges, ...(typeof contract?.note === "string" ? { note: contract.note } : {}),
       acceptanceFailed: acceptance?.result === "failed", ...(acceptanceBaseline === undefined ? {} : { acceptanceBaseline }),
       ...(multi === null ? await namedFiles(repo, tip, inputs.criteria, changes.changedFiles, changes.truncated, orcaOwnPaths(body, folder)) : {}),
       ...(reaskOf(contract?.reask) === undefined ? {} : { reask: reaskOf(contract?.reask)! }) });
@@ -1199,7 +1356,8 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const lists = verifiedListSegments((run as { drive?: { reviewMaterial?: unknown } }).drive?.reviewMaterial, prompt);
     const texts = new Map(reviewInputsOf(deps.store, run.groupId, body).criteria.map((c) => [c.id, c.text] as const));
     const lint = Object.fromEntries(classified.answers.map((answer) => [answer.id, lintCriterion(answer, texts.get(answer.id) ?? "", segments, REVIEW_RECORD_PATHS, lists)]));
-    return { classified, failure: null, lint } satisfies ReviewSettled;
+    const shownChanges = contractTestChanges(readGroupCallContract(deps.store, run.groupId, run.workItemId));
+    return { classified, failure: null, lint, ...(shownChanges === undefined ? {} : { testChanges: await testChangeFacts(deps, run, shownChanges, rawOutput, prompt) }) } satisfies ReviewSettled;
   },
   classify: classifyReviewOutput,
   complete(deps, runRow, settled, commitTerminal, failure = null, facts) {
@@ -1228,7 +1386,10 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const lint = (settled as ReviewSettled | null)?.lint;
     if (failed === null && answer !== null && current.state === "reviewing") {
       const reask = answer.result === "invalid" ? [{ criterionId: "answer", reason: answer.reason }]
-        : answer.criteria.filter((c) => c.verdict === "met").flatMap((c) => (lint?.[c.id]?.reasons ?? []).map((reason) => ({ criterionId: c.id, reason })));
+        : [...answer.criteria.filter((c) => c.verdict === "met").flatMap((c) => (lint?.[c.id]?.reasons ?? []).map((reason) => ({ criterionId: c.id, reason }))),
+          // #721 (R2.1): a passing answer that left a listed test path unclassified is asked once more, when it could matter.
+          ...(answer.result === "passed" && unclassifiedTestPaths(contract, (settled as ReviewSettled | null)?.testChanges).length > 0
+            ? [{ criterionId: "testChanges", reason: "test-changes-unclassified" }] : [])];
       if (reask.length > 0 && askReviewAgain(store, runRow, roundNo, tip, contract, tips, reask)) {
         recordActivity(store, { groupId: runRow.groupId, runId: runRow.runId, kind: "requirement-review", body: { roundNo, result: "asked-again", tip, state: current.state, reask } });
         return;
@@ -1249,7 +1410,12 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
       ...(current.rerun === undefined ? {} : { note: current.rerun.note }),
       // Tester #340: kept as data, not only in the summary sentence.
       ...(conflict === undefined ? {} : { checkConflict: { criterionId: conflict.criterionId, requiredCheck: cutUtf8(conflict.requiredCheck, 4096), because: cutUtf8(conflict.because, 4096) } }),
-      ...(relative.length === 0 ? {} : { relativePass: relative }) };
+      ...(relative.length === 0 ? {} : { relativePass: relative }),
+      // #721 (R2.5): the test changes this round was shown, with its own tip and digest; only on a round with an answer.
+      ...((() => {
+        const shown = contractTestChanges(contract), facts = (settled as ReviewSettled | null)?.testChanges;
+        return shown === undefined || answer === null || answer.result === "invalid" ? {} : { testChanges: { tip, digest: shown.digest, answers: facts?.answers ?? [], blockers: facts?.blockers ?? [] } };
+      })()) };
     const { rerun: _rerun, why: _why, ...rest } = current;
     const testChangeOnly = result === "not-met" && conflict === undefined && testChangeOnlyReview(body, round);
     let next: RequirementReview = { ...rest, rounds: [...current.rounds, round], state: "passed" };
@@ -1269,8 +1435,10 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     // #337 §5.1: before both the save and the activity, so the activity names the state saved.
     next = settledReview(store, runRow.groupId, next);
     saveReview(store, runRow.groupId, next);
+    // #721 (R2.5 site 1): the review's decision on the tip's pending test changes, in the round's own transaction.
+    const testChanges = applyReviewTestChangeDecision(store, runRow.groupId);
     recordActivity(store, { groupId: runRow.groupId, kind: "requirement-review", body: { roundNo, result, tip, state: next.state, ...(round.fixTaskId === undefined ? {} : { action: "fix-opened", taskId: round.fixTaskId }),
-      ...(relative.length === 0 ? {} : { relativePass: relative.map((r) => r.criterionId) }) } });
+      ...(relative.length === 0 ? {} : { relativePass: relative.map((r) => r.criterionId) }), ...(testChanges === null ? {} : { testChanges }) } });
   },
   usageUnknownReason: REQUIREMENT_REVIEW_USAGE_UNKNOWN,
 };

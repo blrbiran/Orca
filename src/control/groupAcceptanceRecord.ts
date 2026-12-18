@@ -16,6 +16,10 @@ export interface AcceptanceTestChangeDisposition {
   by: string;
   note: string;
   at: number;
+  /** #721: set when the requirement review's round accepted the changes (by `orca-requirement-review`). */
+  review?: { roundNo: number; runId: string | null };
+  /** #721 S7: the tip whose disposition was carried to this delivered commit (identical test bytes). */
+  carriedFrom?: string;
 }
 export interface AcceptanceTestChanges {
   base?: string;
@@ -26,6 +30,8 @@ export interface AcceptanceTestChanges {
   error?: string;
   pendingResult?: Exclude<GroupAcceptanceResult, "test-change-pending">;
   disposition?: AcceptanceTestChangeDisposition;
+  /** #721 (N3): why the review's counting round did not accept the pending changes; absent before it and once accepted. */
+  reviewBlockers?: { roundNo: number; blockers: string[] };
 }
 export interface AcceptanceIdentityAttempt extends AcceptanceFailureAttempt {}
 export interface AcceptanceIdentityComparison {

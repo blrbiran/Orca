@@ -1218,7 +1218,8 @@ export const zh: Translation<typeof en> = {
       doneCount: "{{done}}/{{total}} 个任务已完成",
       doneUnread: "完成数：还没读到",
       acceptance: "验收：{{result}}",
-      acceptanceResult: { passed: "通过", "passed-relative": "通过（失败的检查在起点上也失败）", failed: "未通过", "not-needed": "不需要", "not-run": "未运行", "not-recorded": "无验收记录", waived: "已豁免", "test-change-pending": "测试改动待人审阅" },
+      acceptanceResult: { passed: "通过", "passed-relative": "通过（失败的检查在起点上也失败）", failed: "未通过", "not-needed": "不需要", "not-run": "未运行", "not-recorded": "无验收记录", waived: "已豁免", "test-change-pending": "测试改动待处理（批准或还原改动的测试）" },
+      testChangesByReview: "测试改动已由第 {{roundNo}} 轮需求复核接受",
       delivery: "交付",
       deliveryKind: {
         folder: "写进本组的文件夹",

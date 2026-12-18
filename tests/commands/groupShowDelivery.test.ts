@@ -28,7 +28,7 @@ describe("group show's delivery lines", () => {
     const record = { tip: "a".repeat(64), commit, result: "test-change-pending", commands: [],
       testChanges: { paths: ["tests/a.test.ts"], weakeningSignals: [], digest } };
     const lines = deliveryLines("g1", { ...record, problem: "test-change-pending" }, undefined);
-    expect(lines).toContain(`delivered acceptance: test-change-pending on ${commit.slice(0, 12)} (delivered tip ${"a".repeat(12)}) (a person approves these exact delivered test paths)`);
+    expect(lines).toContain(`delivered acceptance: test-change-pending on ${commit.slice(0, 12)} (delivered tip ${"a".repeat(12)}) (approve these exact delivered test paths, or restore them)`);
     expect(lines.join("\n")).not.toMatch(/^(problem|next): /m);
   });
 

@@ -173,3 +173,56 @@ describe("acceptance on the delivered commit (delivery tail D3)", { timeout: 240
     expect(deliveredAcceptanceSatisfied({ status: "review", integration: { ...integration, scheme: { ...LOCAL, delivery: "push-target", remote: "o" } } })).toBe(true);
   });
 });
+
+/**
+ * #721 S7 (spec 2026-12-19 R2.9): a test-change disposition on the tip carries to the delivered commit when the delivered
+ * tree holds the same bytes for every changed test path; the person is not asked twice for the same files.
+ */
+describe("a tip's test-change disposition on the delivered commit (#721)", { timeout: 240_000 }, () => {
+  const lines = Array.from({ length: 12 }, (_, n) => `it('case ${n}', () => { expect(${n}).toBe(${n}); });`);
+  const BASE = `${lines.join("\n")}\n`;
+  const TIPS = `${BASE}// the group's addition at the end\n`;
+  async function deliverApproved(onMain: { path: string; content: string }) {
+    const t = await driverHarness([{ taskId: "a", targetPaths: ["a", "tests/**"] }, { taskId: "b" }], { requiredChecks: [CHECK], integration: LOCAL,
+      files: (taskId) => (taskId === "a" ? { a: "a\n", "tests/existing.test.ts": TIPS } : { [taskId]: `${taskId}\n` }) });
+    try {
+      mkdirSync(join(t.repo, "tests"), { recursive: true });
+      writeFileSync(join(t.repo, "tests", "existing.test.ts"), BASE);
+      git(t.repo, "add", "tests/existing.test.ts"); git(t.repo, "commit", "-qm", "test base");
+      await t.claim(); await t.claim();
+      const driver = t.driver();
+      for (let i = 0; i < 400 && body(t).acceptance?.result !== "test-change-pending"; i += 1) { await driver.round(); await new Promise((resolve) => setTimeout(resolve, 20)); }
+      expect(body(t).acceptance?.result).toBe("test-change-pending");
+      mkdirSync(join(t.repo, "tests"), { recursive: true });
+      writeFileSync(join(t.repo, onMain.path), onMain.content);
+      git(t.repo, "add", onMain.path); git(t.repo, "commit", "-qm", `person: ${onMain.path}`);
+      git(t.repo, "checkout", "-q", "--detach");
+      const pending = body(t).acceptance as { tip: string; testChanges: { digest: string } };
+      const command = t.h.command("accept-test-changes", { note: "the added test is intended", tip: pending.tip, digest: pending.testChanges.digest });
+      expect(await withCommandContext(command.commandId, { client: "web", principal: "user:owner" }, () => t.service.acceptTestChanges(command))).toMatchObject({ result: { kind: "test-changes-accepted" } });
+      for (let i = 0; i < 400 && body(t).deliveredAcceptance?.result === undefined; i += 1) { await driver.round(); await new Promise((resolve) => setTimeout(resolve, 20)); }
+      await driver.stop();
+      return { t, tip: pending.tip };
+    } catch (error) { await t.h.dispose(); throw error; }
+  }
+
+  it("carries to a delivered commit holding the same test bytes", async () => {
+    const { t, tip } = await deliverApproved({ path: "notes.txt", content: "the person's\n" });
+    try {
+      // mutation: drop the carry (carriedDigest returns null) -> test-change-pending, a second approval
+      expect(body(t).deliveredAcceptance).toMatchObject({ result: "passed", testChanges: { paths: ["tests/existing.test.ts"],
+        disposition: { by: "user:owner", carriedFrom: tip, note: "carried from the tip's approval: the added test is intended" } } });
+      expect(deliveredAcceptanceSatisfied(body(t))).toBe(true);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("does not carry when the delivered commit holds other bytes for an approved path", async () => {
+    // main changes the file's first line; the merge is clean, so the delivered test file is neither the tip's nor the base's
+    const { t } = await deliverApproved({ path: "tests/existing.test.ts", content: BASE.replace("case 0", "case zero") });
+    try {
+      // mutation: skip the byte comparison in carriedDigest -> carried, passed
+      expect(body(t).deliveredAcceptance).toMatchObject({ result: "test-change-pending", testChanges: { paths: ["tests/existing.test.ts"] } });
+      expect(body(t).deliveredAcceptance.testChanges.disposition).toBeUndefined();
+    } finally { await t.h.dispose(); }
+  });
+});

@@ -1,7 +1,7 @@
 /** Helpers every write row uses: the row builder, the reads pins come from, and argument conversions. */
 import { asPerson } from "../../control/asPerson.js";
 import { sessionCleanupCommand } from "../../shared/sessionCleanupCommand.js";
-import { leftToPerson } from "../../control/groupProblemAnswers.js";
+import { leftToPerson, testChangeUndoHow } from "../../control/groupProblemAnswers.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -361,9 +361,18 @@ export function contextHandoffLines(threshold: number | null): string[] {
     ? "context hand-off: off (no threshold is set; --handoff-at-context-tokens is optional)"
     : `context hand-off: active at ${threshold} context tokens under a worker profile that observes context in realtime; the task then continues from its hand-off (at most 3 times in a row); under any other profile nothing acts on it`];
 }
+/** #721: a test-change disposition as the views read it -- a person's, the requirement review's, or one carried. */
+interface TestChangeDispositionView { tip: string; digest: string; by: string; note: string; review?: { roundNo: number; runId: string | null }; carriedFrom?: string }
+/** #721: who accepted the test changes, in words: a person or agent principal, or the requirement review's round. */
+const dispositionBy = (d: TestChangeDispositionView): string => d.review === undefined ? d.by : `requirement review round ${d.review.roundNo}`;
+/** #721: the reason and, for the review's acceptance, its undo (spec R2.3). */
+const dispositionDetail = (groupId: string, d: TestChangeDispositionView): string[] => [`  why: ${d.note}`, ...(d.review === undefined ? [] : [`  undo: ${testChangeUndoHow(groupId)}`])];
+/** #721: why the review's round left pending test changes to a person. */
+const reviewBlockerLines = (b: { roundNo: number; blockers: string[] } | undefined): string[] =>
+  b === undefined ? [] : [`  review round ${b.roundNo} did not accept them: ${b.blockers.join("; ")}`];
 /** Human text of a group view or a proposal document, with the unestimated-default lines (D3). */
 interface AcceptanceView { tip: string | null; result: string; why?: string; problem?: string; commands: Array<{ command: string; exit: string; ms: number }>; tail?: string; waived?: { by: string; note: string };
-  testChanges?: { base?: string; paths: string[]; weakeningSignals: string[]; digest: string; error?: string; disposition?: { tip: string; digest: string; by: string; note: string } };
+  testChanges?: { base?: string; paths: string[]; weakeningSignals: string[]; digest: string; error?: string; disposition?: TestChangeDispositionView; reviewBlockers?: { roundNo: number; blockers: string[] } };
   warning?: string; passedWithoutFullSuite?: true;
   fullSuite?: { command?: string | null; suggestion: string | null; baseline?: { tip: string; exits: string[]; tests?: number | null }; tests?: number | null; invocationTests?: Array<number | null>; baselineCount?: { state: "counted" | "unavailable"; tests: number | null; source?: "base-suite" | "failure-baseline" } };
   identityComparisons?: AcceptanceIdentityComparison[];
@@ -457,13 +466,14 @@ export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, 
   const independentReview = requirementReviewState === "not-passed"
     ? ["requirement review: not-passed; independent of acceptance, with its own problem and next action"] : [];
   const acceptedTestChange = a.testChanges?.disposition === undefined ? [] : [
-    `test changes: accepted by ${a.testChanges.disposition.by} on ${a.testChanges.disposition.tip.slice(0, 12)} (paths digest ${a.testChanges.disposition.digest.slice(0, 12)}): ${a.testChanges.paths.join(", ")}`,
+    `test changes: accepted by ${dispositionBy(a.testChanges.disposition)} on ${a.testChanges.disposition.tip.slice(0, 12)} (paths digest ${a.testChanges.disposition.digest.slice(0, 12)}): ${a.testChanges.paths.join(", ")}`,
+    ...dispositionDetail(groupId, a.testChanges.disposition),
   ];
   if (a.result === "test-change-pending") {
     const changes = a.testChanges;
     return [
-      `acceptance: test-change-pending on orca/${groupId}${a.tip === null ? "" : ` at ${a.tip.slice(0, 12)}`} (a person approves these exact test paths and tip)`,
-      `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
+      `acceptance: test-change-pending on orca/${groupId}${a.tip === null ? "" : ` at ${a.tip.slice(0, 12)}`} (approve these exact test paths and tip, or restore them)`,
+      `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`, ...reviewBlockerLines(changes?.reviewBlockers),
       ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`,
         `  without approving: restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} on orca/${groupId}, commit the restored tip, and Orca checks it again`]),
     ];
@@ -525,7 +535,7 @@ const answerLines = (commands: readonly string[], note: (command: string) => str
 interface DeliveredView { tip: string; commit: string; result: string; why?: string; commands: Array<{ command: string; exit: string; ms: number }>; tail?: string; waived?: { by: string; note: string };
   identityComparisons?: AcceptanceIdentityComparison[];
   evidence?: { tests?: number | null; baselineTests?: number | null; baselineCount?: { state: "counted" | "unavailable"; tests: number | null; source?: "base-suite" | "failure-baseline" }; shortfall?: { tests: number; baselineTests: number } };
-  testChanges?: { base?: string; paths: string[]; weakeningSignals: string[]; digest: string; error?: string; disposition?: { tip: string; digest: string; by: string; note: string } }; problem?: string }
+  testChanges?: { base?: string; paths: string[]; weakeningSignals: string[]; digest: string; error?: string; disposition?: TestChangeDispositionView; reviewBlockers?: { roundNo: number; blockers: string[] } }; problem?: string }
 /** Delivery tail spec D3/D5: the acceptance on the delivered commit, and a delivery backing off -- with what answers each. */
 export function deliveryLines(groupId: string, delivered: DeliveredView | undefined, integration: { retryAfter?: number; transient?: number; transientReason?: string | null } | undefined): string[] {
   const lines: string[] = [];
@@ -538,7 +548,7 @@ export function deliveryLines(groupId: string, delivered: DeliveredView | undefi
     // The panel names this problem only while the record belongs to the current delivery.
     if (delivered.problem !== "test-change-pending") return [...lines, `delivered acceptance: no current approval ${on}`];
     const changes = delivered.testChanges;
-    lines.push(`delivered acceptance: test-change-pending ${on} (a person approves these exact delivered test paths)`,
+    lines.push(`delivered acceptance: test-change-pending ${on} (approve these exact delivered test paths, or restore them)`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
       ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`,
         `  without approving: restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} in the delivered tree, then deliver a new commit`]));
@@ -546,7 +556,7 @@ export function deliveryLines(groupId: string, delivered: DeliveredView | undefi
   else if (delivered.result === "waived") lines.push(`delivered acceptance: waived ${on} by ${delivered.waived?.by ?? "?"}: ${delivered.waived?.note ?? ""}`);
   else if (delivered.result !== "failed") {
     lines.push(`delivered acceptance: ${delivered.result} ${on}`);
-    if (delivered.testChanges?.disposition !== undefined) lines.push(`  delivered test changes accepted by ${delivered.testChanges.disposition.by}: ${delivered.testChanges.paths.join(", ")} (paths digest ${delivered.testChanges.disposition.digest.slice(0, 12)})`);
+    if (delivered.testChanges?.disposition !== undefined) lines.push(`  delivered test changes accepted by ${dispositionBy(delivered.testChanges.disposition)}${delivered.testChanges.disposition.carriedFrom === undefined ? "" : ` (carried from the tip ${delivered.testChanges.disposition.carriedFrom.slice(0, 12)})`}: ${delivered.testChanges.paths.join(", ")} (paths digest ${delivered.testChanges.disposition.digest.slice(0, 12)})`);
   } else lines.push(`delivered acceptance: failed ${on}${delivered.problem === undefined ? " (not the current delivery's)" : ""}`, ...(delivered.tail ? [`  ${delivered.tail.split("\n").slice(-3).join(" | ")}`] : []),
     ...acceptanceDiagnosticLines(delivered, "delivered commit"));
   return lines;

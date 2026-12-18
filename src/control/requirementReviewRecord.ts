@@ -44,7 +44,15 @@ export interface ReviewRound {
    * relativePasses) -- not counted as not-met. Absent in a round with none, and in every round recorded before.
    */
   relativePass?: RelativePass[];
+  /**
+   * #721 (spec 2026-12-19 R2.5): the changed pre-existing tests this round was shown -- the tip and path digest it was
+   * claimed with, the reviewer's classification, and the blockers code found per path (`not-text`, `not-shown`,
+   * `too-many-test-files`). Absent in a round shown none, and in every round recorded before it.
+   */
+  testChanges?: ReviewRoundTestChanges;
 }
+export interface ReviewTestChangeAnswer { path: string; verdict: "follows-requirement" | "unexplained"; criteria: string[]; because: string }
+export interface ReviewRoundTestChanges { tip: string; digest: string; answers: ReviewTestChangeAnswer[]; blockers: string[] }
 /** Tester #377: a criterion about the full suite, red on the reviewed tip with an exit the group's base gave too. */
 export interface RelativePass { criterionId: string; command: string; tipExits: string[]; baseExits: string[] }
 /**

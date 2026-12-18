@@ -287,7 +287,7 @@ describe("group brief (issue 199)", () => {
     expect(out.code, out.stderr).toBe(0);
     // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): the record's facts head the acceptance
     // section; the problem line and its command are the server's groupProblem, rendered as sent.
-    expect(out.stdout).toContain("acceptance: test-change-pending on orca/g-alpha at aaaaaaaaaaaa (a person approves these exact test paths and tip)");
+    expect(out.stdout).toContain("acceptance: test-change-pending on orca/g-alpha at aaaaaaaaaaaa (approve these exact test paths and tip, or restore them)");
     expect(out.stdout.split("\n")).toContain("problem: test-change-pending");
     expect(out.stdout).toContain("  changed test paths: tests/a.test.ts");
     // Ruling (Orca session 2ccd35ef, 2026-12-17): bind #721 advice to the current assessed tip and digest. #668: the
