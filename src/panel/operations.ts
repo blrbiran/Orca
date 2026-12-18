@@ -4816,6 +4816,23 @@ export const OPERATIONS: OperationSurface = {
               "name": "membership-index",
               "type": "string",
               "summary": "on|off (default on): when on, the panel maintains a derived group-membership index in one bounded turn per pass and the open-group route reads it when it is verified and clean, falling back to the live scan otherwise; `orca control get health` reports its state"
+            },
+            {
+              "name": "orphan-reclaim",
+              "type": "string",
+              "summary": "<days>|off (default 30): once a day the panel deletes archived groups whose project is no longer registered, after they have been orphaned and idle that many days (exporting their rows first); off stops it. `orca gc --orphans` shows what it would delete"
+            },
+            {
+              "name": "orphan-hold",
+              "type": "string",
+              "summary": "a group id no orphan reclaim (automatic or orca gc --orphans) may delete (repeatable)",
+              "repeatable": true
+            },
+            {
+              "name": "orphan-unhold",
+              "type": "string",
+              "summary": "remove a group id from the orphan-reclaim hold list (repeatable)",
+              "repeatable": true
             }
           ],
           "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant",

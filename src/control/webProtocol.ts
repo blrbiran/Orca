@@ -1220,7 +1220,11 @@ export const setOrchestrationSettingsPayloadSchema = z.object({ maxRunningGroups
   recordPrune: z.boolean().optional(),
   // #644 / #646: the derived group-membership index (absent: unchanged; never set: on, #644 A0'). A person token on the
   // socket (humanOnly.ts SOCKET_TIER) -- it changes what the panel reads and maintains, not what any run spends.
-  membershipIndex: z.boolean().optional() }).strict();
+  membershipIndex: z.boolean().optional(),
+  // #670 orphan GC §5.3: the automatic reclaim's age ("off" stops it) and holds added or removed (absent: unchanged).
+  orphanReclaimTtl: z.union([z.number().int().min(1).max(3650), z.literal("off")]).optional(),
+  orphanHoldAdd: z.array(z.string().min(1).max(200)).max(256).optional(),
+  orphanHoldRemove: z.array(z.string().min(1).max(200)).max(256).optional() }).strict();
 // Kanban spec §3.3, §9a.5: a person's edge between groups; the target group is the dependent, `dependsOn` must land first.
 export const groupDependencyPayloadSchema = z.object({ dependsOn: idSchema }).strict();
 export const addGroupDependencyPayloadSchema = groupDependencyPayloadSchema.extend({ replaces: idSchema.optional() });

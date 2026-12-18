@@ -206,6 +206,8 @@ export const SETTINGS_ROWS: CommandDef[] = [
       if (review !== undefined && review !== "on" && review !== "off") throw invalid("--criteria-review wants on|off");
       const prune = str(c, "record-prune");
       if (prune !== undefined && prune !== "on" && prune !== "off") throw invalid("--record-prune wants on|off");
+      const orphanTtl = str(c, "orphan-reclaim");
+      if (orphanTtl !== undefined && orphanTtl !== "off" && !/^[1-9][0-9]{0,3}$/.test(orphanTtl)) throw invalid("--orphan-reclaim wants a number of days (1..3650) or off");
       const membership = str(c, "membership-index");
       if (membership !== undefined && membership !== "on" && membership !== "off") throw invalid("--membership-index wants on|off");
       const cap = str(c, "agent-top-up-cap");
@@ -220,6 +222,9 @@ export const SETTINGS_ROWS: CommandDef[] = [
         ...(c.args.flags["criteria-review-tokens"] === undefined ? {} : { criteriaReviewTokens: c.args.flags["criteria-review-tokens"] }),
         ...(prune === undefined ? {} : { recordPrune: prune === "on" }),
         ...(membership === undefined ? {} : { membershipIndex: membership === "on" }),
+        ...(orphanTtl === undefined ? {} : { orphanReclaimTtl: orphanTtl === "off" ? "off" : Number(orphanTtl) }),
+        ...(list(c, "orphan-hold").length === 0 ? {} : { orphanHoldAdd: list(c, "orphan-hold") }),
+        ...(list(c, "orphan-unhold").length === 0 ? {} : { orphanHoldRemove: list(c, "orphan-unhold") }),
       };
     } }),
 

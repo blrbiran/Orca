@@ -64,7 +64,11 @@ const settingsSchema = z.object({ maxRunningGroups: z.number().int().min(1).max(
   // group-membership index. Absent is ON since #644 A0' (master spec §9.9; it was OFF before). False asks for no DDL,
   // no maintenance turn and no indexed read -- the open-group route is byte-identical to before. On asks the pump for one bounded turn per pass and the read route
   // for a verified, clean index; an unready or dirty index always falls back to the legacy live scan.
-  membershipIndex: z.boolean().optional() }).strict();
+  membershipIndex: z.boolean().optional(),
+  // #670 orphan GC (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §5.3): the automatic reclaim of terminal
+  // orphan groups. Absent `ttlDays` is ON at 30 days (owner ruling 2026-12-18; unlike recordPrune); "off" stops the pass.
+  // `hold` names groups no reclaim (automatic or `orca gc --orphans`) may delete.
+  orphanReclaim: z.object({ ttlDays: z.union([z.number().int().min(1).max(3650), z.literal("off")]).optional(), hold: z.array(z.string().min(1).max(200)).max(256).optional() }).strict().optional() }).strict();
 export type OrchestrationSettings = z.infer<typeof settingsSchema>;
 
 export function readGroupOrchestration(store: ControlStore, groupId: string): GroupOrchestration | null {

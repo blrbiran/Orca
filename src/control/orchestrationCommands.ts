@@ -22,7 +22,7 @@ export function applySetOrchestrationSettings(deps: { store: ControlStore; admis
       apply: (context) => {
         const raw = context.rawCommand as SetOrchestrationSettingsCommand;
         if (raw.target.kind !== "orchestration") throw new ControlError("control-target-not-allowed");
-        const { maxRunningGroups, criteriaReview, quotaWait, failoverOrder, agentTopUpCap, criteriaReviewTokens, recordPrune, membershipIndex } = raw.payload;
+        const { maxRunningGroups, criteriaReview, quotaWait, failoverOrder, agentTopUpCap, criteriaReviewTokens, recordPrune, membershipIndex, orphanReclaimTtl, orphanHoldAdd, orphanHoldRemove } = raw.payload;
         const current = readOrchestrationSettings(deps.store);
         // Protect-acceptance-criteria spec §5: a payload without `criteriaReview` keeps the stored default.
         const review = criteriaReview ?? current.criteriaReview;
@@ -41,14 +41,20 @@ export function applySetOrchestrationSettings(deps: { store: ControlStore; admis
         const prune = recordPrune ?? current.recordPrune;
         // #644 / #646: the derived membership index likewise; omitted keeps the stored value, never set is on (#644 A0').
         const membership = membershipIndex ?? current.membershipIndex;
-        const next = { maxRunningGroups, ...(review === undefined ? {} : { criteriaReview: review }), ...(waiting === undefined ? {} : { quotaWait: waiting }), ...(order === undefined ? {} : { failoverOrder: order }), ...(current.checks === undefined ? {} : { checks: current.checks }), ...(current.flows === undefined ? {} : { flows: current.flows }), ...(cap === null ? {} : { agentTopUpCap: cap }), ...(judgeTokens === undefined ? {} : { criteriaReviewTokens: judgeTokens }), ...(prune === undefined ? {} : { recordPrune: prune }), ...(membership === undefined ? {} : { membershipIndex: membership }) };
+        // #670 orphan GC §5.3: the reclaim's age and hold list likewise; holds are added and removed, stored sorted and unique.
+        const ttl = orphanReclaimTtl ?? current.orphanReclaim?.ttlDays;
+        const removeHold = new Set(orphanHoldRemove ?? []);
+        const hold = [...new Set([...(current.orphanReclaim?.hold ?? []), ...(orphanHoldAdd ?? [])])].filter((id) => !removeHold.has(id)).sort();
+        const orphanReclaim = { ...(ttl === undefined ? {} : { ttlDays: ttl }), ...(hold.length === 0 ? {} : { hold }) };
+        const orphanUnchanged = JSON.stringify(orphanReclaim) === JSON.stringify(current.orphanReclaim ?? {});
+        const next = { maxRunningGroups, ...(review === undefined ? {} : { criteriaReview: review }), ...(waiting === undefined ? {} : { quotaWait: waiting }), ...(order === undefined ? {} : { failoverOrder: order }), ...(current.checks === undefined ? {} : { checks: current.checks }), ...(current.flows === undefined ? {} : { flows: current.flows }), ...(cap === null ? {} : { agentTopUpCap: cap }), ...(judgeTokens === undefined ? {} : { criteriaReviewTokens: judgeTokens }), ...(prune === undefined ? {} : { recordPrune: prune }), ...(membership === undefined ? {} : { membershipIndex: membership }), ...(Object.keys(orphanReclaim).length === 0 ? {} : { orphanReclaim }) };
         if (current.maxRunningGroups === maxRunningGroups && (criteriaReview === undefined || criteriaReview === current.criteriaReview)
           && (quotaWait === undefined || JSON.stringify(waiting) === JSON.stringify(current.quotaWait ?? []))
           && (failoverOrder === undefined || JSON.stringify(order) === JSON.stringify(current.failoverOrder))
           && (agentTopUpCap === undefined || JSON.stringify(cap) === JSON.stringify(current.agentTopUpCap ?? null))
           && (criteriaReviewTokens === undefined || criteriaReviewTokens === current.criteriaReviewTokens)
           && (recordPrune === undefined || recordPrune === current.recordPrune)
-          && (membershipIndex === undefined || membershipIndex === current.membershipIndex)) throw new ControlError("no-op-command");
+          && (membershipIndex === undefined || membershipIndex === current.membershipIndex) && orphanUnchanged) throw new ControlError("no-op-command");
         writeOrchestrationSettings(deps.store, next, context.nextCommandRevision);
         return { status: 200, body: {
           schema: "orca-command-success-v1", commandId: raw.commandId, actorId: raw.actorId,
