@@ -75,6 +75,8 @@ export interface OrphanGcResult {
   lastPass: OrphanGcLogEntry | null;
   /** N4: hold entries that name no group (accepted, reported). */
   holdMissing: string[];
+  /** Slice B: the automatic pass as the dry run reads it (absent on an apply's answer). */
+  auto?: { ttlDays: number | "off"; lastPass: { completedAt: number; deleted: number; note: string | null } | null; open: boolean; registryPending: string | null; failure: { at: number; code: string } | null };
 }
 
 /** The registry the panel booted with (R2.1, R3.1); null when no file-mode panel ever recorded one. */
@@ -253,7 +255,10 @@ export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOpt
     const held = new Map<string, { reason: string; detail?: string }>();
     seedHolds(held, settings.hold);
     const full = await planFully({ db, stateDir, registry, options, now, held, runTouched: await runTouchedAt(stateDir), ...(repoResolver === undefined ? {} : { repoResolver }) });
-    return { ...resultOf(true, registry, full, readOrphanLog(db).at(-1) ?? null), holdMissing: holdMissingOf(db, settings.hold) };
+    const state = readAutoState(db);
+    const auto = { ttlDays: settings.ttlDays, lastPass: state.lastPass === null ? null : { completedAt: state.lastPass.completedAt, deleted: state.lastPass.deleted, note: state.lastPass.note },
+      open: state.open !== null, registryPending: state.registry.pending === null ? null : `${state.registry.pendingPasses}/3`, failure: state.failure };
+    return { ...resultOf(true, registry, full, readOrphanLog(db).at(-1) ?? null), holdMissing: holdMissingOf(db, settings.hold), auto };
   } finally { db.close(); }
 }
 

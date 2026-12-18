@@ -85,8 +85,8 @@ function codeOf(error: unknown): string {
 
 function recordFailure(deps: OrphanAutoDeps, error: unknown): void {
   const code = codeOf(error);
-  // R3.5: a stop between steps is not a failure; the open pass resumes with the next panel.
-  if (code === "orphan-reclaim-stopped") return;
+  // R3.5: a stop between steps (or a panel draining or closing under it) is not a failure; the open pass resumes later.
+  if (code === "orphan-reclaim-stopped" || code === "panel-draining" || code === "control-store-closed") return;
   try {
     // A failed batch closes the pass: the next one waits the normal day (as the record prune does).
     saveState(deps, (state) => {

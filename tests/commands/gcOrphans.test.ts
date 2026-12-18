@@ -84,8 +84,10 @@ describe("orca gc --orphans (#670)", { timeout: 180_000 }, () => {
     expect(body.files.items.map((item: { runId: string }) => item.runId)).toEqual(["run-gone"]);
     expect(w.groups()).toEqual(["g-gone"]);
     expect(existsSync(w.runDir)).toBe(true);
+    expect(body.auto).toMatchObject({ ttlDays: 30, lastPass: null, open: false });
     const text = await run(w, ["gc", "--orphans"]);
     expect(text.stdout).toContain("would delete group g-gone");
+    expect(text.stdout).toContain("automatic reclaim: on, 30 days; last pass: never");
   });
 
   // Mutation (fall back to the CLI's own projects file) -> the dry run plans against ORCA_PROJECTS_FILE, red.

@@ -179,3 +179,29 @@ describe("#670 automatic orphan reclaim", () => {
     expect([w.left(), state.open === null, state.failure]).toEqual([1, false, null]);
   });
 });
+
+describe("#670 Slice B wiring: the driver round starts the pass", () => {
+  // Mutation: drop the driver's orphanReclaim call -> the round never starts a batch -> the group stays -> red.
+  it("a round of a driver given orphanReclaim deletes an eligible orphan, detached", { timeout: 120_000 }, async () => {
+    const { driverHarness } = await import("./fixtures/driverHarness.js");
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      const store = t.h.store;
+      const projects = join(t.h.root, "orphan-projects.json");
+      writeFileSync(projects, JSON.stringify({ version: 1, projects: [] }));
+      const registry = registryKeysOf(projects);
+      const old = Date.now() - 90 * DAY;
+      store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g-orphan", 1, 1, JSON.stringify({ status: "done", plan: { repoId: GONE }, archived: { at: old, actor: "human" } }));
+      const state = readAutoState(store.db);
+      state.registry = { accepted: registryDigest(registry.keys), pending: null, pendingPasses: 0 };
+      state.seen["g-orphan"] = { firstSeenAt: old, passes: 40 };
+      store.transaction(() => writeAutoState(store.db, state));
+      t.deps.orphanReclaim = { registry: () => registry, serialize: (fn) => fn(), pinned: () => new Set() };
+      const driver = t.driver();
+      await driver.round();
+      await orphanAutoInFlight(store);
+      expect(store.db.prepare("SELECT id FROM groups WHERE id='g-orphan'").get()).toBeUndefined();
+      expect(store.db.prepare("SELECT id FROM groups WHERE id='g'").get()).toBeDefined();
+    } finally { await t.h.dispose(); }
+  });
+});

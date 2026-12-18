@@ -182,6 +182,12 @@ export function formatOrphanGc(result: OrphanGcResult): string {
   if (result.notRepaired.length > 0) lines.push(`  other foreign-key violations, not repaired: ${result.notRepaired.length} (orca doctor --storage names them)`);
   if (result.exportPath !== null) lines.push(`  export of the deleted rows: ${result.exportPath}`);
   if (result.lastPass !== null && result.dryRun) lines.push(`  last apply: ${new Date(result.lastPass.at).toISOString()}, ${result.lastPass.groups.length} groups`);
+  if (result.auto !== undefined) {
+    const auto = result.auto;
+    const last = auto.lastPass === null ? "never" : `${new Date(auto.lastPass.completedAt).toISOString()}, ${auto.lastPass.deleted} deleted${auto.lastPass.note === null ? "" : ` (${auto.lastPass.note})`}`;
+    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.registryPending === null ? "" : `; a changed registry is waiting (${auto.registryPending} passes)`}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+  }
+  if (result.holdMissing.length > 0) lines.push(`  holds naming no group: ${result.holdMissing.join(", ")}`);
   if (result.dryRun && result.groups.length > 0) lines.push("  next: orca gc --orphans --apply (the panel deletes only the groups listed here, at the same revision)");
   return `${lines.join("\n")}\n`;
 }

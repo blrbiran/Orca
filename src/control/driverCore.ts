@@ -79,6 +79,12 @@ export interface ExecutionDriverDeps {
   memoryOutcomes?: boolean;
   /** Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): run the daily record prune's steps. Off unless the panel enables it. */
   recordPrune?: boolean;
+  /**
+   * #670 orphan GC Slice B (spec §5): the automatic reclaim of terminal orphan groups -- its registry, the gc serial chain
+   * and the published ids. Set by a file-mode panel only; absent (a `--repo` panel, every test that does not opt in), the
+   * round never reclaims. The setting (`orphanReclaim.ttlDays`, absent = 30 days, "off") is read at each tick.
+   */
+  orphanReclaim?: Pick<import("./orphanAuto.js").OrphanAutoDeps, "registry" | "serialize" | "pinned" | "repoResolver">;
   /** CLI v2 spec §15.3: the ORCA_PERSON_DIR of a reconciliation or resolution `ccloop run` (runTask's option), and of the debug and criteria checks (review I1). */
   dispatchedPersonDir?: string;
   /** N1 spec §6: the ast-grep binary the overview's structure part runs; null = unavailable. */

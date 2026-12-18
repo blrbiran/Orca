@@ -37,6 +37,7 @@ import type { ControlOptions } from "./server.js";
 import { createOrchestrationPump } from "./orchestrationPump.js";
 import type { MultiDirMember } from "./projectsFile.js";
 import { recordRegistry, registryKeysOf } from "../control/orphanGc.js";
+import { publishedArtifactIds } from "../control/archive.js";
 import { DISPATCHED_PERSON_DIRNAME } from "../control/commandClient.js";
 import { vaultPathOfRepoId } from "../flow/groups.js";
 
@@ -450,6 +451,12 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
       ...(input.memoryOutcomes === true && input.memory !== undefined ? { memoryOutcomes: true } : {}),
       // Tester #560 §2.6: the panel runs the daily record prune (its setting, absent = on, is read at each step).
       recordPrune: true,
+      // #670 Slice B: a file-mode panel reclaims terminal orphan groups automatically (spec §5); a `--repo` panel never does.
+      ...(input.projectsFile === undefined ? {} : { orphanReclaim: {
+        registry: () => registryKeysOf(input.projectsFile!, config.listRepositories().map((repository) => repository.repoId)),
+        serialize: (fn) => service.serializeGc(fn), pinned: () => publishedArtifactIds(),
+        repoResolver: (repoId) => config.listRepositories().find((repository) => repository.repoId === repoId)?.path ?? null,
+      } }),
       // Handoff grace: the run's frozen killGraceMs + 60 s (driverHandoff.handoffGraceMsOf, agent selection spec §6.6).
       // *** ERRATUM (ccloop consolidation step 1, 2026-10-01, Orca session be653b22, ruling R5) *** the grace is max(killGraceMs, frozen recovery window + 5 s) + 60 s.
       kickPump: () => { void pump(); }, crash: input.driverCrash, handoffExtraGraceMs: input.handoffExtraGraceMs,

@@ -2429,6 +2429,14 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
       const { recordPruneStep } = await import("./recordPrune.js");
       recordPruneStep(deps.store, (deps.now?.() ?? new Date()).getTime(), (fn) => write(deps, fn));
     }
+    // #670 Slice B (spec §5, R3.5): at most one detached orphan-reclaim batch per round, never awaited and never progress;
+    // its failures are recorded in its own pass state (orphanAuto.ts), so nothing here throws into the round.
+    if (deps.orphanReclaim !== undefined) {
+      try {
+        const { orphanAutoTick } = await import("./orphanAuto.js");
+        orphanAutoTick({ ...deps.orphanReclaim, store: deps.store, gate: (fn) => admitted(deps, fn), now: () => (deps.now?.() ?? new Date()).getTime(), stopped: () => context.stopped });
+      } catch (error) { process.stderr.write(`orca-driver: orphan reclaim: ${logError(error)}\n`); }
+    }
     return progressed;
   };
 
