@@ -231,6 +231,19 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     expect(Number((w.store.db.prepare("SELECT count(*) AS n FROM groups WHERE id='gone'").get() as { n: number }).n)).toBe(1);
   });
 
+  // Spec §5.3 predicate 5 -- mutation: drop the hold seed -> the held group is planned and deleted -> red.
+  it("a hold in the settings keeps a group from the dry run and the apply, and a hold naming no group is reported", async () => {
+    const w = await seeded();
+    w.store.db.prepare("INSERT INTO orchestration_settings(singleton,revision,body) VALUES (1,1,?)").run(JSON.stringify({ maxRunningGroups: 3, orphanReclaim: { hold: ["gone", "no-such"] } }));
+    const dry = await dryRunOrphansAt(w.stateDir, { olderThanDays: 30, now: NOW });
+    expect(dry.groups).toEqual([]);
+    expect(dry.skipped.find((s) => s.groupId === "gone")!.reason).toBe("held");
+    expect(dry.holdMissing).toEqual(["no-such"]);
+    const result = await apply(w, [{ groupId: "gone", revision: 1 }]);
+    expect(result.groups).toEqual([]);
+    expect(Number((w.store.db.prepare("SELECT count(*) AS n FROM groups WHERE id='gone'").get() as { n: number }).n)).toBe(1);
+  });
+
   it("refuses a dry run with no recorded registry (R3.1: `--repo`-only stores are never reclaimable)", async () => {
     const w = await world();
     await expect(dryRunOrphansAt(w.stateDir, { olderThanDays: 30, now: NOW })).rejects.toMatchObject({ code: "registry-source-unknown" });
