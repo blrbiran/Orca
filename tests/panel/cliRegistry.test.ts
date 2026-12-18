@@ -90,7 +90,8 @@ describe("the descriptor carries every CLI spelling the hand REGISTRY carried (#
     // The oracle is the 126 verb-mapping rows only. `isProject` (project show) and the exit-code tables (control,
     // dev) live on read and local rows, which 2c does not move, so their absence here is correct, not missing data.
     const counted = (select: (row: (typeof oracle.rows)[number]) => number): number => oracle.rows.reduce((n, row) => n + select(row), 0);
-    expect(counted((row) => row.flags.filter((f) => f.repeatable).length)).toBe(31);
+    // 31 at capture; +2 on 2026-12-18 (#670: orchestration set --orphan-hold / --orphan-unhold, appended to the oracle).
+    expect(counted((row) => row.flags.filter((f) => f.repeatable).length)).toBe(33);
     expect(counted((row) => row.flags.filter((f) => f.humanOnly).length)).toBe(6);
     expect(counted((row) => row.positionals.filter((p) => p.variadic).length)).toBe(2);
     // Spot-check the shapes: a repeatable flag, a human-only flag, a variadic positional.
