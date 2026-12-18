@@ -334,6 +334,11 @@ export interface ArtifactPlanInput extends ArtifactReclaimOptions {
   contents?: ReadonlyMap<string, CachedContent>;
   /** A run's directory mtime, for a run with no `endedAt` (gc's own fallback). */
   runTouched?: ReadonlyMap<string, number>;
+  /**
+   * #670 review S1: filled with, per artifact, the groups whose own rows name it (a row's owner run, group or flow resolved
+   * to its group). Orphan GC holds a group that names an artifact the plan keeps for a reason of its own.
+   */
+  namedBy?: Map<string, Set<string>>;
 }
 
 export interface ArtifactPlan {
@@ -495,6 +500,20 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
         if (text !== null) keysIn(text, u.index, keys);
       }
       for (const key of keys) hold(key, by);
+      if (input.namedBy !== undefined && spec?.kind === "owned" && keys.size > 0) {
+        const owners = new Set<string>();
+        for (const owner of spec.owners) {
+          const value = raw[owner.column];
+          if (typeof value !== "string" || value === "") continue;
+          const groupId = owner.kind === "group" ? value : owner.kind === "run" ? u.runs.get(value)?.groupId : u.flowGroup.get(value);
+          if (groupId !== undefined) owners.add(groupId);
+        }
+        for (const key of keys) for (const id of u.index.get(key) ?? []) {
+          const set = input.namedBy.get(id) ?? new Set<string>();
+          for (const groupId of owners) set.add(groupId);
+          input.namedBy.set(id, set);
+        }
+      }
     }
   }
 

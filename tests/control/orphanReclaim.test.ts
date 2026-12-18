@@ -1,6 +1,7 @@
 // #670 orphan GC, Slice A (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §3, §6, R2.3-R2.13, R3.4-R3.8):
 // the planner's guards, the reference closure, and the panel's apply end to end on a real store. Every path is a temp
 // directory (Rule 17); nothing reads ~/.orca.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -140,6 +141,12 @@ describe("#670 planner guards (spec §3, R2.3)", () => {
     const listed = new Set([...ORPHAN_DELETE_TABLES.map((e) => e.table), ...ORPHAN_HOLD_IF_PRESENT_TABLES]);
     // usage_events/activity etc. are FK children; `runs` is both parent and child.
     expect([...children].filter((t) => !listed.has(t)).sort()).toEqual([]);
+    // Review N5: every FK column of a deleted table that points at a parent is one of its owner columns.
+    for (const entry of ORPHAN_DELETE_TABLES) {
+      const fkColumns = (w.store.db.prepare(`PRAGMA foreign_key_list("${entry.table}")`).all() as Array<{ table: string; from: string }>)
+        .filter((fk) => parents.has(fk.table) && !(entry.table === "flow_feedback" && fk.from === "message_seq")).map((fk) => fk.from);
+      expect(fkColumns.filter((column) => !entry.owners.some((owner) => owner.column === column)), entry.table).toEqual([]);
+    }
   });
 });
 
@@ -163,7 +170,7 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     return w;
   }
   const apply = (w: Awaited<ReturnType<typeof world>>, expect: Array<{ groupId: string; revision: number }>) =>
-    applyOrphanReclaim({ store: w.store, registry: w.registry, gate: (fn) => fn(), pinned: new Set() }, { olderThanDays: 30, now: NOW }, expect);
+    applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: (fn) => fn(), pinned: new Set() }, { olderThanDays: 30, now: NOW }, expect);
 
   // Mutations: delete without export (export file absent) / delete retained tables (usage_ledger gone) / skip the
   // removed list (no deletedGroupIds) / delete rows before files (run tree left) -> each red.
@@ -224,7 +231,7 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     writeFileSync(join(ws, ".git"), `gitdir: ${join(w.root, "elsewhere", ".git", "worktrees", "x")}\n`);
     // The repository exists but is not a git repository: unreadable, not absent.
     mkdirSync(join(w.root, "repo-unreadable"), { recursive: true });
-    const result = await applyOrphanReclaim({ store: w.store, registry: w.registry, gate: (fn) => fn(), pinned: new Set(), repoResolver: () => join(w.root, "repo-unreadable") },
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: (fn) => fn(), pinned: new Set(), repoResolver: () => join(w.root, "repo-unreadable") },
       { olderThanDays: 30, now: NOW }, [{ groupId: "gone", revision: 1 }]);
     expect(result.groups).toEqual([]);
     expect(result.skipped.find((s) => s.groupId === "gone")!.reason).toBe("file-held:repository-unreadable");
@@ -242,6 +249,96 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     const result = await apply(w, [{ groupId: "gone", revision: 1 }]);
     expect(result.groups).toEqual([]);
     expect(Number((w.store.db.prepare("SELECT count(*) AS n FROM groups WHERE id='gone'").get() as { n: number }).n)).toBe(1);
+  });
+
+  const artifact = (w: Awaited<ReturnType<typeof world>>, text: string) => {
+    const id = `sha256-${sha(text)}`;
+    mkdirSync(join(w.stateDir, "artifacts", id), { recursive: true });
+    writeFileSync(join(w.stateDir, "artifacts", id, "data"), text);
+    insert(w.store.db, "artifacts", { id, hash: sha(text), body: "{}" });
+    return id;
+  };
+  const applyWith = (w: Awaited<ReturnType<typeof world>>, extra: Partial<Parameters<typeof applyOrphanReclaim>[0]>, expectFk?: number[]) =>
+    applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: (fn) => fn(), pinned: new Set(), ...extra }, { olderThanDays: 30, now: NOW }, [{ groupId: "gone", revision: 1 }], expectFk);
+  const groupsLeft = (w: Awaited<ReturnType<typeof world>>) => (w.store.db.prepare("SELECT id FROM groups ORDER BY id").all() as Array<{ id: string }>).map((r) => r.id);
+
+  // Review S1 -- mutation: drop holdForKeptArtifacts -> the rows go and the pinned artifact is named by nothing, forever -> red.
+  it("holds a group whose own rows name an artifact the plan keeps (published since the panel started)", async () => {
+    const w = await seeded();
+    const id = artifact(w, "pinned bytes");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [id] }));
+    const result = await applyWith(w, { pinned: new Set([id]) });
+    expect(result.groups).toEqual([]);
+    expect(result.skipped.find((s) => s.groupId === "gone")).toMatchObject({ reason: "artifact-kept:published-since-panel-start", detail: id });
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+    expect(existsSync(join(w.stateDir, "artifacts", id))).toBe(true);
+  });
+
+  // Review S2 -- mutation: read the registry once before the steps -> the re-registered project's group is deleted -> red.
+  it("re-reads the registry at every step: a project re-registered after the dry run keeps its group", async () => {
+    const w = await seeded();
+    let reads = 0;
+    const registry = () => (reads++ === 0 ? w.registry : { ...w.registry, keys: new Set([...w.registry.keys, GONE]) });
+    const result = await applyWith(w, { registry });
+    expect(result.groups).toEqual([]);
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+    // The re-check before the file step already saw the registration, so even the run tree stays.
+    expect(existsSync(join(`${w.stateDir}.runs`, "run-gone"))).toBe(true);
+  });
+
+  // Review S3 -- mutation: run the artifact step before the file step -> the held group's artifact is gone with its rows kept -> red.
+  it("a group whose workspace stays keeps its artifacts too", async () => {
+    const w = await seeded();
+    const id = artifact(w, "own bytes");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [id] }));
+    // A real worktree, dirty: the plan names it (registered), and only `git worktree remove` refuses it, at the file step.
+    const repo = join(w.root, "repo");
+    const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, stdio: "pipe" });
+    mkdirSync(repo, { recursive: true });
+    git(repo, "init", "-q"); writeFileSync(join(repo, "f"), "x"); git(repo, "add", "f"); git(repo, "commit", "-qm", "init");
+    const ws = join(`${w.stateDir}.workspaces`, "run-gone");
+    mkdirSync(`${w.stateDir}.workspaces`, { recursive: true });
+    git(repo, "worktree", "add", "-q", ws);
+    writeFileSync(join(ws, "dirty.txt"), "uncommitted");
+    const result = await applyWith(w, { repoResolver: () => repo });
+    expect(result.skipped.find((s) => s.groupId === "gone")!.reason).toBe("file-held:worktree-dirty");
+    expect(result.groups).toEqual([]);
+    expect(existsSync(join(w.stateDir, "artifacts", id))).toBe(true);
+    expect(groupsLeft(w)).toContain("gone");
+  });
+
+  // Review N1 -- mutation: ignore expectFk -> the unlisted usage event is deleted -> red.
+  it("repairs only the usage events the dry run listed", async () => {
+    const w = await seeded();
+    const result = await applyWith(w, {}, []);
+    expect(result.fkRepair).toEqual([]);
+    expect(Number((w.store.db.prepare("SELECT count(*) AS n FROM usage_events WHERE run_id='run-missing'").get() as { n: number }).n)).toBe(1);
+  });
+
+  // Review N6 -- an export that cannot be created deletes nothing; a crash after the file step is completed by a second apply.
+  it("an export failure deletes nothing, and a file step without its row step is completed later", async () => {
+    const w = await seeded();
+    writeFileSync(join(w.stateDir, "orphan-reclaim"), "not a directory");
+    await expect(applyWith(w, {})).rejects.toThrow();
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+    rmSync(join(w.stateDir, "orphan-reclaim"));
+    // The run tree is already gone (as after a crash between the steps); the next apply completes the group.
+    expect(existsSync(join(`${w.stateDir}.runs`, "run-gone"))).toBe(false);
+    const result = await applyWith(w, {});
+    expect(result.groups.map((g) => g.groupId)).toEqual(["gone"]);
+    expect(groupsLeft(w)).toEqual(["live"]);
+  });
+
+  // Review N6 / ledger #664 -- a workspace whose repository was under a cleared temp directory is reclaimed.
+  it("reclaims a #664-shaped group: its repository and the worktree's gitdir are gone", async () => {
+    const w = await seeded();
+    const ws = join(`${w.stateDir}.workspaces`, "run-gone");
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, ".git"), `gitdir: ${join(w.root, "cleared-tmp", "repo", ".git", "worktrees", "run-gone")}\n`);
+    const result = await applyWith(w, { repoResolver: () => join(w.root, "cleared-tmp", "repo") });
+    expect(result.groups.map((g) => g.groupId)).toEqual(["gone"]);
+    expect(existsSync(ws)).toBe(false);
+    expect(result.files.items.map((item) => item.kind).sort()).toEqual(["runs", "workspaces"]);
   });
 
   it("refuses a dry run with no recorded registry (R3.1: `--repo`-only stores are never reclaimable)", async () => {

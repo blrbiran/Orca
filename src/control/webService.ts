@@ -588,24 +588,23 @@ export class WebControlService {
    */
   /** #670 orphan GC spec R2.6: one deleter at a time -- artifact reclaim and orphan reclaim share this chain. */
   private gcChain: Promise<unknown> = Promise.resolve();
-  private serializeGc<T>(action: () => Promise<T>): Promise<T> {
+  serializeGc<T>(action: () => Promise<T>): Promise<T> {
     const next = this.gcChain.then(action);
     this.gcChain = next.catch(() => undefined);
     return next;
   }
-  /**
-   * #670 orphan GC (spec §4.2): `orca gc --orphans --apply`. Refused without a file-mode registry (R2.1). The apply keeps
-   * only the groups the person's dry run listed at the same revision.
-   */
   /** R2.1: a file-mode panel only; the route refuses `registry-not-authoritative` otherwise. */
   orphanReclaimAvailable(): boolean { return this.deps.orphanRegistry !== undefined; }
-  async reclaimOrphans(options: import("./orphanGc.js").OrphanGcOptions, expect: ReadonlyArray<{ groupId: string; revision: number }>): Promise<import("./orphanGc.js").OrphanGcResult> {
-    const registry = this.deps.orphanRegistry!();
+  /**
+   * #670 orphan GC (spec §4.2): `orca gc --orphans --apply`. The apply keeps only the groups (and #666 rows) the person's
+   * dry run listed at the same revision. Review S2: the registry is read inside the serialised section, at every step.
+   */
+  async reclaimOrphans(options: import("./orphanGc.js").OrphanGcOptions, expect: ReadonlyArray<{ groupId: string; revision: number }>, expectFk?: readonly number[]): Promise<import("./orphanGc.js").OrphanGcResult> {
     return this.serializeGc(async () => {
       const { applyOrphanReclaim } = await import("./orphanGc.js");
       const { publishedArtifactIds } = await import("./archive.js");
       const repoPaths = new Map((this.deps.listRepositories?.() ?? []).map((repo) => [repo.repoId, repo.path] as const));
-      return applyOrphanReclaim({ store: this.store, registry, gate: (fn) => this.mutate(fn), pinned: publishedArtifactIds(), repoResolver: (repoId) => repoPaths.get(repoId) ?? null }, options, expect);
+      return applyOrphanReclaim({ store: this.store, registry: () => this.deps.orphanRegistry!(), gate: (fn) => this.mutate(fn), pinned: publishedArtifactIds(), repoResolver: (repoId) => repoPaths.get(repoId) ?? null }, options, expect, expectFk);
     });
   }
   async reclaimArtifacts(options: import("./artifactReclaim.js").ArtifactReclaimOptions): Promise<import("./artifactReclaim.js").ArtifactReclaimResult> {

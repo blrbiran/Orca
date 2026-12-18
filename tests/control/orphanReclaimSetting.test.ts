@@ -28,3 +28,23 @@ describe("the orphanReclaim orchestration setting", () => {
     } finally { await h.dispose(); }
   });
 });
+
+describe("#670 review S2: one deleter at a time", () => {
+  // Mutation: serializeGc runs the action at once -> the second starts before the first ends -> red.
+  it("artifact and orphan reclaim share one serial chain; a failure does not break it", async () => {
+    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]);
+    try {
+      const service = new WebControlService(h.deps);
+      const events: string[] = [];
+      let release!: () => void;
+      const first = service.serializeGc(async () => { events.push("first:start"); await new Promise<void>((resolve) => { release = resolve; }); events.push("first:end"); throw new Error("boom"); });
+      const second = service.serializeGc(async () => { events.push("second:start"); return 2; });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(events).toEqual(["first:start"]);
+      release();
+      await expect(first).rejects.toThrow("boom");
+      expect(await second).toBe(2);
+      expect(events).toEqual(["first:start", "first:end", "second:start"]);
+    } finally { await h.dispose(); }
+  });
+});

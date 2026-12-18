@@ -101,9 +101,10 @@ export interface RowDeletion { exportPath: string; changeSeq: number; rows: Reco
 export function exportAndDeleteOrphanRows(store: ControlStore, keys: OrphanKeys, at: number, extra: (exportPath: string) => void): RowDeletion {
   const exportPath = createExportFile(store.stateDir, at);
   const db = store.db;
-  db.prepare("ATTACH DATABASE ? AS orphan_export").run(exportPath);
   let committed = false;
   try {
+    // Review N3: inside the try, so a refused attach leaves no empty export behind.
+    db.prepare("ATTACH DATABASE ? AS orphan_export").run(exportPath);
     const tables = [...EXPORT_ORDER, ...ORPHAN_DELETE_TABLES.map((entry) => entry.table).filter((table) => !EXPORT_ORDER.includes(table))];
     for (const table of tables) {
       const columns = (db.prepare(`PRAGMA main.table_info("${table}")`).all() as Array<{ name: unknown }>).map((row) => `"${String(row.name).replaceAll('"', '""')}"`);

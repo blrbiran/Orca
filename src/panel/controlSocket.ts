@@ -125,13 +125,14 @@ function registerOrphanReclaimRoute(app: Express, deps: ControlReadApiDeps): voi
       return;
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const known = ["olderThanDays", "includeUncleaned", "groupId", "expect"];
+    const known = ["olderThanDays", "includeUncleaned", "groupId", "expect", "expectFk"];
     const expectValid = Array.isArray(body.expect) && body.expect.every((entry) => typeof entry === "object" && entry !== null
       && typeof (entry as { groupId?: unknown }).groupId === "string" && Number.isSafeInteger((entry as { revision?: unknown }).revision));
     if (typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => !known.includes(key))
       || !integerAtLeast0(body.olderThanDays) || (body.includeUncleaned !== undefined && typeof body.includeUncleaned !== "boolean")
-      || (body.groupId !== undefined && typeof body.groupId !== "string") || !expectValid) {
-      sendControlError(res, 400, "query-invalid", "gc/orphans takes { olderThanDays: integer >= 0, includeUncleaned?: boolean, groupId?: string, expect: [{ groupId, revision }] }");
+      || (body.groupId !== undefined && typeof body.groupId !== "string") || !expectValid
+      || (body.expectFk !== undefined && !(Array.isArray(body.expectFk) && body.expectFk.every((rowid) => Number.isSafeInteger(rowid))))) {
+      sendControlError(res, 400, "query-invalid", "gc/orphans takes { olderThanDays: integer >= 0, includeUncleaned?: boolean, groupId?: string, expect: [{ groupId, revision }], expectFk?: [rowid] }");
       return;
     }
     const options = {
@@ -139,7 +140,7 @@ function registerOrphanReclaimRoute(app: Express, deps: ControlReadApiDeps): voi
       ...(body.includeUncleaned === true ? { includeUncleaned: true } : {}),
       ...(typeof body.groupId === "string" ? { groupId: body.groupId } : {}),
     };
-    deps.service.reclaimOrphans(options, body.expect as Array<{ groupId: string; revision: number }>).then(
+    deps.service.reclaimOrphans(options, body.expect as Array<{ groupId: string; revision: number }>, (body.expectFk as number[] | undefined) ?? []).then(
       (result) => { res.json({ schema: "orca-gc-orphans-v1", ...result }); },
       (error: unknown) => {
         const code = (error as { code?: unknown } | null)?.code;

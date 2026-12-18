@@ -211,7 +211,7 @@ async function runOrphanGc(args: ParsedArgs, io: CommandIo, stateDir: string): P
     let answer: { status: number; body: unknown };
     try {
       answer = await requestOverSocket({ socketPath: session.socketPath, method: "POST", path: "gc/orphans", client: session.client, headers: session.headers,
-        body: { ...options, expect: dry.groups.map((group) => ({ groupId: group.groupId, revision: group.revision })) }, timeoutMs: 3_600_000 });
+        body: { ...options, expect: dry.groups.map((group) => ({ groupId: group.groupId, revision: group.revision })), expectFk: dry.fkRepair.map((row) => row.rowid) }, timeoutMs: 3_600_000 });
     } catch (error) {
       if (error instanceof EntryRejection && error.code === "panel-not-running") throw new EntryRejection("panel-not-running", `orca gc --orphans --apply asks the panel to delete, and no panel is listening at ${session.socketPath}; nothing was removed. Start the panel (orca panel start), or drop --apply for the dry run`, true);
       throw error;
