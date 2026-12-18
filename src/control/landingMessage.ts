@@ -21,10 +21,14 @@ export function landingSubject(goal: string | null, kind: "land" | "accept", run
   return `${chars.slice(0, room - 3).join("").trimEnd()}...${suffix}`;
 }
 
-/** The task's goal as its confirmed contract states it; null for a run with no task or a contract that cannot be read. */
+/**
+ * A landing's title: `<taskId>: <goal>`, the goal as the task's confirmed contract states it; null for a run with no task
+ * or a contract that cannot be read. Tester #720: ccloop titles each attempt commit with the bare goal, so a landing merge
+ * titled the same read as one more attempt (T5's title four times in a 6-task group); the task id marks the landing.
+ */
 export function taskGoalOf(store: ControlStore, run: { groupId: string; taskId: string | null }): string | null {
   if (run.taskId === null) return null;
-  try { return readConfirmedTaskExecution(store, run.groupId, run.taskId).contract.objective.goal; } catch { return null; }
+  try { return `${run.taskId}: ${readConfirmedTaskExecution(store, run.groupId, run.taskId).contract.objective.goal}`; } catch { return null; }
 }
 
 /** Tester D10, #277: a landing's body names the group, task and run it lands, so `git log` alone says whose work it is. */
