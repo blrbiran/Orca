@@ -115,7 +115,9 @@ describe("orca gc --include-artifacts (tester #468)", { timeout: 180_000 }, () =
     for (const ref of [w.retired, w.live, w.nested, w.manifest]) expect(w.present(ref.artifactId)).toBe(true);
     const text = await run(w, ["gc", "--include-artifacts"]);
     expect(text.stdout).toContain("next: ");
-    expect(text.stdout).toContain("held by 1 group not archived; archive them first: orca group archive <groupId>");
+    // Tester #727: the hint names the group it is about.
+    expect(text.stdout).toMatch(/held by 1 group not archived; archive it first: orca group archive \S+/);
+    expect(text.stdout).not.toContain("<groupId>");
   });
 
   it("with no panel running, --apply refuses by name and removes nothing, the run trees included", async () => {

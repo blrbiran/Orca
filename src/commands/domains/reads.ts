@@ -10,7 +10,7 @@ import { readFailureCode, readGroupIds, readRunGroup } from "../narrowReads.js";
 import { PanelAnswer } from "../panelAnswer.js";
 import { ProjectNotMounted, resolveId } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
-import { compact, field, text } from "./format.js";
+import { compact, field, scalarText, text } from "./format.js";
 import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
 import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
@@ -1091,7 +1091,9 @@ export const READ_ROWS: CommandDef[] = [
       const lines = [...emptyResultLines(current), ...noChangeLines(b.groupId ?? "?", b.task === undefined ? [] : [b.task], current), ...(b.cost === undefined ? [] : [taskCostLine(b.cost, b.retries)]),
         // Tester #348 review: this task's runs the read schema cannot decode.
         ...unreadableRunLines((b.task as { unreadableRuns?: unknown } | undefined)?.unreadableRuns), ...current.flatMap(offPlanWriteLines)];
-      return lines.length === 0 ? text(body) : `${text(body)}\n${lines.join("\n")}`;
+      // Tester #731: the cost and retries have their own line above; the generic dump does not print them a second time.
+      const rest = text(body, "", new Set(b.cost === undefined ? [] : ["cost", "retries"]));
+      return lines.length === 0 ? rest : `${rest}\n${lines.join("\n")}`;
     } }),
   // Tester follow-up G Part 4.7: a task's handoffs -- every run's version, or one run's summary and handoff with --run.
   read({ domain: "task", action: "handoff", summary: "a task's handoffs: every run's version and summary, or one run's handoff and summary with --run", positionals: [GROUP, TASK],
@@ -1182,7 +1184,7 @@ export const READ_ROWS: CommandDef[] = [
         ...executionCompleteLines(b.groupId, b.run as CompletedRun | undefined),
         ...postMergeCheckLines(b.run?.postMergeCheck),
       ];
-      return [`group ${b.groupId}`, `run ${compact(b.run)}`, ...why, "activity (newest first):", ...b.activity.entries.map((e) => `  ${e.at} ${e.kind} ${compact(e.body, 100)}`), `evidence: ${b.evidence.count} entr${b.evidence.count === 1 ? "y" : "ies"}`].join("\n");
+      return [`group ${b.groupId}`, `run ${compact(b.run)}`, ...why, "activity (newest first):", ...b.activity.entries.map((e) => `  ${scalarText("at", e.at)} ${e.kind} ${compact(e.body, 100)}`), `evidence: ${b.evidence.count} entr${b.evidence.count === 1 ? "y" : "ies"}`].join("\n");
     } }),
   read({ domain: "run", action: "activity", summary: "a run's newest 200 activity rows, newest first", positionals: [RUN], paths: (c) => [`runs/${ids(c, "run")}/activity`] }),
   // Issue #184: an agent that has an evidence id from the manifest can read that entry's content, not only list it.

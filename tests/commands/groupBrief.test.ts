@@ -414,8 +414,9 @@ describe("group brief (issue 199)", () => {
     expect(out.code, out.stderr).toBe(0);
     expect(out.stdout).toContain("failure: group-cap-reached — task t-7");
     expect(out.stdout).toContain(`  next: ${next}`);
-    // `card` stays in the output for whoever greps it.
-    expect(out.stdout).toContain("card: ");
+    // `card` stays in the output for whoever greps it; tester #731: laid out as a block, never cut at 160 characters.
+    expect(out.stdout).toMatch(/^card:$/m);
+    expect(out.stdout).not.toContain("…");
   });
 
   it("prints a first failure without a next command as its cause alone, never an empty next line (#500)", async () => {
