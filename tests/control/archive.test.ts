@@ -2,7 +2,7 @@ import { describe,it,expect } from "vitest";
 import { link, mkdir, rename, readFile, readdir, writeFile, stat, symlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { archiveRun,readArtifact,writeArtifact } from "../../src/control/archive.js";
+import { archiveFile,archiveRun,readArtifact,writeArtifact } from "../../src/control/archive.js";
 import { verifySnapshot } from "../../src/control/snapshot.js";
 import { archiveCase, git } from "./fixtures/archive.js";
 import { openTestStore } from "./fixtures/store.js";
@@ -173,6 +173,52 @@ describe("independent evidence archive",{timeout:30000},()=>{
     await rename(idDir,relocated);await symlink(relocated,idDir);return operation();
    }})).rejects.toThrow("control-path-symlink");
    expect(h.store.db.prepare("SELECT id FROM artifacts WHERE id=?").get("swapped")).toBeUndefined();
+  }finally{await h.dispose();}
+ });
+ // Tester #657: a run's report stores its candidate's evidence as ccloop's `evidence-<hash>`; the archive then walks
+ // <sourceDir>/control/evidence, which holds the same bytes, and stored them again as `sha256-<hash>`. The archive reuses
+ // the evidence row. Mutation M657.1: reuseEvidence returns null -> a sha256-<hash> row and directory appear, red.
+ // Mutation M657.4: captureTree keeps its provisional sha256-<hash> ref -> the manifest names an id with no row, red.
+ it("an archived file already stored as evidence-<hash> is not stored a second time",async()=>{
+  const h=await archiveCase();try{
+   const bytes=Buffer.from("{\"evidence\":657}\n"),hash=createHash("sha256").update(bytes).digest("hex");
+   const evidence=await writeArtifact(h.store,"evidence-"+hash,bytes);
+   await mkdir(join(h.sourceDir,"control","evidence"),{recursive:true,mode:0o700});
+   await writeFile(join(h.sourceDir,"control","evidence",`evidence-${hash}.bin`),bytes,{mode:0o600});
+   const archived=await archiveRun(h.store,{runId:h.claim.runId,sourceDir:h.sourceDir,repoDir:h.repoDir,stopProof:h.stopProof});
+   expect(archived.missing).toEqual([]);
+   expect(h.store.db.prepare("SELECT id FROM artifacts WHERE hash=? ORDER BY id").all(hash)).toEqual([{id:evidence.artifactId}]);
+   expect((await readdir(join(h.store.stateDir,"artifacts"))).filter(id=>id.endsWith(hash))).toEqual([evidence.artifactId]);
+   const manifestRef=archived.artifacts.find(ref=>ref.artifactId.startsWith("archive-"))!;
+   const manifest=JSON.parse((await readArtifact(h.store,manifestRef)).toString()) as {logs:Array<{path:string;ref?:{artifactId:string;hash:string}}>};
+   const entry=manifest.logs.find(log=>log.path===`control/evidence/evidence-${hash}.bin`)!;
+   expect(entry.ref).toEqual(evidence);
+   expect((await readArtifact(h.store,entry.ref!)).equals(bytes)).toBe(true);
+  }finally{await h.dispose();}
+ });
+ // Tester #657: archiveFile (snapshot bundles and blobs) reuses the evidence row the same way. Mutation M657.3: drop
+ // reuseEvidence from copyAndPublish -> the ref is sha256-<hash> and a second row exists, red.
+ it("archiveFile returns the evidence-<hash> row already holding the same bytes",async()=>{
+  const h=await archiveCase();try{
+   const bytes=Buffer.from("blob 657\n"),hash=createHash("sha256").update(bytes).digest("hex");
+   const evidence=await writeArtifact(h.store,"evidence-"+hash,bytes);
+   const path=join(h.root,"blob-657");await writeFile(path,bytes,{mode:0o600});
+   expect(await archiveFile(h.store,path)).toEqual(evidence);
+   expect(h.store.db.prepare("SELECT id FROM artifacts WHERE hash=?").all(hash)).toEqual([{id:evidence.artifactId}]);
+  }finally{await h.dispose();}
+ });
+ // Tester #657: an evidence row whose bytes do not hash to it is not reused; the file is published as sha256-<hash>, as
+ // before. Mutation M657.2: reuseEvidence rethrows its ControlError -> archiveRun throws artifact-id-conflict, red.
+ it("an evidence row whose bytes cannot be confirmed falls back to sha256-<hash>",async()=>{
+  const h=await archiveCase();try{
+   const bytes=Buffer.from("{\"evidence\":\"657-fallback\"}\n"),hash=createHash("sha256").update(bytes).digest("hex");
+   const evidence=await writeArtifact(h.store,"evidence-"+hash,bytes);
+   await writeFile(join(h.store.stateDir,"artifacts",evidence.artifactId,"data"),"corrupted\n");
+   await mkdir(join(h.sourceDir,"control","evidence"),{recursive:true,mode:0o700});
+   await writeFile(join(h.sourceDir,"control","evidence",`evidence-${hash}.bin`),bytes,{mode:0o600});
+   const archived=await archiveRun(h.store,{runId:h.claim.runId,sourceDir:h.sourceDir,repoDir:h.repoDir,stopProof:h.stopProof});
+   expect(archived.artifacts).toContainEqual({artifactId:"sha256-"+hash,hash});
+   expect((await readArtifact(h.store,{artifactId:"sha256-"+hash,hash})).equals(bytes)).toBe(true);
   }finally{await h.dispose();}
  });
 

@@ -135,6 +135,18 @@ async function alreadyPublished(store:ControlStore,id:string,hash:string,deps:Ar
  deps.beforePublish?.();
  return {artifactId:id,hash};
 }
+/**
+ * Tester #657: content a tree capture or `archiveFile` would publish as `sha256-<hash>` may already be stored as ccloop's
+ * `evidence-<hash>` (a run's report copies its candidate's evidence before the archive walks `<sourceDir>/control/evidence`,
+ * which holds the same files). Reuse that row, confirmed on disk as the fast duplicate path confirms its own id, instead of
+ * storing the bytes a second time. Readers read by ref and reclamation holds whatever id a manifest names, so either id is
+ * correct; a row whose bytes cannot be confirmed falls back to publishing `sha256-<hash>`, the behaviour before #657.
+ */
+async function reuseEvidence(store:ControlStore,hash:string,deps:ArchiveDependencies):Promise<ArtifactRef|null> {
+ const id="evidence-"+hash;publishedIds.add(id);
+ try {return await alreadyPublished(store,id,hash,deps);}
+ catch(error) {if(error instanceof ControlError)return null;throw error;}
+}
 /** Fsync the temp file, move it into a fresh staged directory as `data`, and return that directory. */
 async function stageTemp(store:ControlStore,temp:string,deps:ArchiveDependencies):Promise<string> {
  const handle=await open(temp,"r");try {await (deps.syncFile??(file=>file.sync()))(handle);}finally{await handle.close();}
@@ -230,7 +242,7 @@ async function publishBatch(store:ControlStore,items:Array<{temp:string;id:strin
  try {
   for(const {temp,id,hash} of items) {
    publishedIds.add(id);
-   const duplicate=await alreadyPublished(store,id,hash,deps);
+   const duplicate=await reuseEvidence(store,hash,deps)??await alreadyPublished(store,id,hash,deps);
    if(duplicate) {refs.set(id,duplicate);continue;}
    const stagedDir=await stageTemp(store,temp,deps);
    staged.push({id,hash,stagedDir,artifactsRoot,dir:join(artifactsRoot,id),destination:join(artifactsRoot,id,"data")});
@@ -285,7 +297,7 @@ async function copyToTemp(store:ControlStore,path:string):Promise<{temp:string;h
 }
 async function copyAndPublish(store:ControlStore,path:string,deps:ArchiveDependencies):Promise<{ref:ArtifactRef;head:Buffer;identity:FileIdentity}> {
  const copied=await copyToTemp(store,path);
- return withTemp(copied.temp,async()=>({ref:await publish(store,"sha256-"+copied.hash,copied.temp,copied.hash,deps,true),head:copied.head,identity:copied.identity}));
+ return withTemp(copied.temp,async()=>({ref:await reuseEvidence(store,copied.hash,deps)??await publish(store,"sha256-"+copied.hash,copied.temp,copied.hash,deps,true),head:copied.head,identity:copied.identity}));
 }
 /**
  * Tester #469: the row is present and the bytes are gone -- the id's directory, or its `data` file, does not exist. Named
@@ -312,6 +324,7 @@ export async function captureTree(store:ControlStore,root:string,prefix:string,m
  // #644 R10-B: every file is copied to a temp and published in one batch after the walk, so all staged-directory fsyncs
  // run concurrently and before any rename into artifacts/. `copies` is cleaned whatever the walk or the batch does.
  const copies:Array<{temp:string;id:string;hash:string}>=[];
+ const files:TreeEntry[]=[];
  const children=async(dir:string)=>(await readdir(dir)).sort().filter(name=>!exclude.includes(relative(root,join(dir,name))));
  const containsExclusion=(dir:string)=>exclude.some(path=>path.startsWith(relative(root,dir)+'/'));
  async function walk(dir:string):Promise<void> {
@@ -327,7 +340,7 @@ export async function captureTree(store:ControlStore,root:string,prefix:string,m
    } else if(stat.isFile()) {
     const {temp,hash,head,identity}=await copyToTemp(store,path);
     const ref={artifactId:"sha256-"+hash,hash};
-    copies.push({temp,id:ref.artifactId,hash});result.push({...entry,kind:"file",ref});
+    copies.push({temp,id:ref.artifactId,hash});result.push({...entry,kind:"file",ref});files.push(result[result.length-1]!);
     observations.push({path,identity,mtimeMs:stat.mtimeMs,mode:stat.mode});await deps.afterCopy?.(path);
     // An unresolved LFS pointer is not the bytes needed for reconstruction.
     if(stat.size<1024 && head.toString().startsWith("version https://git-lfs.github.com/spec/v1")) missing.push("lfs-pointer:"+prefix+rel);
@@ -339,7 +352,8 @@ export async function captureTree(store:ControlStore,root:string,prefix:string,m
  const before=(await lstat(root)).mtimeMs;
  try {
   await walk(root);
-  await publishBatch(store,copies,deps,pending);
+  const refs=await publishBatch(store,copies,deps,pending);
+  for(const file of files)file.ref=refs.get(file.ref!.artifactId)!;
  } finally {await Promise.all(copies.map((copy)=>rm(copy.temp,{force:true})));}
  await registerPending(store,pending,deps);
  for(const seen of observations) {
