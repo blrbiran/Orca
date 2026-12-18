@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "runId": "orca-dev-952abb46",
+  "runtime": "claude-code",
+  "sessionRef": "952abb46-5399-420c-b88c-308d5a91bd2a",
+  "writtenAt": "2026-12-18T13:33:19.262Z",
+  "head": "df38c92b1c6866a5777d8f521b57dd0b00d6049b",
+  "level": {
+    "kind": "reading",
+    "level": 332030,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 700000,
+    "band": 1
+  },
+  "next": [
+    "ccmem: commit+ff-merge fix/claude-p-isolation-20261218 (suite 1927/1927), verify daemon restart and one real isolated call",
+    "Orca worktree Orca-wt/cli-dogfood-20261218: #729 checksPass (criteria red, implement), then G3 #734/#737, G4 #735/#733/#728/#727, #739 #740 #730 #719, G1 text views",
+    "specs: owned-storage registry (#725/#658/#670 export retention) and ccmem #743 transcript cursor, each with independent review"
+  ],
+  "open": [
+    "#723 d175a1bd7 and #724 cf2af926c committed on fix/cli-dogfood-20261218, not merged"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "#670 orphan-hold for textstats-paid-20261203 / wordkit-paid-c9926f89 (from prior session)"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "cd /Users/biran/code/skills/orca/Orca-wt/cli-dogfood-20261218 && npm test -- --base df38c92b1",
+      "exitCode": 1,
+      "commit": "df38c92b1c6866a5777d8f521b57dd0b00d6049b",
+      "observedAt": "2026-12-18T13:33:19.149Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-952abb46-h7mWvT/1.txt"
+    }
+  ]
+}
