@@ -2568,6 +2568,9 @@ export const groupBriefV1Schema = groupSummarySchema.extend({
   schema: z.literal("orca-group-brief-v1"),
   phaseEndUsage: z.object({ runIds: z.array(idSchema), asOf: safeInteger.nullable() }).strict().optional(),
   warnings: z.array(nonemptyString).optional(),
+  // Tester #741: the group's runs under way, of any purpose (runUsageView.ts activeRunsOf); absent when none is.
+  activeRuns: z.array(z.object({ runId: idSchema, taskId: idSchema.nullable(), phase: z.enum(["estimate", "work", "handoff", "single-call"]),
+    purpose: nonemptyString.optional(), startedAt: safeInteger.nullable(), elapsedMs: safeInteger.nullable() }).strict()).optional(),
   costOutliers: z.array(z.object({ taskId: idSchema, runs: safeInteger, tokens: safeInteger.nullable(), ms: safeInteger,
     underWay: z.boolean(), comparable: safeInteger, medianTokens: z.number().nullable(), medianMs: z.number().nullable(),
     tokensMultiple: z.number().nullable(), timeMultiple: z.number().nullable(), reasons: z.array(z.enum(["tokens-multiple", "time-multiple", "long-running"])) }).strict()).optional(),

@@ -128,3 +128,22 @@ describe("group brief and group show say the group's used figure lags (#285)", (
     expect(def(["group", "show"]).format(view([ENDED]))).not.toContain("as of the last phase end");
   });
 });
+
+// Tester #741: a 13.8-minute requirement review read as `review: reviewing` and `running: 0`; the brief's activeRuns name
+// each run under way, its purpose or task, and how long it has run -- once, not again in the generic dump.
+describe("group brief names its runs under way (#741)", () => {
+  const def = (argv: string[]) => { const found = findCommand(argv); if (!("def" in found)) throw new Error(argv.join(" ")); return found.def; };
+  it("prints one line per active run, of any purpose", () => {
+    const out = def(["group", "brief"]).format({ schema: "orca-group-brief-v1", groupId: "g-alpha", activeRuns: [
+      { runId: "run-review", taskId: null, phase: "single-call", purpose: "requirement-review", startedAt: 1, elapsedMs: 13.8 * 60_000 },
+      { runId: "run-a", taskId: "T1", phase: "work", startedAt: 1, elapsedMs: 2 * 60_000 },
+      { runId: "run-b", taskId: "T2", phase: "estimate", startedAt: null, elapsedMs: null }] });
+    const lines = out.split("\n");
+    // mutation: drop activeRunLines from the brief's format -> red
+    expect(lines).toContain("running: requirement-review (run-review), 14 min so far");
+    expect(lines).toContain("running: task T1 work (run-a), 2 min so far");
+    expect(lines).toContain("running: task T2 estimate (run-b), not started yet");
+    // mutation: drop activeRuns from the generic dump's omit set -> the runIds a second time, red
+    expect(out.split("run-review").length - 1).toBe(1);
+  });
+});

@@ -58,7 +58,7 @@ import { controlErrorCatalog, sendControlError, sendMappedControlError } from ".
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
 import { deliveryQuestionView, estimatorInstructionOf, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
 import { readStoredHandoff } from "../control/taskHandoffs.js";
-import { costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
+import { activeRunsOf, costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
 import { confirmKnownRed, knownRedAtBase, type KnownRedAtBase } from "../control/knownRedAtBase.js";
 import { preexistingFailureWaiting } from "../control/preexistingFailure.js";
 import { modelFailureHistory } from "../control/modelHealth.js";
@@ -530,6 +530,8 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
         ...(waitingForBudget === undefined ? [] : [`budget-headroom-zero:${waitingForBudget}`])];
       // Tester #321 part C: the tasks costing a multiple of the group median, or running long (absent when none); display only.
       const costOutliers = costOutliersOf(deps.store, groupId, sampledAt ?? deps.store.now());
+      // Tester #741: the runs under way of any purpose (a requirement review is no task, so `counts` never shows it).
+      const activeRuns = activeRunsOf(deps.store, groupId, sampledAt ?? deps.store.now());
       // Tester #348: the runs whose stored body does not decode, each with its task (or null) and why; absent when none.
       const unreadableRuns = readUnreadableRuns(deps.store, groupId);
       // Pre-existing failures spec L4 (#341): each check already known red at this group's base, from the store only
@@ -549,7 +551,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       // files went, or why not, or which prerequisite it waits for) -- each absent otherwise, so other briefs keep their bytes.
       const workingTree = workingTreeBrief(deps.store, deps.service, groupId, storedState, observation);
       return { schema: "orca-group-brief-v1", ...summary, ...(phaseEndUsage === null ? {} : { phaseEndUsage }), ...(warnings.length === 0 ? {} : { warnings }),
-        ...(costOutliers === null ? {} : { costOutliers }), ...(unreadableRuns.length === 0 ? {} : { unreadableRuns }), ...(knownRed.length === 0 ? {} : { knownRedAtBase: knownRed }),
+        ...(activeRuns === null ? {} : { activeRuns }), ...(costOutliers === null ? {} : { costOutliers }), ...(unreadableRuns.length === 0 ? {} : { unreadableRuns }), ...(knownRed.length === 0 ? {} : { knownRedAtBase: knownRed }),
         ...(waiting.length === 0 ? {} : { preexistingFailuresWaiting: waiting }),
         ...(delivery === null ? {} : { delivery }), ...(estimatorInstruction === null ? {} : { estimatorInstruction }), ...workingTree };
   };

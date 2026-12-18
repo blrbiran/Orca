@@ -22,7 +22,7 @@ import { deliveryProblemLine, type DeliveryProblem } from "../../control/require
 import { explainSplitReason } from "../../control/splitReasonMeaning.js";
 import { AGENT_QUOTA_REASON } from "../../control/requirementSchemas.js";
 import { truncateUtf8 } from "../../control/requirementOverview.js";
-import { phaseEndBudgetLines, runUsageLines, taskCostLine, type UsageRun } from "./usageLines.js";
+import { activeRunLines, phaseEndBudgetLines, runUsageLines, taskCostLine, type UsageRun } from "./usageLines.js";
 import { sumCheckRetries, viewTaskCost, type TaskCost } from "../../shared/taskCost.js";
 import { shellQuote } from "../../level/invocation.js";
 import { runUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
@@ -1012,7 +1012,10 @@ export const READ_ROWS: CommandDef[] = [
     format: (body) => { const note = field(body, "phaseEndUsage") as { runIds: string[]; asOf: number | null } | undefined;
       const groupId = field(body, "groupId"), acceptance = field(body, "acceptance") as Parameters<typeof acceptanceLines>[1];
       const costs = (field(body, "costOutliers") as TaskCost[] | undefined) ?? [];
-      return [...firstFailureLines(body), ...groupProblemLines(body as Parameters<typeof groupProblemLines>[0]), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...ideaShapeLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
+      return [...firstFailureLines(body), ...groupProblemLines(body as Parameters<typeof groupProblemLines>[0]),
+        // Tester #741: the runs under way have their own lines below; the generic dump does not print them again.
+        text(body, "", new Set(["activeRuns"])), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []),
+        ...activeRunLines(field(body, "activeRuns") as Parameters<typeof activeRunLines>[0]), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...ideaShapeLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
         // Tester follow-up K, item 2: the acceptance line show prints, with its full-suite warning.
         ...(typeof groupId === "string" ? acceptanceLines(groupId, acceptance, (field(body, "requirementReview") as { state?: string } | undefined)?.state) : []),
         ...(typeof groupId === "string" ? deliveryLines(groupId, field(body, "deliveredAcceptance") as Parameters<typeof deliveryLines>[1], field(body, "integration") as { retryAfter?: number; transient?: number; transientReason?: string | null } | undefined) : []),

@@ -78,6 +78,14 @@ export function taskCostLine(cost: TaskCost, retries: readonly CheckRetry[] = []
   return `cost: task ${cost.taskId}: ${own}; ${against}${flagged.length === 0 ? "" : `; flagged: ${flagged.join(", ")} (a notice: nothing was paused or stopped)`}${retried}`;
 }
 
+/**
+ * Tester #741: the brief's `activeRuns` (runUsageView.ts activeRunsOf), one line each: what the run is for -- a group
+ * call's purpose, or the task and its phase -- and how long it has run, so a long requirement review reads as running.
+ */
+export function activeRunLines(runs: ReadonlyArray<{ runId: string; taskId: string | null; phase: string; purpose?: string; elapsedMs: number | null }> | undefined): string[] {
+  return (runs ?? []).map((run) => `running: ${run.purpose ?? `task ${run.taskId ?? "?"} ${run.phase}`} (${run.runId}), ${run.elapsedMs === null ? "not started yet" : `${minutes(run.elapsedMs)} so far`}`);
+}
+
 /** The group view's runs under way whose agent reports at phase end, and the newest time any of them booked usage. */
 export function phaseEndOfRuns(runs: readonly UsageRun[]): { runIds: string[]; asOf: number | null } {
   const phaseEnd = runs.filter((run) => underWay(run) && run.usageObservation === "phase-end" && typeof run.runId === "string");

@@ -44,6 +44,26 @@ export function phaseEndUsageOf(store: ControlStore, groupId: string): { runIds:
   return { runIds, asOf: times.length === 0 ? null : Math.max(...times) };
 }
 
+/** Tester #741: one run of a group still under way, as `group brief` names it. */
+export interface ActiveRun { runId: string; taskId: string | null; phase: string; purpose?: string; startedAt: number | null; elapsedMs: number | null }
+
+/**
+ * Tester #741: `orca group brief`'s `activeRuns` -- every run of the group under way (runUnderWay), of any purpose: a
+ * task's run and a group call such as a requirement review alike, which `counts` (the plan's tasks) does not show. Each
+ * with when it started and how long it has run at `now`, so a poll tells a long call from a stuck one. Only the group's
+ * active rows are read (runs_by_group), so a poll costs O(its current runs); null when none is under way.
+ */
+export function activeRunsOf(store: ControlStore, groupId: string, now: number): ActiveRun[] | null {
+  const runs = store.db.prepare("SELECT id, body FROM runs WHERE group_id=? AND active=1 ORDER BY id").all(groupId).flatMap((row): ActiveRun[] => {
+    const body = JSON.parse(String(row.body)) as { taskId?: string | null; phase: string; purpose?: string; state: string; startedAt?: number; endedAt?: number; drive?: { blockedAt?: string | null } };
+    if (!runUnderWay(body)) return [];
+    const startedAt = body.startedAt ?? null;
+    return [{ runId: String(row.id), taskId: body.taskId ?? null, phase: body.phase, ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
+      startedAt, elapsedMs: startedAt === null ? null : Math.max(0, now - startedAt) }];
+  });
+  return runs.length === 0 ? null : runs;
+}
+
 /**
  * Tester #321 part C: `orca group brief`'s `costOutliers` -- the tasks whose runs together cost a multiple of the group
  * median, or ran past the long-running line (taskCost.ts); null when none is. Read from the stored runs, each in its own
