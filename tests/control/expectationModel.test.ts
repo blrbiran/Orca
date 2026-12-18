@@ -8,7 +8,7 @@ import { hardCapOf, taskExpectation, tokenIntentOf } from "../../src/control/exp
 import { readArchivedPlan, readBudgetProposal, readEstimateRecord, readWork } from "../../src/control/queries.js";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { readControlGroup } from "../../src/panel/controlViews.js";
+import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { webFixture } from "./fixtures/web.js";
 
 type Fixture = Awaited<ReturnType<typeof webFixture>>;
@@ -61,6 +61,21 @@ describe("the expectation model (tester follow-up G spec §2.2, §10.3)", { time
       expect(advisoryAfter).toEqual(advisoryBefore);
       // The task's expectation is the estimate's work tokens, floored at 1M (#266).
       expect(taskExpectation(h.store, "g", readWork(h.store, "g", "a"))).toEqual({ tokens: 1_000_000, estimateId, source: "estimate" });
+    } finally { await h.dispose(); }
+  });
+
+  // Tester #740: one task's expectation read three ways -- the card summed raw estimates (2.28M), group show floored each
+  // at a constant 1M (6M), the alert used the group's stored floor (1,852,300). All three now read taskExpectation's rule.
+  // Mutations: card sums raw estimate tokens -> 300,000, red; group show floors at the constant -> 1,000,000, red.
+  it("the card, group show and the alert give a task one expectation (#740)", async () => {
+    const { h, service } = await group({ expectation: true });
+    try {
+      const body = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...body, expectationFloorTokens: 1_852_300 }));
+      const estimateId = await readyEstimate(h, service, { tokens: 300_000, activeMs: 7_000_000, attempts: 4, sessions: 1 });
+      expect(taskExpectation(h.store, "g", readWork(h.store, "g", "a"))).toEqual({ tokens: 1_852_300, estimateId, source: "estimate" });
+      expect(readControlGroup(h.store, "epoch", "g").workItems[0]!.expected).toMatchObject({ tokens: 1_852_300, estimateId });
+      expect(readGroupSummary(h.store, "g").card?.expectation).toMatchObject({ expectedTokens: 1_852_300 });
     } finally { await h.dispose(); }
   });
 

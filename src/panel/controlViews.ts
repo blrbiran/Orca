@@ -95,7 +95,7 @@ import { orchestrationSummary } from "../control/orchestration.js";
 import { liveNotesOf } from "../control/liveNotes.js";
 import { readHandoffRecords, readStoredHandoff, type TaskHandoffRecord } from "../control/taskHandoffs.js";
 import type { LiveNoteViewV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
-import { EXPECTATION_FLOOR_TOKENS, expectationModelApplies, hardCapOf, tokenIntentOf } from "../control/expectationModel.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf } from "../control/expectationModel.js";
 import { estimateHistoryView } from "../control/estimateHistory.js";
 import { boundingCeilingOf, groupHeadroom, liveCeilingRecordSchema } from "../control/liveCeiling.js";
 import { abandonRequestSchema, abandonSettlementSchema } from "../control/abandonRun.js";
@@ -988,7 +988,8 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
   const major = findings.filter((row) => row.severity === "major").length;
   // Budget defaults spec 2026-11-11 §7 item 4: absent in a finite group, so its card keeps its bytes.
-  const expectation = tokens(body.limit) === null || expectationModelApplies(body) ? cardExpectation(store, groupId, planHash, taskIds, snapshot) : null;
+  const expectation = expectationModelApplies(body) ? modelCardExpectation(store, groupId, taskIds, snapshot)
+    : tokens(body.limit) === null ? cardExpectation(store, groupId, planHash, taskIds, snapshot) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
   const alerts = expectationModelApplies(body) ? budgetAlerts(snapshot, taskIds) : null;
   const headroomTokens = groupHeadroom(body as unknown as Parameters<typeof groupHeadroom>[0]);
@@ -2408,7 +2409,7 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     const result = readSnapshot.decodeRun(String(row.id));
     return result?.ok === true && (result.value as { usageSettlement?: { method?: unknown } } | null)?.usageSettlement?.method === "owner-acknowledged-unmetered";
   }).length;
-  deriveExpectations(view, readSnapshot);
+  deriveExpectations(store, groupId, view, readSnapshot);
   const parsed = groupViewSchema.safeParse(view);
   if (!parsed.success) return blocked(`group-view:${parsed.error.issues[0]?.path.join(".")}:${parsed.error.issues[0]?.message}`);
   return parsed.data;
@@ -2473,24 +2474,25 @@ function preexistingFailuresView(store: ControlStore, groupId: string, body: unk
  * already read: estimates are immutable and none is created after confirm, so nothing is stored. A finite group, or one
  * with no such estimate, gets none (its applied estimate is the ceiling the budget editor shows).
  */
-function deriveExpectations(view: Pick<GroupViewV1, "ledger" | "plan" | "estimates" | "workItems" | "expectationModel">, snapshot: GroupReadSnapshot): void {
-  // Tester follow-up G spec §2.2: an expectation-model group has expectations whatever its limit -- a person's amount
-  // first (none for a hard cap), else the newest estimate's, floored at 1M.
-  const model = view.expectationModel === true;
-  if (view.ledger.groupLimit.tokens !== null && !model) return;
-  const newest = newestReadyEstimate(view.estimates, view.plan.planHash);
-  for (const item of view.workItems) {
-    if (model) {
-      const intent = tokenIntentOf(decodedValue(snapshot.decodeWork(item.taskId)));
-      if (intent !== null) {
-        if (!intent.hard) item.expected = { tokens: intent.tokens, estimateId: null, stale: false, usedTokens: taskWorkUsed(snapshot, item.taskId) };
-        continue;
-      }
+function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "ledger" | "plan" | "estimates" | "workItems" | "expectationModel">, snapshot: GroupReadSnapshot): void {
+  // Tester follow-up G spec §2.2 / tester #740: an expectation-model group has expectations whatever its limit, and they
+  // are taskExpectation's -- the alerts' own -- not a second computation with a constant floor.
+  if (view.expectationModel === true) {
+    const works = view.workItems.map((item) => ({ item, work: { ...(decodedValue(snapshot.decodeWork(item.taskId)) as Record<string, unknown> | null ?? {}), taskId: item.taskId } }));
+    const expectations = groupTaskExpectations(store, groupId, works.map(({ work }) => work), { stale: "mark" });
+    for (const { item, work } of works) {
+      const expectation = expectations.get(work);
+      if (expectation !== null && expectation !== undefined) item.expected = { tokens: expectation.tokens, estimateId: expectation.estimateId, stale: expectation.stale === true, usedTokens: taskWorkUsed(snapshot, item.taskId) };
     }
-    if (newest === null) continue;
+    return;
+  }
+  if (view.ledger.groupLimit.tokens !== null) return;
+  const newest = newestReadyEstimate(view.estimates, view.plan.planHash);
+  if (newest === null) return;
+  for (const item of view.workItems) {
     const suggested = newest.output!.tasks.find(task => task.taskId === item.taskId);
     if (suggested === undefined) continue;
-    item.expected = { tokens: model ? Math.max(EXPECTATION_FLOOR_TOKENS, suggested.work.tokens) : suggested.work.tokens, estimateId: newest.estimateId, stale: newest.stale === true, usedTokens: taskWorkUsed(snapshot, item.taskId) };
+    item.expected = { tokens: suggested.work.tokens, estimateId: newest.estimateId, stale: newest.stale === true, usedTokens: taskWorkUsed(snapshot, item.taskId) };
   }
 }
 
@@ -2533,6 +2535,22 @@ function cardExpectation(store: ControlStore, groupId: string, planHash: string,
     any = true;
     expectedTokens += suggested.work.tokens;
     const used = taskWorkUsed(snapshot, taskId);
+    usedTokens = usedTokens === null || used === null ? null : usedTokens + used;
+  }
+  return any ? { expectedTokens, usedTokens } : null;
+}
+
+/** Tester #740: an expectation-model group's card sums the tasks' own expectations (taskExpectation's rule). */
+function modelCardExpectation(store: ControlStore, groupId: string, taskIds: readonly string[], snapshot: GroupReadSnapshot): { expectedTokens: number; usedTokens: number | null } | null {
+  const works = taskIds.map((taskId) => ({ ...(decodedValue(snapshot.decodeWork(taskId)) as Record<string, unknown> | null ?? {}), taskId }));
+  const expectations = groupTaskExpectations(store, groupId, works);
+  let expectedTokens = 0, usedTokens: number | null = 0, any = false;
+  for (const work of works) {
+    const expectation = expectations.get(work);
+    if (expectation === null || expectation === undefined) continue;
+    any = true;
+    expectedTokens += expectation.tokens;
+    const used = taskWorkUsed(snapshot, work.taskId);
     usedTokens = usedTokens === null || used === null ? null : usedTokens + used;
   }
   return any ? { expectedTokens, usedTokens } : null;
