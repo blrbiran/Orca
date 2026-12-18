@@ -17,11 +17,24 @@ describe("the generic text view (#731 #738)", () => {
     expect(out).toContain("updatedAt: 2026-11-09T09:25:48.035Z");
     expect(out).toContain("count: 1794216348035");
   });
-  it("cuts only past the depth limit, and then says where the whole value is", () => {
-    const deep = { a: { b: { c: { d: { e: "y".repeat(300) } } } } };
-    const out = text(deep);
-    expect(out).toContain("…");
-    expect(out.split("\n").at(-1)).toBe("(some values are cut; --json shows them whole)");
+  // Tester #731 (remainder): a real brief still had 7 cut lines -- requirement review verdicts four levels down, each an
+  // object in a list, and a long string in a list -- all printed through compact(160). The text view now cuts nothing:
+  // a value that does not fit its line is laid out as a block at any depth, a list's items included.
+  // Mutations: bring back a depth limit -> the verdicts on one cut line, red; print list items with compact() -> the long
+  // string cut, red.
+  it("lays out deep lists of objects and long strings in lists whole, at any depth", () => {
+    const missing = "Loading notes from a second CLI invocation must see the notes the first one saved; ".repeat(3);
+    const brief = { requirementReview: { state: "not-passed", rounds: [{ roundNo: 4, result: "not-passed", verdicts: [
+      { id: "AC1", verdict: "not-met", evidence: [{ path: "src/notes.js", line: 4 }, { path: "src/notes.js", line: 26 }, { path: "src/notes.js", line: 73 }], missing },
+      { id: "AC2", verdict: "met", evidence: [{ path: "src/search.js", line: 2 }], missing: null }] }] },
+      acceptance: { criteria: [missing] } };
+    const out = text(brief);
+    expect(out).not.toContain("…");
+    expect(out).not.toContain("--json shows them whole");
+    expect(out).toContain(`missing: ${missing}`);
+    expect(out).toContain(JSON.stringify(missing));
+    expect(out).toContain('{"path":"src/notes.js","line":73}');
+    expect(out).toContain('- {"id":"AC2","verdict":"met","evidence":[{"path":"src/search.js","line":2}],"missing":null}');
   });
   it("leaves out the keys a caller already rendered", () => {
     expect(text({ cost: { a: 1 }, state: "ok" }, "", new Set(["cost"]))).toBe("state: ok");

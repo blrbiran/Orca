@@ -10,7 +10,7 @@ import { readFailureCode, readGroupIds, readRunGroup } from "../narrowReads.js";
 import { PanelAnswer } from "../panelAnswer.js";
 import { ProjectNotMounted, resolveId } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
-import { compact, field, isoTime, scalarText, text } from "./format.js";
+import { compact, CUT_HINT, field, isoTime, scalarText, text } from "./format.js";
 import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
 import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
@@ -1191,7 +1191,10 @@ export const READ_ROWS: CommandDef[] = [
         ...executionCompleteLines(b.groupId, b.run as CompletedRun | undefined),
         ...postMergeCheckLines(b.run?.postMergeCheck),
       ];
-      return [`group ${b.groupId}`, `run ${compact(b.run)}`, ...why, "activity (newest first):", ...b.activity.entries.map((e) => `  ${scalarText("at", e.at)} ${e.kind} ${compact(e.body, 100)}`), `evidence: ${b.evidence.count} entr${b.evidence.count === 1 ? "y" : "ies"}`].join("\n");
+      // The run and each activity body stay one summary line; a cut one says once where the whole value is (#731).
+      const cut = { any: false };
+      return [`group ${b.groupId}`, `run ${compact(b.run, undefined, cut)}`, ...why, "activity (newest first):", ...b.activity.entries.map((e) => `  ${scalarText("at", e.at)} ${e.kind} ${compact(e.body, 100, cut)}`), `evidence: ${b.evidence.count} entr${b.evidence.count === 1 ? "y" : "ies"}`,
+        ...(cut.any ? [CUT_HINT] : [])].join("\n");
     } }),
   read({ domain: "run", action: "activity", summary: "a run's newest 200 activity rows, newest first", positionals: [RUN], paths: (c) => [`runs/${ids(c, "run")}/activity`] }),
   // Issue #184: an agent that has an evidence id from the manifest can read that entry's content, not only list it.

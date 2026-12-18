@@ -53,6 +53,9 @@ describe("human output (#140)", () => {
     expect(lines).toContain(`detail: ${DETAIL}`);
     // The one-line run summary keeps its deliberate shortening.
     expect(lines.find((line) => line.startsWith("run "))!.endsWith("…")).toBe(true);
+    // Tester #731: and, like every cut in the text view, says once where the whole value is.
+    // Mutation: drop the cut flag from run show's compact() calls -> no closing line, red.
+    expect(lines.filter((line) => line !== "").at(-1)).toBe("(some values are cut; --json shows them whole)");
   });
 
   it("run show of a run with no failure cause prints no failureCause or detail line", async () => {
