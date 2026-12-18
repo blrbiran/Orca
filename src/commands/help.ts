@@ -8,7 +8,9 @@ import type { CommandDef, CommandIo, FlagDef, ParsedArgs } from "./types.js";
 const HIDDEN_DOMAINS_NOTE = "  orca help dev                  tools for developing Orca itself (hooks, checkpoints, chains)";
 
 function flagUsage(flag: FlagDef): string {
-  const value = flag.type === "boolean" ? `--${flag.name}` : `--${flag.name} <${flag.name}>`;
+  const own = flag.type === "boolean" ? `--${flag.name}` : `--${flag.name} <${flag.name}>`;
+  // Tester #736: a flag that needs a global one shows the pair, e.g. `[--details --control-state-dir <control-state-dir>]`.
+  const value = flag.requires === undefined ? own : `${own} --${flag.requires} <${flag.requires}>`;
   return flag.required ? value : `[${value}]`;
 }
 

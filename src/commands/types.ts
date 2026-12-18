@@ -18,6 +18,8 @@ export interface FlagDef {
   repeatable?: boolean;
   /** Accounts spec §3.5 / CLI v2 §15: the panel refuses it without a person token; help and references say so. */
   humanOnly?: boolean;
+  /** Tester #736: a global flag (without `--`) this one needs given explicitly; the usage line shows the pair (stateDirFlags.ts). */
+  requires?: string;
 }
 
 export interface PositionalDef {

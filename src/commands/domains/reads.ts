@@ -26,6 +26,7 @@ import { activeRunLines, phaseEndBudgetLines, runUsageLines, taskCostLine, type 
 import { sumCheckRetries, viewTaskCost, type TaskCost } from "../../shared/taskCost.js";
 import { shellQuote } from "../../level/invocation.js";
 import { runUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
+import { ORPHAN_DETAILS_FLAG } from "../stateDirFlags.js";
 
 type Row = Omit<CommandDef, "access" | "mapsTo" | "examples" | "format" | "flags" | "positionals"> & {
   positionals?: PositionalDef[]; flags?: FlagDef[]; examples?: string[]; format?: CommandDef["format"];
@@ -976,9 +977,7 @@ export const READ_ROWS: CommandDef[] = [
   {
     domain: "group", action: "orphans",
     summary: "groups whose project is no longer registered (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible. A flow, dir or multi-directory group is owned by its project, not by the vault its plan names; a group whose owner cannot be named is not listed here (--details names it as unplaceable). `orca gc --orphans` deletes archived ones",
-    positionals: [], flags: [
-      { name: "details", type: "boolean", summary: "with an explicit --control-state-dir: report typed body diagnostics and each orphan's last recorded activity. Read-only, no discovery, no byte counts" },
-    ], access: "panel-local",
+    positionals: [], flags: [ORPHAN_DETAILS_FLAG], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/orphans.js")).runOrphans },
     exitCodes: { 0: "reported (an empty list means every group belongs to a registered project)", 1: "refused here: no projects file, an invalid projects file, or no readable control store" },
     examples: ["orca group orphans", "orca group orphans --details --control-state-dir /path/to/state", "orca group orphans --json"],

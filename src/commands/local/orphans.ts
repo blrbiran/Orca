@@ -5,6 +5,7 @@ import { StorageInspectionRefusal } from "../../control/storageInspection.js";
 import { storageIdentifier, storageRefusalMessage } from "../storageIdentifier.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 import { isoTime } from "../domains/format.js";
+import { flagRequirement, ORPHAN_DETAILS_FLAG } from "../stateDirFlags.js";
 
 /**
  * #664: `orca group orphans` -- groups whose repoId no registered project owns, read-only. It exists because a removed
@@ -16,7 +17,7 @@ export async function runOrphans(args: ParsedArgs, io: CommandIo): Promise<numbe
   const details = args.flags.details === true;
   let stateDir = args.global.controlStateDir;
   if (details) {
-    if (!stateDir) throw new EntryRejection("control-cli-argument-invalid", "--details requires --control-state-dir");
+    if (!stateDir) throw new EntryRejection("control-cli-argument-invalid", flagRequirement(ORPHAN_DETAILS_FLAG));
   } else {
     stateDir = resolveStateDirOrRefuse({ stateDirFlag: stateDir, env: io.env });
   }

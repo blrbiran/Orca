@@ -23,7 +23,7 @@ command topic to discover the flags available in the installed version.
 
 ### `orca doctor`
 
-- `orca doctor [--storage]` — status's checks plus slower ones (agent CLIs on the service PATH, ~/.orca modes, stale sockets), with one fix line per failure (read-only)
+- `orca doctor [--storage --control-state-dir <control-state-dir>]` — status's checks plus slower ones (agent CLIs on the service PATH, ~/.orca modes, stale sockets), with one fix line per failure (read-only)
 
 ### `orca version`
 
@@ -76,7 +76,7 @@ command topic to discover the flags available in the installed version.
 ### `orca group`
 
 - `orca group list [--full] [--fields <fields>]` — every group (with --project, that project's); default JSON is a versioned inventory with id, repository and state only for archived/closed groups
-- `orca group orphans [--details]` — groups whose project is no longer registered (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible. A flow, dir or multi-directory group is owned by its project, not by the vault its plan names; a group whose owner cannot be named is not listed here (--details names it as unplaceable). `orca gc --orphans` deletes archived ones
+- `orca group orphans [--details --control-state-dir <control-state-dir>]` — groups whose project is no longer registered (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible. A flow, dir or multi-directory group is owned by its project, not by the vault its plan names; a group whose owner cannot be named is not listed here (--details names it as unplaceable). `orca gc --orphans` deletes archived ones
 - `orca group show <group> [--runs <runs>]` — one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view
 - `orca group brief <group>` — one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`
 - `orca group import [<plan>] [--group <group>] [--estimator-profile <estimator-profile>] [--estimate-mode <estimate-mode>] [--library <library>] [--version <version>]` — import a registered plan, or a plan library version (--library), as a new draft group

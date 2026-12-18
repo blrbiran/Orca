@@ -7,6 +7,7 @@ import type { CommandIo, ParsedArgs } from "./types.js";
 import { storageIdentifier, storageRefusalMessage } from "./storageIdentifier.js";
 import { groupCommands } from "./groupCommands.js";
 import { isoTime } from "./domains/format.js";
+import { DOCTOR_STORAGE_FLAG, flagRequirement } from "./stateDirFlags.js";
 
 /**
  * CLI v2 spec §8: `orca doctor` -- status's checks plus slower ones, and one line per failure saying what to do.
@@ -194,7 +195,7 @@ export async function artifactIntegrityCheck(ctx: CheckContext): Promise<StatusC
 export const DOCTOR_CHECKS: readonly Check[] = [...STATUS_CHECKS, agentPathCheck, orcaModesCheck, staleSocketsCheck, ccloopBinCheck, agentWarningsCheck, artifactIntegrityCheck];
 
 /** Storage diagnostics never resolve a state directory through a socket, projects file, or service. */
-const storageScopeUnknown = (subject: string): StatusCheck => ({ level: "warn", subject, fact: "unknown: --storage requires --control-state-dir" });
+const storageScopeUnknown = (subject: string): StatusCheck => ({ level: "warn", subject, fact: `unknown: ${flagRequirement(DOCTOR_STORAGE_FLAG)}` });
 
 /**
  * The orphan summary (warn, never fail). It uses the common classifier without activity queries or discovery, so a person

@@ -48,7 +48,7 @@ orca gc --orphans --apply
 orca gc --json
 ```
 
-## `orca doctor [--storage]`
+## `orca doctor [--storage --control-state-dir <control-state-dir>]`
 
 status's checks plus slower ones (agent CLIs on the service PATH, ~/.orca modes, stale sockets), with one fix line per failure (read-only)
 

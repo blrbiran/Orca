@@ -19,7 +19,7 @@ orca group list --json --fields state,completion,counts
 orca group list --json --full
 ```
 
-## `orca group orphans [--details]`
+## `orca group orphans [--details --control-state-dir <control-state-dir>]`
 
 groups whose project is no longer registered (read-only). A removed project leaves its groups in the control store; this lists them so they are not invisible. A flow, dir or multi-directory group is owned by its project, not by the vault its plan names; a group whose owner cannot be named is not listed here (--details names it as unplaceable). `orca gc --orphans` deletes archived ones
 
