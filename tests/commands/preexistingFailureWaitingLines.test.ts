@@ -68,7 +68,8 @@ describe("group brief (#402)", () => {
     // Tester #609: the line a person copies must carry --as-person; without it the socket refuses with
     // `control-person-token-required`. Ruling (2026-12-01): the assertion changes with the fix, not around it.
     expect(out.stdout.split("\n")).toEqual(expect.arrayContaining([
-      "A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): `npm test` reports unrelated queue flakes; orca group preexisting-failure g-alpha --command \"npm test\" --answer <allow-fix|relative|edit-requirement> --as-person",
+      // Tester #719 (remainder): the optional line offers allow-fix alone; relative restates the accepted requirement.
+      "A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): `npm test` reports unrelated queue flakes; orca group preexisting-failure g-alpha --command \"npm test\" --answer allow-fix --as-person",
       "A pre-existing failure is reported for information only (no requirement review to answer): `npm run lint` fails on generated files",
       RECORDED,
     ]));
@@ -132,6 +133,6 @@ describe("group brief (#402)", () => {
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
     expect(out.stdout.split("\n")).toContain(
-      `A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): npm test; orca group preexisting-failure g-alpha --command "npm test" --answer <allow-fix|relative|edit-requirement> --as-person${after}`);
+      `A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): npm test; orca group preexisting-failure g-alpha --command "npm test" --answer allow-fix --as-person${after}`);
   });
 });

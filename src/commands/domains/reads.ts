@@ -241,8 +241,8 @@ function preexistingFailureWaitingLines(entries: unknown, groupId: string | unde
     ...(state.review === "not-passed" ? [`orca group review-rerun ${g} --note '<after answering the pre-existing failure>'`] : [])];
   const afterAnswering = steps.length === 0 ? "" : `; then ${steps.join(", then ")}`;
   const naming = (command: string): string => /^`([^`]+)`/.exec(command)?.[1] ?? command;
-  const answerCommand = (command: string): string =>
-    `orca group preexisting-failure ${groupId ?? "<group>"} --command "${naming(command)}" --answer <allow-fix|relative|edit-requirement> --as-person`;
+  const answerCommand = (command: string, answers = "<allow-fix|relative|edit-requirement>"): string =>
+    `orca group preexisting-failure ${groupId ?? "<group>"} --command "${naming(command)}" --answer ${answers} --as-person`;
   return (entries as PreexistingWaitingEntry[]).flatMap(({ command, answerable, onlyRerunUsesIt, verificationNote, explanations }) => {
     const report = verificationNote === undefined ? command : `${command} (${verificationNote})`;
     // Tester #504: a finished group's row is recorded, not waited on; the answer command stays reachable for a rerun.
@@ -255,7 +255,9 @@ function preexistingFailureWaitingLines(entries: unknown, groupId: string | unde
       : answerable
         // #719: nothing waits on the answer; without one the review judges by the accepted requirement, and only allow-fix
         // changes its verdict (requirementReview.ts relativePasses).
-        ? `A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): ${report}; ${answerCommand(command)}${afterAnswering}`
+        // Tester #719 (remainder): relative restates what the accepted requirement already says, so the one answer worth
+        // offering here is the one that changes the verdict; the CLI still takes the others.
+        ? `A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): ${report}; ${answerCommand(command, "allow-fix")}${afterAnswering}`
         : `A pre-existing failure is reported for information only (no requirement review to answer): ${report}`;
     return [line, ...(explanations ?? []).flatMap((by) => {
       const lines = stripVTControlCharacters(by.said).replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "").split(/\r\n|\r|\n/);
