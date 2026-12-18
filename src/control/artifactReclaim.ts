@@ -11,7 +11,7 @@ import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembe
 import { terminalCountNames } from "./terminalCountsSchema.js";
 import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
 import { idSchema } from "./schema.js";
-import { ORPHAN_RECLAIM_META_PREFIX } from "./orphanMeta.js";
+import { ORPHAN_RECLAIM_META_PREFIX, scanTextOf } from "./orphanMeta.js";
 import type { ControlStore } from "./store.js";
 
 /**
@@ -495,8 +495,8 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
       else if (spec.kind === "outbox") by = outboxHold(raw, u, ofRun, ofGroup);
       else by = ownedHold(spec, raw, ofOwner, table);
       const keys = new Set<string>();
-      for (const value of Object.values(raw)) {
-        const text = textOf(value);
+      for (const [column, value] of Object.entries(raw)) {
+        const text = textOf(scanTextOf(table, column, value));
         if (text !== null) keysIn(text, u.index, keys);
       }
       for (const key of keys) hold(key, by);

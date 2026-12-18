@@ -265,6 +265,8 @@ export interface OrphanApplyDeps {
   gate: <T>(fn: () => T) => T;
   pinned: ReadonlySet<string>;
   repoResolver?: (repoId: string) => string | null;
+  /** Spec R3.5: the automatic pass's stop; checked before the file step and before the rows (I2 covers the rest). */
+  stopped?: () => boolean;
 }
 
 /**
@@ -300,7 +302,9 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
   let selected = new Set(first.plan.planned.map((group) => group.groupId));
   let artifacts: ArtifactItem[] = [];
   const files: GcItem[] = [];
+  const stop = () => { if (deps.stopped?.() === true) throw new GcRefusal("orphan-reclaim-stopped", "the panel is stopping; the next pass resumes"); };
   if (selected.size > 0) {
+    stop();
     // Files first (review S3): no --force; a dirty worktree holds its group, and its artifacts stay with its rows.
     selected = deps.gate(() => recheck(selected));
     const removed = await gcControl({ stateDir: store.stateDir, apply: true, olderThanDays: 0, keepLast: 0, now, groupIds: selected, absentRepositories: true, noAgeFloor: true,
@@ -322,6 +326,7 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       return new Set([...ok].filter((id) => !held.has(id)));
     });
   }
+  stop();
   // Re-plan under the gate (R2.6) and delete what still qualifies, with the export and the record, in one transaction.
   return deps.gate(() => {
     expectHolds();

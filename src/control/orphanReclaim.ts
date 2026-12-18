@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { archivedMarkOf } from "./archivedMark.js";
 import { keysIn } from "./artifactReclaim.js";
-import { ORPHAN_RECLAIM_META_PREFIX } from "./orphanMeta.js";
+import { ORPHAN_RECLAIM_META_PREFIX, scanTextOf } from "./orphanMeta.js";
 import { basicSkip, type RunRow } from "./gc.js";
 import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembershipSchema.js";
 import { flowProjectsOf, groupOwnerKey } from "./orphanOwner.js";
@@ -178,6 +178,19 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
   return { planned, skipped: skipped.sort((a, b) => a.groupId.localeCompare(b.groupId)), rows: countRows(db, keys), retained: countRetained(db, keys), ...fkViolations(db) };
 }
 
+/** Spec §5.2: every placeable group whose owner is not registered, whatever its state (the automatic pass's `seen`). */
+export function orphanGroupIds(db: Db, registry: ReadonlySet<string>): string[] {
+  const flowProjectOf = flowProjectsOf(db);
+  const ids: string[] = [];
+  for (const row of db.prepare("SELECT id, body FROM groups ORDER BY id").all() as Array<{ id: unknown; body: unknown }>) {
+    const body = parse(row.body);
+    if (body === null) continue;
+    const owner = groupOwnerKey(body, flowProjectOf);
+    if ("key" in owner && !registry.has(owner.key)) ids.push(String(row.id));
+  }
+  return ids;
+}
+
 function emptyPlan(skipped: OrphanSkip[], extra: OrphanSkip[]): OrphanPlan {
   return { planned: [], skipped: [...skipped, ...extra], rows: {}, retained: {}, fkRepair: [], notRepaired: [] };
 }
@@ -240,7 +253,7 @@ function scanReferences(db: Db, candidates: ReadonlyMap<string, Candidate>, sele
     for (const raw of db.prepare(`SELECT * FROM main."${table.replaceAll('"', '""')}"`).iterate() as Iterable<Record<string, unknown>>) {
       if (!liveHolder(table, raw)) continue;
       const named = new Set<string>();
-      for (const value of Object.values(raw)) if (typeof value === "string") keysIn(value, index, named);
+      for (const [column, value] of Object.entries(raw)) { const text = scanTextOf(table, column, value); if (typeof text === "string") keysIn(text, index, named); }
       if (named.size === 0) continue;
       // Owners of a row of a deleted table: internal when every owner is a selected candidate.
       const owners = new Set<string>();

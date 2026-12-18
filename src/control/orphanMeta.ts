@@ -21,7 +21,7 @@ export interface OrphanAutoState {
   seen: Record<string, { firstSeenAt: number; passes: number }>;
   registry: { accepted: string | null; pending: string | null; pendingPasses: number };
   lastCompletedAt: number | null;
-  open: { startedAt: number; batches: number; deleted: number } | null;
+  open: { startedAt: number; batches: number; deleted: number; tried: string[] } | null;
   lastPass: { startedAt: number; completedAt: number; deleted: number; note: string | null } | null;
   failure: { at: number; code: string } | null;
 }
@@ -41,4 +41,19 @@ export function writeAutoState(db: Pick<DatabaseSync, "prepare">, state: OrphanA
 /** R3.3: the registry's identity -- the sorted registered keys. */
 export function registryDigest(keys: Iterable<string>): string {
   return createHash("sha256").update(JSON.stringify([...keys].sort())).digest("hex");
+}
+
+/**
+ * Spec R2.4: the hold list inside `orchestration_settings` names groups by id to KEEP them; to a reference scan it would
+ * read as a live row naming them (a self-hold under a misleading reason, and a global holder of their artifacts). Both
+ * scans read the settings row without it; the hold itself is applied by name (orphanGc.ts seedHolds, orphanAuto.ts).
+ */
+export function scanTextOf(table: string, column: string, value: unknown): unknown {
+  if (table !== "orchestration_settings" || column !== "body" || typeof value !== "string") return value;
+  try {
+    const body = JSON.parse(value) as { orphanReclaim?: { hold?: unknown } };
+    if (body.orphanReclaim?.hold === undefined) return value;
+    delete body.orphanReclaim.hold;
+    return JSON.stringify(body);
+  } catch { return value; }
 }
