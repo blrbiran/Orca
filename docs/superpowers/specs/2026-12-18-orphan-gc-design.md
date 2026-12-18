@@ -509,3 +509,66 @@ counts drop; mutation: skip the list → reader still shows the card (red).
 | S10 reset banner | yes: `ControlPanel.tsx:377` | fixed, R2.13 (in-process removed list, no reset) |
 | S11 registry shrink | accepted | fixed, R2.11 |
 | N1–N6 | accepted | R2.14 |
+
+---
+
+# Revision 3 (re-review of Revision 2; normative where it differs)
+
+Appended 2026-12-18. Each item was checked against `main @ ae7ca3a63` before acting.
+
+- **R3.1 (R2.1 gap).** `meta.orphanReclaimRegistry = {mode: "file", path}` is written at **every file-mode panel boot**
+  (in the control assembly, after the store opens), whatever the `orphanReclaim` setting says, so the explicit dry run
+  works with the automatic pass off. A store whose panel only ever ran in `--repo` mode never has the key: it is never
+  reclaimable, by either path (`registry-source-unknown` / `registry-not-authoritative`).
+- **R3.2 (R2.2 dir groups).** A dir group's frozen workspace is only `{dir, vaultId}` (`src/control/dirGroup.ts:20-27`,
+  `src/control/multiGroup.ts:79`), and `plan.repoId` may be a vault id. For a dir group the owner is
+  `requirement.repoId` first, then the step-5 rule (`flow-vault-*`/unmappable → `null`). Multi-dir owners and every
+  registry comparison go through `controlRepoKey`. `UnplaceableReason` (`src/control/orphans.ts:30`) gains
+  `owner-unresolvable`.
+- **R3.3 (R2.11 guard).** A fixed share trips on ordinary use (a store with 11 groups). Replace it: the pass stores
+  `registryDigest` (sha256 of the sorted `R`). When the digest changes, the automatic pass **records the change and
+  deletes nothing** until the same new digest has been seen on 3 consecutive completed passes; then it is accepted as
+  the baseline. An explicit apply writes its own `R`'s digest as the accepted baseline (a person acted). Non-terminal
+  orphans count toward nothing (they are never eligible); the guard no longer uses a share. `seenAt.passes` still
+  requires ≥ 3.
+- **R3.4 (R2.5 absent).** Replace the `/Volumes/` prefix rule: canonicalise the repository path to its nearest existing
+  ancestor; the repository is **absent** only when the path and the worktree's gitdir are `ENOENT` and that ancestor has
+  the same `st_dev` as the state directory (an unmounted volume's mount point does not). The absent rule never applies
+  to a run selected through `--include-uncleaned`. The pass log records each removed workspace's bytes.
+- **R3.5 (R2.9 detached pass).** Every error in the detached pass is caught into pass state (no unhandled rejection).
+  Shutdown aborts through an `AbortSignal` checked between file items, or awaits the current file step; an exit mid-pass
+  is covered by I2. Pacing: one batch per driver round; the mutex is released between batches.
+- **R3.6 (R2.10 export).** In one synchronous section: `ATTACH` → `BEGIN` → export `INSERT`s **parent-first**
+  (`groups`, `runs`, `flow_runs`, `flow_messages`, `handoff_requests`, then children) → `DELETE`s **child-first** →
+  `COMMIT` → `DETACH`. The export DDL is copied with its constraints stripped (columns only), so export order never
+  fails on an FK. Rule 17 residue adds SQLite's super-journal `control.sqlite-mj*` (multi-database commit). Exports are
+  pruned by the explicit apply as well. The export file is created through a 0700 staging directory and renamed, 0600.
+- **R3.7 (R2.13 readers).** `readProjectionChanges` (`src/control/projectionJournal.ts:81`) itself returns the removed
+  ids (one owner), so its four callers (`src/panel/controlViews.ts:1441`, `:1459`, `src/control/terminalCounts.ts:205`,
+  `src/panel/controlOverview.ts:273`) stay consistent. The removal bump applies the same cutoff and
+  `oldest_retained_seq` update as `recordInTransaction`, and the in-process removed list keeps only entries with
+  `changeSeq ≥ oldest_retained_seq`. Observation: more than 64 bumps with no other write — an old cursor resets, a recent
+  one sees the ids. History cursors anchored on a deleted group answer `resetRequired` (`src/panel/controlHistory.ts:109,
+  235`); the web terminal walk restarts silently (`web/src/App.tsx:1311`, up to three times), which is accepted.
+- **R3.8 (nits).** The default `orca-orphan-groups-v1` list drops groups that become unplaceable under R2.2 (as it
+  always dropped unplaceable ones); `--details` lists them, the reference doc says so, and the pinned test is updated.
+  One exported constant `ORPHAN_RECLAIM_META_PREFIX` is shared by both scans and tested once.
+
+## Delivery slices (this run)
+
+- **Slice A** — owner resolution (R2.2/R3.2) and the explicit `orca gc --orphans` dry run and panel apply with the row
+  export, reference scan, file and artifact steps, removed-id reporting, FK repair, the boot registry record and the
+  durable record. No automatic deleter.
+- **Slice B** — the automatic pass (settings `orphanReclaim`, hold list, `seenAt`, registry-digest guard, detached
+  pass). Not enabled in any build until its guards and tests land.
+
+| finding (re-review) | verified | disposition |
+| --- | --- | --- |
+| 1 registry key only on auto | yes | R3.1 |
+| 2 dir groups' frozen workspace | yes: `dirGroup.ts:20-27` | R3.2 |
+| 3 share guard trips on small stores | accepted | R3.3 |
+| 4 `/Volumes/` heuristic | accepted | R3.4 |
+| 5 detached pass errors/shutdown | accepted | R3.5 |
+| 6 export order, super-journal, pruning | accepted | R3.6 |
+| 7 one owner for removed ids; >64 bumps | yes: four callers | R3.7 |
+| 8 v1 drop, shared prefix constant | accepted | R3.8 |

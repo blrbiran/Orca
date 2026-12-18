@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { projectsFilePath, readProjectsFile } from "../panel/projectsFile.js";
 import { controlRepoKey } from "../panel/controlOptions.js";
 import { archivedMarkOf } from "./archivedMark.js";
+import { flowProjectsOf, groupOwnerKey } from "./orphanOwner.js";
 import { inspectControlStore, requireInspectionStateDir } from "./storageInspection.js";
 import type { GroupView } from "./types.js";
 
@@ -27,7 +28,8 @@ export interface OrphanReport {
   byRepoId: Array<{ repoId: string; readable: string | null; groups: number; archived: number }>;
   projectsWithoutGroups: string[];
 }
-export type UnplaceableReason = "body-unreadable" | "body-not-an-object" | "no-repo-id" | "archive-mark-invalid";
+/** `owner-unresolvable` (#670 spec R3.2): a flow/dir/vault body that names no registry key (orphanOwner.ts). */
+export type UnplaceableReason = "body-unreadable" | "body-not-an-object" | "no-repo-id" | "archive-mark-invalid" | "owner-unresolvable";
 export interface LastActivity { at: number; source: "activity" | "run-ended" | "usage-ledger" | "archived" }
 type DetailsState = GroupView["status"] | "malformed";
 type ArchiveActor = "recorded" | "invalid" | "absent";
@@ -59,7 +61,7 @@ export function scopedOrphanRefusal(error: unknown): OrphanRefusal {
   return new OrphanRefusal(code, scopedRefusalMessages[code]);
 }
 
-/** The group's repository, as `usageLedger.ts` reads it. */
+/** The group's repository, as `usageLedger.ts` reads it: only to tell "no id at all" from "an id that names no project". */
 function repoIdOf(body: Record<string, unknown>): string | null {
   const pick = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : null);
   return pick((body.plan as { repoId?: unknown } | undefined)?.repoId) ?? pick((body.requirement as { repoId?: unknown } | undefined)?.repoId) ?? pick(body.projectKey);
@@ -74,6 +76,7 @@ function readInventory<State extends string>(db: DatabaseSync, registeredKeys: s
   const invalidArchive = new Set<string>();
   const counts = new Map<string, OrphanReport["byRepoId"][number]>();
   const note = (groupId: string, reason: UnplaceableReason) => unplaceable.push({ groupId, reason });
+  const flowProjectOf = flowProjectsOf(db);
   for (const row of db.prepare("SELECT id, body FROM groups ORDER BY id").iterate()) {
     const groupId = String(row.id);
     let parsed: unknown;
@@ -83,8 +86,11 @@ function readInventory<State extends string>(db: DatabaseSync, registeredKeys: s
       note(groupId, "body-not-an-object"); continue;
     }
     const body = parsed as Record<string, unknown>;
-    const repoId = repoIdOf(body);
-    if (repoId === null) { note(groupId, "no-repo-id"); continue; }
+    if (repoIdOf(body) === null && body.multiDir === undefined && body.flow === undefined) { note(groupId, "no-repo-id"); continue; }
+    // #670 spec R2.2: the owning registry key, not the plan's repoId (a flow or dir group's plan names a vault).
+    const owner = groupOwnerKey(body, flowProjectOf);
+    if ("unplaceable" in owner) { note(groupId, owner.unplaceable); continue; }
+    const repoId = owner.key;
     seen.add(repoId);
     if (registered.has(repoId)) continue;
     let mark = null;
