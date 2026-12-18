@@ -193,12 +193,15 @@ describe("group brief (issue 199)", () => {
       problem: "requirement-review-not-passed:rounds-exhausted" };
     const p = await fakePanel({
       "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", epoch: "e", changeSeq: 11, resetRequired: false, groups: [{ groupId: "g-alpha", repoId: "repo-1", state: "review", commandRevision: 7 }] } },
-      "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, acceptance, requirementReview } },
+      // #668: the review's problem and answers are the server's groupProblems; the CLI renders them.
+      "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, acceptance, requirementReview,
+        groupProblems: [{ code: requirementReview.problem, why: "rounds-exhausted", next: ["orca group review-fix g-alpha --goal '<what to fix>'", "orca group review-rerun g-alpha --note '<what to look at>'"] }] } },
     });
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
     expect(out.stdout).toContain("acceptance: passed");
-    expect(out.stdout).toContain("requirement review: not-passed; independent of acceptance, with its own next action below");
+    // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): the next action is the problem block's.
+    expect(out.stdout).toContain("requirement review: not-passed; independent of acceptance, with its own problem and next action");
     expect(out.stdout).toContain("next: orca group review-fix g-alpha --goal '<what to fix>'");
     expect(out.stdout).toContain("test changes: accepted by user:owner on aaaaaaaaaaaa");
   });
@@ -278,15 +281,18 @@ describe("group brief (issue 199)", () => {
     const p = await fakePanel({
       "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", epoch: "e", changeSeq: 11, resetRequired: false, groups: [{ groupId: "g-alpha", repoId: "repo-1", state: "review", commandRevision: 7 }] } },
       "GET groups/g-alpha/brief": { status: 200, body: { schema: "orca-group-brief-v1", ...VIEW.summary, acceptance, groupProblem: {
-        code: "test-change-pending", why: "test-change-pending", next: ["orca group accept-test-changes g-alpha --note '<why>' --tip <tip> --digest <digest>"],
+        code: "test-change-pending", why: "test-change-pending", next: [`orca group accept-test-changes g-alpha --note '<why>' --tip ${"a".repeat(40)} --digest ${"d".repeat(64)} --as-person`],
       } } },
     });
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
-    expect(out.stdout).toContain("problem: test-change-pending on orca/g-alpha at aaaaaaaaaaaa");
+    // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): the record's facts head the acceptance
+    // section; the problem line and its command are the server's groupProblem, rendered as sent.
+    expect(out.stdout).toContain("acceptance: test-change-pending on orca/g-alpha at aaaaaaaaaaaa (a person approves these exact test paths and tip)");
+    expect(out.stdout.split("\n")).toContain("problem: test-change-pending");
     expect(out.stdout).toContain("  changed test paths: tests/a.test.ts");
-    // Ruling (Orca session 2ccd35ef, 2026-12-17): bind #721 advice to the current assessed tip and digest.
-    // The older panel's placeholder above is deliberate: CLI output should still use the evidence, not the template.
+    // Ruling (Orca session 2ccd35ef, 2026-12-17): bind #721 advice to the current assessed tip and digest. #668: the
+    // server binds it (groupProblemAnswers.ts acceptanceTestChangeAnswers); the CLI no longer rebinds a panel's template.
     expect(out.stdout).toContain(`next: orca group accept-test-changes g-alpha --note '<why>' --tip ${acceptance.tip} --digest ${acceptance.testChanges.digest} --as-person`);
   });
 

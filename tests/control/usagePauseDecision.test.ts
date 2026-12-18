@@ -205,7 +205,10 @@ describe("deciding on a paused task (spec §2.5)", { timeout: 300_000 }, () => {
       expect(decide(waiting.t, { decision: "stop" })).toMatchObject({ result: { decision: "stop" } });
       // mutation: always answer true in budgetStateView -> the "or continue" line, red
       expect(readControlGroup(waiting.t.h.store, "epoch-test", "g").workItems.find(w => w.taskId === "a")!.budgetState!.groupHasClaimableTask).toBe(false);
-      expect(show(waiting.t)).toContain("  next: orca task retry g a --as-person  (give it a fresh claim)");
+      // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): the retry is the server's
+      // budgetState.next, rendered as sent; the ready-tasks exit is a note beside it.
+      expect(show(waiting.t)).toContain("  next: orca task retry g a --as-person");
+      expect(show(waiting.t)).not.toContain("  note: the group's other ready tasks can continue meanwhile");
       await waiting.driver.stop();
     } finally { await waiting.t.h.dispose(); }
     const free = await paused(["a", "b"], 40 * M);
@@ -213,7 +216,7 @@ describe("deciding on a paused task (spec §2.5)", { timeout: 300_000 }, () => {
       expect(readWork(free.t.h.store, "g", "b").status).toBe("ready");
       expect(decide(free.t, { decision: "stop" })).toMatchObject({ result: { decision: "stop" } });
       // mutation: always answer false in budgetStateView (or drop the clause in budgetStateLines) -> the exit is missing, red
-      expect(show(free.t)).toContain("  next: orca task retry g a --as-person  (give it a fresh claim)  or  continue the group's ready tasks");
+      expect(show(free.t)).toEqual(expect.arrayContaining(["  note: the group's other ready tasks can continue meanwhile", "  next: orca task retry g a --as-person"]));
       await free.driver.stop();
     } finally { await free.t.h.dispose(); }
   });

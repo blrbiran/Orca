@@ -153,6 +153,10 @@ describe("acceptance on the delivered commit (delivery tail D3)", { timeout: 240
       expect(deliveredAcceptanceSatisfied(body(t))).toBe(false);
       expect(body(t).status).not.toBe("done");
       const pending = body(t).deliveredAcceptance as { commit: string; testChanges: { digest: string } };
+      // #721, #668: the server's answer binds the delivered commit (not the group's tip) and the checked digest; the CLI renders it.
+      // mutation: pass the acceptance tip instead of checked.commit in groupProblemsOf -> red here
+      expect(readGroupSummary(t.h.store, "g").groupProblem).toEqual({ code: "test-change-pending", why: "test-change-pending",
+        next: [`orca group accept-test-changes g --note '<why>' --tip ${pending.commit} --digest ${pending.testChanges.digest} --as-person`] });
       const command = t.h.command("accept-test-changes", { note: "the delivered test expansion is intentional", tip: pending.commit, digest: pending.testChanges.digest });
       const answer = await withCommandContext(command.commandId, { client: "web", principal: "user:owner" }, () => t.service.acceptTestChanges(command));
       expect(answer).toMatchObject({ result: { kind: "test-changes-accepted" } });

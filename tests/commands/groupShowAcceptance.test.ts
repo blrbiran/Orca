@@ -8,8 +8,9 @@ useFakePanels();
 const TIP = "c".repeat(40);
 const SUMMARY = { groupId: "g-alpha", repoId: "repo-1", state: "review", commandRevision: 5 };
 
-async function show(acceptance: unknown): Promise<string[]> {
-  const summary = { ...SUMMARY, ...(acceptance === undefined ? {} : { acceptance }) };
+// #668: the problem and its answers are the server's (summary.groupProblems); a test passes them as the panel would.
+async function show(acceptance: unknown, groupProblems?: unknown[]): Promise<string[]> {
+  const summary = { ...SUMMARY, ...(acceptance === undefined ? {} : { acceptance }), ...(groupProblems === undefined ? {} : { groupProblem: groupProblems[0], groupProblems }) };
   const p = await fakePanel({
     "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [summary] } },
     "GET groups/g-alpha": { status: 200, body: { schema: "orca-control-group-v1", summary, workItems: [], runs: [] } },
@@ -22,13 +23,17 @@ async function show(acceptance: unknown): Promise<string[]> {
 describe("group show names the group acceptance (tester follow-up E §5)", () => {
   it("a failed acceptance: the problem, the tip, the output tail, and the two ways out", async () => {
     const lines = await show({ tip: TIP, result: "failed", commands: [{ command: "npm ci", exit: "0", ms: 1 }, { command: "npm test", exit: "1", ms: 1 }],
-      tail: "FAIL a.test.ts\n2 failed", at: 1, problem: "group-acceptance-failed:npm test" });
-    const at = lines.indexOf("problem: group-acceptance-failed:npm test (exited 1 on orca/g-alpha at cccccccccccc)");
+      tail: "FAIL a.test.ts\n2 failed", at: 1, problem: "group-acceptance-failed:npm test" },
+    [{ code: "group-acceptance-failed:npm test", why: "group-acceptance-failed", next: ["orca group recheck g-alpha", "orca group waive-acceptance g-alpha --note '<why>' --as-person"] }]);
+    // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): the problem block is the server's
+    // groupProblems, rendered first; the acceptance section that follows carries the record's facts.
+    const at = lines.indexOf("problem: group-acceptance-failed:npm test");
     expect(at).toBeGreaterThan(-1);
-    expect(lines.slice(at + 1, at + 5)).toEqual([
-      "  FAIL a.test.ts", "  2 failed",
+    expect(lines.slice(at + 1, at + 6)).toEqual([
       "next: orca group recheck g-alpha",
       "  or: orca group waive-acceptance g-alpha --note '<why>' --as-person",
+      "acceptance: failed on cccccccccccc: npm test exited 1 on orca/g-alpha",
+      "  FAIL a.test.ts", "  2 failed",
     ]);
   });
 
@@ -78,14 +83,17 @@ describe("group show names the group acceptance (tester follow-up E §5)", () =>
   it("a pending test change shows the paths and the tip-bound person command", async () => {
     const lines = await show({ tip: TIP, result: "test-change-pending", commands: [], at: 1,
       testChanges: { base: "b".repeat(40), paths: ["tests/a.test.ts"], weakeningSignals: [], digest: "d".repeat(64), pendingResult: "passed" },
-      problem: "test-change-pending" });
-    expect(lines).toContain(`problem: test-change-pending on orca/g-alpha at ${TIP.slice(0, 12)}`);
+      problem: "test-change-pending" },
+    [{ code: "test-change-pending", why: "test-change-pending", next: [`orca group accept-test-changes g-alpha --note '<why>' --tip ${TIP} --digest ${"d".repeat(64)} --as-person`] }]);
+    // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): problem and command are the server's.
+    expect(lines).toContain("problem: test-change-pending");
+    expect(lines).toContain(`acceptance: test-change-pending on orca/g-alpha at ${TIP.slice(0, 12)} (a person approves these exact test paths and tip)`);
     expect(lines).toContain("  changed test paths: tests/a.test.ts");
     // Tester #498: "none detected" read as "not weakened"; the scan only knows a few patterns, so the line says what it
     // does not know. mutation: put "none detected" back -> red
     expect(lines).toContain("  weakening signals: none of the patterns this scan knows; the test content changed and the scan cannot judge whether it is looser -- read the diff before approving");
-    expect(lines).toContain(`next: orca group accept-test-changes g-alpha --note '<why>' --tip ${TIP} --digest ${"d".repeat(64)} --as-person  (a person approves these exact test paths and tip)`);
-    expect(lines).toContain("  or restore the paths from base bbbbbbbbbbbb on orca/g-alpha, commit the restored tip, and Orca checks it again");
+    expect(lines).toContain(`next: orca group accept-test-changes g-alpha --note '<why>' --tip ${TIP} --digest ${"d".repeat(64)} --as-person`);
+    expect(lines).toContain("  without approving: restore the paths from base bbbbbbbbbbbb on orca/g-alpha, commit the restored tip, and Orca checks it again");
   });
 
   it("names a relative required-check failure instead of claiming the configured full suite was red", async () => {

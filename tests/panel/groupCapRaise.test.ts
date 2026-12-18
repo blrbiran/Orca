@@ -30,9 +30,9 @@ describe("a task stopped at its group cap names the limit to set (#478)", () => 
       const raise = `orca group set-limit g --limit ${20 * M + 2_900_000} --as-person`;
       // mutation: put `<a higher limit>` back in the card's group-cap-reached next -> red
       expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toMatchObject({ taskId: "a", cause: "group-cap-reached", next: raise });
-      // mutation: drop source.ledger from budgetStateLines' raise -> the placeholder, red
-      expect(budgetStateLines("g", readControlGroup(t.h.store, "epoch", "g") as never)).toContain(
-        `  next: ${raise}  (the task continues with its work; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap)`);
+      // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): group show renders the server's
+      // budgetState.next (budgetWaitOf, the card's derivation too). mutation: pass null as the limit in budgetStateView -> red
+      expect(budgetStateLines(readControlGroup(t.h.store, "epoch", "g") as never)).toContain(`  next: ${raise}`);
     } finally { await t.h.dispose(); }
   });
 });

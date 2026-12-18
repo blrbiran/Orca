@@ -3,7 +3,7 @@
 // firstFailure (tasks only), to `group brief`'s text and to `orca status`. The summary now carries a group-level problem
 // beside firstFailure -- never instead of a task's failure -- and the brief and status read it.
 import { describe, expect, it } from "vitest";
-import { reviewLines } from "../../src/commands/domains/verbs.js";
+import { groupProblemLines } from "../../src/commands/domains/verbs.js";
 import { workHealthCheck } from "../../src/commands/status.js";
 import { withNeedsYou } from "../../src/panel/controlOverview.js";
 import { groupSummarySchema } from "../../src/control/webProtocol.js";
@@ -68,7 +68,8 @@ describe("a not-passed requirement review is a group problem (#359)", { timeout:
       expect(summary.groupProblem?.next).toEqual(["orca requirement open --idea '<the requirement, with the plan changed>'",
         "orca requirement amend-criterion g --ac c1 --text '<corrected criterion>' --note '<why>' --as-person",
         "orca group review-accept g --note '<why accept as is>'", "orca group review-rerun g --note '<what to look at>'"]);
-      const shown = reviewLines("g", summary.requirementReview as Parameters<typeof reviewLines>[1]).filter((line) => /^(next|  or): /.test(line)).map((line) => line.replace(/^(next|  or): /, "").replace(/  \(.*\)$/, ""));
+      // #668: group show renders the summary's problems; it has no review answers of its own.
+      const shown = groupProblemLines(summary).filter((line) => /^(next|  or): /.test(line)).map((line) => line.replace(/^(next|  or): /, ""));
       expect(shown).toEqual(summary.groupProblem?.next);
     } finally { await t.h.dispose(); }
   });
@@ -83,13 +84,15 @@ describe("a not-passed requirement review is a group problem (#359)", { timeout:
 
   it("group brief's text names the review's problem and its answers", async () => {
     const brief = { schema: "orca-group-brief-v1", groupId: "g-alpha", repoId: "repo-1", state: "review", commandRevision: 5,
-      requirementReview: { ...NOT_PASSED, problem: "requirement-review-not-passed:unfunded" } };
+      requirementReview: { ...NOT_PASSED, problem: "requirement-review-not-passed:unfunded" },
+      // #668: the brief is the summary, so it carries the server's groupProblems.
+      groupProblems: [{ code: "requirement-review-not-passed:unfunded", why: "unfunded", next: ["orca group review-fix g-alpha --goal '<what to fix>'", "orca group review-rerun g-alpha --note '<what to look at>'"] }] };
     const p = await fakePanel({ "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [{ groupId: "g-alpha", state: "review", commandRevision: 5 }] } },
       "GET groups/g-alpha/brief": { status: 200, body: brief } });
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
     const lines = out.stdout.split("\n");
-    // mutation: drop reviewLines from the brief's format -> red here
+    // mutation: drop groupProblemLines from the brief's format -> red here
     expect(lines).toContain("problem: requirement-review-not-passed:unfunded");
     expect(lines).toContain("  or: orca group review-rerun g-alpha --note '<what to look at>'");
   });

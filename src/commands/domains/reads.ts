@@ -10,7 +10,7 @@ import { PanelAnswer } from "../panelAnswer.js";
 import { ProjectNotMounted, resolveId } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, field, text } from "./format.js";
-import { acceptanceLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
+import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
 import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
 import { MODEL_UNAVAILABLE_CAUSE, modelUnavailableCommand, NARRATION_ONLY_CAUSE, recoveryRetryCommand } from "../../control/driveRecord.js";
@@ -204,13 +204,6 @@ export function firstFailureLines(body: unknown): string[] {
     ...(typeof failure.failingCommand === "string" ? [`  Failed check: ${failure.failingCommand}`] : []),
     ...(typeof failure.next === "string" && failure.next !== "" ? [`  next: ${failure.next}`] : []),
     ...(failure.alternatives ?? []).map((command) => `  or: ${command}`)];
-}
-function reviewFixProblemLines(body: unknown): string[] {
-  const problem = field(body, "groupProblem") as { code?: unknown; why?: unknown; next?: unknown } | undefined;
-  if (problem?.code !== "requirement-review-fix-exhausted") return [];
-  const lines = [`problem: ${String(problem.code)} (${String(problem.why ?? "?")})`];
-  if (Array.isArray(problem.next)) for (const command of problem.next) if (typeof command === "string") lines.push(`next: ${command}`);
-  return lines;
 }
 function unreadableRunLines(entries: unknown): string[] {
   if (!Array.isArray(entries)) return [];
@@ -1032,7 +1025,7 @@ export const READ_ROWS: CommandDef[] = [
       const groupId = field(body, "groupId"), acceptance = field(body, "acceptance") as Parameters<typeof acceptanceLines>[1];
       const costs = (field(body, "costOutliers") as TaskCost[] | undefined) ?? [];
       const retries = new Map(((field(body, "taskRetries") as Array<{ taskId: string; retries: NonNullable<Parameters<typeof taskCostLine>[1]> }> | undefined) ?? []).map((task) => [task.taskId, task.retries]));
-      return [...firstFailureLines(body), ...reviewFixProblemLines(body), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...ideaShapeLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
+      return [...firstFailureLines(body), ...groupProblemLines(body as Parameters<typeof groupProblemLines>[0]), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...ideaShapeLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
         // Tester follow-up K, item 2: the acceptance line show prints, with its full-suite warning.
         ...(typeof groupId === "string" ? acceptanceLines(groupId, acceptance, (field(body, "requirementReview") as { state?: string } | undefined)?.state) : []),
         ...(typeof groupId === "string" ? deliveryLines(groupId, field(body, "deliveredAcceptance") as Parameters<typeof deliveryLines>[1], field(body, "integration") as { retryAfter?: number; transient?: number; transientReason?: string | null } | undefined) : []),

@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { cli, fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
 import { reviewLines } from "../../src/commands/domains/verbs.js";
+import { groupProblemsFrom } from "../../src/panel/controlViews.js";
 
 /** Tester follow-up G spec §3.3, §3.5: `group show` names the requirement review and, when it did not pass, its three exits. */
 useFakePanels();
 
 const SUMMARY = { status: 200, body: { schema: "orca-control-summary-v1", groups: [{ groupId: "g-alpha", state: "running", commandRevision: 5 }] } };
 const round = (result: string, criteria: unknown[] = []) => ({ roundNo: 1, tip: "a".repeat(40), runId: "run-r", at: 1, result, criteria, summary: "s" });
+// #668: the panel sends the review's problem and answers as the server derives them (controlViews.ts groupProblemsFrom).
 const panel = (requirementReview: unknown) => fakePanel({ "GET summary": SUMMARY, "GET groups/g-alpha": { status: 200, body: {
-  schema: "orca-control-group-v1", summary: { groupId: "g-alpha", repoId: "repo-1", state: "running", commandRevision: 5, requirementReview }, workItems: [], runs: [] } } });
+  schema: "orca-control-group-v1", summary: { groupId: "g-alpha", repoId: "repo-1", state: "running", commandRevision: 5, requirementReview,
+    ...((problems) => problems.length === 0 ? {} : { groupProblem: problems[0], groupProblems: problems })(groupProblemsFrom("g-alpha", { requirementReview }, null)) }, workItems: [], runs: [] } } });
 
 describe("group show names the requirement review (tester follow-up G §3.3)", () => {
   // Ruling: human 2026-11-16 「这次批准改写所有必要的判据」. This now includes the persisted review summary so a CLI user sees why automatic repair stopped.
@@ -18,15 +21,17 @@ describe("group show names the requirement review (tester follow-up G §3.3)", (
     const lines = (await cli(["group", "show", "g-alpha"], p.dir)).stdout.split("\n");
     const at = lines.indexOf("problem: requirement-review-not-passed:cannot-judge");
     expect(at).toBeGreaterThanOrEqual(0);
-    expect(lines.slice(at, at + 7)).toEqual([
+    // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): the problem block (the server's
+    // groupProblems) comes first, the review's facts after it.
+    expect(lines.slice(at, at + 4)).toEqual([
       "problem: requirement-review-not-passed:cannot-judge",
-      "review: s",
-      "  AC1 met: a",
-      "  AC2 cannot-judge: ",
       "next: orca group review-fix g-alpha --goal '<what to fix>'",
       "  or: orca group review-rerun g-alpha --note '<what to look at>'",
       "  or: orca group review-accept g-alpha --note '<why accept as is>'",
     ]);
+    const review = lines.indexOf("review: not-passed (cannot-judge)");
+    expect(review).toBeGreaterThan(at);
+    expect(lines.slice(review + 1, review + 4)).toEqual(["review: s", "  AC1 met: a", "  AC2 cannot-judge: "]);
   });
 
   it("names the reported human-check conflict before suggesting a manual review action (#322)", async () => {
@@ -34,9 +39,10 @@ describe("group show names the requirement review (tester follow-up G §3.3)", (
     const p = await panel({ state: "not-passed", why: "cannot-judge", problem: "requirement-review-not-passed:cannot-judge", autoFixRounds: 0,
       rounds: [{ ...round("not-met", [{ id: "AC1", verdict: "not-met", evidence: [{ path: "README.md", line: 1 }], missing: "revert the old repair" }]), summary }] });
     const lines = (await cli(["group", "show", "g-alpha"], p.dir)).stdout.split("\n");
-    const at = lines.indexOf("problem: requirement-review-not-passed:cannot-judge");
+    expect(lines).toContain("problem: requirement-review-not-passed:cannot-judge");
+    const at = lines.indexOf("review: not-passed (cannot-judge)");
     expect(at).toBeGreaterThanOrEqual(0);
-    expect(lines.slice(at, at + 3)).toEqual(["problem: requirement-review-not-passed:cannot-judge", `review: ${summary}`, "  AC1 not-met: revert the old repair"]);
+    expect(lines.slice(at + 1, at + 3)).toEqual([`review: ${summary}`, "  AC1 not-met: revert the old repair"]);
     expect(lines).toContain("  or: orca group review-rerun g-alpha --note '<what to look at>'");
   });
 
@@ -76,18 +82,23 @@ describe("group show names the requirement review (tester follow-up G §3.3)", (
     const lines = (await cli(["group", "show", "g-alpha"], p.dir)).stdout.split("\n");
     const at = lines.indexOf("problem: requirement-review-not-passed:not-fixable-by-work");
     expect(at).toBeGreaterThanOrEqual(0);
-    // mutation: drop the not-fixable-by-work branch in reviewLines -> the generic review-fix lines, red
+    // mutation: drop the not-fixable-by-work branch in reviewAnswers -> the generic review-fix lines, red
     // #542 (spec 2026-12-02 edit-accepted-criterion-lite R1.4): amending the left criterion is offered after the new requirement.
-    expect(lines.slice(at, at + 9)).toEqual([
+    // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): the commands are the server's, rendered as
+    // sent (no per-command annotation); which criterion is whose is the "left to a person" line of the review's facts.
+    expect(lines.slice(at, at + 5)).toEqual([
       "problem: requirement-review-not-passed:not-fixable-by-work",
+      "next: orca requirement open --idea '<the requirement, with the plan changed>'",
+      "  or: orca requirement amend-criterion g-alpha --ac AC1 --text '<corrected criterion>' --note '<why>' --as-person",
+      "  or: orca group review-accept g-alpha --note '<why accept as is>'",
+      "  or: orca group review-rerun g-alpha --note '<what to look at>'",
+    ]);
+    const review = lines.indexOf("review: not-passed (not-fixable-by-work)");
+    expect(lines.slice(review + 1, review + 5)).toEqual([
       "review: s",
       "  AC1 not-met: every task names files",
       "  AC2 not-met: the person must pick one",
       "left to a person (no change to files can meet them): AC1 (plan), AC2 (person)",
-      "next: orca requirement open --idea '<the requirement, with the plan changed>'  (AC1: a new requirement whose plan is changed)",
-      "  or: orca requirement amend-criterion g-alpha --ac AC1 --text '<corrected criterion>' --note '<why>' --as-person",
-      "  or: orca group review-accept g-alpha --note '<why accept as is>'  (AC2: only a person can decide)",
-      "  or: orca group review-rerun g-alpha --note '<what to look at>'",
     ]);
     expect(lines).not.toContain("next: orca group review-fix g-alpha --goal '<what to fix>'");
   });
@@ -146,7 +157,7 @@ describe("group show names the requirement review (tester follow-up G §3.3)", (
       const lines = reviewLines("g", <Parameters<typeof reviewLines>[1]>{ state: "not-passed", why: "rounds-exhausted", autoFixRounds: 2, rounds: [{ ...round("not-met", [
         { id: "AC1", verdict: "not-met", evidence: [{ path: "a", line: 1 }], missing: "a", fixableBy: "work" }, ac9]), relativePass: [relative] }] });
       // mutation: drop relativePassLines from the last branch -> red
-      expect(lines.slice(0, 5)).toEqual(["problem: requirement-review-not-passed:rounds-exhausted", "review: s", "  AC1 not-met: a", "  AC9 not-met: npm test exits 1", line]);
+      expect(lines.slice(0, 5)).toEqual(["review: not-passed (rounds-exhausted)", "review: s", "  AC1 not-met: a", "  AC9 not-met: npm test exits 1", line]);
     });
   });
 });

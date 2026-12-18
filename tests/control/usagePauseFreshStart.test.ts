@@ -119,10 +119,13 @@ describe("continue at the pause line when the stopped run has no complete checkp
       // The board card's next step.
       // Ruling (#478, session 5d3d0c09): a wait after a live-ceiling stop also names taking the stopped run's attempt
       // (spec 2026-11-25-ceiling-stop-keeps-work-design.md §5.4); this paused run is one, so its next step names both.
+      // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): each way on is its own copyable command
+      // (next, then alternatives), the same list group show prints from budgetState.next.
       expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toEqual({ taskId: "a", cause: "usage-paused",
-        next: `orca task decide-usage g a --decision continue|stop  or  orca task accept-attempt g a --run ${first} --note '<why the attempt is enough>' --as-person`, note: USAGE_PAUSE_FRESH_START });
+        next: "orca task decide-usage g a --decision continue", alternatives: ["orca task decide-usage g a --decision stop",
+          `orca task accept-attempt g a --run ${first} --note '<why the attempt is enough>' --as-person`], note: USAGE_PAUSE_FRESH_START });
       // The CLI's next-step lines (group show) from the group view.
-      const lines = budgetStateLines("g", readControlGroup(t.h.store, "epoch", "g") as never);
+      const lines = budgetStateLines(readControlGroup(t.h.store, "epoch", "g") as never);
       expect(lines.join("\n")).toContain(USAGE_PAUSE_FRESH_START);
       // A run continue resumes from (a complete checkpoint) gets no such note: the note is about this run, not every pause.
       const setRecoverable = (value: boolean) => {
@@ -132,7 +135,7 @@ describe("continue at the pause line when the stopped run has no complete checkp
       };
       setRecoverable(true);
       expect(readGroupSummary(t.h.store, "g").card!.firstFailure).not.toHaveProperty("note");
-      expect(budgetStateLines("g", readControlGroup(t.h.store, "epoch", "g") as never).join("\n")).not.toContain(USAGE_PAUSE_FRESH_START);
+      expect(budgetStateLines(readControlGroup(t.h.store, "epoch", "g") as never).join("\n")).not.toContain(USAGE_PAUSE_FRESH_START);
       setRecoverable(false);
       // The decide-usage answer.
       const answer = t.service.usagePauseDecide(t.h.taskCommand("usage-pause-decide", "a", { decision: "continue" } as never));

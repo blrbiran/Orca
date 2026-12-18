@@ -1632,7 +1632,9 @@ const acceptanceIdentityComparisonSchema = z.object({
   reason: z.enum(["new-failure", "non-comparable", "baseline-unavailable", "base-green", "intermittent-introduced", "intermittent-unidentified-touched"]).optional(),
 }).strict();
 const acceptanceTestChangesSchema = z.object({
-  base: commitShaSchema.optional(), paths: z.array(nonemptyString), weakeningSignals: z.array(nonemptyString), digest: hashSchema,
+  // #668: a scan that could not finish records no digest ("", groupAcceptance.ts / deliveredAcceptance.ts) beside its
+  // `error`; refusing it here made the whole group summary unreadable exactly when the person had to act.
+  base: commitShaSchema.optional(), paths: z.array(nonemptyString), weakeningSignals: z.array(nonemptyString), digest: hashSchema.or(z.literal("")),
   error: z.string().max(2048).optional(),
   pendingResult: z.enum(["passed", "failed", "passed-relative", "not-needed", "not-run", "waived"]).optional(),
   disposition: z.object({ tip: commitShaSchema, digest: hashSchema, by: nonemptyString, note: nonemptyString, at: safeInteger }).strict().optional(),
@@ -1641,6 +1643,7 @@ const acceptanceTestChangesSchema = z.object({
 /** Tester #552: the automatic-confirm blockers a person must act on (autoConfirm.ts says why each is, or is not, here). */
 export { AWAITING_CONFIRM_CODES } from "./workHealth.js";
 
+const groupProblemSchema = z.object({ code: nonemptyString, why: nonemptyString, next: z.array(nonemptyString).min(1) }).strict();
 export const groupSummarySchema = z
   .object({
     groupId: idSchema,
@@ -1845,7 +1848,10 @@ export const groupSummarySchema = z
     // Tester #359 (plan 2026-11-18 batch D, V1): a group-level problem -- a failed group or delivered acceptance, or a
     // requirement review that did not pass (#359 review I2) --
     // given beside card.firstFailure, which stays the tasks' own. Absent when there is none.
-    groupProblem: z.object({ code: nonemptyString, why: nonemptyString, next: z.array(nonemptyString).min(1) }).strict().nullable().optional(),
+    groupProblem: groupProblemSchema.nullable().optional(),
+    // #668: every group problem in answer order (controlViews.ts groupProblemsOf); the first is `groupProblem`. The CLI
+    // renders these and derives none of its own. Absent when there is none.
+    groupProblems: z.array(groupProblemSchema).min(1).optional(),
     // Tester follow-up G §6.2 (#269): the landing watch's last record (landingWatchRecord.ts); each regression's `problem`
     // is `landing-regression:<command>`. Optional so a group without a record parses unchanged.
     landingWatch: z.object({
@@ -2212,6 +2218,9 @@ export const workItemViewSchema = z
       // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on -- the wait's own command, then
       // `task accept-attempt` on that run (usagePause.ts ceilingStopExits). Absent otherwise.
       ceilingStop: z.object({ runId: idSchema, next: z.array(nonemptyString).min(1) }).strict().optional(),
+      // #668: the commands that answer a blocked task's budget wait, first one first -- the card's firstFailure next and
+      // alternatives come from the same derivation (controlViews.ts budgetWaitOf). Absent with no wait.
+      next: z.array(nonemptyString).min(1).optional(),
     }).strict().optional(),
     // Tester #348: this task's runs whose stored body the run read schema does not decode, and why (the group's other
     // tasks read and act as before). Absent when every run of the task reads.

@@ -1,7 +1,7 @@
 /** Helpers every write row uses: the row builder, the reads pins come from, and argument conversions. */
 import { asPerson } from "../../control/asPerson.js";
 import { sessionCleanupCommand } from "../../shared/sessionCleanupCommand.js";
-import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers, type LeftCriterion } from "../../control/groupProblemAnswers.js";
+import { leftToPerson } from "../../control/groupProblemAnswers.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -256,12 +256,12 @@ export function expectationLines(source: { workItems?: Array<{ taskId: string; l
   });
 }
 
-type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: number; expectationTokens: number | null; line: number; restartsFresh?: true } | null; usageStopped: { principal: string } | null; groupCapStop: { observedTokens: number } | null; groupHasClaimableTask?: boolean; ceilingStop?: { runId: string; next: string[] } };
+type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: number; expectationTokens: number | null; line: number; restartsFresh?: true } | null; usageStopped: { principal: string } | null; groupCapStop: { observedTokens: number } | null; groupHasClaimableTask?: boolean; next?: string[] };
 /**
  * Tester follow-up G spec §2.3-§2.5 (plan O6): what waits on a person or an orchestrating agent in an expectation-model
  * group, with the command that answers it; a hard cap is named so the operator knows the task has no pause line.
  */
-export function budgetStateLines(groupId: string, source: { workItems?: Array<{ taskId: string; budgetState?: BudgetState }>; ledger?: { groupLimit: { tokens: number | null } } }): string[] {
+export function budgetStateLines(source: { workItems?: Array<{ taskId: string; budgetState?: BudgetState }> }): string[] {
   return (source.workItems ?? []).flatMap((item) => {
     const s = item.budgetState;
     if (s === undefined) return [];
@@ -270,22 +270,18 @@ export function budgetStateLines(groupId: string, source: { workItems?: Array<{ 
     if (s.usagePause !== null) {
       const e = s.usagePause.expectationTokens;
       const ratio = e === null || e === 0 ? "" : `, ×${Math.round((s.usagePause.usedTokens / e) * 10) / 10} of the expectation`;
-      lines.push(`task ${item.taskId}: waiting for a decision: used ${s.usagePause.usedTokens}${ratio} (pause line ${s.usagePause.line})`,
-        `  next: orca task decide-usage ${groupId} ${item.taskId} --decision continue [--note '<what to do next>']  or  --decision stop`);
+      lines.push(`task ${item.taskId}: waiting for a decision: used ${s.usagePause.usedTokens}${ratio} (pause line ${s.usagePause.line})`);
       if (s.usagePause.restartsFresh === true) lines.push(`  note: ${USAGE_PAUSE_FRESH_START}`);
     }
     if (s.groupCapStop !== null) lines.push(`task ${item.taskId}: group cap reached (the group has used its token limit; this run used ${s.groupCapStop.observedTokens})`,
-      `  next: ${groupCapRaise(groupId, source.ledger?.groupLimit.tokens, s.groupCapStop.observedTokens)}  (the task continues with its work; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap)`);
-    // #478 §5.4: a wait after a live-ceiling stop can also end by taking what the stopped run already made.
-    const accept = s.ceilingStop?.next.find((command) => command.startsWith("orca task accept-attempt "));
-    if (accept !== undefined) lines.push(`  or: ${accept}  (lands the stopped run's attempt after Orca re-runs the task's checks on it; no more tokens)`);
-    // Tester #432: a stopped task said only why it stopped. A person read `state: running` with 0 runs and no way out;
-    // the two supported exits are a retry (a fresh claim) or continuing the group's other ready work.
-    // Tester #432 (follow-up): the second exit only when the view says a task is claimable now -- when every other task
-    // waits on the stopped one there is nothing to continue.
+      "  note: the task continues with its work once answered; a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap");
+    // Tester #432: a stopped task said only why it stopped; its supported exits are a retry (a fresh claim) or -- only when
+    // the view says a task is claimable now -- continuing the group's other ready work.
     if (s.usageStopped !== null) lines.push(`task ${item.taskId}: stopped over its expectation by ${s.usageStopped.principal}`,
-      `  next: orca task retry ${groupId} ${item.taskId} --as-person  (give it a fresh claim)${s.groupHasClaimableTask === true ? "  or  continue the group's ready tasks" : ""}`);
-    return lines;
+      ...(s.groupHasClaimableTask === true ? ["  note: the group's other ready tasks can continue meanwhile"] : []));
+    // #668: the commands are the server's (controlViews.ts budgetWaitOf), the same the brief's first failure names; a
+    // wait after a live-ceiling stop includes taking the stopped run's attempt (no more tokens).
+    return [...lines, ...answerLines(s.next ?? []).map((line) => `  ${line.trimStart()}`)];
   });
 }
 /**
@@ -363,7 +359,7 @@ export function contextHandoffLines(threshold: number | null): string[] {
     : `context hand-off: active at ${threshold} context tokens under a worker profile that observes context in realtime; the task then continues from its hand-off (at most 3 times in a row); under any other profile nothing acts on it`];
 }
 /** Human text of a group view or a proposal document, with the unestimated-default lines (D3). */
-interface AcceptanceView { tip: string | null; result: string; why?: string; commands: Array<{ command: string; exit: string; ms: number }>; tail?: string; waived?: { by: string; note: string };
+interface AcceptanceView { tip: string | null; result: string; why?: string; problem?: string; commands: Array<{ command: string; exit: string; ms: number }>; tail?: string; waived?: { by: string; note: string };
   testChanges?: { base?: string; paths: string[]; weakeningSignals: string[]; digest: string; error?: string; disposition?: { tip: string; digest: string; by: string; note: string } };
   warning?: string; passedWithoutFullSuite?: true;
   fullSuite?: { command?: string | null; suggestion: string | null; baseline?: { tip: string; exits: string[]; tests?: number | null }; tests?: number | null; invocationTests?: Array<number | null>; baselineCount?: { state: "counted" | "unavailable"; tests: number | null; source?: "base-suite" | "failure-baseline" } };
@@ -431,32 +427,42 @@ function acceptanceDiagnosticLines(
 }
 
 /**
- * Tester follow-up E §5 (#241): the group's acceptance on its final tip. A failed one is the problem
- * `group-acceptance-failed:<command>`, with its output tail and the two commands that answer it; anything else is one line.
+ * #668: the group's problems as the server derived them (controlViews.ts groupProblemsOf) -- each code, why, and the
+ * commands that answer it, `next:` then `  or:`. The CLI derives none of its own; the sections below give each one's
+ * facts (output tail, test paths, criteria). An older panel sends only `groupProblem`.
+ */
+export function groupProblemLines(source: { groupProblem?: unknown; groupProblems?: unknown } | null | undefined): string[] {
+  const problems = (Array.isArray(source?.groupProblems) ? source.groupProblems
+    : source?.groupProblem === undefined || source.groupProblem === null ? [] : [source.groupProblem]) as Array<{ code: string; why: string; next: string[] }>;
+  return problems.flatMap((p) => [`problem: ${p.code}${p.code.includes(p.why) ? "" : ` (${p.why})`}`, ...answerLines(p.next)]);
+}
+
+/**
+ * Tester follow-up E §5 (#241): the group's acceptance on its final tip -- a failed one with its output tail, a pending
+ * test change with its paths; anything else is one line. #668: the problem and its answers are groupProblemLines'.
  */
 export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, requirementReviewState?: string): string[] {
   if (a === undefined) return [];
   const tip = a.tip === null ? "" : ` on ${a.tip.slice(0, 12)}`;
   if (a.result === "failed" && a.testChanges?.error !== undefined) {
-    return [`problem: ${a.testChanges.error}${tip}`, "next: orca doctor  (inspect the repository before rechecking; the test-change scan could not finish)"];
+    return [`acceptance: failed${tip}: the test-change scan could not finish (${a.testChanges.error}); inspect the repository before rechecking`];
   }
   const n = a.commands.length;
   const ran = `(${n} command${n === 1 ? "" : "s"}, ${Math.round(a.commands.reduce((sum, c) => sum + c.ms, 0) / 1000)} s)`;
   const notSet = a.warning === "full-suite-not-set"
     ? [`warning: full-suite-not-set: ${FULL_SUITE_NOT_SET}, so only the tasks' own checks ran`, ...adoptFullSuiteLine(a.fullSuite?.suggestion)] : [];
   const independentReview = requirementReviewState === "not-passed"
-    ? ["requirement review: not-passed; independent of acceptance, with its own next action below"] : [];
+    ? ["requirement review: not-passed; independent of acceptance, with its own problem and next action"] : [];
   const acceptedTestChange = a.testChanges?.disposition === undefined ? [] : [
     `test changes: accepted by ${a.testChanges.disposition.by} on ${a.testChanges.disposition.tip.slice(0, 12)} (paths digest ${a.testChanges.disposition.digest.slice(0, 12)}): ${a.testChanges.paths.join(", ")}`,
   ];
   if (a.result === "test-change-pending") {
     const changes = a.testChanges;
     return [
-      `problem: test-change-pending on orca/${groupId}${a.tip === null ? "" : ` at ${a.tip.slice(0, 12)}`}`,
+      `acceptance: test-change-pending on orca/${groupId}${a.tip === null ? "" : ` at ${a.tip.slice(0, 12)}`} (a person approves these exact test paths and tip)`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
-      ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
-      `next: ${acceptanceTestChangeAnswers(groupId, a.tip, changes?.digest)[0]}  (a person approves these exact test paths and tip)`,
-      ...(changes === undefined ? [] : [`  or restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} on orca/${groupId}, commit the restored tip, and Orca checks it again`]),
+      ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`,
+        `  without approving: restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} on orca/${groupId}, commit the restored tip, and Orca checks it again`]),
     ];
   }
   if (a.result === "passed") return [`acceptance: passed${a.passedWithoutFullSuite === true ? " without a full suite" : ""}${tip} ${ran}`, ...acceptanceDiagnosticLines(a), ...acceptedTestChange, ...independentReview, ...notSet];
@@ -478,17 +484,16 @@ export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, 
       ? `${a.fullSuite.command ?? "full suite"} was already red there` : "the previous relative-pass evidence did not identify its command";
     return [`acceptance: passed relative to the base${base === undefined || base === null ? "" : ` ${base.slice(0, 12)}`}${tip} ${ran}: ${evidence}`, ...acceptanceDiagnosticLines(a), ...acceptedTestChange, ...independentReview];
   }
-  const failing = a.identityComparisons?.find((comparison) => comparison.reason !== undefined)
-    ?? a.identityComparisons?.find((comparison) => comparison.tipAttempts.some((attempt) => attempt.exit !== "0"));
-  const redAttempt = failing?.tipAttempts.filter((attempt) => attempt.exit !== "0").at(-1);
-  const last = failing === undefined ? a.commands.filter((command) => !command.command.startsWith("baseline:")).at(-1) : undefined;
+  // #668: the command is the one the server's problem names (groupAcceptanceRecord.ts failedCommandOf); its exit is read here.
+  const command = a.problem?.startsWith("group-acceptance-failed:") === true ? a.problem.slice("group-acceptance-failed:".length) : undefined;
+  const comparison = a.identityComparisons?.find((c) => c.command === command);
+  const exit = comparison?.tipAttempts.filter((attempt) => attempt.exit !== "0").at(-1)?.exit
+    ?? a.commands.filter((c) => c.command === command).at(-1)?.exit;
   return [
-    `problem: group-acceptance-failed:${failing?.command ?? last?.command ?? "?"} (exited ${redAttempt?.exit ?? last?.exit ?? "?"} on orca/${groupId}${a.tip === null ? "" : ` at ${a.tip.slice(0, 12)}`})`,
+    `acceptance: failed${tip}${command === undefined ? "" : `: ${command} exited ${exit ?? "?"} on orca/${groupId}`}`,
     ...acceptedTestChange,
     ...acceptanceDiagnosticLines(a),
     ...(a.tail ?? "").split("\n").filter((line) => line !== "").map((line) => `  ${line}`),
-    // Tester #359 review (M2): the commands are the summary's groupProblem.next (groupProblemAnswers.ts).
-    ...answerLines(acceptanceAnswers(groupId, a.evidence?.shortfall !== undefined)),
   ];
 }
 
@@ -511,17 +516,6 @@ const answerLines = (commands: readonly string[], note: (command: string) => str
   commands.map((command, index) => `${index === 0 ? "next" : "  or"}: ${command}${note(command)}`);
 
 /**
- * Tester #343: what answers a review whose not-met criteria no change to files can meet -- a new plan draft, or a person's
- * call. Tester #359 review (M2): the commands are the summary's groupProblem.next (groupProblemAnswers.ts).
- */
-function notFixableLines(groupId: string, left: ReadonlyArray<LeftCriterion>): string[] {
-  const plan = left.filter((c) => c.by === "plan").map((c) => c.id), person = left.filter((c) => c.by !== "plan").map((c) => c.id);
-  return answerLines(reviewAnswers(groupId, "not-fixable-by-work", left), (command) =>
-    command.startsWith("orca requirement open") ? `  (${plan.join(", ")}: a new requirement whose plan is changed)`
-      : command.startsWith("orca group review-accept") && person.length > 0 ? `  (${person.join(", ")}: only a person can decide)` : "");
-}
-
-/**
  * Tester follow-up G spec §3.3, §3.5: one line for a review that passed (or stands), and for one that did not pass its
  * problem code, each criterion of its last round, and the three commands that answer it.
  */
@@ -536,24 +530,22 @@ export function deliveryLines(groupId: string, delivered: DeliveredView | undefi
   if (delivered === undefined) return lines;
   const on = `on ${delivered.commit.slice(0, 12)} (delivered tip ${delivered.tip.slice(0, 12)})`;
   if (delivered.result === "failed" && delivered.testChanges?.error !== undefined) {
-    lines.push(`problem: ${delivered.testChanges.error} ${on}`, "next: orca doctor  (inspect the repository before rechecking; the test-change scan could not finish)");
+    lines.push(`delivered acceptance: failed ${on}: the test-change scan could not finish (${delivered.testChanges.error}); inspect the repository before rechecking`);
   } else if (delivered.result === "test-change-pending") {
     // The panel names this problem only while the record belongs to the current delivery.
     if (delivered.problem !== "test-change-pending") return [...lines, `delivered acceptance: no current approval ${on}`];
     const changes = delivered.testChanges;
-    lines.push(`problem: test-change-pending ${on}`,
+    lines.push(`delivered acceptance: test-change-pending ${on} (a person approves these exact delivered test paths)`,
       `  changed test paths: ${changes?.paths.join(", ") ?? "?"}`,
-      ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`]),
-      `next: ${acceptanceTestChangeAnswers(groupId, delivered.commit, changes?.digest)[0]}  (a person approves these exact delivered test paths)`,
-      ...(changes === undefined ? [] : [`  or restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} in the delivered tree, then deliver a new commit` ]));
+      ...(changes === undefined ? [] : [`  weakening signals: ${changes.weakeningSignals.length === 0 ? NO_WEAKENING_SIGNAL : changes.weakeningSignals.join("; ")}`, `  checked path digest: ${changes.digest}`,
+        `  without approving: restore the paths from base ${changes.base?.slice(0, 12) ?? "?"} in the delivered tree, then deliver a new commit`]));
   } else if (delivered.result === "not-needed") lines.push(`delivered acceptance: not needed (${delivered.why ?? "?"})`);
   else if (delivered.result === "waived") lines.push(`delivered acceptance: waived ${on} by ${delivered.waived?.by ?? "?"}: ${delivered.waived?.note ?? ""}`);
   else if (delivered.result !== "failed") {
     lines.push(`delivered acceptance: ${delivered.result} ${on}`);
     if (delivered.testChanges?.disposition !== undefined) lines.push(`  delivered test changes accepted by ${delivered.testChanges.disposition.by}: ${delivered.testChanges.paths.join(", ")} (paths digest ${delivered.testChanges.disposition.digest.slice(0, 12)})`);
-  } else lines.push(`problem: ${delivered.problem ?? "delivered-acceptance-failed"} ${on}`, ...(delivered.tail ? [`  ${delivered.tail.split("\n").slice(-3).join(" | ")}`] : []),
-    ...acceptanceDiagnosticLines(delivered, "delivered commit"),
-    ...answerLines(deliveredAcceptanceAnswers(groupId, delivered.evidence?.shortfall !== undefined)));
+  } else lines.push(`delivered acceptance: failed ${on}${delivered.problem === undefined ? " (not the current delivery's)" : ""}`, ...(delivered.tail ? [`  ${delivered.tail.split("\n").slice(-3).join(" | ")}`] : []),
+    ...acceptanceDiagnosticLines(delivered, "delivered commit"));
   return lines;
 }
 
@@ -686,16 +678,9 @@ export function reviewLines(groupId: string, review: ReviewView | undefined): st
     ...answerLines([`orca group review-accept ${groupId} --note '<why accept as is>'`, "open a new requirement on the project for further work"]),
   ];
   if (review.state !== "not-passed") return [`review: ${review.state}${review.why === undefined ? "" : ` (${review.why})`}`];
-  if (review.why === "not-fixable-by-work") return [
-    `problem: ${review.problem ?? "requirement-review-not-passed:not-fixable-by-work"}`,
-    ...(last?.summary ? [`review: ${last.summary}`] : []),
-    ...(last?.criteria ?? []).flatMap(criterionLines),
-    ...relativePassLines(last),
-    ...leftLine,
-    ...notFixableLines(groupId, left),
-  ];
+  // #668: the problem and its answers are groupProblemLines' (the server's reviewAnswers); these are its facts.
   return [
-    `problem: ${review.problem ?? `requirement-review-not-passed:${review.why ?? "?"}`}`,
+    `review: not-passed (${review.why ?? "?"})`,
     ...(last?.summary ? [`review: ${last.summary}`] : []),
     ...(last?.criteria ?? []).flatMap(criterionLines),
     ...relativePassLines(last),
@@ -704,7 +689,6 @@ export function reviewLines(groupId: string, review: ReviewView | undefined): st
       `conflict: criterion ${last.checkConflict.criterionId}`, `  required check: ${last.checkConflict.requiredCheck}`, `  because: ${last.checkConflict.because}`,
       "  decide which one gives way: change the requirement or the check (review-fix with a goal), or accept as is"]),
     ...leftLine,
-    ...answerLines(reviewAnswers(groupId, review.why, left, { workFixable: hasWorkFixable(last) })),
   ];
 }
 
@@ -845,7 +829,8 @@ export function formatWithUnestimated(body: unknown): string {
     // Tester #285: the group's used figure lags while a run whose agent reports at phase end is under way.
     ...((note) => phaseEndBudgetLines(note.runIds, note.asOf))(phaseEndOfRuns(runs as UsageRun[])),
     ...groupUsageDetailLines(runs as Array<{ usageDetail?: UsageDetailLine[] }>),
-    ...(typeof groupId === "string" && b !== null ? budgetStateLines(groupId, b as Parameters<typeof budgetStateLines>[1]) : []),
+    ...(b === null ? [] : budgetStateLines(b as Parameters<typeof budgetStateLines>[0])),
+    ...groupProblemLines(b?.summary as Parameters<typeof groupProblemLines>[0]),
     ...(typeof groupId === "string" ? acceptanceLines(groupId, b?.summary?.acceptance, b?.summary?.requirementReview?.state) : []),
     ...(typeof groupId === "string" ? deliveryLines(groupId, (b?.summary as { deliveredAcceptance?: DeliveredView } | undefined)?.deliveredAcceptance,
       (b as { integration?: { retryAfter?: number; transient?: number; transientReason?: string | null } } | null)?.integration) : []),

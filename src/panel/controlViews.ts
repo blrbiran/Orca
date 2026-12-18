@@ -942,15 +942,14 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const runCause = run === undefined || run === null ? null : typeof run.drive?.failureCause?.cause === "string" ? run.drive.failureCause.cause : typeof run.failureCode === "string" ? run.failureCode : typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason : null;
     // Issue #153: a blocked task whose run names no cause still shows (the overview's own `task-blocked`), not nothing.
     // Tester follow-up G spec §2.1/§2.5: a task waiting at its pause line or at the group cap says so, with what answers it.
-    const waiting = (work as { usagePause?: unknown; usageStopped?: unknown; groupCapStop?: unknown } | undefined);
-    // #478 §5.4: a wait after a live-ceiling stop also names taking the stopped run's attempt (usagePause.ts ceilingStopExits).
-    const ceilingAccept = work?.status === "blocked" && (waiting?.usagePause !== undefined || waiting?.groupCapStop !== undefined)
-      ? ceilingStopExits(store, groupId, work as Record<string, unknown>)?.next.at(-1) : undefined;
-    const orAccept = ceilingAccept === undefined ? "" : `  or  ${ceilingAccept}`;
-    if (work?.status === "blocked" && waiting?.usagePause !== undefined) { firstFailure = { taskId, cause: "usage-paused", next: `orca task decide-usage ${groupId} ${taskId} --decision continue|stop${orAccept}`, ...(continueRestartsFresh(store, work as never) ? { note: USAGE_PAUSE_FRESH_START } : {}) }; break; }
-    // Tester #432: a task stopped at its pause line named only `task-blocked`; its way out is a fresh claim (group show's line).
-    if (work?.status === "blocked" && waiting?.usageStopped !== undefined) { firstFailure = { taskId, cause: "usage-stopped", next: `orca task retry ${groupId} ${taskId} --as-person` }; break; }
-    if (work?.status === "blocked" && waiting?.groupCapStop !== undefined) { firstFailure = { taskId, cause: "group-cap-reached", next: `${groupCapRaise(groupId, tokens(body.limit), (waiting.groupCapStop as { observedTokens?: number }).observedTokens)}${orAccept}` }; break; }
+    // Tester follow-up G spec §2.1/§2.5, #432, #478: a task waiting on a budget decision says so, with what answers it --
+    // the same commands as the task's budgetState.next (#668: budgetWaitOf is the one derivation).
+    const wait = budgetWaitOf(store, groupId, taskId, work as Record<string, unknown> | undefined, () => tokens(body.limit));
+    if (wait !== null) {
+      firstFailure = { taskId, cause: wait.cause, next: wait.next[0]!, ...(wait.next.length > 1 ? { alternatives: wait.next.slice(1) } : {}),
+        ...(wait.cause === "usage-paused" && continueRestartsFresh(store, work as never) ? { note: USAGE_PAUSE_FRESH_START } : {}) };
+      break;
+    }
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, once the stop is lifted, is the person's;
     // it names the command that moves it (recovery list's heldTasks row has both).
     const heldRow = typeof runId === "string" ? snapshot.runById.get(runId) : undefined;
@@ -1011,39 +1010,59 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   };
 }
 
+/** A group-level problem: its code, why, and the commands that answer it, first one first. */
+export type GroupProblem = { code: string; why: string; next: string[] };
+
 /**
- * Tester #359: the group's own problem -- its code, why, and the commands that answer it (groupProblemAnswers.ts, the ones
- * `group show` prints). #359 review (I2): a failed group acceptance, then a failed delivered acceptance, then a requirement
- * review that did not pass -- the same three the overview's needs-you rule counts (controlOverview.ts). Null otherwise.
+ * Tester #359: the group's own problems -- each with its code, why, and the commands that answer it (groupProblemAnswers.ts).
+ * #359 review (I2): a failed group acceptance, then a failed delivered acceptance, then a requirement review that did not
+ * pass (or whose fix stopped) -- the same records the overview's needs-you rule reads (controlOverview.ts). #668: this
+ * is the one derivation; the summary's `groupProblem` is the first entry, `groupProblems` all of them, and the CLI
+ * (`group show`, `group brief`) only renders them. A review folded into a test-change answer is not listed twice.
+ * The store is read only for a stopped review fix; `groupProblemsFrom` is the rest, from the group body alone.
  */
-function groupProblemOf(store: ControlStore, groupId: string, body: unknown, acceptanceProblemCode: string | null): { code: string; why: string; next: string[] } | null {
+function groupProblemsOf(store: ControlStore, groupId: string, body: unknown): GroupProblem[] {
+  return groupProblemsFrom(groupId, body, terminalExhaustedReviewFix(store, groupId, reviewOf(body)));
+}
+
+export function groupProblemsFrom(groupId: string, body: unknown, exhaustedFix: ReturnType<typeof terminalExhaustedReviewFix>): GroupProblem[] {
+  const problems: GroupProblem[] = [];
+  const review = reviewOf(body);
+  const acceptanceProblemCode = acceptanceProblem(acceptanceOf(body));
+  const reviewOnlyTestChange = review?.why === "test-change-only";
+  let reviewFolded = false;
+  // A test-change approval on either tip also answers a review that failed only on those test changes.
+  const testChange = (tip: string | null | undefined, digest: string | undefined): GroupProblem["next"] => {
+    const next = acceptanceTestChangeAnswers(groupId, tip, digest);
+    if (reviewOnlyTestChange) { next.push(...reviewAnswers(groupId, review!.why, leftToPerson(review!.rounds.at(-1)))); reviewFolded = true; }
+    return next;
+  };
+  // A test-change scan that could not finish is inspected before anything reruns it (the record keeps the scan's error).
+  const doctorFirst = (record: { testChanges?: { error?: string } } | null, answers: string[]): string[] =>
+    record?.testChanges?.error === undefined ? answers : ["orca doctor", ...answers];
   if (acceptanceProblemCode !== null) {
-    const acceptance = acceptanceOf(body), review = reviewOf(body);
-    const next = acceptanceTestChangeAnswers(groupId, acceptance?.tip, acceptance?.testChanges?.digest);
-    if (review?.why === "test-change-only") next.push(...reviewAnswers(groupId, review.why, leftToPerson(review.rounds.at(-1))));
-    if (acceptance?.result === "test-change-pending") return { code: acceptanceProblemCode, why: review?.why === "test-change-only" ? "test-change-review" : "test-change-pending", next };
-    return { code: acceptanceProblemCode, why: "group-acceptance-failed", next: acceptanceAnswers(groupId, acceptance?.evidence?.shortfall !== undefined) };
+    const acceptance = acceptanceOf(body);
+    problems.push(acceptance?.result === "test-change-pending"
+      ? { code: acceptanceProblemCode, why: reviewOnlyTestChange ? "test-change-review" : "test-change-pending", next: testChange(acceptance.tip, acceptance.testChanges?.digest) }
+      : { code: acceptanceProblemCode, why: "group-acceptance-failed", next: doctorFirst(acceptance, acceptanceAnswers(groupId, acceptance?.evidence?.shortfall !== undefined)) });
   }
   const delivered = deliveredAcceptanceProblem(body);
   if (delivered !== null) {
-    if (delivered === "test-change-pending") {
-      const review = reviewOf(body), checked = deliveredAcceptanceOf(body);
-      const next = acceptanceTestChangeAnswers(groupId, checked?.commit, checked?.testChanges?.digest);
-      if (review?.why === "test-change-only") next.push(...reviewAnswers(groupId, review.why, leftToPerson(review.rounds.at(-1))));
-      return { code: delivered, why: review?.why === "test-change-only" ? "test-change-review" : "test-change-pending", next };
-    }
-    return { code: delivered, why: "delivered-acceptance-failed", next: deliveredAcceptanceAnswers(groupId, deliveredAcceptanceOf(body)?.evidence?.shortfall !== undefined) };
+    const checked = deliveredAcceptanceOf(body);
+    problems.push(delivered === "test-change-pending"
+      ? { code: delivered, why: reviewOnlyTestChange ? "test-change-review" : "test-change-pending", next: testChange(checked?.commit, checked?.testChanges?.digest) }
+      : { code: delivered, why: "delivered-acceptance-failed", next: doctorFirst(checked, deliveredAcceptanceAnswers(groupId, checked?.evidence?.shortfall !== undefined)) });
   }
-  const review = reviewOf(body);
-  const exhaustedFix = terminalExhaustedReviewFix(store, groupId, review);
   if (exhaustedFix !== null) {
     const why = exhaustedFix.acceptanceRefusal === null ? "terminal:exhausted" : `attempt-accept-refused:${exhaustedFix.acceptanceRefusal}`;
-    return { code: "requirement-review-fix-exhausted", why, next: [exhaustedFix.next] };
+    problems.push({ code: "requirement-review-fix-exhausted", why, next: [exhaustedFix.next] });
   }
   const code = reviewProblem(review);
-  if (code === null) return null;
-  const last = review!.rounds.at(-1);
-  return { code, why: review!.why ?? "?", next: reviewAnswers(groupId, review!.why, leftToPerson(last), { workFixable: hasWorkFixable(last) }) };
+  if (code !== null && !reviewFolded) {
+    const last = review!.rounds.at(-1);
+    problems.push({ code, why: review!.why ?? "?", next: reviewAnswers(groupId, review!.why, leftToPerson(last), { workFixable: hasWorkFixable(last) }) });
+  }
+  return problems;
 }
 
 /** Tester #605: the owner's second exit from a settled required-check failure (the first is the retry beside it). */
@@ -1260,7 +1279,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
       ...(reviewNote(reviewOf(body)) === null ? {} : { note: reviewNote(reviewOf(body))! }) } }),
     // Tester #359 (#377 layer 4): the same problem as a group-level fact beside the card's firstFailure (which stays the
     // tasks' own), so the brief, the card and `orca status` see a review that did not pass on a group whose tasks are done.
-    ...((problem) => problem === null ? {} : { groupProblem: problem })(groupProblemOf(store, groupId, body, acceptanceProblemCode)),
+    // #668: every group problem, in the order a person answers them; `groupProblem` stays the first for older readers.
+    ...((problems) => problems.length === 0 ? {} : { groupProblem: problems[0]!, groupProblems: problems })(groupProblemsOf(store, groupId, body)),
     // Tester follow-up G §6.3 (#189): what this group lets through, with who, how, when and from which request.
     ...(allowancesOf(body).length === 0 ? {} : { allowances: allowancesOf(body) }),
     ...(landingWatch === null ? {} : { landingWatch: {
@@ -1838,7 +1858,31 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
     ...(body.usageStopped === undefined ? {} : { groupHasClaimableTask: nextClaimableTask(store, groupId) !== null }),
     // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on (usagePause.ts ceilingStopExits).
     ...(() => { const exits = ceilingStopExits(store, groupId, body); return exits === null ? {} : { ceilingStop: { runId: exits.runId, next: exits.next } }; })(),
+    // #668: the commands that answer the task's budget wait, as the card's firstFailure names them; absent with no wait.
+    ...((wait) => wait === null ? {} : { next: wait.next })(budgetWaitOf(store, groupId, String(body.taskId ?? ""), body,
+      () => ((groupBody(store, groupId).limit as { tokens?: unknown } | undefined)?.tokens ?? null) as number | null)),
   } };
+}
+
+/**
+ * #668: a blocked task waiting on a budget decision -- at its pause line, stopped over its expectation, or at the group
+ * cap -- and the commands that answer it, first one first. The one derivation behind the card's firstFailure (group brief,
+ * Board) and the task's budgetState.next (group show). A wait after a live-ceiling stop also offers taking the stopped
+ * run's attempt (usagePause.ts ceilingStopExits). The group cap's raise is groupCapRaise's figure. Null with no wait.
+ */
+function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, limitTokens: () => number | null):
+  { cause: "usage-paused" | "usage-stopped" | "group-cap-reached"; next: string[] } | null {
+  if (work?.status !== "blocked") return null;
+  const accept = (): string[] => {
+    const command = ceilingStopExits(store, groupId, work)?.next.at(-1);
+    return command === undefined ? [] : [command];
+  };
+  if (work.usagePause !== undefined) return { cause: "usage-paused", next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`,
+    `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept()] };
+  if (work.usageStopped !== undefined) return { cause: "usage-stopped", next: [`orca task retry ${groupId} ${taskId} --as-person`] };
+  if (work.groupCapStop !== undefined) return { cause: "group-cap-reached",
+    next: [groupCapRaise(groupId, limitTokens(), (work.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()] };
+  return null;
 }
 
 /** The task's top-up lines (spec §2 "The board"); absent when it has none, so a view without one is as it was. */
