@@ -2824,8 +2824,9 @@ export const evidenceManifestSchema = z
     entries: z.array(
       z.union([
         z.object({ evidenceId: idSchema, kind: nonemptyString, sha256: hashSchema, byteLength: safeInteger, downloadUrl: nonemptyString }).strict(),
-        // Tester #469: an entry whose bytes are gone from disk; its download answers artifact-data-missing.
-        z.object({ evidenceId: idSchema, kind: nonemptyString, sha256: hashSchema, byteLength: z.null(), missing: z.literal(true), downloadUrl: nonemptyString }).strict(),
+        // Tester #469/#723: an entry whose bytes are gone (its row too, once artifact gc reclaimed it); its download answers
+        // artifact-data-missing. `sha256` is the reference's hash, null when the reference named only an id and the row is gone.
+        z.object({ evidenceId: idSchema, kind: nonemptyString, sha256: hashSchema.nullable(), byteLength: z.null(), missing: z.literal(true), downloadUrl: nonemptyString }).strict(),
       ]),
     ),
   })

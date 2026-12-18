@@ -307,6 +307,36 @@ function missingData(id:string,error:unknown):never {
  if((error as NodeJS.ErrnoException|null)?.code==="ENOENT") throw new ControlError("artifact-data-missing",id);
  throw error;
 }
+/**
+ * Tester #469/#723: the one rule for what an evidence reference resolves to without reading its bytes. `missing`: the row
+ * is gone (artifact gc, artifactReclaim.ts, deletes the row with the bytes while runs keep their references) or the row is
+ * there and its directory or `data` file is gone. `invalid`: the id is not an id, or the row holds another hash or no hash
+ * -- tampering, never absence. `stored`: the row holds the hash; a reference that names only an id (`hash` null: a handoff
+ * request's or recovery blocker's evidence) takes the row's. A stat, no hashing; resolveEvidence adds the bytes' hash.
+ */
+export type EvidenceRowState={state:"stored";hash:string}|{state:"missing"}|{state:"invalid"};
+export function evidenceRowState(store:ControlStore,artifactId:string,hash:string|null):EvidenceRowState {
+ if(!idSchema.safeParse(artifactId).success) return {state:"invalid"};
+ const row=store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(artifactId);
+ if(row===undefined) return {state:"missing"};
+ const stored=String(row.hash);
+ if(!/^[a-f0-9]{64}$/.test(stored)||(hash!==null&&stored!==hash)) return {state:"invalid"};
+ try{lstatSync(join(store.stateDir,"artifacts",artifactId,"data"));}
+ catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT") return {state:"missing"};}
+ return {state:"stored",hash:stored};
+}
+/** evidenceRowState with the bytes read and re-hashed: bytes that hash otherwise are invalid; bytes gone since are missing. */
+export async function resolveEvidence(store:ControlStore,artifactId:string,hash:string|null):Promise<{state:"present";hash:string;bytes:Buffer}|{state:"missing"}|{state:"invalid"}> {
+ const row=evidenceRowState(store,artifactId,hash);
+ if(row.state!=="stored") return row;
+ try{return {state:"present",hash:row.hash,bytes:await readArtifact(store,{artifactId,hash:row.hash})};}
+ catch(error){
+  // Between the stat and the read the row or bytes can be reclaimed (missing); the bytes can only hash otherwise (invalid).
+  if(error instanceof ControlError&&(error.code==="artifact-data-missing"||error.code==="artifact-not-found")) return {state:"missing"};
+  if(error instanceof ControlError&&error.code==="artifact-hash-mismatch") return {state:"invalid"};
+  throw error;
+ }
+}
 export async function readArtifact(store:ControlStore,ref:ArtifactRef):Promise<Buffer> {
  idSchema.parse(ref.artifactId);
  const row=store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(ref.artifactId);

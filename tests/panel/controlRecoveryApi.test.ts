@@ -114,7 +114,7 @@ describe("recovery blockers over the panel (task 10 step 2)", () => {
 });
 
 describe("evidence and restart (task 10 step 2)", () => {
-  it("serves a recoverable run's evidence manifest as bytes the store holds, and refuses a dangling reference", async () => {
+  it("serves a recoverable run's evidence manifest as bytes the store holds, lists a reclaimed reference as missing and refuses a tampered one", async () => {
     const paths = await h.workspace();
     const panel = await h.boot("epoch-evidence", paths);
     await confirmSoft(panel);
@@ -134,12 +134,20 @@ describe("evidence and restart (task 10 step 2)", () => {
     expect(download.status).toBe(200);
     expect((await download.arrayBuffer()).byteLength).toBe(entry.byteLength);
 
-    // The reference is what the browser is handed, so a manifest whose bytes are gone has to
-    // be refused rather than rendered with a hole in it.
+    // Tester #723 (superseding the original "refuse a dangling reference"): a row gone with its bytes is what artifact gc
+    // leaves, so the manifest renders the entry as missing, under the reference's hash, and its download names the absence.
+    // Tampering -- a row holding another hash -- is still refused.
+    const hash = String(entry.sha256);
+    panel.store.db.prepare("UPDATE artifacts SET hash=? WHERE id=?").run("0".repeat(64), String(entry.evidenceId));
+    const tampered = await get(panel, `/api/control/runs/${runId}/evidence`);
+    expect(tampered.status).toBe(423);
+    expect(await tampered.json()).toMatchObject({ error: { code: "recovery-blocked", retryable: false } });
     panel.store.db.prepare("DELETE FROM artifacts WHERE id=?").run(String(entry.evidenceId));
-    const dangling = await get(panel, `/api/control/runs/${runId}/evidence`);
-    expect(dangling.status).toBe(423);
-    expect(await dangling.json()).toMatchObject({ error: { code: "recovery-blocked", retryable: false } });
+    const reclaimed = await json(await get(panel, `/api/control/runs/${runId}/evidence`));
+    expect(reclaimed.entries).toEqual([{ ...entry, sha256: hash, byteLength: null, missing: true }]);
+    const gone = await get(panel, String(entry.downloadUrl));
+    expect(gone.status).toBe(409);
+    expect(await gone.json()).toMatchObject({ error: { code: "artifact-data-missing" } });
     await panel.close();
   });
 

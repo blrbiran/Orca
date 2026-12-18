@@ -1036,6 +1036,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const manifest = await readRunEvidence(deps.store, runId);
       const entry = manifest.entries.find((row) => row.evidenceId === artifactId);
       if (!entry) throw new ControlError("recovery-blocked", "evidence-reference-unknown");
+      if ("missing" in entry) throw new ControlError("artifact-data-missing", entry.evidenceId);
       const bytes = await readArtifact(deps.store, { artifactId: entry.evidenceId, hash: entry.sha256 });
       const cap = asked === 0 ? bytes.byteLength : Math.min(asked, bytes.byteLength);
       const shown = bytes.subarray(0, cap);
@@ -1058,6 +1059,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const manifest = await readRunEvidence(deps.store, runId);
       const entry = manifest.entries.find((row) => row.evidenceId === artifactId);
       if (!entry) throw new ControlError("recovery-blocked", "evidence-reference-unknown");
+      if ("missing" in entry) throw new ControlError("artifact-data-missing", entry.evidenceId);
       const bytes = await readArtifact(deps.store, { artifactId: entry.evidenceId, hash: entry.sha256 });
       res.setHeader("content-type", "application/octet-stream");
       res.setHeader("x-content-type-options", "nosniff");

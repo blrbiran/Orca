@@ -160,3 +160,14 @@ review of this section comes first (the ruling was "implement after the human re
 2. `orca doctor` integrity line (read-only open).
 3. #468: panel-side delete command with the transitive, fail-closed scan and the `sqlite_master` structural criterion.
 4. README.
+
+### Correction (2026-12-19, tester #723 remainder, base 3e40f67f)
+
+Step 1 treated "row present, bytes gone" as missing and "row gone" as dangling (refused). Artifact gc (step 3,
+`artifactReclaim.ts`) deletes the row with the bytes, so every run of a reclaimed archived group refused `orca run show`
+and `orca run evidence` (423). One rule now decides what a reference resolves to (`archive.ts` `evidenceRowState`, with
+`resolveEvidence` adding the bytes' hash): **missing** = row gone or bytes gone; **invalid** = the row (or the bytes) hold
+another hash, or the id is not an id; **present** otherwise. `runEvidenceMissing`, `readRunEvidence` and the evidence
+download routes all use it. The manifest's missing entry keeps the reference's hash; an id-only reference (handoff
+request, recovery blocker) whose row is gone has `sha256: null` (only-add widening of `evidenceManifestSchema`). A
+missing entry's download answers `artifact-data-missing` (409). Decision paths are unchanged (fail-closed).

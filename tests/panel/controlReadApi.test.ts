@@ -791,11 +791,16 @@ describe("canonical control read API", () => {
       .run(canonicalBytes({ runId: "run-one", generation: 1, eventSeq: 1, bucket: "work", cumulative: amount(0, 0, 0, 0), source: first }).toString("utf8"));
     const handoffRow = h.store.db.prepare("SELECT body FROM handoff_requests WHERE id='request-one'").get()!;
     const handoff = JSON.parse(String(handoffRow.body));
+    // Tester #723 (superseding "a dangling id is refused"): an id-only reference whose row is gone is what artifact gc
+    // leaves; the manifest lists it missing, with no hash to show, and its download names the absence.
     handoff.evidenceIds = ["missing-evidence"];
     h.store.db.prepare("UPDATE handoff_requests SET body=? WHERE id='request-one'")
       .run(canonicalBytes(handoff).toString("utf8"));
-    corrupted = await request(h, "/api/control/runs/run-one/evidence");
-    expect(corrupted.status).toBe(423);
+    const reclaimed = await request(h, "/api/control/runs/run-one/evidence");
+    expect(reclaimed.status).toBe(200);
+    expect((await reclaimed.json() as EvidenceManifestV1).entries.find(entry => entry.evidenceId === "missing-evidence"))
+      .toEqual({ evidenceId: "missing-evidence", kind: "handoff-request", sha256: null, byteLength: null, missing: true, downloadUrl: "/api/control/runs/run-one/evidence/missing-evidence" });
+    expect((await request(h, "/api/control/runs/run-one/evidence/missing-evidence")).status).toBe(409);
 
     handoff.evidenceIds = [handoffEvidence.artifactId];
     h.store.db.prepare("UPDATE handoff_requests SET group_id='group-b',body=? WHERE id='request-one'")

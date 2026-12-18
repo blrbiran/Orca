@@ -45,7 +45,7 @@ import { SINGLE_CALL_SETTLE_ACKNOWLEDGE, settleableSingleCallBlock, singleCallPu
 import { approximateCommandId } from "../control/softLoopSince.js";
 import { hasValidUsageSettlement, runEvidenceMissing, usageSettlementSchema, settlementProof, releasedSettlementCheckpoint, singleCallSettlementSchema, singleCallUsageLowerBoundSchema } from "../control/usageSettlement.js";
 import { workerLostFloor, settlementAcknowledgeFor, settlementAdmission, type SettleAcknowledge } from "../control/settleUnknownUsage.js";
-import { readArtifact } from "../control/archive.js";
+import { resolveEvidence } from "../control/archive.js";
 import { canonicalBytes, sha256Canonical } from "../control/canonicalJson.js";
 import { dimensions } from "../control/commands.js";
 import { driveRecordSchema, terminalClosureSchema } from "../control/driveRecord.js";
@@ -2993,21 +2993,21 @@ function terminalRunRows(store: ControlStore): TerminalRunRow[] {
   return out;
 }
 
-type EvidenceRef = { evidenceId: string; kind: string; sha256: string };
+/** A reference the run holds; `sha256` null when it names only an id (resolveEvidence takes the row's hash, tester #723). */
+type EvidenceRef = { evidenceId: string; kind: string; sha256: string | null };
 
-function artifactById(store: ControlStore, evidenceId: string, kind: string): EvidenceRef {
+function artifactById(evidenceId: string, kind: string): EvidenceRef {
   if (!idSchema.safeParse(evidenceId).success) return blocked("evidence-id-invalid");
-  const row = store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(evidenceId);
-  if (!row || !hashSchema.safeParse(row.hash).success) return blocked("evidence-reference-dangling");
-  return { evidenceId, kind, sha256: String(row.hash) };
+  return { evidenceId, kind, sha256: null };
 }
 
 function evidenceRefs(store: ControlStore, runId: string, groupId: string, run: z.infer<typeof persistedRunSchema>): EvidenceRef[] {
   const refs = new Map<string, EvidenceRef>();
   const remember = (ref: EvidenceRef): void => {
     const prior = refs.get(ref.evidenceId);
-    if (prior && prior.sha256 !== ref.sha256) return blocked("evidence-reference-conflict");
-    if (!prior) refs.set(ref.evidenceId, ref);
+    if (prior && prior.sha256 !== null && ref.sha256 !== null && prior.sha256 !== ref.sha256) return blocked("evidence-reference-conflict");
+    // An id-only reference adds nothing to one that names the hash; the hash, once named, is the one checked.
+    if (!prior || (prior.sha256 === null && ref.sha256 !== null)) refs.set(ref.evidenceId, ref);
   };
   const add = (value: unknown, kind: string, required = false): void => {
     if (value === null || value === undefined) {
@@ -3047,7 +3047,7 @@ function evidenceRefs(store: ControlStore, runId: string, groupId: string, run: 
     if (body.requestId !== String(row.id) || body.runId !== runId || body.state !== String(row.state)
       || canonicalBytes(body).toString("utf8") !== bodyJson
       || sortedUnique(body.evidenceIds).join("\0") !== body.evidenceIds.join("\0")) return blocked("handoff-evidence-identity");
-    for (const evidenceId of body.evidenceIds) remember(artifactById(store, evidenceId, "handoff-request"));
+    for (const evidenceId of body.evidenceIds) remember(artifactById(evidenceId, "handoff-request"));
   }
   for (const row of store.db.prepare("SELECT group_id,scope,body FROM recovery_blockers WHERE run_id=? ORDER BY id").all(runId)) {
     if (String(row.group_id) !== groupId || !["run", "global"].includes(String(row.scope))) return blocked("recovery-evidence-owner");
@@ -3055,7 +3055,7 @@ function evidenceRefs(store: ControlStore, runId: string, groupId: string, run: 
     const body = parseStored(blockerBodySchema, bodyJson, "recovery-evidence-invalid");
     if (canonicalBytes(body).toString("utf8") !== bodyJson
       || sortedUnique(body.evidenceIds).join("\0") !== body.evidenceIds.join("\0")) return blocked("recovery-evidence-identity");
-    for (const evidenceId of body.evidenceIds) remember(artifactById(store, evidenceId, "recovery-blocker"));
+    for (const evidenceId of body.evidenceIds) remember(artifactById(evidenceId, "recovery-blocker"));
   }
   return [...refs.values()].sort((left, right) => compareText(left.evidenceId, right.evidenceId));
 }
@@ -3072,15 +3072,12 @@ export async function readRunEvidence(store: ControlStore, runId: string): Promi
   runViews(store, groupId, archived.graphVersion, proposal, snapshot);
   const run = parseSnapshot(persistedRunSchema, snapshot.decodeRun(runId), `run-invalid:${runId}`);
   const entries = await Promise.all(evidenceRefs(store, runId, groupId, run).map(async ref => {
-    let bytes: Buffer;
-    try { bytes = await readArtifact(store, { artifactId: ref.evidenceId, hash: ref.sha256 }); }
-    catch (error) {
-      if (error instanceof ControlError && ["artifact-not-found", "artifact-hash-mismatch"].includes(error.code)) return blocked("evidence-artifact-invalid");
-      // Tester #469: bytes gone from disk are one entry marked missing; the rest of the manifest is listed.
-      if (error instanceof ControlError && error.code === "artifact-data-missing") return { ...ref, byteLength: null, missing: true as const, downloadUrl: `/api/control/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(ref.evidenceId)}` };
-      throw error;
-    }
-    return { ...ref, byteLength: bytes.byteLength, downloadUrl: `/api/control/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(ref.evidenceId)}` };
+    const downloadUrl = `/api/control/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(ref.evidenceId)}`;
+    const resolved = await resolveEvidence(store, ref.evidenceId, ref.sha256);
+    if (resolved.state === "invalid") return blocked("evidence-artifact-invalid");
+    // Tester #469/#723: evidence reclaimed or lost (row or bytes gone) is one entry marked missing; the rest is listed.
+    if (resolved.state === "missing") return { ...ref, byteLength: null, missing: true as const, downloadUrl };
+    return { ...ref, sha256: resolved.hash, byteLength: resolved.bytes.byteLength, downloadUrl };
   }));
   const parsed = evidenceManifestSchema.safeParse({ schema: "orca-run-evidence-v1", runId, entries });
   if (!parsed.success) return blocked(`evidence-manifest:${parsed.error.issues[0]?.message ?? "invalid"}`);

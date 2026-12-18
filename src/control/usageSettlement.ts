@@ -5,6 +5,7 @@ import { z } from "zod";
 import { amountSchema, artifactSchema, candidateSchema, idSchema, safeInteger } from "./schema.js";
 import { canonicalBytes } from "./canonicalJson.js";
 import { ControlError } from "./errors.js";
+import { evidenceRowState } from "./archive.js";
 import { isBoundStoppedRun } from "./driveRecord.js";
 import type { ControlStore } from "./store.js";
 import type { Amount, ArtifactRef, Candidate, Grant } from "./types.js";
@@ -125,22 +126,9 @@ export function settlementProof(store: ControlStore, run: SettlementRun): { repo
   }
 }
 /**
- * Tester #469: `ref`'s bytes are no longer available -- its row is gone (tester #723: artifact gc deletes the row with the
- * bytes while runs keep their references), or the row holds `ref`'s hash and its directory or `data` file is gone. A row
- * holding another hash is tampering, not absence. A stat, no hashing.
- */
-export function artifactDataMissing(store: ControlStore, ref: ArtifactRef): boolean {
-  if (!idSchema.safeParse(ref.artifactId).success) return false;
-  const row = store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(ref.artifactId);
-  if (row === undefined) return true;
-  if (row.hash !== ref.hash) return false;
-  try { lstatSync(join(store.stateDir, "artifacts", ref.artifactId, "data")); return false; }
-  catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; }
-}
-/**
  * Tester #469 (spec 2026-11-24-artifact-integrity-design.md, revision): the ids of the evidence behind a run's settlement
  * and closure -- its outbox report, the closure and settlement markers' report and stop proof, its usage events' sources --
- * whose row is registered and whose bytes are gone. A view asks only after a stricter check failed, to tell "evidence
+ * that resolve as missing (archive.ts evidenceRowState: row or bytes gone). A view asks only after a stricter check failed, to tell "evidence
  * missing" (shown, the view renders) from "evidence invalid" (refused as before). Decisions never use it.
  */
 export function runEvidenceMissing(store: ControlStore, run: { runId: string; highWater: number; usageSettlement?: unknown; terminalClosure?: unknown }): string[] {
@@ -154,7 +142,7 @@ export function runEvidenceMissing(store: ControlStore, run: { runId: string; hi
   for (const event of store.db.prepare("SELECT body FROM usage_events WHERE run_id=? AND seq<=?").all(run.runId, run.highWater)) refs.push(parsed(event.body)?.source);
   return [...new Set(refs.flatMap((ref) => {
     const r = artifactSchema.safeParse(ref);
-    return r.success && artifactDataMissing(store, r.data) ? [r.data.artifactId] : [];
+    return r.success && evidenceRowState(store, r.data.artifactId, r.data.hash).state === "missing" ? [r.data.artifactId] : [];
   }))].sort();
 }
 function validateStopProof(store: ControlStore, run: SettlementRun, c: Candidate): void {

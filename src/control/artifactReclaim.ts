@@ -563,8 +563,9 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
   const hashes = new Map<string, string>();
   for (const [id, { hash }] of [...u.artifacts].sort((a, b) => a[0].localeCompare(b[0]))) {
     const size = dataBytes(stateDir, id);
-    // Tester #724: a row whose bytes are already gone protects nothing, whoever names it; a view reads an absent row as
-    // missing evidence (#723), so the row goes in the plan and doctor's warning about it has an exit.
+    // Tester #724: a row whose bytes are already gone protects nothing, whoever names it; every view resolves an absent row
+    // as missing evidence, as it does absent bytes (archive.ts evidenceRowState, #723), so the row goes in the plan and
+    // doctor's warning about it has an exit.
     if (size.missing && size.unsafe === null) { planned.push({ artifactId: id, bytes: 0, dataMissing: true }); hashes.set(id, hash); continue; }
     const by = live.get(id);
     if (by !== undefined) { skipped.push({ artifactId: id, bytes: size.bytes, ...by }); continue; }

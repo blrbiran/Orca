@@ -141,7 +141,8 @@ describe("tester #469: a group whose closed run lost its evidence still renders 
 
   // Tester #723: artifact gc (artifactReclaim.ts) deletes the row with the bytes while the run keeps its references, so
   // every archived group gc reclaimed used to refuse group/task/run show with run-closure-invalid. RED on df38c92b1:
-  // artifactDataMissing answered false for an absent row. Mutation: restore `return false` on an absent row -> red.
+  // artifactDataMissing answered false for an absent row. Mutation: archive.ts evidenceRowState answers an absent row
+  // `invalid` -> red.
   it("the row is gone with the bytes, as artifact gc leaves it: views render and name it; an archived group is told nothing to do", async () => {
     const { t, runId } = await closedFailure(); try {
       const id = reportId(t, runId);
@@ -180,6 +181,80 @@ describe("tester #469: a group whose closed run lost its evidence still renders 
         t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), runId);
       });
       expect(() => readControlGroup(t.h.store, "epoch-test", "g")).toThrow(/run-closure-invalid/);
+    } finally { await t.h.dispose(); }
+  });
+});
+
+// Tester #723 (remainder): one rule decides what an evidence reference resolves to -- present, missing (row gone, as
+// artifact gc leaves it, or bytes gone) or invalid (another hash: tampering). RED on 3e40f67f: readRunEvidence refused a
+// gone row as evidence-artifact-invalid (artifact-not-found) and an id-only reference as evidence-reference-dangling, so
+// `orca run show` / `orca run evidence` answered 423 for every run of a reclaimed archived group. Mutation: restore the
+// `blocked` on an absent row in archive.ts resolveEvidence -> red.
+describe("tester #723: the run's evidence manifest reads a reclaimed row as missing, tampering as invalid", { timeout: 120_000 }, () => {
+  const dropRow = async (t: T, id: string): Promise<void> => {
+    await rm(join(t.h.store.stateDir, "artifacts", id), { recursive: true, force: true });
+    t.h.store.transaction(() => { t.h.store.db.prepare("DELETE FROM artifacts WHERE id=?").run(id); });
+  };
+  const missingEntry = async (t: T, runId: string, id: string) =>
+    (await readRunEvidence(t.h.store, runId)).entries.find((entry) => entry.evidenceId === id);
+
+  it("row and bytes gone (artifact gc): the entry is missing with its reference's hash; run/group views render", async () => {
+    const { t, runId } = await closedFailure(); try {
+      const snapshot = latestRunSnapshot(t.h.store, runId)!, report = reportId(t, runId);
+      await dropRow(t, snapshot.artifactId); await dropRow(t, report);
+      expect(await missingEntry(t, runId, snapshot.artifactId)).toEqual(expect.objectContaining({ sha256: snapshot.hash, byteLength: null, missing: true }));
+      expect((await readRunEvidence(t.h.store, runId)).entries.some((entry) => !("missing" in entry))).toBe(true);
+      // The views name the closure's evidence (the report); the snapshot is the manifest's to list.
+      expect(readRunEntry(t.h.store, "epoch-test", runId).run).toMatchObject({ closure: "evidence-missing", evidenceMissing: [report] });
+      expect(readControlGroup(t.h.store, "epoch-test", "g").runs.find((run) => run.runId === runId)).toMatchObject({ evidenceMissing: [report] });
+    } finally { await t.h.dispose(); }
+  });
+
+  it("an id-only reference (a recovery blocker's evidence) whose row is gone is listed missing with no hash", async () => {
+    const { t, runId } = await closedFailure(); try {
+      const kept = latestRunSnapshot(t.h.store, runId)!;
+      await writeArtifact(t.h.store, "blocker-ev-1", Buffer.from("blocker evidence"));
+      t.h.store.transaction(() => { t.h.store.db.prepare("INSERT INTO recovery_blockers(id,group_id,run_id,scope,code,body) VALUES (?,?,?,'run',?,?)")
+        .run("rb-723", "g", runId, "test-blocker", JSON.stringify({ evidenceIds: ["blocker-ev-1", kept.artifactId].sort() })); });
+      expect(await missingEntry(t, runId, "blocker-ev-1")).toMatchObject({ byteLength: 16 });
+      await dropRow(t, "blocker-ev-1");
+      expect(await missingEntry(t, runId, "blocker-ev-1")).toEqual(expect.objectContaining({ kind: "recovery-blocker", sha256: null, byteLength: null, missing: true }));
+      // The same id named with a hash elsewhere keeps that hash.
+      await dropRow(t, kept.artifactId);
+      expect(await missingEntry(t, runId, kept.artifactId)).toMatchObject({ sha256: kept.hash, missing: true });
+    } finally { await t.h.dispose(); }
+  });
+
+  // Mutation: drop controlApi.ts's `"missing" in entry` refusal -> the gone row reads artifact-not-found (404): red.
+  it("the bytes of a reclaimed entry answer artifact-data-missing (409), as the manifest says", async () => {
+    const { t, runId } = await closedFailure(); try {
+      const snapshot = latestRunSnapshot(t.h.store, runId)!;
+      await dropRow(t, snapshot.artifactId);
+      const app = express(); app.use(express.json());
+      app.use((_req, res, next) => { res.locals.orcaPrincipal = { kind: "agent", client: "mcp:test" } satisfies Principal; next(); });
+      registerControlReadRoutes(app, { store: t.h.store, epoch: "epoch-test", config: { readView: async () => ({}) } as never, service: t.service }, "socket");
+      const server = createServer(app), socketPath = join(t.h.root, "c723.sock");
+      await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+      try {
+        for (const suffix of ["", "/content"]) {
+          const answer = await overSocket(socketPath, "GET", `/api/control/runs/${runId}/evidence/${snapshot.artifactId}${suffix}`, { "x-orca-client": "mcp:test" });
+          expect({ status: answer.status, code: (JSON.parse(answer.text) as { error?: { code?: string } }).error?.code }).toEqual({ status: 409, code: "artifact-data-missing" });
+        }
+      } finally { await new Promise<void>((resolve) => server.close(() => resolve())); }
+    } finally { await t.h.dispose(); }
+  });
+
+  it.each(["bytes", "row"] as const)("tampering is not missing: another hash in the %s is still refused", async (where) => {
+    const { t, runId } = await closedFailure(); try {
+      const snapshot = latestRunSnapshot(t.h.store, runId)!;
+      if (where === "bytes") await writeFile(join(t.h.store.stateDir, "artifacts", snapshot.artifactId, "data"), "tampered\n");
+      // A row holding another hash is tampering even when the bytes are gone too: refused, never read as missing.
+      // Mutation: drop evidenceRowState's hash comparison -> this row reads missing: red.
+      else {
+        t.h.store.transaction(() => { t.h.store.db.prepare("UPDATE artifacts SET hash=? WHERE id=?").run("0".repeat(64), snapshot.artifactId); });
+        await rm(join(t.h.store.stateDir, "artifacts", snapshot.artifactId, "data"));
+      }
+      expect(await errorOf(() => readRunEvidence(t.h.store, runId))).toMatchObject({ code: "recovery-blocked", detail: "evidence-artifact-invalid" });
     } finally { await t.h.dispose(); }
   });
 });
