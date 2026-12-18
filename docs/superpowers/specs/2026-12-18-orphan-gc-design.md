@@ -1,7 +1,11 @@
 # Orphan group reclaim: explicit `gc --orphans` and automatic TTL (#670) — design
 
-Status: **draft for independent review. No plan or code is authorized by this document.** Author: Orca agent session,
-2026-12-18, worktree `feat/orphan-gc-670` branched from local `main @ ae7ca3a63`.
+Status: **Revision 2 (2026-12-18), after independent review (approve-with-changes); pending re-review. No plan or code
+is authorized by this document.** Author: Orca agent session, 2026-12-18, worktree `feat/orphan-gc-670` branched from
+local `main @ ae7ca3a63`.
+
+> **Revision 2 governs.** The Revision 1 text below is kept as written (Rule 13). The appended sections "Revision 2"
+> and "Review dispositions" replace it wherever they disagree; each Revision 2 item names the §/item it replaces.
 
 Scope source: the tester ledger's #670 (criteria 1–8; instances #664, #666) and the owner's ruling of 2026-12-18:
 implement **both** an explicit `orca gc --orphans` (dry run by default, `--apply`, plan set = apply set, idempotent,
@@ -288,3 +292,220 @@ Gate: `npm test -- --base <branch point>` (Rule 18); criteria 8 and 15 also run 
   today `gc --include-artifacts --apply` is a person's act. Required by I2 (otherwise artifacts leak permanently).
   Recommended: accept, as part of the 2026-12-18 "no person token" ruling.
 - Q7. Explicit `--apply` refuses MCP and dispatched runs (recommended, consistent with `gc --include-artifacts`).
+
+---
+
+# Revision 2 (normative where it differs from Revision 1)
+
+Appended 2026-12-18 after the independent review. Each item names what it replaces. Evidence was re-read at
+`main @ ae7ca3a63` for every finding before acting (file:line given per item).
+
+## R2.1 Registry `R` per panel mode (replaces §3 "Registered keys"; B1)
+
+The panel runs in one of two control modes (`src/panel/panelArgs.ts:122-133`, `src/panel/controlOptions.ts:130-137`):
+
+- **file mode** (`orca panel`, projects file): `R` = `controlRepoKey` of every `projects[].id` and
+  `multiDirProjects[].id` in **the projects file this panel process booted with** (its `projectsFile` path, re-read at
+  each pass) ∪ every repo the process still has mounted. Never `projectsFilePath(env)` of the caller.
+- **`--repo key=path` mode**: the `--repo` list is per boot and partial (another boot may name other keys against the
+  same state directory). `R` is **not authoritative**: the automatic pass records `registry-not-authoritative` and does
+  nothing; explicit `gc --orphans --apply` is refused with the same code.
+- **no control** (`--no-control`): nothing runs.
+
+The automatic pass, when it opens in file mode, writes `meta.orphanReclaimRegistry = {mode: "file", path}`. The local
+dry run uses that file **only** when the key is present and names a readable file; otherwise it refuses
+`registry-source-unknown` ("start the panel in file mode once, or run with the panel up"). Both the dry run and the apply
+print the registry mode and path they used. A registry that cannot be read or parsed: the pass does nothing and neither
+records nor clears `seenAt` (R2.11).
+
+Failing observations: (a) file mode with `ORCA_PROJECTS_FILE` of the CLI pointing elsewhere — the panel's file wins;
+mutation `projectsFilePath(env)` → red. (b) `--repo` mode — pass records `registry-not-authoritative`, deletes nothing;
+mutation: treat the `--repo` list as `R` → red. (c) dry run with no `orphanReclaimRegistry` → refused.
+
+## R2.2 Owner resolution (replaces predicate 1–2 and the classifier reuse in §1/§3; B2)
+
+New pure function `groupOwnerKey(body, flowRunOf)` returns a registry key, or `null` (unplaceable,
+`owner-unresolvable`):
+
+1. multi-directory group (`multiDirOf(body)` non-null): the multi project's id;
+2. flow group (`body.flow`, parent or child): the flow block's `projectId` (`src/flow/parent.ts:53`), else the flow
+   run's `workspace.projectId` (`src/flow/childPort.ts:217`); a vault-only flow with neither → `null`;
+3. dir group (`dirWorkspaceOf(body)` non-null, `src/control/dirGroup.ts:40-43`): its workspace's project id; if the
+   frozen workspace names none → `null`;
+4. otherwise `plan.repoId → requirement.repoId → projectKey` as today;
+5. any result beginning `flow-vault-` (`src/flow/groups.ts:28`) or not shaped as a registry key → `null`.
+
+`null` is unplaceable and never eligible. `readInventory` (`src/control/orphans.ts:68`) switches to this resolver, so
+`group orphans`, `group orphans --details` and `doctor --storage`'s `orphan-groups` stop reporting registered flow/dir
+groups as orphans (an existing false positive the reviewer found). This changes the default `orca-orphan-groups-v1`
+list for stores with flow/dir groups; it is a bug fix and the pinned body test is updated with a note naming this
+section. Observation: a registered project's flow parent, flow child, dir group and multi-dir group are not orphans;
+mutation: drop any one branch → red.
+
+## R2.3 Predicate 6 additions (S1)
+
+Also ineligible while any run of the group: has `unknown.work` or `unknown.handoff` true; has a `usage_events` row with
+`seq > highWater` (the `groupUsageUnknown` rule, `src/control/budget.ts:75`); or has a `funded_allowances` row with
+unknown usage (counted by `committedTokens`, `src/control/spendCaps.ts:31`). Observation 6 is extended: before and
+after a reclaim, `usedTokens`/period caps, `committedTokens` and the usage view's counts are byte-identical for
+registered scopes; mutation: drop the unknown-usage guard on a fixture with an unknown run → `committedTokens` differs.
+
+## R2.4 Self-holding meta and settings (S2)
+
+`meta` rows whose key starts with `orphanReclaim` and the `orphanReclaim.hold` list inside `orchestration_settings` are
+skipped by both the artifact holder scan (`readUniverse`/holder pass, `src/control/artifactReclaim.ts:244-276`, global
+holders `:107-108`) and the orphan reference scan; otherwise the pass's own bookkeeping would hold every group it names.
+Consequence stated: a hold entry does not by itself hold artifacts; a held group's artifacts are kept because the
+held group is live for the artifact planner (it is excluded from `S`, so nothing it owns retires through this pass) —
+ordinary `gc --include-artifacts` on an archived held group behaves as today. Observations: a group named only in
+`orphanReclaimSeen` is still reclaimable (mutation: scan meta → red); a held group is not in `S` (mutation: ignore hold
+→ red).
+
+## R2.5 Repository absent vs unreadable (S3)
+
+`gc` today skips a workspace whose candidate repository is unreadable (`src/control/gc.ts:315-327`), which under the
+#664 shape (repositories under a cleared `/private/tmp`) holds forever. Define **absent**: `lstat(repoPath)` is
+`ENOENT`, the workspace's `.git` file points to a gitdir that is also `ENOENT`, and the path is not under `/Volumes/`
+(an unmounted volume reads as `ENOENT` too; there it stays *unreadable*). For the selected set only, an absent
+repository makes the workspace a plain directory: it is removed with `rm` (no registration exists to clean). Anything
+else is unreadable and holds the group (`repository-unreadable`). Observation: the #664 fixture (target repo deleted,
+workspace `.git` pointing into it) reclaims; the same under `/Volumes/<missing>/…` holds; mutation: treat unreadable as
+absent → the volume case red.
+
+## R2.6 Serialisation, re-check, ages (S4)
+
+- One in-process async mutex serialises the automatic batch, `POST gc/orphans`, and `POST gc/artifacts`.
+- Immediately before each group's file step, under the admission gate: re-read the group (revision equal to the
+  plan's), re-read `R`, re-evaluate the full predicate. A group that fails is skipped (`changed-since-plan`).
+- Loss bound: if a person re-registers the project after that check and before the row commit, the files of at most one
+  batch (≤ 10 groups) are lost; those files are already eligible for ordinary `gc`/`gc --include-artifacts` (archived,
+  older than the TTL), so no data outside existing retention policy is exposed. The rows then stay (re-check at the row
+  transaction) and the group is live again.
+- File and artifact planning for the selected set use `olderThanDays: 0`, `keepLast: 0`: the group predicate already
+  applied the age (otherwise `gc.ts:299`'s mtime and the artifact planner's `group-ended-recently` re-impose a second
+  age and leave groups half-reclaimed).
+
+## R2.7 Row predicates per table (S5)
+
+Key sets: `S` groups, `R(S)` their runs, `F(S)` their flow runs, `H(S)` their handoff requests (`handoff_requests` whose
+`group_id ∈ S` or `run_id ∈ R(S)`). A row of a table in the delete list is deleted iff **any** of its owner columns is in
+the matching key set. If a row has one owner column inside and another outside (`pending_decisions`,
+`funded_allowances`, `work_grant_top_ups`, `flagged_decisions`, `group_edges`, `step_executions.child_group_id`,
+`handoff_request_joins`), it is an **outside reference** and holds the group (predicate 7), never a partial delete.
+`handoff_request_joins.joined_request_id` (no FK; global holder `artifactReclaim.ts:105`) is included: a join from a
+request outside `H(S)` naming one inside holds. Observation per two-owner table; mutation: delete-by-first-owner → red.
+
+## R2.8 Literal delete statements (S6)
+
+Each delete is a literal `DELETE FROM <table> WHERE …` string per table in one module, so
+`tests/control/artifactReclaim.test.ts:278`'s scan sees every table. The tables move to the new retention class
+`orphan-reclaim`; the test is extended: a `DELETE FROM` naming a table that is `kept` fails as today, and the module's
+exported delete list must equal the set of tables classed `orphan-reclaim`. Mutation: reclass one deleted table as
+`kept` → red; add a table to the list without reclassing → red.
+
+## R2.9 Cost and where work runs (replaces §5.1 bounds; S7)
+
+- The driver round never awaits orphan work: when a pass is due and none is in flight, the round starts it as a
+  detached task holding the R2.6 mutex and returns; later rounds see it in flight and skip. Round latency is unchanged.
+- Per pass: one full reference scan (rows + artifact contents; contents prescanned async as `reclaimArtifacts` does) at
+  pass open, outside the gate. Per batch, inside the gate, the re-verification is the R2.6 predicate re-check plus a
+  synchronous **row** re-scan of every holder table (no artifact contents). Budget: the row re-scan must measure
+  ≤ 200 ms p50 on the synthetic store (250 groups, ≥ 20 000 activity rows); if it does not, a pass runs a single batch
+  (scan cost then occurs once per day) and the plan reports it.
+- Measured in the plan (repeat ≥ 5, spread reported): opening scan, full scan, row re-scan, file/worktree removal per
+  batch, the row transaction with export (R2.10). Stop rule of §5.1 stays for the opening and full scans.
+
+## R2.10 Backup = per-pass export of deleted rows (replaces §5.4; S8)
+
+Decision with evidence: a whole-store copy (`VACUUM INTO`, as `backupControlDb`, `src/control/profileCarryOver.ts:50-63`)
+costs the store's size per pass and keep-3 rotation would discard copies younger than the TTL on busy weeks; an export
+of exactly the deleted rows costs what is deleted, restores per group, and can be kept as long as needed. So:
+
+- Before `BEGIN`, `ATTACH` a new file `<stateDir>/orphan-reclaim/<passStartedAt>-<n>.sqlite` (directory 0700, file
+  0600, created through a 0700 staging directory and renamed, as `backupControlDb` does) holding `CREATE TABLE`
+  statements copied from `sqlite_master` for every table in the delete list. Inside the same transaction, every
+  `DELETE` is preceded by `INSERT INTO exp.<table> SELECT * FROM main.<table> WHERE <same predicate>`; the commit is
+  atomic across both files (journal_mode DELETE). `DETACH` after commit. A failed attach/insert rolls back: nothing is
+  deleted.
+- Retention: exports are kept for `max(ttlDays, 30)` days after their pass, then removed by the next pass; only names
+  the pass writes are candidates (same rule as `backupRetention.ts`).
+- Restore is a documented manual procedure in this slice (`INSERT` back per table in reverse order with FKs on); a
+  restore command is out of scope. Files removed by the pass are not exported (as `gc` today).
+- Rule 17 registration: path `<stateDir>/orphan-reclaim/*` (redirectable via the state directory), trigger: each row
+  batch; residue on failure: an empty or partial export file whose transaction rolled back (removed by the next pass).
+
+Observation: export present with 0600, contains exactly the deleted rows, round-trips back into a store with FKs on;
+an injected attach failure deletes nothing. Mutation: export after delete, or ignore its failure → red.
+
+## R2.11 Registry-shrink guard and grace counting (S11; refines §5.2)
+
+- `orphanReclaimSeen` entries are `{firstSeenAt, passes}`; `passes` counts completed daily passes that saw the group
+  orphaned. Automatic eligibility needs wall-clock ≥ TTL **and** `passes ≥ 3`.
+- If the number of groups newly orphaned since the previous completed pass exceeds `max(5, 20 %)` of all groups, the
+  pass refuses `registry-shrank`: it records the refusal and does **not** add or advance `seenAt`. The refusal shows in
+  `gc --orphans` and the doctor line; it clears when the registry returns, or a person runs the explicit apply.
+- Invalid/unreadable registry: neither records nor clears `seenAt`.
+
+Observations: removing two of three projects at once → `registry-shrank`, `seenAt` unchanged; mutation: drop the guard
+→ red. A group seen for 31 days but in 2 passes is not eligible; mutation: wall-clock only → red.
+
+## R2.12 Durable record (replaces §6 "Audit"; S9)
+
+- Uncapped compact record: one `meta` row per pass, key `orphanReclaimed:<passStartedAt>`, value
+  `[[groupId, repoId, archivedAt, reclaimedAt], …]` (≤ 200 entries per pass by the pass limit, so each row is bounded).
+  Never pruned.
+- Detail log: `orphanReclaimLog`, last 20 passes (as §6), each entry ≤ 8 KiB (group lists truncated to the compact
+  record's key), including FK-repair token totals (R2.14).
+- Both are excluded from the scans (R2.4).
+
+## R2.13 Readers after deletion (replaces §2.2; S10)
+
+No journal invalidation (it would raise `resetRequired`, shown as a danger banner, `web/src/ControlPanel.tsx:377`).
+Instead the commit advances `projection_state.change_seq` by one (no journal row; a deleted group cannot hold one) and
+appends `{changeSeq, groupIds}` to an in-process **removed-groups list** of the store (bounded by the same 64-change
+window as the journal; a cursor older than the window gets the ordinary reset, as today). Readers:
+
+- open-groups (`src/panel/controlApi.ts:411`): only terminal groups are deleted, so the open set does not change;
+  `removedGroupIds` additionally includes listed ids newer than the cursor (harmless); no banner.
+- terminal counts (`src/control/terminalCounts.ts:200-212`): the changed-id list is the journal ids ∪ listed removed
+  ids; its `LEFT JOIN` already takes `live=0` and subtracts. Visible effect: the archived/closed chip drops by N.
+- full summary delta (`GET /summary?sinceChangeSeq`, `web/src/controlState.ts:224-238`): gains `removedGroupIds` from
+  the same list; the web client drops those cards. Visible effect: the archived cards disappear, no banner. The web
+  change is part of the plan.
+- a process restart changes the epoch, which already makes every cursor reset; the in-process list needs no
+  persistence.
+
+Observation: a delta reader at `since=N` gets the reclaimed id in `removedGroupIds`, `resetRequired` false; terminal
+counts drop; mutation: skip the list → reader still shows the card (red).
+
+## R2.14 Adopted rulings and nits
+
+- §9 Q1–Q7: recommendations adopted (reviewer concurred). Q4 addition: the explicit FK repair records, per repaired
+  `usage_events` row, its run id, seq and token totals in the pass log.
+- N1: criterion 4 maps to the existing `control-references` check (`src/commands/doctor.ts:223`); nothing added.
+- N2: the dry run names hold reason `shared-snapshot` for R2.7/§2.3 snapshot holds.
+- N3: `estimateHistory` medians are per repository (`src/control/estimateHistory.ts:5-49`); reclaimed groups belong to
+  unregistered repositories, so registered repositories' medians are unchanged; a project re-added after reclaim starts
+  with the remaining history only.
+- N4: a hold entry naming a missing group id is accepted and reported (`hold-target-missing`), never an error.
+- N5: `expect.revision` only marks what the person saw; the guard is the re-plan and the R2.6 re-check.
+- N6: log size bound stated in R2.12.
+
+# Review dispositions (independent review of Revision 1, 2026-12-18)
+
+| finding | verified | disposition |
+| --- | --- | --- |
+| B1 registry undefined in `--repo` mode | yes: `orphans.ts:106-112` reads `projectsFilePath(env)`; `panelArgs.ts:122-133` | fixed, R2.1 (automatic pass and apply refused in `--repo` mode) |
+| B2 flow/dir groups use `flow-vault-*` | yes: `childPort.ts:217`, `dirGroup.ts:40-43`, `groups.ts:28` | fixed, R2.2; existing orphan diagnostics share the fix |
+| S1 unknown usage | yes: `budget.ts:75`, `spendCaps.ts:31` | fixed, R2.3 |
+| S2 self-holding meta/settings | yes: meta/orchestration_settings are global holders (`artifactReclaim.ts:107-108`) | fixed, R2.4 |
+| S3 absent repository under `/private/tmp` | yes: `gc.ts:315-327` | fixed, R2.5 |
+| S4 re-check, mutex, ages | yes: `gc.ts:299` mtime age | fixed, R2.6 |
+| S5 two-owner rows, handoff joins | yes: two-owner tables in `ARTIFACT_HOLDER_TABLES` | fixed, R2.7 |
+| S6 literal DELETE test | yes: `artifactReclaim.test.ts:278` regex | fixed, R2.8 |
+| S7 cost inside the driver round | accepted | fixed, R2.9 (detached task; once-per-pass full scan; 200 ms row re-scan budget) |
+| S8 backup writer | accepted; coordinator preference adopted with the evidence in R2.10 | fixed, R2.10 (per-pass row export, kept ≥ TTL) |
+| S9 durable record | accepted | fixed, R2.12 |
+| S10 reset banner | yes: `ControlPanel.tsx:377` | fixed, R2.13 (in-process removed list, no reset) |
+| S11 registry shrink | accepted | fixed, R2.11 |
+| N1–N6 | accepted | R2.14 |
