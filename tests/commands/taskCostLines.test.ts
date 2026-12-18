@@ -51,64 +51,28 @@ describe("group brief (#321 C)", () => {
     const out = await cli(["group", "brief", "g-alpha"], flagged.dir);
     expect(out.code, out.stderr).toBe(0);
     // mutation: drop `...costs.map(taskCostLine)` from the brief's format -> red
-    expect(out.stdout.split("\n")).toContain(T8_LINE);
+    expect(out.stdout.split("\n")).toContain(`${T8_LINE}; its runs and retries: orca task show g-alpha T8`);
     const plain = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: BRIEF } });
     expect((await cli(["group", "brief", "g-alpha"], plain.dir)).stdout).not.toContain("cost: task");
   });
 });
 
-// Tester #539: "I spent 1.5M extra tokens on a retry and only task show tells me why" -- the brief an orchestrating agent
-// polls names a cost-flagged task's retries too, on its cost line and in --json as taskRetries. Only a flagged task's: the
-// group's results are read only then, as the brief is polled and that read costs several times the brief.
-describe("group brief's retries (#539)", () => {
-  const results = (tasks: Array<{ taskId: string; runs: unknown[] }>) => ({ status: 200, body: { schema: "orca-group-results-v1", groupId: "g-alpha", tasks } });
-  const retried = (checkRetries: unknown[]) => ({ runId: "r", attempts: [{ attempt: 1, checkRetries }, { attempt: 2 }] });
-  const GROUP_RESULTS = results([
-    { taskId: "T8", runs: [retried([{ rejectCategory: "required-check-failed", command: "npm test", count: 2 }]), retried([{ rejectCategory: "required-check-failed", command: "npm test", count: 1 }])] },
-    { taskId: "y", runs: [retried([{ rejectCategory: "verifier-rejected", command: null, count: 1 }])] },
-    { taskId: "z", runs: [{ runId: "rz", attempts: [{ attempt: 1 }] }] },
-  ]);
-
-  it("puts a flagged task's retries on its cost line and in --json, and no other task's", async () => {
+// Tester #539 named a cost-flagged task's retries on the brief by reading the group's whole results (#730: 0.8 s of a
+// 1.03 s poll, measured on the live panel, for a list that was empty). The brief an orchestrating agent polls now points
+// at the one read that has them -- task show, which sums the task's own runs -- and reads nothing more itself.
+describe("group brief's flagged task (#730)", () => {
+  it("points at task show for a flagged task's runs and retries, and never reads the group's results", async () => {
     const p = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, costOutliers: [T8] } },
-      "GET groups/g-alpha/results": GROUP_RESULTS });
+      "GET groups/g-alpha/results": { status: 200, body: { schema: "orca-group-results-v1", groupId: "g-alpha", tasks: [] } } });
     const out = await cli(["group", "brief", "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
-    const lines = out.stdout.split("\n");
-    // mutation: pass no retries to the brief's taskCostLine -> T8_LINE alone, red
-    expect(lines).toContain(`${T8_LINE}; retried after required-check-failed: npm test ×3`);
-    // y was retried but is not flagged: task show and the panel name it, the brief does not.
-    // mutation: drop the flagged filter on the tasks read -> y in taskRetries (and in the text dump), red
-    expect(out.stdout).not.toContain("verifier-rejected");
+    // mutation: print taskCostLine(cost) alone in the brief -> no pointer, red
+    expect(out.stdout.split("\n")).toContain(`${T8_LINE}; its runs and retries: orca task show g-alpha T8`);
     const json = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
     expect(json.code, json.stderr).toBe(0);
-    // mutation: attach taskRetries to the text body only -> absent under --json, red
-    expect(json.json().body.taskRetries).toEqual([{ taskId: "T8", retries: [{ rejectCategory: "required-check-failed", command: "npm test", count: 3 }] }]);
-  });
-
-  it("does not read the group's results when no task is flagged", async () => {
-    const p = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: BRIEF }, "GET groups/g-alpha/results": GROUP_RESULTS });
-    for (const argv of [["group", "brief", "g-alpha"], ["group", "brief", "g-alpha", "--json"]]) {
-      const out = await cli(argv, p.dir);
-      expect(out.code, out.stderr).toBe(0);
-      expect(out.stdout).not.toContain("retried after");
-    }
-    // mutation: read the results whatever the brief says -> a request to groups/g-alpha/results, red
+    expect(Object.hasOwn(json.json().body, "taskRetries")).toBe(false);
+    // mutation: read groups/<id>/results when a task is flagged (the #539 read) -> a request to it, red
     expect(p.requests.map((request) => request.path).filter((path) => path.includes("/results"))).toEqual([]);
-  });
-
-  it("adds nothing when the results do not read (an older panel, a group without a plan) or nothing was retried", async () => {
-    const extras: Array<Parameters<typeof fakePanel>[0]> = [{}, { "GET groups/g-alpha/results": results([{ taskId: "z", runs: [{ runId: "rz", attempts: [{ attempt: 1 }] }] }]) }];
-    for (const extra of extras) {
-      const p = await fakePanel({ "GET summary": { status: 200, body: SUMMARY }, "GET groups/g-alpha/brief": { status: 200, body: { ...BRIEF, costOutliers: [T8] } }, ...extra });
-      const out = await cli(["group", "brief", "g-alpha"], p.dir);
-      expect(out.code, out.stderr).toBe(0);
-      expect(out.stdout.split("\n")).toContain(T8_LINE);
-      expect(out.stdout).not.toContain("retries:");
-      const json = await cli(["group", "brief", "g-alpha", "--json"], p.dir);
-      expect(json.code, json.stderr).toBe(0);
-      expect(Object.hasOwn(json.json().body, "taskRetries")).toBe(false);
-    }
   });
 });
 

@@ -1003,26 +1003,15 @@ export const READ_ROWS: CommandDef[] = [
     examples: ["orca group brief g1", "orca group brief g1 --json | jq .body.acceptance.tip"],
     paths: (c) => [`groups/${ids(c, "group")}/brief`],
     compose: async ([brief], c) => {
-      // Tester #539: a cost-flagged task's retries, summed over its runs' results as task show sums them (only-add; absent
-      // when none, or when the group's results do not read, as on an older panel or a group without a plan). Read only
-      // when a task is flagged: agents poll the brief, and the group's results cost several times the brief itself
-      // (measured 2026-12-03 on the live panel: 328 ms against 19 ms for a 19-run group). A retried task that is not
-      // flagged is named by task show and the panel's cost line, not here.
-      const flagged = new Set(((field(brief, "costOutliers") as TaskCost[] | undefined) ?? []).map((cost) => cost.taskId));
-      const results = flagged.size === 0 ? null : await c.read(`groups/${ids(c, "group")}/results`).catch(() => null) as { tasks?: Array<{ taskId: string; runs: Parameters<typeof sumCheckRetries>[0] }> } | null;
-      const taskRetries = (results?.tasks ?? []).filter((task) => flagged.has(task.taskId))
-        .map((task) => ({ taskId: task.taskId, retries: sumCheckRetries(task.runs) })).filter((task) => task.retries.length > 0);
-      const withRetries = (body: unknown): unknown => taskRetries.length === 0 ? body : { ...(body as object), taskRetries };
       // #616: the advisory only decorates the text view; under --json its result was discarded, so it is not read.
-      if (c.args.global.json) return withRetries(brief);
+      if (c.args.global.json) return brief;
       const pair = await readCountPair(c);
-      return pair !== null ? Object.defineProperty(withRetries(pair.brief), suiteCountNotice, { value: countNoticeLines(pair) }) : withRetries(brief);
+      return pair !== null ? Object.defineProperty(pair.brief, suiteCountNotice, { value: countNoticeLines(pair) }) : brief;
     },
     // Tester #285: the brief names the runs under way whose agent reports usage only at phase end (controlApi.ts).
     format: (body) => { const note = field(body, "phaseEndUsage") as { runIds: string[]; asOf: number | null } | undefined;
       const groupId = field(body, "groupId"), acceptance = field(body, "acceptance") as Parameters<typeof acceptanceLines>[1];
       const costs = (field(body, "costOutliers") as TaskCost[] | undefined) ?? [];
-      const retries = new Map(((field(body, "taskRetries") as Array<{ taskId: string; retries: NonNullable<Parameters<typeof taskCostLine>[1]> }> | undefined) ?? []).map((task) => [task.taskId, task.retries]));
       return [...firstFailureLines(body), ...groupProblemLines(body as Parameters<typeof groupProblemLines>[0]), text(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...ideaShapeLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
         // Tester follow-up K, item 2: the acceptance line show prints, with its full-suite warning.
         ...(typeof groupId === "string" ? acceptanceLines(groupId, acceptance, (field(body, "requirementReview") as { state?: string } | undefined)?.state) : []),
@@ -1034,8 +1023,9 @@ export const READ_ROWS: CommandDef[] = [
         ...criteriaReviewLines(field(body, "criteriaReviews") as Parameters<typeof criteriaReviewLines>[0],
           (field(body, "requirementReview") as { state?: string } | undefined)?.state === "passed"),
         // Tester #321 part C: each task costing a multiple of the group median, or running long, in words.
-        // Tester #539: a flagged task's retries on its cost line.
-        ...costs.map((cost) => taskCostLine(cost, retries.get(cost.taskId) ?? [])),
+        // #730: its retries are task show's (summed over the task's own runs); the polled brief points there and reads
+        // no group results (0.8 s of a 1.03 s poll).
+        ...(typeof groupId === "string" ? costs.map((cost) => `${taskCostLine(cost)}; its runs and retries: orca task show ${groupId} ${cost.taskId}`) : []),
         // Tester #348 review: each run the read schema cannot decode, with its task.
         ...unreadableRunLines(field(body, "unreadableRuns")),
         // Pre-existing failures spec L4 (#341): what Orca already knows was red at this group's base.

@@ -792,7 +792,7 @@ export const en = {
       reasonTime: "{{times}}× the median time",
       reasonJoin: " and ",
       lastAttempt: " (the last: one more failure ends this run)",
-      // Tester #539: the checks the task was retried after, summed over its runs (as task show and group brief say them).
+      // Tester #539: the checks the task was retried after, summed over its runs (as task show says them).
       retries: "Retried after: {{list}}",
       retry: "{{category}} ×{{count}}",
       retryCommand: "{{category}} ({{command}}) ×{{count}}",

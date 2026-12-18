@@ -49,8 +49,8 @@ export function costLineText(cost: TaskCost): string {
 }
 
 /**
- * Tester #539: the checks a task was retried after, summed over its runs' saved results as `orca task show` and `orca group
- * brief` sum them (taskCost.ts sumCheckRetries). Read once per change of the task's runs (their state or attempts), not
+ * Tester #539: the checks a task was retried after, summed over its runs' saved results as `orca task show` sums them
+ * (taskCost.ts sumCheckRetries). Read once per change of the task's runs (their state or attempts), not
  * polled; a run whose results do not read, or answer for another run, adds nothing.
  */
 export function useTaskRetries(view: GroupViewV1, taskId: string): CheckRetry[] {

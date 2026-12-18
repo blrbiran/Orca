@@ -65,7 +65,7 @@ const COST_REASON_WORDS: Record<CostReason, (cost: TaskCost) => string> = {
 /**
  * Tester #321 part C: one task's cost over all its runs against the group median (taskCost.ts), for `group brief` (each
  * flagged task) and `task show` (the task). A flagged task says so, and that nothing was paused: the line is a notice.
- * Tester #539: `retries` (task show; group brief, a flagged task), the checks the task was retried after (sumCheckRetries), each with its count.
+ * Tester #539: `retries` (task show), the checks the task was retried after (sumCheckRetries), each with its count.
  */
 export function taskCostLine(cost: TaskCost, retries: readonly CheckRetry[] = []): string {
   // Unknown usage is not 0 (review ruling 2026-11-18): it is said to be unknown.
