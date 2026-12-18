@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "runId": "orca-dev-c371d66d",
+  "runtime": "claude-code",
+  "sessionRef": "c371d66d-6978-4842-a22a-3049e16c8c1d",
+  "writtenAt": "2026-12-18T02:30:34.378Z",
+  "head": "b5328ee1efa4a0c72be0b4831176a2f5b4f05189",
+  "level": {
+    "kind": "reading",
+    "level": 333421,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 450000,
+    "band": 1
+  },
+  "next": [
+    "finish #717/#718 readers (controlViews firstFailure, ceilingStopWait/Exits, CLI budget line, overview needs-you) in Orca-wt/admission-717-718-20261218 per spec 2026-12-18-funding-derived-cap-wait-design.md rev2, add witness tests, gate, merge",
+    "collect reports from read-path (#646/#716), small (#678/#658/#719), #668, ccmem small/current-link/convergence-spec/eval agents; merge each ff-only",
+    "post-merge affected gate on final Orca main; syncskill/ccmem/ccloop tests; push four repos with retry (proxy flaky); handoffs; tester update text"
+  ],
+  "open": [
+    "#668 agent edits controlViews/verbs concurrently with #717 readers: rebase conflict expected"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "ccmem current-link install adoption on this machine needs the human (sudo for /usr/local/bin, re-run install)"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "npm test -- --base 36f7d8fc on final Orca main (isolated clone)",
+      "exitCode": 2,
+      "commit": "b5328ee1efa4a0c72be0b4831176a2f5b4f05189",
+      "observedAt": "2026-12-18T02:30:34.280Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-c371d66d-2pmRUz/1.txt"
+    }
+  ]
+}
