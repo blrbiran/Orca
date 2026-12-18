@@ -1,0 +1,340 @@
+import type { DatabaseSync } from "node:sqlite";
+import { archivedMarkOf } from "./archivedMark.js";
+import { keysIn } from "./artifactReclaim.js";
+import { ORPHAN_RECLAIM_META_PREFIX } from "./orphanMeta.js";
+import { basicSkip, type RunRow } from "./gc.js";
+import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembershipSchema.js";
+import { flowProjectsOf, groupOwnerKey } from "./orphanOwner.js";
+import { bindFor, ORPHAN_DELETE_TABLES, ORPHAN_HOLD_IF_PRESENT_TABLES, params, type OrphanKeys } from "./orphanRows.js";
+import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
+import { terminalCountNames } from "./terminalCountsSchema.js";
+
+/**
+ * #670 orphan GC (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §3, R2.3-R2.7): which groups `orca gc
+ * --orphans` may delete. A pure read of the store plus the registry the caller names; the CLI's dry run and the panel's
+ * apply call the same function, so the two answer the same set for the same store.
+ *
+ * A group is planned only when every guard holds; any doubt holds it and names why. The last guard is a reference scan:
+ * every row of every table outside the deletion set (and outside the retained-history classes, which keep naming a
+ * deleted group by design) is searched for the candidates' keys -- group ids, run ids, flow run ids, handoff request ids
+ * and execution-snapshot hashes. A named candidate is held, and so, transitively, is every candidate a held group's
+ * remaining rows would still tie to it.
+ */
+export const DAY_MS = 86_400_000;
+/** Spec §2.1: rows that keep naming a reclaimed group as history (spend, audit, repository baselines). */
+export const ORPHAN_RETAINED_TABLES = ["commands", "usage_ledger", "base_check_results", "acceptance_failure_baselines", "acceptance_suite_baselines"] as const;
+/** Live schedule fires (still acting for their group); `started`, `skipped` and `failed` are history. */
+const LIVE_FIRE_OUTCOMES = new Set(["starting", "waiting"]);
+
+export interface OrphanPlanOptions {
+  /** Registered control repo keys (spec R2.1). */
+  registry: ReadonlySet<string>;
+  now: number;
+  /** Age floor from the group's last recorded activity (§3 predicate 4, explicit form). */
+  olderThanDays: number;
+  includeUncleaned?: boolean;
+  /** Narrow to this group and the groups it must be deleted with. */
+  groupId?: string;
+  /** Groups held for a reason found outside the store (a file or artifact step), with that reason. */
+  held?: ReadonlyMap<string, { reason: string; detail?: string }>;
+}
+
+export interface OrphanPlannedGroup {
+  groupId: string; repoId: string; revision: number; archivedAt: number; lastActivityAt: number;
+  runs: string[]; flows: string[]; handoffs: string[];
+}
+export interface OrphanSkip { groupId: string; repoId: string | null; reason: string; detail?: string }
+export interface OrphanFkRow { table: string; rowid: number; parent: string; runId?: string; seq?: number; tokens?: number | null }
+export interface OrphanPlan {
+  planned: OrphanPlannedGroup[];
+  skipped: OrphanSkip[];
+  /** Rows the planned groups delete, by table (`groups` included). */
+  rows: Record<string, number>;
+  /** Retained-history rows that keep naming a planned group (§2.1), by table. */
+  retained: Record<string, number>;
+  /** #666, explicit only: `usage_events` rows whose run is gone. */
+  fkRepair: OrphanFkRow[];
+  /** Every other FK violation: reported, never repaired. */
+  notRepaired: OrphanFkRow[];
+}
+
+type Db = Pick<DatabaseSync, "prepare">;
+
+function parse(text: unknown): Record<string, unknown> | null {
+  try { const value = JSON.parse(String(text)) as unknown; return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null; }
+  catch { return null; }
+}
+
+/** The plan's key sets for the row step. */
+export function orphanKeysOf(groups: readonly OrphanPlannedGroup[]): OrphanKeys {
+  return { groups: groups.map((g) => g.groupId).sort(), runs: groups.flatMap((g) => g.runs).sort(), flows: groups.flatMap((g) => g.flows).sort(), handoffs: groups.flatMap((g) => g.handoffs).sort() };
+}
+
+interface Candidate extends OrphanPlannedGroup { snapshots: string[] }
+
+export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPlan {
+  const skipped: OrphanSkip[] = [];
+  const flowProjectOf = flowProjectsOf(db);
+  const runsByGroup = new Map<string, Array<{ id: string; row: RunRow }>>();
+  const runGroup = new Map<string, string>();
+  for (const row of db.prepare("SELECT id, group_id, active, body FROM runs").all() as Array<{ id: unknown; group_id: unknown; active: unknown; body: unknown }>) {
+    const id = String(row.id), groupId = String(row.group_id);
+    runGroup.set(id, groupId);
+    const list = runsByGroup.get(groupId) ?? [];
+    list.push({ id, row: { groupId, active: Number(row.active) === 1, body: parse(row.body) ?? {} } });
+    runsByGroup.set(groupId, list);
+  }
+  const flowGroup = new Map<string, string>();
+  for (const row of db.prepare("SELECT id, group_id FROM flow_runs").all() as Array<{ id: unknown; group_id: unknown }>) flowGroup.set(String(row.id), String(row.group_id));
+  const handoffGroup = new Map<string, string>();
+  for (const row of db.prepare("SELECT id, group_id FROM handoff_requests").all() as Array<{ id: unknown; group_id: unknown }>) handoffGroup.set(String(row.id), String(row.group_id));
+
+  // --- §3 predicates 1-6, per group -------------------------------------------------------------------------------
+  const candidates = new Map<string, Candidate>();
+  const unapplied = db.prepare("SELECT 1 FROM usage_events WHERE run_id=? AND seq>? LIMIT 1");
+  const lastActivity = lastActivityOf(db);
+  const cutoff = options.now - options.olderThanDays * DAY_MS;
+  for (const row of db.prepare("SELECT id, revision, body FROM groups ORDER BY id").all() as Array<{ id: unknown; revision: unknown; body: unknown }>) {
+    const groupId = String(row.id);
+    const body = parse(row.body);
+    if (body === null) { skipped.push({ groupId, repoId: null, reason: "unplaceable", detail: "body-unreadable" }); continue; }
+    const owner = groupOwnerKey(body, flowProjectOf);
+    if ("unplaceable" in owner) { skipped.push({ groupId, repoId: null, reason: "unplaceable", detail: owner.unplaceable }); continue; }
+    if (options.registry.has(owner.key)) continue; // registered: not an orphan, not reported
+    const repoId = owner.key;
+    const skip = (reason: string, detail?: string) => skipped.push({ groupId, repoId, reason, ...(detail === undefined ? {} : { detail }) });
+    let mark;
+    try { mark = archivedMarkOf(body); } catch { skip("archive-mark-invalid"); continue; }
+    if (mark === null) { skip("not-terminal"); continue; }
+    const last = Math.max(mark.at, lastActivity.get(groupId) ?? 0);
+    if (last > cutoff) { skip("too-recent", new Date(last).toISOString()); continue; }
+    const runs = runsByGroup.get(groupId) ?? [];
+    let held: string | null = null;
+    for (const { id, row: run } of runs) {
+      const basic = basicSkip(run, { body }, options.includeUncleaned === true);
+      if (basic !== undefined) { held = `${basic.reason}${basic.detail === undefined ? "" : `:${basic.detail}`} (${id})`; break; }
+      const unknown = run.body.unknown as { work?: unknown; handoff?: unknown } | undefined;
+      if (unknown?.work === true || unknown?.handoff === true) { held = `usage-unknown (${id})`; break; }
+      const highWater = typeof run.body.highWater === "number" ? run.body.highWater : 0;
+      if (unapplied.get(id, highWater) !== undefined) { held = `usage-unapplied (${id})`; break; }
+    }
+    if (held !== null) { skip("live-run", held); continue; }
+    const flows = [...flowGroup].filter(([, g]) => g === groupId).map(([id]) => id).sort();
+    const runIds = runs.map((run) => run.id).sort();
+    const handoffs = [...handoffGroup].filter(([, g]) => g === groupId).map(([id]) => id).sort();
+    const snapshots = (db.prepare("SELECT hash FROM execution_snapshots WHERE group_id=?").all(groupId) as Array<{ hash: unknown }>).map((r) => String(r.hash));
+    candidates.set(groupId, { groupId, repoId, revision: Number(row.revision), archivedAt: mark.at, lastActivityAt: last, runs: runIds, flows, handoffs, snapshots });
+  }
+  // Live state rows (FK children that are never deleted, and the no-FK recovery blockers).
+  for (const table of [...ORPHAN_HOLD_IF_PRESENT_TABLES, "recovery_blockers"]) {
+    for (const row of db.prepare(`SELECT * FROM ${table}`).all() as Array<Record<string, unknown>>) {
+      const groupId = typeof row.group_id === "string" ? row.group_id : typeof row.run_id === "string" ? runGroup.get(row.run_id) : undefined;
+      if (groupId !== undefined && candidates.has(groupId)) holdCandidate(groupId, `live-state:${table}`);
+    }
+  }
+  function holdCandidate(groupId: string, reason: string, detail?: string): void {
+    const c = candidates.get(groupId);
+    if (c === undefined) return;
+    candidates.delete(groupId);
+    skipped.push({ groupId, repoId: c.repoId, reason, ...(detail === undefined ? {} : { detail }) });
+  }
+
+  // --- §3 predicate 7: the reference scan and its closure ---------------------------------------------------------
+  const scope = options.groupId;
+  if (scope !== undefined && !candidates.has(scope)) {
+    const reason = skipped.find((entry) => entry.groupId === scope);
+    return emptyPlan(skipped.filter((entry) => entry.groupId === scope), reason === undefined ? [{ groupId: scope, repoId: null, reason: "not-an-orphan" }] : []);
+  }
+  let selected = new Set(candidates.keys());
+  let scan = scanReferences(db, candidates, selected, runGroup, flowGroup, handoffGroup);
+  if (scope !== undefined) {
+    // The group and every candidate it shares a row with (co-owners must go together).
+    const closure = new Set([scope]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const id of [...closure]) for (const other of scan.coOwners.get(id) ?? []) if (!closure.has(other)) { closure.add(other); grew = true; }
+    }
+    selected = new Set([...closure].filter((id) => candidates.has(id)));
+    if (selected.size !== closure.size) {
+      for (const id of closure) if (candidates.has(id)) holdCandidate(id, "orphan-closure-outside-scope");
+      selected = new Set();
+    }
+    for (const id of [...candidates.keys()]) if (!selected.has(id)) candidates.delete(id);
+    scan = scanReferences(db, candidates, selected, runGroup, flowGroup, handoffGroup);
+  }
+  // Externally named: held. Then every group a held group's rows still tie to is held too, to a fixpoint.
+  const queue: string[] = [];
+  for (const [groupId, why] of [...(options.held ?? new Map()), ...scan.external]) if (candidates.has(groupId)) { holdCandidate(groupId, why.reason, why.detail); queue.push(groupId); }
+  while (queue.length > 0) {
+    const held = queue.shift()!;
+    for (const tied of scan.implies.get(held) ?? []) {
+      if (candidates.has(tied)) { holdCandidate(tied, "tied-to-held-group", held); queue.push(tied); }
+    }
+  }
+
+  const planned = [...candidates.values()].sort((a, b) => a.groupId.localeCompare(b.groupId))
+    .map(({ snapshots: _snapshots, ...group }) => group);
+  const keys = orphanKeysOf(planned);
+  return { planned, skipped: skipped.sort((a, b) => a.groupId.localeCompare(b.groupId)), rows: countRows(db, keys), retained: countRetained(db, keys), ...fkViolations(db) };
+}
+
+function emptyPlan(skipped: OrphanSkip[], extra: OrphanSkip[]): OrphanPlan {
+  return { planned: [], skipped: [...skipped, ...extra], rows: {}, retained: {}, fkRepair: [], notRepaired: [] };
+}
+
+/** The newest recorded activity per group (activity, run end, applied usage), as the details report reads it. */
+function lastActivityOf(db: Db): Map<string, number> {
+  const last = new Map<string, number>();
+  const note = (groupId: unknown, at: unknown) => {
+    if (typeof at !== "number" || !Number.isFinite(at)) return;
+    const id = String(groupId);
+    last.set(id, Math.max(last.get(id) ?? at, at));
+  };
+  for (const row of db.prepare("SELECT group_id, max(at) AS at FROM activity GROUP BY group_id").all() as Array<{ group_id: unknown; at: unknown }>) note(row.group_id, row.at);
+  for (const row of db.prepare(`SELECT group_id, max(CASE WHEN json_valid(body) AND json_type(body,'$.endedAt') IN ('integer','real') THEN json_extract(body,'$.endedAt') END) AS at FROM runs GROUP BY group_id`).all() as Array<{ group_id: unknown; at: unknown }>) note(row.group_id, row.at);
+  for (const row of db.prepare("SELECT group_id, max(applied_at) AS at FROM usage_ledger WHERE applied_at > 0 GROUP BY group_id").all() as Array<{ group_id: unknown; at: unknown }>) note(row.group_id, row.at);
+  return last;
+}
+
+interface ReferenceScan {
+  /** Candidate -> why a row outside the deletion set names it (the first such row). */
+  external: Map<string, { reason: string; detail?: string }>;
+  /** Candidate -> candidates that must be held if it is held (its rows would keep naming them). */
+  implies: Map<string, Set<string>>;
+  /** Candidate -> candidates it shares a row with as an owner. */
+  coOwners: Map<string, Set<string>>;
+}
+
+const deleteSpec = new Map(ORPHAN_DELETE_TABLES.map((entry) => [entry.table, entry]));
+
+/** Tables never scanned: the artifact index (the artifact step's), derived projections, SQLite's own bookkeeping. */
+function skippedTables(db: Db): Set<string> {
+  let derived: readonly string[] = [];
+  try { derived = inspectGroupMembership(db as DatabaseSync); }
+  catch (error) { if (!(error instanceof GroupMembershipExitRefusal)) throw error; }
+  return new Set(["artifacts", "sqlite_sequence", "projection_state", ...ORPHAN_RETAINED_TABLES, ...derived, ...terminalCountNames(db as DatabaseSync)]);
+}
+
+function scanReferences(db: Db, candidates: ReadonlyMap<string, Candidate>, selected: ReadonlySet<string>, runGroup: ReadonlyMap<string, string>,
+  flowGroup: ReadonlyMap<string, string>, handoffGroup: ReadonlyMap<string, string>): ReferenceScan {
+  const index = new Map<string, { groupId: string; kind: string }>();
+  for (const c of candidates.values()) {
+    if (!selected.has(c.groupId)) continue;
+    index.set(c.groupId, { groupId: c.groupId, kind: "group" });
+    for (const id of c.runs) index.set(id, { groupId: c.groupId, kind: "run" });
+    for (const id of c.flows) index.set(id, { groupId: c.groupId, kind: "flow" });
+    for (const id of c.handoffs) index.set(id, { groupId: c.groupId, kind: "handoff" });
+    for (const hash of c.snapshots) index.set(hash, { groupId: c.groupId, kind: "snapshot" });
+  }
+  const external = new Map<string, { reason: string; detail?: string }>();
+  const implies = new Map<string, Set<string>>();
+  const coOwners = new Map<string, Set<string>>();
+  const add = (map: Map<string, Set<string>>, from: string, to: string) => { if (from === to) return; const set = map.get(from) ?? new Set(); set.add(to); map.set(from, set); };
+  const groupOfOwner = (kind: string, value: string): string | undefined =>
+    kind === "group" ? value : kind === "run" ? runGroup.get(value) : kind === "flow" ? flowGroup.get(value) : handoffGroup.get(value);
+  const skip = skippedTables(db);
+  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as Array<{ name: unknown }>).map((row) => String(row.name));
+  for (const table of tables) {
+    if (skip.has(table)) continue;
+    const spec = table === "groups" ? { owners: [{ kind: "group" as const, column: "id" }] } : deleteSpec.get(table);
+    for (const raw of db.prepare(`SELECT * FROM main."${table.replaceAll('"', '""')}"`).iterate() as Iterable<Record<string, unknown>>) {
+      if (!liveHolder(table, raw)) continue;
+      const named = new Set<string>();
+      for (const value of Object.values(raw)) if (typeof value === "string") keysIn(value, index, named);
+      if (named.size === 0) continue;
+      // Owners of a row of a deleted table: internal when every owner is a selected candidate.
+      const owners = new Set<string>();
+      let outside = spec === undefined;
+      if (spec !== undefined) {
+        for (const owner of spec.owners) {
+          const value = raw[owner.column];
+          if (typeof value !== "string" || value === "") continue;
+          const groupId = groupOfOwner(owner.kind, value);
+          if (groupId !== undefined && selected.has(groupId)) owners.add(groupId);
+          else outside = true;
+        }
+        if (owners.size === 0) outside = true;
+      }
+      const namedGroups = new Set([...named].map((key) => index.get(key)!.groupId));
+      if (outside) {
+        for (const key of named) {
+          const hit = index.get(key)!;
+          if (owners.has(hit.groupId)) continue; // a row this group co-owns with an outside owner: held below as well
+          if (!external.has(hit.groupId)) external.set(hit.groupId, { reason: hit.kind === "snapshot" ? "shared-snapshot" : `named-by:${table}`, detail: key });
+        }
+        for (const groupId of owners) if (!external.has(groupId)) external.set(groupId, { reason: `shared-row:${table}` });
+        continue;
+      }
+      for (const owner of owners) {
+        for (const other of owners) { add(coOwners, owner, other); add(implies, owner, other); }
+        for (const groupId of namedGroups) add(implies, owner, groupId);
+      }
+    }
+  }
+  return { external, implies, coOwners };
+}
+
+/** Whether a row of this table is a live holder (true) or history that may keep naming a deleted group (false). */
+function liveHolder(table: string, raw: Record<string, unknown>): boolean {
+  if (table === "meta") return !String(raw.key).startsWith(ORPHAN_RECLAIM_META_PREFIX);
+  if (table === "scheduler_wakes") return Number(raw.delivered) !== 1;
+  if (table === "schedule_fires") return LIVE_FIRE_OUTCOMES.has(String(raw.outcome));
+  if (table === "outbox") {
+    const kind = String(raw.kind);
+    if (OUTBOX_RECORD_KINDS.includes(kind)) return false;
+    if (OUTBOX_QUEUE_KINDS.includes(kind)) return Number(raw.delivered) !== 1;
+    return true;
+  }
+  return true;
+}
+
+function countRows(db: Db, keys: OrphanKeys): Record<string, number> {
+  if (keys.groups.length === 0) return {};
+  const bound = params(keys);
+  const rows: Record<string, number> = {};
+  for (const entry of ORPHAN_DELETE_TABLES) {
+    const where = entry.sql.slice(entry.sql.indexOf(" WHERE ") + 1);
+    const n = Number((db.prepare(`SELECT count(*) AS n FROM ${entry.table} ${where}`).get(bindFor(where, bound)) as { n: unknown }).n);
+    if (n > 0) rows[entry.table] = n;
+  }
+  rows.groups = keys.groups.length;
+  return rows;
+}
+
+function countRetained(db: Db, keys: OrphanKeys): Record<string, number> {
+  if (keys.groups.length === 0) return {};
+  const groups = JSON.stringify(keys.groups);
+  const retained: Record<string, number> = {};
+  for (const table of ORPHAN_RETAINED_TABLES) {
+    let n = 0;
+    try {
+      const columns = (db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: unknown }>).map((row) => String(row.name));
+      if (!columns.includes("group_id")) continue;
+      n = Number((db.prepare(`SELECT count(*) AS n FROM ${table} WHERE group_id IN (SELECT value FROM json_each(?))`).get(groups) as { n: unknown }).n);
+    } catch { continue; }
+    if (n > 0) retained[table] = n;
+  }
+  return retained;
+}
+
+/** #666 / spec §4.3: `PRAGMA foreign_key_check`; only `usage_events` without a run is repairable. */
+export function fkViolations(db: Db): { fkRepair: OrphanFkRow[]; notRepaired: OrphanFkRow[] } {
+  const fkRepair: OrphanFkRow[] = [], notRepaired: OrphanFkRow[] = [];
+  const check = db.prepare("PRAGMA main.foreign_key_check");
+  for (const row of check.all() as Array<{ table: unknown; rowid: unknown; parent: unknown }>) {
+    const entry: OrphanFkRow = { table: String(row.table), rowid: Number(row.rowid), parent: String(row.parent) };
+    if (entry.table === "usage_events" && entry.parent === "runs") {
+      const event = db.prepare("SELECT run_id, seq, body FROM usage_events WHERE rowid=?").get(entry.rowid) as { run_id: unknown; seq: unknown; body: unknown } | undefined;
+      if (event !== undefined) {
+        const body = parse(event.body);
+        // A usage event carries its cumulative count (usage.ts); null when it reported unknown usage.
+        const cumulative = (body?.cumulative as { tokens?: unknown } | null | undefined)?.tokens;
+        const tokens = typeof cumulative === "number" ? cumulative : null;
+        fkRepair.push({ ...entry, runId: String(event.run_id), seq: Number(event.seq), tokens });
+        continue;
+      }
+    }
+    notRepaired.push(entry);
+  }
+  return { fkRepair, notRepaired };
+}

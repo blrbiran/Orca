@@ -11,6 +11,7 @@ import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembe
 import { terminalCountNames } from "./terminalCountsSchema.js";
 import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
 import { idSchema } from "./schema.js";
+import { ORPHAN_RECLAIM_META_PREFIX } from "./orphanMeta.js";
 import type { ControlStore } from "./store.js";
 
 /**
@@ -53,9 +54,11 @@ type Owner = { kind: "run" | "group" | "flow"; column: string };
  *  - capped: a bound deletes the oldest rows;
  *  - pruned-field: rows stay, one field is pruned (recordPrune.ts);
  *  - owner-deletes: a person's command deletes (`orca gc --include-artifacts --apply`);
- *  - state: a row is current state and is deleted when that state ends.
+ *  - state: a row is current state and is deleted when that state ends;
+ *  - orphan-reclaim (#670): kept for its group's life; only `orca gc --orphans` deletes it, with its terminal orphan group
+ *    (orphanRows.ts), after an export of the rows.
  */
-export type TableRetention = "kept" | "capped" | "pruned-field" | "owner-deletes" | "state";
+export type TableRetention = "kept" | "capped" | "pruned-field" | "owner-deletes" | "state" | "orphan-reclaim";
 export type HolderTable = { retention: TableRetention } & (
   | { kind: "artifact-index"; columns: readonly string[] }
   | { kind: "global"; columns: readonly string[] }
@@ -81,43 +84,43 @@ export const ARTIFACT_HOLDER_TABLES: Readonly<Record<string, HolderTable>> = {
   agent_preferences: { kind: "global", retention: "kept", columns: ["operator_id", "revision", "doc_json"] },
   agent_update_outbox: { kind: "global", retention: "kept", columns: ["operator_id", "command_id", "raw_hash", "raw_command_json", "request_json", "principal", "client", "state", "receipt_json"] },
   agent_update_state: { kind: "global", retention: "kept", columns: ["operator_id", "revision"] },
-  attempt_evidence: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "generation", "phase", "provider_attempt_ordinal", "kind", "body"] },
+  attempt_evidence: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["run_id", "generation", "phase", "provider_attempt_ordinal", "kind", "body"] },
   base_check_results: { kind: "owned", retention: "kept", owners: [run("run_id"), group("group_id")], columns: ["repo_id", "base", "command", "result", "tail", "why", "group_id", "task_id", "run_id", "requested_at", "at", "attempts"] },
-  budget_proposals: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "proposal_version", "body"] },
+  budget_proposals: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["group_id", "proposal_version", "body"] },
   check_state: { kind: "global", retention: "kept", columns: ["repo_id", "kind", "target", "body"] },
-  checkpoints: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["id", "run_id", "hash", "body"] },
+  checkpoints: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["id", "run_id", "hash", "body"] },
   commands: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "id", "payload_hash", "result", "ledger_version", "scope_kind", "scope_id", "actor_id", "verb", "target_json", "expected_revision", "raw_request_json", "raw_request_hash", "effective_payload_json", "effective_payload_hash", "authority_command_json", "authority_command_hash", "original_status", "body_json", "response_bytes", "command_revision", "projection_seq", "client", "principal", "person_principal"] },
-  context_latches: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "generation", "reason", "request_id"] },
-  context_observations: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "generation", "sequence", "body"] },
-  effect_records: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["id", "flow_run_id", "step_key", "seq", "effect_kind", "class", "level", "policy", "state", "payload_hash", "remote_ref", "by", "via", "created_at", "updated_at"] },
-  estimates: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "id", "estimate_version", "state", "body"] },
+  context_latches: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["run_id", "generation", "reason", "request_id"] },
+  context_observations: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["run_id", "generation", "sequence", "body"] },
+  effect_records: { kind: "owned", retention: "orphan-reclaim", owners: [flow("flow_run_id")], columns: ["id", "flow_run_id", "step_key", "seq", "effect_kind", "class", "level", "policy", "state", "payload_hash", "remote_ref", "by", "via", "created_at", "updated_at"] },
+  estimates: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["group_id", "id", "estimate_version", "state", "body"] },
   execution_snapshots: { kind: "owned", retention: "pruned-field", owners: [group("group_id")], columns: ["hash", "group_id", "body"] },
-  flagged_decisions: { kind: "owned", retention: "kept", owners: [run("run_id"), group("group_id")], columns: ["decision_id", "group_id", "run_id", "source", "state", "body"] },
-  flow_decisions: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "grade", "step_key", "body", "by"] },
-  flow_feedback: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "message_seq", "state", "body", "updated_at"] },
-  flow_messages: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "request_id", "kind", "target", "body", "by", "via", "state", "reason", "at"] },
-  flow_runs: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["id", "group_id", "template_ref", "template_sha256", "workspace", "vault_id", "params_sha256", "pool_tokens", "pool_drawn", "state", "revision", "body"] },
+  flagged_decisions: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id"), group("group_id")], columns: ["decision_id", "group_id", "run_id", "source", "state", "body"] },
+  flow_decisions: { kind: "owned", retention: "orphan-reclaim", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "grade", "step_key", "body", "by"] },
+  flow_feedback: { kind: "owned", retention: "orphan-reclaim", owners: [flow("flow_run_id")], columns: ["flow_run_id", "message_seq", "state", "body", "updated_at"] },
+  flow_messages: { kind: "owned", retention: "orphan-reclaim", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "request_id", "kind", "target", "body", "by", "via", "state", "reason", "at"] },
+  flow_runs: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["id", "group_id", "template_ref", "template_sha256", "workspace", "vault_id", "params_sha256", "pool_tokens", "pool_drawn", "state", "revision", "body"] },
   flow_templates: { kind: "global", retention: "kept", columns: ["layer", "id", "version", "sha256", "path", "published_by", "published_at"] },
-  funded_allowances: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "group_id", "work_item_id", "body"] },
+  funded_allowances: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["run_id", "group_id", "work_item_id", "body"] },
   group_edges: { kind: "owned", retention: "state", owners: [group("from_group"), group("to_group")], all: true, columns: ["from_group", "to_group", "body"] },
   group_orchestration: { kind: "owned", retention: "state", owners: [group("group_id")], columns: ["group_id", "body"] },
-  groups: { kind: "owned", retention: "kept", owners: [group("id")], columns: ["id", "revision", "graph_version", "body", "projection_seq"] },
-  handoff_request_joins: { kind: "global", retention: "kept", columns: ["request_id", "joined_request_id", "body"] },
-  handoff_requests: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["id", "group_id", "run_id", "state", "body"] },
+  groups: { kind: "owned", retention: "orphan-reclaim", owners: [group("id")], columns: ["id", "revision", "graph_version", "body", "projection_seq"] },
+  handoff_request_joins: { kind: "global", retention: "orphan-reclaim", columns: ["request_id", "joined_request_id", "body"] },
+  handoff_requests: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["id", "group_id", "run_id", "state", "body"] },
   meta: { kind: "global", retention: "state", columns: ["key", "value"] },
   orchestration_settings: { kind: "global", retention: "kept", columns: ["singleton", "revision", "body"] },
   outbox: { kind: "outbox", retention: "kept", columns: ["id", "kind", "body", "delivered"] },
-  pending_decisions: { kind: "owned", retention: "kept", owners: [run("run_id"), group("group_id")], columns: ["id", "group_id", "run_id", "ledger_run", "entry_index", "state", "body"] },
+  pending_decisions: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id"), group("group_id")], columns: ["id", "group_id", "run_id", "ledger_run", "entry_index", "state", "body"] },
   plan_library: { kind: "global", retention: "kept", columns: ["id", "project_id", "name", "state", "body"] },
   plan_library_versions: { kind: "global", retention: "kept", columns: ["entry_id", "version", "sha256", "doc", "origin", "by", "via", "at"] },
   projection_journal: { kind: "owned", retention: "capped", owners: [group("group_id")], columns: ["change_seq", "group_id", "projection_seq"] },
   projection_state: { kind: "global", retention: "kept", columns: ["singleton", "change_seq", "oldest_retained_seq"] },
   recovery_blockers: { kind: "owned", retention: "state", owners: [run("run_id"), group("group_id")], columns: ["id", "group_id", "run_id", "scope", "code", "body"] },
   repository_settings: { kind: "global", retention: "kept", columns: ["repo_id", "body"] },
-  requirement_drafts: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "draft_no", "state", "body"] },
-  requirement_rounds: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "step_key", "exec_seq", "round_no", "state", "body"] },
-  rerun_plans: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "plan_no", "state", "candidates", "proposal", "chosen", "by", "via"] },
-  runs: { kind: "owned", retention: "kept", owners: [run("id")], columns: ["id", "group_id", "work_item_id", "generation", "active", "body"] },
+  requirement_drafts: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["group_id", "draft_no", "state", "body"] },
+  requirement_rounds: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["group_id", "step_key", "exec_seq", "round_no", "state", "body"] },
+  rerun_plans: { kind: "owned", retention: "orphan-reclaim", owners: [flow("flow_run_id")], columns: ["flow_run_id", "plan_no", "state", "candidates", "proposal", "chosen", "by", "via"] },
+  runs: { kind: "owned", retention: "orphan-reclaim", owners: [run("id")], columns: ["id", "group_id", "work_item_id", "generation", "active", "body"] },
   schedule_fires: { kind: "owned", retention: "kept", owners: [flow("flow_run_id"), group("group_id")], columns: ["schedule_id", "seq", "slot", "at", "outcome", "reason", "flow_run_id", "group_id", "by", "via", "body"] },
   scheduler_wakes: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["id", "group_id", "kind", "body", "delivered"] },
   schedules: { kind: "global", retention: "kept", columns: ["id", "project_id", "kind", "revision", "removed", "body"] },
@@ -125,15 +128,15 @@ export const ARTIFACT_HOLDER_TABLES: Readonly<Record<string, HolderTable>> = {
   spend_caps: { kind: "global", retention: "state", columns: ["scope", "period", "tokens", "updated_at", "updated_by"] },
   spend_settings: { kind: "global", retention: "kept", columns: ["singleton", "revision"] },
   sqlite_sequence: { kind: "global", retention: "kept", columns: ["name", "seq"] },
-  step_executions: { kind: "owned", retention: "kept", owners: [flow("flow_run_id")], columns: ["flow_run_id", "step_key", "seq", "kind", "kind_version", "state", "definition_hash", "base_commit", "ran_on", "fingerprint", "output_kind", "output_ref", "output_hash", "read_set_hash", "reasons", "plan_no", "child_group_id", "by", "via", "created_at", "updated_at", "body"] },
+  step_executions: { kind: "owned", retention: "orphan-reclaim", owners: [flow("flow_run_id")], columns: ["flow_run_id", "step_key", "seq", "kind", "kind_version", "state", "definition_hash", "base_commit", "ran_on", "fingerprint", "output_kind", "output_ref", "output_hash", "read_set_hash", "reasons", "plan_no", "child_group_id", "by", "via", "created_at", "updated_at", "body"] },
   step_heads: { kind: "owned", retention: "state", owners: [flow("flow_run_id")], columns: ["flow_run_id", "step_key", "active_seq"] },
   stop_intents: { kind: "owned", retention: "state", owners: [group("group_id")], columns: ["group_id", "mode", "revision", "body"] },
-  token_policies: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "work_item_id", "mode", "tokens"] },
+  token_policies: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["group_id", "work_item_id", "mode", "tokens"] },
   usage_calendar: { kind: "global", retention: "kept", columns: ["singleton", "time_zone", "week_start"] },
-  usage_events: { kind: "owned", retention: "kept", owners: [run("run_id")], columns: ["run_id", "seq", "payload_hash", "body"] },
+  usage_events: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["run_id", "seq", "payload_hash", "body"] },
   usage_ledger: { kind: "owned", retention: "kept", owners: [run("run_id"), group("group_id")], columns: ["id", "applied_at", "group_id", "repo_id", "run_id", "source", "model", "input", "output", "cache_read", "cache_write", "tokens", "quality", "reasoning", "cache_write_5m", "cache_write_1h", "requests", "max_request_input", "phase", "task_id", "agent_kind", "installation_id", "basis"] },
-  work_grant_top_ups: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "work_item_id", "from_run_id", "body"] },
-  work_items: { kind: "owned", retention: "kept", owners: [group("group_id")], columns: ["group_id", "id", "target_version", "body"] },
+  work_grant_top_ups: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["group_id", "work_item_id", "from_run_id", "body"] },
+  work_items: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["group_id", "id", "target_version", "body"] },
 };
 
 export interface ArtifactReclaimOptions {
@@ -145,6 +148,8 @@ export interface ArtifactReclaimOptions {
   includeUncleaned?: boolean;
   /** Only what this group's holders retire is planned; every other holder counts as live. */
   groupId?: string;
+  /** #670 orphan GC: as `groupId`, for a set of groups (the groups one orphan reclaim deletes). */
+  groupIds?: ReadonlySet<string>;
   /** The clock, ms since the epoch (tests). */
   now?: number;
 }
@@ -423,7 +428,9 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
     groupHold.set(groupId, held === undefined ? null : { ...held, groupId });
   }
   const scoped = (hold: Hold | null, groupId: string | undefined): Hold | null => {
-    if (hold !== null || input.groupId === undefined || groupId === input.groupId) return hold;
+    if (hold !== null) return hold;
+    if (input.groupIds !== undefined) return groupId !== undefined && input.groupIds.has(groupId) ? null : { reason: "outside-group", ...(groupId === undefined ? {} : { groupId }) };
+    if (input.groupId === undefined || groupId === input.groupId) return hold;
     return { reason: "outside-group", ...(groupId === undefined ? {} : { groupId }) };
   };
   const ofRun = (runId: string): Hold | null => {
@@ -471,6 +478,8 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
     const statement = db.prepare(`SELECT * FROM main.${quoted}`);
     let checkedColumns = false;
     for (const raw of statement.iterate() as Iterable<Record<string, unknown>>) {
+      // #670 spec R2.4 / R3.8: orphan GC's own bookkeeping names groups it reclaims; it holds nothing.
+      if (table === "meta" && String(raw.key).startsWith(ORPHAN_RECLAIM_META_PREFIX)) continue;
       holderRows += 1;
       if (!checkedColumns && spec !== undefined) {
         checkedColumns = true;

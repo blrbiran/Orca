@@ -1,0 +1,254 @@
+// #670 orphan GC, Slice A (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §3, §6, R2.3-R2.13, R3.4-R3.8):
+// the planner's guards, the reference closure, and the panel's apply end to end on a real store. Every path is a temp
+// directory (Rule 17); nothing reads ~/.orca.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it } from "vitest";
+import { openControlStore, type ControlStore } from "../../src/control/store.js";
+import { planOrphanReclaim } from "../../src/control/orphanReclaim.js";
+import { applyOrphanReclaim, dryRunOrphansAt, recordRegistry, registryKeysOf } from "../../src/control/orphanGc.js";
+import { ORPHAN_DELETE_TABLES, ORPHAN_HOLD_IF_PRESENT_TABLES } from "../../src/control/orphanRows.js";
+import { ORPHAN_RECLAIM_META_PREFIX } from "../../src/control/orphanMeta.js";
+import { dryRunArtifactReclaim } from "../../src/control/artifactReclaim.js";
+import { readProjectionChanges, readProjectionState } from "../../src/control/projectionJournal.js";
+import { repositoryAbsent } from "../../src/control/gc.js";
+import { controlRepoKey } from "../../src/panel/controlOptions.js";
+
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 11, 18);
+const OLD = NOW - 90 * DAY;
+const LIVE = controlRepoKey("live.repo");
+const GONE = "gone-12345678";
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+const roots: string[] = [];
+const stores: ControlStore[] = [];
+afterEach(() => {
+  for (const store of stores.splice(0)) { try { store.close(); } catch { /* closed by the test */ } }
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+/** Inserts a row, filling every NOT NULL column the test does not name (0 for numbers, "x" for text). */
+function insert(db: DatabaseSync, table: string, values: Record<string, unknown>): void {
+  const columns = db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string; notnull: number; dflt_value: unknown; type: string; pk: number }>;
+  const row: Record<string, unknown> = {};
+  for (const column of columns) {
+    if (column.name in values) row[column.name] = values[column.name];
+    else if (column.notnull === 1 && column.dflt_value === null) row[column.name] = /INT/i.test(column.type) ? 0 : "x";
+  }
+  const names = Object.keys(row);
+  db.prepare(`INSERT INTO "${table}"(${names.map((n) => `"${n}"`).join(",")}) VALUES (${names.map(() => "?").join(",")})`).run(...names.map((n) => row[n] as never));
+}
+
+const group = (repoId: string, extra: Record<string, unknown> = {}) => JSON.stringify({ status: "done", plan: { repoId }, archived: { at: OLD, actor: "human" }, ...extra });
+const run = (extra: Record<string, unknown> = {}) => JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true }, highWater: 0, ...extra });
+
+async function world() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "orca-orphan-gc-")));
+  roots.push(root);
+  const stateDir = join(root, "state");
+  const store = await openControlStore({ stateDir, now: () => NOW });
+  stores.push(store);
+  const projectsFile = join(root, "projects.json");
+  writeFileSync(projectsFile, `${JSON.stringify({ version: 1, projects: [{ id: "live.repo", name: "live", path: join(root, "repo") }] })}\n`, { mode: 0o600 });
+  const addGroup = (id: string, body: string) => insert(store.db, "groups", { id, revision: 1, graph_version: 1, body });
+  const addRun = (id: string, groupId: string, body = run(), active = 0) => insert(store.db, "runs", { id, group_id: groupId, work_item_id: "T1", generation: 1, active, body });
+  return { root, stateDir: store.stateDir, store, projectsFile, addGroup, addRun, registry: registryKeysOf(projectsFile) };
+}
+
+const plan = (w: Awaited<ReturnType<typeof world>>, extra: Partial<Parameters<typeof planOrphanReclaim>[1]> = {}) =>
+  planOrphanReclaim(w.store.db, { registry: w.registry.keys, now: NOW, olderThanDays: 30, ...extra });
+const reasons = (p: ReturnType<typeof planOrphanReclaim>) => Object.fromEntries(p.skipped.map((s) => [s.groupId, s.reason]));
+
+describe("#670 planner guards (spec §3, R2.3)", () => {
+  // Mutation for each row: drop that guard -> its group is planned -> red.
+  it("plans only a terminal, idle, old orphan; every other shape is held with its reason", async () => {
+    const w = await world();
+    w.addGroup("registered", group(LIVE));
+    w.addGroup("clean", group(GONE)); w.addRun("run-clean", "clean");
+    w.addGroup("open", JSON.stringify({ status: "done", plan: { repoId: GONE } }));
+    w.addGroup("young", group(GONE, { archived: { at: NOW - DAY, actor: "human" } }));
+    w.addGroup("active", group(GONE)); w.addRun("run-active", "active", run(), 1);
+    w.addGroup("uncleaned", group(GONE)); w.addRun("run-uncleaned", "uncleaned", run({ drive: { cleanedUp: false } }));
+    w.addGroup("unknown", group(GONE)); w.addRun("run-unknown", "unknown", run({ unknown: { work: true } }));
+    w.addGroup("unapplied", group(GONE)); w.addRun("run-unapplied", "unapplied");
+    insert(w.store.db, "usage_events", { run_id: "run-unapplied", seq: 1, payload_hash: "h", body: "{}" });
+    w.addGroup("stopping", group(GONE)); insert(w.store.db, "stop_intents", { group_id: "stopping", mode: "pause", revision: 1, body: "{}" });
+    w.addGroup("blocked", group(GONE)); insert(w.store.db, "recovery_blockers", { id: "b1", group_id: "blocked", scope: "group", code: "c", body: "{}" });
+    w.addGroup("bad-mark", JSON.stringify({ status: "done", plan: { repoId: GONE }, archived: { at: "x" } }));
+    const p = plan(w);
+    expect(p.planned.map((g) => g.groupId)).toEqual(["clean"]);
+    expect(reasons(p)).toEqual({
+      open: "not-terminal", young: "too-recent", active: "live-run", uncleaned: "live-run", unknown: "live-run", unapplied: "live-run",
+      stopping: "live-state:stop_intents", blocked: "live-state:recovery_blockers", "bad-mark": "archive-mark-invalid",
+    });
+    expect(p.skipped.find((s) => s.groupId === "unknown")!.detail).toContain("usage-unknown");
+    expect(p.skipped.find((s) => s.groupId === "unapplied")!.detail).toContain("usage-unapplied");
+    // --include-uncleaned admits the uncleaned run (the gc rule).
+    expect(plan(w, { includeUncleaned: true }).planned.map((g) => g.groupId)).toContain("uncleaned");
+  });
+
+  // Mutation: skip the reference scan (or count snapshot hashes out of its index) -> the named group is planned -> red.
+  it("holds a group a live row names, a shared snapshot, and a row it shares with a live owner", async () => {
+    const w = await world();
+    w.addGroup("live", group(LIVE, { note: "see named" }));
+    w.addGroup("named", group(GONE));
+    w.addGroup("snap", group(GONE));
+    insert(w.store.db, "execution_snapshots", { hash: sha("s"), group_id: "snap", body: "{}" });
+    w.addRun("run-live", "live", run({ drive: { cleanedUp: true, envelopeHash: sha("s") } }));
+    w.addGroup("edged", group(GONE));
+    insert(w.store.db, "group_edges", { from_group: "live", to_group: "edged", body: "{}" });
+    const p = plan(w);
+    expect(p.planned).toEqual([]);
+    expect(reasons(p)).toEqual({ named: "named-by:groups", snap: "shared-snapshot", edged: "shared-row:group_edges" });
+  });
+
+  // Mutation: no fixpoint -> "b" is planned while "a", which an edge ties to it, is held -> red.
+  it("deletes two orphans an edge ties together, and holds both when one is held", async () => {
+    const w = await world();
+    w.addGroup("a", group(GONE)); w.addGroup("b", group(GONE));
+    insert(w.store.db, "group_edges", { from_group: "a", to_group: "b", body: "{}" });
+    expect(plan(w).planned.map((g) => g.groupId)).toEqual(["a", "b"]);
+    // Held by a file step (a reason found outside the store): the edge it keeps ties b to it.
+    expect(reasons(plan(w, { held: new Map([["a", { reason: "file-held:worktree-dirty" }]]) }))).toEqual({ a: "file-held:worktree-dirty", b: "tied-to-held-group" });
+    // Held by live state before the scan: the edge row then has an owner outside the set.
+    insert(w.store.db, "stop_intents", { group_id: "a", mode: "pause", revision: 1, body: "{}" });
+    expect(reasons(plan(w))).toEqual({ a: "live-state:stop_intents", b: "shared-row:group_edges" });
+  });
+
+  it("the pass's own meta rows hold nothing, in both scans (R3.8, one constant)", async () => {
+    const w = await world();
+    w.addGroup("g", group(GONE)); w.addRun("run-g", "g", run({ artifacts: ["sha256-" + sha("a")] }));
+    insert(w.store.db, "meta", { key: `${ORPHAN_RECLAIM_META_PREFIX}Seen`, value: JSON.stringify({ g: 1, "run-g": 1, ["sha256-" + sha("a")]: 1 }) });
+    mkdirSync(join(w.stateDir, "artifacts", `sha256-${sha("a")}`), { recursive: true });
+    writeFileSync(join(w.stateDir, "artifacts", `sha256-${sha("a")}`, "data"), "a");
+    insert(w.store.db, "artifacts", { id: `sha256-${sha("a")}`, hash: sha("a"), body: "{}" });
+    expect(plan(w).planned.map((g) => g.groupId)).toEqual(["g"]);
+    const artifacts = dryRunArtifactReclaim({ db: w.store.db, stateDir: w.stateDir, groupIds: new Set(["g"]), olderThanDays: 0, now: NOW });
+    expect(artifacts.planned.map((a) => a.artifactId)).toEqual([`sha256-${sha("a")}`]);
+  });
+
+  it("the delete list and the hold-if-present list are exactly the FK children of a fresh store (structural)", async () => {
+    const w = await world();
+    const parents = new Set(["groups", "runs", "flow_runs", "flow_messages", "handoff_requests"]);
+    const children = new Set<string>();
+    for (const { name } of w.store.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>) {
+      for (const fk of w.store.db.prepare(`PRAGMA foreign_key_list("${name}")`).all() as Array<{ table: string }>) if (parents.has(fk.table)) children.add(name);
+    }
+    const listed = new Set([...ORPHAN_DELETE_TABLES.map((e) => e.table), ...ORPHAN_HOLD_IF_PRESENT_TABLES]);
+    // usage_events/activity etc. are FK children; `runs` is both parent and child.
+    expect([...children].filter((t) => !listed.has(t)).sort()).toEqual([]);
+  });
+});
+
+describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
+  async function seeded() {
+    const w = await world();
+    w.addGroup("live", group(LIVE)); w.addRun("run-live", "live");
+    w.addGroup("gone", group(GONE)); w.addRun("run-gone", "gone");
+    insert(w.store.db, "activity", { group_id: "gone", run_id: "run-gone", at: OLD, kind: "k", body: "{}" });
+    insert(w.store.db, "usage_events", { run_id: "run-gone", seq: 1, payload_hash: "h", body: "{}" });
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1 }));
+    insert(w.store.db, "usage_ledger", { applied_at: OLD, group_id: "gone", repo_id: GONE, run_id: "run-gone", tokens: 7, source: "run-work", quality: "reported" });
+    insert(w.store.db, "commands", { group_id: "gone", id: "c1" });
+    // #666: a usage event whose run never existed (FKs off for the fixture only).
+    w.store.db.exec("PRAGMA foreign_keys=OFF");
+    insert(w.store.db, "usage_events", { run_id: "run-missing", seq: 3, payload_hash: "h", body: JSON.stringify({ cumulative: { tokens: 11 } }) });
+    w.store.db.exec("PRAGMA foreign_keys=ON");
+    mkdirSync(join(`${w.stateDir}.runs`, "run-gone"), { recursive: true });
+    writeFileSync(join(`${w.stateDir}.runs`, "run-gone", "f"), "x");
+    recordRegistry(w.store, w.projectsFile);
+    return w;
+  }
+  const apply = (w: Awaited<ReturnType<typeof world>>, expect: Array<{ groupId: string; revision: number }>) =>
+    applyOrphanReclaim({ store: w.store, registry: w.registry, gate: (fn) => fn(), pinned: new Set() }, { olderThanDays: 30, now: NOW }, expect);
+
+  // Mutations: delete without export (export file absent) / delete retained tables (usage_ledger gone) / skip the
+  // removed list (no deletedGroupIds) / delete rows before files (run tree left) -> each red.
+  it("dry run = apply set; rows exported and deleted; spend and audit kept; files gone; readers told; idempotent", async () => {
+    const w = await seeded();
+    const before = readProjectionState(w.store).changeSeq;
+    const dry = await dryRunOrphansAt(w.stateDir, { olderThanDays: 30, now: NOW });
+    expect(dry.groups.map((g) => g.groupId)).toEqual(["gone"]);
+    expect(dry.fkRepair.map((row) => [row.runId, row.seq, row.tokens])).toEqual([["run-missing", 3, 11]]);
+    expect(dry.retained).toEqual({ commands: 1, usage_ledger: 1 });
+    expect(dry.files.items.map((item) => item.runId)).toEqual(["run-gone"]);
+
+    const result = await apply(w, dry.groups.map((g) => ({ groupId: g.groupId, revision: g.revision })));
+    expect(result.groups.map((g) => g.groupId)).toEqual(dry.groups.map((g) => g.groupId));
+    expect(result.rows).toMatchObject({ groups: 1, runs: 1, activity: 1, usage_events: 1 });
+    const count = (sql: string) => Number((w.store.db.prepare(sql).get() as { n: number }).n);
+    expect(count("SELECT count(*) AS n FROM groups WHERE id='gone'")).toBe(0);
+    expect(count("SELECT count(*) AS n FROM usage_events")).toBe(0);
+    expect(count("SELECT count(*) AS n FROM usage_ledger WHERE group_id='gone'")).toBe(1);
+    expect(count("SELECT count(*) AS n FROM commands WHERE group_id='gone'")).toBe(1);
+    expect(count("SELECT count(*) AS n FROM groups WHERE id='live'")).toBe(1);
+    expect(existsSync(join(`${w.stateDir}.runs`, "run-gone"))).toBe(false);
+    expect(w.store.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    // The export: 0600, restorable, holds exactly the deleted rows (and the repaired event).
+    expect(statSync(result.exportPath!).mode & 0o777).toBe(0o600);
+    const exported = new DatabaseSync(result.exportPath!, { readOnly: true });
+    try {
+      expect(exported.prepare("SELECT id FROM groups").all().map((r) => r.id)).toEqual(["gone"]);
+      expect(exported.prepare("SELECT run_id, seq FROM usage_events ORDER BY seq").all().map((r) => [r.run_id, r.seq])).toEqual([["run-gone", 1], ["run-missing", 3]]);
+    } finally { exported.close(); }
+    expect(readdirSync(w.stateDir).some((name) => name.startsWith("control.sqlite-mj"))).toBe(false);
+    // Delta readers learn of the deletion without a reset.
+    expect(readProjectionChanges(w.store, before)).toMatchObject({ resetRequired: false, deletedGroupIds: ["gone"] });
+    // The durable record and the log.
+    const record = w.store.db.prepare(`SELECT value FROM meta WHERE key LIKE '${ORPHAN_RECLAIM_META_PREFIX}ed:%'`).all().map((r) => JSON.parse(String(r.value)));
+    expect(record).toEqual([[["gone", GONE, OLD, NOW]]]);
+    expect(result.lastPass).toMatchObject({ trigger: "explicit", fkRepaired: [{ runId: "run-missing", seq: 3, tokens: 11 }] });
+    // A second apply plans nothing and changes nothing.
+    const again = await apply(w, []);
+    expect([again.groups, again.fkRepair]).toEqual([[], []]);
+  });
+
+  // Mutation: apply the panel's plan without `expect` -> the unlisted group is deleted -> red.
+  it("deletes only groups the dry run listed at the same revision", async () => {
+    const w = await seeded();
+    w.addGroup("late", group(GONE));
+    const result = await apply(w, [{ groupId: "gone", revision: 2 }]);
+    expect(result.groups).toEqual([]);
+    expect(Object.fromEntries(result.skipped.map((s) => [s.groupId, s.reason]))).toMatchObject({ gone: "changed-since-plan", late: "not-in-dry-run" });
+    expect(Number((w.store.db.prepare("SELECT count(*) AS n FROM groups").get() as { n: number }).n)).toBe(3);
+  });
+
+  // Mutation: delete the rows although a workspace could not go -> the group's rows are gone and a workspace dir is left -> red.
+  it("holds a group whose workspace cannot be removed; its rows stay (I2)", async () => {
+    const w = await seeded();
+    const ws = join(`${w.stateDir}.workspaces`, "run-gone");
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, ".git"), `gitdir: ${join(w.root, "elsewhere", ".git", "worktrees", "x")}\n`);
+    // The repository exists but is not a git repository: unreadable, not absent.
+    mkdirSync(join(w.root, "repo-unreadable"), { recursive: true });
+    const result = await applyOrphanReclaim({ store: w.store, registry: w.registry, gate: (fn) => fn(), pinned: new Set(), repoResolver: () => join(w.root, "repo-unreadable") },
+      { olderThanDays: 30, now: NOW }, [{ groupId: "gone", revision: 1 }]);
+    expect(result.groups).toEqual([]);
+    expect(result.skipped.find((s) => s.groupId === "gone")!.reason).toBe("file-held:repository-unreadable");
+    expect(Number((w.store.db.prepare("SELECT count(*) AS n FROM groups WHERE id='gone'").get() as { n: number }).n)).toBe(1);
+  });
+
+  it("refuses a dry run with no recorded registry (R3.1: `--repo`-only stores are never reclaimable)", async () => {
+    const w = await world();
+    await expect(dryRunOrphansAt(w.stateDir, { olderThanDays: 30, now: NOW })).rejects.toMatchObject({ code: "registry-source-unknown" });
+  });
+});
+
+describe("#670 R3.4: an absent repository", () => {
+  // Mutation: treat any ENOENT repository as absent -> the gitdir-present case is absent -> red.
+  it("is absent only when the repository and the worktree's gitdir are gone, on the state directory's device", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "orca-absent-")));
+    roots.push(root);
+    const ws = join(root, "ws"); mkdirSync(ws);
+    writeFileSync(join(ws, ".git"), `gitdir: ${join(root, "tmp-repo", ".git", "worktrees", "w")}\n`);
+    expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(true);
+    mkdirSync(join(root, "kept-gitdir"), { recursive: true });
+    writeFileSync(join(ws, ".git"), `gitdir: ${join(root, "kept-gitdir")}\n`);
+    expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
+    mkdirSync(join(root, "tmp-repo"));
+    expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
+  });
+});

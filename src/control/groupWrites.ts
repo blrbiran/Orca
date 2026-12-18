@@ -1,5 +1,5 @@
 import { ControlError } from "./errors.js";
-import { inProjectionTransaction, recordProjectionChange } from "./projectionJournal.js";
+import { inProjectionTransaction, recordProjectionChange, recordProjectionRemoval } from "./projectionJournal.js";
 import type { ControlStore } from "./store.js";
 
 type GroupAuthority = { revision: number; graphVersion: number };
@@ -32,4 +32,15 @@ export function insertGroupInTransaction(store: ControlStore, groupId: string, b
   store.db.prepare("INSERT INTO groups(id,revision,graph_version,projection_seq,body) VALUES (?,?,?,0,?)")
     .run(groupId, authority.revision, authority.graphVersion, body);
   recordProjectionChange(store, [groupId]);
+}
+
+/**
+ * #670 orphan GC spec §6: the only deletion of `groups` rows. The caller (orphanRows.ts) has deleted every child row in
+ * the same transaction; the deletion advances `change_seq` without a journal row (a deleted group cannot hold one), and
+ * the caller names the ids to delta readers after the commit (noteRemovedGroups).
+ */
+export function deleteGroupsInTransaction(store: ControlStore, groupIds: readonly string[]): { count: number; changeSeq: number } {
+  requireTransaction(store);
+  const count = Number(store.db.prepare("DELETE FROM groups WHERE id IN (SELECT value FROM json_each(?))").run(JSON.stringify(groupIds)).changes);
+  return { count, changeSeq: recordProjectionRemoval(store, groupIds) };
 }

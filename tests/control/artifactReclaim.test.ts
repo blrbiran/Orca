@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, 
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openTestStore } from "./fixtures/store.js";
+import { ORPHAN_DELETE_TABLES } from "../../src/control/orphanRows.js";
 import { ARTIFACT_HOLDER_TABLES, applyArtifactReclaim, dryRunArtifactReclaim, keysIn, type ArtifactPlanInput } from "../../src/control/artifactReclaim.js";
 import { publishedArtifactIds, readArtifact, writeArtifact } from "../../src/control/archive.js";
 import type { ControlStore } from "../../src/control/store.js";
@@ -282,6 +283,17 @@ describe("each table's retention class is true of the code (#560, #591 criterion
     // and the classes the record prune, the activity cap and gc --apply rely on are the ones written
     expect(ARTIFACT_HOLDER_TABLES.execution_snapshots!.retention).toBe("pruned-field");
     expect(ARTIFACT_HOLDER_TABLES.acceptance_suite_baselines!.retention).toBe("kept");
+  });
+
+  // #670 orphan GC spec R2.8: the delete list and the `orphan-reclaim` class are the same set of tables.
+  // mutation (reclass a deleted table as kept, or add a table to the list without reclassing) -> red.
+  it("orphan GC deletes exactly the tables classed orphan-reclaim (plus tables already deleted by their own lifecycle)", () => {
+    const listed = new Set(["groups", ...ORPHAN_DELETE_TABLES.map((entry) => entry.table)]);
+    const classed = Object.entries(ARTIFACT_HOLDER_TABLES).filter(([, spec]) => spec.retention === "orphan-reclaim").map(([table]) => table);
+    expect(classed.filter((table) => !listed.has(table))).toEqual([]);
+    expect([...listed].filter((table) => ARTIFACT_HOLDER_TABLES[table]?.retention !== "orphan-reclaim")
+      .map((table) => [table, ARTIFACT_HOLDER_TABLES[table]?.retention]).sort())
+      .toEqual([["activity", "capped"], ["execution_snapshots", "pruned-field"], ["group_edges", "state"], ["group_orchestration", "state"], ["projection_journal", "capped"], ["step_heads", "state"]]);
   });
 });
 

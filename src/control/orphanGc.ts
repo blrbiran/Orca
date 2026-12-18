@@ -1,0 +1,302 @@
+import { createRequire } from "node:module";
+import { lstatSync, readdirSync, realpathSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { applyArtifactReclaim, dryRunArtifactReclaim, scanContentSync, type ArtifactItem, type ArtifactReclaimResult } from "./artifactReclaim.js";
+import { gcControl, GcRefusal, type GcItem, type GcResult, type GcSkip } from "./gc.js";
+import { ORPHAN_RECLAIM_META_PREFIX } from "./orphanMeta.js";
+import { DAY_MS, orphanKeysOf, planOrphanReclaim, type OrphanFkRow, type OrphanPlan, type OrphanPlannedGroup, type OrphanSkip } from "./orphanReclaim.js";
+import { exportAndDeleteOrphanRows, ORPHAN_EXPORT_DIR } from "./orphanRows.js";
+import type { ControlStore } from "./store.js";
+import { controlRepoKey } from "../panel/controlOptions.js";
+import { readProjectsFile } from "../panel/projectsFile.js";
+
+/**
+ * #670 orphan GC, Slice A (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §4, R2.1, R2.5-R2.12, R3.1-R3.6):
+ * `orca gc --orphans`. The dry run is the CLI's, read-only; the apply is the panel's (the store's only writer), in this
+ * order, so a reclaimed group never leaves a file nothing names (I2):
+ *
+ *   plan (rows + artifacts + files, held to a fixpoint) -> exclusive artifacts -> run trees and workspaces -> re-plan
+ *   under the gate -> export + delete the rows in one transaction -> the durable record.
+ *
+ * A file or artifact that cannot go holds its group: the rows stay and a later apply completes it.
+ */
+export const ORPHAN_REGISTRY_META_KEY = `${ORPHAN_RECLAIM_META_PREFIX}Registry`;
+export const ORPHAN_LOG_META_KEY = `${ORPHAN_RECLAIM_META_PREFIX}Log`;
+export const ORPHAN_RECORD_META_PREFIX = `${ORPHAN_RECLAIM_META_PREFIX}ed:`;
+export const ORPHAN_LOG_KEPT = 20;
+/** R2.10: an export is kept this long after its pass (at least the default TTL). */
+export const ORPHAN_EXPORT_KEEP_MS = 30 * DAY_MS;
+
+export interface OrphanGcOptions {
+  olderThanDays: number;
+  includeUncleaned?: boolean;
+  groupId?: string;
+  now?: number;
+}
+
+export interface OrphanRegistry { mode: "file"; path: string; keys: ReadonlySet<string> }
+
+export interface OrphanGcLogEntry {
+  at: number; trigger: "explicit"; olderThanDays: number; exportPath: string | null;
+  groups: Array<[string, string, number]>; held: Record<string, number>;
+  workspaceBytes: number; runBytes: number; artifactBytes: number;
+  fkRepaired: Array<{ runId: string; seq: number; tokens: number | null }>;
+}
+
+export interface OrphanGcResult {
+  dryRun: boolean;
+  registry: { mode: "file"; path: string; keys: number };
+  /** Dry run: what an apply would delete. Apply: what it deleted. */
+  groups: OrphanPlannedGroup[];
+  skipped: OrphanSkip[];
+  skippedByReason: Array<{ reason: string; count: number }>;
+  rows: Record<string, number>;
+  retained: Record<string, number>;
+  files: { items: GcItem[]; bytes: number };
+  artifacts: { items: ArtifactItem[]; bytes: number };
+  fkRepair: OrphanFkRow[];
+  notRepaired: OrphanFkRow[];
+  exportPath: string | null;
+  lastPass: OrphanGcLogEntry | null;
+}
+
+/** The registry the panel booted with (R2.1, R3.1); null when no file-mode panel ever recorded one. */
+export function recordedRegistry(db: Pick<DatabaseSync, "prepare">): { mode: "file"; path: string } | null {
+  const row = db.prepare("SELECT value FROM meta WHERE key=?").get(ORPHAN_REGISTRY_META_KEY) as { value: unknown } | undefined;
+  if (row === undefined) return null;
+  try {
+    const value = JSON.parse(String(row.value)) as { mode?: unknown; path?: unknown };
+    return value.mode === "file" && typeof value.path === "string" && value.path !== "" ? { mode: "file", path: value.path } : null;
+  } catch { return null; }
+}
+
+/** R3.1: written at every file-mode panel boot, whatever the settings say. */
+export function recordRegistry(store: ControlStore, projectsFile: string): void {
+  store.transaction(() => {
+    store.db.prepare("INSERT INTO meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(ORPHAN_REGISTRY_META_KEY, JSON.stringify({ mode: "file", path: projectsFile }));
+  });
+}
+
+/** The registered keys of a projects file; refused (never "nothing is registered") when it is missing or invalid. */
+export function registryKeysOf(path: string, mounted: readonly string[] = []): OrphanRegistry {
+  const read = readProjectsFile(path);
+  if (read.kind !== "valid") throw new GcRefusal("orphan-registry-unreadable", `the projects file the panel uses (${path}) is ${read.kind === "missing" ? "missing" : "invalid"}; nothing is planned when the registry cannot be read`);
+  const keys = new Set<string>([...read.config.projects.map((entry) => controlRepoKey(entry.id)), ...(read.config.multiDirProjects ?? []).map((entry) => controlRepoKey(entry.id)), ...mounted]);
+  return { mode: "file", path, keys };
+}
+
+export function readOrphanLog(db: Pick<DatabaseSync, "prepare">): OrphanGcLogEntry[] {
+  const row = db.prepare("SELECT value FROM meta WHERE key=?").get(ORPHAN_LOG_META_KEY) as { value: unknown } | undefined;
+  if (row === undefined) return [];
+  try { const value = JSON.parse(String(row.value)) as unknown; return Array.isArray(value) ? value as OrphanGcLogEntry[] : []; } catch { return []; }
+}
+
+/** One planning step's inputs: the store as a reader, the files and the artifacts (dry or applying). */
+interface Planner {
+  db: Pick<DatabaseSync, "prepare">;
+  stateDir: string;
+  registry: OrphanRegistry;
+  options: OrphanGcOptions;
+  now: number;
+  /** Groups held before the scan (the apply's `expect`, or a failed file step). */
+  held: Map<string, { reason: string; detail?: string }>;
+  repoResolver?: (repoId: string) => string | null;
+}
+
+interface FullPlan { plan: OrphanPlan; artifacts: ArtifactReclaimResult | null; files: GcResult | null }
+
+/** Rows, then artifacts and files for that set; a hold found in either re-plans, to a fixpoint (each pass only shrinks). */
+async function planFully(p: Planner): Promise<FullPlan> {
+  for (let round = 0; ; round += 1) {
+    const plan = planOrphanReclaim(p.db, { registry: p.registry.keys, now: p.now, olderThanDays: p.options.olderThanDays,
+      ...(p.options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(p.options.groupId === undefined ? {} : { groupId: p.options.groupId }), held: p.held });
+    if (plan.planned.length === 0) return { plan, artifacts: null, files: null };
+    const selected = new Set(plan.planned.map((group) => group.groupId));
+    const before = p.held.size;
+    const artifacts = dryRunArtifactReclaim({ db: p.db as DatabaseSync, stateDir: p.stateDir, groupIds: selected, olderThanDays: 0, keepLast: 0, now: p.now,
+      ...(p.options.includeUncleaned === true ? { includeUncleaned: true } : {}) });
+    const holdAll = (reason: string, detail?: string) => { for (const id of selected) if (!p.held.has(id)) p.held.set(id, { reason, ...(detail === undefined ? {} : { detail }) }); };
+    if (artifacts.scan.incomplete !== null) holdAll("artifact-scan-incomplete", artifacts.scan.incomplete);
+    else heldByArtifactContents(p, plan, artifacts);
+    const files = await gcControl({ stateDir: p.stateDir, apply: false, olderThanDays: 0, keepLast: 0, now: p.now, groupIds: selected, absentRepositories: true, noAgeFloor: true,
+      ...(p.options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(p.repoResolver === undefined ? {} : { repoResolver: p.repoResolver }) });
+    for (const skip of files.skipped) holdForFile(p.held, skip, selected);
+    if (p.held.size === before || round >= 8) return { plan, artifacts, files };
+  }
+}
+
+function holdForFile(held: Map<string, { reason: string; detail?: string }>, skip: GcSkip, selected: ReadonlySet<string>): void {
+  if (skip.groupId === undefined || !selected.has(skip.groupId) || held.has(skip.groupId)) return;
+  held.set(skip.groupId, { reason: `file-held:${skip.reason}`, detail: skip.path ?? skip.runId });
+}
+
+/**
+ * Spec §2.3: an artifact that stays (held by something live) and whose contents name a selected group's key holds that
+ * group. An artifact nothing names (`unreferenced`) is not a reader and does not hold.
+ */
+function heldByArtifactContents(p: Planner, plan: OrphanPlan, artifacts: ArtifactReclaimResult): void {
+  const index = new Map<string, string>();
+  for (const group of plan.planned) for (const key of [group.groupId, ...group.runs, ...group.flows, ...group.handoffs]) index.set(key, group.groupId);
+  for (const row of p.db.prepare("SELECT hash, group_id FROM execution_snapshots WHERE group_id IN (SELECT value FROM json_each(?))").all(JSON.stringify(plan.planned.map((g) => g.groupId))) as Array<{ hash: unknown; group_id: unknown }>) index.set(String(row.hash), String(row.group_id));
+  for (const skip of artifacts.skipped) {
+    if (skip.reason === "unreferenced") continue;
+    const content = scanContentSync(p.stateDir, skip.artifactId, index);
+    if ("missing" in content) continue;
+    if ("unreadable" in content) {
+      for (const group of plan.planned) if (!p.held.has(group.groupId)) p.held.set(group.groupId, { reason: "artifact-scan-incomplete", detail: skip.artifactId });
+      return;
+    }
+    for (const key of content.keys) {
+      const groupId = index.get(key)!;
+      if (!p.held.has(groupId)) p.held.set(groupId, { reason: index.get(key) !== undefined && key.length === 64 ? "shared-snapshot" : "named-by-artifact", detail: skip.artifactId });
+    }
+  }
+}
+
+function summarize(skipped: readonly OrphanSkip[]): Array<{ reason: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const skip of skipped) counts.set(skip.reason, (counts.get(skip.reason) ?? 0) + 1);
+  return [...counts].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+}
+
+function resultOf(dryRun: boolean, registry: OrphanRegistry, full: FullPlan, lastPass: OrphanGcLogEntry | null, applied?: { groups: OrphanPlannedGroup[]; files: GcItem[]; artifacts: ArtifactItem[]; exportPath: string | null; rows: Record<string, number>; fkRepair: OrphanFkRow[]; skipped: OrphanSkip[] }): OrphanGcResult {
+  const files = applied?.files ?? full.files?.planned ?? [];
+  const artifacts = applied?.artifacts ?? full.artifacts?.planned ?? [];
+  const skipped = applied?.skipped ?? full.plan.skipped;
+  return {
+    dryRun, registry: { mode: registry.mode, path: registry.path, keys: registry.keys.size },
+    groups: applied?.groups ?? full.plan.planned, skipped, skippedByReason: summarize(skipped),
+    rows: applied?.rows ?? full.plan.rows, retained: full.plan.retained,
+    files: { items: files, bytes: files.reduce((sum, item) => sum + item.bytes, 0) },
+    artifacts: { items: artifacts, bytes: artifacts.reduce((sum, item) => sum + item.bytes, 0) },
+    fkRepair: applied?.fkRepair ?? full.plan.fkRepair, notRepaired: full.plan.notRepaired,
+    exportPath: applied?.exportPath ?? null, lastPass,
+  };
+}
+
+/** `orca gc --orphans` without `--apply`: the store read-only, the registry the panel recorded (R3.1). */
+export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOptions, repoResolver?: (repoId: string) => string | null): Promise<OrphanGcResult> {
+  let stateDir: string;
+  try { stateDir = realpathSync(stateDirPath); }
+  catch (error) { throw new GcRefusal("control-state-dir-missing", `${stateDirPath}: ${(error as Error).message}`); }
+  const dbPath = join(stateDir, "control.sqlite");
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+  let db: DatabaseSync;
+  try { db = new DatabaseSync(dbPath, { readOnly: true }); }
+  catch (error) { throw new GcRefusal("control-store-unreadable", `${dbPath}: ${(error as Error).message}`); }
+  try {
+    db.exec("PRAGMA busy_timeout=5000");
+    const recorded = recordedRegistry(db);
+    if (recorded === null) throw new GcRefusal("registry-source-unknown", "no file-mode panel has recorded its projects file in this store; start the panel in file mode (orca panel) once, then run this again. A store only ever served by `--repo` panels is never reclaimable");
+    const registry = registryKeysOf(recorded.path);
+    const now = options.now ?? Date.now();
+    const full = await planFully({ db, stateDir, registry, options, now, held: new Map(), ...(repoResolver === undefined ? {} : { repoResolver }) });
+    return resultOf(true, registry, full, readOrphanLog(db).at(-1) ?? null);
+  } finally { db.close(); }
+}
+
+export interface OrphanApplyDeps {
+  store: ControlStore;
+  registry: OrphanRegistry;
+  /** The admission gate's synchronous section (the panel's `mutate`). */
+  gate: <T>(fn: () => T) => T;
+  pinned: ReadonlySet<string>;
+  repoResolver?: (repoId: string) => string | null;
+}
+
+/**
+ * The panel's apply (spec §4.2): plan as the dry run does, then keep only groups the person's dry run listed at the same
+ * revision (`expect`); delete artifacts, then files, then re-plan under the gate and delete the rows. Callers serialise.
+ */
+export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanGcOptions, expect: ReadonlyArray<{ groupId: string; revision: number }>): Promise<OrphanGcResult> {
+  const { store } = deps;
+  const now = options.now ?? Date.now();
+  const expected = new Map(expect.map((entry) => [entry.groupId, entry.revision]));
+  const held = new Map<string, { reason: string; detail?: string }>();
+  const expectHolds = () => {
+    for (const row of store.db.prepare("SELECT id, revision FROM groups").all() as Array<{ id: unknown; revision: unknown }>) {
+      const id = String(row.id), seen = expected.get(id);
+      if (seen === undefined) held.set(id, { reason: "not-in-dry-run" });
+      else if (seen !== Number(row.revision)) held.set(id, { reason: "changed-since-plan" });
+    }
+  };
+  expectHolds();
+  const planner: Planner = { db: store.db, stateDir: store.stateDir, registry: deps.registry, options, now, held, ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }) };
+  const first = await planFully(planner);
+  const selected = new Set(first.plan.planned.map((group) => group.groupId));
+  let artifacts: ArtifactItem[] = [];
+  const files: GcItem[] = [];
+  if (selected.size > 0) {
+    // Exclusive artifacts first (the existing apply, scoped to the set, no age), inside the gate.
+    const reclaimed = deps.gate(() => applyArtifactReclaim(store, { groupIds: selected, olderThanDays: 0, keepLast: 0, now, pinned: deps.pinned,
+      ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}) }));
+    artifacts = reclaimed.removed;
+    for (const skip of reclaimed.skipped) if ((skip.reason === "remove-failed" || skip.reason === "artifact-path-unsafe") && skip.groupId !== undefined && selected.has(skip.groupId)) held.set(skip.groupId, { reason: `artifact-held:${skip.reason}`, detail: skip.artifactId });
+    // Then the run trees and workspaces (no --force; a dirty worktree holds its group).
+    const removed = await gcControl({ stateDir: store.stateDir, apply: true, olderThanDays: 0, keepLast: 0, now, groupIds: selected, absentRepositories: true, noAgeFloor: true,
+      ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }) });
+    files.push(...removed.removed);
+    for (const skip of removed.skipped) holdForFile(held, skip, selected);
+  }
+  // Re-plan under the gate (R2.6) and delete what still qualifies, with the export and the record, in one transaction.
+  return deps.gate(() => {
+    expectHolds();
+    const plan = planOrphanReclaim(store.db, { registry: deps.registry.keys, now, olderThanDays: options.olderThanDays,
+      ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(options.groupId === undefined ? {} : { groupId: options.groupId }), held });
+    // A group whose files are not all gone stays (I2): only groups every earlier step selected are deleted.
+    const groups = plan.planned.filter((group) => selected.has(group.groupId));
+    const late = plan.planned.filter((group) => !selected.has(group.groupId)).map((group): OrphanSkip => ({ groupId: group.groupId, repoId: group.repoId, reason: "not-in-first-plan" }));
+    const skipped = [...plan.skipped, ...late].sort((a, b) => a.groupId.localeCompare(b.groupId));
+    const runBytes = files.filter((item) => item.kind === "runs").reduce((sum, item) => sum + item.bytes, 0);
+    const workspaceBytes = files.filter((item) => item.kind === "workspaces").reduce((sum, item) => sum + item.bytes, 0);
+    const entry: OrphanGcLogEntry = { at: now, trigger: "explicit", olderThanDays: options.olderThanDays, exportPath: null,
+      groups: groups.map((group) => [group.groupId, group.repoId, group.archivedAt]), held: Object.fromEntries(summarize(skipped).map((s) => [s.reason, s.count])),
+      workspaceBytes, runBytes, artifactBytes: artifacts.reduce((sum, item) => sum + item.bytes, 0),
+      fkRepaired: plan.fkRepair.map((row) => ({ runId: row.runId ?? "", seq: row.seq ?? 0, tokens: row.tokens ?? null })) };
+    if (groups.length === 0 && plan.fkRepair.length === 0) {
+      return resultOf(false, deps.registry, { plan, artifacts: null, files: null }, readOrphanLog(store.db).at(-1) ?? null, { groups: [], files, artifacts, exportPath: null, rows: {}, fkRepair: [], skipped });
+    }
+    const keys = orphanKeysOf(groups);
+    const deletion = exportAndDeleteOrphanRows(store, keys, now, (exportPath) => {
+      entry.exportPath = exportPath;
+      // #666: a usage event whose run is gone, exported then deleted with the rest.
+      for (const row of plan.fkRepair) {
+        store.db.prepare("INSERT INTO orphan_export.usage_events SELECT * FROM main.usage_events WHERE rowid=?").run(row.rowid);
+        store.db.prepare("DELETE FROM usage_events WHERE rowid=?").run(row.rowid);
+      }
+      writeRecord(store, entry);
+    });
+    pruneExports(store.stateDir, now);
+    return resultOf(false, deps.registry, { plan, artifacts: null, files: null }, entry,
+      { groups, files, artifacts, exportPath: deletion.exportPath, rows: deletion.rows, fkRepair: plan.fkRepair, skipped });
+  });
+}
+
+/** R2.12: the uncapped compact record (one row per pass) and the capped detail log. */
+function writeRecord(store: ControlStore, entry: OrphanGcLogEntry): void {
+  const upsert = store.db.prepare("INSERT INTO meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+  if (entry.groups.length > 0) {
+    let key = `${ORPHAN_RECORD_META_PREFIX}${entry.at}`;
+    for (let n = 1; store.db.prepare("SELECT 1 FROM meta WHERE key=?").get(key) !== undefined; n++) key = `${ORPHAN_RECORD_META_PREFIX}${entry.at}-${n}`;
+    upsert.run(key, JSON.stringify(entry.groups.map(([groupId, repoId, archivedAt]) => [groupId, repoId, archivedAt, entry.at])));
+  }
+  // Each log entry is bounded: the group list is the compact record's; the log keeps the first 50 ids.
+  const bounded = { ...entry, groups: entry.groups.slice(0, 50) };
+  upsert.run(ORPHAN_LOG_META_KEY, JSON.stringify([...readOrphanLog(store.db), bounded].slice(-ORPHAN_LOG_KEPT)));
+}
+
+/** R2.10 / R3.6: exports older than the keep window are removed; only names this module writes are candidates. */
+export function pruneExports(stateDir: string, now: number): string[] {
+  const dir = join(stateDir, ORPHAN_EXPORT_DIR);
+  const removed: string[] = [];
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return removed; }
+  for (const name of names) {
+    const match = /^(\d{13,})(?:-\d+)?\.sqlite$/.exec(name);
+    if (match === null || now - Number(match[1]) < ORPHAN_EXPORT_KEEP_MS) continue;
+    const path = join(dir, name);
+    try { if (lstatSync(path).isFile()) { unlinkSync(path); removed.push(path); } } catch { /* stays; the next apply retries */ }
+  }
+  return removed;
+}

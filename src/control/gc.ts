@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { realpath, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isTerminalRunState } from "./budget.js";
@@ -51,6 +51,16 @@ export interface GcOptions {
   includeUncleaned?: boolean;
   /** Only runs of this group are considered. */
   groupId?: string;
+  /** #670 orphan GC: only runs of these groups are considered (the groups one orphan reclaim deletes). */
+  groupIds?: ReadonlySet<string>;
+  /**
+   * #670 orphan GC spec R2.5 / R3.4: a workspace whose repository is ABSENT (the path and the worktree's gitdir are gone,
+   * on the state directory's own device) is a plain directory -- no registration is left to clean. Never for a run the
+   * driver did not finish cleaning (`--include-uncleaned`). Anything else unreadable stays `repository-unreadable`.
+   */
+  absentRepositories?: boolean;
+  /** #670 spec R2.6: the caller already applied the age (orphan GC's group predicate); no second floor from mtimes. */
+  noAgeFloor?: boolean;
   /** The clock, ms since the epoch (tests). */
   now?: number;
   /** A group's repoId → its registered path, for runs that recorded no `drive.targetRepo` (the projects file). */
@@ -275,6 +285,7 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
       continue;
     }
     if (options.groupId !== undefined && run.groupId !== options.groupId) continue;
+    if (options.groupIds !== undefined && !options.groupIds.has(run.groupId)) continue;
     const group = groups.get(run.groupId);
     const touchedAt = touchOf(byName.get(runId), workspaceByName.get(runId), run.body);
     candidates.push({ runId, run, group, runsDir: byName.get(runId), workspacesDir: workspaceByName.get(runId), touchedAt, skip: basicSkip(run, group, options.includeUncleaned === true) });
@@ -296,7 +307,7 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
   for (const candidate of candidates) {
     if (candidate.skip !== undefined) { skipped.push({ runId: candidate.runId, path: null, ...groupIdOf(candidate.runId), ...candidate.skip }); continue; }
     if (kept.has(candidate.runId)) { skipped.push({ runId: candidate.runId, path: null, ...groupIdOf(candidate.runId), reason: "keep-last" }); continue; }
-    if (candidate.touchedAt >= cutoff) {
+    if (options.noAgeFloor !== true && candidate.touchedAt >= cutoff) {
       skipped.push({ runId: candidate.runId, path: null, ...groupIdOf(candidate.runId), reason: "too-recent", detail: new Date(candidate.touchedAt).toISOString() });
       continue;
     }
@@ -323,8 +334,11 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
         try { if (await registeredWorktree(repo, candidate.workspacesDir.path, self)) { registered = repo; break; } }
         catch { unreadable.push(repo); }
       }
+      const absent = unreadable.length > 0 && options.absentRepositories === true && !uncleaned
+        && unreadable.every((repo) => repositoryAbsent(repo, candidate.workspacesDir!.path, stateDir));
       if (registered !== null) planned.push({ item: { ...item, worktree: true }, worktreeRepo: registered });
-      else if (unreadable.length > 0) skipped.push({ runId: candidate.runId, path: candidate.workspacesDir.path, reason: "repository-unreadable", detail: unreadable.join(", ") });
+      else if (absent) planned.push({ item, worktreeRepo: null });
+      else if (unreadable.length > 0) skipped.push({ runId: candidate.runId, path: candidate.workspacesDir.path, ...groupIdOf(candidate.runId), reason: "repository-unreadable", detail: unreadable.join(", ") });
       else planned.push({ item, worktreeRepo: null });
     }
   }
@@ -338,6 +352,7 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
   const repos: string[] = [];
   for (const run of runs.values()) {
     if (options.groupId !== undefined && run.groupId !== options.groupId) continue;
+    if (options.groupIds !== undefined && !options.groupIds.has(run.groupId)) continue;
     for (const repo of repoCandidates(run, groups.get(run.groupId), options.repoResolver)) if (!repos.includes(repo)) repos.push(repo);
   }
   const unregisterPlanned: GcWorktreeEntry[] = [];
@@ -405,6 +420,33 @@ function summarizeSkips(skipped: readonly GcSkip[]): GcSkipReason[] {
   return [...reasons.entries()]
     .map(([reason, entry]) => ({ reason, count: entry.count, groups: entry.groups.size }))
     .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+}
+
+/**
+ * #670 spec R3.4: the repository is absent -- its path is ENOENT, the workspace's `.git` file names a gitdir that is ENOENT
+ * too, and the nearest existing ancestor of the repository path is on the state directory's device (an unmounted
+ * volume's mount point is not, so a missing volume stays "unreadable", never "absent").
+ */
+export function repositoryAbsent(repo: string, workspace: string, stateDir: string): boolean {
+  const missing = (path: string): boolean => { try { lstatSync(path); return false; } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; } };
+  if (!missing(repo)) return false;
+  let gitdir: string | null = null;
+  try {
+    const text = readFileSync(join(workspace, ".git"), "utf8");
+    const match = /^gitdir:\s*(.+)$/m.exec(text);
+    if (match === null) return false;
+    gitdir = match[1]!.trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false; // a .git directory (a clone) or unreadable
+  }
+  if (gitdir !== null && !missing(gitdir)) return false;
+  let ancestor = dirname(repo);
+  while (missing(ancestor)) {
+    const parent = dirname(ancestor);
+    if (parent === ancestor) return false;
+    ancestor = parent;
+  }
+  try { return statSync(ancestor).dev === statSync(stateDir).dev; } catch { return false; }
 }
 
 /** When the run last moved: its `endedAt` (stamped on entering a terminal state), else the directory's own mtime. */
