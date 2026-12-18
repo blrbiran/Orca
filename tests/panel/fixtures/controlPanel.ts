@@ -35,6 +35,7 @@ import type { AgentsView } from "../../../src/control/executionPort.js";
 import { FIXTURE_AGENT_ID, PANEL_OPERATOR, fixtureResolutionFor, seedPanelOperator } from "../../control/fixtures/agents.js";
 import { resolveGroupSelections } from "../../../src/control/agentFreeze.js";
 import { login, quietPanelAuth, seedUser, type Session } from "./auth.js";
+import { insertCommittedCheckpoint } from "../../control/fixtures/committedCheckpoint.js";
 
 export const GROUP = "grp-1";
 
@@ -301,7 +302,7 @@ export async function settleRecoverableWork(panel: Panel, runId: string, checkpo
   const handoff = await writeArtifact(store, `handoff-${runId}`, canonicalBytes(packet));
   const candidate = { checkpointId, groupId: GROUP, workItemId: run.workItemId, taskId: run.taskId, runId, generation: run.generation, graphVersion: run.graphVersion, targetVersion: run.targetVersion, usageHighWater: 0, result: "partial", artifacts: [], snapshot: null, handoff, missing: [], unresolvedRequestIds: [], stopProof: null, terminalOutcome: "cancelled" };
   store.transaction(() => {
-    store.db.prepare("INSERT INTO checkpoints(id,run_id,hash,body) VALUES (?,?,?,?)").run(checkpointId, runId, sha256Canonical(candidate), canonicalBytes(candidate).toString("utf8"));
+    insertCommittedCheckpoint(store, runId, checkpointId, candidate);
     store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, checkpointId, recoverable: true }), runId);
   });
 }

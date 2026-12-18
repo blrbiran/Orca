@@ -3,7 +3,7 @@ import {persistRecoveryArtifact} from "./savedResultRecoveryPackage.js";
 import {sha256Canonical} from "./canonicalJson.js";
 import {createHash} from "node:crypto";
 import { hasObservedUsage, readRun, saveRun } from "./budget.js";
-import { persistCanonicalCheckpoint, verifyCandidateArtifacts } from "./checkpoints.js";
+import { persistCheckpoint, verifyCandidateArtifacts } from "./checkpoints.js";
 import { hashPayload } from "./commands.js";
 import { ControlError } from "./errors.js";
 import { peerFailureLogLine } from "./ccloopPort.js";
@@ -542,7 +542,7 @@ export async function landedUnrecorded(deps: ExecutionDriverDeps, run: DriverRun
 
 /**
  * H-settle (spec §11 C2 as corrected by §13.2 C-1, I-1): an external segment -- the snapshot archive and the
- * canonical checkpoint file, both idempotent -- then ONE transaction: the checkpoint row, `checkpointId` and
+ * checkpoint file (persistCheckpoint, the one writer: tester #717), both idempotent -- then ONE transaction: the checkpoint row, `checkpointId` and
  * `recoverable`, the recoverable (or unrecoverable) accounting of `terminaliseRun`, the request's settlement
  * and the group's stop state. Never `commitCandidate`, whose `releaseRunReserve` would give the held
  * commitment back.
@@ -566,7 +566,7 @@ export async function settleHandoffCheckpointWithOperations(deps: ExecutionDrive
   };
   candidate.checkpointId = `settle-${runId}-${hashPayload(candidate).slice(0, 16)}`;
   await verifyCandidateArtifacts(store, candidate, runRepository(deps, run));
-  const persisted = await persistCanonicalCheckpoint(store, candidate);
+  const persisted = await persistCheckpoint(store, candidate);
   const settled = write(deps, () => {
     const request = readHandoffRequest(store, run.groupId, requestId).request;
     if (!ADOPTABLE_STATES.includes(request.state)) return false;

@@ -5,7 +5,7 @@ import { groupStopState, readStopIntent } from "../../src/control/stopIntent.js"
 import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { createWebWakeHandlers, deliverScheduledStart, nextClaimableTask, settleProviderAttempt } from "../../src/control/webDispatch.js";
 import { deliverSchedulerWakes } from "../../src/control/dispatch.js";
-import { canonicalBytes, sha256Canonical } from "../../src/control/canonicalJson.js";
+import { canonicalBytes } from "../../src/control/canonicalJson.js";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { add, subtract } from "../../src/control/budget.js";
 import { dimensions, zero } from "../../src/control/commands.js";
@@ -14,6 +14,7 @@ import type { WebFixtureTask } from "./fixtures/web.js";
 import type { CapabilityViewV1, CommandSuccessV1 } from "../../src/control/webProtocol.js";
 import type { Amount } from "../../src/control/types.js";
 import type { ControlStore } from "../../src/control/store.js";
+import { insertCommittedCheckpoint } from "./fixtures/committedCheckpoint.js";
 
 const ACCEPTED_AT = "2026-09-20T10:00:00.000Z";
 /** The default `complex-1m` grant for one task; `attempts` and `sessions` are the smallest dimensions. */
@@ -163,8 +164,7 @@ async function recoverablePredecessor(ctx: Ctx, taskId: string, used: Amount = U
     const candidate = { checkpointId, groupId: "g", workItemId: taskId, taskId, runId, generation: run.generation,
       graphVersion: run.graphVersion, targetVersion: run.targetVersion, usageHighWater: 0, result: "partial",
       artifacts: [], snapshot: null, missing: [], unresolvedRequestIds: [], stopProof: null, terminalOutcome: "cancelled" };
-    h.store.db.prepare("INSERT INTO checkpoints(id,run_id,hash,body) VALUES (?,?,?,?)")
-      .run(checkpointId, runId, sha256Canonical(candidate), canonicalBytes(candidate).toString("utf8"));
+    insertCommittedCheckpoint(h.store, runId, checkpointId, candidate);
     const work = workRow(h.store, taskId);
     saveWorkRow(h.store, taskId, { ...work, status: "held", pendingRunId: null,
       grant: { work: clamp(work.grant.work, usage.work), handoff: clamp(work.grant.handoff, usage.handoff) } });

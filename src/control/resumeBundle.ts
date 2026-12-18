@@ -3,10 +3,10 @@ import { constants } from "node:fs";
 import { lstat, open, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import type { ControlStore } from "./store.js";
-import type { ArtifactRef } from "./types.js";
+import type { ArtifactRef, Candidate } from "./types.js";
 import { readRun } from "./runRecord.js";
 import { readArtifact } from "./archive.js";
-import { readCommittedCheckpoint } from "./checkpoints.js";
+import { committedCheckpoint } from "./committedCheckpoint.js";
 import { ControlError } from "./errors.js";
 import { privateDirectory, syncDirectory } from "./paths.js";
 import { snapshotSchema } from "./snapshot.js";
@@ -67,17 +67,16 @@ async function rereadRegular(path: string, expectedHash?: string): Promise<Buffe
   return bytes;
 }
 
-/** The predecessor's committed checkpoint, verified against the `checkpoints` row's hash -- the identity check
- * both `exportResumeBundle` and `readExistingResumeBundle` need before doing anything else with it. */
+/** The predecessor's committed checkpoint, verified by its stored bytes (committedCheckpoint, tester #717) -- the identity
+ * check both `exportResumeBundle` and `readExistingResumeBundle` need before doing anything else with it. The bundle
+ * carries those bytes and their hash as they are; it never re-serialises them. */
 async function readVerifiedCheckpoint(
   store: ControlStore, predecessorRunId: string,
-): Promise<{ checkpoint: Awaited<ReturnType<typeof readCommittedCheckpoint>>; checkpointBytes: Buffer; checkpointHash: string }> {
-  const checkpoint = await readCommittedCheckpoint(store, predecessorRunId);
-  const checkpointBytes = Buffer.from(JSON.stringify(checkpoint));
-  const checkpointHash = sha256(checkpointBytes);
-  const row = store.db.prepare("SELECT hash FROM checkpoints WHERE id=? AND run_id=?").get(checkpoint.checkpointId, checkpoint.runId);
-  if (!row || String(row.hash) !== checkpointHash) throw new ControlError("checkpoint-hash-mismatch");
-  return { checkpoint, checkpointBytes, checkpointHash };
+): Promise<{ checkpoint: Candidate; checkpointBytes: Buffer; checkpointHash: string }> {
+  const run = readRun(store, predecessorRunId);
+  if (!run.checkpointId) throw new ControlError("checkpoint-not-committed");
+  const { candidate, bytes, hash } = committedCheckpoint(store, predecessorRunId, run.checkpointId);
+  return { checkpoint: candidate, checkpointBytes: bytes, checkpointHash: hash };
 }
 
 export async function exportResumeBundle(store: ControlStore, input: { predecessorRunId: string; newSourceDir: string }, deps: ResumeBundleDependencies = {}): Promise<InputCheckpointV1> {

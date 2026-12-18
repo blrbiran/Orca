@@ -10,6 +10,7 @@ import { subtract } from "../../src/control/budget.js";
 import { dimensions, zero } from "../../src/control/commands.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
 import type { Amount } from "../../src/control/types.js";
+import { insertCommittedCheckpoint } from "./fixtures/committedCheckpoint.js";
 
 const ACCEPTED_AT = "2026-09-20T10:00:00.000Z";
 const WORK_GRANT: Amount = { tokens: 3_000_000, activeMs: 14_400_000, attempts: 3, sessions: 3 };
@@ -84,8 +85,7 @@ function settleRecoverable(store: ControlStore, deps: StopDeps, runId: string): 
     result: "partial", artifacts: [], snapshot: null, missing: [], unresolvedRequestIds: [], stopProof: null,
     terminalOutcome: "cancelled",
   };
-  store.db.prepare("INSERT INTO checkpoints(id,run_id,hash,body) VALUES (?,?,?,?)")
-    .run(checkpointId, runId, sha256Canonical(candidate), canonicalBytes(candidate).toString("utf8"));
+  insertCommittedCheckpoint(store, runId, checkpointId, candidate);
   store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, checkpointId, recoverable: true }), runId);
   return { taskId: run.taskId, predecessorRunId: runId, checkpointId };
 }

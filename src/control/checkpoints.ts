@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { open, readFile } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { ControlStore } from "./store.js";
@@ -13,6 +13,7 @@ import { privateDirectory, syncDirectory, assertRegular } from "./paths.js";
 import { candidateSchema } from "./schema.js";
 import { hashPayload } from "./commands.js";
 import { canonicalBytes } from "./canonicalJson.js";
+import { committedCheckpoint } from "./committedCheckpoint.js";
 export interface CommitDependencies {
  afterArchive?:()=>Promise<void>;
  afterTransaction?:()=>Promise<void>;
@@ -59,17 +60,24 @@ export async function acceptanceEvidence(store:ControlStore,runId:string):Promis
  if(drive===undefined || drive===null || drive.noChange===undefined || drive.noChange===null) return false;
  return canonicalBytes(drive.noChange).toString()===canonicalBytes(proof.noChange).toString();
 }
-/** Handoff delivery spec §13.2 C-1 (preflight I11): the atomic staging write both checkpoint persisters share,
- * parameterized by the byte form each one owns (`JSON.stringify(c)` here, `canonicalBytes(c)` for the H-settle
- * writer) -- everything after the write differs in how each one treats an existing file, so it stays put. */
+/** The atomic staging write of persistCheckpoint: a fsynced private temp file, renamed into place by the caller. */
 async function writeCheckpointStaging(dir:string,bytes:Buffer):Promise<string> {
  const temp=join(dir,".staging-"+randomUUID());
  const file=await open(temp,"wx",0o600);try{await file.writeFile(bytes);await file.sync();}finally{await file.close();}
  return temp;
 }
-async function persistImmutableCheckpoint(store:ControlStore,c:Candidate):Promise<{checkpointId:string;hash:string}> {
+/**
+ * Tester #717: the one checkpoint writer (commitCandidate's, and the handoff settle's in driverHandoff.ts). Its file is
+ * the immutable identity of the checkpoint: the row's body is these bytes and its hash is their sha256, which every
+ * reader checks through committedCheckpoint. Idempotent on an equal candidate: an existing file holding the same
+ * candidate -- in this writer's form, or the canonicalBytes form the handoff settle wrote before 2026-12-19 -- is
+ * the checkpoint, its own bytes kept; a different valid candidate under the id is checkpoint-id-conflict.
+ */
+export async function persistCheckpoint(store:ControlStore,candidate:Candidate):Promise<{checkpointId:string;hash:string;body:string}> {
+ const c=candidateSchema.parse(candidate);
  const dir=privateDirectory(join(store.stateDir,"checkpoints",c.runId)),path=join(dir,c.checkpointId+".json");
  const bytes=Buffer.from(JSON.stringify(c));
+ const stored=(file:Buffer)=>({checkpointId:c.checkpointId,hash:createHash("sha256").update(file).digest("hex"),body:file.toString("utf8")});
  const temp=await writeCheckpointStaging(dir,bytes);
  let published=false;
  try {
@@ -78,16 +86,17 @@ async function persistImmutableCheckpoint(store:ControlStore,c:Candidate):Promis
   store.assertOwner();
   if(existsSync(path)) {
    assertRegular(path);const previous=readFileSync(path);
-   if(previous.equals(bytes)) return {checkpointId:c.checkpointId,hash:createHash("sha256").update(bytes).digest("hex")};
+   if(previous.equals(bytes)) return stored(bytes);
+   let parsed:unknown,valid=false;try{parsed=JSON.parse(previous.toString());valid=true;}catch{}
+   if(valid&&hashPayload(parsed)===hashPayload(c)) return stored(previous);
    if(store.db.prepare("SELECT id FROM checkpoints WHERE id=?").get(c.checkpointId)) throw new ControlError("checkpoint-id-conflict");
-   let valid=false;try{JSON.parse(previous.toString());valid=true;}catch{}
    if(valid) throw new ControlError("checkpoint-id-conflict");
    // Retain evidence from pre-atomic writers without treating a torn file as a
    // committed checkpoint or allowing replacement of a different valid object.
    renameSync(path,join(dir,".interrupted-"+randomUUID()));
   }
   renameSync(temp,path);published=true;syncDirectory(dir);
-  return {checkpointId:c.checkpointId,hash:createHash("sha256").update(bytes).digest("hex")};
+  return stored(bytes);
  } finally {
   if(!published){try{unlinkSync(temp);}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}}
  }
@@ -97,7 +106,7 @@ export async function commitCandidate(store:ControlStore,c:Candidate,deps:Commit
  await verifyCandidateArtifacts(store,c,deps.resolveRepository);
  const accepted=await acceptanceEvidence(store,c.runId);
  const commit=async()=>{
- const reference=await persistImmutableCheckpoint(store,c);await deps.afterArchive?.();
+ const {body,...reference}=await persistCheckpoint(store,c);await deps.afterArchive?.();
  return store.transaction(()=>{
   const previous=store.db.prepare("SELECT hash,body FROM checkpoints WHERE id=?").get(c.checkpointId);
   if(previous){if(previous.hash!==reference.hash || hashPayload(JSON.parse(String(previous.body)))!==hashPayload(c)) throw new ControlError("checkpoint-id-conflict");return reference;}
@@ -105,7 +114,7 @@ export async function commitCandidate(store:ControlStore,c:Candidate,deps:Commit
   if(run.state==="settled") throw new ControlError("checkpoint-run-settled");
   const pending=store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(c.runId,run.highWater);
   const settled=!!c.stopProof && c.unresolvedRequestIds.length===0 && !pending && !run.unknown.work && !run.unknown.handoff && hasObservedUsage(store,run);
-  store.db.prepare("INSERT INTO checkpoints VALUES (?,?,?,?)").run(c.checkpointId,c.runId,reference.hash,JSON.stringify(c));
+  store.db.prepare("INSERT INTO checkpoints VALUES (?,?,?,?)").run(c.checkpointId,c.runId,reference.hash,body);
   if(settled) releaseRunReserve(store,c.runId,c.stopProof!);
   run=readRun(store,c.runId);run.checkpointId=c.checkpointId;
   // Ruling (2026-09-22, §6.3 correction): `recoverable` answers one question -- can this
@@ -151,20 +160,10 @@ export function readUncommittedCheckpoint(store:ControlStore,runId:string,checkp
 export function readCommittedCheckpointSync(store:ControlStore,runId:string):Candidate {
  const run=readRun(store,runId);
  if(!run.checkpointId)throw new ControlError("checkpoint-not-committed");
- const row=store.db.prepare("SELECT hash,body FROM checkpoints WHERE id=? AND run_id=?").get(run.checkpointId,runId);
- if(!row)throw new ControlError("checkpoint-not-committed");
- const path=join(store.stateDir,"checkpoints",runId,run.checkpointId+".json");assertRegular(path);const bytes=readFileSync(path);
- if(createHash("sha256").update(bytes).digest("hex")!==row.hash||!bytes.equals(Buffer.from(String(row.body))))throw new ControlError("checkpoint-hash-mismatch");
- return JSON.parse(bytes.toString()) as Candidate;
+ return committedCheckpoint(store,runId,run.checkpointId).candidate;
 }
 export async function readCommittedCheckpoint(store:ControlStore,runId:string):Promise<Candidate> {
- const run=readRun(store,runId);
- if(!run.checkpointId) throw new ControlError("checkpoint-not-committed");
- const row=store.db.prepare("SELECT hash,body FROM checkpoints WHERE id=? AND run_id=?").get(run.checkpointId,runId);
- if(!row) throw new ControlError("checkpoint-not-committed");
- const path=join(store.stateDir,"checkpoints",runId,run.checkpointId+".json");assertRegular(path);const bytes=await readFile(path);
- if(createHash("sha256").update(bytes).digest("hex")!==row.hash || !bytes.equals(Buffer.from(String(row.body)))) throw new ControlError("checkpoint-hash-mismatch");
- return JSON.parse(bytes.toString());
+ return readCommittedCheckpointSync(store,runId);
 }
 
 /** Business acceptance can arrive after final accounting; never settle twice. */
@@ -211,20 +210,3 @@ export function completeAcceptedAttempt(store:ControlStore,runId:string):void {
  saveWork(store,run.groupId,work as never);
 }
 
-/**
- * Handoff delivery spec §13.2 C-1 (controller decision): a handoff checkpoint's file and its row body are one and
- * the same canonical bytes, and its hash is sha256Canonical(candidate) -- the only identity that
- * readCommittedCheckpoint (file == body), exportResumeBundle (JSON.stringify(JSON.parse(file))) and
- * assertPredecessor (sha256Canonical) all accept. persistImmutableCheckpoint's JSON.stringify(c) keeps the
- * schema's key order and fails assertPredecessor by construction. Idempotent on equal bytes.
- */
-export async function persistCanonicalCheckpoint(store:ControlStore,candidate:Candidate):Promise<{checkpointId:string;hash:string;body:string}> {
- const c=candidateSchema.parse(candidate),bytes=canonicalBytes(c),hash=createHash("sha256").update(bytes).digest("hex");
- const dir=privateDirectory(join(store.stateDir,"checkpoints",c.runId)),path=join(dir,c.checkpointId+".json");
- const same=():boolean=>{assertRegular(path);if(!readFileSync(path).equals(bytes))throw new ControlError("checkpoint-id-conflict");return true;};
- if(existsSync(path)&&same())return {checkpointId:c.checkpointId,hash,body:bytes.toString("utf8")};
- const temp=await writeCheckpointStaging(dir,bytes);
- store.assertOwner();
- if(existsSync(path)){unlinkSync(temp);same();}else{renameSync(temp,path);syncDirectory(dir);}
- return {checkpointId:c.checkpointId,hash,body:bytes.toString("utf8")};
-}

@@ -6,6 +6,7 @@ import { amountSchema, artifactSchema, candidateSchema, idSchema, safeInteger } 
 import { canonicalBytes } from "./canonicalJson.js";
 import { ControlError } from "./errors.js";
 import { evidenceRowState } from "./archive.js";
+import { committedCheckpoint } from "./committedCheckpoint.js";
 import { isBoundStoppedRun } from "./driveRecord.js";
 import type { ControlStore } from "./store.js";
 import type { Amount, ArtifactRef, Candidate, Grant } from "./types.js";
@@ -152,15 +153,11 @@ function validateStopProof(store: ControlStore, run: SettlementRun, c: Candidate
 }
 function storedCheckpoint(store: ControlStore, run: SettlementRun): { c: Candidate; hash: string } {
   if (!run.checkpointId) throw new Error("checkpoint-missing");
-  const row = store.db.prepare("SELECT hash,body FROM checkpoints WHERE id=? AND run_id=?").get(run.checkpointId, run.runId);
-  if (!row) throw new Error("checkpoint-missing");
-  const path = join(store.stateDir, "checkpoints", run.runId, `${run.checkpointId}.json`);
-  if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink()) throw new Error("checkpoint-path");
-  const bytes = readFileSync(path), c = candidateSchema.parse(JSON.parse(bytes.toString()));
-  if (createHash("sha256").update(bytes).digest("hex") !== row.hash || !bytes.equals(Buffer.from(String(row.body)))) throw new Error("checkpoint-hash");
+  // Tester #717: verified by its stored bytes, through the one helper every checkpoint reader uses.
+  const { candidate, hash } = committedCheckpoint(store, run.runId, run.checkpointId), c = candidateSchema.parse(candidate);
   candidateIdentity(c, run);
   if (c.checkpointId !== run.checkpointId) throw new Error("checkpoint-identity");
-  return { c, hash: String(row.hash) };
+  return { c, hash };
 }
 
 /** Recompute every non-usage handoff condition, rather than trusting the failureCode string. */

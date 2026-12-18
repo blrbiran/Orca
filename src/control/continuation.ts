@@ -1,6 +1,6 @@
 import { hasTokenPolicy, inheritedWorkUsage } from "./fundedAllowance.js";
 import { refuseFlowChild } from "../flow/groups.js";
-import type { Grant } from "./types.js";
+import type { Candidate, Grant } from "./types.js";
 import { finiteCommitment, remainingBudget } from "./tokenPolicy.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -12,8 +12,8 @@ import { applyCommand, dimensions, fits, zero } from "./commands.js";
 import { readBudgetProposal, readGroup, readWork, saveGroup, saveWork } from "./queries.js";
 import { add, readGroupBody, readRun, setAllocationStates, subtract, type RunRecord } from "./budget.js";
 import { ControlError } from "./errors.js";
-import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
-import { readCommittedCheckpointSync } from "./checkpoints.js";
+import { canonicalBytes } from "./canonicalJson.js";
+import { committedCheckpoint } from "./committedCheckpoint.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { idSchema, operatorNoteSchema, safeInteger, type OperatorNote } from "./schema.js";
 import { refuseClarifying } from "./requirementRecords.js";
@@ -152,6 +152,9 @@ function assertPredecessor(store: ControlStore, groupId: string, work: Continuat
   if (!run || run.groupId !== groupId || run.workItemId !== work.workItemId || run.taskId !== work.taskId) throw unrecoverable();
   if (run.state !== "settled-recoverable" || run.recoverable !== true || run.checkpointId !== checkpointId) throw unrecoverable();
   if (work.currentRunId !== predecessorRunId) throw unrecoverable();
+  // Tester #717: the checkpoint is verified by its stored bytes (committedCheckpoint), whichever writer stored it.
+  let candidate: Candidate;
+  try { candidate = committedCheckpoint(store, predecessorRunId, checkpointId).candidate; } catch { throw unrecoverable(); }
   // A ceiling wait belongs to allowance recovery, not held handoff registration. Verify the
   // committed source before directing the operator to its existing authorized action.
   const waiting = work as ContinuationWork & {
@@ -163,8 +166,6 @@ function assertPredecessor(store: ControlStore, groupId: string, work: Continuat
     const wait = cause === "group" && waiting.usagePause === undefined ? waiting.groupCapStop
       : cause === "pause-line" && waiting.groupCapStop === undefined ? waiting.usagePause : undefined;
     if (wait?.runId === predecessorRunId) {
-      let candidate: ReturnType<typeof readCommittedCheckpointSync>;
-      try { candidate = readCommittedCheckpointSync(store, predecessorRunId); } catch { throw unrecoverable(); }
       if (candidate.checkpointId !== checkpointId || candidate.runId !== predecessorRunId || candidate.groupId !== groupId
         || candidate.workItemId !== work.workItemId || candidate.taskId !== work.taskId || candidate.result !== "partial"
         || candidate.snapshot == null || !Array.isArray(candidate.missing) || candidate.missing.length !== 0) throw unrecoverable();
@@ -172,11 +173,8 @@ function assertPredecessor(store: ControlStore, groupId: string, work: Continuat
       if (detail !== null) throw new ControlError("work-already-active", detail);
     }
   }
-  const checkpoint = store.db.prepare("SELECT run_id,hash,body FROM checkpoints WHERE id=?").get(checkpointId);
-  if (!checkpoint || String(checkpoint.run_id) !== predecessorRunId) throw unrecoverable();
-  const candidate = JSON.parse(String(checkpoint.body)) as { checkpointId: string; runId: string; taskId: string; result: string };
   if (candidate.checkpointId !== checkpointId || candidate.runId !== predecessorRunId || candidate.taskId !== work.taskId
-    || sha256Canonical(candidate) !== String(checkpoint.hash) || candidate.result !== "partial") throw unrecoverable();
+    || candidate.result !== "partial") throw unrecoverable();
   if (work.status !== "held") throw new ControlError("work-already-active", work.workItemId);
   return run;
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ControlError } from "../../src/control/errors.js";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
+import { committedCheckpoint } from "../../src/control/committedCheckpoint.js";
 import { INSPECT_UNKNOWN_LIMIT, createExecutionDriver, stepA1, stepA2 } from "../../src/control/executionDriver.js";
 import { blockRun } from "../../src/control/driverCore.js";
 import { HANDOFF_EXTRA_GRACE_MS } from "../../src/control/driverHandoff.js";
@@ -52,7 +53,8 @@ describe("a running run under handoff-stop (spec §3 accepted row, §11 C2/C3, �
       expect(committedAndUsed(t)).toEqual(ledgerBefore);
       const row = t.h.store.db.prepare("SELECT hash,body FROM checkpoints WHERE id=?").get(run.checkpointId)!;
       const checkpoint = JSON.parse(String(row.body));
-      expect(String(row.hash)).toBe(sha256Canonical(checkpoint));
+      // Tester #717 (superseding spec §13.2 C-1's sha256Canonical): the identity is the stored bytes, as every reader checks.
+      expect(committedCheckpoint(t.h.store, runId, run.checkpointId)).toMatchObject({ hash: String(row.hash), candidate: checkpoint });
       expect(checkpoint).toMatchObject({ result: "partial", missing: [], unresolvedRequestIds: [], terminalOutcome: "executing" });
       expect(git(t.repo, "rev-parse", "refs/heads/orca/g")).toBe(tip);
       expect(readStopIntent(t.h.store, "g")!.state).toBe("handoff-complete");

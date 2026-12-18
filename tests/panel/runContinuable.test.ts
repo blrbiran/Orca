@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { WebControlService } from "../../src/control/webService.js";
 import { settleHandoffRequest } from "../../src/control/stopIntent.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
-import { canonicalBytes, sha256Canonical } from "../../src/control/canonicalJson.js";
+import { canonicalBytes } from "../../src/control/canonicalJson.js";
 import { writeArtifact } from "../../src/control/archive.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { runViewSchema } from "../../src/control/webProtocol.js";
@@ -11,6 +11,7 @@ import { webFixture } from "../control/fixtures/web.js";
 import type { ControlStore } from "../../src/control/store.js";
 import type { FakeBehaviour } from "../control/fixtures/driverPort.js";
 import { requestState, stop, work, type Harness } from "../control/fixtures/handoffHarness.js";
+import { insertCommittedCheckpoint } from "../control/fixtures/committedCheckpoint.js";
 
 // Handoff delivery spec §13.1 C-4 (human ruling 2026-09-25, an online contract change): `RunViewV1.continuable`
 // is true only for a run a handoff stopped -- persisted `settled-recoverable` holding a checkpoint whose
@@ -47,7 +48,7 @@ async function handedOff(result: "partial" | "complete", outcome: "settled-recov
     generation: run.generation, graphVersion: run.graphVersion, targetVersion: run.targetVersion, usageHighWater: run.highWater,
     result, artifacts: [], snapshot: null, handoff, missing: [], unresolvedRequestIds: [], stopProof: null, terminalOutcome: "cancelled",
   };
-  h.store.db.prepare("INSERT INTO checkpoints(id,run_id,hash,body) VALUES (?,?,?,?)").run(checkpointId, runId, sha256Canonical(candidate), canonicalBytes(candidate).toString("utf8"));
+  insertCommittedCheckpoint(h.store, runId, checkpointId, candidate);
   h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, checkpointId, recoverable: outcome === "settled-recoverable" }), runId);
   return { h, runId };
 }

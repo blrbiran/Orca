@@ -131,6 +131,31 @@ describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { tim
     } finally { await t.h.dispose(); }
   });
 
+  // Tester #717: a ceiling checkpoint is written by commitCandidate (JSON.stringify bytes); assertPredecessor compared
+  // sha256Canonical, so it refused every such checkpoint once its task was held. RED on 3e40f67f with
+  // continuation-predecessor-unrecoverable. Mutation: restore the sha256Canonical comparison in assertPredecessor -> red.
+  it("a held task whose predecessor is a ceiling checkpoint registers its continuation (#717)", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 0, cause: "group", nextPhase: "verify" };
+    const t = await harness(3 * M, knobs);
+    try {
+      const driver = t.driver();
+      const first = await t.claim();
+      knobs.workTokens = t.body(first).liveCeiling.tokens - 100_000;
+      await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
+      await driver.stop();
+      const checkpointId = t.body(first).checkpointId as string;
+      const row = t.h.store.db.prepare("SELECT hash,body FROM checkpoints WHERE id=?").get(checkpointId)!;
+      expect(String(row.body)).toBe(JSON.stringify(JSON.parse(String(row.body)))); // commitCandidate's byte form
+      // The task parked as held (the commitment kept, no budget wait), as a handoff-stopped task is.
+      const body = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='a'").get()!.body));
+      body.status = "held"; delete body.groupCapStop; delete body.usagePause; delete body.allowancePredecessorRunId;
+      t.h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id='g' AND id='a'").run(JSON.stringify(body));
+      const next = await t.service.continueTask(t.h.taskCommand("continue-task", "a", { predecessorRunId: first, checkpointId }) as never);
+      expect(next).not.toMatchObject({ error: { code: "continuation-predecessor-unrecoverable" } });
+      expect(next).toMatchObject({ result: expect.anything() });
+    } finally { await t.h.dispose(); }
+  });
+
   it("at the pause line it waits, and decide-usage continue continues it", async () => {
     const knobs: Knobs = { exhausted: true, workTokens: 10_400_000, cause: "pause-line", nextPhase: "execute" };
     const t = await harness(100 * M, knobs);

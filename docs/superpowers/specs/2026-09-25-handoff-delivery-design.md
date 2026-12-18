@@ -312,3 +312,14 @@ Appended by the change-sized runs P2 implementer (Orca session `3ba26002`, branc
 unchanged. Pointer only: `2026-11-19-change-sized-runs-design.md` (its §5.4, §5.5.3, and its "Correction (2026-11-19, change-sized
 runs P2 as built against ccloop P1)") is what ships. C2 ("archives the snapshot the way stepE does"): that snapshot is v2; a continuation of a v2 predecessor needs a ccloop that reads it, else A2 blocks `resume-predecessor-snapshot-v2-unsupported`. Applies only to a run whose A2 found a ccloop advertising
 `features.attemptRef "v1"`; every other run behaves as this spec says.
+
+### Correction (2026-12-19, tester #717, base 3e40f67f)
+
+§13.2 C-1 chose canonical bytes and `sha256Canonical` for the H-settle checkpoint because three readers checked
+checkpoint identity three different ways. That left `commitCandidate`'s checkpoints (ceiling stops) failing
+`assertPredecessor` by construction. The identity of a committed checkpoint is now its stored bytes: the file equals the
+row's body and hashes to the row's hash (`src/control/committedCheckpoint.ts`), and every reader -- `readCommittedCheckpoint`
+(sync and async), `exportResumeBundle`, `assertPredecessor`, `usageSettlement`'s stored checkpoint -- verifies through
+it; none re-serialises. `persistCanonicalCheckpoint` is removed; H-settle uses the one writer, `persistCheckpoint`
+(`JSON.stringify` of the parsed candidate), which adopts an existing same-candidate file in either byte form. Rows
+written either way before this keep verifying, and a resume bundle's `checkpoint-<hash>` id is unchanged for them.

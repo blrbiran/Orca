@@ -7,12 +7,12 @@ import { candidateCase } from "./fixtures/candidate.js";
 import { ControlService } from "../../src/control/service.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { createStartingRun, readFrozenSnapshot } from "../../src/control/webDispatch.js";
-import { canonicalBytes, sha256Canonical } from "../../src/control/canonicalJson.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
 // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
 import { agentsView, caps, resolvedAs } from "./fixtures/store.js";
 import type { ExecutionPort,StartEnvelope } from "../../src/control/executionPort.js";
 import { recordUsage } from "../../src/control/usage.js";
+import { insertCommittedCheckpoint } from "./fixtures/committedCheckpoint.js";
 
 describe("continuation claims",{timeout:30000},()=>{
   it("creates a fresh run and reserves predecessor grant minus cumulative without resetting used",async()=>{
@@ -57,7 +57,7 @@ describe("continuation claims",{timeout:30000},()=>{
           cumulative:{work:{tokens:0,activeMs:0,attempts:0,sessions:0},handoff:{tokens:0,activeMs:0,attempts:0,sessions:0}},unknown:{work:false,handoff:false},
         }));
         const candidate={checkpointId,groupId:"g",workItemId:"a",taskId:"a",runId,generation:1,graphVersion:1,targetVersion:work.targetVersion,usageHighWater:0,result:"partial",artifacts:[],snapshot:null,missing:[],unresolvedRequestIds:[],stopProof:null,terminalOutcome:"cancelled"};
-        h.store.db.prepare("INSERT INTO checkpoints(id,run_id,hash,body) VALUES (?,?,?,?)").run(checkpointId,runId,sha256Canonical(candidate),canonicalBytes(candidate).toString("utf8"));
+        insertCommittedCheckpoint(h.store,runId,checkpointId,candidate);
         h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id='g' AND id='a'").run(JSON.stringify({...JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='a'").get()!.body)),status:"held",currentRunId:runId,pendingRunId:null}));
       });
       const note={text:"please also update the changelog",scope:"next-attempt"} as const,resumed=resumeFlowChildInTransaction(h.store,"g",revision,note);

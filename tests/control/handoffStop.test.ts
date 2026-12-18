@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canonicalBytes, sha256Canonical } from "../../src/control/canonicalJson.js";
-import { persistCanonicalCheckpoint } from "../../src/control/checkpoints.js";
+import { createHash } from "node:crypto";
+import { persistCheckpoint } from "../../src/control/checkpoints.js";
+import { committedCheckpoint } from "../../src/control/committedCheckpoint.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
 import {
   freezeRun, handoffRequestFromOutbox, readHandoffRequest, readStopIntent, saveHandoffRequest, settleCompletedRunRequestInTransaction,
@@ -110,7 +111,9 @@ describe("a stop never loses its brake over one contradictory run (spec §13.1 C
   });
 });
 
-describe("a handoff checkpoint is stored as canonical bytes (spec §13.2 C-1)", () => {
+// Tester #717 (superseding spec §13.2 C-1's canonical-bytes writer): a handoff checkpoint is written by the one checkpoint
+// writer; its identity is its stored bytes, which committedCheckpoint verifies, so no reader depends on the byte form.
+describe("a handoff checkpoint is stored by the one checkpoint writer (#717)", () => {
   const candidate = (runId: string, checkpointId = `settle-${runId}-0123456789abcdef`): Candidate => ({
     groupId: "g", workItemId: "a", taskId: "a", runId, generation: 1, graphVersion: 1, targetVersion: 1, checkpointId, usageHighWater: 2,
     result: "partial", artifacts: [{ artifactId: "x", hash: "a".repeat(64) }], snapshot: { artifactId: "s", hash: "b".repeat(64) }, missing: [],
@@ -118,23 +121,23 @@ describe("a handoff checkpoint is stored as canonical bytes (spec §13.2 C-1)", 
     terminalOutcome: "executing", handoff: { artifactId: "h", hash: "d".repeat(64) },
   });
 
-  it("writes the file as canonicalBytes and answers sha256Canonical, the identity all three readers accept, and a replay is a no-op", async () => {
+  it("writes the file as the row's body under its sha256, which committedCheckpoint verifies, and a replay is a no-op", async () => {
     const { t, runIds: [runId] } = await stopped(); try {
       const c = candidate(runId!);
-      const first = await persistCanonicalCheckpoint(t.h.store, c);
+      const first = await persistCheckpoint(t.h.store, c);
       const path = join(t.h.store.stateDir, "checkpoints", runId!, `${c.checkpointId}.json`);
-      expect(readFileSync(path).equals(canonicalBytes(c))).toBe(true);
-      expect(first).toEqual({ checkpointId: c.checkpointId, hash: sha256Canonical(c), body: canonicalBytes(c).toString("utf8") });
-      // exportResumeBundle hashes JSON.stringify(JSON.parse(file)); on canonical bytes that is the same hash.
-      expect(Buffer.from(JSON.stringify(JSON.parse(readFileSync(path, "utf8")))).equals(canonicalBytes(c))).toBe(true);
-      expect(await persistCanonicalCheckpoint(t.h.store, c)).toEqual(first);
+      const bytes = readFileSync(path);
+      expect(first).toEqual({ checkpointId: c.checkpointId, hash: createHash("sha256").update(bytes).digest("hex"), body: bytes.toString("utf8") });
+      t.h.store.db.prepare("INSERT INTO checkpoints(id,run_id,hash,body) VALUES (?,?,?,?)").run(first.checkpointId, runId!, first.hash, first.body);
+      expect(committedCheckpoint(t.h.store, runId!, c.checkpointId)).toMatchObject({ hash: first.hash, candidate: c });
+      expect(await persistCheckpoint(t.h.store, c)).toEqual(first);
     } finally { await t.h.dispose(); }
   });
 
-  it("refuses different bytes under an id already written", async () => {
+  it("refuses a different candidate under an id already written", async () => {
     const { t, runIds: [runId] } = await stopped(); try {
-      await persistCanonicalCheckpoint(t.h.store, candidate(runId!));
-      await expect(persistCanonicalCheckpoint(t.h.store, { ...candidate(runId!), usageHighWater: 3 })).rejects.toThrow("checkpoint-id-conflict");
+      await persistCheckpoint(t.h.store, candidate(runId!));
+      await expect(persistCheckpoint(t.h.store, { ...candidate(runId!), usageHighWater: 3 })).rejects.toThrow("checkpoint-id-conflict");
       expect(existsSync(join(t.h.store.stateDir, "checkpoints", runId!))).toBe(true);
     } finally { await t.h.dispose(); }
   });

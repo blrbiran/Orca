@@ -7,7 +7,6 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveGroupSelections } from "../../src/control/agentFreeze.js";
-import { sha256Canonical } from "../../src/control/canonicalJson.js";
 import { continuationWakeBody } from "../../src/control/continuation.js";
 import { buildFlowStepPlanSource } from "../../src/control/flowStepPlan.js";
 import { ORCHESTRATION_ACTOR } from "../../src/control/orchestration.js";
@@ -21,6 +20,7 @@ import { parentGroupBody } from "../../src/flow/parent.js";
 import { insertFlowRun } from "../../src/flow/store.js";
 import type { FlowStep } from "../../src/flow/template/schema.js";
 import { profileSnapshot, webFixture } from "../control/fixtures/web.js";
+import { insertCommittedCheckpoint } from "../control/fixtures/committedCheckpoint.js";
 
 const failControl = vi.hoisted(() => ({ resumeBudgetFailureFor: null as string | null }));
 
@@ -118,7 +118,7 @@ function completeStop(h: World["h"], childGroupId: string, runId: string, state:
   h.store.db.prepare("UPDATE runs SET active=0, body=? WHERE id=?").run(JSON.stringify({ ...JSON.parse(String(runRow.body)), state, recoverable: state === "settled-recoverable", checkpointId }), runId);
   if (checkpointId !== null) {
     const checkpoint = { checkpointId, runId, taskId: run.taskId, result: "partial" };
-    h.store.db.prepare("INSERT INTO checkpoints VALUES (?,?,?,?)").run(checkpointId, runId, sha256Canonical(checkpoint), JSON.stringify(checkpoint));
+    insertCommittedCheckpoint(h.store, runId, checkpointId, checkpoint);
   }
   const workRow = h.store.db.prepare("SELECT id,body FROM work_items WHERE group_id=?").get(childGroupId)!;
   h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id=? AND id=?").run(JSON.stringify({ ...JSON.parse(String(workRow.body)), status: "held", currentRunId: runId }), childGroupId, String(workRow.id));
