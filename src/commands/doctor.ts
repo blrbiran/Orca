@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { contextOf, envOf, report, runChecks, STATUS_CHECKS, type Check, type CheckContext, type StatusCheck } from "./status.js";
 import type { CommandIo, ParsedArgs } from "./types.js";
 import { storageIdentifier, storageRefusalMessage } from "./storageIdentifier.js";
+import { groupCommands } from "./groupCommands.js";
 
 /**
  * CLI v2 spec §8: `orca doctor` -- status's checks plus slower ones, and one line per failure saying what to do.
@@ -234,8 +235,11 @@ async function orphanReclaimDates(stateDir: string): Promise<string> {
       const due = Object.entries(readAutoState(db).seen).map(([groupId, seen]) => ({ groupId, at: seen.firstSeenAt + ttl * 86_400_000 }))
         .sort((a, b) => a.at - b.at);
       if (due.length === 0) return "";
-      const listed = due.slice(0, 3).map((entry) => `${storageIdentifier(entry.groupId)} from ${new Date(entry.at).toISOString().slice(0, 10)}`).join(", ");
-      return `; automatic reclaim may delete ${listed}${due.length > 3 ? ` and ${due.length - 3} more` : ""} (keep one: orca orchestration set --orphan-hold <group>)`;
+      const shown = due.slice(0, 3);
+      const listed = shown.map((entry) => `${storageIdentifier(entry.groupId)} from ${new Date(entry.at).toISOString().slice(0, 10)}`).join(", ");
+      // #727: the hold command names the groups listed, not a `<group>` placeholder.
+      const hold = groupCommands("orca orchestration set --orphan-hold", shown.map((entry) => storageIdentifier(entry.groupId)));
+      return `; automatic reclaim may delete ${listed}${due.length > 3 ? ` and ${due.length - 3} more` : ""} (keep one: ${hold})`;
     } finally { db.close(); }
   } catch { return ""; }
 }

@@ -105,8 +105,9 @@ describe("#670 Slot A: orphan-groups check", () => {
     } finally { db.close(); }
     const check = await orphanGroupsCheck(ctxFor(w.stateDir, w.projectsFile));
     expect(check.fact).toContain("automatic reclaim may delete g1 from 2027-01-17");
-    expect(check.fact).toContain("--orphan-hold");
-    expect(check.fact).not.toContain("<dir>");
+    // #727: the hold command names the listed group, not a `<group>` placeholder. Mutation: print `--orphan-hold <group>` -> red.
+    expect(check.fact).toContain("(keep one: orca orchestration set --orphan-hold g1)");
+    expect(check.fact).not.toMatch(/<dir>|<group>|<groupId>/);
   });
 
   it("is ok without orphans, but unknown without a store", async () => {
