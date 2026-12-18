@@ -193,6 +193,21 @@ export function budgetHeadroomLines(body: unknown): string[] {
   return [`warning: ${warning}: ${n} ready task${n === 1 ? "" : "s"} wait${n === 1 ? "s" : ""} for budget -- the group's headroom is 0${figures}; claimed when a running lane ends, or raise the limit: orca group set-limit ${typeof groupId === "string" ? groupId : "<group>"} --limit <higher> --as-person`];
 }
 /**
+ * Tester #726: an archived (or closed) group's stored lifecycle fields -- the status it was archived at, its stop, its
+ * task counts and its orchestration -- are history, not the group's state now. The brief's text view sets them under one
+ * `as archived:` heading after the rest; a live group's text and every group's --json keep them in place.
+ */
+const ARCHIVED_HISTORY_KEYS = ["storedState", "stopMode", "stopState", "counts", "orchestration"] as const;
+function briefText(body: unknown): string {
+  // Tester #741: the runs under way have their own lines; the generic dump does not print them again.
+  const state = field(body, "state");
+  if (state !== "archived" && state !== "closed") return text(body, "", new Set(["activeRuns"]));
+  const history = Object.fromEntries(ARCHIVED_HISTORY_KEYS.flatMap((key) => field(body, key) === undefined ? [] : [[key, field(body, key)]]));
+  const rest = text(body, "", new Set(["activeRuns", ...ARCHIVED_HISTORY_KEYS]));
+  return Object.keys(history).length === 0 ? rest : `${rest}\nas ${state}:\n${text(history, "  ")}`;
+}
+
+/**
  * Tester #500: `card` is printed through compact()'s 160-character cut, which truncated a first failure's `next`
  * command. Its cause and whole command get their own lines; with no `next`, the cause alone (never an empty `next:`).
  */
@@ -1013,8 +1028,7 @@ export const READ_ROWS: CommandDef[] = [
       const groupId = field(body, "groupId"), acceptance = field(body, "acceptance") as Parameters<typeof acceptanceLines>[1];
       const costs = (field(body, "costOutliers") as TaskCost[] | undefined) ?? [];
       return [...firstFailureLines(body), ...groupProblemLines(body as Parameters<typeof groupProblemLines>[0]),
-        // Tester #741: the runs under way have their own lines below; the generic dump does not print them again.
-        text(body, "", new Set(["activeRuns"])), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []),
+        briefText(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []),
         ...activeRunLines(field(body, "activeRuns") as Parameters<typeof activeRunLines>[0]), ...requirementRecoveryLines(body), ...deliveryOrderDroppedLines(body), ...acceptedConflictLines(field(body, "requirement")), ...ideaShapeLines(field(body, "requirement")), ...criterionAmendmentLines(field(body, "requirement")), ...budgetHeadroomLines(body), ...(note === undefined ? [] : phaseEndBudgetLines(note.runIds, note.asOf)),
         // Tester follow-up K, item 2: the acceptance line show prints, with its full-suite warning.
         ...(typeof groupId === "string" ? acceptanceLines(groupId, acceptance, (field(body, "requirementReview") as { state?: string } | undefined)?.state) : []),
