@@ -7,6 +7,7 @@
 import { groupCapWait } from "../../src/control/usagePause.js";
 import { describe, expect, it } from "vitest";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
+import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { driverHarness, git } from "../control/fixtures/driverHarness.js";
 import { cli, fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
 
@@ -174,4 +175,67 @@ describe("a blocked task's budget wait: group show's next and the brief's first 
       await expectBudgetWaitRendered(t, "stopped over its expectation", ["orca task retry g a --as-person"]);
     } finally { await t.h.dispose(); }
   });
+});
+
+// #668 remainder: the Overview's "needs you" (controlOverview.ts) decided a group's problems and a parked task's budget wait
+// by its own reading of the records, so it could disagree with the summary's groupProblems and the card's firstFailure
+// for the same store -- e.g. an acceptance whose only failure is a pending test change was a group problem with a
+// person-only answer, yet no Overview row and needsYou false. The Overview now takes both from the same derivations.
+describe("the Overview's needs-you agrees with the group's problems and the card's budget wait (#668)", { timeout: 60_000 }, () => {
+  /** The overview's group-level problem rows (task-attention, the group's Problems region, no task) and its flag. */
+  function overviewOf(t: Harness): { needsYou: boolean | undefined; reasons: string[] } {
+    const overview = readControlOverview(t.h.store, "e");
+    const group = overview.groups.find((g) => g.groupId === "g");
+    const reasons = overview.steps.filter((s) => s.groupId === "g" && s.kind === "task-attention" && s.taskId === null
+      && s.destination.kind === "group" && s.destination.region === "problem").map((s) => s.reason);
+    return { needsYou: group?.needsYou, reasons };
+  }
+
+  const states: Array<[string, (t: Harness) => void]> = [
+    ["a requirement review that did not pass", (t) => patchGroup(t, { status: "review", requirementReview: NOT_PASSED })],
+    ["a failed acceptance and a review that did not pass", (t) => patchGroup(t, { status: "review", acceptance: FAILED, requirementReview: NOT_PASSED })],
+    // The disagreement this pins: a pending test change is a group problem whose only answer is a person's approval.
+    ["an acceptance waiting on a test-change approval", (t) => {
+      const tip = git(t.repo, "rev-parse", "main");
+      patchGroup(t, { status: "review", acceptance: { tip, result: "test-change-pending", commands: [], at: 1,
+        testChanges: { base: tip, paths: ["tests/a.test.ts"], weakeningSignals: [], digest: "d".repeat(64), pendingResult: "passed" } } });
+    }],
+    ["no problem", () => undefined],
+  ];
+  for (const [name, arrange] of states) {
+    it(`${name}: one row per served problem, and needs-you exactly when there is one`, async () => {
+      const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
+        patchWork(t, "a", { status: "done" }); patchWork(t, "b", { status: "done" });
+        arrange(t);
+        const served = (readGroupSummary(t.h.store, "g").groupProblems ?? []).map((p) => p.code);
+        // mutation: restore the overview's own acceptance rule (summary.acceptance.result === "failed") -> the
+        // test-change-pending case has no row and needsYou false, red here
+        expect(overviewOf(t)).toEqual({ needsYou: served.length > 0, reasons: served });
+      } finally { await t.h.dispose(); }
+    });
+  }
+
+  const waits: Array<[string, Record<string, unknown>]> = [
+    // The harness's group has no token limit, so the current limit already funds the parked task: group-cap-waiting.
+    ["parked at the group cap that the limit funds again", { status: "blocked", groupCapStop: { runId: "run-capped", at: 1, observedTokens: 2_900_000 } }],
+    ["at its pause line", { status: "blocked", usagePause: { line: 10, multiple: 1, usedTokens: 12, expectationTokens: 1, runId: "run-paused", at: 1 } }],
+    ["stopped over its expectation", { status: "blocked", usageStopped: { at: 1, principal: "user:owner" } }],
+    // A pause line beside a stale group-cap record: the card names the pause (budgetWaitOf checks it first), so the
+    // Overview must not skip the task as a cap wait budget can answer by itself.
+    ["at its pause line beside a group-cap record", { status: "blocked", usagePause: { line: 10, multiple: 1, usedTokens: 12, expectationTokens: 1, runId: "run-paused", at: 1 },
+      groupCapStop: { runId: "run-capped", at: 1, observedTokens: 2_900_000 } }],
+  ];
+  for (const [name, patch] of waits) {
+    it(`a task ${name}: the Overview needs you exactly when the card names a failure`, async () => {
+      const t = await driverHarness([{ taskId: "a" }]); try {
+        patchWork(t, "a", patch);
+        const failure = readGroupSummary(t.h.store, "g").card?.firstFailure ?? null;
+        const taskRows = readControlOverview(t.h.store, "e").steps.filter((s) => s.groupId === "g" && s.taskId === "a");
+        // mutation: in controlOverview.ts skip every blocked task with a groupCapStop when the cap wait is not limit/unknown
+        // (the overview's own rule, ignoring the pause budgetWaitCause checks first) -> the last case has no row, red here
+        expect(taskRows.length > 0).toBe(failure !== null);
+        expect(overviewOf(t).needsYou).toBe(failure !== null);
+      } finally { await t.h.dispose(); }
+    });
+  }
 });

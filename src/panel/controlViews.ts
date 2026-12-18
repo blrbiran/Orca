@@ -28,7 +28,7 @@ import { readAgentPreferences } from "../control/agentPreferences.js";
 import { liveUsageSchema, peerCode, sessionCleanupSchema } from "../control/ccloopPort.js";
 import { groupExecutionPending } from "../control/executionPending.js";
 import { nextClaimableTask } from "../control/webDispatch.js";
-import { ceilingStopExits, groupCapWait } from "../control/usagePause.js";
+import { ceilingStopExits, groupCapWait, type GroupCapWait } from "../control/usagePause.js";
 import { dependencyReady } from "../control/dependencyReady.js";
 import { readDebugMark } from "../control/debugGroup.js";
 import { dirWorkspaceOf, groupRepoId, readPlacement } from "../control/dirGroup.js";
@@ -1873,23 +1873,39 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
  * run's attempt (usagePause.ts ceilingStopExits). The group cap's raise is groupCapRaise's figure. Null with no wait.
  */
 function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, limitTokens: () => number | null):
-  { cause: "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting"; next: string[] } | null {
-  if (work?.status !== "blocked") return null;
+  { cause: BudgetWaitCause; next: string[] } | null {
+  let wait: GroupCapWait | null | undefined;
+  const capWait = (): GroupCapWait | null => wait === undefined ? (wait = groupCapWait(store, groupId)) : wait;
+  const cause = budgetWaitCause(work, capWait);
+  if (cause === null) return null;
   const accept = (): string[] => {
-    const command = ceilingStopExits(store, groupId, work)?.next.at(-1);
+    const command = ceilingStopExits(store, groupId, work!)?.next.at(-1);
     return command === undefined ? [] : [command];
   };
-  if (work.usagePause !== undefined) return { cause: "usage-paused", next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`,
+  if (cause === "usage-paused") return { cause, next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`,
     `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept()] };
-  if (work.usageStopped !== undefined) return { cause: "usage-stopped", next: [`orca task retry ${groupId} ${taskId} --as-person`] };
-  if (work.groupCapStop !== undefined) {
-    // #717/#718 spec 2026-12-18 D4: one group-level answer; nobody is asked while budget can come back without a person.
-    const wait = groupCapWait(store, groupId);
-    if (wait !== null && wait.state !== "limit" && wait.state !== "unknown") return { cause: "group-cap-waiting", next: accept() };
-    return { cause: "group-cap-reached",
-      next: [wait?.next ?? groupCapRaise(groupId, limitTokens(), (work.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()] };
-  }
-  return null;
+  if (cause === "usage-stopped") return { cause, next: [`orca task retry ${groupId} ${taskId} --as-person`] };
+  if (cause === "group-cap-waiting") return { cause, next: accept() };
+  return { cause, next: [capWait()?.next ?? groupCapRaise(groupId, limitTokens(), (work!.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()] };
+}
+
+export type BudgetWaitCause = "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting";
+
+/**
+ * #668: which budget wait a blocked task is in, null with none -- the one decision behind budgetWaitOf (the card's
+ * firstFailure, the task's budgetState.next) and the Overview's needs-you rule (controlOverview.ts), so a task the card
+ * names is never one the Overview skips. A pause line or an expectation stop is checked before a group-cap record.
+ * #717/#718 spec 2026-12-18 D4: a group-cap wait asks nobody while budget can come back without a person
+ * (`group-cap-waiting`); `capWait` is read only for a task with a group-cap record.
+ */
+export function budgetWaitCause(work: { status?: unknown; usagePause?: unknown; usageStopped?: unknown; groupCapStop?: unknown } | undefined,
+  capWait: () => GroupCapWait | null): BudgetWaitCause | null {
+  if (work?.status !== "blocked") return null;
+  if (work.usagePause !== undefined) return "usage-paused";
+  if (work.usageStopped !== undefined) return "usage-stopped";
+  if (work.groupCapStop === undefined) return null;
+  const wait = capWait();
+  return wait !== null && wait.state !== "limit" && wait.state !== "unknown" ? "group-cap-waiting" : "group-cap-reached";
 }
 
 /** The task's top-up lines (spec §2 "The board"); absent when it has none, so a view without one is as it was. */

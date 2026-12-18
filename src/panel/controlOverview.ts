@@ -6,12 +6,11 @@ import { multiDirOf } from "../control/multiGroup.js";
 import { readMultiLanding } from "../control/multiLandingRecord.js";
 import { readSpendCapBlock } from "../control/spendCaps.js";
 import { fullSuiteCommand } from "../control/fullSuite.js";
-import { deliveredAcceptanceProblem } from "../control/groupAcceptanceRecord.js";
 import { hasRequirementBlock } from "../control/requirementRecords.js";
 import { awaitingPersonConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import type { ImportDefaults } from "../control/planImport.js";
 import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type OverviewDestinationV1 } from "../control/webProtocol.js";
-import { BUSY_WORK, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
+import { BUSY_WORK, budgetWaitCause, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
 import { groupCapWait, type GroupCapWait } from "../control/usagePause.js";
 import { membershipIds, type MembershipRead } from "../control/groupMembershipProjection.js";
 
@@ -164,14 +163,12 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // Tester follow-up K, item 2 (human ruling ①): an acceptance that ran no full suite is a row while the project still
     // has none adopted -- a warning (not in PROBLEM_KINDS), so the group is not "needs you" for it.
     if (summary.acceptance?.warning === "full-suite-not-set" && !projectHasFullSuite(store, repoId)) add("acceptance-warning", groupId, repoId, "full-suite-not-set", groupDestination("problem"), "full-suite-not-set");
-    if (summary.acceptance?.result === "failed") add("task-attention", groupId, repoId, summary.acceptance.problem ?? "group-acceptance-failed", groupDestination("problem"), "acceptance-failed");
-    // Tester #334/#336: a requirement review that did not pass (cannot-judge, a failed or unprepared call, rounds used up)
-    // holds the group short of done until a person accepts it, reruns it or opens a fix -- theirs, like a failed acceptance.
-    // Delivery tail spec D3: a failed acceptance on the delivered commit is the person's too (waive or recheck).
-    const deliveredProblem = deliveredAcceptanceProblem(body);
-    if (deliveredProblem !== null) add("task-attention", groupId, repoId, deliveredProblem, groupDestination("problem"), "delivered-acceptance-failed");
-    const reviewProblemCode = summary.requirementReview?.problem;
-    if (reviewProblemCode !== undefined) add("task-attention", groupId, repoId, reviewProblemCode, groupDestination("problem"), "requirement-review-not-passed");
+    // #668: the group's own problems are the summary's groupProblems (controlViews.ts groupProblemsOf, the one derivation
+    // `group show`, `group brief` and the card render) -- one row each, never a reading of the records of its own. They are
+    // a failed (or test-change-pending) acceptance, the same on the delivered commit (delivery tail spec D3), a review fix
+    // that stopped, and a requirement review that did not pass (tester #334/#336): each holds the group short of done until
+    // a person answers it. The identity carries the first answer, which names the tip or commit, so two never merge.
+    for (const problem of summary.groupProblems ?? []) add("task-attention", groupId, repoId, problem.code, groupDestination("problem"), `group-problem:${problem.code}:${problem.next[0] ?? ""}`);
     // #337 §5.5 (human: 「不要卡在」): a folder or multi-directory group's review that did not pass is noted -- a warn row in
     // the group's Problems region, not in PROBLEM_KINDS: nothing waits on the person, and the group is not held.
     const reviewNoteCode = summary.requirementReview?.note;
@@ -184,10 +181,8 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
       // #717/#718 spec 2026-12-18 D4: a task parked at the group cap is not yours while budget can come back without you
       // (or the limit already funds it again); a spend cap that refuses it has its own row.
-      if (work.status === "blocked" && (work as { groupCapStop?: unknown }).groupCapStop !== undefined) {
-        capWait ??= groupCapWait(store, groupId);
-        if (capWait !== null && capWait.state !== "limit" && capWait.state !== "unknown") continue;
-      }
+      // #668: the card's own decision (controlViews.ts budgetWaitCause), so a task its firstFailure names is never skipped.
+      if (budgetWaitCause(work, () => capWait === undefined ? (capWait = groupCapWait(store, groupId)) : capWait) === "group-cap-waiting") continue;
       if (work.status === "blocked" || work.status === "held" || run?.state === "blocked") {
         if (run !== undefined) attendedRuns.add(run.runId);
         // The needs-you rule: a task the escalation ladder is still debugging or rerunning is Orca's, not yet yours.
