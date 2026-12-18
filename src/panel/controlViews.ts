@@ -2425,12 +2425,18 @@ export function readRunEntry(store: ControlStore, epoch: string, runId: string):
   const row = store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(runId);
   if (!row) throw new ControlError("run-not-found");
   const groupId = String(row.group_id);
-  const runs = groupStatusOf(store, groupId) === "clarifying"
-    ? runViews(store, groupId, Number(readRequirementGroup(store, groupId).graphVersion), null, readGroupSnapshot(store, groupId))
-    : readControlGroup(store, epoch, groupId).runs;
+  const runs = groupStatusOf(store, groupId) === "clarifying" ? clarifyingRunViews(store, groupId, readGroupSnapshot(store, groupId)) : readControlGroup(store, epoch, groupId).runs;
   const run = runs.find((entry) => entry.runId === runId);
   if (run === undefined) return blocked(`run-unreadable:${runId}`);
   return { schema: "orca-run-entry-v1", groupId, run };
+}
+/**
+ * A clarifying group (split or never split, archived or not) has no plan or proposal (N1 DR25): its runs are its
+ * requirement calls, validated against the requirement's graph version. The one rule readRunEntry and readRunEvidence
+ * share (found 2026-12-19: run show's evidence read refused such a group with requirement-not-split).
+ */
+function clarifyingRunViews(store: ControlStore, groupId: string, snapshot: ReturnType<typeof readGroupSnapshot>): RunViewV1[] {
+  return runViews(store, groupId, Number(readRequirementGroup(store, groupId).graphVersion), null, snapshot);
 }
 function groupStatusOf(store: ControlStore, groupId: string): unknown {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
@@ -3066,10 +3072,9 @@ export async function readRunEvidence(store: ControlStore, runId: string): Promi
     : undefined;
   if (!row) throw new ControlError("run-not-found");
   const groupId = String(row.group_id);
-  const proposal = readBudgetProposal(store, groupId);
-  const archived = readArchivedPlan(store, groupId);
   const snapshot = readGroupSnapshot(store, groupId);
-  runViews(store, groupId, archived.graphVersion, proposal, snapshot);
+  if (groupStatusOf(store, groupId) === "clarifying") clarifyingRunViews(store, groupId, snapshot);
+  else runViews(store, groupId, readArchivedPlan(store, groupId).graphVersion, readBudgetProposal(store, groupId), snapshot);
   const run = parseSnapshot(persistedRunSchema, snapshot.decodeRun(runId), `run-invalid:${runId}`);
   const entries = await Promise.all(evidenceRefs(store, runId, groupId, run).map(async ref => {
     const downloadUrl = `/api/control/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(ref.evidenceId)}`;

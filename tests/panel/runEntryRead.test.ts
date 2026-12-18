@@ -43,6 +43,21 @@ describe("one run's entry, read by its id (#374 c)", () => {
     } finally { await x.dispose(); }
   }, 30_000);
 
+  // Found 2026-12-19 on the live panel: `orca run show` of a requirement call still exited non-zero for a clarifying group
+  // (archived or not), because run show also reads runs/:runId/evidence and readRunEvidence read the plan and proposal,
+  // which a clarifying group does not have. Both readers now take the group's runs from one function.
+  it("a clarifying group's requirement call: its evidence manifest reads too", async () => {
+    const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }] });
+    try {
+      await x.until(() => x.round(1).state === "awaiting-answers");
+      const runId = x.runs()[0]!.runId;
+      await serve(x.store, async (get) => {
+        // mutation: read the plan and proposal for every group again -> 422 requirement-not-split, red
+        expect(await get(`runs/${runId}/evidence`)).toMatchObject({ status: 200, body: { schema: "orca-run-evidence-v1", runId } });
+      });
+    } finally { await x.dispose(); }
+  }, 30_000);
+
   it("a split group's run: the very entry the group view lists", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
     try {
