@@ -72,7 +72,11 @@ describe.skipIf(!realBinary)("the execution driver against real ccloop (spec §7
       expect(readdirSync(`${runtime.store.stateDir}.workspaces`).sort()).toEqual([`conflict-${reconciledId}`, `reconcile-${reconciledId}`]);
       expect(w.worktrees()).toEqual([`worktree ${w.repo}`]);
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("write <paths>" here).
-      expect(g(w.repo, "log", "-1", "--format=%s", reconciled[0]!.body.drive.landedCommit)).toMatch(/^write .* \(reconciled with [ab]\)$/);
+      // CORRECTION (2026-12-19): #720 prefixes the task id (`<taskId>: <goal>`), and a landing is one squashed commit with
+      // a single parent, the reconciled one included.
+      const landed = reconciled[0]!.body.drive.landedCommit;
+      expect(g(w.repo, "log", "-1", "--format=%s", landed)).toMatch(/^[ab]: write .* \(reconciled with [ab]\)$/);
+      expect(g(w.repo, "log", "-1", "--format=%P", landed).trim().split(" ")).toHaveLength(1);
       const a = runs.find((run) => run.task === "a")!, c = runs.find((run) => run.task === "c")!;
       expect(() => g(w.repo, "merge-base", "--is-ancestor", a.body.drive.landedCommit, c.body.drive.base)).not.toThrow();
       // Four ccloop runs (three tasks, one reconciliation), each planning and executing once. Only a and b
