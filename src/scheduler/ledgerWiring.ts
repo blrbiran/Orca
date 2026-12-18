@@ -43,14 +43,14 @@ export async function writeBoundThenCommit(
  * decisions belong in ITS copy's `.decisions/<its-run-id>.jsonl` (§8.0's first
  * row), which is a different file and a different author.
  *
- * ⚠️ This decision lands on W inside the rebuilt merge commit rather than in a
+ * ⚠️ This decision lands on W inside the reconciled landing commit rather than in a
  * separate commit of its own (§8.0's second row), and that is forced rather
- * than chosen. The merge commit's tree comes from the copy; a decision
+ * than chosen. That commit's tree comes from the copy; a decision
  * committed onto W between the W tip being captured and the rebuild would not
  * be in that tree, so fast-forwarding W onto the rebuilt commit would DELETE
  * the line again — an append-only violation that nothing would report. §8.0's
  * reason for wanting a separate commit is attribution ("blame should say C,
- * not whoever's task landed next"), and it survives: the rebuilt merge commit
+ * not whoever's task landed next"), and it survives: the reconciled landing commit
  * is authored by orca and is C's own commit.
  */
 export function reconcileDecision(
@@ -80,7 +80,7 @@ export function reconcileDecision(
     chose:
       `reconcile it automatically: run one ccloop task against the conflict commit ` +
       `${conflict.conflictCommit} in ${conflict.copyPath}, verified by the union of both tasks' required ` +
-      `checks, then rebuild the merge commit from the reconciled tree`,
+      `checks, then land the reconciled tree as one commit`,
     alternatives: [
       {
         option: `stop at this merge point and escalate to a human (spec §5.4, exit 3)`,
@@ -98,8 +98,8 @@ export function reconcileDecision(
       "contract carries both sides' intent, which neither task's own contract does",
     undo: {
       how: `git branch -f ${workBranch} ${conflict.wTip}`,
-      cost: `discard the reconciled merge commit and re-decide the conflict by hand in ${conflict.copyPath}`,
-      blast_radius: `the single merge commit this reconciliation puts on ${workBranch}`,
+      cost: `discard the reconciled landing commit and re-decide the conflict by hand in ${conflict.copyPath}`,
+      blast_radius: `the single commit this reconciliation puts on ${workBranch}`,
     },
     scope: "repo",
     kind: "reconcile",

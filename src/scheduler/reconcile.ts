@@ -451,23 +451,6 @@ export async function pinConflictCommit(copy: string, runId: string, conflictCom
 }
 
 /**
- * The conflicted commit exists only so an agent can see the markers as text.
- * What lands on W has to be an ordinary merge commit with correct parents, so
- * it is rebuilt from the reconciled tree rather than reused. Attribution on W
- * stays clean, and the conflicted commit stays behind in the copy.
- */
-export async function rebuildMergeCommit(
-  copy: string, wTip: string, incomingRef: string, reconciledTree: string, message: string,
-): Promise<string> {
-  const incoming = (await git(copy, ["rev-parse", incomingRef])).trim();
-  const sha = await git(copy, [
-    ...ORCA_IDENTITY,
-    "commit-tree", reconciledTree, "-p", wTip, "-p", incoming, "-m", message,
-  ]);
-  return sha.trim();
-}
-
-/**
  * spec §5.1's third row is verification by the union of both sides' required
  * checks, and ccloop runs those. This is the check ccloop CANNOT run: neither
  * task's `requiredChecks` was written to notice a conflict marker, so an agent
@@ -501,7 +484,7 @@ export async function markersRemaining(copy: string, commit: string, paths: stri
 /**
  * The tree the copy's index currently describes.
  *
- * Separate from rebuildMergeCommit on purpose: §8.3's ordering is only
+ * Separate from the landing commit (control/landingMessage.ts landingCommit, #720) on purpose: §8.3's ordering is only
  * enforceable if the tree is written AFTER the ledger line has been staged,
  * and a rebuild that computed its own tree internally would have no seam for
  * `writeBoundThenCommit` to sit in.

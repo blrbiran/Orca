@@ -31,14 +31,16 @@ import { classifyCriteriaChange, criteriaDecision, flagged, type CriteriaChange,
 import { ORCA_IDENTITY, git } from "../scheduler/gitExec.js";
 import { AgentsRunRefused, TERMINAL_OUTCOMES, cloneDirOf, latestAttemptSha, loopDirOf, runTask } from "../scheduler/ccloopRunner.js";
 import { netChangeSet } from "../scheduler/harvest.js";
-import { markersRemaining, materialiseConflict, pinConflictCommit, rebuildMergeCommit, synthesizeReconcileContractOf } from "../scheduler/reconcile.js";
+import { markersRemaining, materialiseConflict, pinConflictCommit, synthesizeReconcileContractOf } from "../scheduler/reconcile.js";
 import { blockRun, describeError, readDriverRun, savedReport, saveDriverRun, write, type DriverContext, type DriverRun, type ExecutionDriverDeps } from "./driverCore.js";
 import { QUIET_GIT, compareAndSwap, conflictPathOf, extraLandingPathOf, incomingRefOf, landingPathOf, postMergeCheckPathOf, reconcileRunsDirOf, removeOwnPath, revParse, workBranchRef } from "./workspace.js";
 import { judgmentLine, runCheckSequence, taskChangeJudge, type CheckFailure, type PostMergeOutcome, type TaskChange } from "./checkCommand.js";
 import { recordActivity } from "./activity.js";
 import { landingOffPlanWrite, recordOffPlanWrite, type OffPlanWriteBody } from "./offPlanWrites.js";
 import { observeHistorySource, recordHistoryBinding } from "./historySource.js";
-import { landingSubject, landingTrailers, taskGoalOf } from "./landingMessage.js";
+import { landingCommit, landingMessageOf, runTrailer } from "./landingMessage.js";
+import { hasTrailerLine } from "./trailers.js";
+import { pinAttempt } from "./attemptPin.js";
 import { alternateGitDirOf } from "./worktreeGitGuard.js";
 import type { PostMergeCheckRecord, ReconcileRecord } from "./driveRecord.js";
 import type { ControlStore } from "./store.js";
@@ -55,17 +57,38 @@ export type { PostMergeCheck } from "./driverCore.js";
  */
 
 /**
- * spec §2.2 D's idempotence: a landing the driver already made (it died after the swap, before it
- * recorded it) is found, not repeated. The landing is the first-parent commit whose second parent is
- * this run's attempt; an attempt reachable some other way is not a landing this driver can name.
+ * spec §2.2 D's idempotence: a landing the driver already made (it died after the swap, before it recorded it) is found,
+ * not repeated. #720 (squash landing spec §5, rev 2 B1): a landing is the commit whose message carries `Orca-Run: <runId>`
+ * (trailers.ts, the exact line), searched over every commit in base..tip, not only the first-parent chain -- a person's merge
+ * can move Orca's commit onto a side branch and it is still this run's landing. A landing made before #277 has no trailer
+ * and is found as the merge whose second parent is the attempt. The oldest hit is Orca's (a copy can only come later).
+ *
+ * No hit while the run's own ledger file is in the tip: the run landed but its commit no longer names it (a person
+ * rewrote the message, or folded it into another commit); landing again would duplicate the work, so that one case
+ * blocks. No hit and no ledger file: nothing of this run landed (a dir flow group writes no ledger file and re-lands).
  */
-export async function findLanding(targetRepo: string, base: string, tip: string, attemptSha: string): Promise<string | null> {
-  try { await git(targetRepo, [...QUIET_GIT, "merge-base", "--is-ancestor", attemptSha, tip]); }
-  catch { return null; }
-  const lines = (await git(targetRepo, [...QUIET_GIT, "rev-list", "--first-parent", "--parents", `${base}..${tip}`])).trim().split("\n").filter(Boolean);
-  const hit = lines.map((line) => line.split(" ")).find((parts) => parts[2] === attemptSha);
-  if (hit === undefined) throw new ControlError("recovery-blocked", "landing-outcome-unknown");
-  return hit[0]!;
+export async function findLanding(targetRepo: string, base: string, tip: string, runId: string, attemptSha: string): Promise<string | null> {
+  const trailer = runTrailer(runId);
+  const log = await git(targetRepo, [...QUIET_GIT, "log", "--reverse", "--topo-order", "--format=%H%x00%P%x00%B%x1e", `${base}..${tip}`]);
+  for (const record of log.split("\x1e")) {
+    const [sha, parents, body] = record.replace(/^\n/, "").split("\0");
+    if (sha === undefined || sha === "" || body === undefined) continue;
+    if (hasTrailerLine(body, trailer)) return sha;
+    const parentList = parents!.split(" ");
+    if (parentList.length === 2 && parentList[1] === attemptSha) return sha;
+  }
+  if (await hasPath(targetRepo, tip, `.decisions/${runId}.jsonl`)) throw new ControlError("recovery-blocked", "landing-outcome-unknown");
+  return null;
+}
+
+/**
+ * #720 (spec rev 2, S3): the attempt a landing squashes stays fetchable under `refs/orca/runs/<runId>` in the repository it
+ * lands in. Create-only and idempotent (a v2 run was pinned at C to the same sha, so this is a rev-parse); called
+ * immediately before each compare-and-swap that publishes a landing. A ref at another sha is refused by name.
+ */
+async function pinLanding(repo: string, runId: string, attemptSha: string): Promise<void> {
+  const pinned = await pinAttempt(repo, repo, runId, attemptSha);
+  if ("refused" in pinned) throw new ControlError("recovery-blocked", pinned.refused);
 }
 
 export function markLanded(deps: ExecutionDriverDeps, runId: string, landedCommit: string | null, landedDirs: Record<string, string> | null = null, postMergeCheck: PostMergeCheckRecord | null = null, offPlan: OffPlanWriteBody | null = null): void {
@@ -333,7 +356,7 @@ async function debugClosingOf(
 ): Promise<{ written: string | null; record: ClosingRecord } | null> {
   if (readDebugMark(readGroup(deps.store, run.groupId)) === null) return null;
   return writeDebugClosing({
-    store: deps.store, run, repo, decisionsDir, base, attemptSha: run.drive!.attemptSha!, now: () => deps.now?.() ?? new Date(),
+    store: deps.store, run, repo, decisionsDir, base, now: () => deps.now?.() ?? new Date(),
   });
 }
 
@@ -397,8 +420,10 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
       saveDriverRun(store, current);
     });
   }
-  const already = await findLanding(targetRepo, drive.base!, old, drive.attemptSha!);
-  // The attempt is an ancestor of the tip here, so its objects are in targetRepo.
+  const already = await findLanding(targetRepo, drive.base!, old, runId, drive.attemptSha!);
+  // #720 (spec rev 2, S3): the run is still `collected`, so cleanup has not dropped its incoming ref, and a v2 run's
+  // refs/orca/runs/<runId> holds the attempt too: guardedOffPlan's `git diff <base> <attempt>` reads it in targetRepo, and,
+  // being information only, records nothing if it cannot.
   if (already !== null) { markLanded(deps, runId, already, null, null, await guardedOffPlan(store, run, targetRepo, drive.base, drive.attemptSha)); return true; }
   // Ruling R2 (#241): a merge whose check was started in an earlier round lands, or blocks, on that check's answer.
   const checks = postMergeChecksOf(context);
@@ -414,6 +439,7 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
       if (failure !== null) { blockOnPostMergeCheck(deps, runId, postMergeBlockReason(runId, run.groupId, old, failure), record); return true; }
       // Read before the swap: the earlier round's fetch keeps the attempt reachable in targetRepo (its incoming ref).
       const offPlan = await landingOffPlanWrite(store, run, targetRepo, drive.base, drive.attemptSha);
+      await pinLanding(targetRepo, runId, drive.attemptSha!);
       await deps.beforeCas?.();
       // A moved tip only (as below): the next round merges onto the new tip and checks that tree.
       if (!(await compareAndSwap(targetRepo, workBranchRef(run.groupId), checked.next, old))) return false;
@@ -440,8 +466,8 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
       await git(landing, [...QUIET_GIT, "merge", "--abort"]).catch(() => undefined);
       return null;
     }
-    // Control run decisions: the run's ledger lands inside its own merge commit. MERGE_HEAD keeps the commit below the
-    // same two-parent merge, so findLanding still names it. `-f`: a target that ignores .decisions/ still gets it.
+    // Control run decisions: the run's ledger lands inside its own landing commit (#720: the merge's index, committed with
+    // one parent; findLanding names it by its Orca-Run trailer). `-f`: a target that ignores .decisions/ still gets it.
     const { reported, evidence, at } = await runLedgerInputs(deps, runId);
     // Protect-acceptance-criteria spec §4: what the attempt did to the files that define its checks, read from git.
     const criteria = await criteriaFlagOf(deps, run, landing, at);
@@ -457,10 +483,10 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
     // Debug task plan Task 9: a debug run's closing rows ride the same commit (same -f).
     const closing = await debugClosingOf(deps, run, targetRepo, join(landing, ".decisions"), old);
     if (closing?.written != null) await git(landing, [...QUIET_GIT, "add", "-f", join(".decisions", closing.written)]);
-    await git(landing, [...QUIET_GIT, ...ORCA_IDENTITY, "commit", "--no-edit", "-m", landingSubject(taskGoalOf(deps.store, run), "land", runId), "-m", landingTrailers(run)]);
+    const tree = (await git(landing, [...QUIET_GIT, "write-tree"])).trim();
+    const next = await landingCommit(landing, tree, old, landingMessageOf(deps.store, run, "land", drive.attemptSha!));
     // Before the swap: a death after it finds the landing, skips this produce and still has these for markLanded.
     stagePending(deps, runId, pending, closing?.record ?? null, criteria?.flag ?? null, flowDecisions);
-    const next = await revParse(landing, "HEAD");
     // Ruling R2 (#241): a merged tree the attempt's checks never ran on is checked before the ref moves.
     if (await untestedMerge(landing, drive.attemptSha!, next)) {
       const contract = run.taskId === null ? null : readConfirmedTaskExecution(store, run.groupId, run.taskId).contract;
@@ -473,6 +499,8 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
       // The tip is still the attempt's base (the merge only adds the ledger), or it moved by trees equal to the attempt's.
       notNeeded = old === drive.base ? "fast-forward" : "tree-equal";
     }
+    // #720 (spec rev 2, S3): returned for the swap that follows at once (landOnTip), so the pin goes here.
+    await pinLanding(targetRepo, runId, drive.attemptSha!);
     return next;
   });
   if (landed.kind === "deferred") return true;
@@ -600,20 +628,20 @@ async function stepDMulti(deps: ExecutionDriverDeps, runId: string, run: DriverR
   catch { blockRun(deps, runId, "D", "repository-path"); return true; }
   const ref = workBranchRef(groupId);
   const landedDirs: Record<string, string> = {};
-  const produced: Array<{ key: string; repo: string; old: string; next: string }> = [];
+  const produced: Array<{ key: string; repo: string; old: string; next: string; attempt: string | null }> = [];
   // The primary's ledger when it was not written: a ledger-only commit on its tip, produced before anything is swapped.
   // Replay recognises it by `.decisions/<runId>.jsonl` at the tip (only this run writes that file).
   if (primary === undefined) {
     const old = await revParse(primaryRepo, ref);
     const ledger = await produceMultiLedger(deps, run, primaryKey, primaryRepo, old);
     if (ledger?.kind === "already") landedDirs[primaryKey] = ledger.commit;
-    else if (ledger?.kind === "produced") produced.push({ key: primaryKey, repo: primaryRepo, old, next: ledger.commit });
+    else if (ledger?.kind === "produced") produced.push({ key: primaryKey, repo: primaryRepo, old, next: ledger.commit, attempt: null });
   }
   for (const [index, dir] of dirs.entries()) {
     const attempt = dir.attemptSha ?? null;
     if (attempt === null) continue;
     const old = await revParse(dir.targetRepo, ref);
-    const found = await findLanding(dir.targetRepo, dir.base, old, attempt);
+    const found = await findLanding(dir.targetRepo, dir.base, old, runId, attempt);
     if (found !== null) { landedDirs[dir.key] = found; continue; }
     const merged = await produceMultiMerge(deps, run, index, { key: dir.key, targetRepo: dir.targetRepo, attemptSha: attempt, runRef: dir.runRef }, old, dir.key === primaryKey);
     if ("conflict" in merged) {
@@ -622,7 +650,7 @@ async function stepDMulti(deps: ExecutionDriverDeps, runId: string, run: DriverR
       blockRun(deps, runId, "D", reason.slice(0, 2048), { landingPlan: null, ...(landed.length === 0 ? {} : { landedDirs }) });
       return true;
     }
-    produced.push({ key: dir.key, repo: dir.targetRepo, old, next: merged.next });
+    produced.push({ key: dir.key, repo: dir.targetRepo, old, next: merged.next, attempt });
   }
   if (produced.length > 0 && !write(deps, () => {
     const current = readDriverRun(store, runId);
@@ -635,6 +663,8 @@ async function stepDMulti(deps: ExecutionDriverDeps, runId: string, run: DriverR
   // compared (landingOffPlanWrite); its attempt is in that repository (fetched by produceMultiMerge, or already landed).
   const first = dirs[0]!;
   const offPlan = await guardedOffPlan(store, run, first.targetRepo, first.base, first.attemptSha);
+  // #720 (spec rev 2, S3): each directory's attempt pinned in its own repository before any swap (a ledger-only commit has none).
+  for (const entry of produced) if (entry.attempt !== null) await pinLanding(entry.repo, runId, entry.attempt);
   for (const [index, entry] of produced.entries()) {
     await deps.beforeCas?.();
     // A moved tip ends the round; the next round finds the dirs already swapped and produces only the rest.
@@ -715,10 +745,11 @@ async function produceMultiMerge(
       pending = ledger.pending;
       if (ledger.writtenIds.length > 0) await git(landing, [...QUIET_GIT, "add", "-f", join(".decisions", `${runId}.jsonl`)]);
     }
-    await git(landing, [...QUIET_GIT, ...ORCA_IDENTITY, "commit", "--no-edit", "-m", landingSubject(taskGoalOf(deps.store, run), "land", runId), "-m", landingTrailers(run)]);
+    const tree = (await git(landing, [...QUIET_GIT, "write-tree"])).trim();
+    const next = await landingCommit(landing, tree, old, landingMessageOf(deps.store, run, "land", attempt));
     // Before the swap: a death after it still has these for the landing's write.
     if (primaryDir) stagePending(deps, runId, pending, null, criteria?.flag ?? null);
-    return { next: await revParse(landing, "HEAD") };
+    return { next };
   } finally {
     await removeOwnPath(dir.targetRepo, deps.roots, landing);
   }
@@ -726,7 +757,7 @@ async function produceMultiMerge(
 
 /**
  * spec §5.3(2), deviation D11: the other side is a run of this group that landed after this run's
- * base and whose own change (base..its attempt, the landing's second parent) touches a conflicted
+ * base and whose own change (what its landing changed: landed^1..landed, #720) touches a conflicted
  * path. Exactly one, or the reconciliation would carry a side this driver picked.
  *
  * Handoff delivery spec §5.2 N1 (controller decision, 2026-09-25): every such task, sorted by task id, so
@@ -748,7 +779,9 @@ export async function otherSideOfWeb(store: ControlStore, targetRepo: string, ru
       // (128: a missing object, a broken repository) is an error, not an answer (fix round 1, m7).
       if ((error as { code?: unknown }).code !== 1) throw error;
     }
-    const changed = await netChangeSet(targetRepo, other.drive.base, `${landed}^2`);
+    // #720 (spec rev 2, S2): what that landing changed on the branch -- its first parent to it, the same for a merge and for
+    // a squashed commit -- so a reconciliation needs only the branch's own objects, never a retained attempt.
+    const changed = await netChangeSet(targetRepo, `${landed}^1`, landed);
     if (changed.some((path) => conflicted.has(path))) touched.add(other.taskId);
   }
   return touched.size === 0 ? { escalate: "0" } : { taskIds: [...touched].sort() };
@@ -1062,11 +1095,15 @@ async function finishReconcile(
   } finally {
     if (ledgerDir !== null) await rm(ledgerDir, { recursive: true, force: true });
   }
-  const merged = await rebuildMergeCommit(record.copyPath, record.old, incomingRefOf(runId), tree, `${landingSubject(taskGoalOf(deps.store, run), "land", runId, ` (reconciled with ${(record.otherTaskIds ?? [record.otherTaskId]).join(", ")})`)}\n\n${landingTrailers(run)}`);
+  // #720: the reconciled tree lands as one commit on the tip the conflict was taken at; it names the run's own attempt.
+  const merged = await landingCommit(record.copyPath, tree, record.old,
+    landingMessageOf(deps.store, run, "land", run.drive!.attemptSha!, ` (reconciled with ${(record.otherTaskIds ?? [record.otherTaskId]).join(", ")})`));
   await git(record.copyPath, [...QUIET_GIT, "update-ref", `refs/orca/merged/${runId}`, merged]);
   // Off-plan writes spec W3: the run's own attempt against its base (not the reconciliation's), reachable in targetRepo
   // through the incoming ref D fetched before the conflict.
   const offPlan = await guardedOffPlan(store, run, targetRepo, run.drive!.base, run.drive!.attemptSha);
+  // #720 (spec rev 2, S3): the attempt's objects are in targetRepo (D fetched the incoming ref before the conflict).
+  await pinLanding(targetRepo, runId, run.drive!.attemptSha!);
   const landed = await landOnTip(deps, targetRepo, runId, run.groupId, record.old, async (landing) => {
     // A bare sha is fetchable because refs/orca/merged/<runId> advertises it in the copy.
     await git(landing, [...QUIET_GIT, "fetch", "--no-tags", record.copyPath, merged]);

@@ -114,7 +114,8 @@ describe("accept-attempt and the Results review read snapshot v2 (§5.5.1, §5.5
       expect(accepted?.reason ?? null).toBeNull();
       expect(accepted?.state).toBe("landed");
       expect(git(t.repo, "rev-parse", `refs/orca/runs/${runId}`)).toBe(snapshot.attempt);
-      expect(git(t.repo, "rev-parse", `${accepted.landedCommit}^2`)).toBe(snapshot.attempt);
+      // #720: the landing names the pinned attempt by trailer (it is no longer a parent).
+      expect(git(t.repo, "log", "-1", "--format=%b", accepted.landedCommit)).toContain(`Orca-Attempt: ${snapshot.attempt}`);
     } finally { await t.h.dispose(); }
   });
 });

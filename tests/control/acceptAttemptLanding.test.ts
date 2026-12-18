@@ -112,13 +112,14 @@ describe("accept-attempt lands an owner's accepted attempt after its checks (cri
       expect(git(t.repo, "ls-tree", "-r", "--name-only", intent.attemptSha).split("\n")).toEqual(files.map((entry) => entry.path));
       for (const entry of files) expect(git(t.repo, "show", `${intent.attemptSha}:${entry.path}`)).toBe((await readArtifact(t.h.store, entry.ref!)).toString().trim());
 
-      // Criterion 20: exactly one merge commit; its second parent is the attempt; the tree the checks ran on is the tip.
-      expect(git(t.repo, "rev-list", "--count", "--first-parent", `${old}..${tip}`)).toBe("1");
-      expect(git(t.repo, "rev-parse", `${tip}^1`)).toBe(old);
-      expect(git(t.repo, "rev-parse", `${tip}^2`)).toBe(intent.attemptSha);
-      // #277, superseded by #720: the merge's subject is `<taskId>: <goal>` ("a: ship"), its run id in an Orca-Run trailer
-      // beside the group and task. mutation: keep `orca: accept <runId>` with no trailers -> red
-      expect(git(t.repo, "log", "-1", "--format=%s%n%b", tip)).toBe(`a: ship\nOrca-Group: g\nOrca-Task: a\nOrca-Run: ${runId}`);
+      // Criterion 20, rewritten for #720 (squash landing): exactly one commit, one parent; the tree the checks ran on is the tip;
+      // the accepted attempt is named by its trailer and pinned under refs/orca/runs/<runId>.
+      expect(git(t.repo, "rev-list", "--count", `${old}..${tip}`)).toBe("1");
+      expect(git(t.repo, "rev-list", "--parents", "-n", "1", tip).split(" ")).toEqual([tip, old]);
+      expect(git(t.repo, "rev-parse", `refs/orca/runs/${runId}`)).toBe(intent.attemptSha);
+      // #277, superseded by #720: the subject is `<taskId>: <goal>` ("a: ship"), its run id in an Orca-Run trailer beside the
+      // group and task, then the attempt. mutation: keep `orca: accept <runId>` with no trailers -> red
+      expect(git(t.repo, "log", "-1", "--format=%s%n%b", tip)).toBe(`a: ship\nOrca-Group: g\nOrca-Task: a\nOrca-Run: ${runId}\nOrca-Attempt: ${intent.attemptSha}`);
       expect(intent.landedCommit).toBe(tip);
       expect(lines(heads)).toEqual([tip]);
       expect(git(t.repo, "ls-tree", "-r", "--name-only", tip).split("\n").sort()).toEqual([`.decisions/${runId}.jsonl`, "a"]);

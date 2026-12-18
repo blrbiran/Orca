@@ -158,15 +158,20 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
       expect(drive.landedDirs).toEqual({ main: primaryTip, alpha: alphaTip });
       expect(drive.landedCommit).toBe(primaryTip);
       expect(drive.landingPlan).toBe(null);
-      // Each landing is a merge of that directory's own attempt into its own work branch.
-      expect(g(w.repo, "rev-parse", `${primaryTip}^2`)).toBe(drive.dirs[0].attemptSha);
-      expect(g(w.multiRepo!, "rev-parse", `${alphaTip}^2`)).toBe(drive.dirs[1].attemptSha);
+      // Each landing is one commit of that directory's own attempt on its own work branch (#720: one parent; the attempt is
+      // named by trailer and pinned in that directory's repository).
+      expect(g(w.repo, "rev-list", "--parents", "-n", "1", primaryTip).split(" ")).toHaveLength(2);
+      expect(g(w.multiRepo!, "rev-list", "--parents", "-n", "1", alphaTip).split(" ")).toHaveLength(2);
+      expect(g(w.repo, "rev-parse", `refs/orca/runs/${runId}`)).toBe(drive.dirs[0].attemptSha);
+      expect(g(w.multiRepo!, "rev-parse", `refs/orca/runs/${runId}`)).toBe(drive.dirs[1].attemptSha);
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("write **" here), its run id an Orca-Run trailer.
-      expect(g(w.repo, "log", "-1", "--format=%s", primaryTip)).toBe("write **");
-      expect(g(w.multiRepo!, "log", "-1", "--format=%s", alphaTip)).toBe("write **");
+      // Tester #720 (c9658960a, stale here until now): prefixed by the task id.
+      expect(g(w.repo, "log", "-1", "--format=%s", primaryTip)).toBe("a: write **");
+      expect(g(w.multiRepo!, "log", "-1", "--format=%s", alphaTip)).toBe("a: write **");
       // Tester D10: every directory's landing names the group and task it lands.
-      expect(g(w.repo, "log", "-1", "--format=%b", primaryTip)).toBe(`Orca-Group: g\nOrca-Task: a\nOrca-Run: ${runId}`);
-      expect(g(w.multiRepo!, "log", "-1", "--format=%b", alphaTip)).toBe(`Orca-Group: g\nOrca-Task: a\nOrca-Run: ${runId}`);
+      // #720: each directory's landing names that directory's attempt. mutation: the primary's attempt in every trailer -> red
+      expect(g(w.repo, "log", "-1", "--format=%b", primaryTip)).toBe(`Orca-Group: g\nOrca-Task: a\nOrca-Run: ${runId}\nOrca-Attempt: ${drive.dirs[0].attemptSha}`);
+      expect(g(w.multiRepo!, "log", "-1", "--format=%b", alphaTip)).toBe(`Orca-Group: g\nOrca-Task: a\nOrca-Run: ${runId}\nOrca-Attempt: ${drive.dirs[1].attemptSha}`);
       expect(g(w.repo, "show", `${primaryTip}:shared.txt`)).toBe("A");
       expect(g(w.multiRepo!, "show", `${alphaTip}:src/a.ts`)).toBe("export const a = 1;");
       // spec §10: one ledger, in the primary's commit; the extra landing carries none.
@@ -189,7 +194,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
       const primaryAfterCrash = g(w.repo, "rev-parse", "refs/heads/orca/g");
       const alphaAtExport = g(w.multiRepo!, "rev-parse", "refs/heads/orca/g");
       const [main, alpha] = driveOf(first, runId).dirs;
-      expect(g(w.repo, "rev-parse", `${primaryAfterCrash}^2`)).toBe(main.attemptSha);
+      expect(g(w.repo, "log", "-1", "--format=%b", primaryAfterCrash)).toContain(`Orca-Attempt: ${main.attemptSha}`); // #720
       // §8.1 step 4: both directories were produced and journalled before the first swap.
       expect(readDriverRun(first.store, runId).drive!.landingPlan).toEqual([
         { key: "main", old: main.base, next: primaryAfterCrash }, { key: "alpha", old: alpha.base, next: expect.stringMatching(/^[0-9a-f]{40}$/) },
@@ -206,13 +211,16 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
       expect(g(w.repo, "rev-parse", "refs/heads/orca/g")).toBe(primaryAfterCrash);
       expect(g(w.multiRepo!, "rev-parse", "refs/heads/orca/g")).toBe(drive.landedDirs.alpha);
       // The replay merged the second directory's own attempt, and left the ledger only on the primary.
-      expect(g(w.multiRepo!, "rev-parse", `${drive.landedDirs.alpha}^2`)).toBe(alpha.attemptSha);
+      expect(g(w.multiRepo!, "log", "-1", "--format=%b", drive.landedDirs.alpha)).toContain(`Orca-Attempt: ${alpha.attemptSha}`); // #720
       expect(inTree(w.multiRepo!, drive.landedDirs.alpha, `.decisions/${runId}.jsonl`)).toBe(false);
       // One landing per directory: the replay found the first and merged only the second.
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("write **" here), its run id an Orca-Run trailer.
+      // Tester #720 (c9658960a, stale here until now): prefixed by the task id.
       const landings = g(w.repo, "log", "--format=%(trailers:key=Orca-Run,valueonly)", `${main.base}..${primaryAfterCrash}`).split("\n").filter((line) => line === runId);
       expect(landings).toHaveLength(1);
-      expect(g(w.repo, "rev-list", "--count", "--min-parents=2", `${main.base}..${primaryAfterCrash}`)).toBe("1");
+      // #720: no merge at all, and exactly one commit in the range (the landing).
+      expect(g(w.repo, "rev-list", "--count", "--min-parents=2", `${main.base}..${primaryAfterCrash}`)).toBe("0");
+      expect(g(w.repo, "rev-list", "--count", `${main.base}..${primaryAfterCrash}`)).toBe("1");
     } finally { await w.teardown(); }
   });
 
@@ -277,7 +285,8 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
       expect(flags[0]!.evidence).toContain("changed: src/check.ts");
       expect(inTree(w.repo, primaryTip, "src/a.ts")).toBe(false);
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("write **" here), its run id an Orca-Run trailer.
-      expect(g(w.multiRepo!, "log", "-1", "--format=%s", alphaTip)).toBe("write **");
+      // Tester #720 (c9658960a, stale here until now): prefixed by the task id.
+      expect(g(w.multiRepo!, "log", "-1", "--format=%s", alphaTip)).toBe("a: write **");
       expect(g(w.multiRepo!, "show", `${alphaTip}:src/a.ts`)).toBe("export const a = 1;");
       expect(g(w.multiRepo!, "show", `${alphaTip}:src/check.ts`)).toBe("export const check = 2;");
       expect(inTree(w.multiRepo!, alphaTip, `.decisions/${runId}.jsonl`)).toBe(false);
@@ -332,7 +341,8 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
       expect(drive.landedDirs).toEqual({ alpha: alphaTip });
       expect(g(w.repo, "rev-parse", "refs/heads/orca/g")).toBe(primaryAtExport);
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("write **" here), its run id an Orca-Run trailer.
-      expect(g(w.multiRepo!, "log", "-1", "--format=%s", alphaTip)).toBe("write **");
+      // Tester #720 (c9658960a, stale here until now): prefixed by the task id.
+      expect(g(w.multiRepo!, "log", "-1", "--format=%s", alphaTip)).toBe("a: write **");
       // What a landed run owes: the acceptance proof, so the settle marks the task done.
       expect(runtime.store.db.prepare("SELECT id FROM outbox WHERE id=? AND kind='acceptance'").get(`acceptance:${runId}`)).toBeDefined();
       const work = JSON.parse(String(runtime.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='a'").get()!.body)) as { status: string };
@@ -364,7 +374,7 @@ describe.skipIf(!realBinary)("landing a multi run (§8.1)", { timeout: loadScale
       expect(drive.landedDirs.main).toBe(ledgerTip);
       expect(g(w.repo, "rev-parse", "refs/heads/orca/g")).toBe(ledgerTip);
       expect(g(w.multiRepo!, "rev-parse", "refs/heads/orca/g")).toBe(drive.landedDirs.alpha);
-      expect(g(w.multiRepo!, "rev-parse", `${drive.landedDirs.alpha}^2`)).toBe(drive.dirs[0].attemptSha);
+      expect(g(w.multiRepo!, "log", "-1", "--format=%b", drive.landedDirs.alpha)).toContain(`Orca-Attempt: ${drive.dirs[0].attemptSha}`); // #720
       const ledgerCommits = g(w.repo, "log", "--first-parent", "--format=%s", ledgerTip)
         .split("\n").filter((line) => line === `orca: decisions ${runId}`);
       expect(ledgerCommits).toHaveLength(1);

@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   markersRemaining,
   materialiseConflict,
-  rebuildMergeCommit,
   synthesizeReconcileContract,
   synthesizeReconcileContractOf,
 } from "../../src/scheduler/reconcile.js";
 import type { PlanTask } from "../../src/scheduler/planFile.js";
+import { landingCommit } from "../../src/control/landingMessage.js";
 import { contractObject, git, makeSandbox, seedConflictingCopy } from "./sandbox.js";
 
 const side = (taskId: string): PlanTask => ({ taskId, contract: `/outside/${taskId}.json`, dependsOn: [] });
@@ -167,8 +167,8 @@ describe("task setup spec §4.6: a reconciliation contract carries the sides' se
   });
 });
 
-describe("spec 5.2 step 4: rebuilding the merge commit", () => {
-  it("rebuilds a merge commit whose two parents are exactly the W tip and the incoming ref", async () => {
+describe("spec 5.2 step 4: the reconciled tree's landing commit (#720: one commit, not a merge)", () => {
+  it("lands the reconciled tree as one commit whose only parent is the W tip", async () => {
     // Hand-constructing git history is the most fragile step in this design, so
     // the criterion measures the object that comes out rather than the sequence
     // of commands that made it.
@@ -181,17 +181,16 @@ describe("spec 5.2 step 4: rebuilding the merge commit", () => {
       // either parent is what makes the third assertion able to fail.
       const tree = (await git(f.copyPath, ["rev-parse", `${conflict.conflictCommit}^{tree}`])).trim();
 
-      const sha = await rebuildMergeCommit(f.copyPath, f.wTip, f.incomingRef, tree, "merge");
+      const sha = await landingCommit(f.copyPath, tree, f.wTip, "a: goal\n\nOrca-Run: run-1");
 
       const parents = (await git(f.copyPath, ["rev-list", "--parents", "-n", "1", sha]))
         .trim()
         .split(" ")
         .slice(1);
-      // Order matters and is asserted as an ordered list: `ours` in every
-      // later three-way merge, and `git log --first-parent` on W, both read
-      // parent 1. Swapping the two would attribute W's own history to the
-      // incoming task.
-      expect(parents).toEqual([f.wTip, (await git(f.copyPath, ["rev-parse", f.incomingRef])).trim()]);
+      // #720 (squash landing spec §4): the task is the unit of history; the attempt is named by a trailer, never a parent.
+      // mutation: commit-tree with `-p <incoming>` as well -> two parents, red
+      expect(parents).toEqual([f.wTip]);
+      expect((await git(f.copyPath, ["log", "-1", "--format=%B", sha])).trim()).toBe("a: goal\n\nOrca-Run: run-1");
       expect((await git(f.copyPath, ["rev-parse", `${sha}^{tree}`])).trim()).toBe(tree);
     } finally {
       await s.cleanup();

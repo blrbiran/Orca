@@ -10,6 +10,7 @@ import { DriverCrash } from "../../src/control/driverCore.js";
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import type { PendingEntry } from "../../src/control/runLedger.js";
 import { writeCanonicalRecord } from "../../src/control/snapshot.js";
+import { revertLandingCommand } from "../../src/control/landingMessage.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { AGENT_WRITTEN, ORCA_GENERATED } from "../../src/corrections/derive.js";
 import { deriveFixRunId } from "../../src/corrections/fields.js";
@@ -120,11 +121,12 @@ describe("a debug run's landing commit closes its correction (plan Task 9)", () 
       expect(rows.map((row) => row.ev)).toEqual(["decision", "overturned"]);
       expect(rows[1]!.correctionId).toBe(CID);
       expect(rows[1]!.id).toBe(ORIGINAL.id);
-      // M-9.2: undo.how taken from anywhere but the attempt's revert -> red.
-      expect(rows[0]!.undo.how).toBe(`git revert --no-edit ${drive.attemptSha}${ORCA_GENERATED}`);
+      // M-9.2: undo.how taken from anywhere but the landing's revert -> red. #720 (squash landing §6.4): the revert of the
+      // fix's landing commit, found by its run trailer (the bare attempt sha under-reverted a multi-commit attempt).
+      expect(rows[0]!.undo.how).toBe(`${revertLandingCommand("g", runId)}${ORCA_GENERATED}`);
       // M-9.1: the agent's suffix dropped -> red.
       expect(rows[0]!.chose).toBe(`a file lease${AGENT_WRITTEN}`);
-      expect(git(t.repo, "rev-parse", `${drive.landedCommit}^2`)).toBe(drive.attemptSha);
+      expect(git(t.repo, "log", "-1", "--format=%b", drive.landedCommit)).toContain(`Orca-Attempt: ${drive.attemptSha}`); // #720
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal, its run id an Orca-Run trailer.
       // Tester #720 (2026-12-18, human: criteria changes approved this round): the subject leads with the task id ("a: ship").
       expect(git(t.repo, "log", "-1", "--format=%s", drive.landedCommit)).toBe("a: ship");
@@ -322,7 +324,7 @@ describe("a debug run's landing commit closes its correction (plan Task 9)", () 
       await t.until(t.driver(), () => LANDED.includes(t.body(runId).state));
       const rows = lines(t.repo, t.body(runId).drive.landedCommit, `.decisions/${fixRunIdOf(correction)}.jsonl`);
       expect(rows.map((row) => row.ev)).toEqual(["decision", "overturned"]);
-      expect(rows[0]!.undo.how).toBe(`git revert --no-edit ${t.body(runId).drive.attemptSha}${ORCA_GENERATED}`);
+      expect(rows[0]!.undo.how).toBe(`${revertLandingCommand("g", runId)}${ORCA_GENERATED}`); // #720
       expect(closingOf(t).state).toBe("written");
     } finally { await t.h.dispose(); }
   });
@@ -419,7 +421,7 @@ describe("the same through finishReconcile (plan Task 9)", { timeout: loadScaled
       // M-9.4: finishReconcile's contribution skipped -> no such file, red.
       expect(rows.map((row) => row.ev)).toEqual(["decision", "overturned"]);
       expect(rows[1]!.correctionId).toBe(CID);
-      expect(rows[0]!.undo.how).toBe(`git revert --no-edit ${drive.attemptSha}${ORCA_GENERATED}`);
+      expect(rows[0]!.undo.how).toBe(`${revertLandingCommand("g", runId)}${ORCA_GENERATED}`); // #720
       expect(git(t.repo, "show", `${drive.landedCommit}:shared.txt`)).toBe("A\nB");
       expect(closingOf(t).state).toBe("written");
       expect(existsSync(join(t.repo, ".decisions", `${fixRunIdOf(correction)}.jsonl`))).toBe(false);

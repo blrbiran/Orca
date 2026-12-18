@@ -36,7 +36,7 @@ describe("D: a landing merge carries the run's decisions (control run decisions 
       const lines = ledgerLines(t.repo, landed, runId);
       expect(lines.map((l) => l.id)).toEqual([`${runId}/agent-0`, `${runId}/agent-1`]); // mutation D1: drop the append -> red
       expect((lines[0]!.evidence as string[]).slice(0, 2)).toEqual([`run ${runId}`, `attempt ${drive.attemptSha}`]);
-      expect(git(t.repo, "rev-parse", `${landed}^2`)).toBe(drive.attemptSha);
+      expect(git(t.repo, "log", "-1", "--format=%b", landed)).toContain(`Orca-Attempt: ${drive.attemptSha}`); // #720: a trailer, not a parent
       expect(git(t.repo, "rev-parse", "refs/heads/orca/g")).toBe(landed);
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("ship" here), its run id an Orca-Run trailer.
       expect(git(t.repo, "log", "-1", "--format=%s", landed)).toMatch(/^[^:]+: ship$/); // #720: the subject leads with the task id
@@ -89,7 +89,7 @@ describe("D: a landing merge carries the run's decisions (control run decisions 
       await t.until(t.driver(), () => LANDED.includes(t.body(runId).state));
       const landed = t.body(runId).drive.landedCommit;
       expect(git(t.repo, "ls-tree", "-r", "--name-only", landed).split("\n").sort()).toEqual(["a", "base.txt"]);
-      expect(git(t.repo, "rev-parse", `${landed}^2`)).toBe(t.body(runId).drive.attemptSha);
+      expect(git(t.repo, "log", "-1", "--format=%b", landed)).toContain(`Orca-Attempt: ${t.body(runId).drive.attemptSha}`); // #720
       expect(listPendingDecisions(t.h.store, "g")).toEqual([]);
     } finally { await t.h.dispose(); }
   });
@@ -137,7 +137,7 @@ describe("D: a landing merge carries the run's decisions (control run decisions 
       const crashing = createExecutionDriver({ ...t.deps, crash: (point) => { if (point === "D-after-cas") throw new DriverCrash(point); } });
       await t.until(crashing, () => crashing.crashed === "D-after-cas");
       expect(t.body(runId).state).toBe("collected");
-      expect(git(t.repo, "rev-parse", "refs/heads/orca/g^2")).toBe(t.body(runId).drive.attemptSha);
+      expect(git(t.repo, "log", "-1", "--format=%b", "refs/heads/orca/g")).toContain(`Orca-Run: ${runId}`); // #720: the landing names its run
       expect(listPendingDecisions(t.h.store, "g")).toEqual([]);
       expect(t.body(runId).drive.stagedPending.map((p: { pendingId: string }) => p.pendingId)).toEqual([`pending-${runId}-0`]);
       await t.until(t.driver(), () => t.body(runId).state === "landed");

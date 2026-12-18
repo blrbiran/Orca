@@ -54,7 +54,7 @@ async function twoConflicting(
 // Deviation (Task 6 implementer): the brief's own wait loops alone may take 5 s (100 x 50 ms), the
 // vitest default timeout, on top of a two-run harness; the scenarios get room so a slow machine is not a red.
 describe("reconciling a conflict (spec §5.3)", { timeout: loadScaledMs(30_000) }, () => {
-  it("RC1: a separate run resolves the conflict and it lands as a merge of the tip and the run's own attempt", async () => {
+  it("RC1: a separate run resolves the conflict and it lands as one commit on the tip naming the run's own attempt (#720)", async () => {
     const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" } }); try {
       const driver = t.driver();
       await untilDeadline(driver, () => t.ids.every((id) => [...LANDED, "blocked"].includes(t.body(id).state)));
@@ -63,12 +63,13 @@ describe("reconciling a conflict (spec §5.3)", { timeout: loadScaledMs(30_000) 
       const reconciled = t.body(second).drive;
       expect(reconciled.reconcile).toMatchObject({ outcome: "succeeded", otherTaskId: t.body(first).taskId });
       expect(git(t.repo, "show", "refs/heads/orca/g:shared.txt")).toBe("A\nB");
-      expect(git(t.repo, "rev-parse", `${reconciled.landedCommit}^1`)).toBe(t.body(first).drive.landedCommit);
-      expect(git(t.repo, "rev-parse", `${reconciled.landedCommit}^2`)).toBe(reconciled.attemptSha);
+      // #720 (squash landing): the reconciled tree lands as one commit on the first landing; it names the run's own attempt.
+      expect(git(t.repo, "rev-list", "--parents", "-n", "1", reconciled.landedCommit).split(" ")).toEqual([reconciled.landedCommit, t.body(first).drive.landedCommit]);
+      expect(git(t.repo, "log", "-1", "--format=%b", reconciled.landedCommit)).toContain(`Orca-Attempt: ${reconciled.attemptSha}`);
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("ship" here), its run id an Orca-Run trailer.
       expect(git(t.repo, "log", "-1", "--format=%s", reconciled.landedCommit)).toMatch(new RegExp(`^[^:]+: ship \\(reconciled with ${t.body(first).taskId}\\)$`)); // #720: the subject leads with the task id
       // Tester D10: a reconciled landing names its own group and task too.
-      expect(git(t.repo, "log", "-1", "--format=%b", reconciled.landedCommit)).toBe(`Orca-Group: g\nOrca-Task: ${t.body(second).taskId}\nOrca-Run: ${second}`);
+      expect(git(t.repo, "log", "-1", "--format=%b", reconciled.landedCommit)).toBe(`Orca-Group: g\nOrca-Task: ${t.body(second).taskId}\nOrca-Run: ${second}\nOrca-Attempt: ${reconciled.attemptSha}`);
       expect(t.spawns()).toHaveLength(1);
       expect(git(reconciled.reconcile.copyPath, "rev-parse", `refs/orca/conflict/${second}`)).toBe(reconciled.reconcile.conflictCommit);
       expect(git(t.repo, "for-each-ref", "--format=%(refname)", "refs/orca/conflict/")).toBe("");

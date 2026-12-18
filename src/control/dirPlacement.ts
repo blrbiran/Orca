@@ -28,6 +28,7 @@ import { DirFolderMissing, nextFolderCommit, openDirWorkspace, type DirWorkspace
 import { ControlError } from "./errors.js";
 import { groupStopped } from "./driverCore.js";
 import { archivedMarkOf } from "./archivedMark.js";
+import { hasTrailerLine } from "./trailers.js";
 import { groupHasReconcilingRun, readGroup, saveGroup } from "./queries.js";
 import { compareAndSwap, workBranchRef } from "./workspace.js";
 import { changesBetween } from "../flow/vault/copyBack.js";
@@ -456,12 +457,11 @@ async function stopLists(ws: DirWorkspace, record: PlacementRecord): Promise<{ c
 
 const bodyOfCommit = (ws: DirWorkspace, commit: string): Promise<string> => vaultGit(ws.vault, ["show", "-s", "--format=%B", commit]);
 const resolutionTrailer = (id: string): string => `Orca-Resolution: ${id}`;
-const carriesTrailer = (body: string, trailer: string): boolean => body.split("\n").some((line) => line.trim() === trailer);
 
 /** §9.2 step 0: the `rev` itself or a first-parent ancestor newer than `floor` carrying this answer's trailer. */
 async function adoptedOnBranch(ws: DirWorkspace, rev: string, floor: string | null, trailer: string): Promise<string | null> {
   const revs = (await vaultGit(ws.vault, ["rev-list", "--first-parent", rev, ...(floor === null ? [] : [`^${floor}`])])).split("\n").filter((line) => line.length > 0);
-  for (const sha of revs) if (carriesTrailer(await bodyOfCommit(ws, sha), trailer)) return sha;
+  for (const sha of revs) if (hasTrailerLine(await bodyOfCommit(ws, sha), trailer)) return sha;
   return null;
 }
 
@@ -567,7 +567,7 @@ async function takeFolder(ws: DirWorkspace, target: FolderPlacementTarget, io: F
   const base = record.pending?.to ?? placed;
   const tip = await revParse(ws, target.workBranch);
   let tprime = await adoptedOnBranch(ws, tip, record.tip, trailer);
-  let p = carriesTrailer(await bodyOfCommit(ws, placed), trailer) ? placed : null;
+  let p = hasTrailerLine(await bodyOfCommit(ws, placed), trailer) ? placed : null;
   let notTaken: string[] = [];
   if (tprime === null) {
     const changed = [...new Set(lists.changed)].filter((path) => !orcaOwn.has(path)).sort(byBytes);

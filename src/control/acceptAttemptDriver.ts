@@ -3,7 +3,7 @@ import { chmod, lstat, mkdir, realpath, rm, symlink, writeFile } from "node:fs/p
 import { dirname, join } from "node:path";
 import { recordActivity } from "./activity.js";
 import { observeHistorySource, recordHistoryBinding } from "./historySource.js";
-import { landingSubject, landingTrailers, taskGoalOf } from "./landingMessage.js";
+import { landingCommit, landingMessageOf, revertLandingCommand } from "./landingMessage.js";
 import { readArtifact, within, writeArtifact } from "./archive.js";
 import { operatorAcceptanceOf, type OperatorAcceptance, type StagedAcceptance } from "./acceptAttempt.js";
 import { checkPassed, runCheckRecorded, taskChangeJudge, type CheckFailure, type TaskChange } from "./checkCommand.js";
@@ -44,7 +44,7 @@ export type { AcceptCheck } from "./driverCore.js";
  *  2. the write-set harvest refuses out-of-bounds paths, and a modified or weakened check-defining file is refused (the
  *     person accepts on the checks' word, so checks the attempt changed cannot give it);
  *  3. the attempt is merged onto the group branch tip in a landing worktree with the run's ledger (the code-authored
- *     acceptance decision, and the agent's own reported decisions unchanged) in the same merge commit; nothing moves;
+ *     acceptance decision, and the agent's own reported decisions unchanged) committed as one landing commit (#720); nothing moves;
  *  4. off the round, the task's setup and required checks run on that merged tree; kept in memory only, so a restart
  *     merges and checks again (nothing was written);
  *  5. a later visit lands it by compare-and-swap when the tip is the one checked (a moved tip merges and checks again), or
@@ -187,7 +187,7 @@ function acceptanceDecision(runId: string, groupId: string, intent: OperatorAcce
         { option: "leave the task blocked and retry it", why_not: "the person judged the named check's red not caused by this attempt (a known flaky check); a retry pays again and can fail the same way" },
       ],
       because: `operator-reviewed acceptance with named red checks, command ${intent.commandId}: a person is accountable for the named checks, the checks they did not name still had to pass`,
-      undo: { how: `git revert -m 1 --no-edit <the merge commit on orca/${groupId} whose second parent is ${attemptSha}>`, cost: "one task's landed work", blast_radius: "the attempt's paths" },
+      undo: { how: revertLandingCommand(groupId, runId), cost: "one task's landed work", blast_radius: "the attempt's paths" },
       scope: "task", kind: "criteria", importance: "major",
       evidence: [`principal ${intent.principal}`, `command ${intent.commandId}`, `attempt ${attemptSha}`, `snapshot ${intent.snapshot.artifactId}`, ...named.map((name) => `accepted red: ${name}`)],
     };
@@ -200,7 +200,7 @@ function acceptanceDecision(runId: string, groupId: string, intent: OperatorAcce
       { option: "leave the task blocked and retry it", why_not: "the person reviewed the attempt and chose to accept it; a retry pays again for work the checks pass" },
     ],
     because: `operator-reviewed acceptance, command ${intent.commandId}: the checks ran on the merged tree, and a person is accountable for the rest`,
-    undo: { how: `git revert -m 1 --no-edit <the merge commit on orca/${groupId} whose second parent is ${attemptSha}>`, cost: "one task's landed work", blast_radius: "the attempt's paths" },
+    undo: { how: revertLandingCommand(groupId, runId), cost: "one task's landed work", blast_radius: "the attempt's paths" },
     scope: "task", kind: "criteria", importance: "major",
     evidence: [`principal ${intent.principal}`, `command ${intent.commandId}`, `attempt ${attemptSha}`, `snapshot ${intent.snapshot.artifactId}`],
   };
@@ -217,6 +217,11 @@ async function mergeOnTip(
     // attempt is already in the target (§5.5.1), so the ref is set there; a rebuilt v1 attempt is fetched from its rebuild.
     if (rebuilt === targetRepo) await git(landing, [...QUIET_GIT, "update-ref", incomingRefOf(runId), attemptSha]);
     else await git(landing, [...QUIET_GIT, "fetch", "--no-tags", rebuilt, `+${attemptSha}:${incomingRefOf(runId)}`]);
+    // #720 (squash landing spec rev 2, S3): the landing names the attempt by trailer only, so the accepted commit is pinned
+    // under refs/orca/runs/<runId> before anything can publish it. A v2 snapshot's attempt was pinned to the same ref by
+    // ensureSnapshotV2Pinned (a no-op here); a v1 rebuild is pinned now. Another sha there is refused by name, never moved.
+    const pinned = await pinAttempt(targetRepo, targetRepo, runId, attemptSha);
+    if ("refused" in pinned) throw new Refusal(pinned.refused);
     try {
       await git(landing, [...QUIET_GIT, ...ORCA_IDENTITY, "merge", "--no-ff", "--no-commit", incomingRefOf(runId)]);
     } catch {
@@ -230,8 +235,8 @@ async function mergeOnTip(
     const evidence = runEvidence(runId, attemptSha, await ccloopEvidenceString(deps.ccloopBin));
     const ledger = await writeRunLedger(join(landing, ".decisions"), { ledgerRun: runId, reported, codeAuthored: [acceptanceDecision(runId, run.groupId, intent, attemptSha, at)], at, evidence });
     await git(landing, [...QUIET_GIT, "add", "-f", join(".decisions", `${runId}.jsonl`)]);
-    await git(landing, [...QUIET_GIT, ...ORCA_IDENTITY, "commit", "--no-edit", "-m", landingSubject(taskGoalOf(deps.store, run), "accept", runId), "-m", landingTrailers(run)]);
-    return { next: await revParse(landing, "HEAD"), pending: ledger.pending };
+    const tree = (await git(landing, [...QUIET_GIT, "write-tree"])).trim();
+    return { next: await landingCommit(landing, tree, tip, landingMessageOf(deps.store, run, "accept", attemptSha)), pending: ledger.pending };
   } finally {
     await removeOwnPath(targetRepo, deps.roots, landing);
   }

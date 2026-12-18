@@ -73,7 +73,7 @@ export function criteriaReviewFacts(candidate: CriteriaReviewCandidate): string[
     `decision ${candidate.decisionId} was flagged: ${candidate.reason}`,
     ...candidate.evidence.slice(0, 16).map((line) => `evidence: ${line}`),
     candidate.landedCommit === null ? `the change is the landing of run ${candidate.runId} on orca/${candidate.groupId}`
-      : `the landed change (read it with git show): ${candidate.landedCommit}`,
+      : `the landed change (read it with git diff ${candidate.landedCommit}^1 ${candidate.landedCommit})`,
     "If the task's goal required this change to its checks, change nothing: an attempt with no changes records the change as justified.",
   ];
   return facts.map((fact) => fact.slice(0, 4096));

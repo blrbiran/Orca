@@ -68,7 +68,7 @@ describe("R: a reconciled dir flow landing writes flow_decisions, never .decisio
       const runId = t.reconciled()!;
       const drive = t.body(runId).drive;
       const landed = drive.landedCommit;
-      expect(git(t.repo, "rev-parse", `${landed}^2`)).toBe(drive.attemptSha);
+      expect(git(t.repo, "log", "-1", "--format=%b", landed)).toContain(`Orca-Attempt: ${drive.attemptSha}`); // #720: a trailer, not a parent
       expect(git(t.repo, "show", `${landed}:shared.txt`)).toBe("A\nB");
       expect(git(t.repo, "rev-parse", "refs/heads/orca/g")).toBe(landed);
       // Mutation "drop-finishReconcile-dir-branch": the git ledger lands here -> both are true, red.

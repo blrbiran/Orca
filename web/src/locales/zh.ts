@@ -1199,7 +1199,7 @@ export const zh: Translation<typeof en> = {
     },
     git: {
       region: "Git",
-      branch: "工作分支 <code>orca/{{groupId}}</code>，从仓库的 HEAD 建出；每个任务以一个合并提交落到这条分支上，第二个父提交对应该任务的一次执行",
+      branch: "工作分支 <code>orca/{{groupId}}</code>，从仓库的 HEAD 建出；每个任务以一个提交落到这条分支上，标题是任务编号和目标；每次执行的结果保存在 <code>refs/orca/runs/</code> 下",
       mode: "新的 run 使用 {{mode}}",
       modeUnread: "新 run 的工作区方式：还没读到",
       merge: "合并进 main：等人做（本面板没有这个按钮）",

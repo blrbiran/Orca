@@ -518,7 +518,7 @@ describe("stepC runs the check only for a debug group's run (plan Task 8)", () =
       expect(t.body(runId).drive.attemptSha).toBe(marker.attemptSha);
       await settle(second, () => t.body(runId).state === "landed");
       const drive = t.body(runId).drive;
-      expect(hgit(t.repo, "rev-parse", `${drive.landedCommit}^2`)).toBe(marker.attemptSha);
+      expect(hgit(t.repo, "log", "-1", "--format=%b", drive.landedCommit)).toContain(`Orca-Attempt: ${marker.attemptSha}`); // #720
       expect(hgit(t.repo, "show", `${drive.landedCommit}:a`)).toBe("a");
     } finally { await first.stop(); await second.stop(); await t.h.dispose(); }
   });

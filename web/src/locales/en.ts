@@ -1381,7 +1381,7 @@ export const en = {
     },
     git: {
       region: "Git",
-      branch: "Work branch <code>orca/{{groupId}}</code>, created from the repository's HEAD; each task lands on it as one merge commit whose second parent is the task's attempt",
+      branch: "Work branch <code>orca/{{groupId}}</code>, created from the repository's HEAD; each task lands on it as one commit titled with its task id and goal; each run's attempt is kept under <code>refs/orca/runs/</code>",
       mode: "New runs use {{mode}}",
       modeUnread: "Workspace mode of new runs: not read yet",
       merge: "Merge into main: waiting on a person (this panel has no button for it)",

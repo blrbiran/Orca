@@ -12,6 +12,7 @@ import { readDebugMark, type ClosingRecord } from "./debugChecks.js";
 import type { DebugInputV1 } from "./debugInput.js";
 import { savedReport } from "./driverCore.js";
 import { integrationTargetRef } from "./ledgerAtRef.js";
+import { revertLandingCommand } from "./landingMessage.js";
 import { readGroup } from "./queries.js";
 import { reportedDebugOf, type DebugResult } from "./reportedDecisions.js";
 import { readCanonicalRecord } from "./snapshot.js";
@@ -46,9 +47,9 @@ async function landingTreeHolds(decisionsDir: string, fixRunId: string): Promise
 export async function writeDebugClosing(input: {
   store: ControlStore; run: { runId: string; groupId: string }; repo: string; decisionsDir: string;
   /** The commit the landing is made on (stepD's tip, the reconciliation's `old`): named when its tree already holds the rows. */
-  base: string; attemptSha: string; now: () => Date;
+  base: string; now: () => Date;
 }): Promise<{ written: string | null; record: ClosingRecord }> {
-  const { store, run, repo, decisionsDir, attemptSha } = input;
+  const { store, run, repo, decisionsDir } = input;
   const mark = readDebugMark(readGroup(store, run.groupId));
   if (mark === null) throw new Error(`writeDebugClosing: group ${run.groupId} carries no debug mark`);
   // Ruling 3: the correction and its target come from the input frozen at open, never a fresh read.
@@ -67,7 +68,7 @@ export async function writeDebugClosing(input: {
     return none({ state: "closed-by-human-first", commit: (await git(repo, [...QUIET_GIT, "rev-parse", `${ref}^{commit}`])).trim() });
   }
 
-  // §5 / §12.5: the human's values when given; otherwise the agent's chose_instead and Orca's revert of the attempt.
+  // §5 / §12.5: the human's values when given; otherwise the agent's chose_instead and Orca's revert of the landing.
   const agentChose = correction.chose_instead === undefined ? (await readDebugResult(store, run.runId)).choseInstead : undefined;
   const choseInstead = correction.chose_instead ?? agentChose;
   if (choseInstead === undefined) return none({ state: "chose-instead-missing" });
@@ -75,7 +76,9 @@ export async function writeDebugClosing(input: {
     choseInstead: correction.chose_instead === undefined ? "agent" as const : "human" as const,
     undoHow: mark.undoHow === null ? "orca" as const : "human" as const,
   };
-  const undo = { how: mark.undoHow ?? `git revert --no-edit ${attemptSha}` };
+  // #720 (squash landing spec §6.4): Orca's undo reverts the fix's landing commit (the whole task's change), found by its run
+  // trailer; the bare attempt sha under-reverted an attempt with more than one commit.
+  const undo = { how: mark.undoHow ?? revertLandingCommand(run.groupId, run.runId) };
   // CLI v2 spec §16 (review I3): who gave the human's undo.how at debug-open, and through which channel. A mark written
   // before undoHowBy existed (null) adds no line.
   const attributed = mark.undoHow !== null && mark.undoHowBy !== null ? `undo.how ${attributionText(mark.undoHowBy)} correction-debug-open` : undefined;

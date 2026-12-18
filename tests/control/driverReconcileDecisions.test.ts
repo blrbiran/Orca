@@ -60,7 +60,7 @@ describe("R: a reconciled landing carries both runs' decisions (control run deci
       const runId = t.reconciled()!;
       const drive = t.body(runId).drive;
       const landed = drive.landedCommit;
-      // Mutation R1: finishReconcile hands the unmodified tree to rebuildMergeCommit -> these `git show`s fail, red.
+      // Mutation R1: finishReconcile hands the unmodified tree to landingCommit -> these `git show`s fail, red.
       const reconcileLines = ledgerLines(t.repo, landed, `reconcile-${runId}`);
       expect(reconcileLines.map((l) => l.id)).toEqual([`reconcile-${runId}/1`, `reconcile-${runId}/agent-0`]);
       expect(reconcileLines[0]!.kind).toBe("reconcile");
@@ -71,7 +71,7 @@ describe("R: a reconciled landing carries both runs' decisions (control run deci
       const runLines = ledgerLines(t.repo, landed, runId);
       expect(runLines.map((l) => l.id)).toEqual([`${runId}/agent-0`]);
       expect((runLines[0]!.evidence as string[]).slice(0, 2)).toEqual([`run ${runId}`, `attempt ${drive.attemptSha}`]);
-      expect(git(t.repo, "rev-parse", `${landed}^2`)).toBe(drive.attemptSha);
+      expect(git(t.repo, "log", "-1", "--format=%b", landed)).toContain(`Orca-Attempt: ${drive.attemptSha}`); // #720
       expect(git(t.repo, "show", `${landed}:shared.txt`)).toBe("A\nB");
       expect(git(t.repo, "rev-parse", "refs/heads/orca/g")).toBe(landed);
       // The other run's own ledger, already on the tip, is carried through unchanged.

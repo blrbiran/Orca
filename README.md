@@ -619,7 +619,8 @@ project only from a requirement. For each group you can:
   that records no transcript says so instead. Recording stops at 128 MiB per call; an oversized or unterminated line
   is kept as a single marker line.
 - **Git:** each task runs in its own git worktree (default) or a private clone, selectable per repository; each
-  finished task lands on `orca/<groupId>` as one merge commit. What happens to that branch is the project's integration
+  finished task lands on `orca/<groupId>` as one commit, `<taskId>: <goal>` (its attempt is kept under
+  `refs/orca/runs/<runId>`; undo a task with a plain `git revert`). What happens to that branch is the project's integration
   scheme — default `keep` merges and pushes nothing (see
   [Safety](#safety-what-orca-will-and-will-not-do)). In a multi-directory group this lands per member by its frozen
   delivery, and a folder member is written into its folder.

@@ -484,7 +484,7 @@ describe("a landing whose worktree removal failed after the swap (controller rul
       await t.until(locking, () => t.body(runId).state === "blocked");
       const landed = git(t.repo, "rev-parse", "refs/heads/orca/g");
       expect(landed).not.toBe(tip);
-      expect(git(t.repo, "rev-parse", `${landed}^2`)).toBe(t.body(runId).drive.attemptSha);
+      expect(git(t.repo, "log", "-1", "--format=%b", landed)).toContain(`Orca-Run: ${runId}`); // #720: the landing names its run
       expect(t.body(runId).drive).toMatchObject({ blockedAt: "D", landedCommit: null });
       const [requestId] = await stop(t);
       const driver = t.driver();
@@ -521,7 +521,7 @@ describe("a landing whose worktree removal failed after the swap (controller rul
       const runId = blockedAtR()!;
       expect(runId).toBeDefined();
       const landed = git(t.repo, "rev-parse", "refs/heads/orca/g");
-      expect(git(t.repo, "rev-parse", `${landed}^2`)).toBe(t.body(runId).drive.attemptSha);
+      expect(git(t.repo, "log", "-1", "--format=%b", landed)).toContain(`Orca-Run: ${runId}`); // #720: the landing names its run
       expect(t.body(runId).drive.landedCommit).toBeNull();
       const [requestId] = await stop(t);
       const driver = t.driver();
