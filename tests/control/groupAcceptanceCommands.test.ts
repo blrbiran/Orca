@@ -197,7 +197,7 @@ describe("a test-change disposition survives a re-written record (#721)", () => 
   it("a person's disposition carries across recheck-acceptance to the record the full check writes again", async () => {
     const before = "it('works', () => { expect(1).toBe(1); });\n";
     const t = await driverHarness([{ taskId: "a", targetPaths: ["tests/**", "a"] }, { taskId: "b" }], {
-      requiredChecks: ["true"], files: (taskId) => (taskId === "a" ? { a: "a\n", "tests/existing.test.ts": `${before}// changed in the accepted run\n` } : { b: "b\n" }),
+      requiredChecks: ["true"], files: (taskId): Record<string, string | null> => (taskId === "a" ? { a: "a\n", "tests/existing.test.ts": `${before}// changed in the accepted run\n` } : { b: "b\n" }),
     });
     try {
       mkdirSync(join(t.repo, "tests"), { recursive: true });
