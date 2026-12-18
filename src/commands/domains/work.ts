@@ -5,7 +5,7 @@
  */
 import { asPerson } from "../../control/asPerson.js";
 import { EntryRejection } from "../../entry/envelope.js";
-import { readGroupIds } from "../narrowReads.js";
+import { resolveGroupId, resolveTaskId } from "../narrowReads.js";
 import { resolveId } from "../resolve.js";
 import type { CommandDef, WriteContext } from "../types.js";
 import {
@@ -312,7 +312,7 @@ async function archiveTarget(c: WriteContext): Promise<string> {
     return positional;
   }
   if (positional !== undefined) throw invalid("give the parent with --derived-of, not also as a positional group");
-  return resolveId("group", derivedOf, await readGroupIds(c.read));
+  return resolveGroupId(c.read, derivedOf);
 }
 
 /** Issue #419: the cleanup's receipt -- what it archived and what it paused (an active run settles first). */
@@ -948,7 +948,7 @@ export const WORK_ROWS: CommandDef[] = [
       if (note !== undefined && list(c, "continue").length === 0) throw invalid("--note goes with --continue <task>: only a continued task's run reads it");
       const selections = [];
       for (const given of list(c, "continue")) {
-        const taskId = resolveId("task", given, items.map((w) => w.taskId));
+        const taskId = await resolveTaskId(c.read, group(c), given);
         const runId = items.find((w) => w.taskId === taskId)!.currentRunId;
         if (runId === null) throw new EntryRejection("task-has-no-run", `task ${taskId} has no run to continue`);
         selections.push({ taskId, predecessorRunId: runId, checkpointId: await checkpointOf(c, runId), ...(note === undefined ? {} : { operatorNote: note }) });
@@ -1072,9 +1072,9 @@ export const WORK_ROWS: CommandDef[] = [
       ? "the dependent group already started; dependencies must be set before it starts. Inspect it with orca group show <group>; use a new draft group for a different dependency order"
       : undefined,
     payload: async (c) => {
-      const choices = await readGroupIds(c.read), replaces = action === "depend" ? str(c, "replace") : undefined;
-      return { dependsOn: resolveId("group", str(c, "on")!, choices),
-        ...(replaces === undefined ? {} : { replaces: resolveId("group", replaces, choices) }) };
+      const replaces = action === "depend" ? str(c, "replace") : undefined;
+      return { dependsOn: await resolveGroupId(c.read, str(c, "on")!),
+        ...(replaces === undefined ? {} : { replaces: await resolveGroupId(c.read, replaces) }) };
     },
   })),
 
@@ -1094,7 +1094,7 @@ export const WORK_ROWS: CommandDef[] = [
       // Review M2 (#368 b): auto lets orca-auto choose the selection, so a model beside it would be dropped.
       if (c.args.flags.agent === "auto" && typeof c.args.flags.model === "string") throw invalid("--agent auto lets orca-auto choose the agent and model, so it does not take --model: drop --model to hand the choice back, or drop --agent auto to retry with that model on the task's installation (or name one with --agent <installation>)");
       if (work !== undefined) retryNote = await retryFundingLines(c, (work as { tokens?: unknown }).tokens ?? 0);
-      return { taskId: task(c), runId: await currentRun(c), ...(c.args.flags["allow-observed-paths"] === true ? { allowObservedPaths: true } : {}), ...(typeof c.args.flags.after === "string" ? { after: resolveId("task", c.args.flags.after, (await groupView(c)).workItems.map((w) => w.taskId)) } : {}), ...(typeof c.args.flags.agent === "string" ? { agent: c.args.flags.agent } : {}), ...(typeof c.args.flags.model === "string" ? { model: c.args.flags.model } : {}), ...(work === undefined ? {} : { work }) };
+      return { taskId: task(c), runId: await currentRun(c), ...(c.args.flags["allow-observed-paths"] === true ? { allowObservedPaths: true } : {}), ...(typeof c.args.flags.after === "string" ? { after: await resolveTaskId(c.read, group(c), c.args.flags.after) } : {}), ...(typeof c.args.flags.agent === "string" ? { agent: c.args.flags.agent } : {}), ...(typeof c.args.flags.model === "string" ? { model: c.args.flags.model } : {}), ...(work === undefined ? {} : { work }) };
     }, next: retryNext }),
     // Tester follow-up B T2 (#202): the fresh grant the retry's next run gets, read before the write (print-only).
     format: (body: unknown) => {

@@ -6,9 +6,9 @@ import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShap
 import { stripVTControlCharacters } from "node:util";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { GroupSummaryField } from "../../control/webProtocol.js";
-import { readFailureCode, readGroupIds, readRunGroup } from "../narrowReads.js";
+import { readFailureCode, readRunGroup, resolveGroupId } from "../narrowReads.js";
 import { PanelAnswer } from "../panelAnswer.js";
-import { ProjectNotMounted, resolveId } from "../resolve.js";
+import { ProjectNotMounted } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, CUT_HINT, field, isoTime, scalarText, text } from "./format.js";
 import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
@@ -243,9 +243,6 @@ function knownRedAtBaseLines(entries: unknown): string[] {
   });
 }
 
-/** Tester #497: group names for prefix resolution, without the full summary (600 KB / seconds at 168 groups). */
-const groupIds = (context: WriteContext): Promise<string[]> => readGroupIds(context.read);
-
 /** Tester #402: an unanswered pre-existing failure, as the brief names it, with the command that answers it. */
 type PreexistingWaitingEntry = ReturnType<typeof import("../../control/preexistingFailure.js").preexistingFailureWaiting>[number];
 function preexistingFailureWaitingLines(entries: unknown, groupId: string, state: { acceptance?: string; review?: string; archived?: boolean } = {}): string[] {
@@ -305,7 +302,7 @@ interface Summary { groups: Array<{ groupId: string; repoId?: string; state?: st
 async function groupOfRun(context: WriteContext, runId: string): Promise<string> {
   const named = context.args.flags.group;
   if (typeof named === "string") {
-    const groupId = resolveId("group", named, await groupIds(context));
+    const groupId = await resolveGroupId(context.read, named);
     const view = await context.read(`groups/${groupId}`) as GroupView;
     if (!view.runs.some((run) => run.runId === runId)) throw new EntryRejection("run-not-found", `run ${runId} is not in group ${groupId}`);
     return groupId;
@@ -333,7 +330,7 @@ async function runEntryOf(context: WriteContext, runId: string): Promise<{ group
   }
   const named = context.args.flags.group;
   if (typeof named === "string") {
-    const groupId = resolveId("group", named, await groupIds(context));
+    const groupId = await resolveGroupId(context.read, named);
     if (groupId !== entry.groupId) throw new EntryRejection("run-not-found", `run ${runId} is not in group ${groupId}`);
   }
   return entry;
@@ -508,7 +505,7 @@ async function commandScope(context: WriteContext): Promise<string> {
   if (global.project !== undefined) chosen.push("project");
   if (chosen.length !== 1) throw new EntryRejection("control-cli-argument-invalid", `orca command show wants ${COMMAND_SCOPES}`);
   switch (chosen[0]) {
-    case "group": return resolveId("group", String(flags.group), await groupIds(context));
+    case "group": return resolveGroupId(context.read, String(flags.group));
     case "project": return `@repository:${(await context.project()).repoId}`;
     case "operator": return `@operator:${String(field(await context.read("operator/agent-preferences"), "operatorId"))}`;
     default: return `@${chosen[0]}`;

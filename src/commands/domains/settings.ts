@@ -3,8 +3,7 @@
  * sends its scope's revision read now (spec §6.1): repository, operator, spend, orchestration, corrections (0), group.
  */
 import { EntryRejection } from "../../entry/envelope.js";
-import { readGroupIds, readRunGroup } from "../narrowReads.js";
-import { resolveId } from "../resolve.js";
+import { readGroupIds, readRunGroup, resolveGroupId } from "../narrowReads.js";
 import type { CommandDef, WriteContext } from "../types.js";
 import { ceilingStopNext, file, group, invalid, list, str, verb } from "./verbs.js";
 
@@ -88,7 +87,7 @@ async function recoveryTarget(c: WriteContext): Promise<{ scope: "run"; runId: s
   const run = str(c, "run"), named = str(c, "group");
   if ((run === undefined) === (named === undefined)) throw invalid("give exactly one of --run <run> and --group <group>");
   if (run !== undefined) return { scope: "run", runId: run };
-  return { scope: "group", groupId: resolveId("group", named!, await readGroupIds(c.read)) };
+  return { scope: "group", groupId: await resolveGroupId(c.read, named!) };
 }
 
 export const SETTINGS_ROWS: CommandDef[] = [

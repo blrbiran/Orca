@@ -8,9 +8,9 @@ import { EntryRejection, exitCodeFor, localError, type CliResponseV1 } from "../
 import { controlGet, controlUpload, type ControlGetOptions } from "../entry/operations.js";
 import { errorOf, printResponse } from "./output.js";
 import { personTokenHeaders } from "./person.js";
-import { ProjectNotMounted, resolveId, resolveProject, type ProjectRef } from "./resolve.js";
+import { ProjectNotMounted, resolveProject, type ProjectRef } from "./resolve.js";
 import type { CommandDef, CommandIo, ParsedArgs, ReadMapping, WriteContext } from "./types.js";
-import { readGroupIds } from "./narrowReads.js";
+import { resolvePanelIds } from "./narrowReads.js";
 import { PanelAnswer } from "./panelAnswer.js";
 
 export { PanelAnswer };
@@ -69,20 +69,14 @@ export function openSession(args: ParsedArgs, io: CommandIo): PanelSession {
   };
 }
 
-interface GroupViewLike { workItems?: Array<{ taskId: string }> }
-
-/** Spec §4 "Ids": `group` and `task` positionals accept a unique prefix; the rest are taken as given. */
+/** Spec §4 "Ids": `group` and `task` positionals accept a unique prefix, resolved by the panel (#732); the rest are taken as given. */
 export async function resolveIds(args: ParsedArgs, session: PanelSession): Promise<Record<string, string>> {
   const ids: Record<string, string> = {};
   for (const [name, value] of Object.entries(args.positionals)) if (typeof value === "string") ids[name] = value;
-  if (ids.group !== undefined) {
-    // Tester #497: names only; the summary is a full projection per group.
-    ids.group = resolveId("group", ids.group, await readGroupIds((path) => session.read(path)));
-  }
-  if (ids.task !== undefined && ids.group !== undefined) {
-    const view = await session.read(`groups/${ids.group}`) as GroupViewLike;
-    ids.task = resolveId("task", ids.task, (view.workItems ?? []).map((item) => item.taskId));
-  }
+  if (ids.group === undefined) return ids;
+  const resolved = await resolvePanelIds((path) => session.read(path), { group: ids.group, ...(ids.task === undefined ? {} : { task: ids.task }) });
+  ids.group = resolved.groupId;
+  if (resolved.taskId !== undefined) ids.task = resolved.taskId;
   return ids;
 }
 

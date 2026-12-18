@@ -95,8 +95,8 @@ any command (`--json`: as data; ask for one domain, the whole list is large); `o
 | fix something that went wrong | — | references/workflow.md, troubleshooting.md |
 | do something no command covers | `orca control get` or `orca control send` (raw) | references/escape-hatch.md |
 
-Ids: a full id or a unique prefix; projects also by name or path (default: the registered repository holding cwd,
-`--project` to choose). An ambiguous prefix is refused with the candidates listed.
+Ids: a full id or a unique prefix (the panel resolves group/task ids; unknown: 404 `<kind>-not-found`, ambiguous:
+409 `id-ambiguous`); projects also by name or path (default: the one holding cwd, `--project` to choose).
 
 ## Before a write
 

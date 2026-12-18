@@ -5,7 +5,7 @@
  * the panel is sent a document, never a path.
  */
 import { EntryRejection } from "../../entry/envelope.js";
-import { readGroupIds } from "../narrowReads.js";
+import { resolveGroupId } from "../narrowReads.js";
 import { resolveId } from "../resolve.js";
 import type { CommandDef, PositionalDef, WriteContext } from "../types.js";
 import { text } from "./format.js";
@@ -44,13 +44,12 @@ async function versionOf(c: WriteContext, entry: EntryView): Promise<string> {
 async function saveSource(c: WriteContext): Promise<Record<string, unknown>> {
   const group = str(c, "group"), requirement = str(c, "requirement"), draft = c.args.flags.draft;
   if ((group === undefined) === (requirement === undefined)) throw invalid("give exactly one of --group and --requirement");
-  const ids = await readGroupIds(c.read);
   if (group !== undefined) {
     if (draft !== undefined) throw invalid("--draft goes with --requirement");
-    return { kind: "group", groupId: resolveId("group", group, ids) };
+    return { kind: "group", groupId: await resolveGroupId(c.read, group) };
   }
   if (typeof draft !== "number") throw invalid("--requirement wants --draft <n>");
-  const groupId = resolveId("group", requirement!, ids);
+  const groupId = await resolveGroupId(c.read, requirement!);
   const view = await c.read(`groups/${enc(groupId)}/requirement`) as { drafts: Array<{ draftNo: number; draftHash: string | null }> };
   const found = view.drafts.find((d) => d.draftNo === draft);
   if (found === undefined || found.draftHash === null) throw new EntryRejection("id-not-found", `${groupId} has no draft ${draft} with a plan`);

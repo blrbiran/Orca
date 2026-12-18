@@ -484,3 +484,14 @@ group exits 1 (the CLI's own `run-not-found: run <run> is not in group <group>`)
 - **§15.1 (controller ruling I2, awaiting the human):** `set-integration-scheme` is `token` on the socket for **every**
   payload (`src/panel/humanOnly.ts`), so only a person records a project's delivery (a stored `keep` silences the first-use
   question). `set-group-integration` keeps `deliveryTier`. Criterion: `tests/panel/accessMatrix.test.ts` (rewritten row).
+
+---
+
+## Correction 2026-12-19 — ids are resolved by the panel (#732)
+
+§4 "Ids" and the open question "How slug/prefix resolution is served" are superseded for group and task ids by
+`docs/superpowers/specs/2026-12-19-panel-id-resolution-design.md`: the panel resolves a typed group (and task) id from
+index lookups (`GET resolve-ids`); an unknown id is its `404 group-not-found` / `404 task-not-found` and an ambiguous
+prefix its `409 id-ambiguous`, so every not-found exits 2 like `run show <unknown run>`. The CLI's local `id-not-found`
+(exit 1) remains only against a panel without the route, and for ids looked up inside a document the CLI already holds
+(a plan-library version, a plan id, a flow run). Slugs were never served for groups or tasks and are not added.

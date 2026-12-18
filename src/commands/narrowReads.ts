@@ -5,6 +5,7 @@
  * `route-not-found`; only then is the old, unbounded source read, so the compatibility cost stays on old panels.
  */
 import { EntryRejection } from "../entry/envelope.js";
+import { resolveId } from "./resolve.js";
 
 type Read = (path: string) => Promise<unknown>;
 
@@ -25,6 +26,31 @@ export async function readGroupIds(read: Read): Promise<string[]> {
     return (await summaryGroups(read)).map((group) => group.groupId);
   }
 }
+
+/**
+ * Panel id resolution spec 2026-12-19 (#732): the CLI's one way to turn a typed group id -- and, given one, a task id of
+ * that group -- into stored ids. The panel resolves them (`GET resolve-ids`); its miss is the kind's 404 and an ambiguous
+ * prefix its 409, both thrown as the panel's answer (exit 2). Only an older panel (route-not-found) is resolved here, from
+ * the id list and the group view, with that panel's old local refusals.
+ */
+export async function resolvePanelIds(read: Read, given: { group: string; task?: string }): Promise<{ groupId: string; taskId?: string }> {
+  const query = new URLSearchParams(given.task === undefined ? { group: given.group } : { group: given.group, task: given.task });
+  try {
+    const resolved = await read(`resolve-ids?${query}`) as { groupId: string; taskId?: string };
+    return given.task === undefined ? { groupId: resolved.groupId } : { groupId: resolved.groupId, taskId: resolved.taskId! };
+  } catch (error) {
+    if (readFailureCode(error) !== "route-not-found") throw error;
+  }
+  const groupId = resolveId("group", given.group, await readGroupIds(read));
+  if (given.task === undefined) return { groupId };
+  const view = await read(`groups/${encodeURIComponent(groupId)}`) as { workItems?: Array<{ taskId: string }> };
+  return { groupId, taskId: resolveId("task", given.task, (view.workItems ?? []).map((item) => item.taskId)) };
+}
+
+/** resolvePanelIds for a group alone. */
+export const resolveGroupId = async (read: Read, given: string): Promise<string> => (await resolvePanelIds(read, { group: given })).groupId;
+/** resolvePanelIds for a task of a group already resolved (its exact id is the first lookup the panel makes). */
+export const resolveTaskId = async (read: Read, groupId: string, given: string): Promise<string> => (await resolvePanelIds(read, { group: groupId, task: given })).taskId!;
 
 const revisionOf = (value: unknown): number => (typeof value === "number" && Number.isSafeInteger(value) ? value : 0);
 
