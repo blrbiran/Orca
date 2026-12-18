@@ -409,3 +409,16 @@ describe("C1: schedule-from-group pins the source scheme and the saved version (
     } finally { await h.dispose(); }
   });
 });
+
+// Tester #732: an unknown schedule id answered control-target-not-allowed, as if the caller lacked permission.
+// Mutation: restore that code -> red.
+describe("an unknown schedule is not found (#732)", () => {
+  it("detail and fires both refuse schedule-not-found", async () => {
+    const { openTestStore } = await import("./fixtures/store.js");
+    const h = await openTestStore();
+    try {
+      expect(() => scheduleDetailView(h.store, "sch-nope", 0)).toThrow("schedule-not-found:sch-nope");
+      expect(() => scheduleFiresView(h.store, "sch-nope", 10)).toThrow("schedule-not-found:sch-nope");
+    } finally { await h.dispose(); }
+  });
+});

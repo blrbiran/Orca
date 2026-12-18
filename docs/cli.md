@@ -216,7 +216,7 @@ command topic to discover the flags available in the installed version.
 
 ### `orca command`
 
-- `orca command show <commandId> [--group <group>] [--operator] [--spend] [--corrections] [--orchestration]` — a command's retained result, looked up under its scope
+- `orca command show <commandId> [--group <group>] [--operator] [--spend] [--corrections] [--orchestration]` — a command's retained result, looked up under its scope: exactly one of --group <group>, --project <project>, --operator, --spend, --corrections, --orchestration
 - `orca command retry --request <request>` — for an uncertain outcome: look the request up first; resend its exact bytes only on a confirmed miss
 
 ### `orca check`

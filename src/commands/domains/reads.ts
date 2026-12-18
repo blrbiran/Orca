@@ -199,7 +199,8 @@ export function budgetHeadroomLines(body: unknown): string[] {
 export function firstFailureLines(body: unknown): string[] {
   const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string } | null } | undefined)?.firstFailure;
   if (failure === undefined || failure === null) return [];
-  const label = field(body, "state") === "blocked" ? "problem" : "failure";
+  // Tester #726: an archived group's failure is history, not a current state.
+  const label = field(body, "state") === "archived" ? "last failure (archived)" : field(body, "state") === "blocked" ? "problem" : "failure";
   // Tester #605: a settled required check's owner also has a second exit (accept its last attempt), on its own line.
   return [`${label}: ${failure.cause} — task ${failure.taskId}`,
     ...(typeof failure.failingCommand === "string" ? [`  Failed check: ${failure.failingCommand}`] : []),
@@ -483,11 +484,14 @@ function requirementShow(body: unknown): string {
 }
 
 /** Spec §14 R7: the retained-result lookup needs its scope; exactly one scope flag (the global --project included). */
+/** Tester #736: the help and the refusal say the same thing -- the scope flags are one required choice, not options. */
+const COMMAND_SCOPES = "exactly one of --group <group>, --project <project>, --operator, --spend, --corrections, --orchestration";
+
 async function commandScope(context: WriteContext): Promise<string> {
   const { flags, global } = context.args;
   const chosen = ["group", "operator", "spend", "corrections", "orchestration"].filter((name) => flags[name] !== undefined);
   if (global.project !== undefined) chosen.push("project");
-  if (chosen.length !== 1) throw new EntryRejection("control-cli-argument-invalid", "orca command show wants exactly one of --group <group>, --project <project>, --operator, --spend, --corrections, --orchestration");
+  if (chosen.length !== 1) throw new EntryRejection("control-cli-argument-invalid", `orca command show wants ${COMMAND_SCOPES}`);
   switch (chosen[0]) {
     case "group": return resolveId("group", String(flags.group), await groupIds(context));
     case "project": return `@repository:${(await context.project()).repoId}`;
@@ -1250,7 +1254,7 @@ export const READ_ROWS: CommandDef[] = [
   read({ domain: "orchestration", action: "show", summary: "how many groups run at once, and how many hold a slot now", paths: () => ["orchestration"] }),
   read({ domain: "recovery", action: "list", summary: "what blocks dispatch: global, group and run blockers, tasks held for a person, and runs a stop could not end", paths: (c) => [c.args.flags.all === true ? "recovery?all=1" : "recovery"],
     flags: [{ name: "all", type: "boolean", summary: "also list the handoff rows whose request is finished" }], format: recoveryList }),
-  read({ domain: "command", action: "show", summary: "a command's retained result, looked up under its scope",
+  read({ domain: "command", action: "show", summary: `a command's retained result, looked up under its scope: ${COMMAND_SCOPES}`,
     positionals: [{ name: "commandId", summary: "the id the CLI printed (cli-<uuid>)", required: true }],
     flags: [
       { name: "group", type: "string", summary: "a group's command" }, { name: "operator", type: "boolean", summary: "an operator setting's command" },

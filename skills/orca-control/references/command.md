@@ -6,7 +6,7 @@ Every `orca command` command. Ids: a full id, a unique prefix, or (projects) a n
 
 ## `orca command show <commandId> [--group <group>] [--operator] [--spend] [--corrections] [--orchestration]`
 
-a command's retained result, looked up under its scope
+a command's retained result, looked up under its scope: exactly one of --group <group>, --project <project>, --operator, --spend, --corrections, --orchestration
 
 - What it does: reads from the panel (no write).
 - Who may: open over the socket (a flag marked human-only still needs a person token).

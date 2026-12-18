@@ -352,6 +352,7 @@ A `retryable: true` error may be sent again with the same command id; anything e
 | `saved-result-unavailable` | 409 |
 | `saved-result-usage-unsettled` | 409 |
 | `schedule-limit` | 409 |
+| `schedule-not-found` | 404 |
 | `schedule-param-absolute` | 400 |
 | `skills-profile-empty` | 422 |
 | `skills-shape` | 422 |

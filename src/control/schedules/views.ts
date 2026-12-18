@@ -59,12 +59,12 @@ export function scheduleListView(store: ControlStore, repoId: string, now: numbe
 /** GET /api/control/schedules/:scheduleId: the body, its next slots and last fire, and newer-version information. */
 export function scheduleDetailView(store: ControlStore, scheduleId: string, now: number) {
   const row = readSchedule(store, scheduleId);
-  if (row === null) throw new ControlError("control-target-not-allowed", scheduleId);
+  if (row === null) throw new ControlError("schedule-not-found", scheduleId);
   return { schema: "orca-schedule-v1" as const, ...scheduleView(store, row, now) };
 }
 
 /** GET /api/control/schedules/:scheduleId/fires: the newest fires first. */
 export function scheduleFiresView(store: ControlStore, scheduleId: string, limit: number) {
-  if (readSchedule(store, scheduleId) === null) throw new ControlError("control-target-not-allowed", scheduleId);
+  if (readSchedule(store, scheduleId) === null) throw new ControlError("schedule-not-found", scheduleId);
   return { schema: "orca-schedule-fires-v1" as const, scheduleId, fires: listFires(store, scheduleId, limit).map(fireView) };
 }

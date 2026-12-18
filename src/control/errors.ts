@@ -37,6 +37,8 @@ export const durableCommandErrorStatuses = {
   "group-not-found": 404,
   "handoff-work-not-found": 404,
   "run-not-found": 404,
+  // Tester #732: an unknown schedule id is not found, not a target the caller may not touch.
+  "schedule-not-found": 404,
   "start-intent-missing": 404,
   "task-checkpoint-not-committed": 404,
   "work-not-found": 404,
