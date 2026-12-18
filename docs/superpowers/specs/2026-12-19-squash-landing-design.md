@@ -388,3 +388,9 @@ T3 and T4's mutation: produce with `git commit` (a merge) again → T3 fails ("i
   shape, `hasCommandShape`).
 - N5: `criteriaReview.ts:76` says `git diff <landed>^1 <landed>` (correct for both shapes).
 - N6, N7: their text did not reach the spec author in this session; to be recorded by the coordinator.
+- N6 (coordinator, 2026-12-19, from the independent review): with integration `trigger: task` plus `method: merge` (as in
+  `scripts/live-multi-dir-acceptance.ts:391`) each task still puts two commits on main -- its landing and an integrate merge
+  -- so the tester's commit count improves less in that mode than the 13 -> 7 figure in section 7 suggests.
+- N7 (coordinator, 2026-12-19, from the independent review): in stepD's found path `markLanded` receives the staged pending
+  entries, so an R-recovered landing found through stepD loses `reconcileFlag`, which is held only in memory
+  (driverLanding.ts around 1007-1059). This predates the change and the change does not alter it.
