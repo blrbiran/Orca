@@ -139,6 +139,26 @@ describe("tester #469: a group whose closed run lost its evidence still renders 
     } finally { await t.h.dispose(); }
   });
 
+  // Tester #723: artifact gc (artifactReclaim.ts) deletes the row with the bytes while the run keeps its references, so
+  // every archived group gc reclaimed used to refuse group/task/run show with run-closure-invalid. RED on df38c92b1:
+  // artifactDataMissing answered false for an absent row. Mutation: restore `return false` on an absent row -> red.
+  it("the row is gone with the bytes, as artifact gc leaves it: views render and name it; an archived group is told nothing to do", async () => {
+    const { t, runId } = await closedFailure(); try {
+      const id = reportId(t, runId);
+      await remove(t.h.store.stateDir, id, "directory");
+      t.h.store.transaction(() => { t.h.store.db.prepare("DELETE FROM artifacts WHERE id=?").run(id); });
+      const groupRun = readControlGroup(t.h.store, "epoch-test", "g").runs.find((run) => run.runId === runId)!;
+      expect(groupRun).toMatchObject({ closure: "evidence-missing", evidenceMissing: [id] });
+      expect(readRunEntry(t.h.store, "epoch-test", runId).run).toMatchObject({ closure: "evidence-missing", evidenceMissing: [id] });
+      // Decisions stay strict.
+      expect(t.service.closeRun(t.h.command("close-run", { runId }))).toMatchObject({ error: { code: "run-closure-invalid" } });
+      // An archived group's line names no action: archiving is already done.
+      const archived = evidenceMissingLines("g", [groupRun], true)[0];
+      expect(archived).toContain(id);
+      expect(archived).not.toContain("orca group archive");
+    } finally { await t.h.dispose(); }
+  });
+
   // The README's other exit: an open (not closed) failed run whose report bytes are gone cannot be closed, and is retried.
   it("an open failed run whose report bytes are gone: close-run refuses naming them, the task retries", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "failed", sealedOwnerProof: true, tokenPolicy: "optional-v1" }); try {

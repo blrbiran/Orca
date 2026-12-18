@@ -517,10 +517,12 @@ function largeShowTip(body: unknown): string[] {
  * Tester #469: a run whose settlement or closure evidence is gone from disk renders; this line names it, and the exit that
  * works. Retry and close-run re-check that evidence and refuse; archiving the group (no run of it active) does not read it.
  */
-export function evidenceMissingLines(groupId: string, runs: Array<{ runId?: unknown; closure?: unknown; evidenceMissing?: unknown }>): string[] {
+export function evidenceMissingLines(groupId: string, runs: Array<{ runId?: unknown; closure?: unknown; evidenceMissing?: unknown }>, archived = false): string[] {
   return runs.flatMap((run) => !Array.isArray(run.evidenceMissing) || run.evidenceMissing.length === 0 ? [] : [
     `evidence missing: run ${String(run.runId)}${run.closure === "evidence-missing" ? " (closed; its closure cannot be re-checked)" : ""}: ${run.evidenceMissing.join(", ")}`
-    + ` -- its result is kept, but retry and close-run refuse on it; to put it away: orca group archive ${groupId} (orca doctor counts what is missing)`]);
+    // Tester #723: an archived group's evidence is usually gone because gc reclaimed it; there is nothing left to do.
+    + (archived ? " -- the group is archived; its result is kept and nothing needs doing"
+      : ` -- its result is kept, but retry and close-run refuse on it; to put it away: orca group archive ${groupId} (orca doctor counts what is missing)`)]);
 }
 
 /**
@@ -978,7 +980,7 @@ export const READ_ROWS: CommandDef[] = [
       const groupId = ids(c, "group");
       return [`orca requirement show ${groupId}${option}`, `orca group brief ${groupId}${option}`];
     },
-    format: (body) => [formatWithUnestimated(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...evidenceMissingLines((body as GroupView).summary.groupId, (body as GroupView).runs), ...largeShowTip(body)].join("\n") }),
+    format: (body) => [formatWithUnestimated(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...evidenceMissingLines((body as GroupView).summary.groupId, (body as GroupView).runs, (body as GroupView).summary.archived === true), ...largeShowTip(body)].join("\n") }),
   // Issue #199: the summary route answers the compact body itself, so a poll ships neither the full view's plan and
   // runs nor a clarifying group's refusal (its full view is refused; its summary is not).
   read({ domain: "group", action: "brief", summary: "one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`", positionals: [GROUP],

@@ -124,10 +124,16 @@ export function settlementProof(store: ControlStore, run: SettlementRun): { repo
     throw new ControlError("run-stop-proof-required", error instanceof ControlError && error.code === "artifact-data-missing" ? `artifact-data-missing:${error.detail}` : undefined);
   }
 }
-/** Tester #469: the store registers `ref` (same hash) and its directory or `data` file is gone. A stat, no hashing. */
+/**
+ * Tester #469: `ref`'s bytes are no longer available -- its row is gone (tester #723: artifact gc deletes the row with the
+ * bytes while runs keep their references), or the row holds `ref`'s hash and its directory or `data` file is gone. A row
+ * holding another hash is tampering, not absence. A stat, no hashing.
+ */
 export function artifactDataMissing(store: ControlStore, ref: ArtifactRef): boolean {
   if (!idSchema.safeParse(ref.artifactId).success) return false;
-  if (store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(ref.artifactId)?.hash !== ref.hash) return false;
+  const row = store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(ref.artifactId);
+  if (row === undefined) return true;
+  if (row.hash !== ref.hash) return false;
   try { lstatSync(join(store.stateDir, "artifacts", ref.artifactId, "data")); return false; }
   catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; }
 }
