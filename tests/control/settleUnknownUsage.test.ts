@@ -191,7 +191,9 @@ describe("D9 proof, pending, rollback and replay boundaries", () => {
       expect(hasValidUsageSettlement(t.h.store, t.body(runId))).toBe(false);
       expect(hasObservedUsage(t.h.store, t.body(runId))).toBe(false);
       expect(() => groupStopState(t.h.store, "g")).toThrow("handoff-manual-settlement-invalid");
-      expect(() => readControlGroup(t.h.store, "epoch-test", "g")).toThrow("recovery-blocked");
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is named in unreadableRuns with its reason; the view renders.
+      // The stop-state reader above (decisions) still refuses.
+      expect(readControlGroup(t.h.store, "epoch-test", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: expect.stringMatching(new RegExp(`^run-(usage-settlement|identity):${runId}$`)) })]);
     } finally { await t.h.dispose(); }
   });
 

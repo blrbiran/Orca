@@ -180,7 +180,8 @@ describe("tester #469: a group whose closed run lost its evidence still renders 
         body.terminalClosure.highWater += 1;
         t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), runId);
       });
-      expect(() => readControlGroup(t.h.store, "epoch-test", "g")).toThrow(/run-closure-invalid/);
+      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is named in unreadableRuns with its reason; the view renders.
+      expect(readControlGroup(t.h.store, "epoch-test", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-closure-invalid:${runId}` })]);
     } finally { await t.h.dispose(); }
   });
 });
