@@ -597,6 +597,9 @@ export const nonDurableControlErrorClassifications = {
   "panel-draining": "transient",
   "flow-folder-too-large": "internal",
   "query-invalid": "internal",
+  // Panel id resolution spec 2026-12-19 (#732): GET resolve-ids answers these; a read refusal, never a command outcome.
+  "id-ambiguous": "internal",
+  "task-not-found": "internal",
   "resume-bundle-hash-mismatch": "internal",
   "resume-bundle-unsafe-file": "internal",
   // Change-sized runs spec 2026-11-19 §5.6 (P0): removeResultCopies' refusals -- no archive row holds the run's result

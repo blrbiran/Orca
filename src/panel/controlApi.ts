@@ -58,6 +58,7 @@ import { controlErrorCatalog, sendControlError, sendMappedControlError } from ".
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
 import { deliveryQuestionView, estimatorInstructionOf, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
 import { readStoredHandoff } from "../control/taskHandoffs.js";
+import { resolveControlIds } from "./idResolution.js";
 import { activeRunsOf, costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
 import { confirmKnownRed, knownRedAtBase, type KnownRedAtBase } from "../control/knownRedAtBase.js";
 import { preexistingFailureWaiting } from "../control/preexistingFailure.js";
@@ -594,6 +595,19 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   // (600 KB / seconds at 168 groups) to answer a name. This route answers names only, from the groups table.
   app.get("/api/control/group-ids", (_req, res) => {
     res.json({ groupIds: (deps.store.db.prepare("SELECT id FROM groups ORDER BY id").all() as Array<{ id: unknown }>).map((row) => String(row.id)) });
+  });
+
+  // Panel id resolution spec 2026-12-19 (#732): the one resolver of a typed group (and task) id -- full id or unique
+  // prefix -- from index lookups; a miss is the kind's 404, two prefix matches 409 id-ambiguous naming them.
+  app.get("/api/control/resolve-ids", (req, res) => {
+    const { group, task } = req.query;
+    if (typeof group !== "string" || (task !== undefined && typeof task !== "string")) {
+      sendControlError(res, 400, "query-invalid", "resolve-ids wants group=<id or prefix> and at most one task=<id or prefix>");
+      return;
+    }
+    const resolved = readOnlySnapshot(deps.store, () => resolveControlIds(deps.store.db, task === undefined ? { group } : { group, task }));
+    if (!resolved.ok) { sendControlError(res, resolved.status, resolved.code, resolved.message); return; }
+    res.json({ schema: "orca-resolved-ids-v1", groupId: resolved.groupId, ...(resolved.taskId === undefined ? {} : { taskId: resolved.taskId }) });
   });
 
   // Issue #646: one group's command revision, for a CLI write's expectedRevision -- one row, not the summary's derivation of

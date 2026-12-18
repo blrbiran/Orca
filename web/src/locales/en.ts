@@ -2940,6 +2940,7 @@ export const enErrors: Record<string, string> = {
   "handoff-parent-invalid": "The run being handed off is not valid for this handoff.",
   "handoff-request-conflict": "The handoff request conflicts with one already recorded.",
   "handoff-work-not-found": "The work to hand off was not found.",
+  "id-ambiguous": "The id matches more than one; give more of it.",
   "identity-space-exhausted": "No identity numbers are left: {{detail}}",
   // Integration spec §3.2-§3.4, §8: the integration refusals.
   "integration-busy": "An agent is resolving this group's integration conflict right now. Try again when it has finished.",
@@ -3164,6 +3165,7 @@ export const enErrors: Record<string, string> = {
   "task-checkpoint-not-committed": "The task's checkpoint has not been committed yet.",
   "task-has-no-loop-plan": "This task has no loop plan.",
   "task-loop-version-conflict": "The loop plan changed after you started your draft. Read it again, then submit.",
+  "task-not-found": "The task was not found.",
   "task-run-moved": "This task has run again since you looked ({{detail}} is no longer its current run). Read the group again, then decide.",
   "requirement-review-not-open": "The requirement review has no exit open now ({{detail}}): accept, re-run and fix answer a review that did not pass.",
   "requirement-criterion-unknown": "No acceptance criterion has that id: {{detail}}.",

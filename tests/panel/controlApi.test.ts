@@ -236,6 +236,40 @@ describe("group ids without the summary (#497)", () => {
   });
 });
 
+describe("one resolver of typed group and task ids (#732, panel id resolution spec 2026-12-19)", () => {
+  it("answers an exact id over a longer one it prefixes, a unique prefix, and refuses ambiguity and misses by kind", async () => {
+    const paths = await h.workspace();
+    const panel = await h.boot("epoch-resolve", paths);
+    expect((await command(panel, "/api/control/groups/import-plan", {
+      commandId: "resolve-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
+    })).status).toBe(201);
+    const db = panel.store.db;
+    const group = db.prepare("SELECT revision, graph_version, body FROM groups WHERE id=?").get(GROUP)!;
+    const addGroup = (id: string) => db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES(?,?,?,?)").run(id, group.revision, group.graph_version, group.body);
+    const addWork = (groupId: string, id: string, kind: string) =>
+      db.prepare("INSERT INTO work_items(group_id,id,target_version,body) VALUES(?,?,?,?)").run(groupId, id, 1, JSON.stringify({ kind, workItemId: id }));
+    for (const id of [`${GROUP}0`, "pair-x", "pair-y", "zeta", ...Array.from({ length: 22 }, (_, i) => `many-${String(i).padStart(2, "0")}`)]) addGroup(id);
+    // The imported plan's task is "a"; "ab" is a second task it prefixes, "rc" a reconcile item, "q" a task of another group.
+    addWork(GROUP, "ab", "task"); addWork(GROUP, "bx", "task"); addWork(GROUP, "by", "task"); addWork(GROUP, "rc", "reconcile"); addWork("zeta", "q", "task");
+    const ask = async (query: string) => { const res = await get(panel, `/api/control/resolve-ids?${query}`); return [res.status, await json(res)] as const; };
+    const refusal = (body: unknown) => { const { code, message } = (body as { error: { code: string; message: string } }).error; return [code, message]; };
+
+    expect(await ask(`group=${GROUP}`)).toEqual([200, { schema: "orca-resolved-ids-v1", groupId: GROUP }]);
+    expect(await ask("group=ze")).toEqual([200, { schema: "orca-resolved-ids-v1", groupId: "zeta" }]);
+    expect(await ask(`group=${GROUP}&task=a`)).toEqual([200, { schema: "orca-resolved-ids-v1", groupId: GROUP, taskId: "a" }]);
+    expect(await ask(`group=${GROUP}&task=r`).then(([s, b]) => [s, ...refusal(b)])).toEqual([404, "task-not-found", `no task "r" in group ${GROUP}`]);
+    expect(await ask(`group=${GROUP}&task=q`).then(([s, b]) => [s, ...refusal(b)])).toEqual([404, "task-not-found", `no task "q" in group ${GROUP}`]);
+    expect(await ask(`group=${GROUP}&task=b`).then(([s, b]) => [s, ...refusal(b)])).toEqual([409, "id-ambiguous", `task of group ${GROUP} "b" matches 2: bx, by`]);
+    expect(await ask("group=pair").then(([s, b]) => [s, ...refusal(b)])).toEqual([409, "id-ambiguous", `group "pair" matches 2: pair-x, pair-y`]);
+    const many = refusal((await ask("group=many"))[1]);
+    expect(many[1]).toMatch(/^group "many" matches more than 20: many-00, .*, many-19$/);
+    for (const miss of ["nope", "", "gr%25", "zeta%0A"]) expect(await ask(`group=${miss}`).then(([s, b]) => [s, refusal(b)[0]]), miss).toEqual([404, "group-not-found"]);
+    expect(refusal((await ask("group=nope"))[1])[1]).toBe(`no group "nope"`);
+    expect((await ask("task=a"))[0]).toBe(400);
+    expect((await ask("group=a&group=b"))[0]).toBe(400);
+  });
+});
+
 describe("a group's revision and a run's group without the summary (#646)", () => {
   it("answers one group's commandRevision and one run's group from their rows; a missing one is its not-found", async () => {
     const paths = await h.workspace();

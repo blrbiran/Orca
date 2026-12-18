@@ -2806,6 +2806,7 @@ export const zhErrors: Record<string, string> = {
   "handoff-parent-invalid": "交接的父运行不合法。",
   "handoff-request-conflict": "交接请求冲突。",
   "handoff-work-not-found": "找不到要交接的工作。",
+  "id-ambiguous": "这个 id 对应不止一个，请多写几位。",
   "identity-space-exhausted": "身份编号已用尽：{{message}}",
   // Integration spec §3.2-§3.4, §8: the integration refusals.
   "integration-busy": "这个组的集成冲突正在由 agent 解决，等它完成后再试。",
@@ -3030,6 +3031,7 @@ export const zhErrors: Record<string, string> = {
   "task-checkpoint-not-committed": "任务的检查点尚未提交。",
   "task-has-no-loop-plan": "这个任务没有 loop 做法。",
   "task-loop-version-conflict": "你开始草稿后做法已被改过，请重新读取后再提交。",
+  "task-not-found": "找不到这个任务。",
   "task-run-moved": "你查看之后这个任务又运行过了（{{detail}} 已不是它的当前运行）。请重新读取任务组再决定。",
   "requirement-review-not-open": "需求复核现在没有可用的出口（{{detail}}）：接受、重新复核和修复只用于未通过的复核。",
   "requirement-criterion-unknown": "没有这个编号的验收标准：{{detail}}。",

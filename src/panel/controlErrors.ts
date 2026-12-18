@@ -41,6 +41,9 @@ const panelOnlyErrorStatuses = {
 const readErrorStatuses = {
   "query-invalid": 400,
   "usage-query-invalid": 400,
+  // Panel id resolution spec 2026-12-19 (#732): a typed prefix naming two or more ids; a task id no task of the group has.
+  "id-ambiguous": 409,
+  "task-not-found": 404,
   // Gaps plan Task 10-B fix I1: a folder whose image listing passed its entry or time cap (src/flow/startForm.ts).
   "flow-folder-too-large": 400,
   // Web recoverable control spec §6: same command id, different canonical raw request (commandLedger.ts) -- a named
