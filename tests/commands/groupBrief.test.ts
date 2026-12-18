@@ -1,7 +1,6 @@
 // Issue #199: an agent polling a long run needs the group's state, completion, counts and blockers, not the ~100 KB
 // full view. `group brief` reads the summary route itself; `group show` keeps its bytes.
 import { createServer } from "node:http";
-import { symlink, unlink } from "node:fs/promises";
 import express from "express";
 import { describe, expect, it } from "vitest";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
@@ -356,22 +355,28 @@ describe("group brief (issue 199)", () => {
     expect(out.json().body).toEqual(VIEW);
   });
 
-  it("offers usable next commands in JSON and text when a clarifying group's full view is refused (#546)", async () => {
-    const p = await fakePanel({ ...routes, "GET groups/g-alpha": { status: 422,
-      body: { error: { code: "requirement-not-split", message: "requirement-not-split" } } } });
-    const panelDir = `${p.dir}'quoted`;
-    const expectedDir = `'${p.dir}'\\''quoted'`;
-    await symlink(p.dir, panelDir, "dir");
-    try {
-      const json = await cli(["group", "show", "g-al", "--json"], panelDir);
-      expect(json.code).toBe(2);
-      expect(json.json()).toMatchObject({ status: 422, body: { error: { code: "requirement-not-split" },
-        next: [`orca requirement show g-alpha --control-state-dir ${expectedDir}`, `orca group brief g-alpha --control-state-dir ${expectedDir}`] } });
-      const text = await cli(["group", "show", "g-al"], panelDir);
-      expect(text.code).toBe(2);
-      expect(text.stderr).toContain(`next: orca requirement show g-alpha --control-state-dir ${expectedDir}`);
-      expect(text.stderr).toContain(`next: orca group brief g-alpha --control-state-dir ${expectedDir}`);
-    } finally { await unlink(panelDir); }
+  // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed: #546 pinned a refusal with next commands): a group
+  // still clarifying has no full view, so `group show` answers its requirement view -- exit 0, its state at .body.summary.
+  it("answers a clarifying group's requirement view, exit 0; any other refusal stands", async () => {
+    const requirementView = { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", state: "archived", storedState: "clarifying", archived: true },
+      requirement: { idea: "count notes" }, rounds: [{ roundNo: 1, state: "interrupted", calls: [{ runId: "run-1" }] }], drafts: [] };
+    const p = await fakePanel({ ...routes, "GET groups/g-alpha": { status: 422, body: { error: { code: "requirement-not-split", message: "requirement-not-split" } } },
+      "GET groups/g-alpha/requirement": { status: 200, body: requirementView } });
+    // mutation: drop the requirement-not-split fallback in group show's compose -> exit 2, red
+    const json = await cli(["group", "show", "g-al", "--json"], p.dir);
+    expect(json.code, json.stderr).toBe(0);
+    expect(json.json().body).toEqual(requirementView);
+    const text = await cli(["group", "show", "g-al"], p.dir);
+    expect(text.code, text.stderr).toBe(0);
+    // mutation: format the requirement view as a group view (formatWithUnestimated) -> crash on .summary.groupId lines or no lead line, red
+    expect(text.stdout).toContain("group g-alpha was archived while clarifying its requirement (never split into tasks)");
+    expect(text.stdout).toContain("run-1");
+    // mutation: fall back on any refusal -> group-not-found is answered with a requirement read, red
+    const missing = await fakePanel({ ...routes, "GET groups/g-alpha": { status: 404, body: { error: { code: "group-not-found", message: "group-not-found" } } },
+      "GET groups/g-alpha/requirement": { status: 200, body: requirementView } });
+    const refused = await cli(["group", "show", "g-al", "--json"], missing.dir);
+    expect(refused.code).toBe(2);
+    expect(refused.json()).toMatchObject({ status: 404, body: { error: { code: "group-not-found" } } });
   });
 
   it("answers a clarifying group's brief while its full view is refused", async () => {

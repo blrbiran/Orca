@@ -24,7 +24,6 @@ import { AGENT_QUOTA_REASON } from "../../control/requirementSchemas.js";
 import { truncateUtf8 } from "../../control/requirementOverview.js";
 import { activeRunLines, phaseEndBudgetLines, runUsageLines, taskCostLine, type UsageRun } from "./usageLines.js";
 import { sumCheckRetries, viewTaskCost, type TaskCost } from "../../shared/taskCost.js";
-import { shellQuote } from "../../level/invocation.js";
 import { runUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
 import { ORPHAN_DETAILS_FLAG } from "../stateDirFlags.js";
 
@@ -314,15 +313,17 @@ async function groupOfRun(context: WriteContext, runId: string): Promise<string>
  * Tester #374 (c): the run `run show` located in its paths step, for its compose, keyed by the call's context (the MCP
  * server runs tool calls concurrently in one process; review I1).
  */
-const shownRuns = new WeakMap<WriteContext, { groupId: string; run: unknown }>();
+const shownRuns = new WeakMap<WriteContext, RunEntry>();
+/** Read-degrade spec 2026-12-19 D2: a run's entry -- its view, or the run named unreadable with why (never both). */
+type RunEntry = { groupId: string; run?: unknown; unreadable?: UnreadableRunEntry };
 /**
  * Tester #374 (c): a run's entry by its id (GET runs/:runId) -- a clarifying group's requirement call included, whose group
  * view is refused -- with no scan of the groups. A named --group must hold the run (#242), checked before the activity or
  * evidence is read. A panel without that route (an older one, route-not-found) is read as before: the group view.
  */
-async function runEntryOf(context: WriteContext, runId: string): Promise<{ groupId: string; run: unknown }> {
-  let entry: { groupId: string; run: unknown };
-  try { entry = await context.read(`runs/${runId}`) as { groupId: string; run: unknown }; }
+async function runEntryOf(context: WriteContext, runId: string): Promise<RunEntry> {
+  let entry: RunEntry;
+  try { entry = await context.read(`runs/${runId}`) as RunEntry; }
   catch (error) {
     if (readFailureCode(error) !== "route-not-found") throw error;
     const groupId = await groupOfRun(context, runId);
@@ -453,6 +454,17 @@ function requirementRecoveryLines(body: unknown): string[] {
  */
 function acceptedDraftLines(draft: { draftNo: number; layers: string[][] | null }): string[] {
   return draft.layers === null ? [] : [`draft ${draft.draftNo} (accepted) layers: ${draft.layers.map((layer) => `[${layer.join(", ")}]`).join(" -> ")}`];
+}
+
+/**
+ * Read-degrade spec 2026-12-19 D2: `group show` of a group still clarifying -- its requirement view, under a line saying
+ * why there is no plan or task view.
+ */
+function clarifyingGroupShow(body: unknown): string {
+  const summary = field(body, "summary") as { groupId?: unknown; archived?: unknown } | undefined;
+  const groupId = String(summary?.groupId ?? "<group>");
+  const where = summary?.archived === true ? "was archived while clarifying its requirement" : "is still clarifying its requirement";
+  return [`group ${groupId} ${where} (never split into tasks): it has no plan or task view; its requirement view follows (as orca requirement show ${groupId})`, requirementShow(body)].join("\n");
 }
 
 function requirementShow(body: unknown): string {
@@ -983,8 +995,17 @@ export const READ_ROWS: CommandDef[] = [
   read({ domain: "group", action: "show", summary: "one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view", positionals: [GROUP],
     flags: [{ name: "runs", type: "string", summary: `${RUNS_MODES.join(" or ")}: full (default) prints each run's whole entry; summary prints one compact entry per run (${RUN_SUMMARY_FIELDS.join(", ")})` }],
     examples: ["orca group show g1", "orca group show g1 --runs summary --json", "orca group show g1 --json | jq .body.summary.acceptance.tip"],
-    paths: (c) => { runsMode(c); return [`groups/${ids(c, "group")}`]; },
-    compose: async ([view], c) => {
+    // Read-degrade spec 2026-12-19 D2: a group still clarifying (never split; archived or not) has no plan, so no group
+    // view (N1 DR25); "show me this group" answers its requirement view instead of refusing. Its state stays at .body.summary.
+    paths: (c) => { runsMode(c); return []; },
+    compose: async (_bodies, c) => {
+      let view: unknown;
+      try { view = await c.read(`groups/${ids(c, "group")}`); }
+      catch (error) {
+        if (readFailureCode(error) !== "requirement-not-split") throw error;
+        fullShowGroup = null;
+        return c.read(`groups/${ids(c, "group")}/requirement`);
+      }
       fullShowGroup = runsMode(c) === "full" ? ids(c, "group") : null;
       const shown = runsMode(c) === "full" ? view : { ...(view as object), runs: (view as { runs: Array<Record<string, unknown>> }).runs.map(runSummary) };
       // #616: the advisory only decorates the text view; under --json its result was discarded, so it is not read.
@@ -1000,14 +1021,7 @@ export const READ_ROWS: CommandDef[] = [
       }
       return Object.defineProperty(shown as object, suiteCountNotice, { value: countNoticeLines(pair) });
     },
-    next: (error, c) => {
-      if (error.code !== "requirement-not-split") return undefined;
-      const stateDir = c.args.global.controlStateDir;
-      const option = stateDir === undefined ? "" : ` --control-state-dir ${shellQuote(stateDir)}`;
-      const groupId = ids(c, "group");
-      return [`orca requirement show ${groupId}${option}`, `orca group brief ${groupId}${option}`];
-    },
-    format: (body) => [formatWithUnestimated(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...evidenceMissingLines((body as GroupView).summary.groupId, (body as GroupView).runs, (body as GroupView).summary.archived === true), ...largeShowTip(body)].join("\n") }),
+    format: (body) => field(body, "schema") === "orca-requirement-view-v1" ? clarifyingGroupShow(body) : [formatWithUnestimated(body), ...((body as { [suiteCountNotice]?: string[] })[suiteCountNotice] ?? []), ...evidenceMissingLines((body as GroupView).summary.groupId, (body as GroupView).runs, (body as GroupView).summary.archived === true), ...largeShowTip(body)].join("\n") }),
   // Issue #199: the summary route answers the compact body itself, so a poll ships neither the full view's plan and
   // runs nor a clarifying group's refusal (its full view is refused; its summary is not).
   read({ domain: "group", action: "brief", summary: "one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`", positionals: [GROUP],
@@ -1117,7 +1131,12 @@ export const READ_ROWS: CommandDef[] = [
     } }),
   read({ domain: "run", action: "show", summary: "one run: its entry in the group view, the newest 10 activity rows, the evidence summary",
     positionals: [RUN], flags: [{ name: "group", type: "string", summary: "the run's group, checked to hold the run (default: the run's own group)" }],
-    paths: async (c) => { shownRuns.set(c, await runEntryOf(c, ids(c, "run"))); return [`runs/${ids(c, "run")}/activity`, `runs/${ids(c, "run")}/evidence`]; },
+    // Read-degrade spec D2: an unreadable run's evidence is not listed (its manifest refuses with the same reason).
+    paths: async (c) => {
+      const located = await runEntryOf(c, ids(c, "run"));
+      shownRuns.set(c, located);
+      return [`runs/${ids(c, "run")}/activity`, ...(located.unreadable === undefined ? [`runs/${ids(c, "run")}/evidence`] : [])];
+    },
     compose: async ([activity, evidence], c) => {
       const located = shownRuns.get(c)!;
       shownRuns.delete(c);
@@ -1132,15 +1151,15 @@ export const READ_ROWS: CommandDef[] = [
       const agentKind = installation === undefined ? undefined
         : ((field(await c.read("agents").catch(() => null), "installations") as Array<{ id: string; kind?: string }> | undefined) ?? []).find((entry) => entry.id === installation)?.kind;
       return {
-        schema: "orca-run-show-v1", groupId: located.groupId, run,
+        schema: "orca-run-show-v1", groupId: located.groupId, ...(located.unreadable === undefined ? { run } : { unreadable: located.unreadable }),
         ...(typeof lastTranscriptAt === "number" ? { lastTranscriptAt } : {}),
         ...(typeof agentKind === "string" ? { agentKind } : {}),
         activity: { entries: entries.slice(0, 10), more: entries.length > 10 },
-        evidence: { count: manifest.length, entries: manifest.map(({ evidenceId, kind, byteLength, missing }) => ({ evidenceId, kind, byteLength, ...(missing === true ? { missing } : {}) })) },
+        ...(located.unreadable !== undefined ? {} : { evidence: { count: manifest.length, entries: manifest.map(({ evidenceId, kind, byteLength, missing }) => ({ evidenceId, kind, byteLength, ...(missing === true ? { missing } : {}) })) } }),
       };
     },
     format: (body) => {
-      const b = body as { groupId: string; run: { runId?: string; taskId?: string | null; state?: string; phase?: string; outcome?: string | null; agent?: { installation: string; model: string | null }; stopReason?: string | null; pathPolicyMisses?: Array<{ repoKey: string | null; path: string }>; offPlanWrites?: OffPlanWrite; failureCause?: { cause: string; phase: string | null; retries: number; detail: string | null } | null; diagnosis?: { formatFailureWork?: FormatFailureWork; failureCause?: { detail: string | null }; formatField?: string }; postMergeCheck?: PostMergeCheckView; catalogMiss?: string } | undefined; activity: { entries: Array<{ kind: string; at: number; body: unknown }> }; evidence: { count: number } };
+      const b = body as { groupId: string; run: { runId?: string; taskId?: string | null; state?: string; phase?: string; outcome?: string | null; agent?: { installation: string; model: string | null }; stopReason?: string | null; pathPolicyMisses?: Array<{ repoKey: string | null; path: string }>; offPlanWrites?: OffPlanWrite; failureCause?: { cause: string; phase: string | null; retries: number; detail: string | null } | null; diagnosis?: { formatFailureWork?: FormatFailureWork; failureCause?: { detail: string | null }; formatField?: string }; postMergeCheck?: PostMergeCheckView; catalogMiss?: string } | undefined; activity: { entries: Array<{ kind: string; at: number; body: unknown }> }; evidence?: { count: number }; unreadable?: UnreadableRunEntry };
       // Issue #140: why a run stopped is what a person opens run show for; it gets whole lines, not the 160-char line.
       const cause = b.run?.failureCause ?? null;
       const why = [
@@ -1189,7 +1208,8 @@ export const READ_ROWS: CommandDef[] = [
       ];
       // The run and each activity body stay one summary line; a cut one says once where the whole value is (#731).
       const cut = { any: false };
-      return [`group ${b.groupId}`, `run ${compact(b.run, undefined, cut)}`, ...why, "activity (newest first):", ...b.activity.entries.map((e) => `  ${scalarText("at", e.at)} ${e.kind} ${compact(e.body, 100, cut)}`), `evidence: ${b.evidence.count} entr${b.evidence.count === 1 ? "y" : "ies"}`,
+      return [`group ${b.groupId}`, ...(b.unreadable === undefined ? [`run ${compact(b.run, undefined, cut)}`] : unreadableRunLines([b.unreadable])), ...why, "activity (newest first):", ...b.activity.entries.map((e) => `  ${scalarText("at", e.at)} ${e.kind} ${compact(e.body, 100, cut)}`),
+        b.evidence === undefined ? "evidence: not listed (the run is unreadable)" : `evidence: ${b.evidence.count} entr${b.evidence.count === 1 ? "y" : "ies"}`,
         ...(cut.any ? [CUT_HINT] : [])].join("\n");
     } }),
   read({ domain: "run", action: "activity", summary: "a run's newest 200 activity rows, newest first", positionals: [RUN], paths: (c) => [`runs/${ids(c, "run")}/activity`] }),

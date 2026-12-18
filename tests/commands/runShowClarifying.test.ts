@@ -76,3 +76,38 @@ describe("two run show calls at once in one process (review I1)", () => {
     expect(b.json().body).toMatchObject({ groupId: "g-b", run: { runId: "run-b" }, activity: { entries: [{ kind: "act-run-b" }] } });
   });
 });
+
+// Read-degrade spec 2026-12-19 (#723 follow-up): a run that fails its own checks is answered as its entry's `unreadable`
+// (the panel no longer refuses). run show prints why, exits 0, and does not read the evidence its manifest would refuse.
+describe("run show of a run the panel names unreadable (read-degrade)", () => {
+  const BAD = "run-9de5";
+  const unreadable = { runId: BAD, workItemId: "round-1", taskId: null, reason: `run-requirement-agent:${BAD}` };
+  const badRoutes = {
+    ...routes,
+    [`GET runs/${BAD}`]: { status: 200, body: { schema: "orca-run-entry-v1", groupId: "pc-1", unreadable } },
+    [`GET runs/${BAD}/activity`]: { status: 200, body: { schema: "orca-run-activity-v1", runId: BAD, entries: [{ kind: "run-started", at: 1, body: {} }] } },
+    [`GET runs/${BAD}/evidence`]: { status: 423, body: { error: { code: "recovery-blocked", message: `recovery-blocked:${unreadable.reason}`, retryable: false } } },
+  };
+
+  it("--json: the entry's unreadable, its activity, no run and no evidence; exit 0", async () => {
+    const p = await fakePanel(badRoutes);
+    const out = await cli(["run", "show", BAD, "--json"], p.dir);
+    // mutation: keep reading runs/:id/evidence for an unreadable entry -> its 423 fails the read, exit 2, red
+    expect(out.code, out.stderr).toBe(0);
+    const body = out.json().body;
+    expect(body).toMatchObject({ schema: "orca-run-show-v1", groupId: "pc-1", unreadable, activity: { entries: [{ kind: "run-started" }] } });
+    // mutation: always set `run` and `evidence` in compose -> keys present, red
+    expect(body).not.toHaveProperty("run");
+    expect(body).not.toHaveProperty("evidence");
+    expect(p.requests.map((r) => r.path)).not.toContain(`runs/${BAD}/evidence`);
+  });
+
+  it("text: names the run, its reason and that its evidence is not listed", async () => {
+    const p = await fakePanel(badRoutes);
+    const out = await cli(["run", "show", BAD], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    // mutation: print `run <compact(undefined)>` instead of the unreadable line -> no reason line, red
+    expect(out.stdout).toContain(`run ${BAD} (no task) is unreadable: run-requirement-agent:${BAD}`);
+    expect(out.stdout).toContain("evidence: not listed (the run is unreadable)");
+  });
+});
