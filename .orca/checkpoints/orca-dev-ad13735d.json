@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "runId": "orca-dev-ad13735d",
+  "runtime": "claude-code",
+  "sessionRef": "ad13735d-7c3a-4953-9f8d-a7234673e22f",
+  "writtenAt": "2026-12-18T19:16:38.069Z",
+  "head": "aa3484e27204c009128fd4231363124b6b62b6d1",
+  "level": {
+    "kind": "reading",
+    "level": 333545,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 700000,
+    "band": 1
+  },
+  "next": [
+    "finish fix/imports-layer-20261219 (check-imports green, add to npm test, gate, merge)",
+    "merge read-degrade, id-resolution, ccmem stop-sweep branches after their gates",
+    "review specs #720 squash-landing and #721 review-accepts-test-changes, then plan+implement",
+    "release panel, ccmem daemon restart, handoffs, push four repos (allow-push this session)"
+  ],
+  "open": [
+    "Orca-wt/{imports-layer,read-degrade,id-resolution,squash-landing,review-test-changes}-20261219",
+    "ccmem-wt/stop-sweep-20261219"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "irreversible",
+      "what": "orca gc --include-artifacts --apply (1,482 byte-less rows)"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "node scripts/check-imports.mjs",
+      "exitCode": 1,
+      "commit": "aa3484e27204c009128fd4231363124b6b62b6d1",
+      "observedAt": "2026-12-18T19:09:55.275Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-ad13735d-xv7q3d/1.txt"
+    },
+    {
+      "command": "TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-pin-ccloop-1218/dist/cli.js npm test -- --base main",
+      "exitCode": 0,
+      "commit": "aa3484e27204c009128fd4231363124b6b62b6d1",
+      "observedAt": "2026-12-18T19:16:38.013Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-ad13735d-xv7q3d/2.txt"
+    }
+  ]
+}
