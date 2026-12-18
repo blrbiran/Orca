@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, writeFileSync, fsyncSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync, fsyncSync } from "node:fs";
 import { join } from "node:path";
 import { ControlError } from "../control/errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "../control/paths.js";
@@ -96,6 +96,30 @@ const defaultStartTimeOf: NonNullable<AcquireOptions["startTimeOf"]> = async (pi
   }
 };
 
+const RETIRED_LOCK = /^retired-lock-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * #658: recovery retires a dead owner's lock by an atomic rename, which is the invalidation; the retired directory has
+ * no further use. Called only after a recovery has established the new lock, so no other recovery can be renaming one
+ * now. Removes each `retired-lock-<uuid>` directory that holds exactly the regular `owner.json` this module writes,
+ * file first, then an rmdir that fails rather than delete anything else. Anything else is left; never throws.
+ */
+function removeRetiredLocks(stateDir: string): void {
+  let names: string[];
+  try { names = readdirSync(stateDir); } catch { return; }
+  for (const name of names) {
+    if (!RETIRED_LOCK.test(name)) continue;
+    const dir = join(stateDir, name);
+    try {
+      if (!lstatSync(dir).isDirectory()) continue;
+      const entries = readdirSync(dir);
+      if (entries.length !== 1 || entries[0] !== "owner.json" || !lstatSync(join(dir, "owner.json")).isFile()) continue;
+      unlinkSync(join(dir, "owner.json"));
+      rmdirSync(dir);
+    } catch { /* Best effort: a directory that changed under us stays. */ }
+  }
+}
+
 /**
  * Take the state directory's service lock. Throws `control-writer-active` while a live owner holds it; with
  * `recovery`, displaces a lock whose owner is provably dead (the owner's host and path must match this directory, and
@@ -146,6 +170,7 @@ export async function acquireServiceLock(stateDirInput: string, options: Acquire
     chmodSync(ownerFile, 0o600);
     syncDirectory(lock); syncDirectory(stateDir);
   } catch (error) { release(); throw error; }
+  if (recovered) removeRetiredLocks(stateDir);
   return { nonce: owner.nonce, recovered, assert, release };
 }
 

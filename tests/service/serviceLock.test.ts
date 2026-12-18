@@ -73,6 +73,44 @@ describe("service lock ownership", () => {
     });
   });
 
+  it("removes the lock it retired and earlier retired locks of the same shape, and nothing else (#658)", async () => {
+    await withDir(async (stateDir) => {
+      const { mkdir, readdir, symlink, writeFile } = await import("node:fs/promises");
+      await acquireServiceLock(stateDir); // Never released: the owner is made dead below, as a crash leaves it.
+      const file = join(stateDir, "service-lock", "owner.json");
+      const owner = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+      await writeFile(file, JSON.stringify({ ...owner, pid: 999_999_999 }));
+      const earlier = join(stateDir, "retired-lock-00000000-0000-4000-8000-000000000001");
+      await mkdir(earlier);
+      await writeFile(join(earlier, "owner.json"), "{}");
+      // Not this module's shape: an extra file, a name that is not a UUID, a symlink to a lock-shaped directory.
+      const extra = join(stateDir, "retired-lock-00000000-0000-4000-8000-000000000002");
+      await mkdir(extra);
+      await writeFile(join(extra, "owner.json"), "{}");
+      await writeFile(join(extra, "notes"), "keep");
+      const oddName = join(stateDir, "retired-lock-x");
+      await mkdir(oddName);
+      await writeFile(join(oddName, "owner.json"), "{}");
+      const target = join(stateDir, "elsewhere");
+      await mkdir(target);
+      await writeFile(join(target, "owner.json"), "{}");
+      await symlink(target, join(stateDir, "retired-lock-00000000-0000-4000-8000-000000000003"));
+
+      const recovered = await acquireServiceLock(stateDir, { recovery: true });
+      try {
+        expect(recovered.recovered).toBe(true);
+        expect((await readdir(stateDir)).filter((n) => n.startsWith("retired-lock-")).sort()).toEqual([
+          "retired-lock-00000000-0000-4000-8000-000000000002",
+          "retired-lock-00000000-0000-4000-8000-000000000003",
+          "retired-lock-x",
+        ]);
+        expect((await readdir(extra)).sort()).toEqual(["notes", "owner.json"]);
+        expect(await readdir(target)).toEqual(["owner.json"]);
+        expect(() => assertServiceLock(stateDir, recovered.nonce)).not.toThrow();
+      } finally { recovered.release(); }
+    });
+  });
+
   it("refuses recovery of a lock whose owner is still alive", async () => {
     await withDir(async (stateDir) => {
       const lock = await acquireServiceLock(stateDir);
