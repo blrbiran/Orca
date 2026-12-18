@@ -377,7 +377,7 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
         writeAutoState(store.db, state);
       }
     });
-    pruneExports(store.stateDir, now);
+    pruneExports(store.stateDir, now, exportKeepMs(settings.ttlDays));
     return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, entry,
       { groups, files, artifacts, exportPath: deletion.exportPath, rows: deletion.rows, fkRepair, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
   });
@@ -396,15 +396,22 @@ function writeRecord(store: ControlStore, entry: OrphanGcLogEntry): void {
   upsert.run(ORPHAN_LOG_META_KEY, JSON.stringify([...readOrphanLog(store.db), bounded].slice(-ORPHAN_LOG_KEPT)));
 }
 
-/** R2.10 / R3.6: exports older than the keep window are removed; only names this module writes are candidates. */
-export function pruneExports(stateDir: string, now: number): string[] {
+/**
+ * R2.10 / R3.6: exports older than the keep window are removed; only names this module writes are candidates. The window
+ * is max(ttl, 30 days) -- an export must outlive the reclaim it records (owned-storage spec 2026-12-18 R2.5); ttl "off"
+ * keeps 30 days. Called on every orphan pass, applying or not, so exports age out with the reclaim switched off too.
+ */
+export function exportKeepMs(ttlDays: number | "off"): number {
+  return Math.max(ttlDays === "off" ? 0 : ttlDays * DAY_MS, ORPHAN_EXPORT_KEEP_MS);
+}
+export function pruneExports(stateDir: string, now: number, keepMs: number = ORPHAN_EXPORT_KEEP_MS): string[] {
   const dir = join(stateDir, ORPHAN_EXPORT_DIR);
   const removed: string[] = [];
   let names: string[];
   try { names = readdirSync(dir); } catch { return removed; }
   for (const name of names) {
     const match = /^(\d{13,})(?:-\d+)?\.sqlite$/.exec(name);
-    if (match === null || now - Number(match[1]) < ORPHAN_EXPORT_KEEP_MS) continue;
+    if (match === null || now - Number(match[1]) < keepMs) continue;
     const path = join(dir, name);
     try { if (lstatSync(path).isFile()) { unlinkSync(path); removed.push(path); } } catch { /* stays; the next apply retries */ }
   }

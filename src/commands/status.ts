@@ -562,6 +562,24 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
     else { backups += 1; backupBytes += info.size; }
   }
   parts.push(`database ${formatBytes(database)}`, `database backups ${backups} file${backups === 1 ? "" : "s"} ${formatBytes(backupBytes)}`);
+  // Owned-storage spec 2026-12-18 §3.3 (#725): the store snapshots beside the database (automatic ones keep the newest
+  // SNAPSHOTS_KEPT; a named one is the person's) and the release artifacts, which status used not to see at all.
+  const { SNAPSHOTS_KEPT } = await import("../control/ownedStorage.js");
+  let autoSnapshots = 0, autoBytes = 0, namedSnapshots = 0, namedBytes = 0;
+  for (const name of await readdir(stateDir).catch(() => [] as string[])) {
+    if (!name.endsWith(".snapshot")) continue;
+    const info = await lstat(join(stateDir, name)).catch(() => null);
+    if (info === null || !info.isFile()) continue;
+    if (/^control-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.snapshot$/.test(name)) { autoSnapshots += 1; autoBytes += info.size; } else { namedSnapshots += 1; namedBytes += info.size; }
+  }
+  parts.push(`store snapshots ${autoSnapshots} automatic ${formatBytes(autoBytes)} (keeps the newest ${SNAPSHOTS_KEPT})${namedSnapshots === 0 ? "" : ` + ${namedSnapshots} named ${formatBytes(namedBytes)} (yours, never removed)`}`);
+  const { releaseRoot } = await import("./local/release.js");
+  const { listReleases } = await import("../service/release.js");
+  const { RELEASES_KEPT } = await import("../service/releaseRetention.js");
+  const releases = (() => { try { return listReleases(releaseRoot(envOf(ctx))); } catch { return []; } })();
+  let releaseBytes = 0, releaseTruncated = false;
+  for (const release of releases) { const size = await directorySize(release.dir); releaseBytes += size.bytes; releaseTruncated ||= size.truncated; }
+  parts.push(`releases ${releases.length} ${formatBytes(releaseBytes)}${releaseTruncated ? " (partial: entry limit)" : ""} (keeps the newest ${RELEASES_KEPT} plus every one that may still run)`);
   // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily record prune -- off, never run,
   // or its last pass. Read with a read-only open, as schemaCheck reads the schema version.
   parts.push(`last record prune: ${await recordPruneFact(join(stateDir, "control.sqlite"), formatBytes)}`);

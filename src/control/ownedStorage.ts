@@ -1,4 +1,10 @@
 /**
+ * Owned storage (spec docs/superpowers/specs/2026-12-18-owned-storage-retention-design.md, #725): the copies Orca writes
+ * beside the control store and how many of each it keeps -- each kind declared once here and pruned right after Orca
+ * writes a new one. Release artifacts are the service layer's kind (src/service/releaseRetention.ts); orphan exports keep
+ * by age (orphanGc.ts exportKeepMs). `status --disk` reports every kind.
+ */
+/**
  * Tester #560, backup half (human ruling 2026-12-01, session eea3b4cf: 「这轮允许清理」; registered in the 2026-11-29
  * control-store retention spec's "Correction — backup files"). Orca writes a whole consistent copy of the control
  * database before a profile carry-over (`control.sqlite.bak.<epoch ms>`, profileCarryOver.ts) and before each schema
@@ -42,6 +48,44 @@ export function pruneOwnBackups(stateDir: string, kind: BackupKind, keep: number
     const path = join(stateDir, name);
     try { unlinkSync(path); result.removed.push(path); }
     catch (error) { result.failed.push({ path, error: error instanceof Error ? error.message : String(error) }); }
+  }
+  return result;
+}
+
+/**
+ * Owned-storage spec 2026-12-18 (rev3, #725): auto-named store snapshots in the state directory --
+ * `control-<YYYY-MM-DDTHH-MM-SS-mmmZ>.snapshot` with its `control-<same>.manifest.json` -- keep the newest
+ * `SNAPSHOTS_KEPT` pairs. Pruned by `orca store backup` (no --name, writing into the state directory) after the new pair
+ * verified. A named snapshot, a pair in another directory, a lone manifest and anything not a regular file are never
+ * touched. Within a pair the snapshot goes first and its manifest last, so a failed second unlink leaves a lone manifest
+ * (reported, not removed) rather than a snapshot without its lineage.
+ */
+export const SNAPSHOTS_KEPT = 5;
+const AUTO_SNAPSHOT = /^control-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.snapshot$/;
+
+export function pruneOwnSnapshots(stateDir: string, keep: number = SNAPSHOTS_KEPT): BackupPrune {
+  const result: BackupPrune = { removed: [], failed: [] };
+  let names: string[];
+  try { names = readdirSync(stateDir); }
+  catch (error) { return { removed: [], failed: [{ path: stateDir, error: error instanceof Error ? error.message : String(error) }] }; }
+  const own = names.flatMap((name) => {
+    const match = AUTO_SNAPSHOT.exec(name);
+    if (match === null) return [];
+    try { if (!lstatSync(join(stateDir, name)).isFile()) return []; } catch { return []; }
+    return [{ name, stamp: match[1]! }];
+  });
+  // The stamp is ISO 8601 with fixed widths: lexical order is time order. Newest first.
+  own.sort((a, b) => (a.stamp < b.stamp ? 1 : a.stamp > b.stamp ? -1 : 0));
+  for (const { stamp } of own.slice(Math.max(keep, 0))) {
+    for (const name of [`control-${stamp}.snapshot`, `control-${stamp}.manifest.json`]) {
+      const path = join(stateDir, name);
+      try { unlinkSync(path); result.removed.push(path); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; // already gone (a concurrent prune)
+        result.failed.push({ path, error: error instanceof Error ? error.message : String(error) });
+        break; // keep the manifest of a snapshot that could not be removed
+      }
+    }
   }
   return result;
 }

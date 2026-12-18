@@ -1,4 +1,4 @@
-import { applyOrphanReclaim, orphanSettingsOf, type OrphanGcResult, type OrphanRegistry } from "./orphanGc.js";
+import { applyOrphanReclaim, exportKeepMs, orphanSettingsOf, pruneExports, type OrphanGcResult, type OrphanRegistry } from "./orphanGc.js";
 import { emptyAutoState, readAutoState, registryDigest, writeAutoState, type OrphanAutoState } from "./orphanMeta.js";
 import { DAY_MS, orphanGroupIds, planOrphanReclaim } from "./orphanReclaim.js";
 import type { ControlStore } from "./store.js";
@@ -143,6 +143,8 @@ export async function orphanAutoBatch(deps: OrphanAutoDeps): Promise<OrphanGcRes
   const settings = orphanSettingsOf(deps.store.db);
   if (settings.ttlDays === "off") return null;
   const ttl = settings.ttlDays;
+  // Owned-storage spec 2026-12-18 R2.5: exports age out on every automatic pass, whether or not this one deletes anything.
+  pruneExports(deps.store.stateDir, now, exportKeepMs(ttl));
   if (readAutoState(deps.store.db).open === null && !openPass(deps, now)) return null;
   if (deps.stopped()) return null;
   const state = readAutoState(deps.store.db);

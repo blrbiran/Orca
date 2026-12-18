@@ -6,6 +6,7 @@ import { ServiceRejection } from "./rejection.js";
 import { checkDist } from "./config.js";
 import { syncDirectory } from "../control/paths.js";
 import { copyProductionClosure, copyRuntimeAssets } from "./runtimeAssets.js";
+import { appendReleaseHistory, withReleaseLock } from "./releaseRetention.js";
 
 /**
  * P0.2 of the 2026-12-06 refactor plan: an immutable build artifact and its rollback.
@@ -34,6 +35,8 @@ export interface ArtifactManifest {
   assets: string[];
   /** The control-store schema this build migrates to. An older artifact may not open a newer store. */
   storeSchemaVersion: number;
+  /** Owned-storage spec rev2 R2.2: when the artifact was packaged (absent on releases packaged before it). */
+  packagedAt?: string;
   /** One digest over `files` (sorted `path\0hash` lines): the artifact's identity as a set, not a row of hashes. */
   artifactTreeSha256: string;
 }
@@ -108,9 +111,13 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
     artifactTreeSha256: treeSha256Of(files),
     // Read from the build that was packaged, not from this process: the artifact answers for itself.
     storeSchemaVersion: packagedSchemaVersion(checkout),
+    // Owned-storage spec rev2 R2.2: when the artifact was packaged, which orders releases for retention (builtAt is when
+    // its dist was built, which can be much older).
+    packagedAt: new Date().toISOString(),
   };
   writeFileSync(join(staging, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o644 });
-  renameSync(staging, dir);
+  // Rev3 R3.3: every writer of the release root holds its lock.
+  withReleaseLock(releaseRoot, "wait", () => renameSync(staging, dir));
   return { dir, manifest };
 }
 
@@ -190,8 +197,12 @@ export function switchCurrentRelease(releaseRoot: string, targetDir: string, opt
     }
   }
   mkdirSync(releaseRoot, { recursive: true, mode: 0o700 });
+  return withReleaseLock(releaseRoot, "wait", () => switchLocked(releaseRoot, targetDir)) as { current: string; previous: string | null };
+}
+
+function switchLocked(releaseRoot: string, targetDir: string): { current: string; previous: string | null } {
   // An interrupted older switch (two pointer files) is healed before this one starts writing.
-  if (existsSync(join(releaseRoot, "activation.json"))) recoverInterruptedActivation(releaseRoot);
+  if (existsSync(join(releaseRoot, "activation.json"))) healActivation(releaseRoot);
   const currentLink = join(releaseRoot, "current");
   const prior = existsSync(currentLink) ? readTarget(currentLink) : null;
   // One record, one atomic rename: the target, the artifact it displaces and the phase all become visible together, so
@@ -202,6 +213,8 @@ export function switchCurrentRelease(releaseRoot: string, targetDir: string, opt
   else if (prior === targetDir) { /* same artifact: nothing was displaced */ }
   pointAt(releaseRoot, "current", targetDir);
   writeActivation(releaseRoot, { schema: ACTIVATION_SCHEMA, phase: "active", target: targetDir, previous: prior === targetDir ? null : prior, at: new Date().toISOString() });
+  // Rev3 R3.1: the switch history lives in its own append-only file that an older binary never rewrites.
+  appendReleaseHistory(releaseRoot, targetDir, Date.now());
   return { current: targetDir, previous: prior === targetDir ? null : prior };
 }
 
@@ -257,6 +270,12 @@ function writeActivation(releaseRoot: string, record: ActivationRecord): void {
  * alone and the caller refuses (`entryOfCurrentRelease` verifies whatever `current` names).
  */
 export function recoverInterruptedActivation(releaseRoot: string): ActivationRecord | null {
+  // Rev3 R3.3: reached through panel install/restart, so it holds the release root's lock like every other writer.
+  if (readActivation(releaseRoot)?.phase !== "activating") return readActivation(releaseRoot);
+  return withReleaseLock(releaseRoot, "wait", () => healActivation(releaseRoot)) as ActivationRecord | null;
+}
+
+function healActivation(releaseRoot: string): ActivationRecord | null {
   const record = readActivation(releaseRoot);
   if (record === null || record.phase !== "activating") return record;
   if (existsSync(record.target)) {
@@ -290,8 +309,11 @@ const pointAt = (releaseRoot: string, name: string, target: string): void => {
 export function listReleases(releaseRoot: string): Array<{ dir: string; name: string; current: boolean }> {
   if (!existsSync(releaseRoot)) return [];
   const current = currentRelease(releaseRoot);
-  const names = readdirSync(releaseRoot).filter((name) => name !== "current" && name !== "previous" && statSync(join(releaseRoot, name)).isDirectory() && existsSync(join(releaseRoot, name, "manifest.json")));
-  return names.sort().reverse().map((name) => ({ dir: join(releaseRoot, name), name: basename(join(releaseRoot, name)), current: join(releaseRoot, name) === current }));
+  const names = readdirSync(releaseRoot).filter((name) => name !== "current" && name !== "previous" && !name.startsWith(".") && statSync(join(releaseRoot, name)).isDirectory() && existsSync(join(releaseRoot, name, "manifest.json")));
+  // Newest packaged first (owned-storage spec R2.2): a name sorts by its commit prefix, not by time.
+  const at = (name: string): number => { try { const m = JSON.parse(readFileSync(join(releaseRoot, name, "manifest.json"), "utf8")) as { packagedAt?: string }; return m.packagedAt !== undefined ? Date.parse(m.packagedAt) : statSync(join(releaseRoot, name, "manifest.json")).mtimeMs; } catch { return 0; } };
+  return names.map((name) => ({ name, at: at(name) })).sort((a, b) => b.at - a.at || (a.name < b.name ? 1 : -1))
+    .map(({ name }) => ({ dir: join(releaseRoot, name), name: basename(join(releaseRoot, name)), current: join(releaseRoot, name) === current }));
 }
 
 /**

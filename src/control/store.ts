@@ -4,7 +4,7 @@ import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
-import { pruneOwnBackups } from "./backupRetention.js";
+import { pruneOwnBackups } from "./ownedStorage.js";
 import { initialSchema, migrateSchema, readPathIndexes, schemaVersion, settledHandoffOutboxRepair } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { invalidateReadScope, withReadSnapshot } from "./readScope.js";

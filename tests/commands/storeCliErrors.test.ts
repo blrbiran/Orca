@@ -61,3 +61,27 @@ describe("orca store backup --name is one path segment (#737)", () => {
     });
   });
 });
+
+describe("orca store backup keeps the newest automatic snapshots (#725)", () => {
+  // Red on the base (seven auto pairs stay). Mutation: prune after a --name or --output backup -> the named one or the
+  // other directory loses files, red.
+  it("an auto backup prunes to five; a named one and one written elsewhere prune nothing", async () => {
+    await withRoot(async (root) => {
+      const stateDir = join(root, "state"), other = join(root, "other");
+      const store = await openControlStore({ stateDir }); store.close();
+      mkdirSync(other);
+      const io = capture(root);
+      expect(await runRegistered(["store", "backup", "--name", "mine", "--control-state-dir", stateDir], io)).toBe(0);
+      for (let i = 0; i < 7; i += 1) {
+        expect(await runRegistered(["store", "backup", "--control-state-dir", stateDir], io)).toBe(0);
+        await new Promise((resolve) => setTimeout(resolve, 5)); // distinct millisecond stamps
+      }
+      for (let i = 0; i < 2; i += 1) { expect(await runRegistered(["store", "backup", "--output", other, "--control-state-dir", stateDir], io)).toBe(0); await new Promise((resolve) => setTimeout(resolve, 5)); }
+      const auto = readdirSync(stateDir).filter((name) => /^control-.*\.snapshot$/.test(name));
+      expect(auto).toHaveLength(5);
+      expect(readdirSync(stateDir)).toContain("mine.snapshot");
+      expect(readdirSync(other).filter((name) => name.endsWith(".snapshot"))).toHaveLength(2);
+      expect(io.out.join("")).toContain("removed 1 older automatic snapshot");
+    });
+  });
+});

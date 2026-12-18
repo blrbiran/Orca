@@ -6,6 +6,9 @@ import { EntryRejection } from "../../entry/envelope.js";
 import { resolveStateDir } from "../../entry/stateDir.js";
 import { ServiceRejection } from "../../service/rejection.js";
 import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../service/release.js";
+import { pruneReleases, releasePruneLines } from "../../service/releaseRetention.js";
+import { servicePaths } from "../../service/paths.js";
+import { readPanelJson } from "../../service/instance.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
 /**
@@ -19,10 +22,22 @@ import type { CommandIo, ParsedArgs } from "../types.js";
  * in the repository. Rule 17: tests redirect ORCA_PANEL_DIR.
  */
 
-function releaseRoot(env: NodeJS.ProcessEnv): string {
+export function releaseRoot(env: NodeJS.ProcessEnv): string {
   const panelDir = env.ORCA_PANEL_DIR;
   if (panelDir !== undefined && panelDir.length > 0) return join(panelDir, "releases");
   return join(env.HOME ?? homedir(), ".orca", "panel", "releases");
+}
+
+/**
+ * Owned-storage spec rev2 R2.1: what may still execute a release besides current/previous -- the installed service's
+ * entry (run.sh execs it) and the running panel's checkout. Unreadable files name nothing (and protect nothing).
+ */
+function releaseRefs(env: NodeJS.ProcessEnv): { serviceEntry: string | null; panelCheckout: string | null } {
+  const paths = servicePaths(env);
+  let serviceEntry: string | null = null;
+  try { const entry = (JSON.parse(readFileSync(paths.configFile, "utf8")) as { entry?: unknown }).entry; serviceEntry = typeof entry === "string" ? entry : null; } catch { /* none installed */ }
+  const panel = readPanelJson(paths.panelJson);
+  return { serviceEntry, panelCheckout: panel.kind === "valid" ? panel.body.checkout ?? null : null };
 }
 
 /** Where the live control store is, or undefined when it cannot be resolved (then the schema check has nothing to compare). */
@@ -42,8 +57,10 @@ function checkout(env: NodeJS.ProcessEnv): string {
 export async function runReleaseBuild(args: ParsedArgs, io: CommandIo): Promise<number> {
   try {
     const result = buildReleaseArtifact(checkout(io.env), releaseRoot(io.env));
-    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-build-v1", ...result } })}\n`); return 0; }
+    const pruned = pruneReleases(releaseRoot(io.env), { ...releaseRefs(io.env), justWritten: result.dir });
+    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-build-v1", ...result, pruned } })}\n`); return 0; }
     io.stdout(`built artifact ${result.dir} (commit ${result.manifest.commit?.slice(0, 12) ?? "none"}, ${Object.keys(result.manifest.files).length} files)\n`);
+    for (const line of releasePruneLines(pruned)) io.stdout(`${line}\n`);
     return 0;
   } catch (error) {
     if (error instanceof ServiceRejection) throw new EntryRejection(error.code, error.message);
@@ -93,8 +110,10 @@ export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<nu
     // (`--control-state-dir`, then panel.json, then the projects file, then the default root). A guessed path would
     // silently skip the schema check against the store that is actually open.
     const switched = switchCurrentRelease(root, target, { liveStoreStateDir: liveStoreStateDir(args, io) });
-    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched } })}\n`); return 0; }
+    const pruned = pruneReleases(root, releaseRefs(io.env));
+    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched, pruned } })}\n`); return 0; }
     io.stdout(`current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}\nrun: orca panel restart\n`);
+    for (const line of releasePruneLines(pruned)) io.stdout(`${line}\n`);
     return 0;
   } catch (error) {
     if (error instanceof ServiceRejection) throw new EntryRejection(error.code, error.message);

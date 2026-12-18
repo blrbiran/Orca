@@ -581,4 +581,26 @@ describe("orca status --disk (#366)", () => {
       expect(fact).toContain("database backups 2 files 7.8K");
     } finally { await h.dispose(); }
   });
+
+  // Owned-storage spec 2026-12-18 §3.3 (#725): store snapshots and release artifacts were in no disk line (4.8 GB on
+  // the tester's machine). Mutation: drop the snapshot or release part -> red.
+  it("names the automatic and named store snapshots and the releases", async () => {
+    const { h, stateDir, root } = await caseDir();
+    const saved = process.env.ORCA_PANEL_DIR;
+    try {
+      writeFileSync(join(stateDir, "control-2026-12-01T00-00-00-000Z.snapshot"), Buffer.alloc(2048));
+      writeFileSync(join(stateDir, "mine.snapshot"), Buffer.alloc(1024));
+      process.env.ORCA_PANEL_DIR = join(root, "panel");
+      const rel = join(root, "panel", "releases", "abcdefabcdef-2026-12-01T00-00-00-000Z");
+      await mkdir(rel, { recursive: true });
+      writeFileSync(join(rel, "manifest.json"), "{}");
+      const disk = capture();
+      const args = parsed({ disk: true }, stateDir);
+      args.global.json = true;
+      expect(await runStatus(args, disk.io, [])).toBe(0);
+      const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
+      expect(fact).toContain("store snapshots 1 automatic 2.0K (keeps the newest 5) + 1 named 1.0K (yours, never removed)");
+      expect(fact).toMatch(/releases 1 \S+ \(keeps the newest 3 plus every one that may still run\)/);
+    } finally { if (saved === undefined) delete process.env.ORCA_PANEL_DIR; else process.env.ORCA_PANEL_DIR = saved; await h.dispose(); }
+  });
 });

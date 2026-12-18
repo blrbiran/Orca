@@ -16,7 +16,7 @@
  */
 import { chmodSync, existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { pruneOwnBackups } from "./backupRetention.js";
+import { pruneOwnBackups } from "./ownedStorage.js";
 import { canonicalBytes } from "./canonicalJson.js";
 import { legacyProfileHash, type FrozenProfile, type ProfileHashAliases } from "./profiles.js";
 import type { ControlStore } from "./store.js";

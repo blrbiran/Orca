@@ -1,13 +1,14 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { EntryRejection } from "../../entry/envelope.js";
 import { discoverSocketPath } from "../../entry/discovery.js";
 import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
 import { snapshotName, planRestore, prepareStoreRestore, snapshotStore } from "../../control/storeSnapshot.js";
 import { canonicalFormProblem, isPrunedBody } from "../../control/snapshot.js";
 import { ControlError } from "../../control/errors.js";
+import { pruneOwnSnapshots, SNAPSHOTS_KEPT } from "../../control/ownedStorage.js";
 import { acquireServiceLock } from "../../service/serviceLock.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
@@ -34,11 +35,17 @@ export async function runStoreBackup(args: ParsedArgs, io: CommandIo): Promise<n
   if (!existsSync(outputDir) || !statSync(outputDir).isDirectory()) throw new EntryRejection("store-backup-output-invalid", `${outputDir} is not a directory`);
   const name = typeof args.flags.name === "string" ? args.flags.name : undefined;
   const result = snapshotStore(stateDir, outputDir, name === undefined ? {} : { name });
+  // Owned-storage spec 2026-12-18 (#725): an auto-named backup in the state directory keeps the newest SNAPSHOTS_KEPT
+  // auto-named pairs there; a named one, or one written elsewhere, is the person's copy and prunes nothing.
+  const pruned = name === undefined && resolve(outputDir) === resolve(stateDir) ? pruneOwnSnapshots(stateDir) : { removed: [], failed: [] };
   if (args.global.json) {
-    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-backup-v1", ...result } })}\n`);
+    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-backup-v1", ...result, pruned } })}\n`);
     return 0;
   }
   io.stdout(`wrote ${result.path} (${bytes(result.manifest.bytes)}, sha256 ${result.manifest.sha256.slice(0, 16)}…, schema ${result.manifest.schemaVersion}, changeSeq ${result.manifest.changeSeq})\n`);
+  const removedSnapshots = pruned.removed.filter((path) => path.endsWith(".snapshot")).length;
+  if (removedSnapshots > 0) io.stdout(`removed ${removedSnapshots} older automatic snapshot${removedSnapshots === 1 ? "" : "s"} (keeps the newest ${SNAPSHOTS_KEPT}; name a backup with --name to keep it)\n`);
+  for (const failure of pruned.failed) io.stdout(`could not remove ${failure.path}: ${failure.error}\n`);
   return 0;
 }
 
