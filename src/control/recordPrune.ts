@@ -38,6 +38,9 @@ export interface ReadSite { readCanonicalRecord: number; readStartEnvelope: numb
 export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/commands/local/store.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["raw-sql"], why: "`store verify` hashes every row; a pruned marker is recognised by name and skipped as non-canonical (store.ts, line 136)" },
   "src/control/agentSwitch.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot records of a proposal" },
+  "src/control/orphanGc.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["holder-scan"], why: "lists the hashes of an orphan group's rows to free their artifacts; reads no body, so a pruned row reads the same" },
+  "src/control/orphanReclaim.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["holder-scan"], why: "lists an orphan group's row hashes for the reclaim plan; reads no body" },
+  "src/control/orphanRows.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 2, classes: ["raw-sql"], why: "exports, then deletes, a reclaimed orphan group's rows whole; never parses a record" },
   "src/control/artifactReclaim.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["holder-scan"], why: "every column is an artifact holder; pruned bodies carry the prompt's artifact keys in `names`" },
   "src/control/checks/settings.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["raw-sql"], why: "scans a review group's rows for the model-review record kind only" },
   "src/control/debugClosing.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "debug input record" },
@@ -80,7 +83,7 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   // #644 R9-6: the two reads moved byte for byte with recordOfExecution/writeRecord into kernelBase.ts.
   "src/flow/kernelBase.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "flow template and output records" },
   "src/panel/attemptReview.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "derived contract record" },
-  "src/panel/controlViews.ts": { readCanonicalRecord: 4, readStartEnvelope: 0, table: 2, classes: ["other-kind", "raw-sql"], why: "plan, budget, contract and document records; owner lookup by hash" },
+  "src/panel/controlViews.ts": { readCanonicalRecord: 5, readStartEnvelope: 0, table: 2, classes: ["other-kind", "raw-sql"], why: "plan, budget, contract and document records; owner lookup by hash; the scoped history owner check re-reads a plan record and keeps the original refusal when it is pruned" },
   "src/panel/taskResults.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["loop-only"], why: "identity of a run with task results (loop runs only)" },
 };
 

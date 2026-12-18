@@ -22,6 +22,7 @@ const ROOT = join(import.meta.dirname, "..", "..");
  */
 const NOT_A_COMMAND_LINE: ReadonlyArray<{ file: string; line: string; why: string }> = [
   { file: "src/commands/domains/verbs.ts", line: "orca task accept-attempt", why: "a prefix the brief matches ceilingStopExits' next against" },
+  { file: "src/commands/domains/verbs.ts", line: "orca group set-limit", why: "a prefix the brief matches the group-cap stop's server next against (#717/#718)" },
   { file: "src/commands/local/addProject.ts", line: "orca project add is not available over MCP; a person registers a project in a terminal they attend, or in the Web UI", why: "a refusal naming the command, not a line to run" },
   { file: "src/commands/local/addProject.ts", line: "orca project add is not done by a run Orca dispatched; a person registers a project, from the Web UI or an attended session", why: "a refusal naming the command" },
   { file: "src/commands/local/removeProject.ts", line: "orca project remove is not available over MCP; a person removes a project in a terminal they attend, or in the Web UI", why: "a refusal naming the command" },

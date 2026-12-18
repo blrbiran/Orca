@@ -53,7 +53,9 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     for (const heavy of HELP_HEAVY) expect(files).not.toContain(heavy);
     // 151 measured (180 after the first cut, 262 before it). A ratchet with headroom: a new static import of a heavy
     // module lands above it.
-    expect(files.length).toBeLessThanOrEqual(160);
+    // 161 (2026-12-19): the usage-settlement schemas moved into their own leaf module so the wire protocol does not
+    // load settlement logic; the help path already loaded both halves, the split adds that one file.
+    expect(files.length).toBeLessThanOrEqual(161);
   }, 60_000);
 
   it("the service command module that orca status loads does not load the panel server", () => {
