@@ -3,7 +3,12 @@
  * accept a group's changes to pre-existing tests, read from crafted records (no driver), and the delivered carry's
  * settle-time check. The driver paths are in reviewAcceptsTestChanges.test.ts.
  */
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { testChangeTexts } from "../../src/control/requirementReview.js";
 import { carriedTipDisposition, classifyDeliveredAcceptance } from "../../src/control/deliveredAcceptance.js";
 import { reviewTestChangeDecision } from "../../src/control/testChangeApproval.js";
 import type { RequirementReview, ReviewRound } from "../../src/control/requirementReviewRecord.js";
@@ -79,5 +84,36 @@ describe("the delivered carry (#721 S7)", () => {
     expect(classifyDeliveredAcceptance({ tip: TIP, commit }, outcome as never, accepted, 5, changes, disposition)).toMatchObject({ result: "passed",
       testChanges: { disposition: { tip: commit, digest: "f".repeat(64), by: "user:owner", note: "carried from the tip's approval: intended", carriedFrom: TIP, at: 5 } } });
     expect(classifyDeliveredAcceptance({ tip: TIP, commit }, outcome as never, accepted, 5, changes)).toMatchObject({ result: "test-change-pending", testChanges: { pendingResult: "passed" } });
+  });
+});
+
+describe("which changed test files are text (#721 B2, decided by code)", () => {
+  it("binary by git, a NUL byte past git's sniff window, a typechange and a mode-only change are not text", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "orca-test-texts-"));
+    const run = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" }).trim();
+    try {
+      run("init", "-q");
+      mkdirSync(join(repo, "tests"));
+      writeFileSync(join(repo, ".gitattributes"), "tests/*.dat binary\n");
+      const files: Record<string, string> = { "tests/text.test.ts": "expect(1).toBe(1);\n", "tests/early.bin": "a\u0000b\n", "tests/late.txt": `${"x".repeat(9_000)}\n`,
+        "tests/attr.dat": "plain\n", "tests/mode.test.ts": "expect(2).toBe(2);\n", "tests/link.test.ts": "expect(3).toBe(3);\n" };
+      for (const [path, content] of Object.entries(files)) writeFileSync(join(repo, path), content);
+      run("add", "-A"); run("commit", "-qm", "base");
+      const base = run("rev-parse", "HEAD");
+      writeFileSync(join(repo, "tests/text.test.ts"), "expect(1).toBe(1);\nexpect(4).toBe(4);\n");
+      writeFileSync(join(repo, "tests/early.bin"), "a\u0000c\n");
+      writeFileSync(join(repo, "tests/late.txt"), `${"x".repeat(9_000)}\u0000\n`);
+      writeFileSync(join(repo, "tests/attr.dat"), "changed\n");
+      chmodSync(join(repo, "tests/mode.test.ts"), 0o755);
+      unlinkSync(join(repo, "tests/link.test.ts")); symlinkSync("text.test.ts", join(repo, "tests/link.test.ts"));
+      run("add", "-A"); run("commit", "-qm", "tip");
+      const tip = run("rev-parse", "HEAD");
+      const texts = await testChangeTexts(repo, base, tip, Object.keys(files));
+      const notText = texts.filter((item) => item.text === null).map((item) => item.path).sort();
+      // mutations: drop the NUL scan -> late.txt is text; drop the numstat check -> attr.dat is text; drop the typechange or
+      // mode-only rule -> link / mode are text
+      expect(notText).toEqual(["tests/attr.dat", "tests/early.bin", "tests/late.txt", "tests/link.test.ts", "tests/mode.test.ts"]);
+      expect(texts.find((item) => item.path === "tests/text.test.ts")).toMatchObject({ cut: false, text: expect.stringContaining("+expect(4).toBe(4);") });
+    } finally { rmSync(repo, { recursive: true, force: true }); }
   });
 });
