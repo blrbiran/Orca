@@ -8,6 +8,7 @@ import { readOrchestrationSettings, writeOrchestrationSettings } from "../../src
 import { readRepositorySettingsBody } from "../../src/control/workspaceSettings.js";
 import { controlWorkspaceRoots } from "../../src/control/workspace.js";
 import { checksWorld, g } from "./fixtures/checksWorld.js";
+import { WebControlService } from "../../src/control/webService.js";
 
 /**
  * Checks spec 2026-10-22 §2.4, §5.4 (plan Task 6): scheduled checks share their kind's watermark; a kind's `enabled`
@@ -291,6 +292,43 @@ describe("failure streak and pause (§5.4)", () => {
       expect(ic(w)).toMatchObject({ failureStreak: 2, paused: false });
       expect(out.started).toEqual(["repo"]);
       await w.service.checksSettled();
+    } finally { await w.h.dispose(); }
+  });
+});
+
+// Tester #729: the pump ran checksPass every 5 s over every plan repoId in groups, including removed projects' archived
+// groups, and wrote control-target-not-allowed to panel.err.log each time (125,094 of 125,122 lines on the tester's
+// machine). A repoId the panel no longer knows is not checked; a known one that fails is logged once per distinct error.
+describe("checksPass and removed or failing projects (#729)", () => {
+  const plantGroup = (w: Awaited<ReturnType<typeof checksWorld>>, groupId: string, repoId: string) =>
+    w.h.store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run(groupId, 1, 1, JSON.stringify({ status: "done", plan: { repoId } }));
+  const stderrLines = async (work: () => Promise<unknown>): Promise<string[]> => {
+    const lines: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: unknown) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+    try { await work(); } finally { process.stderr.write = original; }
+    return lines;
+  };
+
+  // Mutation: drop the knownRepository filter -> resolveRepository is asked for "gone" and the pass reaches it, red.
+  it("a removed project's repoId is never resolved", async () => {
+    const w = await checksWorld(); try {
+      plantGroup(w, "g-gone", "gone");
+      const asked: string[] = [];
+      const service = new WebControlService({ ...w.h.deps, knownRepository: (repoId: string) => repoId === "repo", resolveRepository: (repoId: string) => { asked.push(repoId); throw new Error("control-target-not-allowed"); } });
+      const lines = await stderrLines(async () => { await service.checksPass(); await service.checksPass(); });
+      expect(asked).not.toContain("gone");
+      expect(lines.filter((line) => line.includes("gone"))).toEqual([]);
+    } finally { await w.h.dispose(); }
+  });
+
+  // Mutation: drop the once-per-error memo -> three lines instead of one, red.
+  it("a known project that keeps failing the same way is logged once", async () => {
+    const w = await checksWorld(); try {
+      plantGroup(w, "g-repo", "repo");
+      const service = new WebControlService({ ...w.h.deps, knownRepository: () => true, resolveRepository: () => { throw new Error("path unreadable"); } });
+      const lines = await stderrLines(async () => { for (let i = 0; i < 3; i += 1) await service.checksPass(); });
+      expect(lines.filter((line) => line.includes("checks repo:"))).toHaveLength(1);
     } finally { await w.h.dispose(); }
   });
 });

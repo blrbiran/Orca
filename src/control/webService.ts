@@ -1672,6 +1672,8 @@ export class WebControlService {
     return schedulesPass({ store: this.store, now: () => (this.deps.now?.() ?? new Date()).getTime(), ...starters, defaults: () => this.deps.defaults() });
   }
   private readonly checkJobs = new Map<string, Promise<void>>();
+  /** Tester #729: the last error logged per repository by checksPass, so a repeating failure is logged once. */
+  private readonly checksFailed = new Map<string, string>();
   /**
    * Checks spec 2026-10-22 §2–§5 (kanban spec §7 layer 1 on the check model): for each repository, convert the pre-16
    * integration-check state once (§5.1), then evaluate each enabled check kind per target: the range W..H since the
@@ -1690,7 +1692,10 @@ export class WebControlService {
       .map((row) => String(row.repo_id))
       // Multi-directory projects spec §5.4: a multi id has no single path, so it is skipped by name -- never resolved to
       // a member here, and never a `multi-dir-no-single-path` log line per round.
-      .filter((repoId) => !(this.deps.multiDirRepoId?.(repoId) ?? false));
+      .filter((repoId) => !(this.deps.multiDirRepoId?.(repoId) ?? false))
+      // Tester #729: a removed project's archived groups keep their repoId; it is not checked (it used to throw
+      // control-target-not-allowed into panel.err.log every pass).
+      .filter((repoId) => this.deps.knownRepository?.(repoId) ?? true);
     const now = (this.deps.now?.() ?? new Date()).getTime();
     for (const repoId of repoIds) {
       try {
@@ -1721,8 +1726,12 @@ export class WebControlService {
           this.checkJobs.set(key, job);
           out.started.push(repoId);
         }
+        this.checksFailed.delete(repoId);
       } catch (error) {
-        process.stderr.write(`orca-control: checks ${repoId}: ${describeError(error)}\n`);
+        // Tester #729: once per distinct error, as flow failures are; logged again when it changes or after a success.
+        const described = describeError(error);
+        if (this.checksFailed.get(repoId) !== described) process.stderr.write(`orca-control: checks ${repoId}: ${described}\n`);
+        this.checksFailed.set(repoId, described);
       }
     }
     return out;
