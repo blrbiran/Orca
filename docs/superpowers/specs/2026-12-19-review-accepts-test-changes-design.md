@@ -343,3 +343,79 @@ schema, evaluate `shown`, re-ask reason, completion call), `requirementReviewRec
   overridden by a later round on the same tree.
 - Cost: no extra model call; extra output tokens proportional to the number of changed test files; one `git diff` per
   test path in prepare and evaluate, two `ls-tree` per delivered acceptance that carries a disposition.
+
+---
+
+## Revision 2 (2026-12-19, after the independent review; coordinator rulings B1-B2, S1-S7, N1-N5)
+
+The text above is kept verbatim as history. Where it disagrees with this section, this section decides.
+
+**R2.1 (B1) Output cap.** The prompt classifies at most `MAX_REVIEW_TEST_PATHS = 40` paths. Above that the test-change
+section is omitted and the round records the blocker `too-many-test-files:<n>` (the person decides). `because` has
+`maxLength: 300` in the JSON schema and is cut to 300 bytes when stored. `testChanges` stays **optional** in the JSON
+schema for every call: an absent or malformed classification is `unclassified:<path>`, which triggers the one existing
+re-ask (only when the round would otherwise pass, the listed paths are at most 40 and there is no weakening signal),
+then the person. §3.3's "adds it to `required`" is withdrawn.
+
+**R2.2 (B2) Not text.** Code decides, at `evaluate`, from `git diff --raw -z` and `git cat-file --batch` over the raw
+blob ids: a path that is binary on either side (git's numstat `-`, or a NUL byte in either blob, as `namedFiles` does at
+`requirementReview.ts:1033`), a mode-only change (same blob, different mode) or a typechange (`T`) gets the blocker
+`not-text:<path>`. Such a path's diff is never shown and it is never auto-accepted.
+
+**R2.3 (S1) No revoke verb.** `revoke-test-changes` (verb, route, Web button) and rule R9 are dropped. Undo is the
+decision record's `undo.how`: *revert the delivered commit -- `git revert --no-edit <the commit this group delivered, as
+`orca group show <g>` names it>`; for a group that keeps its work on `orca/<g>`, commit the test paths restored from the
+group's base on `orca/<g>`, and Orca checks the new tip again.* §3.6 is withdrawn; I8's "the person's verb calls the same
+writer" stays.
+
+**R2.4 (S2) No setting.** `integrationCheck.testChangeApproval` and its lock are dropped; R1 is gone. The review accepts
+by default and always; §3.7 is withdrawn. The CLI pending header no longer claims "a person approves"; it says the paths
+wait for an approval or a restore.
+
+**R2.5 (S3) Which round counts, and where site 2 runs.** `ReviewRound.testChanges` stores its own `{tip, digest}` (from
+the contract the round was claimed with), the classification answers and the code's per-path blockers
+(`not-shown`, `not-text`, `too-many-test-files`). The counting round for a record is the review's last round with
+`round.tip === record.tip`, and only while the review's state is `passed` (no round in flight, no fix pending). Site 2
+runs inside the same `deps.write` as `saveAcceptance` at both callers (`groupAcceptance.ts:313-316` and `:338-340`), not
+inside the pure `gateTestChanges`.
+
+**R2.6 (S4) Prompt.** The sentence about what Orca does with the answer ("Orca accepts these test changes without
+asking...") is dropped, so the reviewer is not told the consequence; "this answer never changes a criterion's verdict"
+stays.
+
+**R2.7 (S5) Budget.** The whole per-file diffs of changed test files have their own budget, the same sizes as the named
+files (64 KiB each, 128 KiB together), emitted after the named-files section. Worst-case prompt size: the 200 KB main
+diff + 128 KiB named files + 128 KiB test diffs + the fixed text, criteria, plan and facts -- about 470 KB, plus the
+changed-files list, which is unbounded as before.
+
+**R2.8 (S6) One carry rule for both principals.** When an acceptance record is (re)written for an identical
+`(tip, digest)`, the existing disposition (a person's or the review's) is carried to it. `recheck-acceptance` keeps the
+removed record's disposition aside on the group body (`keptTestChangeDisposition: { field, disposition }`); the next
+record written for that field consumes it when `(tip, digest)` match and drops it otherwise. The carried disposition is
+written unchanged (same `by`, `note`, `review`). A person's acceptance that survives a recheck is a criterion.
+
+**R2.9 (S7) Delivered carry.** Kept, with two corrections: at settle time the tip record must still hold the
+disposition for `(target.tip, digest)` it held at scan time, else no carry; the blob comparison is one `git diff --raw -z
+<tip> <commit> -- :(literal)<path>...` (empty output = identical bytes and modes). The `not-carried` blocker is dropped
+(R2.10): the delivered pending record reads as today.
+
+**R2.10 (N1-N5).**
+- N1: every pathspec built from a stored path is `:(literal)<path>`.
+- N2: R7 is one predicate: a `follows-requirement` path cites at least one criterion, and every cited id is `met` in
+  the counting round.
+- N3: the acceptance record's field is `testChanges.reviewBlockers: { roundNo, blockers }` (was `testChanges.review`),
+  written only when a counting round exists.
+- N4: new fields in strict web schemas are only: `acceptanceTestChangesSchema` -- `disposition.review {roundNo, runId}`,
+  `disposition.carriedFrom`, `reviewBlockers {roundNo, blockers}`; the review round schema -- `testChanges {tip, digest,
+  answers[{path, verdict, criteria, because}], blockers}`. `keptTestChangeDisposition` lives on the body only and is never
+  projected. **Rollback impact:** a build older than this change reads a group summary through strict schemas, so a body
+  that carries any of these fields makes that older build refuse the group's summary (Board, `group show`). Rolling back
+  after records were written needs the fields stripped, or a roll forward.
+- N5: the shared writer (`writeTestChangeDisposition`) does its own read-modify-write of the group body inside the
+  caller's transaction; callers do not pass a body in.
+
+**R2.11 Criteria changes.** §5 criteria 9 (setting) and 12 (revoke) are withdrawn. Added: (a) more than 40 changed test
+files -> no section in the prompt, `too-many-test-files:<n>`; mutation: raise the cap check -> the section appears.
+(b) a binary test fixture changed -> `not-text:<path>`; mutation: treat binary as shown -> accepted. (c) a person's
+disposition survives `recheck-acceptance` of a failed record on the same tree; mutation: drop the kept disposition ->
+pending again. (d) a delivered carry is refused when the tip record lost its disposition between scan and settle.
