@@ -73,20 +73,19 @@ it.each([
 // #644 §9.6 (#646d), ruling 2026-12-08 third round (「这次批准改写所有必要的判据」): a v2 cursor is a keyset bound to the
 // epoch only. A real archive elsewhere no longer resets the walk -- under steady work a v1 walk never finished.
 // #716 -- mutant "owner judged after derivation": drop controlHistory.ts's body-owner skip -> another project's group is
-// summarised (its body parsed again by the derivation) and its derivation failure lands in this project's diagnostics -> red
-it("skips another project's terminal group before deriving it, so neither its work nor its diagnostic reaches this project", async () => {
+// summarised (its body parsed again by the derivation) -> red. A group whose body cannot name its owner is still derived,
+// and its diagnostic still reaches every project (Tasks' history attributes diagnostics the same way).
+it("skips another project's terminal group before deriving it; an ownerless one still surfaces its diagnostic", async () => {
   const { panel } = await panelFixture();
   mark(panel, GROUP, "archived");
-  for (const id of ["other-repo", "other-broken"]) { seedZeroQuestion(panel, id); mark(panel, id, "archived"); }
-  panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.requirement.repoId','elsewhere') WHERE id IN ('other-repo','other-broken')").run();
-  panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.groupId','wrong-owner') WHERE id='other-broken'").run();
-  expect((await history(panel, "kind=archived&surface=tasks")).unreadable).toMatchObject([{ groupId: "other-broken" }]);
+  for (const id of ["other-repo", "ownerless"]) { seedZeroQuestion(panel, id); mark(panel, id, "archived"); }
+  panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.requirement.repoId','elsewhere') WHERE id IN ('other-repo','ownerless')").run();
+  panel.store.db.prepare("UPDATE groups SET body=json_set(body,'$.groupId','wrong-owner') WHERE id='ownerless'").run();
   const counter = installControlReadCounters(panel.store);
   try {
     const mine = await history(panel, "kind=archived&surface=tasks&repoId=repo");
-    expect(mine).toMatchObject({ groups: [{ groupId: GROUP, repoId: "repo" }], unreadable: [], nextCursor: null });
-    const parses = counter.snapshot().groupParses;
-    expect([parses.get("groups:other-repo"), parses.get("groups:other-broken")]).toEqual([1, 1]);
+    expect(mine).toMatchObject({ groups: [{ groupId: GROUP, repoId: "repo" }], unreadable: [{ groupId: "ownerless", reason: "group-identity" }], nextCursor: null });
+    expect(counter.snapshot().groupParses.get("groups:other-repo")).toBe(1);
   } finally { counter.restore(); }
 });
 

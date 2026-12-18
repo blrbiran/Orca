@@ -4,7 +4,6 @@ import { terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
 import { ControlError } from "../control/errors.js";
 import { observeForeignCommits } from "../control/openCursor.js";
 import { readProjectionState } from "../control/projectionJournal.js";
-import { terminalCountKey } from "../control/terminalCounts.js";
 import { hasRequirementBlock } from "../control/requirementRecords.js";
 import { idSchema, safeInteger } from "../control/schema.js";
 import type { ControlStore } from "../control/store.js";
@@ -85,6 +84,13 @@ export function parseHistoryQuery(raw: Record<string, unknown>): HistoryQuery {
   return { kind, surface, repoId, limit: Number(limit), cursor: anchor };
 }
 
+/** The project a terminal group's body names, or null when that cannot be established (taskHistoryOwner refuses it). */
+function ownerOf(groupId: string, body: unknown): string | null {
+  if (body === null || typeof body !== "object") return null;
+  try { return taskHistoryOwner(groupId, body as Record<string, unknown>).repoId; }
+  catch (error) { if (error instanceof TaskHistoryOwnerError) return null; throw error; }
+}
+
 /** Runs under the route's read-only snapshot. The primary-key bound precedes the flow and terminal filters. */
 export function readGroupHistory(store: ControlStore, epoch: string, query: HistoryQuery): GroupHistoryV1 {
   const { changeSeq } = readProjectionState(store);
@@ -122,10 +128,13 @@ export function readGroupHistory(store: ControlStore, epoch: string, query: Hist
     if (kind === null || (query.kind !== "terminal" && kind !== query.kind)) continue;
     const requirement = body === null || typeof body !== "object" ? null : hasRequirementBlock(body as { requirement?: unknown });
     if (query.surface === "requirements" && requirement === false) continue;
-    // #716: another project's group is skipped by the owner its body records (the terminal counts' key), before it is
-    // derived; a body that names no owner is derived and judged by its summary below, so its diagnostic still surfaces.
-    const owner = body === null || typeof body !== "object" ? null : terminalCountKey(body as Record<string, unknown>).repoId;
-    if (query.repoId !== null && owner !== null && owner !== query.repoId) continue;
+    // #716: another project's group is skipped before it is derived, by the owner Tasks' history attributes it to
+    // (taskHistoryOwner, so both history routes place a group, and its diagnostic, in the same project). A group whose
+    // owner its body cannot establish is derived and judged by its summary below; its diagnostic shows in every project.
+    if (query.repoId !== null) {
+      const owner = ownerOf(groupId, body);
+      if (owner !== null && owner !== query.repoId) continue;
+    }
     try {
       const group = readGroupSummary(store, groupId);
       if (query.repoId !== null && group.repoId !== query.repoId) continue;

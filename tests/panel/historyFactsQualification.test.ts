@@ -165,11 +165,16 @@ it("matches V1 and history on a single frozen store while keeping open and Flow 
   ]);
 });
 
-it("filters readable cards by kind, surface and project while leaving unreadable project attribution unknown", async () => {
+// Ruling (2026-12-18 session, #716; human 「这一轮批准改写所有必要的判据」): a project filter now skips another project's
+// terminal group before deriving it, by the owner Tasks' history uses (taskHistoryOwner). So an unreadable group whose
+// body names its project (bad-entry, bad-plan, bad-proposal, bad-run-owner: "repo") is reported in that project only;
+// only one whose owner cannot be established (repo-mismatch: plan and requirement disagree) stays in every project.
+// Before, every diagnostic was listed under every project filter, and every project's groups were derived to find them.
+it("filters readable cards by kind, surface and project, and attributes a diagnostic to the project its body names", async () => {
   expect(facts(await readHistory({ ...tasks, kind: "archived", repoId: "repo" }))).toEqual({ groups: [planFact], unreadable: terminalDiagnostics });
   expect(facts(await readHistory({ ...tasks, kind: "closed", repoId: "repo" }))).toEqual({ groups: [], unreadable: [] });
-  expect(facts(await readHistory({ ...tasks, repoId: "other" }))).toEqual({ groups: [requirementFact], unreadable: terminalDiagnostics });
-  expect(facts(await readHistory({ ...requirements, repoId: "other" }))).toEqual({ groups: [requirementFact], unreadable: [runOwnerIssue, mismatchIssue] });
+  expect(facts(await readHistory({ ...tasks, repoId: "other" }))).toEqual({ groups: [requirementFact], unreadable: [mismatchIssue] });
+  expect(facts(await readHistory({ ...requirements, repoId: "other" }))).toEqual({ groups: [requirementFact], unreadable: [mismatchIssue] });
   expect(facts(await readHistory({ ...requirements, repoId: "repo" }))).toEqual({ groups: [], unreadable: [runOwnerIssue, mismatchIssue] });
 });
 
