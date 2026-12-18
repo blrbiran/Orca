@@ -83,8 +83,8 @@ describe("three runs conflicting on one file (spec §5.2 N1, N2)", { timeout: lo
       const both = [t.taskOf(first), t.taskOf(once!.id)].sort();
       expect(twice!.record).toMatchObject({ otherTaskIds: both, otherTaskId: both[0], spawnSeq: 1, outcome: "succeeded" });
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("ship" here), its run id an Orca-Run trailer.
-      expect(git(t.repo, "log", "-1", "--format=%s", once!.landed)).toBe(`ship (reconciled with ${t.taskOf(first)})`);
-      expect(git(t.repo, "log", "-1", "--format=%s", twice!.landed)).toBe(`ship (reconciled with ${both.join(", ")})`);
+      expect(git(t.repo, "log", "-1", "--format=%s", once!.landed)).toMatch(new RegExp(`^[^:]+: ship \\(reconciled with ${t.taskOf(first)}\\)$`)); // #720: the subject leads with the task id
+      expect(git(t.repo, "log", "-1", "--format=%s", twice!.landed)).toMatch(new RegExp(`^[^:]+: ship \\(reconciled with ${both.join(", ")}\\)$`)); // #720
       // Each task landed exactly once: no moved-tip reset re-landed anything (N2).
       expect(git(t.repo, "rev-list", "--first-parent", "--count", "main..refs/heads/orca/g")).toBe("3");
       expect(git(t.repo, "show", "refs/heads/orca/g:shared.txt")).toBe("a\nb\nd");

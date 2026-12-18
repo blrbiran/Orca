@@ -347,7 +347,9 @@ describe("the dry run says what holds the space (#468)", () => {
       const text = formatGc({ dryRun: true, planned: [], removed: [], skipped: [], skippedByReason: [], bytes: 0, unregisterPlanned: [], unregistered: [], artifacts: result });
       expect(text).toContain("artifacts: 1 planned, 0 removed, 2 kept; would free 12B; 3.9K kept");
       expect(text).toContain("kept by reason: group-not-archived 2 (3.9K, 2 groups)");
-      expect(text).toContain("next: 3.9K held by 2 groups not archived; archive them first: orca group archive <groupId>");
+      // Tester #727: the hint names the groups it is about.
+      expect(text).toMatch(/next: 3\.9K held by 2 groups not archived; archive them first: orca group archive \S+/);
+      expect(text).not.toContain("<groupId>");
       expect(text).toContain(`would remove artifact ${control.artifactId}`);
       expect(existsSync(join(store.stateDir, "artifacts", control.artifactId, "data"))).toBe(true);
       expect(store.db.prepare("SELECT id FROM artifacts WHERE id=?").get(control.artifactId)).toBeDefined();

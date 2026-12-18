@@ -2654,6 +2654,7 @@ export const zhErrors: Record<string, string> = {
   "plan-library-contract-path-refused": "某个契约文件在计划所属仓库之外，或经由链接访问。",
   // Scheduled flows and groups spec 2026-10-24 §6.1, §6.3, §14: the schedule refusals.
   "schedule-limit": "这个项目已有最多的定时任务数（{{detail}}）。",
+  "schedule-not-found": "找不到这个定时任务：{{detail}}",
   "schedule-param-absolute": "图片必须在项目文件夹内，不能是绝对路径：{{detail}}",
   "ccloop-failed": "ccloop 执行失败：{{detail}}",
   "control-peer-exit": "ccloop 出错退出：{{detail}}",

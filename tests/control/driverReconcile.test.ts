@@ -66,7 +66,7 @@ describe("reconciling a conflict (spec §5.3)", { timeout: loadScaledMs(30_000) 
       expect(git(t.repo, "rev-parse", `${reconciled.landedCommit}^1`)).toBe(t.body(first).drive.landedCommit);
       expect(git(t.repo, "rev-parse", `${reconciled.landedCommit}^2`)).toBe(reconciled.attemptSha);
       // Ruling (2026-11-12, tester follow-up H): #277 -- a landing's subject is the task's goal ("ship" here), its run id an Orca-Run trailer.
-      expect(git(t.repo, "log", "-1", "--format=%s", reconciled.landedCommit)).toBe(`ship (reconciled with ${t.body(first).taskId})`);
+      expect(git(t.repo, "log", "-1", "--format=%s", reconciled.landedCommit)).toMatch(new RegExp(`^[^:]+: ship \\(reconciled with ${t.body(first).taskId}\\)$`)); // #720: the subject leads with the task id
       // Tester D10: a reconciled landing names its own group and task too.
       expect(git(t.repo, "log", "-1", "--format=%b", reconciled.landedCommit)).toBe(`Orca-Group: g\nOrca-Task: ${t.body(second).taskId}\nOrca-Run: ${second}`);
       expect(t.spawns()).toHaveLength(1);

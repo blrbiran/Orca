@@ -85,8 +85,10 @@ export function taskExpectation(store: ControlStore, groupId: string, work: { ta
  * and the floor at most once for the group -- the card, group show and the alerts used to compute three different values
  * (raw sum, a constant floor, the group's floor). Keyed by the work object passed in. `stale: "mark"` is for a view: a
  * stale estimate still yields its (floored) value, marked `stale`, where the alerts (`"skip"`) see no expectation.
+ * `"unchecked"` (with `planHash`) is for the polled summary card: staleness and the archived plan need a record read per
+ * task, so the card takes the newest ready estimate for the plan hash it holds; the floor and the intent rule are the same.
  */
-export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], options: { stale: "skip" | "mark" } = { stale: "skip" }): Map<W, (TaskExpectation & { stale?: true }) | null> {
+export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], options: { stale: "skip" | "mark" | "unchecked"; planHash?: string } = { stale: "skip" }): Map<W, (TaskExpectation & { stale?: true }) | null> {
   const out = new Map<W, (TaskExpectation & { stale?: true }) | null>();
   let ready: Array<{ estimateId: string; stale: boolean; tokens: ReadonlyMap<string, number> }> | null = null;
   let floor: number | null = null;
@@ -94,7 +96,7 @@ export function groupTaskExpectations<W extends { taskId: string | null }>(store
     const intent = tokenIntentOf(work);
     if (intent !== null) { out.set(work, intent.hard ? null : { tokens: intent.tokens, estimateId: intent.estimateId, source: "intent" }); continue; }
     if (work.taskId === null) { out.set(work, null); continue; }
-    ready ??= readyEstimatesNewestFirst(store, groupId);
+    ready ??= readyEstimatesNewestFirst(store, groupId, options.stale !== "unchecked", options.planHash);
     const hit = ready.find((estimate) => (options.stale === "mark" || !estimate.stale) && estimate.tokens.has(work.taskId!));
     if (hit === undefined) { out.set(work, null); continue; }
     floor ??= expectationFloorOf(store, groupId);
@@ -104,15 +106,17 @@ export function groupTaskExpectations<W extends { taskId: string | null }>(store
 }
 
 /** The group's ready estimates for its current plan, newest version first, each with its staleness and task work tokens. */
-function readyEstimatesNewestFirst(store: ControlStore, groupId: string): Array<{ estimateId: string; stale: boolean; tokens: ReadonlyMap<string, number> }> {
-  const planHash = readArchivedPlan(store, groupId).planHash;
+function readyEstimatesNewestFirst(store: ControlStore, groupId: string, checkStale: boolean, knownPlanHash?: string): Array<{ estimateId: string; stale: boolean; tokens: ReadonlyMap<string, number> }> {
+  // The polled card passes the plan hash it already holds: reading the archived plan verifies every task contract (one
+  // record read per task), which the poll path must not do.
+  const planHash = knownPlanHash ?? readArchivedPlan(store, groupId).planHash;
   let current: string | null = null;
   const ready: Array<{ estimateId: string; version: number; stale: boolean; tokens: ReadonlyMap<string, number> }> = [];
   for (const row of store.db.prepare("SELECT id FROM estimates WHERE group_id=? AND state='ready'").all(groupId)) {
     const estimate = readEstimateRecord(store, groupId, String(row.id));
     if (estimate.output === null || estimate.output.planHash !== planHash) continue;
-    current ??= effectivePlanCanonicalJson(store, groupId);
-    ready.push({ estimateId: estimate.estimateId, version: estimate.estimateVersion, stale: estimateIsStale(estimate, current), tokens: new Map(estimate.output.tasks.map((task) => [task.taskId, task.work.tokens] as const)) });
+    if (checkStale) current ??= effectivePlanCanonicalJson(store, groupId);
+    ready.push({ estimateId: estimate.estimateId, version: estimate.estimateVersion, stale: checkStale && estimateIsStale(estimate, current!), tokens: new Map(estimate.output.tasks.map((task) => [task.taskId, task.work.tokens] as const)) });
   }
   return ready.sort((a, b) => b.version - a.version);
 }

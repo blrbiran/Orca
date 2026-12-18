@@ -988,7 +988,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
   const major = findings.filter((row) => row.severity === "major").length;
   // Budget defaults spec 2026-11-11 §7 item 4: absent in a finite group, so its card keeps its bytes.
-  const expectation = expectationModelApplies(body) ? modelCardExpectation(store, groupId, taskIds, snapshot)
+  const expectation = expectationModelApplies(body) ? modelCardExpectation(store, groupId, planHash, taskIds, snapshot)
     : tokens(body.limit) === null ? cardExpectation(store, groupId, planHash, taskIds, snapshot) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
   const alerts = expectationModelApplies(body) ? budgetAlerts(snapshot, taskIds) : null;
@@ -2541,9 +2541,12 @@ function cardExpectation(store: ControlStore, groupId: string, planHash: string,
 }
 
 /** Tester #740: an expectation-model group's card sums the tasks' own expectations (taskExpectation's rule). */
-function modelCardExpectation(store: ControlStore, groupId: string, taskIds: readonly string[], snapshot: GroupReadSnapshot): { expectedTokens: number; usedTokens: number | null } | null {
-  const works = taskIds.map((taskId) => ({ ...(decodedValue(snapshot.decodeWork(taskId)) as Record<string, unknown> | null ?? {}), taskId }));
-  const expectations = groupTaskExpectations(store, groupId, works);
+function modelCardExpectation(store: ControlStore, groupId: string, planHash: string, taskIds: readonly string[], snapshot: GroupReadSnapshot): { expectedTokens: number; usedTokens: number | null } | null {
+  // The snapshot already holds every work body (no read per task); a body that does not parse gives no intent.
+  const works = taskIds.map((taskId) => { const decoded = snapshot.decodeWork(taskId); return { ...(decoded?.ok === true && decoded.value !== null && typeof decoded.value === "object" ? decoded.value as Record<string, unknown> : {}), taskId }; });
+  // A view stays lenient: an intent that does not validate gives the card no expectation rather than refusing the summary.
+  let expectations: ReturnType<typeof groupTaskExpectations<(typeof works)[number]>>;
+  try { expectations = groupTaskExpectations(store, groupId, works, { stale: "unchecked", planHash }); } catch { return null; }
   let expectedTokens = 0, usedTokens: number | null = 0, any = false;
   for (const work of works) {
     const expectation = expectations.get(work);
