@@ -79,3 +79,49 @@ This spec therefore automates only the zero-byte rows; retention of archived gro
 ## 7. Cost
 
 One `lstat` pair per artifact row once a day (thousands of rows: milliseconds) and one small transaction when rows go.
+
+## 8. Revision 2 (same day, after independent review: 1 blocker, 4 should-fix, 4 nits; all taken; supersedes §2–§5 where it says so)
+
+- R2.1 (blocker 1) **Directory first, then row, in one shared function.** `dataBytes` reports `missing` both when
+  `artifacts/<id>` is absent and when the directory exists without `data`. Deleting only the row in the second case turns
+  a self-healing state (the next publish of that content restores the bytes through the #469 path, `archive.ts`
+  `adoptStaged`/restore) into a permanent `artifact-id-conflict:<id>:data-missing` for every later publish of that id.
+  `removeArtifacts(store, items, { recursive })` in `artifactReclaim.ts` becomes the one remover: per item it removes
+  `artifacts/<id>` (gc apply: recursive, as today; the repair: `rmdirSync`, non-recursive, so only an empty directory
+  goes, and an absent directory is fine), and only items whose directory is gone have their row deleted by
+  `DELETE FROM artifacts WHERE id=? AND hash=?` in one transaction. `ENOTEMPTY`/other errors skip the item with a reason.
+  `applyArtifactReclaim` calls it; the repair calls it. I1 becomes: "deletes a row only after its directory is absent;
+  never removes a file".
+- R2.2 (should-fix 2) **A lost volume is not a lost file.** `storeDirectory` and `persistRecoveryArtifact` recreate an
+  empty `artifacts/` on the next publish, so "root exists" proves nothing after a relocated volume or a store restored
+  without its bytes. The step refuses (`failure: "no-row-has-bytes"`) when the store has rows and none of them has its
+  bytes. The root check stays as the cheap first test (`artifacts-root-missing`). A partial loss (some rows with bytes)
+  proceeds: a threshold between "some" and "all" would be a guess, and the tester's store is a partial loss.
+- R2.3 (should-fix 3) **The pin is part of the shared predicate.** `rowWithoutBytes(stateDir, id, pinned)` is false for a
+  pinned id; the planner's `dataMissing` branch uses it too, so gc apply no longer deletes a pinned bytes-less row (it
+  did: the branch ran before the `live` check), which also closes the race with a #469 restore waiting for admission.
+  T6 includes a pinned id.
+- R2.4 (should-fix 4) **Readers checked.** `evidenceRowState` already treats an absent row as missing. Changed:
+  `settlementArtifact` (`usageSettlement.ts`) throws `ControlError("artifact-data-missing", id)` when the row is absent,
+  as it does when the bytes are absent, so `run-stop-proof-required` keeps naming the id and the `orca group archive`
+  hints keyed on it keep appearing (test: the stop-proof row deleted, the refusal detail still names the id; mutation:
+  the old `artifact-identity` throw). A hash-mismatched row without bytes moves from `invalid` to `missing` in
+  `evidenceRowState`; accepted (no bytes to be invalid about). `readArtifact`'s `artifact-not-found` for an absent row is
+  not transient for the settle step, where a bytes-less row was retried then blocked: both end blocked, the absent-row
+  path sooner; accepted.
+- R2.5 (should-fix 5) **Scan outside the write.** Measured by the reviewer (one run, warm APFS cache, 20k rows half
+  missing): ≈113 ms for two `lstat` per row, dominated by the thrown-ENOENT path. The full scan runs before the admitted
+  write; inside it only the candidates are re-checked and removed. No other process writes the store (every open takes the
+  service lock, `store.ts`), and synchronous code in this process cannot interleave, so the candidate re-check is
+  sufficient.
+- R2.6 (nit 6) Not on `serializeGc`: the step and gc apply's delete are synchronous; if either becomes async it must join
+  the gc serial chain. A comment at the step says so.
+- R2.7 (nit 7) The `meta` row `artifactRowRepair` stores only `{ at, removed, skipped, failure? }` with `failure` a code
+  matching `^[a-z0-9-]{1,60}$` (anything else is stored as `error`), never a message: `meta` is a global holder, and an
+  id in a message would hold that artifact for good.
+- R2.8 (nit 8) Tests added: T7 a directory exists without `data`; after the step the directory and row are gone and a
+  re-publish of that content succeeds (mutation: delete the row and leave the directory). T8 rows exist, none has bytes:
+  nothing deleted, `no-row-has-bytes` (mutation: drop that guard). T5 observes the `meta` row written by a driver round
+  with `recordPrune` unset.
+- R2.9 (nit 9) doctor's hint: "the panel removes these rows within a day of running; `orca gc --include-artifacts
+  --apply` removes them now."
