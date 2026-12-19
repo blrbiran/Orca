@@ -270,6 +270,12 @@ describe("Flow membership writer qualification (#644/#646)", () => {
           expect(group(store, childId)).toBeUndefined();
           expect(fact(store, childId)).toBeUndefined();
           expect(dirty(store)).toEqual([]);
+          // Tester #671: an off index is removed by the pump's membership turn, so the pump runs with the setting on; the
+          // commit-time enqueue is observed inside the child's transactions below, and the pass's own turn repairs it.
+          applySetOrchestrationSettings({ store }, {
+            schema: "orca-raw-command-v1", commandId: "membership-on", actorId: "human", expectedRevision: 1,
+            verb: "set-orchestration-settings", target: { kind: "orchestration" }, payload: { membershipIndex: true },
+          } as never);
           const seen = await observeTransactions(resumed, () => resumed.pump());
           expect(seen.map(entry => entry.role), "the pump committed a child").toContain("child");
           expect(new Set(seen.map(entry => entry.role)), "every committed child already carries its Flow mark").toEqual(new Set(["child"]));
@@ -278,7 +284,11 @@ describe("Flow membership writer qualification (#644/#646)", () => {
 // command-level: the INSERT trigger cannot be told apart from the revision UPDATE's enqueue.
           // The later confirmation adds no second membership write.
           expect(seen[0], "the child's dirty key is committed before its confirmation").toEqual({ role: "child", dirty: [childId], confirmed: false });
-          expect(seen.at(-1), "confirmation adds no second membership write").toEqual({ role: "child", dirty: [childId], confirmed: true });
+          // With the index on, the pass's membership turn repairs the key last (dirty []); the confirmation before it adds no
+          // second membership write.
+          const beforeRepair = seen.filter(entry => entry.dirty.length > 0);
+          expect(beforeRepair.at(-1), "confirmation adds no second membership write").toEqual({ role: "child", dirty: [childId], confirmed: true });
+          expect(seen.at(-1), "the pass's membership turn repairs it last").toEqual({ role: "child", dirty: [], confirmed: true });
           const executions = listExecutions(store, flowRunId).filter(e => e.stepKey === "write");
           expect(executions).toEqual([expect.objectContaining({ seq: 1, state: "running", childGroupId: childId })]);
           expect(await detail()).toMatchObject({ status: 200, body: { flowRunId, groupId: parentId, lastError: null, steps: [
@@ -296,7 +306,8 @@ describe("Flow membership writer qualification (#644/#646)", () => {
           const confirm = booked.find(row => row.id === CHILD_CONFIRM_COMMAND_ID);
           expect(confirm).toMatchObject({ verb: "confirm", actor_id: ORCHESTRATION_ACTOR, original_status: 200 });
           expect(JSON.parse(String(confirm!.body_json))).toMatchObject({ commandId: CHILD_CONFIRM_COMMAND_ID, target: { kind: "group", groupId: childId }, result: { kind: "confirmed" } });
-          expect(dirty(store), "pump pass enqueues only the committed child").toEqual([{ id: childId }]);
+          expect(dirty(store), "the pump's own membership turn repairs the child it enqueued").toEqual([]);
+          expect(fact(store, childId)).toBe("not-a-card");
 
           await resumed.pump();
           expect(store.db.prepare("SELECT id FROM groups WHERE id LIKE 'flow-%' ORDER BY id").all()).toEqual([parentId, childId].sort().map(id => ({ id })));
@@ -313,12 +324,10 @@ describe("Flow membership writer qualification (#644/#646)", () => {
           expect(receipts(store, childId)).toEqual(child.booked);
           expect(group(store, parentId)).toEqual(parent.canonical);
           expect(fact(store, parentId)).toBe("not-a-card");
-          // The child's own dirty key is repaired by this separately acquired owner, and its fact was
-          // not already correct before it.
-          expect(fact(store, childId)).toBeUndefined();
-          expect(dirty(store)).toEqual([{ id: childId }]);
-          expect(advanceGroupMembership(store)).toEqual({ kind: "ready", visited: 1 });
+          // The pump repaired the child's key before the process died; a separately acquired owner finds it current.
           expect(fact(store, childId)).toBe("not-a-card");
+          expect(dirty(store)).toEqual([]);
+          expect(advanceGroupMembership(store)).toEqual({ kind: "ready", visited: 0 });
           expect(dirty(store)).toEqual([]);
           expect(group(store, childId)).toEqual(child.canonical);
           expect(receipts(store, childId)).toEqual(child.booked);
