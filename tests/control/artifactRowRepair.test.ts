@@ -52,8 +52,9 @@ describe("the daily artifact row repair (#724)", () => {
     } finally { await h.dispose(); }
   });
 
-  // T7 (R2.1/R2.8). Mutation: delete the row and leave the directory (skip the rmdir) -> the later publish of the same
-  // content meets an empty directory with no row and refuses (artifact-id-conflict), and existsSync(dir) is true: red.
+  // T7 (R2.1/R2.8). Mutation: delete the row and leave the directory (skip the rmdir) -> existsSync(dir) is true: red. With
+  // that assertion removed, the re-publish below is red on its own: artifact-id-conflict:<id>:data-missing (observed in a
+  // mutation clone, session ce93dd9a).
   it("T7 a directory without `data` goes with its row, and a re-publish of that content succeeds", async () => {
     const h = await openTestStore(); try {
       const s = h.store;
