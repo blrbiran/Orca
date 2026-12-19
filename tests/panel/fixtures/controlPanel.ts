@@ -142,8 +142,9 @@ export function createHarness(): Harness {
       // through the panel freezes an estimator slot. A reboot on the same state keeps the id and the preferences.
       // Plan T14 (P8): `seedPreferences: false` leaves both unset -- the panel's own first-boot state.
       if (options.seedPreferences !== false) seedPanelOperator(store, { defaultAgent: FIXTURE_AGENT_ID, perAgent: {} });
-      // #644: the same per-boot membership read server.ts binds, so the pump's scans and the routes agree.
-      bindMembershipRead(store, options.openMembershipRead);
+      // #644: the same membership read server.ts binds, so the pump's scans and the routes agree (a fixed mode here).
+      const fixedRead = options.openMembershipRead;
+      bindMembershipRead(store, fixedRead === undefined ? undefined : () => fixedRead);
       const capabilities = options.capabilities ?? healthy;
       // Human authorization 2026-09-24, G1 seam A Task 6 (capability vocabulary sync): the mock now
       // answers the v2 vocabulary, spread from the same declared capabilities the profile snapshot

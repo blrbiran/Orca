@@ -28,12 +28,18 @@ export function openMembershipKind(mark: unknown, readBody: () => unknown): Term
 export type MembershipRead = "verified-membership-snapshot";
 
 /**
- * #644 (2026-12-08 third round): the read mode the boot resolved from the setting (server.ts), kept per store so the
- * pump's candidate scans use the same gate as the routes without threading it through every service method.
+ * #644 (2026-12-08 third round): how a store's readers decide whether to read the membership projection, kept per store so
+ * the pump's candidate scans and the routes use the same gate without threading it through every service method.
+ * Tester #671 (2026-12-19): the decision is a function asked at each read, not a value fixed at boot, so
+ * `orca orchestration set --membership-index on|off` takes effect for reads at once, as it already did for the writer.
  */
-const boundReads = new WeakMap<ControlStore, MembershipRead>();
-export function bindMembershipRead(store: ControlStore, mode: MembershipRead | undefined): void {
+const boundReads = new WeakMap<ControlStore, () => MembershipRead | undefined>();
+export function bindMembershipRead(store: ControlStore, mode: (() => MembershipRead | undefined) | undefined): void {
   if (mode === undefined) boundReads.delete(store); else boundReads.set(store, mode);
+}
+/** The read mode in force for this store now (undefined: the legacy live scan). */
+export function membershipReadOf(store: ControlStore): MembershipRead | undefined {
+  return boundReads.get(store)?.();
 }
 
 /**
@@ -42,7 +48,7 @@ export function bindMembershipRead(store: ControlStore, mode: MembershipRead | u
  * Only for scans whose every row is then skipped by an archive check in code: the fragment is a superset of what passes.
  */
 export function unmarkedFilter(store: ControlStore, alias: string, also: readonly string[] = []): { sql: string; params: string[] } {
-  const ids = boundReads.has(store) ? indexedMembershipIds(store, "unmarked") : null;
+  const ids = membershipReadOf(store) !== undefined ? indexedMembershipIds(store, "unmarked") : null;
   if (ids === null) return { sql: "", params: [] };
   // `also`: ids the caller must see whatever their mark (a pass that settles an in-flight check on an archived group).
   return also.length === 0 ? { sql: ` AND ${alias}.id IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(ids)] }

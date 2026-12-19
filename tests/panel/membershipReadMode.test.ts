@@ -5,7 +5,7 @@ import { boot, overSocket, untrackSocketPanel, useSocketPanels, workspace } from
 
 useSocketPanels();
 
-it("health distinguishes the configured membership reader from the one bound at boot", async () => {
+it("the configured membership reader takes effect at once, without a restart (tester #671)", async () => {
   const w = await workspace();
   let panel = await boot(w);
   const get = async (path: string) => {
@@ -17,7 +17,7 @@ it("health distinguishes the configured membership reader from the one bound at 
     const { revision, maxRunningGroups } = await get("orchestration");
     const response = await overSocket(panel.socketPath!, "POST", "/api/control/operator/set-orchestration-settings",
       { "x-orca-client": "cli:test" }, {
-        commandId: `membership-${mode}`, expectedRevision: revision,
+        commandId: `membership-${mode}-${revision}`, expectedRevision: revision,
         payload: { maxRunningGroups, membershipIndex: mode === "on" },
       });
     expect(response.status, response.text).toBe(200);
@@ -28,15 +28,14 @@ it("health distinguishes the configured membership reader from the one bound at 
     panel = await boot(w);
   };
 
-  expect((await get("health")).membershipRead).toEqual({ configured: "on", readMode: "indexed", restartRequired: false });
+  expect((await get("health")).membershipRead).toEqual({ configured: "on", readMode: "indexed" });
   await set("off");
-  expect((await get("health")).membershipRead).toEqual({ configured: "off", readMode: "indexed", restartRequired: true });
-  await restart();
-  expect((await get("health")).membershipRead).toEqual({ configured: "off", readMode: "legacy", restartRequired: false });
+  expect((await get("health")).membershipRead).toEqual({ configured: "off", readMode: "legacy" });
   await set("on");
-  expect((await get("health")).membershipRead).toEqual({ configured: "on", readMode: "legacy", restartRequired: true });
+  expect((await get("health")).membershipRead).toEqual({ configured: "on", readMode: "indexed" });
+  await set("off");
   await restart();
-  expect((await get("health")).membershipRead).toEqual({ configured: "on", readMode: "indexed", restartRequired: false });
+  expect((await get("health")).membershipRead).toEqual({ configured: "off", readMode: "legacy" });
 });
 
 it("health remains readable when the configured membership setting is malformed", async () => {
@@ -51,5 +50,6 @@ it("health remains readable when the configured membership setting is malformed"
   }
   const response = await overSocket(panel.socketPath!, "GET", "/api/control/health");
   expect(response.status, response.text).toBe(200);
-  expect(JSON.parse(response.text).membershipRead).toEqual({ configured: "unknown", readMode: "indexed" });
+  // An unreadable setting is off for reads (membershipIndexSetting: the legacy read is the safe side).
+  expect(JSON.parse(response.text).membershipRead).toEqual({ configured: "unknown", readMode: "legacy" });
 });

@@ -113,7 +113,7 @@ describe("the pump's candidate scans do not walk retained history (#644)", () =>
     // A dirty archived row must be excluded; an off reader is the independent comparison arm.
     bindMembershipRead(panel.store, undefined);
     expect(projectTargets(panel.store, "repo")).toEqual(["live-target"]);
-    bindMembershipRead(panel.store, "verified-membership-snapshot");
+    bindMembershipRead(panel.store, () => "verified-membership-snapshot");
     const plans = await plansOf(panel, async () => expect(projectTargets(panel.store, "repo")).toEqual(["live-target"]));
     expect(plans.length).toBeGreaterThan(0);
     expect(historyScans(plans)).toEqual([]);

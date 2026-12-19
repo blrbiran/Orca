@@ -480,7 +480,17 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
     multiDirProjectOf,
     // #644 / #646: the same setting the pump reads per pass, asked once here for the boot's read decision. Unreadable
     // settings are said once on stderr and answer false, so a corrupt row can never turn an unproven index on.
-    membershipIndexEnabled: () => membershipIndexSetting(store, (line) => process.stderr.write(`${line}\n`)),
+    // Asked at every read since tester #671; an unreadable setting is logged once per distinct message (#729's rule).
+    membershipIndexEnabled: (() => {
+      let logged: string | null = null;
+      return () => {
+        let line: string | null = null;
+        const enabled = membershipIndexSetting(store, (text) => { line = text; });
+        if (line !== null && line !== logged) process.stderr.write(`${line}\n`);
+        logged = line;
+        return enabled;
+      };
+    })(),
     recover: async () => {
       await recoverControl(store, port, { handlers: wakeHandlers }, { driverOwnsWebRuns: driver !== null });
       await service.recoverAgentUpdates();

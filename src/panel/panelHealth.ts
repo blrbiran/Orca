@@ -8,7 +8,7 @@ import type { ControlStore } from "../control/store.js";
 
 const readModeSchema = z.enum(["legacy", "indexed"]);
 const membershipReadHealthSchema = z.union([
-  z.object({ configured: z.enum(["on", "off"]), readMode: readModeSchema, restartRequired: z.boolean() }).strict(),
+  z.object({ configured: z.enum(["on", "off"]), readMode: readModeSchema }).strict(),
   z.object({ configured: z.literal("unknown"), readMode: readModeSchema }).strict(),
 ]);
 
@@ -69,7 +69,7 @@ export function readMembershipReadHealth(store: ControlStore, mode: MembershipRe
   const readMode = mode === undefined ? "legacy" : "indexed";
   try {
     const enabled = readOrchestrationSettings(store).membershipIndex !== false;
-    return { configured: enabled ? "on" : "off", readMode, restartRequired: enabled !== (readMode === "indexed") };
+    return { configured: enabled ? "on" : "off", readMode };
   } catch {
     return { configured: "unknown", readMode };
   }

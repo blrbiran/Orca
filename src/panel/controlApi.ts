@@ -66,6 +66,7 @@ import { modelFailureHistory } from "../control/modelHealth.js";
 import { currentTerminalCounts, liveTerminalGroupRows } from "../control/terminalCounts.js";
 import { observeForeignCommits } from "../control/openCursor.js";
 import { readProjectionState } from "../control/projectionJournal.js";
+import { membershipReadOf, type MembershipRead } from "../control/groupMembershipProjection.js";
 
 export interface ControlReadApiDeps {
   store: ControlStore;
@@ -76,7 +77,8 @@ export interface ControlReadApiDeps {
   flowProjects?: () => ReadonlyArray<{ repoId: string; path: string }>;
   /** The folder-image read's caps (default: startForm's FOLDER_* constants); a test narrows them instead of writing 20,001 files. */
   folderListCaps?: Partial<FolderListCaps>;
-  /** Only an assembly that qualified the stored projection's producer can select this read mode. */
+  /** Only an assembly that qualified the stored projection's producer can select this read mode. A fixed value is a test
+   *  seam; absent, each read asks the store's bound decision (`membershipReadOf`, tester #671). */
   openMembershipRead?: "verified-membership-snapshot";
   /** Agent selection spec §6.8 (W6-10): the reads that ask ccloop about agents. Absent, those routes 404. */
   port?: Pick<ExecutionPort, "listAgents" | "resolveAgent" | "listModels" | "refreshAgentVersions" | "readFeatures" | "agentsTableAbsent">;
@@ -87,6 +89,10 @@ export interface ControlReadApiDeps {
 }
 
 let knownRedFailureLogged = false;
+/** Tester #671: the membership read mode in force for this request -- a fixed test seam, else the store's bound decision. */
+const membershipMode = (deps: Pick<ControlReadApiDeps, "store" | "openMembershipRead">): MembershipRead | undefined =>
+  deps.openMembershipRead ?? membershipReadOf(deps.store);
+
 function deliveryOf(store: ControlStore, groupId: string): string | null {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   if (row === undefined) return null;
@@ -340,7 +346,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     const defaults = confirmDefaults();
     const sampled = defaults == null ? defaults : { ...defaults };
     const observed = new Map<string, PersonConfirmCode | null>();
-    const overview = readControlOverview(deps.store, deps.epoch, since, cache, sampled, selected, deps.openMembershipRead, observed);
+    const overview = readControlOverview(deps.store, deps.epoch, since, cache, sampled, selected, membershipMode(deps), observed);
     const decorated = withNeedsYouFromOverview(overview, groups);
     // Keep V1's second observation; the scoped health read uses a single snapshot of its inputs.
     const current = selected?.groupFactsOnly === true ? sampled : confirmDefaults();
@@ -381,7 +387,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     if (Object.keys(req.query).length > 0) return sendControlError(res,400,"query-invalid","group-list-current takes no query parameters");
     res.json(readOnlySnapshot(deps.store, () => {
       const cache: GroupSourceCache = new Map();
-      const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, deps.openMembershipRead);
+      const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, membershipMode(deps));
       const current = decorateGroups(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq });
       const terminal = liveTerminalGroupRows(deps.store).map(row => terminalListRow(row.groupId,row.repoId,row.state));
       return groupListCurrentBody(summary,[...current,...terminal]);
@@ -405,14 +411,14 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       // A cursor that names a generation and was not stale is a continuation (a stale one has no `since` left).
       const continuation = cursor !== null && cursor.generation !== null;
       const cache: GroupSourceCache = new Map();
-      const { summary, groupIds, removedGroupIds, deletedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, deps.openMembershipRead, continuation);
+      const { summary, groupIds, removedGroupIds, deletedGroupIds } = readOpenGroupSummary(deps.store, deps.epoch, since, cache, membershipMode(deps), continuation);
       const groups = decorateGroups(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq });
       // #646e: the terminal chips' exact counts, on every reset and every delta that moved anything; absent only on the
       // unchanged tick, where they are the counts at the cursor (open-deltas spec §3, §4).
       const moved = summary.resetRequired || summary.groups.length > 0 || removedGroupIds.length > 0 || deletedGroupIds.length > 0 || (summary.unreadable?.length ?? 0) > 0;
       return { ...summary, schema: "orca-control-open-groups-v1", groups, removedGroupIds, ...(deletedGroupIds.length === 0 ? {} : { deletedGroupIds }),
         generation, since: cursor === null ? null : { changeSeq: cursor.since, generation: cursor.generation },
-        ...(moved ? { terminalCounts: currentTerminalCounts(deps.store, deps.openMembershipRead, generation) } : {}) };
+        ...(moved ? { terminalCounts: currentTerminalCounts(deps.store, membershipMode(deps), generation) } : {}) };
     });
     res.json(view);
   }));
@@ -439,7 +445,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       sendControlError(res, 400, "query-invalid", "sinceChangeSeq must be a canonical decimal safe integer");
       return;
     }
-    res.json(readControlOverview(deps.store, deps.epoch, since, undefined, confirmDefaults(), undefined, deps.openMembershipRead));
+    res.json(readControlOverview(deps.store, deps.epoch, since, undefined, confirmDefaults(), undefined, membershipMode(deps)));
   }));
 
   // Accounts spec §5.3: every principal reads usage (the permission table's reading is open to every row).
@@ -743,7 +749,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
         build: deps.buildInfo ?? null,
         store: readStoreHealth(deps.store, deps.store.stateDir),
         queues: readQueueHealth(deps.store),
-        membershipRead: readMembershipReadHealth(deps.store, deps.openMembershipRead),
+        membershipRead: readMembershipReadHealth(deps.store, membershipMode(deps)),
         // Projection facts only describe objects present in the store.
         ...(membership === null ? {} : { derived: { membership } }),
       });
@@ -754,7 +760,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   if (channel === "socket") app.get("/api/control/work-health-v2", asyncRoute((_req, res) => {
     const view = readOnlySnapshot(deps.store, () => {
       const cache: GroupSourceCache = new Map();
-      const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, deps.openMembershipRead);
+      const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, membershipMode(deps));
       const { groups, issues } = observeGroupDecoration(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq, groupFactsOnly: true });
       const unreadable = new Set((summary.unreadable ?? []).map(row => row.groupId));
       for (const issue of issues) if (issue.groupId !== null) unreadable.add(issue.groupId);
@@ -769,7 +775,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     const view = readOnlySnapshot(deps.store, () => {
       const summary = readDecoratedSummary(null);
       let recovery;
-      try { recovery = readControlRecovery(deps.store, deps.epoch, { membership: deps.openMembershipRead }); }
+      try { recovery = readControlRecovery(deps.store, deps.epoch, { membership: membershipMode(deps) }); }
       catch { /* As with the legacy route's JSON non-200, only the recovery blocker count falls back to zero. */ }
       return workHealthSchema.parse({ schema: "orca-control-work-health-v1", ...workHealthFacts(summary, recovery ?? {}) });
     });
@@ -778,7 +784,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
 
   app.get("/api/control/recovery", (req, res) => {
     // Tester #372: `?all=1` lists the finished handoff rows too.
-    res.json(readControlRecovery(deps.store, deps.epoch, { all: req.query.all === "1", membership: deps.openMembershipRead }));
+    res.json(readControlRecovery(deps.store, deps.epoch, { all: req.query.all === "1", membership: membershipMode(deps) }));
   });
 
   app.get("/api/control/repositories/:repoId/workspace", (req, res) => {
