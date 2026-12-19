@@ -100,9 +100,11 @@ const RETIRED_LOCK = /^retired-lock-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 /**
  * #658: recovery retires a dead owner's lock by an atomic rename, which is the invalidation; the retired directory has
- * no further use. Called only after a recovery has established the new lock, so no other recovery can be renaming one
- * now. Removes each `retired-lock-<uuid>` directory that holds exactly the regular `owner.json` this module writes,
- * file first, then an rmdir that fails rather than delete anything else. Anything else is left; never throws.
+ * no further use. Called by every acquisition once it holds the lock -- a normal one as well as a recovery, since most
+ * starts are normal and a retired lock left by an earlier recovery would otherwise wait for the next one. Only the
+ * holder sweeps, and a recovery renames only a lock whose owner is dead -- never the live one this process now holds.
+ * Removes each `retired-lock-<uuid>` directory that holds exactly the regular `owner.json` this module writes, file
+ * first, then an rmdir that fails rather than delete anything else. Anything else is left; never throws.
  */
 function removeRetiredLocks(stateDir: string): void {
   let names: string[];
@@ -170,7 +172,7 @@ export async function acquireServiceLock(stateDirInput: string, options: Acquire
     chmodSync(ownerFile, 0o600);
     syncDirectory(lock); syncDirectory(stateDir);
   } catch (error) { release(); throw error; }
-  if (recovered) removeRetiredLocks(stateDir);
+  removeRetiredLocks(stateDir);
   return { nonce: owner.nonce, recovered, assert, release };
 }
 

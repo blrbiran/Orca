@@ -111,6 +111,29 @@ describe("service lock ownership", () => {
     });
   });
 
+  // #658: most starts take the lock normally, so a retired lock an earlier recovery left behind is swept by the next
+  // acquisition of any kind. Mutation M658.1: sweep only when `recovered` -> the retired directory stays, red.
+  it("a normal acquisition also removes retired locks of this module's shape (#658)", async () => {
+    await withDir(async (stateDir) => {
+      const { mkdir, readdir, writeFile } = await import("node:fs/promises");
+      await mkdir(stateDir, { mode: 0o700 });
+      const retired = join(stateDir, "retired-lock-00000000-0000-4000-8000-000000000004");
+      await mkdir(retired);
+      await writeFile(join(retired, "owner.json"), "{}");
+      const extra = join(stateDir, "retired-lock-00000000-0000-4000-8000-000000000005");
+      await mkdir(extra);
+      await writeFile(join(extra, "owner.json"), "{}");
+      await writeFile(join(extra, "notes"), "keep");
+      const lock = await acquireServiceLock(stateDir);
+      try {
+        expect(lock.recovered).toBe(false);
+        expect((await readdir(stateDir)).filter((n) => n.startsWith("retired-lock-"))).toEqual([
+          "retired-lock-00000000-0000-4000-8000-000000000005",
+        ]);
+      } finally { lock.release(); }
+    });
+  });
+
   it("refuses recovery of a lock whose owner is still alive", async () => {
     await withDir(async (stateDir) => {
       const lock = await acquireServiceLock(stateDir);
