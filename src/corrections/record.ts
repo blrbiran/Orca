@@ -75,7 +75,7 @@ export const CORRECTION_ROW_INVALID = "correction-row-invalid";
  * were measured on was never recorded, and re-deriving them from this file's
  * own fixture (tests/corrections/recordSeam.test.ts) yields a different pair.
  * The MECHANISM above is confirmed -- an empty string and an absent field do
- * derive different ids -- but treat the two literals as unverifiable. CLAUDE.md
+ * derive different ids -- but treat the two literals as unverifiable. AGENTS.md
  * Rule 14 wants the measuring command alongside any recorded measurement, and
  * this comment was written without one. Recorded here rather than edited above
  * because the line is published text.

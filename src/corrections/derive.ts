@@ -79,7 +79,7 @@ export function deriveRows(input: DeriveInput): DerivedRows {
     chose,
     // why_not is not a copy of `because`: it carries the correction's id, so a
     // reader of this alternative can find out who refused the old option and
-    // where they said why. An unattributed reason is the shape CLAUDE.md
+    // where they said why. An unattributed reason is the shape AGENTS.md
     // Rule 13 exists to prevent.
     alternatives: [
       {
