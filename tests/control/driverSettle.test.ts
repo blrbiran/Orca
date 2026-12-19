@@ -108,7 +108,10 @@ describe("E: settle a landed run (spec §2.2, deviation D2)", () => {
       const drive = t.body(runId).drive;
       expect(existsSync(drive.workspacePath)).toBe(false);
       expect(git(t.repo, "worktree", "list", "--porcelain").split("\n")).not.toContain(`worktree ${drive.workspacePath}`);
-      expect(git(t.repo, "for-each-ref", "--format=%(refname)", "refs/orca/")).toBe("");
+      // Its incoming ref is gone; the attempt the landing squashed stays pinned under refs/orca/runs/<runId> (#720 rev2 I3,
+      // criterion rewritten 2026-12-19, Orca session cacc0708).
+      expect(git(t.repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/orca/"))
+        .toBe(`refs/orca/runs/${runId} ${git(t.repo, "log", "-1", "--format=%(trailers:key=Orca-Attempt,valueonly)", drive.landedCommit)}`);
       expect(git(t.repo, "rev-parse", "refs/heads/orca/g")).toBe(drive.landedCommit);
       expect(existsSync(drive.sourceDir)).toBe(true);
     } finally { await t.h.dispose(); }

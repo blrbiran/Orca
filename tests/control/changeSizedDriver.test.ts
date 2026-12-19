@@ -26,7 +26,7 @@ const snapshotOf = async (t: Awaited<ReturnType<typeof driverHarness>>, runId: s
 describe("an older ccloop (no features.attemptRef): today's run, unchanged (§5.8 row 2, §6.2)", () => {
   // Mutation: send the key whatever the features say (refV1 = true) -> the envelope carries attemptDelivery, red; drop the
   // snapshotVersion gate in archiveDriveRun -> a v2 snapshot, red.
-  it("sends no key, archives v1 from the result copy, and pins nothing", async () => {
+  it("sends no key, archives v1 from the result copy, and records no runRef (the landing alone pins its attempt, #720)", async () => {
     const t = await driverHarness([{ taskId: "a", tokenBudget: 4_000_000 }], { tokenPolicy: "optional-v1" }); try {
       const runId = await t.claim();
       const driver = t.driver();
@@ -41,7 +41,12 @@ describe("an older ccloop (no features.attemptRef): today's run, unchanged (§5.
       const { archived, bytes } = await snapshotOf(t, runId);
       expect(JSON.parse(bytes.toString()).version).toBe(1);
       expect(archived.repoDir).not.toBeNull();
-      expect(git(t.repo, "for-each-ref", "--format=%(refname)", "refs/orca/runs/")).toBe("");
+      // #720 rev2 I3/T13 (criterion rewritten 2026-12-19, Orca session cacc0708; human approved rewriting necessary
+      // criteria): the squash landing keeps the attempt it squashed under refs/orca/runs/<runId>, v1 runs included -- the
+      // Orca-Attempt trailer names it. Before #720 a v1 run left no ref here.
+      const landed = t.body(runId).drive.landedCommit as string;
+      expect(git(t.repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/orca/runs/"))
+        .toBe(`refs/orca/runs/${runId} ${git(t.repo, "log", "-1", "--format=%(trailers:key=Orca-Attempt,valueonly)", landed)}`);
       expect(t.body(runId).state).toBe("settled");
     } finally { await t.h.dispose(); }
   }, loadScaledMs(60_000));
