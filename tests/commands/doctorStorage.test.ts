@@ -190,6 +190,25 @@ describe("#670 Slot A: control-references check", () => {
     expect(check.fact).toContain("work_items#1 -> groups");
   });
 
+  // Spec 2026-12-18-orphan-gc-design.md R4.6: usage events whose run is gone are removed at the panel's next open, so the
+  // fix says so; any other violation keeps "inspect". Mutation: always answer "inspect" -> red.
+  it("names the panel restart when every violation is a usage event whose run is gone", async () => {
+    const w = await world([]);
+    const db = new DatabaseSync(join(w.stateDir, "control.sqlite"));
+    try {
+      db.exec("PRAGMA foreign_keys=OFF");
+      db.prepare("INSERT INTO usage_events(run_id, seq, payload_hash, body) VALUES ('gone', 1, 'h', '{}')").run();
+    } finally { db.close(); }
+    expect(await controlReferencesCheck(ctxFor(w.stateDir, w.projectsFile))).toMatchObject({ level: "fail",
+      fix: "the panel removes usage events whose run is gone when it next opens the store (orca panel restart)" });
+    const again = new DatabaseSync(join(w.stateDir, "control.sqlite"));
+    try {
+      again.exec("PRAGMA foreign_keys=OFF");
+      again.prepare("INSERT INTO work_items(group_id,id,target_version,body) VALUES (?,?,?,?)").run("no-such-group", "T9", 1, "{}");
+    } finally { again.close(); }
+    expect((await controlReferencesCheck(ctxFor(w.stateDir, w.projectsFile))).fix).toBe("inspect the named rows and verify available backups; do not delete rows by hand");
+  });
+
   it("renders the declared FK child and parent table names on one line", async () => {
     const w = await world([]);
     const db = new DatabaseSync(join(w.stateDir, "control.sqlite"));
