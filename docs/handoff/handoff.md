@@ -65,7 +65,25 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（协调会话 `c371d66d`）：`3.最新` 原样保留；其下 95 个「3.上一轮」小节（2026-11-14 → 12-18；另有 4 个当时也标作「3.最新」的旧节），以及更早已压过的 3.前几轮、3.0、3.L…3.B、3.A、3.3，合并成 §3.B「仍成立的结论」（按主题，每条带 spec／提交主题行／会话出处）。删去的是过程：门与测试计数、变异清单、付费明细、push／repin／清理请求、worktree 与日志路径、各轮「已本地合入／已推」状态；被后来轮次取代或现查为假的说法不再带下（例：旧 round 删除「阻在不可变回退包」、自动续跑候选 `work/2026-12-17-reusable-capacity-a`、「Board/Requirements 仍用原 reader」、`taskResultPaired` 的固定环境红、ccmem 矛盾审计 700 次／周的旧规模）。压缩时无法廉价核实的保留并标「未现核」。原文：在 `git log --oneline -- docs/handoff/handoff.md` 里找主题行 `docs(handoff): condense section three into topic conclusions and fold old awaiting-human items` 的那一笔，取它的**父提交**里的本文（§十）。§3.1／§3.2 原样保留（只改了指向已删小节的引用），§3.4 只留门的规则。
 
-### 3.最新（2026-12-20 凌晨第二轮，会话 `5eb5da52`）—— 测试者台账第五十六轮：ccmem daemon 自己应用待迁移（升级不再等人）＋026 两个查询索引（#753）、diagnose 统计所有失败类 audit（#635）、syncskill doctor 的旧 checkout 目录先改链接再删（#629）、Orca `status --disk` 的「其他占用」行（#725）
+### 3.最新（2026-12-20 第三轮，会话 `3f05b6b8`）—— 测试者台账第五十七轮：release 共享未变文件（磁盘 −90%）、ccmem 切换不再留下第二份代码、迁移备份默认留 2 份、开发机 ccmem 安装面迁到 `current`（4/6）
+
+- **人裁（本会话）**：都按 agent 建议走；授权改写判据、必要付费真跑（**本轮未用**）、本地合入、推四仓。
+- **台账复核**：43 条开放 issue 对照当前代码逐条核过，结论（关闭／改判／延后／等外部条件）已在会话末给人转测试者。要点：#626/#629/#635/#646/#670/#725/#753 代码已到位只差复测；#543/#576/#656/#657/#662/#723/#729 建议改判或关闭；#694–#705、#707–#715 建议整体转「延后」并写重开条件。
+- **与上轮裁定的冲突（agent 提出，人同意）**：§八 一直挂着「ccmem current-link 迁移待人」。agent 先说过「迁过去会破坏开发循环」，**这是错的**：`ensureCurrentLink` 让 `current → checkout`（dev 模式），`git pull` 照样立刻生效。所以「只有一种安装模式（全部经过 `current`）」是对的设计，直连只是 12-18 前装的遗留；本轮迁了开发机，并堵上部分迁移时的真缺陷（见下）。
+- **Orca 已快进 main**（`fix(release): a release shares unchanged files with the release before it, packaged files are read-only, status counts a shared file once (#725)` ＋ 实现复审一笔）：
+  - 实测动机：开发机 10 个 release 共 1,663 MiB，不同内容只有 126 MiB，10 份 `node_modules` 完全相同（每份 177 MiB）；10 个都被「3 天内当过 current」规则保护，规则本身对，错在每份都是整份拷贝。
+  - 做法（spec `2026-12-20-release-shared-files-design.md` rev2，独立复审 1 阻断 5 应修全收；实现复审 0 阻断 2 应修全收）：打包后先把文件变成只读（R0），按原样算 manifest，再把与**最新 release**（retention 的命名与 `packagedAt` 规则）同路径、同大小、同权限、同属主、且**链接到手的 inode 哈希相同**的文件换成硬链接；任何失败保留拷贝，只有 EXDEV 结束这一趟。`status --disk` 用一个 inode 集合跨各 release 计数。verify/prune/switch 不变。
+  - 代价（已写进 spec R7）：共享 inode 被就地改写会同时坏掉所有共享它的 release（含 `previous`），R0 的只读把这件事变成「必须显式覆盖」；打包从 2.8 s 变 7.0 s（单次测量，负载约 15；多出的是哈希 base 文件与建链）。
+  - 读回：第一次打包 `shares 0 files`（旧 release 是 0644，权限不同，**预期**），第二次 `shares 6636 files (166.3M)`。运行制品 `564b6d1a105c-2026-12-19T19-07-57-266Z`，previous `faf899afb406-…`，schema 28 无变更，快照 `control-2026-12-19T19-08-12-215Z.snapshot`。`status --disk` 现报 `releases 12 1.8G`：10 个旧的整份拷贝受 3 天窗口保护，约 12-22～12-23 之后逐个被 prune，稳态应为一份 node_modules 加每个 release 约 10 MiB。
+  - 变异 11 条全红（`git clone --local` 副本，还原后 diff 0）。
+- **ccmem 已快进 main**（详见 ccmem §1.最新）：`release use/rollback` 在切换前检查「切过去后还有没有地方跑别的树」（直连面的真实路径不在目标里、PATH 上的 ccmem、目录 marketplace），有就拒绝并给出确切命令；不经 current 启动的 daemon 无 `--restart` 时拒绝；`release status` 按面给出去重后的命令；`migration_backup.max_keep` 默认 5 → 2（`?? 5` 兜底删掉）。全量 2,006/2,006，变异 6 条全红。
+- **顺带修的旧缺陷**：ccmem `daemon-applies-migrations` 的 C1 判据在每天 03:00 之后到午夜都会红（daemon 第一次 tick 跑当日维护，多一份备份），上一轮是在 03:00 前跑的所以绿。现在只数「迁移前那一份」。
+- **开发机 ccmem 安装面**：codex/omp/pi/plist 已经过 `current`（`current → checkout`），daemon `matches current`、schema 26。plugin 与 bin 还直连：`/usr/local/bin` 不可写，`ccmem install claude` 在写之前就整体拒绝了，要人跑一次 sudo（§八）。改了 codex hooks，Codex 会要求在 `/hooks` 里重新批准。
+- **门（Orca）**：合入前分支 `npm test -- --base main` 第一次 exit 0（32 文件 308 过 2 跳）；实现复审后再跑 exit 1，`gc.test.ts` 2 条 20 s 超时（负载 26.9），`--rerun-failed` 重跑 24/24（**是重跑，不是门**），延后的 `build.test.ts` 直接跑 4/4。合入后 `git clone --local` 的 main 副本 `--base e43e828ff` exit 0（29 文件 275 过 2 跳），其中 4 个延后文件直接跑 57/57。
+- **事故（如实记）**：T1 checkpoint 照例提交在 main 上（`chore(checkpoint): orca-dev-3f05b6b8 …`），分支当时还没提交，已变基。Tier 0 闸门拒过一条混了子 shell 的 git 命令，已拆成单动作重做（不是绕闸门：动作本身不是 Tier 0）。
+- **worktree**：本轮 Orca 一支、ccmem 一支都已合入，不带 force 删除，分支 `-d`。变异与合后门的 clone 在会话 scratchpad。
+
+### 3.上一轮（2026-12-20 凌晨第二轮，会话 `5eb5da52`）—— 测试者台账第五十六轮：ccmem daemon 自己应用待迁移（升级不再等人）＋026 两个查询索引（#753）、diagnose 统计所有失败类 audit（#635）、syncskill doctor 的旧 checkout 目录先改链接再删（#629）、Orca `status --disk` 的「其他占用」行（#725）
 
 - **人裁（本会话）**：全部按 agent 建议走；授权改写判据、必要付费真跑（**本轮未用**）、本地合入、推四仓。
 - **与上一轮裁定的冲突（agent 提出，人同意）**：12-19 夜因「加 migration 会让每个有数据的库在人跑 `admin migrate` 前 daemon 起不来」不为 #753 加索引。本轮没有绕开，而是去掉这一步人工：至少三份 spec 为它放弃了更好的设计，而人敲这条命令并不增加安全性。
@@ -81,19 +99,11 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
   - T1 checkpoint 照例直接提交在 main 上（`chore(checkpoint): orca-dev-5eb5da52 …`）。Orca 分支当时还没有提交，已变基到它之后。
 - **worktree**：本轮 ccmem 两支、syncskill 一支、Orca 一支都已合入，不带 force 删除，分支已 `-d`。变异用的 clone 和合后门的 clone 留在会话 scratchpad（`/private/tmp/claude-501/s/022534784025/scratchpad/`），没删：`rm -r` 这一路径被本机规则禁止。
 
-### 3.上一轮（2026-12-20 凌晨，会话 `c7baf892`）—— 测试者台账复核：#670 自动孤儿回收只用一个时钟、ccmem 每个 hook 都登记 transcript（#656）、派生记忆继承 agent（#576）、#708 注释收尾；其余条目给出关闭或延后建议
+### 3.上一轮（2026-12-20 凌晨，会话 `c7baf892`）—— 已压成结论（2026-12-20 第三轮，会话 `3f05b6b8`；原文取本次提交的父提交）
 
-- **人裁（本会话）**：全部按 agent 建议走；授权改写判据、必要付费真跑（只用了一次约 7k token 的 `codex exec` 探针）、本地合入、推四仓。
-- **复核方法**：46 条开放 issue 逐条对照当前代码与开发机数据。关闭、延后、改判据的建议已在会话里转给人，再由人转测试者；要点见 §八 0000000000。
-- **更正（agent 自己的）**：讨论时 agent 说 #670 有「双重等待」，说错了。spec §5.2 本来就是 `max(归档, 活动, 首次被发现)＋TTL` 一个时钟。真正多余的是 R3.3 的 registry 摘要守卫：它让每次开启后先等 3 天，期间 `seen` 为空。复审又发现它会冻结 `seen`，让中途回来过的项目沿用旧时钟，也就是说它反而可能多删。
-- **Orca 已快进 main**（主题行按序）：
-  - `docs(spec): orphan-gc R5 …`＋`fix(gc): one clock for automatic orphan reclaim -- the registry digest guard is retired (#670)`：删掉 `registry` 状态、`registryDigest`、人工 apply 写基线、`registry-changed` 文案以及 `auto.registryPending`。`readAutoState` 只读已知字段，退役字段在下一次写时消失。spec R5＋独立复审（0 阻断、5 应修、3 nit，全收；复审指出 `auto` 是 CLI 在自己进程里算的，旧 CLI 不受影响）。变异 4 条全红。
-  - `docs(comments): the last two CLAUDE.md rule citations name AGENTS.md (#708)`。
-- **ccmem 已快进 main**（详见 ccmem §1.最新）：#656 Rev7（SessionStart/UserPromptSubmit 经 `registerSession` 登记路径，路径规则与 Stop 共用一处，sweep 去掉 legacy 排除）；#576（唯一的 INSERT 让派生记忆继承父记忆一致的 agent）。全量 1,987/1,987，daemon 已重启。重启后一次补扫 38 个没有 Stop 的会话（一次性）。
-- **门（Orca）**：合入前在分支顶端 `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-pin-ccloop-1218/dist/cli.js npm test -- --base main` exit 0（根 37 文件，376 过 1 跳）；5 个延后文件直接跑 101/101。合后在 `git clone --local` 的 main 副本上 `npm test -- --base <合入前 main>` exit 0（39 文件，409 过 1 跳），3 个延后文件都在合入前直接跑过的 5 个之内。
-- **面板**：`npm run build` → `release build` → `release use --artifact <完整路径>`（快照 `control-2026-12-19T15-18-19-293Z.snapshot`）→ `panel restart`。运行制品 `b38e660c09b3-2026-12-19T15-18-09-682Z`，previous `1392931cb2e8-…`，schema 28 无变更。读回：`orca status` 的 service-code 指向新制品；`gc --orphans --json` 的 `auto` 已没有 `registryPending`。`lastPass` 仍是旧代码那次检查留下的 `registry-changed (2/3)`，下一次每日检查（约 12-20 10:56）起按新规则跑。**回退影响**：旧面板读到没有 `registry` 的状态，会重新开始 3 天守卫，`seen` 不动，无害。
-- **事故（如实记）**：T1 checkpoint 直接提交在 main 上（`chore(checkpoint): orca-dev-c7baf892 …`），已把本轮分支变基到它之后再合入。
-- **worktree**：本轮自己的 Orca 一支、ccmem 两支都已合入，不带 force 删除，分支已 `-d`。
+- #670：自动孤儿回收只用一个时钟 `max(归档, 活动, 首次被发现)＋TTL`；registry 摘要守卫（开启后先等 3 天、会冻结 `seen`）已删，`readAutoState` 只读已知字段。
+- ccmem #656 Rev7（每个 hook 都登记 transcript，sweep 补没有 Stop 的会话；不做单写者队列）与 #576（派生记忆继承父记忆一致的 agent）见 ccmem handoff。
+- 该轮转给测试者的关闭／延后建议在本轮（`3f05b6b8`）重新复核过，以本轮给人的转发意见为准。
 
 ### 3.上一轮（2026-12-19 夜，会话 `720b1b8c`）—— 已压成结论（2026-12-20 凌晨第二轮，会话 `5eb5da52`；原文取本次提交的父提交）
 
@@ -459,7 +469,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-20 凌晨第二轮，会话 `5eb5da52`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①测试者拉四仓新代码后跑一次 `ccmem admin daemon restart`（只这一次；之后的 migration 由 daemon 自己做），再复测 #753（`EXPLAIN QUERY PLAN` 走两个新索引、`schema_migrated` audit）、#635（`admin diagnose` 的 `failures_24h`）、#629（doctor 的 `SOURCE_GIT_LEGACY_CHECKOUT`，先 `update`＋`link build` 再删旧目录）、#725（`status --disk` 的 other 行），以及上一轮的 #656/#670/#576；②人和测试者按转发意见关闭或改判一批条目；③#717/#718 要人先 `orca auth login`；④ccmem S1 观察周 12-26 后出报告。
+**当前入口（2026-12-20 第三轮，会话 `3f05b6b8`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①人跑一次 `sudo ln -sfn ~/.claude/ccmem/current/bin/ccmem /usr/local/bin/ccmem && ccmem install claude`，开发机六个面就都经过 current（`ccmem admin release status` 读回）；在 Codex 里 `/hooks` 重新批准 ccmem 的三条 hook；②测试者拉四仓后跑一次 `ccmem admin daemon restart`（只这一次），再按转发意见复测、关闭或改判；③12-22～12-23 之后 `orca status --disk` 的 releases 应降到约 0.4G 以下（旧整份拷贝过了 3 天窗口），没降就查 `activations.jsonl` 与保护原因；④#717/#718 要人先 `orca auth login`；⑤ccmem S1 观察周 12-26 后出报告（S2 apply、#698/#742/#743）。
+
+**历史入口（2026-12-20 凌晨第二轮，会话 `5eb5da52`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①测试者拉四仓新代码后跑一次 `ccmem admin daemon restart`（只这一次；之后的 migration 由 daemon 自己做），再复测 #753（`EXPLAIN QUERY PLAN` 走两个新索引、`schema_migrated` audit）、#635（`admin diagnose` 的 `failures_24h`）、#629（doctor 的 `SOURCE_GIT_LEGACY_CHECKOUT`，先 `update`＋`link build` 再删旧目录）、#725（`status --disk` 的 other 行），以及上一轮的 #656/#670/#576；②人和测试者按转发意见关闭或改判一批条目；③#717/#718 要人先 `orca auth login`；④ccmem S1 观察周 12-26 后出报告。
 
 **历史入口（2026-12-20 凌晨，会话 `c7baf892`）**：先看 §3.最新。待人的事见 §八 0000000000 条。下一步建议：①测试者拉四仓新代码、重启 ccmem daemon 与面板后复测：#656（开一个会话说两句就关，60 分钟后应看到 `summarize_stop_swept` 和 `summarize_pending_applied`）、#670（第二天 `gc --orphans --json` 的 `seen` 里有孤儿组）、#576，以及上轮的 #752/#750/#751/#629；②人和测试者按转发意见关闭或改判一批条目；③#717/#718 要人先 `orca auth login`；④ccmem S1 观察周 12-26 后出报告；⑤下次本来就要做 ccmem migration 时，顺带加两个索引（ccmem spec §9.2）。
 
@@ -691,6 +703,12 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（会话 `c371d66d`）：000 条原样；更早各条（00、00a、0、0a、1 …）只留仍未了结的，合并成下面的 00 条与编号 2–14（编号沿用旧文，删掉的号不补）。各轮 push 请求均已了结（2026-12-18 四仓本地 main＝`origin/main`），三个泄露密钥已轮换。更早两次压缩（2026-11-11、10-18）删过的见 git 历史。
 
+000000000000. **会话 `3f05b6b8`（2026-12-20 第三轮）待人**：
+   - **一次 sudo**：`sudo ln -sfn /Users/biran/.claude/ccmem/current/bin/ccmem /usr/local/bin/ccmem && ccmem install claude`（plugin 与 bin 迁到 current；之后 `ccmem admin release status` 应无 `not through current`）。
+   - **Codex `/hooks` 重新批准**：`ccmem install codex` 改了 hook 命令（现在经过 `current`），批准前 Codex 跳过这些 hook。
+   - **知情**：ccmem 迁移备份默认只留 2 份（之前 5 份；开发机明天 03:00 的日常维护会删掉最旧的 3 份，约 0.9 GB）；要多留就在 config 里设 `migration_backup.max_keep`。Orca release 打包后文件是只读的，并与上一个 release 共享未变文件。
+   - **转给测试者的意见**已在会话结尾给人。
+   - 上一条（00000000000）其余各项仍待人：归档组证据保留期（agent 建议默认不自动删）、三支旧分支 `branch -D`、`orca auth login`。ccmem current-link 迁移这一项由上面两条取代。
 00000000000. **会话 `5eb5da52`（2026-12-20 凌晨第二轮）待人**：
    - **知情**：ccmem 升级现在由 daemon 自己迁移（先备份，写 `schema_migrated` audit；失败记在 `<dataRoot>/daemon-migration.json`，同一代码不重试）。这推翻了 12-19 夜的裁定。人工的 `admin migrate` 只在没有 daemon 时用。
    - **测试者那台机器只需一次** `ccmem admin daemon restart`（旧 daemon 带着拒绝重启的 guard）。
