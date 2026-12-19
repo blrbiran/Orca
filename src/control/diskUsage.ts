@@ -15,10 +15,12 @@ export interface DirectorySize { bytes: number; truncated: boolean }
  * Logical file bytes under `root`, counted once per inode, without following symbolic links. Reclaim mode includes
  * an inode only when every link is in this candidate. The estimate can undercount across removal candidates and
  * does not measure physical allocation, sparse extents or filesystem clones.
+ * `seen` (release-shared-files spec 2026-12-20 R6): inodes already counted by an earlier call over a sibling tree; one
+ * set passed to several calls counts a hard-linked file once across them (not with `reclaim`).
  * `limit` bounds the entries visited so a runaway tree cannot make the command hang: a truncated answer undercounts,
  * which is a reporting fact only -- the caller never decides to delete from a size.
  */
-export async function directorySize(root: string, limit = 500_000, { reclaim = false }: { reclaim?: boolean } = {}): Promise<DirectorySize> {
+export async function directorySize(root: string, limit = 500_000, { reclaim = false, seen: shared }: { reclaim?: boolean; seen?: Set<string> } = {}): Promise<DirectorySize> {
   let rootStat;
   try { rootStat = await lstat(root); } catch { return { bytes: 0, truncated: false }; }
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return { bytes: 0, truncated: false };
@@ -42,6 +44,10 @@ export async function directorySize(root: string, limit = 500_000, { reclaim = f
         if (!stat.isFile()) continue;
         if (stat.nlink <= 1n) { bytes += Number(stat.size); continue; }
         const inode = `${stat.dev}:${stat.ino}`;
+        if (shared !== undefined && !reclaim) {
+          if (!shared.has(inode)) { shared.add(inode); bytes += Number(stat.size); }
+          continue;
+        }
         const count = (links.get(inode) ?? 0) + 1;
         links.set(inode, count);
         if (reclaim ? BigInt(count) === stat.nlink : count === 1) bytes += Number(stat.size);

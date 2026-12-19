@@ -68,6 +68,8 @@ export async function runReleaseBuild(args: ParsedArgs, io: CommandIo): Promise<
     const pruned = pruneReleases(releaseRoot(io.env), { ...releaseRefs(io.env), justWritten: result.dir });
     if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-build-v1", ...result, pruned } })}\n`); return 0; }
     io.stdout(`built artifact ${result.dir} (commit ${result.manifest.commit?.slice(0, 12) ?? "none"}, ${Object.keys(result.manifest.files).length} files)\n`);
+    // Release-shared-files spec 2026-12-20 R5: what this release costs on disk beyond the release before it.
+    if (result.shared !== null) io.stdout(`shares ${result.shared.files} files (${formatBytes(result.shared.bytes)}) with ${result.shared.base}\n`);
     for (const line of releasePruneLines(pruned)) io.stdout(`${line}\n`);
     return 0;
   } catch (error) {

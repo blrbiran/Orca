@@ -572,7 +572,10 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
   const { RELEASES_KEPT } = await import("../service/releaseRetention.js");
   const releases = (() => { try { return listReleases(releaseRoot(envOf(ctx))); } catch { return []; } })();
   let releaseBytes = 0, releaseTruncated = false;
-  for (const release of releases) { const size = await directorySize(release.dir); releaseBytes += size.bytes; releaseTruncated ||= size.truncated; }
+  // Release-shared-files spec 2026-12-20 R6: releases share unchanged files by hard link; one inode set across the
+  // per-release calls counts each shared file once, and the number still covers exactly the releases listed.
+  const releaseInodes = new Set<string>();
+  for (const release of releases) { const size = await directorySize(release.dir, undefined, { seen: releaseInodes }); releaseBytes += size.bytes; releaseTruncated ||= size.truncated; }
   parts.push(`releases ${releases.length} ${formatBytes(releaseBytes)}${releaseTruncated ? " (partial: entry limit)" : ""} (keeps the newest ${RELEASES_KEPT} plus every one that may still run)`);
   const other = await otherUnderOrcaRoot(orcaRoot(envOf(ctx)), stateDir, releaseRoot(envOf(ctx)), directorySize);
   // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily record prune -- off, never run,

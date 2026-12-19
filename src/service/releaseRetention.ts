@@ -117,6 +117,30 @@ function packagedAt(dir: string): number {
   } catch { return 0; }
 }
 
+/** A release artifact directory of the root, by the one rule prune and the build's sharing pass both use. */
+function isReleaseDir(name: string, info: { isDirectory(): boolean }, path: string): boolean {
+  return RELEASE_NAME.test(name) && info.isDirectory() && existsSync(join(path, "manifest.json"));
+}
+
+/**
+ * Release-shared-files spec 2026-12-20 R2: the newest release of the root by the retention order (`packagedAt`), the
+ * base a new build shares unchanged files with. A directory a person put in the root is never one. Null when none.
+ */
+export function newestRelease(releaseRoot: string): string | null {
+  let best: { path: string; at: number; name: string } | null = null;
+  let names: string[];
+  try { names = readdirSync(releaseRoot); } catch { return null; }
+  for (const name of names) {
+    const path = join(releaseRoot, name);
+    let info;
+    try { info = lstatSync(path); } catch { continue; }
+    if (!isReleaseDir(name, info, path)) continue;
+    const at = packagedAt(path);
+    if (best === null || at > best.at || (at === best.at && name > best.name)) best = { path, at, name };
+  }
+  return best?.path ?? null;
+}
+
 /** Remove a directory by first renaming it out of the release namespace; ENOENT means a concurrent prune took it. */
 function removeDir(releaseRoot: string, name: string, out: ReleasePrune): void {
   const path = join(releaseRoot, name);
@@ -156,7 +180,7 @@ export function pruneReleases(releaseRoot: string, refs: ReleaseRefs, now: numbe
         if (now - info.mtimeMs > RESIDUE_AGE_MS) { try { rmSync(path); out.removed.push(path); } catch (error) { out.failed.push({ path, error: (error as Error).message }); } }
         continue;
       }
-      if (!RELEASE_NAME.test(name) || !info.isDirectory() || !existsSync(join(path, "manifest.json"))) continue;
+      if (!isReleaseDir(name, info, path)) continue;
       releases.push({ name, real: realOrNull(path) ?? path, at: packagedAt(path) });
     }
     releases.sort((a, b) => b.at - a.at || (a.name < b.name ? 1 : -1));

@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { closeSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import type { Stats } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { ServiceRejection } from "./rejection.js";
 import { checkDist } from "./config.js";
 import { syncDirectory } from "../control/paths.js";
 import { copyProductionClosure, copyRuntimeAssets } from "./runtimeAssets.js";
-import { appendReleaseHistory, withReleaseLock } from "./releaseRetention.js";
+import { appendReleaseHistory, newestRelease, withReleaseLock } from "./releaseRetention.js";
 
 /**
  * P0.2 of the 2026-12-06 refactor plan: an immutable build artifact and its rollback.
@@ -41,7 +42,9 @@ export interface ArtifactManifest {
   artifactTreeSha256: string;
 }
 
-export interface BuildArtifactResult { dir: string; manifest: ArtifactManifest }
+/** Release-shared-files spec 2026-12-20 R5: what the build shares with the release before it (null: no base). */
+export interface SharedFiles { base: string; files: number; bytes: number }
+export interface BuildArtifactResult { dir: string; manifest: ArtifactManifest; shared: SharedFiles | null }
 
 const sha256 = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
 
@@ -95,13 +98,21 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
   // package but not the identity it was built at names a tool it cannot identify: refuse rather than ship the ambiguity.
   // (A checkout with no ccloop package at all -- a unit fixture -- is not this artifact's business.)
   const pin = join(checkout, "node_modules", "ccloop", "dist", "build-info.json");
-  const files: Record<string, string> = {};
-  for (const rel of walk(staging)) files[rel] = sha256(join(staging, rel));
   if (existsSync(join(checkout, "node_modules", "ccloop"))) {
     if (!existsSync(pin)) throw new ServiceRejection("release-pin-missing", `${pin} does not exist; the artifact would ship ccloop without the build it was pinned to`);
     cpSync(pin, join(staging, "ccloop-build-info.json"));
-    files["ccloop-build-info.json"] = sha256(join(staging, "ccloop-build-info.json"));
   }
+  // Release-shared-files spec 2026-12-20 R0: packaged files are read-only before they are hashed. A release is never
+  // written after packaging, and once files are shared an in-place write would change every release holding them.
+  const packaged = walk(staging);
+  for (const rel of packaged) {
+    const file = join(staging, rel);
+    chmodSync(file, statSync(file).mode & 0o7777 & ~0o222);
+  }
+  const files: Record<string, string> = {};
+  for (const rel of packaged) files[rel] = sha256(join(staging, rel));
+  // R1: unchanged files become links to the newest release's own bytes; the manifest above stays what was copied.
+  const shared = shareUnchangedFiles(staging, files, newestRelease(releaseRoot));
   const manifest: ArtifactManifest = {
     schema: ARTIFACT_SCHEMA, commit: buildInfo.commit ?? null, builtAt: buildInfo.builtAt, version: buildInfo.version ?? null,
     backendTreeSha256: buildInfo.treeSha256 ?? null, files, nodeModules, assets,
@@ -115,10 +126,47 @@ export function buildReleaseArtifact(checkout: string, releaseRoot: string): Bui
     // its dist was built, which can be much older).
     packagedAt: new Date().toISOString(),
   };
-  writeFileSync(join(staging, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o644 });
+  writeFileSync(join(staging, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o444 });
   // Rev3 R3.3: every writer of the release root holds its lock.
   withReleaseLock(releaseRoot, "wait", () => renameSync(staging, dir));
-  return { dir, manifest };
+  return { dir, manifest, shared };
+}
+
+/** The file operations the sharing pass uses; tests inject failures (spec I9, I11). */
+export interface ShareOps { link: (existing: string, path: string) => void; lstat: (path: string) => Stats }
+const fileOps: ShareOps = { link: linkSync, lstat: (path) => lstatSync(path) };
+
+/**
+ * Release-shared-files spec 2026-12-20 R1/R4: replace each staged file with a hard link to the same path in `base` when
+ * the base file is a regular file of this uid with the same size and permission bits and the inode actually linked
+ * hashes to the staged file's manifest hash. Any failure keeps the copy; EXDEV (another filesystem) ends the pass.
+ */
+export function shareUnchangedFiles(staging: string, files: Record<string, string>, base: string | null, ops: ShareOps = fileOps): SharedFiles | null {
+  if (base === null) return null;
+  const uid = typeof process.getuid === "function" ? process.getuid() : null;
+  const shared: SharedFiles = { base: basename(base), files: 0, bytes: 0 };
+  for (const [rel, hash] of Object.entries(files)) {
+    const staged = join(staging, rel);
+    const candidate = join(base, rel);
+    let theirs: Stats, ours: Stats;
+    try { theirs = ops.lstat(candidate); ours = lstatSync(staged); } catch { continue; }
+    if (!theirs.isFile() || theirs.size !== ours.size || (theirs.mode & 0o7777) !== (ours.mode & 0o7777)) continue;
+    if (uid !== null && theirs.uid !== uid) continue;
+    const temp = `${staged}.share-tmp`;
+    try { ops.link(candidate, temp); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EXDEV") break;
+      continue;
+    }
+    try {
+      // The held inode is hashed, so a base path replaced after the lstat can never slip unhashed bytes in.
+      if (sha256(temp) !== hash) { rmSync(temp, { force: true }); continue; }
+      renameSync(temp, staged);
+      shared.files += 1;
+      shared.bytes += ours.size;
+    } catch { rmSync(temp, { force: true }); }
+  }
+  return shared;
 }
 
 /**

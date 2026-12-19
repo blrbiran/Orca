@@ -1,11 +1,12 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { runStoreBackup, runStoreRemove } from "../../src/commands/local/store.js";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildReleaseArtifact, currentRelease, entryOfCurrentRelease, listReleases, readActivation, switchCurrentRelease, verifyReleaseArtifact } from "../../src/service/release.js";
+import { buildReleaseArtifact, currentRelease, entryOfCurrentRelease, listReleases, readActivation, shareUnchangedFiles, switchCurrentRelease, verifyReleaseArtifact } from "../../src/service/release.js";
+import { newestRelease } from "../../src/service/releaseRetention.js";
 import { openControlStore } from "../../src/control/store.js";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { ServiceRejection } from "../../src/service/rejection.js";
@@ -16,6 +17,14 @@ import { ServiceRejection } from "../../src/service/rejection.js";
  * to a damaged artifact, and a rollback that forgets where it came from.
  */
 const roots: string[] = [];
+/**
+ * Damage a packaged file the way a replaced file is damaged: packaged files are read-only and may be hard links shared
+ * with another release (spec 2026-12-20 R0/R1), so the old inode is unlinked and a new file written in its place.
+ */
+function rewrite(file: string, text: string): void {
+  rmSync(file, { force: true });
+  writeFileSync(file, text);
+}
 function runtimeFixture(checkout: string): void {
   const write = (rel: string, text: string) => {
     mkdirSync(dirname(join(checkout, rel)), { recursive: true });
@@ -114,16 +123,16 @@ describe("release artifacts", () => {
     const manifestFile = join(copied, "manifest.json");
     const reidentified = JSON.parse(readFileSync(manifestFile, "utf8"));
     reidentified.artifactTreeSha256 = "0".repeat(64);
-    writeFileSync(manifestFile, JSON.stringify(reidentified));
+    rewrite(manifestFile, JSON.stringify(reidentified));
     expect(() => verifyReleaseArtifact(copied)).toThrow(expect.objectContaining({ code: "release-tree-mismatch" }));
     // A swapped file whose manifest entry was edited to match also passes every per-file check; only the set digest
     // notices that this is no longer the build that was named.
     const swapped = join(releases, "swapped");
     cpSync(artifact.dir, swapped, { recursive: true });
     const replaced = JSON.parse(readFileSync(join(swapped, "manifest.json"), "utf8"));
-    writeFileSync(join(swapped, "dist", "cli.js"), "console.log('tampered');\n");
+    rewrite(join(swapped, "dist", "cli.js"), "console.log('tampered');\n");
     replaced.files["dist/cli.js"] = createHash("sha256").update(readFileSync(join(swapped, "dist", "cli.js"))).digest("hex");
-    writeFileSync(join(swapped, "manifest.json"), JSON.stringify(replaced));
+    rewrite(join(swapped, "manifest.json"), JSON.stringify(replaced));
     expect(() => verifyReleaseArtifact(swapped)).toThrow(expect.objectContaining({ code: "release-tree-mismatch" }));
   });
 
@@ -194,7 +203,7 @@ describe("release artifacts", () => {
     const older = buildSecondArtifact(checkout, releases);
     const manifest = JSON.parse(readFileSync(join(older.dir, "manifest.json"), "utf8"));
     manifest.storeSchemaVersion = Number(schemaVersion) - 1;
-    writeFileSync(join(older.dir, "manifest.json"), JSON.stringify(manifest));
+    rewrite(join(older.dir, "manifest.json"), JSON.stringify(manifest));
     const stateDir = join(checkout, "..", "state");
     const store = await openControlStore({ stateDir });
     try {
@@ -263,7 +272,7 @@ describe("release artifacts", () => {
     const a = buildReleaseArtifact(checkout, releases);
     const b = buildSecondArtifact(checkout, releases);
     switchCurrentRelease(releases, a.dir);
-    writeFileSync(join(b.dir, "dist", "cli.js"), "tampered\n");
+    rewrite(join(b.dir, "dist", "cli.js"), "tampered\n");
     writeFileSync(join(releases, "activation.json"), JSON.stringify({ schema: "orca-release-activation-v1", phase: "activating", target: b.dir, previous: a.dir, at: "t" }));
     // The heal points current at the named target; the entry read then refuses the damaged artifact by name.
     expect(() => entryOfCurrentRelease(releases)).toThrow(expect.objectContaining({ code: "release-file-changed" }));
@@ -272,7 +281,7 @@ describe("release artifacts", () => {
   it("refuses an artifact whose file changed after packaging", () => {
     const { checkout, releases } = fixture();
     const artifact = buildReleaseArtifact(checkout, releases);
-    writeFileSync(join(artifact.dir, "dist", "cli.js"), "console.log('tampered');\n");
+    rewrite(join(artifact.dir, "dist", "cli.js"), "console.log('tampered');\n");
     expect(() => verifyReleaseArtifact(artifact.dir)).toThrow(expect.objectContaining({ code: "release-file-changed" }));
   });
 
@@ -283,8 +292,8 @@ describe("release artifacts", () => {
     expect(currentRelease(releases)).toBe(first.dir);
     const damaged = join(releases, "damaged");
     mkdirSync(join(damaged, "dist"), { recursive: true });
-    writeFileSync(join(damaged, "manifest.json"), JSON.stringify({ schema: "orca-release-artifact-v1", commit: null, builtAt: "x", version: null, backendTreeSha256: null, files: { "dist/cli.js": "0".repeat(64) } }));
-    writeFileSync(join(damaged, "dist", "cli.js"), "x");
+    rewrite(join(damaged, "manifest.json"), JSON.stringify({ schema: "orca-release-artifact-v1", commit: null, builtAt: "x", version: null, backendTreeSha256: null, files: { "dist/cli.js": "0".repeat(64) } }));
+    rewrite(join(damaged, "dist", "cli.js"), "x");
     expect(() => switchCurrentRelease(releases, damaged)).toThrow(ServiceRejection);
     expect(currentRelease(releases)).toBe(first.dir);
   });
@@ -314,7 +323,7 @@ describe("release use resolves the live store like the restore path (#644)", () 
     const store = await openControlStore({ stateDir });
     try {
       const manifest = JSON.parse(readFileSync(join(artifact.dir, "manifest.json"), "utf8"));
-      writeFileSync(join(artifact.dir, "manifest.json"), JSON.stringify({ ...manifest, storeSchemaVersion: Number(schemaVersion) - 1 }));
+      rewrite(join(artifact.dir, "manifest.json"), JSON.stringify({ ...manifest, storeSchemaVersion: Number(schemaVersion) - 1 }));
       const { runReleaseUse } = await import("../../src/commands/local/release.js");
       const out: string[] = [];
       const io = { stdout: (text: string) => out.push(text), stderr: () => {}, env: { HOME: join(checkout, ".."), ORCA_PANEL_DIR: join(checkout, "..") }, cwd: checkout, stdinIsTTY: false };
@@ -420,5 +429,102 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect(existsSync(join(w.stateDir, "keep-me.snapshot"))).toBe(true);
     await expect(remove(["drop-me"], true)).rejects.toMatchObject({ code: "store-snapshot-not-found" });
     await expect(remove(["../keep-me"], true)).rejects.toMatchObject({ code: "store-snapshot-name-invalid" });
+  });
+});
+
+describe("a release shares the files it has in common with the release before it (spec 2026-12-20)", () => {
+  const ino = (file: string): string => { const st = lstatSync(file); return `${st.dev}:${st.ino}`; };
+  const filesOf = (dir: string): string[] => Object.keys(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).files as Record<string, string>);
+
+  it("I7/I8: the first build links nothing, and every packaged file is read-only", () => {
+    const { checkout, releases } = fixture();
+    const a = buildReleaseArtifact(checkout, releases);
+    expect(a.shared).toBeNull();
+    for (const rel of [...filesOf(a.dir), "manifest.json"]) {
+      const st = lstatSync(join(a.dir, rel));
+      expect(st.nlink).toBe(1);
+      // mutation: drop the chmod before hashing (R0) -> the owner write bit is set, red
+      expect(st.mode & 0o222).toBe(0);
+    }
+  });
+
+  it("I1/I2/I5: an unchanged file links the newest release's inode, a changed one does not; both verify, and removing the first leaves the second whole", () => {
+    const { checkout, releases } = fixture();
+    const a = buildReleaseArtifact(checkout, releases);
+    writeFileSync(join(checkout, "dist", "cli.js"), "console.log('v2');\n");
+    const b = buildSecondArtifact(checkout, releases);
+    // mutation: skip shareUnchangedFiles -> every inode differs, red
+    expect(ino(join(b.dir, "node_modules", "zod", "index.js"))).toBe(ino(join(a.dir, "node_modules", "zod", "index.js")));
+    expect(ino(join(b.dir, "dist", "cli.js"))).not.toBe(ino(join(a.dir, "dist", "cli.js")));
+    expect(ino(join(b.dir, "dist", "build-info.json"))).not.toBe(ino(join(a.dir, "dist", "build-info.json")));
+    expect(b.shared).toMatchObject({ base: a.dir.split("/").pop() });
+    const linked = filesOf(b.dir).filter((rel) => ino(join(b.dir, rel)) === ino(join(a.dir, rel)));
+    expect(b.shared!.files).toBe(linked.length);
+    expect(linked.length).toBe(filesOf(b.dir).length - 2);
+    expect(() => verifyReleaseArtifact(a.dir)).not.toThrow();
+    expect(() => verifyReleaseArtifact(b.dir)).not.toThrow();
+    rmSync(a.dir, { recursive: true, force: true });
+    expect(() => verifyReleaseArtifact(b.dir)).not.toThrow();
+  });
+
+  it("I3/I4: a base file whose bytes changed after packaging, or whose mode differs, is not linked", () => {
+    const { checkout, releases } = fixture();
+    const a = buildReleaseArtifact(checkout, releases);
+    const index = join(a.dir, "node_modules", "zod", "index.js");
+    const same = "export const z = 2;\n"; // the size of the packaged text, so only the hash can tell them apart
+    expect(same.length).toBe(readFileSync(index, "utf8").length);
+    rewrite(index, same);
+    chmodSync(index, 0o444);
+    const pkg = join(a.dir, "node_modules", "zod", "package.json");
+    chmodSync(pkg, 0o555);
+    const b = buildSecondArtifact(checkout, releases);
+    // mutation: trust the base's manifest hash instead of hashing the linked inode -> linked, and b fails to verify, red
+    expect(ino(join(b.dir, "node_modules", "zod", "index.js"))).not.toBe(ino(index));
+    // mutation: drop the permission-bits comparison -> linked, red
+    expect(ino(join(b.dir, "node_modules", "zod", "package.json"))).not.toBe(ino(pkg));
+    expect(() => verifyReleaseArtifact(b.dir)).not.toThrow();
+  });
+
+  it("I10: the base is a release by the retention rule, never a directory a person put in the root", () => {
+    const { checkout, releases } = fixture();
+    const a = buildReleaseArtifact(checkout, releases);
+    const mine = join(releases, "zzzz-my-copy");
+    cpSync(a.dir, mine, { recursive: true });
+    utimesSync(join(mine, "manifest.json"), new Date(Date.now() + 86_400_000), new Date(Date.now() + 86_400_000));
+    // mutation: choose the base from listReleases (any directory with a manifest) -> the person's copy, red
+    expect(newestRelease(releases)).toBe(a.dir);
+    const b = buildSecondArtifact(checkout, releases);
+    expect(b.shared?.base).toBe(a.dir.split("/").pop());
+    expect(ino(join(b.dir, "dist", "cli.js"))).toBe(ino(join(a.dir, "dist", "cli.js")));
+  });
+
+  it("I9/I11: EXDEV ends the pass, a single EPERM keeps that one copy, a base of another uid is never linked", () => {
+    const { checkout, releases } = fixture();
+    const a = buildReleaseArtifact(checkout, releases);
+    const manifest = JSON.parse(readFileSync(join(a.dir, "manifest.json"), "utf8")) as { files: Record<string, string> };
+    const staged = (): string => {
+      const dir = join(releases, `.staging-test-${Math.random().toString(16).slice(2)}`);
+      cpSync(a.dir, dir, { recursive: true });
+      return dir;
+    };
+    const fail = (code: string) => { const error = new Error(code) as NodeJS.ErrnoException; error.code = code; return error; };
+    let calls = 0;
+    const exdev = shareUnchangedFiles(staged(), manifest.files, a.dir, { lstat: (p) => lstatSync(p), link: () => { calls += 1; throw fail("EXDEV"); } });
+    // mutation: treat EXDEV like any per-file error -> one link attempt per file, red
+    expect(calls).toBe(1);
+    expect(exdev).toMatchObject({ files: 0 });
+    const first = Object.keys(manifest.files)[0]!;
+    const eperm = shareUnchangedFiles(staged(), manifest.files, a.dir, {
+      lstat: (p) => lstatSync(p),
+      link: (from, to) => { if (from === join(a.dir, first)) throw fail("EPERM"); linkSync(from, to); },
+    });
+    // mutation: stop the pass on EPERM (rev1 R4) -> 0 files, red
+    expect(eperm!.files).toBe(Object.keys(manifest.files).length - 1);
+    const otherUid = shareUnchangedFiles(staged(), manifest.files, a.dir, {
+      lstat: (p) => { const st = lstatSync(p); return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { uid: st.uid + 1 }); },
+      link: linkSync,
+    });
+    // mutation: drop the uid comparison -> every file linked, red
+    expect(otherUid!.files).toBe(0);
   });
 });
