@@ -48,6 +48,21 @@ orca store list
 orca store list --json
 ```
 
+## `orca store remove <names>... [--apply]`
+
+remove snapshots (and their manifests) from the control state dir by name; lists them unless --apply
+
+- What it does: runs locally.
+- Who may: anyone; runs here, needs no panel.
+- `<names>` (one or more): snapshot file names as orca store list prints them (.snapshot optional)
+- `--apply`: actually remove them (default: print what would be removed and how much it frees)
+- Exit codes: 0 listed (dry run) or removed; 1 refused (no such snapshot, a name with a path separator) or a removal failed (named).
+
+```
+orca store remove pre-20261214-694
+orca store remove pre-20261214-694 pre-20261215-646 --apply
+```
+
 ## `orca store scrub`
 
 verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)

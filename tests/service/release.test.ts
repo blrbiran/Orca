@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import { runStoreBackup, runStoreRemove } from "../../src/commands/local/store.js";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -320,5 +321,104 @@ describe("release use resolves the live store like the restore path (#644)", () 
       await expect(runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact: artifact.dir } } as never, io as never))
         .rejects.toMatchObject({ code: "release-store-schema-incompatible" });
     } finally { store.close(); }
+  });
+});
+
+/**
+ * Release-snapshot spec 2026-12-19 rev2 (#725): `release use` snapshots the live store itself; a one-step rollback, and
+ * only that, prints the restore of the snapshot taken before the release being rolled back went live.
+ */
+describe("release use takes the store snapshot a rollback needs (#725)", () => {
+  async function world() {
+    const { runReleaseUse } = await import("../../src/commands/local/release.js");
+    const { checkout, releases } = fixture();
+    const root = dirname(releases);
+    const a = buildReleaseArtifact(checkout, releases);
+    const b = buildSecondArtifact(checkout, releases);
+    const stateDir = join(root, "state");
+    const store = await openControlStore({ stateDir });
+    store.close();
+    const env = { HOME: root, ORCA_PANEL_DIR: root };
+    const run = async (artifact: string, extra: Record<string, unknown> = {}) => {
+      const out: string[] = [];
+      const io = { stdout: (text: string) => out.push(text), stderr: () => {}, env, cwd: checkout, stdinIsTTY: false };
+      const code = await runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact, ...extra }, positionals: {} } as never, io as never);
+      return { code, body: JSON.parse(out.join("")).body as { current: string; previous: string | null; storeSnapshot: string | null; rollbackRestore: { snapshot: string } | null; restoreHint: string | null } };
+    };
+    const autos = () => readdirSync(stateDir).filter((name) => /^control-.*Z\.snapshot$/.test(name)).sort();
+    return { a, b, stateDir, env, root, checkout, run, autos };
+  }
+
+  it("upgrade: snapshot, no hint; one-step rollback: names the snapshot taken before the rolled-back release; forward again: no hint; re-use: nothing", async () => {
+    const w = await world();
+    const first = await w.run(w.a.dir);
+    expect(first.body.storeSnapshot).not.toBeNull();
+    const up = await w.run(w.b.dir);
+    // mutation: print the hint on any switch whose displaced record has a snapshot -> an upgrade gets one, red
+    expect(up.body.rollbackRestore).toBeNull();
+    expect(up.body.restoreHint).toBeNull();
+    const back = await w.run("previous");
+    expect(back.body.current).toBe(w.a.dir);
+    // The snapshot B's switch took: the store as it was before B went live (A wrote it; A reads it).
+    expect(back.body.rollbackRestore?.snapshot).toBe(up.body.storeSnapshot);
+    expect(back.body.restoreHint).toContain(`orca store restore --control-state-dir ${w.stateDir} --from ${up.body.storeSnapshot} --force --panel-stopped`);
+    // Re-review S1: after the rollback, `previous` names B again; going there is forward (B is newer) -- no hint.
+    const forward = await w.run("previous");
+    expect(forward.body.current).toBe(w.b.dir);
+    expect(forward.body.rollbackRestore).toBeNull();
+    // Re-review B1: re-using the current artifact takes no snapshot and leaves the record (and its snapshot) as it was.
+    const before = readActivation(join(w.root, "releases"));
+    const again = await w.run("current");
+    expect(again.body.storeSnapshot).toBeNull();
+    expect(readActivation(join(w.root, "releases"))).toEqual(before);
+    expect(before?.storeSnapshot).toBe(forward.body.storeSnapshot);
+  });
+
+  it("a snapshot that fails refuses the switch and leaves current as it was", async () => {
+    const w = await world();
+    await w.run(w.a.dir);
+    chmodSync(w.stateDir, 0o500);
+    try {
+      await expect(w.run(w.b.dir)).rejects.toMatchObject({ code: "release-store-snapshot-failed" });
+    } finally { chmodSync(w.stateDir, 0o700); }
+    expect(currentRelease(join(w.root, "releases"))).toBe(w.a.dir);
+    // The escape hatch switches without one.
+    const skipped = await w.run(w.b.dir, { "skip-store-snapshot": true });
+    expect(skipped.body.current).toBe(w.b.dir);
+    expect(skipped.body.storeSnapshot).toBeNull();
+  });
+
+  it("keeps the newest five automatic snapshots, never the recorded ones; store backup keeps the recorded one too", async () => {
+    const w = await world();
+    let last = await w.run(w.a.dir);
+    for (let i = 0; i < 7; i++) last = await w.run(i % 2 === 0 ? w.b.dir : w.a.dir);
+    expect(w.autos().length).toBeLessThanOrEqual(6);
+    expect(existsSync(last.body.storeSnapshot!)).toBe(true);
+    const recorded = last.body.storeSnapshot!;
+    // R8: six automatic backups after it; the recorded one stays even though it is now the oldest.
+    for (let i = 0; i < 6; i++) {
+      const io = { stdout: () => {}, stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false };
+      await new Promise((settle) => setTimeout(settle, 2));
+      expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
+    }
+    // mutation: drop the protect argument in runStoreBackup -> the recorded snapshot is pruned, red
+    expect(existsSync(recorded)).toBe(true);
+    expect(w.autos().length).toBe(6);
+  });
+
+  it("store remove lists without --apply, removes exactly the named pairs with it, and then refuses them as not found", async () => {
+    const w = await world();
+    const io = (out: string[]) => ({ stdout: (text: string) => out.push(text), stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false });
+    for (const name of ["keep-me", "drop-me"]) {
+      expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: { name }, positionals: {} } as never, io([]) as never)).toBe(0);
+    }
+    const remove = (names: string[], apply: boolean) => runStoreRemove({ global: { controlStateDir: w.stateDir, json: false }, flags: apply ? { apply: true } : {}, positionals: { names } } as never, io([]) as never);
+    expect(await remove(["drop-me"], false)).toBe(0);
+    expect(existsSync(join(w.stateDir, "drop-me.snapshot"))).toBe(true);
+    expect(await remove(["drop-me.snapshot"], true)).toBe(0);
+    expect(readdirSync(w.stateDir).filter((name) => name.startsWith("drop-me"))).toEqual([]);
+    expect(existsSync(join(w.stateDir, "keep-me.snapshot"))).toBe(true);
+    await expect(remove(["drop-me"], true)).rejects.toMatchObject({ code: "store-snapshot-not-found" });
+    await expect(remove(["../keep-me"], true)).rejects.toMatchObject({ code: "store-snapshot-name-invalid" });
   });
 });

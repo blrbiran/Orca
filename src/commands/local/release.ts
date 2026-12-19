@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, statfsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -8,6 +8,9 @@ import { ServiceRejection } from "../../service/rejection.js";
 import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../service/release.js";
 import { pruneReleases, releasePruneLines } from "../../service/releaseRetention.js";
 import { servicePaths } from "../../service/paths.js";
+import { snapshotStore } from "../../control/storeSnapshot.js";
+import { pruneOwnSnapshots, SNAPSHOTS_KEPT } from "../../control/ownedStorage.js";
+import { formatBytes } from "../../control/diskUsage.js";
 import { readPanelJson } from "../../service/instance.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
@@ -105,18 +108,55 @@ export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<nu
     ? (() => { const link = join(root, requested); return existsSync(link) ? readFileSync(link, "utf8").trim() : null; })()
     : requested;
   if (target === null) throw new EntryRejection("release-none-current", `there is no '${requested}' release under ${root}`);
+  // The live store is the one this CLI would talk to, resolved the same way `orca store restore` resolves it
+  // (`--control-state-dir`, then panel.json, then the projects file, then the default root). A guessed path would
+  // silently skip the schema check against the store that is actually open.
+  const stateDir = liveStoreStateDir(args, io);
+  const skipSnapshot = args.flags["skip-store-snapshot"] === true;
   try {
-    // The live store is the one this CLI would talk to, resolved the same way `orca store restore` resolves it
-    // (`--control-state-dir`, then panel.json, then the projects file, then the default root). A guessed path would
-    // silently skip the schema check against the store that is actually open.
-    const switched = switchCurrentRelease(root, target, { liveStoreStateDir: liveStoreStateDir(args, io) });
+    // Release-snapshot spec 2026-12-19 rev2 (#725): the switch snapshots the live store itself (after its checks,
+    // before the pointers move), so the deploy procedure needs no named backup and a rollback knows its snapshot.
+    const snapshot = stateDir === undefined || skipSnapshot || !existsSync(join(stateDir, "control.sqlite")) ? undefined
+      : () => takeSwitchSnapshot(stateDir, target);
+    const switched = switchCurrentRelease(root, target, { ...(stateDir === undefined ? {} : { liveStoreStateDir: stateDir }), ...(snapshot === undefined ? {} : { snapshot }) });
     const pruned = pruneReleases(root, releaseRefs(io.env));
-    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched, pruned } })}\n`); return 0; }
-    io.stdout(`current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}\nrun: orca panel restart\n`);
+    // R1 + re-review S2: automatic snapshots keep the newest SNAPSHOTS_KEPT, never the two this switch names.
+    const prunedSnapshots = stateDir === undefined || switched.storeSnapshot === null ? { removed: [], failed: [] }
+      : pruneOwnSnapshots(stateDir, SNAPSHOTS_KEPT, [switched.storeSnapshot, switched.rollbackRestore?.snapshot]);
+    const restoreHint = switched.rollbackRestore === null || stateDir === undefined ? null : rollbackRestoreHint(stateDir, switched.rollbackRestore);
+    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched, restoreHint, pruned, prunedSnapshots } })}\n`); return 0; }
+    io.stdout(`current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}\n`);
+    io.stdout(switched.storeSnapshot !== null ? `store snapshot: ${switched.storeSnapshot}\n`
+      : skipSnapshot ? "store snapshot: skipped (--skip-store-snapshot)\n"
+      : stateDir === undefined || !existsSync(join(stateDir, "control.sqlite")) ? "store snapshot: none (no control store found)\n" : "");
+    if (restoreHint !== null) io.stdout(`${restoreHint}\n`);
+    io.stdout("run: orca panel restart\n");
     for (const line of releasePruneLines(pruned)) io.stdout(`${line}\n`);
+    for (const failure of prunedSnapshots.failed) io.stdout(`could not remove ${failure.path}: ${failure.error}\n`);
     return 0;
   } catch (error) {
     if (error instanceof ServiceRejection) throw new EntryRejection(error.code, error.message);
     throw error;
   }
+}
+
+/** R2: the switch's snapshot; a failure refuses the switch and says how much room there is and how to switch anyway. */
+function takeSwitchSnapshot(stateDir: string, target: string): string {
+  try { return snapshotStore(stateDir, stateDir).path; }
+  catch (error) {
+    let room = "";
+    try {
+      const fs = statfsSync(stateDir), store = statSync(join(stateDir, "control.sqlite")).size;
+      room = `; ${formatBytes(fs.bavail * fs.bsize)} free in ${stateDir}, the store is ${formatBytes(store)}`;
+    } catch { /* the numbers are help, not the refusal */ }
+    throw new EntryRejection("release-store-snapshot-failed",
+      `could not snapshot the control store before switching (${error instanceof Error ? error.message : String(error)})${room}; nothing was switched. To switch without a snapshot: orca release use --artifact ${target} --skip-store-snapshot`);
+  }
+}
+
+/** R4: the one-step rollback's restore, addressed to the same store (re-review S3), with what it costs. */
+function rollbackRestoreHint(stateDir: string, restore: { snapshot: string; at: string }): string {
+  return `if the panel refuses the store after restart (a newer release wrote records this one cannot read): orca panel stop && `
+    + `orca store restore --control-state-dir ${stateDir} --from ${restore.snapshot} --force --panel-stopped && orca panel start`
+    + ` -- the store as it was before ${restore.at}; work done since then is set aside in control.sqlite.replaced-<ms>`;
 }

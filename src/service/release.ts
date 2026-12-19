@@ -182,7 +182,20 @@ function walkIncludingLinks(dir: string, base = dir, out: string[] = []): string
  * Point `<releaseRoot>/current` at a verified artifact, keeping the displaced one as `previous`. Returns the artifact
  * now current and the one it replaced (null if there was none). Refuses an artifact that fails verification.
  */
-export function switchCurrentRelease(releaseRoot: string, targetDir: string, options: { liveStoreStateDir?: string } = {}): { current: string; previous: string | null } {
+/**
+ * Release-snapshot spec 2026-12-19 rev2 (#725): what a switch reports besides the pointers. `storeSnapshot` is the one the
+ * caller's `snapshot` step took (recorded in the activation); `rollbackRestore` is set only for a one-step rollback (the
+ * target is the artifact `previous` names) and names the snapshot the displaced activation recorded -- the store as it
+ * was just before the release being rolled back went live -- when that file still exists.
+ */
+export interface SwitchResult {
+  current: string;
+  previous: string | null;
+  storeSnapshot: string | null;
+  rollbackRestore: { snapshot: string; at: string } | null;
+}
+
+export function switchCurrentRelease(releaseRoot: string, targetDir: string, options: { liveStoreStateDir?: string; snapshot?: () => string | null } = {}): SwitchResult {
   // Normalize so `current` and the directory listing name the same string (a trailing slash in argv must not make
   // `list` disagree with `current`).
   targetDir = resolve(targetDir);
@@ -196,26 +209,50 @@ export function switchCurrentRelease(releaseRoot: string, targetDir: string, opt
       throw new ServiceRejection("release-store-schema-incompatible", `${targetDir} migrates to schema ${manifest.storeSchemaVersion}; the live store is at ${live} and cannot be opened by it`);
     }
   }
+  // Rev2 R1/R2: the store snapshot, after the checks and outside the lock (a large VACUUM INTO outlasts the lock's
+  // wait); none when the target is already current (nothing is displaced).
+  // Re-review B1: a switch to the artifact already current changes nothing -- no snapshot, no record, no history line.
+  if (currentRelease(releaseRoot) === targetDir) {
+    const previousLink = join(releaseRoot, "previous");
+    return { current: targetDir, previous: pointerOrNull(previousLink), storeSnapshot: null, rollbackRestore: null };
+  }
+  const storeSnapshot = options.snapshot?.() ?? null;
   mkdirSync(releaseRoot, { recursive: true, mode: 0o700 });
-  return withReleaseLock(releaseRoot, "wait", () => switchLocked(releaseRoot, targetDir)) as { current: string; previous: string | null };
+  return withReleaseLock(releaseRoot, "wait", () => switchLocked(releaseRoot, targetDir, storeSnapshot)) as SwitchResult;
 }
 
-function switchLocked(releaseRoot: string, targetDir: string): { current: string; previous: string | null } {
+function switchLocked(releaseRoot: string, targetDir: string, storeSnapshot: string | null): SwitchResult {
   // An interrupted older switch (two pointer files) is healed before this one starts writing.
   if (existsSync(join(releaseRoot, "activation.json"))) healActivation(releaseRoot);
   const currentLink = join(releaseRoot, "current");
   const prior = existsSync(currentLink) ? readTarget(currentLink) : null;
+  const previousLink = join(releaseRoot, "previous");
+  const displaced = readActivation(releaseRoot);
+  // Re-review S1: a one-step rollback -- back to the artifact the displaced one replaced, and an older build than it.
+  const rollback = prior !== null && prior !== targetDir && pointerOrNull(previousLink) === targetDir
+    && displaced !== null && displaced.target === prior && displaced.previous === targetDir && builtBefore(targetDir, prior);
+  const recorded = rollback ? displaced!.storeSnapshot ?? null : null;
+  const rollbackRestore = recorded !== null && existsSync(recorded) ? { snapshot: recorded, at: displaced!.at } : null;
   // One record, one atomic rename: the target, the artifact it displaces and the phase all become visible together, so
   // a restart after any interruption can name exactly which build was selected and which one it replaced.
-  writeActivation(releaseRoot, { schema: ACTIVATION_SCHEMA, phase: "activating", target: targetDir, previous: prior === targetDir ? null : prior, at: new Date().toISOString() });
+  writeActivation(releaseRoot, { schema: ACTIVATION_SCHEMA, phase: "activating", target: targetDir, previous: prior === targetDir ? null : prior, at: new Date().toISOString(), storeSnapshot });
   // The pointer files are views of the record for people and older readers; a crash between them is healed above.
   if (prior !== null && prior !== targetDir) pointAt(releaseRoot, "previous", prior);
   else if (prior === targetDir) { /* same artifact: nothing was displaced */ }
   pointAt(releaseRoot, "current", targetDir);
-  writeActivation(releaseRoot, { schema: ACTIVATION_SCHEMA, phase: "active", target: targetDir, previous: prior === targetDir ? null : prior, at: new Date().toISOString() });
+  writeActivation(releaseRoot, { schema: ACTIVATION_SCHEMA, phase: "active", target: targetDir, previous: prior === targetDir ? null : prior, at: new Date().toISOString(), storeSnapshot });
   // Rev3 R3.1: the switch history lives in its own append-only file that an older binary never rewrites.
   appendReleaseHistory(releaseRoot, targetDir, Date.now());
-  return { current: targetDir, previous: prior === targetDir ? null : prior };
+  return { current: targetDir, previous: prior === targetDir ? null : prior, storeSnapshot, rollbackRestore };
+}
+
+/** Whether artifact `a` was built before artifact `b`, by their manifests' `builtAt` (false when either is unreadable). */
+function builtBefore(a: string, b: string): boolean {
+  try {
+    const at = (dir: string) => Date.parse(String((JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { builtAt?: unknown }).builtAt));
+    const [ta, tb] = [at(a), at(b)];
+    return Number.isFinite(ta) && Number.isFinite(tb) && ta < tb;
+  } catch { return false; }
 }
 
 /** The live control store's schema version, read without opening it through SQLite (a read-only WAL open writes -shm). */
@@ -238,6 +275,8 @@ export interface ActivationRecord {
   target: string;
   previous: string | null;
   at: string;
+  /** Rev2 R3 (#725): the store snapshot this switch took before it (absent in records an older binary wrote). */
+  storeSnapshot?: string | null;
 }
 
 const activationPath = (releaseRoot: string): string => join(releaseRoot, "activation.json");
@@ -294,6 +333,8 @@ export function currentRelease(releaseRoot: string): string | null {
 }
 
 const readTarget = (link: string): string => readFileSync(link, "utf8").trim();
+/** A pointer's target, or null when it is absent or unreadable (the rollback test reads it; a switch never fails on it). */
+const pointerOrNull = (link: string): string | null => { try { return readTarget(link); } catch { return null; } };
 const pointAt = (releaseRoot: string, name: string, target: string): void => {
   const file = join(releaseRoot, name);
   const temp = `${file}.${process.pid}.${Date.now()}.tmp`;

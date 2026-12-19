@@ -17,7 +17,7 @@
  * leaves the file; it never fails the step it follows.
  */
 import { lstatSync, readdirSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 export const BACKUPS_KEPT = 3;
 
@@ -63,7 +63,9 @@ export function pruneOwnBackups(stateDir: string, kind: BackupKind, keep: number
 export const SNAPSHOTS_KEPT = 5;
 const AUTO_SNAPSHOT = /^control-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.snapshot$/;
 
-export function pruneOwnSnapshots(stateDir: string, keep: number = SNAPSHOTS_KEPT): BackupPrune {
+/** `protect`: snapshot paths a release switch recorded (release-snapshot spec 2026-12-19 R1/R8); never removed here. */
+export function pruneOwnSnapshots(stateDir: string, keep: number = SNAPSHOTS_KEPT, protect: ReadonlyArray<string | null | undefined> = []): BackupPrune {
+  const kept = new Set(protect.filter((path): path is string => typeof path === "string").map((path) => basename(path)));
   const result: BackupPrune = { removed: [], failed: [] };
   let names: string[];
   try { names = readdirSync(stateDir); }
@@ -72,7 +74,7 @@ export function pruneOwnSnapshots(stateDir: string, keep: number = SNAPSHOTS_KEP
     const match = AUTO_SNAPSHOT.exec(name);
     if (match === null) return [];
     try { if (!lstatSync(join(stateDir, name)).isFile()) return []; } catch { return []; }
-    return [{ name, stamp: match[1]! }];
+    return kept.has(name) ? [] : [{ name, stamp: match[1]! }];
   });
   // The stamp is ISO 8601 with fixed widths: lexical order is time order. Newest first.
   own.sort((a, b) => (a.stamp < b.stamp ? 1 : a.stamp > b.stamp ? -1 : 0));

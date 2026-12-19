@@ -552,16 +552,20 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
   // carry-over backups `control.sqlite.bak.<ms>` and the pre-migration `control.sqlite.pre-v<N>-<ms>`; since 2026-12-01 Orca keeps the
   // newest three of each kind it wrote (backupRetention.ts), and copies a person made under other names are listed, never removed.
   const { readdir, lstat } = await import("node:fs/promises");
-  let database = 0, backups = 0, backupBytes = 0;
+  // Release-snapshot spec 2026-12-19 R7 (#725): every `control.sqlite.<x>` copy counts -- Orca's own, a restore's
+  // `.replaced-<ms>`, a leftover `.restore-<ms>`, a person's own name -- once per main file, its sidecars in its bytes.
+  let database = 0, backupBytes = 0;
+  const copies = new Set<string>();
   for (const name of await readdir(stateDir).catch(() => [] as string[])) {
-    const isDb = name === "control.sqlite" || name === "control.sqlite-wal" || name === "control.sqlite-shm";
-    const isBackup = name.startsWith("control.sqlite.bak.") || name.startsWith("control.sqlite.pre-v");
-    if (!isDb && !isBackup) continue;
+    const isDb = name === "control.sqlite" || name === "control.sqlite-wal" || name === "control.sqlite-shm" || name === "control.sqlite-journal";
+    if (!isDb && !name.startsWith("control.sqlite.")) continue;
     const info = await lstat(join(stateDir, name)).catch(() => null);
     if (info === null || !info.isFile()) continue;
-    if (isDb) database += info.size;
-    else { backups += 1; backupBytes += info.size; }
+    if (isDb) { database += info.size; continue; }
+    copies.add(name.replace(/-(?:wal|shm|journal)$/, ""));
+    backupBytes += info.size;
   }
+  const backups = copies.size;
   parts.push(`database ${formatBytes(database)}`, `database backups ${backups} file${backups === 1 ? "" : "s"} ${formatBytes(backupBytes)}`);
   // Owned-storage spec 2026-12-18 §3.3 (#725): the store snapshots beside the database (automatic ones keep the newest
   // SNAPSHOTS_KEPT; a named one is the person's) and the release artifacts, which status used not to see at all.

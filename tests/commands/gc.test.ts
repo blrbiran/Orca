@@ -582,6 +582,25 @@ describe("orca status --disk (#366)", () => {
     } finally { await h.dispose(); }
   });
 
+  // Release-snapshot spec 2026-12-19 R7 (#725): a person's own copy, a restore's set-aside store with its sidecars and a
+  // leftover temporary are copies too -- counted once per main file. Mutation: back to the two Orca prefixes -> 2 files, red.
+  it("counts every control.sqlite.<x> copy once, its -wal/-shm in its bytes", async () => {
+    const { h, stateDir } = await caseDir();
+    try {
+      writeFileSync(join(stateDir, "control.sqlite.bak.1700000000000"), Buffer.alloc(1024));
+      writeFileSync(join(stateDir, "control.sqlite.bak-20261127-0655-verified"), Buffer.alloc(1024));
+      writeFileSync(join(stateDir, "control.sqlite.replaced-1700000000001"), Buffer.alloc(1024));
+      writeFileSync(join(stateDir, "control.sqlite.replaced-1700000000001-wal"), Buffer.alloc(1024));
+      writeFileSync(join(stateDir, "control.sqlite.restore-1700000000002"), Buffer.alloc(1024));
+      const disk = capture();
+      const args = parsed({ disk: true }, stateDir);
+      args.global.json = true;
+      expect(await runStatus(args, disk.io, [])).toBe(0);
+      const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
+      expect(fact).toContain("database backups 4 files 5.0K");
+    } finally { await h.dispose(); }
+  });
+
   // Owned-storage spec 2026-12-18 §3.3 (#725): store snapshots and release artifacts were in no disk line (4.8 GB on
   // the tester's machine). Mutation: drop the snapshot or release part -> red.
   it("names the automatic and named store snapshots and the releases", async () => {

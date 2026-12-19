@@ -54,14 +54,15 @@ orca release verify
 orca release verify --artifact ~/.orca/panel/releases/<name>
 ```
 
-## `orca release use --artifact <artifact>`
+## `orca release use --artifact <artifact> [--skip-store-snapshot]`
 
-point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it
+snapshot the control store, then point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
 - `--artifact <artifact>` (required): a release directory, or current|previous
-- Exit codes: 0 the slot now points at the artifact; 1 refused (no such release, or the artifact fails its manifest).
+- `--skip-store-snapshot`: switch without the store snapshot the switch otherwise takes first (a full disk, a store too damaged to copy)
+- Exit codes: 0 the slot now points at the artifact (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot); 1 refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched).
 
 ```
 orca release use --artifact previous

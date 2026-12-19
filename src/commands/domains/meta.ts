@@ -115,6 +115,15 @@ export const META_ROWS: CommandDef[] = [
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreList },
     examples: ["orca store list", "orca store list --json"], format: () => "",
   },
+  // Release-snapshot spec 2026-12-19 R5 (#725): the person's way to remove snapshots, named ones included.
+  {
+    domain: "store", action: "remove", summary: "remove snapshots (and their manifests) from the control state dir by name; lists them unless --apply",
+    positionals: [{ name: "names", summary: "snapshot file names as orca store list prints them (.snapshot optional)", required: true, variadic: true }],
+    flags: [{ name: "apply", type: "boolean", summary: "actually remove them (default: print what would be removed and how much it frees)" }], access: "panel-local",
+    mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreRemove },
+    exitCodes: { 0: "listed (dry run) or removed", 1: "refused (no such snapshot, a name with a path separator) or a removal failed (named)" },
+    examples: ["orca store remove pre-20261214-694", "orca store remove pre-20261214-694 pre-20261215-646 --apply"], format: () => "",
+  },
   // A read proves a stored record's bytes hash to its id; the canonical *form* proof lives at the writer and here, once.
   // It reports, it never repairs: a record that is not canonical was written by a path that bypassed writeCanonicalRecord.
   {
@@ -153,10 +162,13 @@ export const META_ROWS: CommandDef[] = [
     examples: ["orca release verify", "orca release verify --artifact ~/.orca/panel/releases/<name>"], format: () => "",
   },
   {
-    domain: "release", action: "use", summary: "point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it",
-    positionals: [], flags: [{ name: "artifact", type: "string", required: true, summary: "a release directory, or current|previous" }], access: "panel-local",
+    domain: "release", action: "use", summary: "snapshot the control store, then point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it",
+    positionals: [], flags: [
+      { name: "artifact", type: "string", required: true, summary: "a release directory, or current|previous" },
+      { name: "skip-store-snapshot", type: "boolean", summary: "switch without the store snapshot the switch otherwise takes first (a full disk, a store too damaged to copy)" },
+    ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseUse },
-    exitCodes: { 0: "the slot now points at the artifact", 1: "refused (no such release, or the artifact fails its manifest)" },
+    exitCodes: { 0: "the slot now points at the artifact (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot)", 1: "refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched)" },
     examples: ["orca release use --artifact previous", "orca release use --artifact ~/.orca/panel/releases/<name> && orca panel restart"], format: () => "",
   },
   {

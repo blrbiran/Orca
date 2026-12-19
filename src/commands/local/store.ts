@@ -1,11 +1,13 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { EntryRejection } from "../../entry/envelope.js";
 import { discoverSocketPath } from "../../entry/discovery.js";
 import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
-import { snapshotName, planRestore, prepareStoreRestore, snapshotStore } from "../../control/storeSnapshot.js";
+import { manifestPathFor, snapshotName, planRestore, prepareStoreRestore, snapshotStore } from "../../control/storeSnapshot.js";
+import { readActivation } from "../../service/release.js";
+import { releaseRoot } from "./release.js";
 import { canonicalFormProblem, isPrunedBody } from "../../control/snapshot.js";
 import { ControlError } from "../../control/errors.js";
 import { pruneOwnSnapshots, SNAPSHOTS_KEPT } from "../../control/ownedStorage.js";
@@ -37,7 +39,8 @@ export async function runStoreBackup(args: ParsedArgs, io: CommandIo): Promise<n
   const result = snapshotStore(stateDir, outputDir, name === undefined ? {} : { name });
   // Owned-storage spec 2026-12-18 (#725): an auto-named backup in the state directory keeps the newest SNAPSHOTS_KEPT
   // auto-named pairs there; a named one, or one written elsewhere, is the person's copy and prunes nothing.
-  const pruned = name === undefined && resolve(outputDir) === resolve(stateDir) ? pruneOwnSnapshots(stateDir) : { removed: [], failed: [] };
+  // Release-snapshot spec 2026-12-19 R8: never the snapshot the current release switch recorded.
+  const pruned = name === undefined && resolve(outputDir) === resolve(stateDir) ? pruneOwnSnapshots(stateDir, SNAPSHOTS_KEPT, [recordedSnapshot(io.env)]) : { removed: [], failed: [] };
   if (args.global.json) {
     io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-backup-v1", ...result, pruned } })}\n`);
     return 0;
@@ -95,23 +98,82 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
   } finally { lock.release(); }
 }
 
-/** The snapshots already under the state dir, newest first, for `orca store list`. */
-export async function runStoreList(args: ParsedArgs, io: CommandIo): Promise<number> {
-  const stateDir = stateDirOf(args, io);
-  const rows: Array<{ file: string; bytes: number; takenAt: string | null }> = [];
+/** The snapshot the current release switch recorded (release-snapshot spec 2026-12-19 R3), or null. */
+function recordedSnapshot(env: NodeJS.ProcessEnv): string | null {
+  return readActivation(releaseRoot(env))?.storeSnapshot ?? null;
+}
+
+const AUTO_SNAPSHOT_NAME = /^control-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.snapshot$/;
+interface SnapshotRow { file: string; bytes: number; takenAt: string | null; kind: "automatic" | "named"; recorded: boolean }
+
+function snapshotRows(stateDir: string, env: NodeJS.ProcessEnv): SnapshotRow[] {
+  const recorded = recordedSnapshot(env);
+  const rows: SnapshotRow[] = [];
   for (const name of readdirSync(stateDir)) {
     if (!name.endsWith(".snapshot")) continue;
     const file = join(stateDir, name);
-    const manifestFile = join(stateDir, `${name.slice(0, -".snapshot".length)}.manifest.json`);
+    let info;
+    try { info = lstatSync(file); } catch { continue; }
+    if (!info.isFile()) continue;
     let takenAt: string | null = null;
-    try { takenAt = (JSON.parse(readFileSync(manifestFile, "utf8")) as { takenAt?: string }).takenAt ?? null; } catch { takenAt = null; }
-    rows.push({ file, bytes: statSync(file).size, takenAt });
+    try { takenAt = (JSON.parse(readFileSync(manifestPathFor(file), "utf8")) as { takenAt?: string }).takenAt ?? null; } catch { takenAt = null; }
+    rows.push({ file, bytes: info.size, takenAt, kind: AUTO_SNAPSHOT_NAME.test(name) ? "automatic" : "named", recorded: recorded !== null && resolve(recorded) === file });
   }
-  rows.sort((a, b) => (b.takenAt ?? "").localeCompare(a.takenAt ?? ""));
+  return rows.sort((a, b) => (b.takenAt ?? "").localeCompare(a.takenAt ?? ""));
+}
+
+const rowNote = (row: SnapshotRow): string => `${row.kind}${row.recorded ? ", recorded by the current release switch" : ""}`;
+
+/** The snapshots already under the state dir, newest first, for `orca store list`. */
+export async function runStoreList(args: ParsedArgs, io: CommandIo): Promise<number> {
+  const stateDir = stateDirOf(args, io);
+  const rows = snapshotRows(stateDir, io.env);
   if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-list-v1", snapshots: rows } })}\n`); return 0; }
   if (rows.length === 0) { io.stdout(`no snapshots under ${stateDir}; run: orca store backup\n`); return 0; }
-  for (const row of rows) io.stdout(`${snapshotName(row.file)}  ${bytes(row.bytes)}  ${row.takenAt ?? "no manifest"}\n`);
+  for (const row of rows) io.stdout(`${snapshotName(row.file)}  ${bytes(row.bytes)}  ${row.takenAt ?? "no manifest"}  (${rowNote(row)})\n`);
   return 0;
+}
+
+/**
+ * Release-snapshot spec 2026-12-19 R5: `orca store remove <name>... [--apply]`. Without --apply it lists what would go;
+ * with it each snapshot goes first and its manifest last (a failed second unlink leaves a lone manifest, reported).
+ */
+export async function runStoreRemove(args: ParsedArgs, io: CommandIo): Promise<number> {
+  const stateDir = stateDirOf(args, io);
+  const given = args.positionals.names;
+  const names = given === undefined ? [] : Array.isArray(given) ? given : [given];
+  if (names.length === 0) throw new EntryRejection("store-snapshot-name-required", "orca store remove needs at least one snapshot name (see orca store list)");
+  const rows = snapshotRows(stateDir, io.env);
+  const chosen = names.map((raw) => {
+    if (raw.includes("/") || raw.includes("\\") || raw === "." || raw === "..") throw new EntryRejection("store-snapshot-name-invalid", `${JSON.stringify(raw)} is not a snapshot name in ${stateDir} (no path separators)`);
+    const file = join(stateDir, raw.endsWith(".snapshot") ? raw : `${raw}.snapshot`);
+    const row = rows.find((candidate) => candidate.file === file);
+    if (row === undefined) throw new EntryRejection("store-snapshot-not-found", `no snapshot ${snapshotName(file)} in ${stateDir} (see orca store list)`);
+    return row;
+  });
+  const apply = args.flags.apply === true;
+  const removed: string[] = [], failed: Array<{ path: string; error: string }> = [];
+  if (apply) {
+    for (const row of chosen) {
+      for (const path of [row.file, manifestPathFor(row.file)]) {
+        try { unlinkSync(path); removed.push(path); }
+        catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT" && path !== row.file) continue;
+          failed.push({ path, error: error instanceof Error ? error.message : String(error) });
+          break;
+        }
+      }
+    }
+  }
+  if (args.global.json) {
+    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-remove-v1", applied: apply, snapshots: chosen, removed, failed } })}\n`);
+    return failed.length === 0 ? 0 : 1;
+  }
+  const total = chosen.reduce((sum, row) => sum + row.bytes, 0);
+  for (const row of chosen) io.stdout(`${apply ? "removed" : "would remove"} ${snapshotName(row.file)}  ${bytes(row.bytes)}  (${rowNote(row)})\n`);
+  for (const failure of failed) io.stdout(`could not remove ${failure.path}: ${failure.error}\n`);
+  io.stdout(apply ? `freed ${bytes(total)}\n` : `would free ${bytes(total)}; run again with --apply to remove\n`);
+  return failed.length === 0 ? 0 : 1;
 }
 
 /**

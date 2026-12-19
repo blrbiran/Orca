@@ -48,6 +48,7 @@ command topic to discover the flags available in the installed version.
 - `orca store backup [--output <output>] [--name <name>]` — write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running)
 - `orca store restore --from <from> [--force] [--dry-run] [--panel-stopped]` — replace the control store with a snapshot; refuses to lose newer accepted work unless --force, and refuses while a panel holds it
 - `orca store list` — the snapshots under the control state dir, newest first
+- `orca store remove <names>... [--apply]` — remove snapshots (and their manifests) from the control state dir by name; lists them unless --apply
 - `orca store scrub` — verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)
 
 ### `orca release`
@@ -56,7 +57,7 @@ command topic to discover the flags available in the installed version.
 - `orca release list` — the release artifacts under the panel dir, newest first, the current one starred
 - `orca release current` — the artifact the deploy slot points at
 - `orca release verify [--artifact <artifact>]` — re-hash an artifact against its manifest; a changed or missing file is a refusal
-- `orca release use --artifact <artifact>` — point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it
+- `orca release use --artifact <artifact> [--skip-store-snapshot]` — snapshot the control store, then point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it
 
 ### `orca help`
 
