@@ -614,3 +614,34 @@ and `doctor --storage` fails it. Mutation: widen the delete to every violating t
 with `expectFk` and applies as before. Mutation: drop `expectFk` from the accepted keys (400 query-invalid).
 
 **Rollback.** No schema step; an older artifact simply has nothing left to repair.
+
+### R4 review (independent reviewer, same session): 0 blockers, 6 should-fix, 6 nits; all taken. Supersedes the R4 text where it says so.
+
+- R4.1 **Origin.** No Orca writer has ever turned enforcement off (`git log -S"foreign_keys=OFF" -- src` is empty; the only
+  `DELETE FROM runs` is `orphanRows.ts:53`, whose child delete runs under enforcement). The rows come from outside writers
+  (the `sqlite3` CLI defaults to enforcement off, a hand-restored copy, a test pointed at a real store); their origin is
+  unknown. Outside writers can do it again, which is one more reason to repair at every open rather than once.
+- R4.2 **Placement.** The statement runs like `settledHandoffOutboxRepair`: in autocommit, after any migration's COMMIT
+  (`store.ts`), not inside it; one statement is atomic. Read-only (`inspect`) and `write` maintenance opens return before
+  it. Named: a future migration that rebuilds `usage_events` or `runs` under enforcement must run after this repair or
+  repeat it.
+- R4.3 **Plan.** The statement is `DELETE FROM usage_events WHERE run_id IN (SELECT DISTINCT run_id FROM usage_events
+  WHERE run_id NOT IN (SELECT id FROM runs))`: it scans the covering primary-key index of `usage_events` (not the rows
+  with their bodies) and probes `runs` once per distinct run (`EXPLAIN QUERY PLAN` on the development store: `SEARCH
+  usage_events USING COVERING INDEX`, `SCAN usage_events USING COVERING INDEX` + `USING INDEX sqlite_autoindex_runs_1 FOR
+  IN-OPERATOR`; the `NOT EXISTS` form plans `SCAN usage_events`).
+- R4.4 **Trace.** §4.3 exported and logged the rows; the open writes one stderr line `orca-control: removed N usage
+  events whose run is gone (#670)` when it deletes any (the panel's stderr log keeps it). No export: the rows have no
+  owner and can never be applied.
+- R4.5 **Compatibility both ways.** The panel's `gc/orphans` answer keeps `fkRepair: []` (always empty) for an older CLI,
+  whose `formatOrphanGc` reads `result.fkRepair.length`; nothing new reads it. A malformed `expectFk` still answers 400
+  (validation unchanged; the value is ignored). Persisted `orphanReclaimLog` entries keep their historical `fkRepaired`
+  field; new entries have none (the field leaves `OrphanGcLogEntry`).
+- R4.6 **Texts.** `src/commands/domains/meta.ts` (help) and `skills/orca-control/references/basics.md` stop promising the
+  repair; §4.1's mention of "the FK repair section (§4.3)" is superseded. The doctor fix text for a `usage_events → runs`
+  violation says it is removed at the panel's next start.
+- R4.7 **Tests.** T-C2 is dropped (a second open leaves the same state either way; it cannot fail). T-C3 also opens the
+  store and asserts the other violation survives the open. Added: T-C5 an `inspect` open of a store with an orphan event
+  succeeds and leaves the row (mutation: run the DELETE before the maintenance return → the read-only open throws);
+  T-C6 a migration open (older `schemaVersion`) with an orphan event ends repaired; T-C4 also asserts a malformed
+  `expectFk` answers 400.
