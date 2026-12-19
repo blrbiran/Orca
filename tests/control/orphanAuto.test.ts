@@ -1,4 +1,4 @@
-// #670 orphan GC, Slice B (spec §5, R2.9, R2.11, R3.3, R3.5): the automatic pass's guards, driven directly with an
+// #670 orphan GC, Slice B (spec §5, R2.9, R2.11, R3.5, R5): the automatic pass's guards, driven directly with an
 // injected clock. Temp directories only (Rule 17).
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { orphanAutoBatch, orphanAutoInFlight, orphanAutoTick, ORPHAN_AUTO_BATCH, type OrphanAutoDeps } from "../../src/control/orphanAuto.js";
-import { readAutoState, registryDigest, writeAutoState } from "../../src/control/orphanMeta.js";
+import { ORPHAN_AUTO_META_KEY, readAutoState, writeAutoState } from "../../src/control/orphanMeta.js";
 import { registryKeysOf, type OrphanRegistry } from "../../src/control/orphanGc.js";
 
 const DAY = 86_400_000;
@@ -41,10 +41,9 @@ async function world(groups: number) {
   return {
     store, deps, left, lines, projects,
     setNow: (at: number) => { now = at; }, setRegistry: (next: OrphanRegistry) => { registry = next; }, setStopped: (value: boolean) => { stopped = value; },
-    /** Skip the registry and grace waits: the state a store reaches after weeks of passes. */
+    /** Skip the grace wait: the state a store reaches after weeks of passes. */
     trusted: () => {
       const state = readAutoState(store.db);
-      state.registry = { accepted: registryDigest(registry.keys), pending: null, pendingPasses: 0 };
       for (let g = 0; g < groups; g++) state.seen[`g-${String(g).padStart(2, "0")}`] = { firstSeenAt: START - 40 * DAY, passes: 40 };
       store.transaction(() => writeAutoState(store.db, state));
     },
@@ -52,18 +51,19 @@ async function world(groups: number) {
 }
 
 describe("#670 automatic orphan reclaim", () => {
-  // Mutations: count grace in passes only (no wall clock) -> deleted around day 5; in wall clock only -> deleted before the
-  // registry is accepted; accept a new registry at once -> deleted from day 30 -> each red.
-  it("deletes nothing until the registry was seen on three passes and the group was seen for the TTL and three passes", async () => {
+  // T-R5.1. Mutations: reinstate a registry wait before `seen` starts (deleted on day 32) -> red; count grace in passes
+  // only (deleted around day 2) -> red; drop the wall-clock term -> red (still present on day 29 fails).
+  it("from an empty state the first pass starts the clock, and the group goes exactly one TTL later", async () => {
     const w = await world(1);
     let deletedOn: number | null = null;
     for (let day = 0; day <= 40 && deletedOn === null; day++) {
       w.setNow(START + day * DAY);
       await orphanAutoBatch(w.deps);
+      if (day === 0) expect(readAutoState(w.store.db).seen["g-00"]).toEqual({ firstSeenAt: START, passes: 1 });
+      if (day === 29) expect(w.left()).toBe(1);
       if (w.left() === 0) deletedOn = day;
     }
-    // Days 0-1: the registry is pending (1/3, 2/3); day 2 accepts it and first sees the group; 30 days later it goes.
-    expect(deletedOn).toBe(32);
+    expect(deletedOn).toBe(30);
     expect(readAutoState(w.store.db).lastPass?.deleted).toBe(1);
   });
 
@@ -120,40 +120,34 @@ describe("#670 automatic orphan reclaim", () => {
     expect([state.open, state.lastPass?.deleted]).toEqual([null, 25]);
   });
 
-  // Mutation: advance `seen` on a changed registry -> a removed-then-restored project's groups age while untrusted -> red.
-  it("a changed registry stops deletion and freezes `seen` until it is stable for three passes", async () => {
+  // T-R5.2 (R5 review S5). Mutation: carry `seen` entries over for groups no longer orphaned -> the group keeps its old
+  // clock and goes on the re-removing pass -> red.
+  it("a project that comes back for one pass restarts its groups' clock", async () => {
     const w = await world(1);
-    w.trusted();
-    const before = readAutoState(w.store.db).seen["g-00"];
-    w.setRegistry({ ...registryKeysOf(w.projects), keys: new Set(["other-11111111"]) });
-    await orphanAutoBatch(w.deps);
-    const state = readAutoState(w.store.db);
-    expect(w.left()).toBe(1);
-    expect(state.lastPass?.note).toBe("registry-changed (1/3)");
-    expect(state.seen["g-00"]).toEqual(before);
-  });
-
-  // Review S1 (R3.3 "consecutive"). Mutation: keep `pending`/`pendingPasses` when the accepted registry comes back -> the
-  // second change counts as 2/3 -> red.
-  it("the accepted registry coming back resets a pending change, so acceptance needs three consecutive passes", async () => {
-    const w = await world(1);
-    const state = readAutoState(w.store.db);
-    state.registry = { accepted: registryDigest(registryKeysOf(w.projects).keys), pending: null, pendingPasses: 0 };
-    w.store.transaction(() => writeAutoState(w.store.db, state));
-    const shrunk = { ...registryKeysOf(w.projects), keys: new Set(["other-11111111"]) };
-    w.setRegistry(shrunk);
+    w.trusted(); // seen for 40 passes: eligible
+    const gone = registryKeysOf(w.projects);
+    w.setRegistry({ ...gone, keys: new Set([...gone.keys, GONE]) }); // the project is back
     w.setNow(START);
     await orphanAutoBatch(w.deps);
-    expect(readAutoState(w.store.db).lastPass?.note).toBe("registry-changed (1/3)");
-    w.setRegistry(registryKeysOf(w.projects));
+    expect(w.left()).toBe(1);
+    expect(readAutoState(w.store.db).seen["g-00"]).toBeUndefined();
+    w.setRegistry(gone); // removed again
     w.setNow(START + DAY);
     await orphanAutoBatch(w.deps);
-    expect(readAutoState(w.store.db).registry).toMatchObject({ pending: null, pendingPasses: 0 });
-    w.setRegistry(shrunk);
-    w.setNow(START + 2 * DAY);
-    await orphanAutoBatch(w.deps);
-    expect(readAutoState(w.store.db).lastPass?.note).toBe("registry-changed (1/3)");
     expect(w.left()).toBe(1);
+    expect(readAutoState(w.store.db).seen["g-00"]).toEqual({ firstSeenAt: START + DAY, passes: 1 });
+    for (let day = 2; day <= 31; day++) { w.setNow(START + day * DAY); await orphanAutoBatch(w.deps); if (day === 30) expect(w.left()).toBe(1); }
+    expect(w.left()).toBe(0);
+  });
+
+  // T-R5.3. Mutation: spread the stored object unchanged in readAutoState -> the retired field survives the write -> red.
+  it("a state stored before R5 loses its registry field at the next write", async () => {
+    const w = await world(0);
+    w.store.db.prepare("INSERT INTO meta(key,value) VALUES (?,?)").run(ORPHAN_AUTO_META_KEY, JSON.stringify({ seen: {}, registry: { accepted: "x", pending: "y", pendingPasses: 2 }, lastCompletedAt: null, open: null, lastPass: null, failure: null }));
+    await orphanAutoBatch(w.deps);
+    const stored = JSON.parse(String((w.store.db.prepare("SELECT value FROM meta WHERE key=?").get(ORPHAN_AUTO_META_KEY) as { value: unknown }).value)) as Record<string, unknown>;
+    expect("registry" in stored).toBe(false);
+    expect(stored.lastPass).not.toBeNull();
   });
 
   it("a hold keeps a group, and an unreadable registry records a failure and changes nothing", async () => {
@@ -216,7 +210,6 @@ describe("#670 Slice B wiring: the driver round starts the pass", () => {
       const old = Date.now() - 90 * DAY;
       store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g-orphan", 1, 1, JSON.stringify({ status: "done", plan: { repoId: GONE }, archived: { at: old, actor: "human" } }));
       const state = readAutoState(store.db);
-      state.registry = { accepted: registryDigest(registry.keys), pending: null, pendingPasses: 0 };
       state.seen["g-orphan"] = { firstSeenAt: old, passes: 40 };
       store.transaction(() => writeAutoState(store.db, state));
       t.deps.orphanReclaim = { registry: () => registry, serialize: (fn) => fn(), pinned: () => new Set() };

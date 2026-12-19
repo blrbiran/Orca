@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { applyArtifactReclaim, dryRunArtifactReclaim, scanContentSync, type ArtifactItem, type ArtifactReclaimResult } from "./artifactReclaim.js";
 import { gcControl, GcRefusal, type GcItem, type GcResult, type GcSkip } from "./gc.js";
 import { runDirectories } from "./diskUsage.js";
-import { ORPHAN_RECLAIM_META_PREFIX, readAutoState, registryDigest, writeAutoState } from "./orphanMeta.js";
+import { ORPHAN_RECLAIM_META_PREFIX, readAutoState } from "./orphanMeta.js";
 import { readOrchestrationSettings } from "./orchestration.js";
 import { DAY_MS, orphanKeysOf, planOrphanReclaim, type OrphanFkRow, type OrphanPlan, type OrphanPlannedGroup, type OrphanSkip } from "./orphanReclaim.js";
 import { exportAndDeleteOrphanRows, ORPHAN_EXPORT_DIR } from "./orphanRows.js";
@@ -76,7 +76,7 @@ export interface OrphanGcResult {
   /** N4: hold entries that name no group (accepted, reported). */
   holdMissing: string[];
   /** Slice B: the automatic pass as the dry run reads it (absent on an apply's answer). */
-  auto?: { ttlDays: number | "off"; lastPass: { completedAt: number; deleted: number; note: string | null } | null; open: boolean; registryPending: string | null; failure: { at: number; code: string } | null };
+  auto?: { ttlDays: number | "off"; lastPass: { completedAt: number; deleted: number; note: string | null } | null; open: boolean; failure: { at: number; code: string } | null };
 }
 
 /** The registry the panel booted with (R2.1, R3.1); null when no file-mode panel ever recorded one. */
@@ -257,7 +257,7 @@ export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOpt
     const full = await planFully({ db, stateDir, registry, options, now, held, runTouched: await runTouchedAt(stateDir), ...(repoResolver === undefined ? {} : { repoResolver }) });
     const state = readAutoState(db);
     const auto = { ttlDays: settings.ttlDays, lastPass: state.lastPass === null ? null : { completedAt: state.lastPass.completedAt, deleted: state.lastPass.deleted, note: state.lastPass.note },
-      open: state.open !== null, registryPending: state.registry.pending === null ? null : `${state.registry.pendingPasses}/3`, failure: state.failure };
+      open: state.open !== null, failure: state.failure };
     return { ...resultOf(true, registry, full, readOrphanLog(db).at(-1) ?? null), holdMissing: holdMissingOf(db, settings.hold), auto };
   } finally { db.close(); }
 }
@@ -361,12 +361,6 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
     const deletion = exportAndDeleteOrphanRows(store, keys, now, (exportPath) => {
       entry.exportPath = exportPath;
       writeRecord(store, entry);
-      // R3.3: a person's apply accepts the registry it ran against as the automatic pass's baseline.
-      if (options.trigger !== "auto") {
-        const state = readAutoState(store.db);
-        state.registry = { accepted: registryDigest(registry.keys), pending: null, pendingPasses: 0 };
-        writeAutoState(store.db, state);
-      }
     });
     pruneExports(store.stateDir, now, exportKeepMs(settings.ttlDays));
     return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, entry,

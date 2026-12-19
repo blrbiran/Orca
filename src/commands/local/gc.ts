@@ -192,7 +192,7 @@ export function formatOrphanGc(result: OrphanGcResult): string {
   if (result.auto !== undefined) {
     const auto = result.auto;
     const last = auto.lastPass === null ? "never" : `${isoTime(auto.lastPass.completedAt)}, ${auto.lastPass.deleted} deleted${auto.lastPass.note === null ? "" : ` (${auto.lastPass.note})`}`;
-    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.registryPending === null ? "" : `; a changed registry is waiting (${auto.registryPending} passes)`}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
   }
   if (result.holdMissing.length > 0) lines.push(`  holds naming no group: ${result.holdMissing.join(", ")}`);
   if (result.dryRun && result.groups.length > 0) lines.push("  next: orca gc --orphans --apply (the panel deletes only the groups listed here, at the same revision)");

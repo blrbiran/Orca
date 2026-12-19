@@ -1,5 +1,5 @@
 import { applyOrphanReclaim, exportKeepMs, orphanSettingsOf, pruneExports, type OrphanGcResult, type OrphanRegistry } from "./orphanGc.js";
-import { emptyAutoState, readAutoState, registryDigest, writeAutoState, type OrphanAutoState } from "./orphanMeta.js";
+import { emptyAutoState, readAutoState, writeAutoState, type OrphanAutoState } from "./orphanMeta.js";
 import { DAY_MS, orphanGroupIds, planOrphanReclaim } from "./orphanReclaim.js";
 import type { ControlStore } from "./store.js";
 
@@ -9,11 +9,10 @@ import type { ControlStore } from "./store.js";
  *
  *  - Cadence: a pass opens at most once a day (24 h after the last one completed). Opening reads the registry; a registry
  *    that cannot be read records the failure and changes nothing (no `seen` entry is added or advanced).
- *  - Registry guard (R3.3): the registry's digest must equal the accepted one. A changed digest is accepted only after the
- *    same new digest was seen on three consecutive passes (or a person's `gc --orphans --apply` accepted it); until then
- *    the pass deletes nothing.
- *  - Grace (R2.11): a group is eligible only once it was seen orphaned by at least three completed passes AND for the TTL
- *    in wall-clock time, on top of the archive/last-activity age (spec §3 predicate 4).
+ *  - Grace (R2.11, R5): a group is eligible only once it was seen orphaned by at least three completed passes AND for the
+ *    TTL in wall-clock time, on top of the archive/last-activity age (spec §3 predicate 4). `seen` is rebuilt on every
+ *    pass from the groups orphaned on that pass, so a project that comes back takes its groups out of it: this one clock
+ *    is the protection against a registry that is briefly wrong (R5 retired the separate registry digest guard).
  *  - Pacing (R2.9, R3.5): one batch of at most ORPHAN_AUTO_BATCH groups per driver round, run detached (the round never
  *    waits) inside the gc serial chain, which is released between batches. Every error is caught into the pass state. A
  *    stop between steps leaves the group for the next batch (I2: rows go last).
@@ -23,7 +22,6 @@ export const ORPHAN_AUTO_EVERY_MS = DAY_MS;
 export const ORPHAN_AUTO_BATCH = 10;
 export const ORPHAN_AUTO_PASS_LIMIT = 200;
 export const ORPHAN_SEEN_MIN_PASSES = 3;
-export const ORPHAN_REGISTRY_ACCEPT_PASSES = 3;
 
 export interface OrphanAutoDeps {
   store: ControlStore;
@@ -102,29 +100,13 @@ function recordFailure(deps: OrphanAutoDeps, error: unknown): void {
   (deps.log ?? ((line) => process.stderr.write(`${line}\n`)))(`orca-driver: orphan reclaim failed: ${code}`);
 }
 
-/** Opens a pass: registry guard and grace bookkeeping. Returns false when the pass closed at once. */
-function openPass(deps: OrphanAutoDeps, now: number): boolean {
+/** Opens a pass: grace bookkeeping. */
+function openPass(deps: OrphanAutoDeps, now: number): void {
   const registry = deps.registry(); // throws when unreadable: recorded, nothing else changes
-  const digest = registryDigest(registry.keys);
   const orphans = new Set(orphanGroupIds(deps.store.db, registry.keys));
-  let open = false;
   saveState(deps, (state) => {
     state.failure = null;
-    if (state.registry.accepted !== digest) {
-      state.registry.pendingPasses = state.registry.pending === digest ? state.registry.pendingPasses + 1 : 1;
-      state.registry.pending = digest;
-      if (state.registry.pendingPasses >= ORPHAN_REGISTRY_ACCEPT_PASSES) state.registry = { accepted: digest, pending: null, pendingPasses: 0 };
-    } else {
-      // R3.3 "consecutive": the accepted registry coming back ends any pending change, so a later change starts at 1.
-      state.registry.pending = null;
-      state.registry.pendingPasses = 0;
-    }
-    if (state.registry.accepted !== digest) {
-      // R3.3: a registry that changed is not trusted yet; nothing is seen, advanced, or deleted on this pass.
-      state.lastPass = { startedAt: now, completedAt: now, deleted: 0, note: `registry-changed (${state.registry.pendingPasses}/${ORPHAN_REGISTRY_ACCEPT_PASSES})` };
-      state.lastCompletedAt = now;
-      return;
-    }
+    // Rebuilt from this pass's orphans: a group no longer orphaned leaves, and its clock starts over if it returns (R5).
     const seen: OrphanAutoState["seen"] = {};
     for (const id of orphans) {
       const prior = state.seen[id];
@@ -132,9 +114,7 @@ function openPass(deps: OrphanAutoDeps, now: number): boolean {
     }
     state.seen = seen;
     state.open = { startedAt: now, batches: 0, deleted: 0, tried: [] };
-    open = true;
   });
-  return open;
 }
 
 /** One batch (or the opening of a pass and its first batch). */
@@ -145,7 +125,7 @@ export async function orphanAutoBatch(deps: OrphanAutoDeps): Promise<OrphanGcRes
   const ttl = settings.ttlDays;
   // Owned-storage spec 2026-12-18 R2.5: exports age out on every automatic pass, whether or not this one deletes anything.
   pruneExports(deps.store.stateDir, now, exportKeepMs(ttl));
-  if (readAutoState(deps.store.db).open === null && !openPass(deps, now)) return null;
+  if (readAutoState(deps.store.db).open === null) openPass(deps, now);
   if (deps.stopped()) return null;
   const state = readAutoState(deps.store.db);
   const open = state.open!;

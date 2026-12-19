@@ -681,3 +681,28 @@ longer compares registry digests:
   is the new pass's time. Mutation: carry `seen` entries over for groups that are no longer orphaned → red.
 - T-R5.3 a stored state with the old `registry` field is read and the next write has no `registry` key.
 - The gc answer test asserts `registryPending: null` and that the text has no "changed registry" clause.
+
+### R5 review (independent reviewer, same session): implementable; 0 blockers, 5 should-fix, 3 nits; all taken. Rules over the R5 text where they differ.
+
+- R5.a **Compatibility, corrected.** `auto` is not in the panel's answer: the CLI computes it in its own process
+  (`dryRunOrphansAt` opens the store read-only and calls `readAutoState`), and an apply's answer has none. An older CLI
+  therefore never sees the new code's fields; it reads the stored row with its own code, and once the new panel has
+  written the row without `registry`, its default (`pending: null`) hides the clause by itself (until that first write an
+  old CLI may still print it -- harmless). So `auto.registryPending` is **removed**, not kept as an always-null field;
+  nothing in `tests/`, `skills/`, `web/`, README or `docs/cli.md` reads it. **Rollback:** after `release use previous` the
+  old panel reads a row with no `registry`, starts its 3-pass guard again, and leaves `seen` alone (it returns early);
+  harmless.
+- R5.b **The redundancy argument, corrected (in R5's favour).** The guard did change which groups go: on a pending pass it
+  returned before rebuilding `seen`, freezing it. A registry wrong for weeks (accepted after 3 passes), with the missing
+  project back for one day (pending, `seen` frozen) and then gone again, kept that project's groups on their old clock
+  and deleted them at the TTL; with one clock the day the project is back drops them and their clock restarts. T-R5.2
+  protects exactly this.
+- R5.c **Tests as built.** T-R5.1 asserts `seen = {firstSeenAt: start, passes: 1}` after the first pass, presence on day
+  29 and deletion on day 30 (the old test expected 32). T-R5.2 starts from a group seen for 40 passes, restores its
+  project for one pass, removes it again, and asserts the group survives that pass and is deleted exactly one TTL later.
+  T-R5.3: `readAutoState` builds the state from the known fields only (a spread would carry the retired key forever).
+  The R3.3 tests ("registry-changed (1/3)", "consecutive") are deleted; `trusted()` and the driver wiring test stop
+  writing `registry`.
+- R5.d **Nits.** Every R3.3 reference in `orphanAuto.ts`/`orphanMeta.ts`/`orphanGc.ts` comments goes. `passes >= 3`
+  *bounds* (not guards) a forward clock jump: deletion still needs about two more real days. The doctor's reclaim date
+  (`firstSeenAt + TTL`) is now right except when the panel was down for days (it ignores the 3-pass term); no change.
