@@ -34,6 +34,9 @@ it("repairs exactly the group created by a due schedule and keeps the same creat
     store = await openControlStore({ stateDir: h.store.stateDir, now: () => at });
   };
   const resolveRepository = () => join(h.root, "repo");
+  // The pass reads the setting once, just before its membership turn (tester #671: off would remove the index), so the
+  // dirty keys the pass's writers left are observed there, before its own turn repairs them.
+  let beforeTurn: unknown[] | null = null;
   const panel = () => {
     const admissionGate = createAdmissionGate();
     const deps = { ...h.deps, store, admissionGate, now, resolveRepository, knownRepository: (id: string) => id === "repo" };
@@ -49,8 +52,7 @@ it("repairs exactly the group created by a due schedule and keeps the same creat
     const { pump } = createOrchestrationPump({
       store, service, admissionGate, wakeHandlers: {}, getDriver: () => driver, getFlow: () => flow,
       flowProjects: () => [], startCorrectionExport: () => {}, startArtifactsSizing: () => {},
-      // This criterion drives its own backfill turns explicitly; the pass must not also install/advance one.
-      membershipIndex: () => false,
+      membershipIndex: () => { beforeTurn = dirty(store); return true; },
     });
     return { service, pump };
   };
@@ -107,10 +109,10 @@ it("repairs exactly the group created by a due schedule and keeps the same creat
     expect(JSON.parse(String(group.body))).toMatchObject({ origin: { kind: "schedule", scheduleId, slot } });
     expect(committed.receipts).toEqual([expect.objectContaining({ id: commandId, actor_id: "orca-auto", verb: "import-plan", original_status: 201 })]);
     expect(JSON.parse(String(committed.receipts[0]!.body_json))).toMatchObject({ commandId, commandRevision: group.revision, result: { kind: "imported", groupId } });
-    expect(dirty(store), "committed group import invalidates exactly its membership").toEqual([{ id: groupId }]);
+    expect(beforeTurn, "committed group import invalidates exactly its membership").toEqual([{ id: groupId }]);
+    expect(dirty(store), "the pass's own turn repairs it").toEqual([]);
 
     expect(advanceGroupMembership(store).kind).toBe("ready");
-    expect(dirty(store)).toEqual([]);
     expect(facts(store)).toEqual([sourceFact, { id: groupId, membership: "open" }].sort((a, b) => a.id.localeCompare(b.id)));
     readOnlySnapshot(store, () => {
       const v1 = readOpenGroupSummary(store, "test", null, new Map());
@@ -118,9 +120,11 @@ it("repairs exactly the group created by a due schedule and keeps the same creat
       expect(readOpenGroupSummary(store, "test", null, new Map(), "verified-membership-snapshot")).toEqual(v1);
     });
 
+    beforeTurn = null;
     await panel().pump();
     await reopen();
     expect(identity()).toEqual(committed);
+    expect(beforeTurn, "a restarted pump creates nothing again").toEqual([]);
     expect(dirty(store)).toEqual([]);
     expect(h.accept).not.toHaveBeenCalled();
   } finally {
