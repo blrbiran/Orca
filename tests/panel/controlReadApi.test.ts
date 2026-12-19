@@ -544,7 +544,9 @@ describe("canonical control read API", () => {
       expect(view.unreadableRuns).toEqual([expect.objectContaining({ runId: "run-one", taskId: "a", reason: expect.stringMatching(/^run-invalid:run-one:/) })]);
       expect(view.workItems.find(item => item.taskId === "a")).toMatchObject({ progress: null, unreadableRuns: [expect.objectContaining({ runId: "run-one" })] });
     }
-    // A body the schema accepts but that disagrees with its other records still refuses the group, as before.
+    // A body the schema accepts but that disagrees with its other records is named with the code its recovery-blocked check carried, and
+    // the group still reads (spec 2026-12-19-read-views-degrade-design.md: reads never refuse an existing state; the
+    // criterion said 423 until then and was not updated with it).
     const inconsistentBodies = [
       { ...valid, executionProfile: { workKind: "task", profileId: "other", profileHash: hash("9") } },
       { ...valid, taskId: "b" },
@@ -553,7 +555,10 @@ describe("canonical control read API", () => {
     for (const body of inconsistentBodies) {
       h.store.db.prepare("UPDATE runs SET body=? WHERE id='run-one'").run(JSON.stringify(body));
       const response = await request(h, `/api/control/groups/${groupId}`);
-      expect(response.status).toBe(423);
+      expect(response.status).toBe(200);
+      const view = await response.json() as GroupViewV1 & { unreadableRuns?: unknown };
+      expect(view.runs.map(run => run.runId)).not.toContain("run-one");
+      expect(view.unreadableRuns).toEqual([expect.objectContaining({ runId: "run-one", reason: expect.stringMatching(/^(?!run-invalid:)[a-z-]+:run-one$/) })]);
     }
 
     h.store.db.prepare("UPDATE runs SET body=?,work_item_id='b' WHERE id='run-one'")
@@ -584,11 +589,14 @@ describe("canonical control read API", () => {
       configHash: { ...valid, configHash: hash("e") },
       agent: { ...valid, agent: { ...valid.agent, model: "another-model" } },
     };
+    // Read-degrade spec 2026-12-19: the drifted run is named unreadable with its identity check's code; the group reads.
     for (const [field, body] of Object.entries(drifted)) {
       h.store.db.prepare("UPDATE runs SET body=? WHERE id='run-one'").run(canonicalBytes(body).toString("utf8"));
       const response = await request(h, `/api/control/groups/${groupId}`);
-      expect(response.status, field).toBe(423);
-      expect((await response.json() as { error: { code: string } }).error.code, field).toBe("recovery-blocked");
+      expect(response.status, field).toBe(200);
+      const view = await response.json() as GroupViewV1 & { unreadableRuns?: unknown };
+      expect(view.runs.map(run => run.runId), field).not.toContain("run-one");
+      expect(view.unreadableRuns, field).toEqual([expect.objectContaining({ runId: "run-one", reason: expect.stringMatching(/^(?!run-invalid:)[a-z-]+:run-one$/) })]);
     }
   });
 
