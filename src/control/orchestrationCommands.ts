@@ -22,8 +22,10 @@ export function applySetOrchestrationSettings(deps: { store: ControlStore; admis
       apply: (context) => {
         const raw = context.rawCommand as SetOrchestrationSettingsCommand;
         if (raw.target.kind !== "orchestration") throw new ControlError("control-target-not-allowed");
-        const { maxRunningGroups, criteriaReview, quotaWait, failoverOrder, agentTopUpCap, criteriaReviewTokens, recordPrune, membershipIndex, orphanReclaimTtl, orphanHoldAdd, orphanHoldRemove } = raw.payload;
+        const { criteriaReview, quotaWait, failoverOrder, agentTopUpCap, criteriaReviewTokens, recordPrune, membershipIndex, orphanReclaimTtl, orphanHoldAdd, orphanHoldRemove } = raw.payload;
         const current = readOrchestrationSettings(deps.store);
+        // Tester #670 residue: the cap likewise; a payload without it keeps the stored (or default) cap.
+        const maxRunningGroups = raw.payload.maxRunningGroups ?? current.maxRunningGroups;
         // Protect-acceptance-criteria spec §5: a payload without `criteriaReview` keeps the stored default.
         const review = criteriaReview ?? current.criteriaReview;
         // Failure-cause spec 2026-10-21 §5: likewise `quotaWait`, stored sorted and unique so equal sets compare equal.
@@ -48,7 +50,7 @@ export function applySetOrchestrationSettings(deps: { store: ControlStore; admis
         const orphanReclaim = { ...(ttl === undefined ? {} : { ttlDays: ttl }), ...(hold.length === 0 ? {} : { hold }) };
         const orphanUnchanged = JSON.stringify(orphanReclaim) === JSON.stringify(current.orphanReclaim ?? {});
         const next = { maxRunningGroups, ...(review === undefined ? {} : { criteriaReview: review }), ...(waiting === undefined ? {} : { quotaWait: waiting }), ...(order === undefined ? {} : { failoverOrder: order }), ...(current.checks === undefined ? {} : { checks: current.checks }), ...(current.flows === undefined ? {} : { flows: current.flows }), ...(cap === null ? {} : { agentTopUpCap: cap }), ...(judgeTokens === undefined ? {} : { criteriaReviewTokens: judgeTokens }), ...(prune === undefined ? {} : { recordPrune: prune }), ...(membership === undefined ? {} : { membershipIndex: membership }), ...(Object.keys(orphanReclaim).length === 0 ? {} : { orphanReclaim }) };
-        if (current.maxRunningGroups === maxRunningGroups && (criteriaReview === undefined || criteriaReview === current.criteriaReview)
+        if (maxRunningGroups === current.maxRunningGroups && (criteriaReview === undefined || criteriaReview === current.criteriaReview)
           && (quotaWait === undefined || JSON.stringify(waiting) === JSON.stringify(current.quotaWait ?? []))
           && (failoverOrder === undefined || JSON.stringify(order) === JSON.stringify(current.failoverOrder))
           && (agentTopUpCap === undefined || JSON.stringify(cap) === JSON.stringify(current.agentTopUpCap ?? null))

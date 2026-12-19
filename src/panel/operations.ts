@@ -4767,8 +4767,7 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "max-running-groups",
               "type": "integer",
-              "summary": "1..64",
-              "required": true
+              "summary": "1..64"
             },
             {
               "name": "criteria-review",
@@ -4835,7 +4834,7 @@ export const OPERATIONS: OperationSurface = {
               "repeatable": true
             }
           ],
-          "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant",
+          "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant; a setting left out keeps its current value",
           "examples": []
         }
       ]

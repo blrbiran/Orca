@@ -82,6 +82,8 @@ const MAPPINGS: Array<[string[], string, number, unknown]> = [
   [["orchestration", "set", "--max-running-groups", "4"], "operator/set-orchestration-settings", 4, { maxRunningGroups: 4 }],
   [["orchestration", "set", "--max-running-groups", "2", "--criteria-review", "off", "--quota-wait", "claude-main"], "operator/set-orchestration-settings", 4,
     { maxRunningGroups: 2, criteriaReview: false, quotaWait: ["claude-main"] }],
+  // Tester #670 residue: a partial update; a setting left out is not sent (the server keeps its stored value).
+  [["orchestration", "set", "--orphan-reclaim", "30"], "operator/set-orchestration-settings", 4, { orphanReclaimTtl: 30 }],
   [["recovery", "retry", "--run", "run-1"], "recovery/retry", 5, { scope: "run", runId: "run-1" }],
   [["recovery", "retry", "--group", "g-al"], "recovery/retry", 5, { scope: "group", groupId: "g-alpha" }],
   // Tester #103 (2026-10-28): the panel's charge-and-retry of a single call blocked on unknown usage, from the CLI.
@@ -98,6 +100,16 @@ describe("project, decision, correction, agent, usage, orchestration, recovery w
     expect(out.code, out.stdout + out.stderr).toBe(0);
     const posts = w.posts();
     expect(posts.map((p) => ({ path: p.path, expectedRevision: p.expectedRevision, payload: p.payload }))).toEqual([{ path, expectedRevision: revision, payload }]);
+  });
+
+  // Tester #670 residue. Mutation: drop the empty-payload guard -> a POST with {}, red.
+  it("orchestration set with no setting is a usage error, refused before anything is sent", async () => {
+    const w = await world();
+    const out = await cli(["orchestration", "set", "--json"], w.dir);
+    expect(out.code).not.toBe(0);
+    expect(out.json().body.error.code).toBe("control-cli-argument-invalid");
+    expect(out.json().body.error.message).toContain("give at least one setting");
+    expect(w.posts()).toEqual([]);
   });
 
   it("the suggested run retry reaches a blocked requirement single call (#329)", async () => {

@@ -1210,7 +1210,9 @@ export const rejectPendingDecisionPayloadSchema = z.object({ pendingId: idSchema
 export const ratifyFlaggedDecisionPayloadSchema = z.object({ decisionId: nonemptyString, note: z.string().min(1).max(2048).optional() }).strict();
 // Kanban spec §3.2: at most this many groups run at once (default 3; the human asked for it for CPU load and conflicts).
 // Protect-acceptance-criteria spec §5: `criteriaReview` is the reviewer's global default (absent: unchanged; never set: on).
-export const setOrchestrationSettingsPayloadSchema = z.object({ maxRunningGroups: z.number().int().min(1).max(64), criteriaReview: z.boolean().optional(), quotaWait: z.array(z.string().min(1).max(200)).max(64).optional(), failoverOrder: z.array(z.string().min(1).max(200)).max(64).optional(),
+// Tester #670 residue: every field is optional, an absent one keeps the stored value (the server merges, orchestrationCommands.ts);
+// an older client that always sends maxRunningGroups is unchanged.
+export const setOrchestrationSettingsPayloadSchema = z.object({ maxRunningGroups: z.number().int().min(1).max(64).optional(), criteriaReview: z.boolean().optional(), quotaWait: z.array(z.string().min(1).max(200)).max(64).optional(), failoverOrder: z.array(z.string().min(1).max(200)).max(64).optional(),
   // Retry work top-up spec 2026-11-06 §2 "The cap": what an agent may add to one group's tasks by retry-task `work`, summed
   // per group; null = agents may not top up (the default); omitted keeps the stored value.
   agentTopUpCap: amountSchema.nullable().optional(),

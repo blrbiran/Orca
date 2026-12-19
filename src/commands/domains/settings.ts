@@ -213,8 +213,9 @@ export const SETTINGS_ROWS: CommandDef[] = [
       if (cap !== undefined && c.args.flags["agent-top-up-cap-off"] === true) throw invalid("give one of --agent-top-up-cap and --agent-top-up-cap-off");
       let parsedCap: unknown;
       if (cap !== undefined) { try { parsedCap = JSON.parse(cap); } catch { throw invalid("--agent-top-up-cap wants JSON"); } }
-      return {
-        maxRunningGroups: c.args.flags["max-running-groups"], ...(review === undefined ? {} : { criteriaReview: review === "on" }),
+      const payload = {
+        ...(c.args.flags["max-running-groups"] === undefined ? {} : { maxRunningGroups: c.args.flags["max-running-groups"] }),
+        ...(review === undefined ? {} : { criteriaReview: review === "on" }),
         ...(list(c, "quota-wait").length === 0 ? {} : { quotaWait: list(c, "quota-wait") }),
         ...(c.args.flags["failover-off"] === true ? { failoverOrder: [] } : list(c, "failover-order").length === 0 ? {} : { failoverOrder: list(c, "failover-order") }),
         ...(c.args.flags["agent-top-up-cap-off"] === true ? { agentTopUpCap: null } : cap === undefined ? {} : { agentTopUpCap: parsedCap }),
@@ -225,6 +226,10 @@ export const SETTINGS_ROWS: CommandDef[] = [
         ...(list(c, "orphan-hold").length === 0 ? {} : { orphanHoldAdd: list(c, "orphan-hold") }),
         ...(list(c, "orphan-unhold").length === 0 ? {} : { orphanHoldRemove: list(c, "orphan-unhold") }),
       };
+      // Tester #670 residue: a partial update (an omitted setting keeps its stored value, the server merges); nothing given
+      // is a usage error here rather than a no-op round trip.
+      if (Object.keys(payload).length === 0) throw invalid("give at least one setting (see orca orchestration set --help)");
+      return payload;
     } }),
 
   // --- recovery (the group it acts on)

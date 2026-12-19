@@ -29,6 +29,25 @@ describe("the orphanReclaim orchestration setting", () => {
   });
 });
 
+describe("tester #670 residue: set is a partial update", () => {
+  // Mutations: make maxRunningGroups required again -> "orphanReclaimTtl alone" refused, red; merge an omitted cap as the
+  // default (3) instead of the stored one -> cap 5 lost, red; compare the payload's cap (not the merged one) in the no-op
+  // check -> the empty payload writes, red.
+  it("a setting left out keeps its stored value, the answer names the merged cap, and an empty payload is a no-op", async () => {
+    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]);
+    try {
+      const service = new WebControlService(h.deps);
+      const set = (id: string, payload: Record<string, unknown>) => service.setOrchestrationSettings(h.rawCommand(id, orchestrationRevision(h.store), "set-orchestration-settings", { kind: "orchestration" }, payload) as never);
+      expect("error" in set("cap", { maxRunningGroups: 5 })).toBe(false);
+      expect(set("ttl", { orphanReclaimTtl: 30 })).toMatchObject({ result: { kind: "orchestration-settings-set", maxRunningGroups: 5 } });
+      expect(readOrchestrationSettings(h.store)).toMatchObject({ maxRunningGroups: 5, orphanReclaim: { ttlDays: 30 } });
+      const revision = orchestrationRevision(h.store);
+      expect(set("empty", {})).toMatchObject({ error: { code: "no-op-command" } });
+      expect(orchestrationRevision(h.store)).toBe(revision);
+    } finally { await h.dispose(); }
+  });
+});
+
 describe("#670 review S2: one deleter at a time", () => {
   // Mutation: serializeGc runs the action at once -> the second starts before the first ends -> red.
   it("artifact and orphan reclaim share one serial chain; a failure does not break it", async () => {
