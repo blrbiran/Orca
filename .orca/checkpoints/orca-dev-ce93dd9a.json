@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "runId": "orca-dev-ce93dd9a",
+  "runtime": "claude-code",
+  "sessionRef": "ce93dd9a-180f-4897-9e00-7eebe174c476",
+  "writtenAt": "2026-12-19T10:28:26.787Z",
+  "head": "dbf527f4c3d1db1f9c4a390e2d2f2301951248cc",
+  "level": {
+    "kind": "reading",
+    "level": 336361,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 700000,
+    "band": 1
+  },
+  "next": [
+    "merge ccmem fix/744-686-inline-marketplace after rebase onto main (fc61a59) and full suite",
+    "collect Orca agents: 1219-settings-patch, 1219-store-hygiene, 724-artifact-row-repair; syncskill 629-legacy-git-path; review, gate, ff-merge, release build/use, panel restart",
+    "handoffs (Orca/ccloop/ccmem), tester feedback text, push four repos"
+  ],
+  "open": [
+    "#724 implementation in progress (spec rev2 reviewed)",
+    "#646/#716 browser measure skipped: dev machine has 4 groups, criteria need tester scale"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "retention of archived groups' evidence (gc --include-artifacts with bytes) stays manual; ask person whether to automate"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "cd /Users/biran/code/skills/orca/ccmem && npm test",
+      "exitCode": 1,
+      "commit": "dbf527f4c3d1db1f9c4a390e2d2f2301951248cc",
+      "observedAt": "2026-12-19T10:28:26.683Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-ce93dd9a-2wngX1/1.txt"
+    }
+  ]
+}
