@@ -1,7 +1,6 @@
 import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { connect } from "node:net";
-import { homedir } from "node:os";
 import { contextOf, envOf, report, runChecks, STATUS_CHECKS, type Check, type CheckContext, type StatusCheck } from "./status.js";
 import type { CommandIo, ParsedArgs } from "./types.js";
 import { storageIdentifier, storageRefusalMessage } from "./storageIdentifier.js";
@@ -34,7 +33,8 @@ export async function agentPathCheck(ctx: CheckContext): Promise<StatusCheck> {
  * Named, never changed: they are the person's.
  */
 export async function orcaModesCheck(ctx: CheckContext): Promise<StatusCheck> {
-  const root = join(ctx.env.HOME !== undefined && ctx.env.HOME.length > 0 ? ctx.env.HOME : homedir(), ".orca");
+  const { orcaRoot } = await import("./local/release.js");
+  const root = orcaRoot(ctx.env);
   if (!existsSync(root)) return { level: "ok", subject: "orca-modes", fact: `no ${root}` };
   const open: { dirs: string[]; files: string[] } = { dirs: [], files: [] };
   for (const path of [root, ...readdirSync(root).filter((name) => !name.startsWith(".")).sort().map((name) => join(root, name))]) {

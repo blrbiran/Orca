@@ -25,10 +25,15 @@ import type { CommandIo, ParsedArgs } from "../types.js";
  * in the repository. Rule 17: tests redirect ORCA_PANEL_DIR.
  */
 
+/** The Orca root, `~/.orca` of the HOME the command runs under. */
+export function orcaRoot(env: NodeJS.ProcessEnv): string {
+  return join(env.HOME !== undefined && env.HOME.length > 0 ? env.HOME : homedir(), ".orca");
+}
+
 export function releaseRoot(env: NodeJS.ProcessEnv): string {
   const panelDir = env.ORCA_PANEL_DIR;
   if (panelDir !== undefined && panelDir.length > 0) return join(panelDir, "releases");
-  return join(env.HOME ?? homedir(), ".orca", "panel", "releases");
+  return join(orcaRoot(env), "panel", "releases");
 }
 
 /**

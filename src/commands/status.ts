@@ -567,13 +567,14 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
     if (/^control-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.snapshot$/.test(name)) { autoSnapshots += 1; autoBytes += info.size; } else { namedSnapshots += 1; namedBytes += info.size; }
   }
   parts.push(`store snapshots ${autoSnapshots} automatic ${formatBytes(autoBytes)} (keeps the newest ${SNAPSHOTS_KEPT})${namedSnapshots === 0 ? "" : ` + ${namedSnapshots} named ${formatBytes(namedBytes)} (yours, never removed)`}`);
-  const { releaseRoot } = await import("./local/release.js");
+  const { orcaRoot, releaseRoot } = await import("./local/release.js");
   const { listReleases } = await import("../service/release.js");
   const { RELEASES_KEPT } = await import("../service/releaseRetention.js");
   const releases = (() => { try { return listReleases(releaseRoot(envOf(ctx))); } catch { return []; } })();
   let releaseBytes = 0, releaseTruncated = false;
   for (const release of releases) { const size = await directorySize(release.dir); releaseBytes += size.bytes; releaseTruncated ||= size.truncated; }
   parts.push(`releases ${releases.length} ${formatBytes(releaseBytes)}${releaseTruncated ? " (partial: entry limit)" : ""} (keeps the newest ${RELEASES_KEPT} plus every one that may still run)`);
+  const other = await otherUnderOrcaRoot(orcaRoot(envOf(ctx)), stateDir, releaseRoot(envOf(ctx)), directorySize);
   // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily record prune -- off, never run,
   // or its last pass. Read with a read-only open, as schemaCheck reads the schema version.
   parts.push(`last record prune: ${await recordPruneFact(join(stateDir, "control.sqlite"), formatBytes)}`);
@@ -584,6 +585,7 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
   parts.push(await databasePagesFact(join(stateDir, "control.sqlite"), formatBytes));
   // Tester #468 (human ruling 2026-12-01): artifacts are never removed automatically; past ARTIFACTS_NUDGE_BYTES the line
   // names the explicit command whose dry run shows what it would free.
+  if (other !== null) parts.push(`other under ${other.root} ${formatBytes(other.bytes)}${other.truncated ? " (partial: entry limit)" : ""} (largest: ${other.largest.map((entry) => `${entry.name} ${formatBytes(entry.bytes)}`).join(", ")}; listed, never removed by status or gc)`);
   if (artifactBytes >= ARTIFACTS_NUDGE_BYTES) {
     return { level: "ok", subject: "disk", fact: `${parts.join(", ")} (${stateDir}); next: orca gc --include-artifacts is a dry run listing what archived groups that finished before --older-than would free (--apply removes it)` };
   }
@@ -678,6 +680,40 @@ export async function diskTopCheck(ctx: CheckContext): Promise<StatusCheck> {
   if (sized.length === 0) return { level: "ok", subject: "disk-top", fact: `${runsRoot}: no run directories` };
   const top = sized.slice(0, 5).map((entry) => `${entry.name} ${formatBytes(entry.bytes)}`);
   return { level: "ok", subject: "disk-top", fact: `${runsRoot}: ${sized.length} run director${sized.length === 1 ? "y" : "ies"}; largest ${top.join(", ")}` };
+}
+
+/**
+ * Tester #725 (2026-12-20): what else lies under the Orca root, so the line adds up to what the disk says. One level into
+ * the root, and into the state directory's parent (control/) and the releases' parent (panel/) when they sit inside it;
+ * every entry not already on the line (the state directory, its .runs and .workspaces, the releases) is sized once.
+ * Hand backups, an earlier state directory, logs and config files all land here; none is claimed or removed.
+ */
+async function otherUnderOrcaRoot(
+  root: string, stateDir: string, releases: string,
+  directorySize: (path: string) => Promise<{ bytes: number; truncated: boolean }>,
+): Promise<{ root: string; bytes: number; truncated: boolean; largest: Array<{ name: string; bytes: number }> } | null> {
+  const { readdir, lstat } = await import("node:fs/promises");
+  const { relative } = await import("node:path");
+  const inside = (path: string) => { const rel = relative(root, path); return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel)); };
+  const expanded = [...new Set([root, dirname(stateDir), dirname(releases)].filter(inside))];
+  const counted = new Set([...expanded, stateDir, `${stateDir}.runs`, `${stateDir}.workspaces`, releases]);
+  const entries: Array<{ name: string; bytes: number }> = [];
+  let truncated = false;
+  for (const dir of expanded) {
+    for (const name of await readdir(dir).catch(() => [] as string[])) {
+      const path = join(dir, name);
+      if (counted.has(path)) continue;
+      const info = await lstat(path).catch(() => null);
+      if (info === null || info.isSymbolicLink()) continue;
+      let bytes = 0;
+      if (info.isFile()) bytes = info.size;
+      else if (info.isDirectory()) { const size = await directorySize(path); bytes = size.bytes; truncated ||= size.truncated; }
+      entries.push({ name: relative(root, path), bytes });
+    }
+  }
+  if (entries.length === 0) return null;
+  entries.sort((left, right) => right.bytes - left.bytes || left.name.localeCompare(right.name));
+  return { root, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0), truncated, largest: entries.slice(0, 3) };
 }
 
 export const STATUS_CHECKS: readonly Check[] = [serviceCheck, panelSocketCheck, workHealthCheck, panelHttpCheck, webBuildCheck, serviceCodeCheck, schemaCheck, agentsTableCheck, ccloopPinCheck, ccmemCheck, skillCheck, projectsCheck];
