@@ -7,6 +7,7 @@ import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { needsAttention } from "../../web/src/groupCategory.js";
 import type { GroupSummaryV1 } from "../../web/src/controlTypes.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { withNeedsYou } from "../../src/panel/controlOverview.js";
 
 /**
  * Tester #332: a ladder's debug run landed, and the ladder then sat `ready` with its task `running` and
@@ -48,7 +49,8 @@ async function ladderWorld(mode: Mode) {
   return {
     t, service, driver, failedRunId: levelOne.runId, debugRunId: debug.runId, work,
     mark: () => readSystemDebugMark(ladderBody()), ladderStatus: () => String(ladderBody().status),
-    summary: (groupId: string) => readGroupSummary(t.h.store, groupId) as unknown as GroupSummaryV1,
+    // #668: the summary as the panel serves it -- with the server's one needs-you flag the Web reads.
+    summary: (groupId: string) => withNeedsYou(t.h.store, [readGroupSummary(t.h.store, groupId)])[0] as unknown as GroupSummaryV1,
     manualRetry: () => t.service.retryTask(t.h.command("retry-task", { taskId: "a", runId: levelOne.runId })),
   };
 }

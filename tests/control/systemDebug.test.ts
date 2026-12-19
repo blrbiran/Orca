@@ -12,6 +12,7 @@ import { needsAttention } from "../../web/src/groupCategory.js";
 import type { GroupSummaryV1 } from "../../web/src/controlTypes.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { openTestStore } from "./fixtures/store.js";
+import { withNeedsYou } from "../../src/panel/controlOverview.js";
 
 /**
  * System debug task spec 2026-10-21 §2-§3 (kanban spec §6 levels 2 and 3, §9a.3-§9a.4): a started group's task whose run
@@ -65,7 +66,8 @@ async function ladderWorld(options: { debugFails?: boolean; humanBlock?: boolean
     await t.until(driver, () => t.body(delivered.runId).state === "blocked", 120);
     return delivered.runId;
   };
-  const summary = (groupId: string) => readGroupSummary(t.h.store, groupId) as unknown as GroupSummaryV1;
+  // #668: the summary as the panel serves it -- with the server's one needs-you flag the Web reads.
+  const summary = (groupId: string) => withNeedsYou(t.h.store, [readGroupSummary(t.h.store, groupId)])[0] as unknown as GroupSummaryV1;
   const body = (groupId: string) => JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as Record<string, unknown>;
   return { t, service, driver, failedRun, failedThroughLevelOne, driveDebug, taskStatus, summary, body, succeedNext: () => { failing = false; } };
 }
