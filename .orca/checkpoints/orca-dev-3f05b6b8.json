@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "runId": "orca-dev-3f05b6b8",
+  "runtime": "claude-code",
+  "sessionRef": "3f05b6b8-80c1-4707-8320-5ce5f477e191",
+  "writtenAt": "2026-12-19T18:45:11.464Z",
+  "head": "6204a6f8c248dea7969a103d278b378592719467",
+  "level": {
+    "kind": "reading",
+    "level": 335852,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 700000,
+    "band": 1
+  },
+  "next": [
+    "Orca: implement release file sharing (spec 2026-12-20-release-shared-files-design.md) after independent review",
+    "ccmem: release use/rollback refuse direct surfaces; status exact commands; migration_backup.max_keep 2",
+    "migrate dev machine ccmem installs onto <dataRoot>/current",
+    "tester forwarding notes, handoffs, push four repos"
+  ],
+  "open": [
+    "worktrees Orca-wt/1220-release-shared-files and ccmem-wt/1220-release-surfaces"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "orca auth login for #717/#718 readback"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "orca status --disk",
+      "exitCode": 0,
+      "commit": "6204a6f8c248dea7969a103d278b378592719467",
+      "observedAt": "2026-12-19T18:45:11.281Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3f05b6b8-xCVpod/1.txt"
+    },
+    {
+      "command": "ccmem admin release status",
+      "exitCode": 0,
+      "commit": "6204a6f8c248dea7969a103d278b378592719467",
+      "observedAt": "2026-12-19T18:45:11.407Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-3f05b6b8-xCVpod/2.txt"
+    }
+  ]
+}
