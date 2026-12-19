@@ -141,6 +141,10 @@ async function alreadyPublished(store:ControlStore,id:string,hash:string,deps:Ar
  * which holds the same files). Reuse that row, confirmed on disk as the fast duplicate path confirms its own id, instead of
  * storing the bytes a second time. Readers read by ref and reclamation holds whatever id a manifest names, so either id is
  * correct; a row whose bytes cannot be confirmed falls back to publishing `sha256-<hash>`, the behaviour before #657.
+ * Only this direction can reuse: `writeArtifact` stores the id its caller names (a ccloop report's `evidence-<hash>`
+ * reference is read by that id), so bytes stored first as `sha256-<hash>` would be stored again under it. A report's
+ * evidence is collected before its run is archived, so that order is not the observed one; sharing bytes across ids
+ * would need hard links, which every reader refuses (`nlink` must be 1).
  */
 async function reuseEvidence(store:ControlStore,hash:string,deps:ArchiveDependencies):Promise<ArtifactRef|null> {
  const id="evidence-"+hash;publishedIds.add(id);
@@ -233,6 +237,8 @@ async function publishOnce(store:ControlStore,id:string,temp:string,hash:string,
  * #644 R10-B (spec 2026-12-09-archive-publish-cost-design.md §8): a tree capture stages every file, then fsyncs every
  * staged directory concurrently, then renames them all -- the crash matrix is "a staged directory is fsynced before it is
  * renamed to artifacts/<id>", the same one the single path has. The single publish keeps its own sequence.
+ * Tester #657: files with the same bytes in one tree share one id; the first is published and the rest take its ref,
+ * rather than each being staged, fsynced and then re-hashed as a duplicate of the first.
  */
 async function publishBatch(store:ControlStore,items:Array<{temp:string;id:string;hash:string}>,deps:ArchiveDependencies,pending:Pending[]):Promise<Map<string,ArtifactRef>> {
  const syncDirectory=deps.syncDirectory??syncDirectoryAsync;
@@ -240,8 +246,10 @@ async function publishBatch(store:ControlStore,items:Array<{temp:string;id:strin
  const refs=new Map<string,ArtifactRef>();
  const staged:StagedPublication[]=[];
  try {
+  const queued=new Set<string>();
   for(const {temp,id,hash} of items) {
-   publishedIds.add(id);
+   if(queued.has(id))continue;
+   queued.add(id);publishedIds.add(id);
    const duplicate=await reuseEvidence(store,hash,deps)??await alreadyPublished(store,id,hash,deps);
    if(duplicate) {refs.set(id,duplicate);continue;}
    const stagedDir=await stageTemp(store,temp,deps);

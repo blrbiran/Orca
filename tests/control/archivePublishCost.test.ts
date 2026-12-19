@@ -106,6 +106,25 @@ describe("archive publication cost (#644 R9-4)", () => {
     } finally { await h.dispose(); }
   });
 
+  // Tester #657: identical files in one tree are one publication -- one staged file, one staged-directory fsync, no
+  // re-hash of the first as a duplicate. Mutation M657.5 (drop the batch's `queued` skip) -> two of each and a duplicate
+  // read: red.
+  it("identical files in one tree are published once and share the ref", async () => {
+    const h = await openTestStore(); try {
+      const root = join(h.root, "same"); await mkdir(root);
+      for (const name of ["a", "b"]) await writeFile(join(root, name), "same bytes\n");
+      const r = recorder(h.store.stateDir), missing: string[] = [];
+      let duplicateReads = 0;
+      const entries = await captureTree(h.store, root, "", missing, { ...r.deps, beforeDuplicateRead: async () => { duplicateReads++; } });
+      expect(missing).toEqual([]);
+      expect({ files: r.normalized().filter((step) => step === "file").length, staged: r.normalized().filter((step) => step === "dir:staging/<uuid>").length, duplicateReads })
+        .toEqual({ files: 1, staged: 1, duplicateReads: 0 });
+      expect(entries[0]!.ref).toEqual(entries[1]!.ref);
+      expect(h.store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(entries[0]!.ref!.artifactId)).toEqual({ hash: entries[0]!.ref!.hash });
+      expect(readdirSync(join(h.store.stateDir, "staging"))).toEqual([]);
+    } finally { await h.dispose(); }
+  });
+
   // C4. Mutation M4b (drop the LFS check from captureTree) -> no lfs-pointer entry: red.
   it("names an LFS pointer under 1 KiB from the copied bytes", async () => {
     const h = await openTestStore(); try {
