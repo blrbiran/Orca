@@ -162,8 +162,10 @@ describe("a task run's memory state (#748)", () => {
 
 describe("runMemoryLine", () => {
   it("words every state once", () => {
-    expect(runMemoryLine({ attached: { ids: [4, 9], tokens: 350 }, confirmation: "confirmed" })).toBe("memory: 2 project memories attached (ids 4, 9; 350 tokens)");
-    expect(runMemoryLine({ attached: { ids: [4], tokens: 20 }, confirmation: "not-confirmed" })).toBe("memory: 1 project memory attached (ids 4; 20 tokens, ccloop never confirmed it)");
+    // Tester #751: a run frozen before #700 carried global rows; the record keeps no scope, so the words claim none.
+    // Mutation: keep "project" in the attached line -> red.
+    expect(runMemoryLine({ attached: { ids: [4, 9], tokens: 350 }, confirmation: "confirmed" })).toBe("memory: 2 memories attached (ids 4, 9; 350 tokens)");
+    expect(runMemoryLine({ attached: { ids: [4], tokens: 20 }, confirmation: "not-confirmed" })).toBe("memory: 1 memory attached (ids 4; 20 tokens, ccloop never confirmed it)");
     expect(runMemoryLine({ none: "none-selected" })).toBe("memory: none (none-selected: this project's memory has none that fits this run)");
     expect(runMemoryLine({ error: "too-large" })).toBe("memory: failed (too-large)");
   });

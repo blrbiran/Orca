@@ -74,12 +74,18 @@ export function selectMemoryRows(rows: readonly MemoryRecord[], budgetTokens: nu
   return selected;
 }
 
-/** The bundle for one ccmem answer, or the named reason there is none. */
-export function memoryBundleOf(rows: readonly MemoryRecord[], budgetTokens = MEMORY_DEFAULT_BUDGET_TOKENS, preserveRank = false): MemoryBundleOutcome {
-  const selected = selectMemoryRows(rows, budgetTokens, preserveRank);
+/**
+ * The bundle for one ccmem answer, or the named reason there is none. `ranked`: the answer is ccmem's task-ranked
+ * selection (ORCA_CCMEM_TASK_RECALL=1), kept in ccmem's order.
+ */
+export function memoryBundleOf(rows: readonly MemoryRecord[], budgetTokens = MEMORY_DEFAULT_BUDGET_TOKENS, ranked = false): MemoryBundleOutcome {
+  const selected = selectMemoryRows(rows, budgetTokens, ranked);
   // #748 rev2 R2.2: "no project memory" only when ccmem's answer has no project row at all; project rows none of which
-  // was selected (retrieval-only, over the budget, nothing relevant) are a different fact.
-  if (selected.length === 0) return { bundle: null, none: rows.some((record) => record.scope === "project") ? "none-selected" : "no-project-memory" };
+  // was selected (retrieval-only, over the budget, nothing relevant) are a different fact. Tester #751: a ranked answer
+  // is already a selection, so its emptiness says nothing about the project's memory: always none-selected.
+  if (selected.length === 0) {
+    return { bundle: null, none: ranked || rows.some((record) => record.scope === "project") ? "none-selected" : "no-project-memory" };
+  }
   const text = `${HEADER}${selected.map(renderRow).join("\n")}\n`;
   // The cap is measured on the exact bytes ccloop will hash; an over-size bundle is dropped whole, never cut.
   if (Buffer.byteLength(text, "utf8") > MEMORY_BUNDLE_MAX_BYTES) return { bundle: null, error: "too-large" };

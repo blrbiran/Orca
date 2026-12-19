@@ -29,5 +29,6 @@ export function runMemoryLine(memory: RunMemoryView): string {
   if ("error" in memory) return `memory: failed (${memory.error})`;
   const { ids, tokens } = memory.attached;
   const confirmed = memory.confirmation === "confirmed" ? "" : memory.confirmation === "pending" ? ", not yet confirmed by ccloop" : ", ccloop never confirmed it";
-  return `memory: ${ids.length} project ${ids.length === 1 ? "memory" : "memories"} attached (ids ${ids.join(", ")}; ${tokens} tokens${confirmed})`;
+  // Tester #751: the record keeps no scope and runs frozen before #700 carried global rows, so the words claim none.
+  return `memory: ${ids.length} ${ids.length === 1 ? "memory" : "memories"} attached (ids ${ids.join(", ")}; ${tokens} tokens${confirmed})`;
 }

@@ -82,6 +82,13 @@ describe("the run's memory bundle (#417/#418)", () => {
     expect(memoryBundleOf([row(4, { content: "y".repeat(20_000) })], 100)).toEqual({ bundle: null, none: "none-selected" });
   });
 
+  // Tester #751: a task-ranked answer (ORCA_CCMEM_TASK_RECALL=1) is ccmem's selection, not the project's memory, so an
+  // empty one cannot say the project has none. Mutation: decide by the answer's project rows on the ranked path -> red.
+  it("an empty task-ranked answer is none-selected, never no-project-memory", () => {
+    expect(memoryBundleOf([], 1200, true)).toEqual({ bundle: null, none: "none-selected" });
+    expect(memoryBundleOf([], 1200)).toEqual({ bundle: null, none: "no-project-memory" });
+  });
+
   // Ruling (session fe392bdd): the two legacy reads become one time-qualified snapshot. Keep the same payload witness.
   it("reads one qualified export and maps the sha256 ccloop will verify", async () => {
     const root = mkdtempSync(join(tmpdir(), "orca-bundle-"));

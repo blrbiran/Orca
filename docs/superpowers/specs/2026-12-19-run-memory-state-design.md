@@ -131,3 +131,19 @@ Reason words (one function, `run show`): not-configured "Orca has no ccmem confi
 builds no prompt"; dir-project "a dir project has no key ccmem can match"; multi-dir "Orca does not send memory to
 multi-directory runs yet"; agent-unsupported "this ccloop cannot take memory"; no-project-memory "ccmem has no memory for
 this project yet"; none-selected "this project's memory has none that fits this run".
+
+## Correction (2026-12-19 night, Orca session `720b1b8c`, base `f777f818`; tester #751; supersedes R2.5's attached wording and R2.2 on the ranked path)
+
+- C1 **Attached words.** `memory: N project memories attached` becomes `memory: N memories attached`. The record keeps
+  `{sha256, ids, tokens}` and no scope; runs frozen before #700 carried global rows (tester: `run-646894c0-…`, 11 global
+  ids), so the words must not claim a scope the record cannot prove. No scope field is added: the only use would be to
+  tell old records from new, and new records are project-only by construction (#700).
+- C2 **Ranked path.** With `ORCA_CCMEM_TASK_RECALL=1` ccmem answers its task-ranked selection (≤ 6 rows), not the
+  project's rows, so an empty answer says nothing about whether the project has memory: it records `none-selected`
+  ("this project's memory has none that fits this run", which also holds when the project has none). Rejected
+  alternative: a `project_rows` count in `orca-task-memory-v1`. Orca parses that export strictly (`ccmemExport.ts`
+  `exportSchema … .strict()`, kept by `.extend`), so any added field makes every deployed Orca with task recall refuse
+  the whole export as `ccmem-task-export-invalid`; a version negotiation for one diagnostic word is not worth it.
+- Tests: `tests/memory/bundle.test.ts` "an empty task-ranked answer is none-selected" (mutation: decide by the answer's
+  project rows on the ranked path); `tests/control/memoryEnvelope.test.ts` "words every state once" (mutation: keep
+  "project" in the attached line).
