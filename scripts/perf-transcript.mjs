@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live transcript spec §10.7 T11 + §12.4 C8 "T11" (on demand; never part of `npm test`, CLAUDE.md Rule 18):
+// Live transcript spec §10.7 T11 + §12.4 C8 "T11" (on demand; never part of `npm test`, AGENTS.md Rule 18):
 //   npm run perf:transcript [-- --sizes 64,512] [-- --keep]
 // Generates claude-shaped transcripts of 64 MiB and 512 MiB into a temp directory (the 512 MiB one carries one 200 MiB
 // line; multi-byte text sits at every 4 KiB boundary; secrets are planted after `\n` escapes, across page edges and as a

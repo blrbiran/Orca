@@ -11,7 +11,7 @@ import type { ControlStore } from "./store.js";
 /**
  * Kanban and group orchestration spec 2026-10-20 §3.1-§3.2 (goal.md §1.4): confirming a group authorizes it to start; the
  * driver starts it as soon as its prerequisites are done and a slot under the running-group cap is free. Every rule here
- * is code (CLAUDE.md Rule 5). The start itself is an ordinary `start` command the driver sends as `orca-auto` (spec §9a),
+ * is code (AGENTS.md Rule 5). The start itself is an ordinary `start` command the driver sends as `orca-auto` (spec §9a),
  * so it is ledgered, refused and replayed exactly like a person's.
  *
  * A group confirmed before this existed has no row and is never started automatically (no surprise starts on upgrade).

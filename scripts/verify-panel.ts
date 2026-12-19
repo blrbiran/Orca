@@ -1,4 +1,4 @@
-// CLAUDE.md Rule 4's ONE success criterion for the E3 web panel: start the
+// AGENTS.md Rule 4's ONE success criterion for the E3 web panel: start the
 // real `orca panel` against a throwaway repository and walk the twelve steps
 // of spec §7 over real HTTP, exiting 0 only if every one holds.
 //
@@ -333,7 +333,7 @@ async function snapshotHomeOrca(): Promise<HomeOrcaSnapshot> {
 // ---------------------------------------------------------------------------
 
 /**
- * 🔴 CLAUDE.md Rule 17. `orca panel` mounts the control plane by default and its state lives under
+ * 🔴 AGENTS.md Rule 17. `orca panel` mounts the control plane by default and its state lives under
  * ~/.orca/control/<key> unless ORCA_CONTROL_DIR says otherwise. Step 14 asserts ~/.orca is unchanged
  * by the whole run, and it caught this: without relocation, every panel this script spawns writes a
  * control store into a real home directory. Set here rather than at each call site so that a new

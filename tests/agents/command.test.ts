@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { runAgentsCommand } from "../../src/agents/command.js";
 import { AgentsPathError, agentsTablePath } from "../../src/agents/paths.js";
 
-// Agent selection spec §6.7, §8 and CLAUDE.md Rule 17: `orca agent init` is the one writer of the installation
+// Agent selection spec §6.7, §8 and AGENTS.md Rule 17: `orca agent init` is the one writer of the installation
 // table, user data outside any repository. Every criterion points ORCA_AGENTS_TABLE into a temporary directory and
 // HOME at an empty one that must stay empty; the ccloop here is a stand-in answering `agents detect|validate` and
 // `control capabilities` from a script file, so no real agent is probed.

@@ -12,7 +12,7 @@ import { captureStreams } from "../scheduler/sandbox.js";
 /**
  * Removed name → the argv that used to run it → the v2 command the refusal must name. Every argv is one the OLD arm would
  * have refused or run harmlessly inside SANDBOX (measured: a red run of `agents init` with the real environment wrote
- * ~/.orca/agents.json.draft.json, CLAUDE.md Rule 17), so the mutation "re-add an arm" is safe to see red.
+ * ~/.orca/agents.json.draft.json, AGENTS.md Rule 17), so the mutation "re-add an arm" is safe to see red.
  */
 const SANDBOX = mkdtempSync(join(tmpdir(), "removed-names-home-"));
 const REMOVED: Array<[string, string[], string]> = [
@@ -74,7 +74,7 @@ function generatedLines(file: string): Set<number> | "all" {
   return inside;
 }
 
-/** Spawned grep, its output to a temp file read back whole (CLAUDE.md Rule 14), then each occurrence classified. */
+/** Spawned grep, its output to a temp file read back whole (AGENTS.md Rule 14), then each occurrence classified. */
 function scan(): { offenders: string[]; allowedUsed: Set<number> } {
   const dir = mkdtempSync(join(tmpdir(), "removed-names-"));
   try {

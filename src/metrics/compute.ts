@@ -32,7 +32,7 @@ export interface ComputeOptions {
    * the body: spec §6 calls this output "the interface E3 and E4 take away",
    * and `bucket`'s value domain is part of that interface. Not a CLI flag —
    * nobody has asked for a second granularity, and an unused switch is the
-   * speculation CLAUDE.md Rule 2 forbids.
+   * speculation AGENTS.md Rule 2 forbids.
    */
   bucket: "month";
 }

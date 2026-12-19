@@ -13,7 +13,7 @@ import { vaultWorld } from "./fixtures/vaultWorld.js";
 import { controlRoot } from "../../src/panel/controlOptions.js";
 
 /**
- * Flow engine spec §20, §21 C21 (CLAUDE.md Rule 17, IR-C4): a whole flow run -- the built-in article flow from the brief
+ * Flow engine spec §20, §21 C21 (AGENTS.md Rule 17, IR-C4): a whole flow run -- the built-in article flow from the brief
  * to the draft box -- with `HOME` set to one temporary directory and every `ORCA_*` redirect to a separate one. Nothing
  * may appear under that `HOME` afterwards: a path defaulted from `os.homedir()` at a call site (instead of through the
  * one resolver that honours the redirect) would write the person's real `~/.orca` on a real machine.

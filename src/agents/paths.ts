@@ -1,7 +1,7 @@
 import { isAbsolute, join } from "node:path";
 
 /**
- * Agent selection spec §3, §8 and CLAUDE.md Rule 17. The installation table lives outside any repository, in
+ * Agent selection spec §3, §8 and AGENTS.md Rule 17. The installation table lives outside any repository, in
  * the user's own data, so the environment variable is not a convenience: every criterion points it at a temporary
  * directory, and without it a criterion would write into the developer's real ~/.orca.
  *

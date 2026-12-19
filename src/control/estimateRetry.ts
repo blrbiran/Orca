@@ -10,7 +10,7 @@ import { estimateExecutionContractSchema, type BudgetEstimateRequestV1, type Est
 
 /**
  * Estimate usable-answer spec §4.3: one automatic retry of an estimate that failed because of its answer, with feedback
- * saying what was wrong. The decision is code (CLAUDE.md Rule 5) and runs inside the failed estimate's settlement
+ * saying what was wrong. The decision is code (AGENTS.md Rule 5) and runs inside the failed estimate's settlement
  * transaction, after its settlement numbers are computed, so it reads plain values only and never throws: a throw would
  * roll the settlement back and leave the estimate `running`, re-driven every round.
  */

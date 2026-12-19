@@ -17,7 +17,7 @@ export async function git(repo: string, args: string[]): Promise<string> {
 }
 
 /**
- * 🔴 CLAUDE.md Rule 17. Every criterion that touches the corrections store runs
+ * 🔴 AGENTS.md Rule 17. Every criterion that touches the corrections store runs
  * inside this: ORCA_CORRECTIONS_DIR is pointed at a throwaway directory and the
  * previous value is restored in a `finally`. A criterion that wrote into a
  * person's real ~/.orca would be unacceptable even if it only wrote one line.

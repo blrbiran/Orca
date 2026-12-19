@@ -82,7 +82,7 @@ const CONTENDED = new Set(["control-writer-active", "control-recovery-busy", "co
  * a second process that reads it in between sees zero bytes and `JSON.parse` throws a plain
  * `SyntaxError`, not a `ControlError`.
  *
- * It is handled here rather than fixed there (CLAUDE.md Rule 3: this slice does not rewrite the
+ * It is handled here rather than fixed there (AGENTS.md Rule 3: this slice does not rewrite the
  * store's locking), and it is reported rather than swallowed, because the same symptom after a crash
  * means a genuinely unreadable lock and not a busy one. Either way this panel must not take the
  * store, so it boots without the plane and says which file it could not read.

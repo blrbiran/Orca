@@ -14,7 +14,7 @@ export interface RepoLock {
  * with EEXIST on every platform node runs on, and — unlike `flock`/`fcntl` —
  * it has no platform where it degrades to a no-op. That is precisely why it
  * was chosen over `flock`: a prior-art scheduler (hermes) degrades its lock
- * to a no-op on platforms without `fcntl`, and CLAUDE.md Rule 12 ("fail
+ * to a no-op on platforms without `fcntl`, and AGENTS.md Rule 12 ("fail
  * loud") does not allow that kind of silent degradation here. Failing to
  * acquire throws; this function never returns null and lets a caller
  * continue as if it held the lock (see M-LOCK-b in task-6-brief.md).

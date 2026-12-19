@@ -118,7 +118,7 @@ export const LEDGER_COMMIT_REFUSED = "ledger-commit-refused";
  * message, not by the committer.
  *
  * No `--no-verify`: the target repository's hooks are not orca's to bypass
- * (registered, CLAUDE.md Rule 15 / spec §14.19 item 16). No `git reset` on
+ * (registered, AGENTS.md Rule 15 / spec §14.19 item 16). No `git reset` on
  * failure either — undoing a person's index is not this program's business.
  *
  * ⚠️ `add` and `commit` each get their OWN catch (round-4 review, item 2;

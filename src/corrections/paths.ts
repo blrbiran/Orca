@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /**
- * spec §4 + CLAUDE.md Rule 17. The environment variable is not a convenience:
+ * spec §4 + AGENTS.md Rule 17. The environment variable is not a convenience:
  * without it every criterion in this subsystem would write into the developer's
  * real ~/.orca. A criterion that touches a person's actual user data is
  * unacceptable even if it only writes one line.

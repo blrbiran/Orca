@@ -9,7 +9,7 @@
 // Needs web/dist (`npm run build --workspace web`): one criterion boots a real panel.
 // Exit 0 only when vitest exits 0 AND reports at least one test, every one of them passed: the E2E skips itself unless
 // ORCA_CCLOOP_DEFAULT_E2E=1, and an all-skipped run exits 0 too.
-// HOME, the four XDG roots and TMPDIR are relocated into a fresh directory (CLAUDE.md Rule 17), removed afterwards.
+// HOME, the four XDG roots and TMPDIR are relocated into a fresh directory (AGENTS.md Rule 17), removed afterwards.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

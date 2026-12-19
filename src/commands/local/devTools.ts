@@ -94,7 +94,7 @@ export async function runValidate(paths: string[]): Promise<number> {
   if (sawRejected) return 1;
   if (sawDowngraded) return 2;
 
-  // An empty green is the cardinal sin here (CLAUDE.md Rule 9): validating
+  // An empty green is the cardinal sin here (AGENTS.md Rule 9): validating
   // zero files is not the same claim as validating N files and finding them
   // all fine. Fail loud rather than print "ok" for a check that checked
   // nothing — chosen over rewording the line because a non-zero exit is what

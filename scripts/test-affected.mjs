@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Spec 2026-10-20 §4.1 (human ruling, session f3a75a90): `npm test` runs the tests a change touches, chosen by code
-// (CLAUDE.md Rule 5), and says what it chose and why. Everything is `npm run test:full`; the release gate is
+// (AGENTS.md Rule 5), and says what it chose and why. Everything is `npm run test:full`; the release gate is
 // `npm run verify` (spec §4.2).
 //
 //   node scripts/test-affected.mjs [--base <ref>] [--dry-run] [--full [--force]] [--rerun-failed] [-- <vitest args>]
@@ -12,7 +12,7 @@
 // runs it. A data file under tests/ or web/tests/ selects the tests and helpers that name it, else the whole suite.
 //
 // Tiers (spec 2026-10-20 §11; human ruling 2026-11-24, spec 2026-11-24-test-time-analysis.md §2-§3, 「同意你的建议」;
-// CLAUDE.md Rule 18):
+// AGENTS.md Rule 18):
 //   (default) `npm test`, per patch set AND per merge into main: changed test files, the mirror directory (above
 //             MIRROR_MAX test files, only its tests named after the changed module; spec §12), tests that import a changed
 //             file directly (distance 1, type-only imports dropped), and the catalogue tables when errors.ts or a locale

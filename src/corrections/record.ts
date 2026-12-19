@@ -83,7 +83,7 @@ export const CORRECTION_ROW_INVALID = "correction-row-invalid";
  * ⚠️ It refuses rather than normalising `""` to absent. Coercing would let
  * someone who left the box empty believe they had said something, and the
  * field it silently drops is the one A' §4.3 calls the most valuable in the
- * row (CLAUDE.md Rule 12: fail loud).
+ * row (AGENTS.md Rule 12: fail loud).
  */
 export async function recordNewCorrection(
   dir: string,

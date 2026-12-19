@@ -11,7 +11,7 @@ import { sessionFor } from "./fixtures/auth.js";
  * serving the control plane: everything before this booted it from a fixture.
  *
  * Every one of them relocates the control root through ORCA_CONTROL_DIR into a temp directory
- * (CLAUDE.md Rule 17). A criterion that wrote into a person's real ~/.orca would be unacceptable
+ * (AGENTS.md Rule 17). A criterion that wrote into a person's real ~/.orca would be unacceptable
  * even if it only wrote one line, so the variable is set on every call and never omitted.
  */
 

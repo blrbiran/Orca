@@ -46,7 +46,7 @@ describe("undoHowIsExecutable — exclusivity examples for each clause", () => {
 });
 
 describe("undoHowIsExecutable — isArgShaped sub-branches each have a mutation-killing input", () => {
-  // CLAUDE.md Rule 9: a criterion never seen red is not a criterion. Each of
+  // AGENTS.md Rule 9: a criterion never seen red is not a criterion. Each of
   // isArgShaped's includes("="), includes("*"), and FILE_NAME.test(token)
   // clauses can be deleted with the suite staying green unless something
   // reaches it exclusively. Each input below reaches exactly one of the

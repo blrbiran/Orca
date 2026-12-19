@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /**
- * CLAUDE.md Rule 17 and spec 2026-10-15 §4.2: ccloop caches agent catalogs outside the repository. Every ccloop this
+ * AGENTS.md Rule 17 and spec 2026-10-15 §4.2: ccloop caches agent catalogs outside the repository. Every ccloop this
  * suite spawns inherits this directory (execFile without `env` passes process.env), inside this file's scoped TMPDIR.
  *
  * It also points CODEX_HOME at an empty dir under the same TMPDIR: a codex installation with configDir null reads

@@ -3,7 +3,7 @@
  * are facts of the driver (execution driver spec §5.1); each run's mode, base and landing come from its drive record.
  * For a keep group, merging into main and pushing are a person's: shown as waiting on a person, never as queued, and
  * this panel has no button for either. For a group whose integration is not keep, merging and pushing are Orca's per
- * docs/superpowers/specs/2026-10-08-integration-and-panel-fixes-design.md (CLAUDE.md Rule 15 governs agents developing
+ * docs/superpowers/specs/2026-10-08-integration-and-panel-fixes-design.md (AGENTS.md Rule 15 governs agents developing
  * Orca, not Orca at runtime): the area shows the scheme, where its integration stands, and an owner's Retry and Resolve.
  */
 import { useContext } from "react";

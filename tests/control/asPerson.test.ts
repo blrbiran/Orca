@@ -157,7 +157,7 @@ describe("a person-token command Orca prints carries --as-person (#609)", () => 
   });
 
   it("the scan names a token command without the flag, and passes it with the flag or through asPerson", () => {
-    // The scan has to be seen red before its green means anything (CLAUDE.md Rule 9).
+    // The scan has to be seen red before its green means anything (AGENTS.md Rule 9).
     expect(unflaggedTokenCommands("src/x.ts", "const a = `next: orca group set-limit ${g} --limit 5`;")).toEqual(["src/x.ts:1: orca group set-limit ${…} --limit 5"]);
     expect(unflaggedTokenCommands("src/x.ts", "const a = `next: orca group set-limit ${g} --limit 5 --as-person`;")).toEqual([]);
     expect(unflaggedTokenCommands("src/x.ts", "const a = `next: ${asPerson(`orca group set-limit ${g} --limit 5`)}  (why)`;")).toEqual([]);

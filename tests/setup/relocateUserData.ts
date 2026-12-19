@@ -5,7 +5,7 @@ import { afterAll, expect } from "vitest";
 import { socketSafeTmpBase } from "./socketSafeTmp.js";
 
 /**
- * 🔴 CLAUDE.md Rule 17, enforced mechanically rather than remembered.
+ * 🔴 AGENTS.md Rule 17, enforced mechanically rather than remembered.
  *
  * `orca panel` mounts the control plane by default (ruling R1) and its state lives under
  * `~/.orca/control/<repoKey>` unless `ORCA_CONTROL_DIR` says otherwise (ruling R2). Both are right
@@ -133,6 +133,6 @@ afterAll(() => {
   const note = externalWriterNote(diff);
   if (note) process.stderr.write(`${note}\n`);
   if (process.env.ORCA_TEST_ALLOW_LIVE_PANEL === "1" && note !== "") return;
-  expect(after, `the real ~/.orca changed during this test file (CLAUDE.md Rule 17): a test wrote it, or another process did. Runtime artifacts of the store (service-lock, recovery-lock, retired-lock-*, control.sock, *.sqlite-wal/-shm, panel logs/panel.json/panel.lock) are excluded by shape (#588); run-state directories (<key>.runs, <key>.workspaces, artifacts, checkpoints, projections) are compared by their top-level entries only (#338)`).toEqual(userDataBefore);
-  expect(realServiceDefinitions(), "this test file touched the real service definition (CLAUDE.md Rule 17)").toEqual(definitionsBefore);
+  expect(after, `the real ~/.orca changed during this test file (AGENTS.md Rule 17): a test wrote it, or another process did. Runtime artifacts of the store (service-lock, recovery-lock, retired-lock-*, control.sock, *.sqlite-wal/-shm, panel logs/panel.json/panel.lock) are excluded by shape (#588); run-state directories (<key>.runs, <key>.workspaces, artifacts, checkpoints, projections) are compared by their top-level entries only (#338)`).toEqual(userDataBefore);
+  expect(realServiceDefinitions(), "this test file touched the real service definition (AGENTS.md Rule 17)").toEqual(definitionsBefore);
 });

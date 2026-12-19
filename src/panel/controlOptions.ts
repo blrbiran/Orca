@@ -9,7 +9,7 @@ import { controlRepoKey } from "../control/repoKey.js";
  *
  * It performs no I/O and creates nothing. That is deliberate: the answers are needed while arguments
  * are still being parsed, and a function that only computes strings can be judged without a criterion
- * ever reaching a real ~/.orca (CLAUDE.md Rule 17).
+ * ever reaching a real ~/.orca (AGENTS.md Rule 17).
  */
 
 /** spec §6. Chosen here rather than at the call site so a criterion can name the number. */

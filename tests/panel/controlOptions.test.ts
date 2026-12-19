@@ -8,7 +8,7 @@ import { controlRepoKey } from "../../src/control/repoKey.js";
  * Assembly plan Task 1. This module is the single place that decides whether the control plane
  * mounts and where its state lives, so every judgement below is about a decision, never about a
  * file: `resolveControlOptions` performs no I/O, which is what lets the home-directory fallback be
- * asserted at all without a criterion reaching into a person's real ~/.orca (CLAUDE.md Rule 17).
+ * asserted at all without a criterion reaching into a person's real ~/.orca (AGENTS.md Rule 17).
  */
 
 const repo = (key: string) => ({ projectKey: key, path: `/tmp/${key}` });
