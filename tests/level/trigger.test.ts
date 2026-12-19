@@ -34,11 +34,8 @@ describe("decide (D spec section 4)", () => {
     });
   });
 
-  it("does not ask again once this band has a checkpoint (spec 9, item 10)", () => {
-    expect(decide(reading(340_000, 5), CONFIGURED, { path: "/r/x.json", band: 1 }, WRITE)).toEqual({
-      kind: "inform",
-      text: "orca level: 340005 of 1000000 tokens (T1 330000, T2 450000). A checkpoint for this band is at /r/x.json.",
-    });
+  it("says nothing once this band has a checkpoint (spec 9 item 10; Rule 6 as ruled 2026-12-19, #709)", () => {
+    expect(decide(reading(340_000, 5), CONFIGURED, { path: "/r/x.json", band: 1 }, WRITE)).toEqual({ kind: "silent" });
   });
 
   it("past T2 a band-1 checkpoint does not cover: breach, still asking for a checkpoint", () => {
@@ -47,12 +44,17 @@ describe("decide (D spec section 4)", () => {
     expect(d.kind !== "silent" && d.text.endsWith(WRITE)).toBe(true);
   });
 
-  it("past T2 with a band-2 checkpoint: breach pointing at it, without asking to write again", () => {
-    expect(decide(reading(460_000, 0), CONFIGURED, { path: "/p2", band: 2 }, WRITE)).toEqual({
+  it("past T2 with a band-2 checkpoint: silent (the overrun is recorded; work goes on)", () => {
+    expect(decide(reading(460_000, 0), CONFIGURED, { path: "/p2", band: 2 }, WRITE)).toEqual({ kind: "silent" });
+  });
+
+  it("past T2 without one: asks for the checkpoint and to keep working, never to stop (#709)", () => {
+    const d = decide(reading(460_000, 0), CONFIGURED, null, WRITE);
+    expect(d).toEqual({
       kind: "breach",
       text:
-        "orca level: 460000 of 1000000 tokens (T1 330000, T2 450000) is past T2, the session limit. " +
-        "A checkpoint for this band is at /p2: hand off now.",
+        "orca level: 460000 of 1000000 tokens (T1 330000, T2 450000) is past T2. Write a checkpoint (it records this overrun), " +
+        "tell the person once, and keep working unless they ask for a new session. WRITE-COMMAND",
     });
   });
 

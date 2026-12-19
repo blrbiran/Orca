@@ -24,9 +24,9 @@ Define a success check that a command can decide by exit status. Iterate until t
 
 Use models for classification, drafting, summarization, and extraction. Put routing, retries, deterministic transforms, scheduling, dependency and write-set checks, and ledger validation in code.
 
-## Rule 6 — Context budgets are not advisory
+## Rule 6 — Context thresholds are checkpoint triggers
 
-For Orca development, look up the task and session thresholds (T1 and T2) in `.orca/level.json` and its defaults in `src/level/config.ts`; do not copy the numbers here. These thresholds measure context-window occupancy, not cumulative token spend or a dispatched task's grant. As a limit approaches, summarize and start fresh. Disclose any breach rather than silently continuing. Report spend only when the tool supplies it (Rule 14).
+For Orca development, look up the thresholds (T1 and T2) in `.orca/level.json` and its defaults in `src/level/config.ts`; do not copy the numbers here. They measure context-window occupancy, not cumulative token spend or a dispatched task's grant. At each threshold write the checkpoint the level hook asks for; past T2, also tell the person once. Then keep working: start a new session only when the person asks or when you can no longer describe the current state (Rule 10). Report spend only when the tool supplies it (Rule 14).
 
 ## Rule 7 — Surface conflicts
 

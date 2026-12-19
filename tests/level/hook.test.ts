@@ -53,10 +53,11 @@ describe("orca dev level --hook claude-code (D spec 3 delivery shim, 4)", () => 
     expect(text).toContain(`'--session' '${SESSION}' '--transcript' '${s.transcriptPath}'`);
   });
 
-  it("does not ask again when this session's band already has a checkpoint", async () => {
+  it("says nothing once this session's band already has a checkpoint (Rule 6 ruling 2026-12-19, #709)", async () => {
     const s = await setup(330_000);
-    const path = await putCheckpoint(s.repo, "orca-dev-0a1b2c3d.json", checkpointFixture());
-    expect(context(await levelHookClaudeCode(s.stdin))).toContain(`A checkpoint for this band is at ${path}.`);
+    expect(context(await levelHookClaudeCode(s.stdin))).toContain("Write a checkpoint now.");
+    await putCheckpoint(s.repo, "orca-dev-0a1b2c3d.json", checkpointFixture());
+    expect(await levelHookClaudeCode(s.stdin)).toBe("");
   });
 
   it("says nothing to a subagent's tool call, whose stdin carries the parent's session and transcript (final review I3)", async () => {
@@ -64,7 +65,7 @@ describe("orca dev level --hook claude-code (D spec 3 delivery shim, 4)", () => 
     // transcript_path; only agent_id and agent_type tell it apart. Past the parent's T1 with no checkpoint,
     // the main session is asked to write one — the subagent must not be asked to write the parent's.
     const s = await setup(450_000);
-    expect(context(await levelHookClaudeCode(s.stdin))).toContain("Write a checkpoint and hand off now;");
+    expect(context(await levelHookClaudeCode(s.stdin))).toContain("is past T2. Write a checkpoint (it records this overrun)");
     const subagent = JSON.stringify({ ...JSON.parse(s.stdin), agent_id: "a0fdd46fd31394cf6", agent_type: "general-purpose" });
     expect(await levelHookClaudeCode(subagent)).toBe("");
   });
@@ -107,8 +108,9 @@ describe("orca dev level --hook claude-code (D spec 3 delivery shim, 4)", () => 
     process.env.CLAUDE_PROJECT_DIR = project.repo;
     const stdin = JSON.stringify({ session_id: SESSION, transcript_path: project.transcriptPath, cwd: elsewhere.repo });
     expect(context(await levelHookClaudeCode(stdin))).toContain(`'--repo' '${project.repo}' '--session'`);
-    const path = await putCheckpoint(project.repo, "orca-dev-0a1b2c3d.json", checkpointFixture());
-    expect(context(await levelHookClaudeCode(stdin))).toContain(`A checkpoint for this band is at ${path}.`);
+    // The project's checkpoint covers the band (silent); read from the other repository, its invalid config would speak.
+    await putCheckpoint(project.repo, "orca-dev-0a1b2c3d.json", checkpointFixture());
+    expect(await levelHookClaudeCode(stdin)).toBe("");
   });
 
   it("without CLAUDE_PROJECT_DIR resolves the repository from the stdin cwd: its top level, or the cwd itself outside git", async () => {

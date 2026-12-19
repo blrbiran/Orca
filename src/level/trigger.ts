@@ -72,18 +72,17 @@ export function decide(
 
   if (band === 0) return { kind: "silent" };
 
+  // AGENTS.md Rule 6 (2026-12-19 ruling, tester #709): T1 and T2 are checkpoint triggers, not stop lines. A band that
+  // already has its checkpoint needs nothing, so the hook says nothing (every tool call would otherwise repeat it);
+  // past T2 the agent writes the band-2 checkpoint, discloses the overrun once, and keeps working unless the person
+  // asks for a new session.
+  if (covering !== null && covering.band >= band) return { kind: "silent" };
   const head = `orca level: ${level} of ${input.windowTokens} tokens (T1 ${effective.t1}, T2 ${effective.t2})`;
   if (band === 2) {
-    if (covering !== null && covering.band >= band) {
-      return { kind: "breach", text: `${head} is past T2, the session limit. A checkpoint for this band is at ${covering.path}: hand off now.` };
-    }
     return {
       kind: "breach",
-      text: `${head} is past T2, the session limit. Write a checkpoint and hand off now; this overrun is recorded in the checkpoint. ${writeCommand}`,
+      text: `${head} is past T2. Write a checkpoint (it records this overrun), tell the person once, and keep working unless they ask for a new session. ${writeCommand}`,
     };
-  }
-  if (covering !== null && covering.band >= band) {
-    return { kind: "inform", text: `${head}. A checkpoint for this band is at ${covering.path}.` };
   }
   return { kind: "write", text: `${head}. Write a checkpoint now. ${writeCommand}` };
 }
