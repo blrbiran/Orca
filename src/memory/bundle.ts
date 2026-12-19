@@ -12,6 +12,7 @@ import { CCMEM_TASK_EXPORT_MAX_BYTES, parseCcmemRunExport, parseCcmemTaskExport 
  * The rules that matter here:
  * - the selection is a pure function of ccmem's answer (pinned, trust, updated_at, id), so a retry inside the run is
  *   byte-identical and two runs of the same task on the same store agree;
+ * - only the target project's rows (#700: global rows are the person's session rules, not task knowledge);
  * - `retrieval_only` rows stay out, except an `orca-correction` row ("do not do that again" is exactly what the run
  *   needs);
  * - over the size cap the bundle is **dropped** with an error on the run, never truncated and never a refused envelope;
@@ -52,6 +53,10 @@ function renderRow(record: MemoryRecord): string {
 export function selectMemoryRows(rows: readonly MemoryRecord[], budgetTokens: number, preserveRank = false): MemoryRecord[] {
   const seen = new Set<string>();
   const ranked = rows
+    // #700 (spec 2026-12-19-run-bundle-task-knowledge-design.md rev2 D1): a run gets the target project's knowledge only.
+    // Global rows are the person's rules for working with an assistant ("reply in Chinese", how to report, how to
+    // delegate) -- the same 15 for every task, precision 0.18 -- and a dispatched worker must not follow them.
+    .filter((record) => record.scope === "project")
     .filter((record) => !record.tags.includes("retrieval_only") || record.tags.includes("orca-correction"))
     .filter((record) => (seen.has(record.ref) ? false : (seen.add(record.ref), true)));
   if (!preserveRank) ranked.sort((a, b) =>

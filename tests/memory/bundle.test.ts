@@ -16,8 +16,8 @@ afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force
 
 const row = (id: number, over: Partial<MemoryRecord> = {}): MemoryRecord => ({
   ref: String(id),
-  scope: "global",
-  projectKey: null,
+  scope: "project",
+  projectKey: "github.com/acme/x",
   kind: "rule",
   content: `memory ${id}`,
   tags: [],
@@ -66,6 +66,15 @@ describe("the run's memory bundle (#417/#418)", () => {
     expect(memoryBundleOf([], 1200)).toEqual({ bundle: null });
   });
 
+  // #700 rev2 D1: a run gets the target project's knowledge only; a global row -- however trusted or pinned -- is the
+  // person's session rule. Mutation: drop the scope filter in selectMemoryRows -> the global row leads the bundle, red.
+  it("admits only the target project's rows; only global rows is no bundle, not an error", () => {
+    const global = row(1, { scope: "global", projectKey: null, pinned: true, trust: 1, content: "reply in Chinese" });
+    const project = row(2, { content: "the CLI's tests need NOTES_HOME set" });
+    expect(memoryBundleOf([global, project], 1200).bundle?.ids).toEqual([2]);
+    expect(memoryBundleOf([global], 1200)).toEqual({ bundle: null });
+  });
+
   // Ruling (session fe392bdd): the two legacy reads become one time-qualified snapshot. Keep the same payload witness.
   it("reads one qualified export and maps the sha256 ccloop will verify", async () => {
     const root = mkdtempSync(join(tmpdir(), "orca-bundle-"));
@@ -85,9 +94,10 @@ process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key
 `);
     chmodSync(bin, 0o755);
     const produced = await produceMemoryBundle({ ccmemBin: bin, env: process.env, cwd: root, budgetTokens: 1200, timeoutMs: 20_000 });
-    expect(produced.bundle?.ids).toEqual([11, 12]);
+    // #700: the export carries both scopes; the bundle keeps the project's row only.
+    expect(produced.bundle?.ids).toEqual([11]);
     expect(produced.bundle?.text).toContain("project memory");
-    expect(produced.bundle?.text).toContain("global memory");
+    expect(produced.bundle?.text).not.toContain("global memory");
   });
 
   it("omits optional run memory from a legacy ccmem that silently ignores the freshness flag", async () => {

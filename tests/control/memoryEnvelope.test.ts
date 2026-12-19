@@ -51,7 +51,7 @@ const goal = readFileSync(0,'utf8');
 const id = { 'write amber': 43, 'write cobalt': 61 }[goal];
 if (!id || Object.values(process.env).includes(goal)) process.exit(65);
 process.stdout.write(JSON.stringify({version:'orca-task-memory-v1',project_key:'github.com/acme/x',exported_at:1,
-  memories:[{id,scope:'global',project_key:null,type:'rule',content:'specific to '+goal,pinned:0,source:'user_explicit',trust_score:0.9,tags:null,created_at:1,updated_at:1}]}));
+  memories:[{id,scope:'project',project_key:'github.com/acme/x',type:'rule',content:'specific to '+goal,pinned:0,source:'user_explicit',trust_score:0.9,tags:null,created_at:1,updated_at:1}]}));
 `);
   for (const [taskId,id] of [["amber",43],["cobalt",61]] as const) {
     const t=await driverHarness([{taskId,loop:loop(taskId)}],{memory:true});
