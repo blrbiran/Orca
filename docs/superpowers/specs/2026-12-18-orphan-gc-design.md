@@ -572,3 +572,45 @@ Appended 2026-12-18. Each item was checked against `main @ ae7ca3a63` before act
 | 6 export order, super-journal, pruning | accepted | R3.6 |
 | 7 one owner for removed ids; >64 bumps | yes: four callers | R3.7 |
 | 8 v1 drop, shared prefix constant | accepted | R3.8 |
+
+## R4 Correction (2026-12-19 night, Orca session `720b1b8c`, base `f777f818`): usage events whose run is gone are removed at every writable open; the gc FK repair is retired (supersedes §4.3's repair and "The automatic pass never repairs FK violations", Slice A's "FK repair")
+
+Human ruling 2026-12-19 night (agent recommendation accepted).
+
+**Failing observation (tester, 55th round, #670).** `orca doctor --storage` keeps `control-references: fail` for two
+`usage_events` rows whose run is gone; `orca gc --orphans` plans `fkRepair: 2`, the automatic pass never repairs them
+(§4.3), so the fail stays until a person runs `orca gc --orphans --apply`.
+
+**Why the design changes.** The control store opens with `PRAGMA foreign_keys=ON` (`src/control/store.ts:108`) and
+`usage_events.run_id REFERENCES runs(id)` (`src/control/migrations.ts:23`), so the current code cannot create such a row:
+every one is history (rows deleted with enforcement off). §4.3 itself says a usage event without a run "can never be
+applied to the ledger" (`usageLedger.ts` reads events only by an existing run). Rows that are garbage by definition and
+cannot recur are a one-time repair, not a recurring maintenance step with a plan/expect/apply protocol and a person in
+the loop. Orca already has the pattern: `settledHandoffOutboxRepair` (`src/control/migrations.ts`) runs an idempotent
+statement at every writable open, without a schema step, so a revert needs no store restore.
+
+**Design.**
+- C1. `migrations.ts` exports `orphanUsageEventRepair = DELETE FROM usage_events WHERE NOT EXISTS (SELECT 1 FROM runs
+  WHERE runs.id = usage_events.run_id)`; `openControlStore` runs it right after `settledHandoffOutboxRepair`, in the same
+  open transaction. Cost: one pass over `usage_events` with a primary-key probe of `runs` per row, at panel open only
+  (164 rows on the development store); 0 rows deleted after the first open.
+- C2. The gc FK repair is removed: `OrphanPlan.fkRepair`, `OrphanGcResult.fkRepair/fkRepaired`, the `expectFk` apply
+  argument and its CLI/web plumbing, and the `usage events whose run is gone` CLI line. `fkViolations` keeps only the
+  violations it reports (`notRepaired`, unchanged: listed by `gc --orphans` and failed by `doctor --storage` with their
+  "inspect" fix). The panel's `gc/orphans` endpoint still **accepts** an `expectFk` field from an older CLI and ignores
+  it (the CLI in the repository and the released panel can differ between `npm run build` and `release use`); nothing
+  sends it any more.
+- C3. Visible change: `orca gc --orphans --json` loses `fkRepair` (and `fkRepaired` after an apply). Recorded in the
+  handoff and reported to the tester.
+
+**Invariants.** I-C1: after a writable open no `usage_events` row lacks its run. I-C2: no row whose run exists is touched.
+I-C3: other foreign-key violations are still reported, never repaired.
+
+**Tests (each names its mutation).** T-C1 a store with a usage event whose run is gone (inserted with foreign keys off)
+and one whose run exists: after `openControlStore` the first is gone, the second remains, `foreign_key_check` is empty.
+Mutation: skip the statement at open. T-C2 the same store opened twice: the second open deletes nothing (idempotent).
+T-C3 a non-usage FK violation (e.g. a `work_items` row of a missing group) still appears in `gc --orphans` `notRepaired`
+and `doctor --storage` fails it. Mutation: widen the delete to every violating table. T-C4 the socket accepts a body
+with `expectFk` and applies as before. Mutation: drop `expectFk` from the accepted keys (400 query-invalid).
+
+**Rollback.** No schema step; an older artifact simply has nothing left to repair.
