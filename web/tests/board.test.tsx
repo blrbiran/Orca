@@ -35,11 +35,11 @@ describe("board columns (kanban spec §4)", () => {
       [{ orchestration: { ...queued, state: "started" } }, "running"],
       [{ executionPending: true, orchestration: { ...queued, state: "started" } }, "running"],
       [{ state: "running" }, "running"],
-      [{ counts: { idle: 1, running: 0, waiting: 0, blocked: 1, done: 0 } }, "needs-you"],
+      [{ counts: { idle: 1, running: 0, waiting: 0, blocked: 1, done: 0 }, needsYou: true }, "needs-you"],
       // Ruling: human 2026-11-10 (session 9179cdad, #218): was "needs-you"; a plain pause waits to be resumed, like a queued group.
       [{ stopMode: "pause", stopState: "paused" }, "queued"],
       [{ state: "running", stopMode: "pause", stopState: "paused" }, "queued"],
-      [{ stopMode: "pause", stopState: "paused", counts: { idle: 1, running: 0, waiting: 0, blocked: 1, done: 0 } }, "needs-you"],
+      [{ stopMode: "pause", stopState: "paused", counts: { idle: 1, running: 0, waiting: 0, blocked: 1, done: 0 }, needsYou: true }, "needs-you"],
       [{ completion: { done: 2, total: 2 } }, "done"],
       [{ completion: { done: 2, total: 2 }, archived: true }, "archived"],
       // A ready group confirmed before start-on-confirm: queued until anything ran.
@@ -190,7 +190,7 @@ describe("the system-debug badge (#58)", () => {
 
   // Issue #218: a paused card says "Paused" once (its badge), and a paused card with a blocked task names the block, not the pause.
   it("says a pause once, and gives a paused card's real reason when it needs the person", () => {
-    const groups = [g({ groupId: "p", stopMode: "pause", stopState: "paused" }), g({ groupId: "pb", stopMode: "pause", stopState: "paused", counts: { idle: 0, running: 0, waiting: 0, blocked: 1, done: 0 } })];
+    const groups = [g({ groupId: "p", stopMode: "pause", stopState: "paused" }), g({ groupId: "pb", stopMode: "pause", stopState: "paused", counts: { idle: 0, running: 0, waiting: 0, blocked: 1, done: 0 }, needsYou: true })];
     render(<BoardView groups={groups} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
     const plain = screen.getByTestId("board-card-p");
     expect(plain.textContent!.split("paused").length - 1).toBe(1);
@@ -227,8 +227,8 @@ describe("the system-debug badge (#58)", () => {
 describe("the status light (H8)", () => {
   it("is red when the group needs you, green with a run going, amber when started or queued with none going, dim otherwise", () => {
     const cases: Array<[Partial<GroupSummaryV1>, string]> = [
-      [{ counts: { idle: 1, running: 0, waiting: 0, blocked: 1, done: 0 } }, "failed"],
-      [{ state: "blocked" }, "failed"],
+      [{ counts: { idle: 1, running: 0, waiting: 0, blocked: 1, done: 0 }, needsYou: true }, "failed"],
+      [{ state: "blocked", needsYou: true }, "failed"],
       [{ state: "running", counts: { idle: 1, running: 1, waiting: 0, blocked: 0, done: 0 } }, "running"],
       // mutation: a running-column group is always green -> a started group with nothing going reads running, red
       [{ orchestration: { ...queued, state: "started" } }, "waiting"],
@@ -244,7 +244,7 @@ describe("the status light (H8)", () => {
 
   it("sits on board cards and Tasks list cards, aria-hidden, leaving each card's name as its text", () => {
     const running = g({ groupId: "run1", state: "running", counts: { idle: 1, running: 1, waiting: 0, blocked: 0, done: 0 } });
-    const stuck = g({ groupId: "stuck", state: "blocked" });
+    const stuck = g({ groupId: "stuck", state: "blocked", needsYou: true });
     render(<BoardView groups={[running, stuck]} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
     const led = (testId: string) => screen.getByTestId(testId).querySelector(".led");
     // mutation: drop the light from BoardCard -> null, red

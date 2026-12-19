@@ -200,7 +200,7 @@ it("discards a confirmation observation if overview fails after evaluating it", 
     expect(result.status).toBe(200);
     const draft = draftOf(JSON.parse(result.text));
     expect(draft).toMatchObject({ awaitingConfirm: "defaults-missing" });
-    expect(draft).not.toHaveProperty("needsYou");
+    expect(draft).toHaveProperty("needsYou", true); // #668: an unreadable group is an Overview issue, so it needs the person
     expect(evaluated).toBe(2);
   } finally { db.prepare = original; }
 });
@@ -241,7 +241,7 @@ it("keeps earlier and global attention when a later draft fails after emitting a
   expect(summary.status).toBe(200);
   const late = JSON.parse(summary.text).groups.find((row: { groupId: string }) => row.groupId === "late");
   expect(late).toMatchObject({ groupId: "late", awaitingConfirm: "limited" });
-  expect(late).not.toHaveProperty("needsYou");
+  expect(late).toHaveProperty("needsYou", true); // #668
 });
 
 it("leaves final attention schema refusal outside the per-group recovery boundary", async () => {
@@ -398,7 +398,7 @@ it.each(modes)("falls back to the review problem when overview rejects work owne
   expect(view.unreadable ?? []).toEqual([]);
   expect(view.groups).toHaveLength(1);
   expect(view.groups[0]).toMatchObject({ groupId: "g", groupProblem: { code: "requirement-review-not-passed:unfunded", why: "unfunded" } });
-  expect(view.groups[0]).not.toHaveProperty("needsYou");
+  expect(view.groups[0]).toHaveProperty("needsYou", true); // #668
   h.counters!.reset();
   const compact = await h.get("work-health");
   expect(membershipQueries(h.counters!)).toEqual(indexed ? ["indexed", "indexed"] : ["live", "live"]);

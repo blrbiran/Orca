@@ -23,31 +23,12 @@ export const GROUP_FILTERS = ["all", "not-started", "running", "attention", "don
 export type GroupFilter = (typeof GROUP_FILTERS)[number];
 export const GROUP_FILTER_KEY = "orca.panel.groupFilter";
 
-/**
- * Spec §6.4 rule 2: a blocked task, a recovery blocker, a blocked claim, a blocked group, or a stop still settling.
- * Kanban spec 2026-10-20 §3.1: also an automatic start refused again and again (needs-you for this group only).
- */
+/** Spec §6.4 rule 2 (kanban spec 2026-10-20 §3.1): whether the group needs the person -- decided by the server. */
 export function needsAttention(summary: GroupSummaryV1): boolean {
-  // Tester follow-up K, item 1: the server's one needs-you rule (src/panel/controlOverview.ts, PROBLEM_KINDS) -- the same
-  // rows Overview lists -- decides whenever it is sent. What follows is only the fallback for a summary without it (a
-  // group the overview could not read, an older server, a literal fixture).
-  if (typeof summary.needsYou === "boolean") return summary.needsYou;
-  // System debug task spec 2026-10-21 §3.5: a blocked task the escalation ladder is still working on is Orca's, not yours.
-  const escalating = (summary.escalation ?? []).filter((entry) => entry.state !== "exhausted").length;
-  // Issue #218 (human ruling 2026-11-10): a pause the person asked for is a state, not a request for them; only a stop
-  // still settling is. A paused group with a blocked task or a recovery blocker still needs them through those clauses.
-  // Tester follow-up L (K2's Web fallback): the older-summary facts the server's rule would have counted -- a
-  // requirement waiting on the person, a review that did not pass, a pause waiting for a decision.
-  const requirement = summary.requirement;
-  return (summary.counts?.blocked ?? 0) - escalating > 0 || summary.recoveryBlockerCount > 0 || summary.claimBlocked || summary.state === "blocked"
-    || (summary.stopState != null && summary.stopState !== "handoff-complete" && summary.stopState !== "paused")
-    || summary.orchestration?.refusal?.persistent === true
-    || (requirement !== undefined && (requirement.usageUnknown || requirement.blockedRun !== null || requirement.waiting !== null
-      || requirement.reasonCode !== null || requirement.exportState === "conflict"))
-    || summary.requirementReview?.problem !== undefined
-    || (summary.card?.budgetAlerts?.waitingDecision ?? 0) > 0
-    // Tester follow-up E §5 (#241): a group whose final tree failed its acceptance waits for a recheck, a waiver or a fix.
-    || summary.acceptance?.result === "failed";
+  // Tester follow-up K item 1 and #668: the server's one needs-you rule (src/panel/controlOverview.ts, PROBLEM_KINDS) --
+  // the same rows Overview lists, a group it could not read included -- is the only rule. Every summary the panel serves
+  // carries it; a summary without it (none is served) does not need you.
+  return summary.needsYou === true;
 }
 
 export function groupCategory(summary: GroupSummaryV1): GroupCategory {

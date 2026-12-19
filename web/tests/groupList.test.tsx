@@ -17,7 +17,7 @@ const g = (groupId: string, over: Partial<GroupSummaryV1> = {}): GroupSummaryV1 
   recoveryBlockerCount: 0, completion: { done: 0, total: 1 }, counts: { ...zero, idle: 1 }, archived: false, ...over,
 });
 const GROUPS = [
-  g("n1"), g("r1", { state: "running", counts: { ...zero, running: 1 } }), g("a1", { counts: { ...zero, blocked: 1 } }),
+  g("n1"), g("r1", { state: "running", counts: { ...zero, running: 1 } }), g("a1", { counts: { ...zero, blocked: 1 }, needsYou: true }),
   g("d1", { completion: { done: 1, total: 1 }, counts: { ...zero, done: 1 } }), g("x1", { archived: true }),
 ];
 const nav = () => screen.getByRole("navigation", { name: "Control groups" });
@@ -66,7 +66,7 @@ describe("the group list (spec §6.4)", () => {
 
   it("draws one card per group: id and state as its name, goal, progress, status chip, attention badge, branch and when it changed", () => {
     const onSelect = vi.fn();
-    render(<GroupList groups={[g("g", { goal: "Ship the export", completion: { done: 1, total: 3 }, counts: { ...zero, blocked: 1, done: 1, idle: 1 }, branch: "orca/g", updatedAt: NOW - 5 * 60_000 })]}
+    render(<GroupList groups={[g("g", { goal: "Ship the export", completion: { done: 1, total: 3 }, counts: { ...zero, blocked: 1, done: 1, idle: 1 }, needsYou: true, branch: "orca/g", updatedAt: NOW - 5 * 60_000 })]}
       selected={null} onSelect={onSelect} now={NOW} />);
     const card = screen.getByRole("button", { name: "g · ready · 1/3 done" });
     expect(card.textContent).toContain("Ship the export");

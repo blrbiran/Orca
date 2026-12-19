@@ -48,7 +48,7 @@ describe("tester #288: a stop leads the group card's state line", () => {
   });
 
   it("keeps needs-you a category chip beside it, not a state", () => {
-    render(<GroupList groups={[g({ stopMode: "handoff", stopState: "handoff-pending", recoveryBlockerCount: 1 })]} selected={null} onSelect={vi.fn()} now={NOW} />);
+    render(<GroupList groups={[g({ stopMode: "handoff", stopState: "handoff-pending", recoveryBlockerCount: 1, needsYou: true })]} selected={null} onSelect={vi.fn()} now={NOW} />);
     const card = screen.getByRole("button", { name: /^g · Stopping · review/ });
     expect(card.querySelector(".group-chip")!.textContent).toBe("Needs attention");
   });

@@ -16,6 +16,8 @@ const FAILED: GroupAcceptanceV1 = { tip: "c".repeat(40), result: "failed", comma
 const g = (acceptance?: GroupAcceptanceV1): GroupSummaryV1 => ({
   groupId: "g", repoId: "r", state: "review", commandRevision: 7, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0,
   completion: { done: 2, total: 2 }, counts: { idle: 0, running: 0, waiting: 0, blocked: 0, done: 2 }, executionPending: false,
+  // #668: as the server sends it (a failed acceptance is one of its problem rows); the Web re-derives nothing.
+  needsYou: acceptance?.result === "failed",
   ...(acceptance === undefined ? {} : { acceptance }),
 });
 

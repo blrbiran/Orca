@@ -79,7 +79,7 @@ function collectGroupAttention(store: ControlStore, source: Source, confirmDefau
 
 /**
  * The summary's `needsYou` for one group, from the overview's own problem rows. Undefined when a stored fact the
- * overview needs does not read (the overview lists that group as an issue instead); the page then keeps its fallback.
+ * overview needs does not read (the overview lists that group as an issue instead; callers then count it as needing you).
  */
 export function groupNeedsYou(store: ControlStore, groupId: string, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null): boolean | undefined {
   try {
@@ -88,26 +88,26 @@ export function groupNeedsYou(store: ControlStore, groupId: string, cache?: Grou
   } catch { return undefined; }
 }
 
-/** The summaries with `needsYou` set by the rule above (absent where the overview could not read the group). */
-export function withNeedsYou<T extends { groupId: string }>(store: ControlStore, groups: T[], confirmDefaults?: ImportDefaults | null): Array<T & { needsYou?: boolean }> {
-  return groups.map((group) => {
-    const needsYou = groupNeedsYou(store, group.groupId, undefined, confirmDefaults);
-    return needsYou === undefined ? group : { ...group, needsYou };
-  });
+/**
+ * The summaries with `needsYou` set by the rule above. A group the overview could not read is listed there as an issue,
+ * so it needs the person too (tester #668: the Web keeps no second rule for it).
+ */
+export function withNeedsYou<T extends { groupId: string }>(store: ControlStore, groups: T[], confirmDefaults?: ImportDefaults | null): Array<T & { needsYou: boolean }> {
+  return groups.map((group) => ({ ...group, needsYou: groupNeedsYou(store, group.groupId, undefined, confirmDefaults) ?? true }));
 }
 
 /**
  * Tester #393(b): the summary's needs-you flags taken from an overview read that already computed them, instead of a
  * second walk that re-reads every group. A group the overview lists takes its flag; one it could not read (an issue)
- * keeps no flag, as before; one it deliberately skipped (an archived or closed group) has no problem row.
+ * needs the person (#668); one it deliberately skipped (an archived or closed group) has no problem row.
  */
-export function withNeedsYouFromOverview<T extends { groupId: string }>(overview: Pick<OverviewV1, "groups" | "issues">, groups: T[]): Array<T & { needsYou?: boolean }> {
+export function withNeedsYouFromOverview<T extends { groupId: string }>(overview: Pick<OverviewV1, "groups" | "issues">, groups: T[]): Array<T & { needsYou: boolean }> {
   const needs = new Map(overview.groups.map((group) => [group.groupId, group.needsYou] as const));
   const unread = new Set(overview.issues.flatMap((issue) => issue.groupId === null ? [] : [issue.groupId]));
   return groups.map((group) => {
     const needsYou = needs.get(group.groupId);
     if (needsYou !== undefined) return { ...group, needsYou };
-    return unread.has(group.groupId) ? group : { ...group, needsYou: false };
+    return { ...group, needsYou: unread.has(group.groupId) };
   });
 }
 

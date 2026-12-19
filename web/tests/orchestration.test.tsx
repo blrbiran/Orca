@@ -51,8 +51,8 @@ describe("the group's way to starting on its own (kanban spec §3.1-§3.4)", () 
     expect(screen.getByTestId("orchestration-line").getAttribute("role")).toBe("alert");
     expect(screen.getByTestId("orchestration-line").textContent).toContain("refused 5 times in a row (recovery-blocked)");
     const summary = { groupId: "g", repoId: "r", state: "ready", commandRevision: 1, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 } as GroupSummaryV1;
-    // mutation: drop the orchestration clause in needsAttention -> "not-started", red
-    expect(groupCategory({ ...summary, orchestration: refused })).toBe("attention");
+    // #668: the server flags it (its persistent-refusal problem row); the list follows the flag.
+    expect(groupCategory({ ...summary, orchestration: refused, needsYou: true })).toBe("attention");
     expect(groupCategory({ ...summary, orchestration: o({ state: "backoff", refusal: { code: "x", count: 1, persistent: false } }) })).toBe("not-started");
   });
 

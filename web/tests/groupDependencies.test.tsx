@@ -78,7 +78,7 @@ describe("the group's Dependencies card (tester #327)", () => {
   it("names a queued prerequisite as waiting, and one needing a person as such", () => {
     showPanel(["p", "s"], [
       summaryOf("p", { state: "ready", orchestration: { mode: "run", state: "waiting-slot", waitingFor: [], refusal: null } }),
-      summaryOf("s", { state: "blocked" }),
+      summaryOf("s", { state: "blocked", needsYou: true }),
     ]);
     expect(stateOf("p").textContent).toBe("Queued");
     expect(stateOf("p").getAttribute("data-tone")).toBe("warn");
