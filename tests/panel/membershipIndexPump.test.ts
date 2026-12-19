@@ -5,11 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAdmissionGate } from "../../src/control/admissionGate.js";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { groupMembershipObjects } from "../../src/control/groupMembershipSchema.js";
+import { terminalCountObjects } from "../../src/control/terminalCountsSchema.js";
 import { applySetOrchestrationSettings } from "../../src/control/orchestrationCommands.js";
 import { openControlStore, readOnlySnapshot, type ControlStore } from "../../src/control/store.js";
 import { membershipIndexSetting } from "../../src/panel/controlAssembly.js";
 import { membershipStep, resetMembershipFailureLog } from "../../src/panel/orchestrationPump.js";
-import { readMembershipHealth } from "../../src/panel/panelHealth.js";
+import { readMembershipHealth, readMembershipReadHealth } from "../../src/panel/panelHealth.js";
 import { readOpenGroupSummary } from "../../src/panel/controlViews.js";
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { createHarness } from "./fixtures/controlPanel.js";
@@ -210,7 +211,55 @@ describe("the rollback is stop -> membership-exit -> setting off -> restart, and
     for (const object of [...groupMembershipObjects].reverse()) store.db.exec(`DROP ${object.kind} main.${object.name}`);
     expect(membershipStep(store, membershipIndexSetting(store)).kind).toBe("pending");
     for (const object of [...groupMembershipObjects].reverse()) store.db.exec(`DROP ${object.kind} main.${object.name}`);
+    // Tester #671: off, the terminal-count rows the drained index left are removed too; nothing derived remains.
+    expect(membershipStep(store, false)).toEqual({ kind: "removed", objects: terminalCountObjects.map(o => o.name) });
+    expect(store.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'derived_group_%'").all()).toEqual([]);
+  });
+});
+
+const derivedNames = () => [...terminalCountObjects, ...groupMembershipObjects].map(o => o.name);
+const derivedObjects = (store: ControlStore) => store.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'derived_group_%' ORDER BY name").all().map(row => String(row.name));
+
+describe("tester #671: an index that is off does not exist, and on again rebuilds it from nothing", () => {
+  // Mutation M671.1 (the off turn returns `skipped` without removing) -> the objects stay and the raw UPDATE writes a
+  // dirty row: red. Mutation M671.2 (removeGroupMembership leaves the terminal-count rows) -> derived_group_terminal*
+  // remain: red.
+  it("off: the next turn removes the installed index and its terminal-count rows once, and writes record nothing", async () => {
+    const store = await tempStore();
+    seedZeroQuestion({ store }, "g-open");
+    drain(store);
+    expect(derivedObjects(store)).toEqual([...derivedNames()].sort());
+    expect(membershipStep(store, false)).toEqual({ kind: "removed", objects: derivedNames() });
+    expect(derivedObjects(store)).toEqual([]);
+    store.db.exec("UPDATE groups SET body=body WHERE id='g-open'");
+    expect(derivedObjects(store)).toEqual([]);
     expect(membershipStep(store, false)).toEqual({ kind: "skipped" });
-    expect(store.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'derived_group_membership%'").all()).toEqual([]);
+  });
+
+  // Mutation M671.3 (readMode answers `indexed` whenever the setting is on) -> the first reading after re-enabling says
+  // indexed while the projection is incomplete: red.
+  it("on again: the index is rebuilt by install and backfill, and health says legacy until it is complete", async () => {
+    const store = await tempStore();
+    seedZeroQuestion({ store }, "g-open");
+    seedZeroQuestion({ store }, "g-terminal");
+    store.db.exec(`UPDATE groups SET body=json_set(body,'$.archived',json('{"at":1,"actor":"tester"}')) WHERE id='g-terminal'`);
+    drain(store);
+    expect(readMembershipReadHealth(store, "verified-membership-snapshot").readMode).toBe("indexed");
+    expect(membershipStep(store, false).kind).toBe("removed");
+    expect(readMembershipReadHealth(store, "verified-membership-snapshot").readMode).toBe("legacy");
+    expect(membershipStep(store, true)).toEqual({ kind: "pending", visited: 0 });
+    expect(readMembershipHealth(store)).toMatchObject({ state: "pending" });
+    expect(readMembershipReadHealth(store, "verified-membership-snapshot").readMode).toBe("legacy");
+    const seen = indexedSelectSeen(store);
+    const during = readOnlySnapshot(store, () => readOpenGroupSummary(store, "epoch", null, new Map(), "verified-membership-snapshot"));
+    expect(seen()).toBe(false);
+    expect(during.groupIds).toEqual(["g-open"]);
+    drain(store);
+    expect(derivedObjects(store)).toEqual([...derivedNames()].sort());
+    expect(readMembershipReadHealth(store, "verified-membership-snapshot").readMode).toBe("indexed");
+    const after = readOnlySnapshot(store, () => readOpenGroupSummary(store, "epoch", null, new Map(), "verified-membership-snapshot"));
+    expect(seen()).toBe(true);
+    expect(after.groupIds).toEqual(["g-open"]);
+    expect(store.db.prepare("SELECT id, kind FROM derived_group_terminal").all()).toEqual([{ id: "g-terminal", kind: "archived" }]);
   });
 });

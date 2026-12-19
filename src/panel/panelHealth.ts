@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { GroupMembershipExitRefusal, inspectGroupMembership } from "../control/groupMembershipSchema.js";
-import type { MembershipRead } from "../control/groupMembershipProjection.js";
+import { membershipIndexReadable, type MembershipRead } from "../control/groupMembershipProjection.js";
 import { readOrchestrationSettings } from "../control/orchestration.js";
 import type { ControlStore } from "../control/store.js";
 
@@ -65,8 +65,15 @@ export const panelHealthSchema = z.object({
   }).strict().optional(),
 }).strict();
 
+/**
+ * `readMode` is the path reads take now: `indexed` only when the setting is on AND the projection is readable (installed,
+ * verified, complete). While it is being built -- first install, or rebuilt after the setting was off -- reads scan, and
+ * this says `legacy`. A probe that throws answers `legacy`: health must not be the thing that fails.
+ */
 export function readMembershipReadHealth(store: ControlStore, mode: MembershipRead | undefined): z.infer<typeof membershipReadHealthSchema> {
-  const readMode = mode === undefined ? "legacy" : "indexed";
+  let indexed = false;
+  if (mode !== undefined) { try { indexed = membershipIndexReadable(store); } catch { indexed = false; } }
+  const readMode = indexed ? "indexed" : "legacy";
   try {
     const enabled = readOrchestrationSettings(store).membershipIndex !== false;
     return { configured: enabled ? "on" : "off", readMode };

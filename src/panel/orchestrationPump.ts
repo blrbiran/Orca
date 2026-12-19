@@ -2,6 +2,7 @@ import { deliverSchedulerWakes, type WakeHandlers } from "../control/dispatch.js
 import type { AdmissionGate } from "../control/admissionGate.js";
 import { advanceGroupMembership } from "../control/groupMembershipBackfill.js";
 import { ControlError, type KnownControlErrorCode } from "../control/errors.js";
+import { GroupMembershipExitRefusal, inspectGroupMembership, removeGroupMembership } from "../control/groupMembershipSchema.js";
 import { archiveAdmission } from "../control/driverCore.js";
 import type { ExecutionDriver } from "../control/executionDriver.js";
 import { ORCHESTRATION_ACTOR } from "../control/orchestration.js";
@@ -10,6 +11,7 @@ import { publishPending } from "../control/projection.js";
 import { firedGroupId } from "../control/schedules/model.js";
 import type { SchedulePassDeps } from "../control/schedules/pass.js";
 import type { ControlStore } from "../control/store.js";
+import { inspectTerminalCounts, TerminalCountsRefusal } from "../control/terminalCountsSchema.js";
 import type { WebControlService } from "../control/webService.js";
 import type { WebCommandResult } from "../control/webServiceTypes.js";
 import { registeredDirProject } from "../flow/flowCommands.js";
@@ -119,6 +121,11 @@ export function autoConfirmStep(
  * large store backfills over passes and never in a request. `enabled` is read by the caller from the orchestration
  * settings each pass (a setting, not a boot fact: turning it off must stop the writer without a restart).
  *
+ * Tester #671: a derived index that is off does not exist. Off, the turn removes an installed index once (its triggers
+ * would otherwise keep recording every group write as dirty for nobody), through the same removal `membership-exit` uses;
+ * turning the setting on again rebuilds it from nothing by the install-and-backfill path above, and reads scan until it
+ * is complete. Off with nothing installed, the turn is two schema reads.
+ *
  * A refusal is written once per distinct reason, the same shape `autoConfirmStep` uses, and never fails the pass: a store
  * whose runtime the index cannot be proven against keeps serving the legacy read.
  */
@@ -126,8 +133,16 @@ export function membershipStep(
   store: ControlStore,
   enabled: boolean,
   write: (line: string) => void = (line) => { process.stderr.write(line); },
-): { kind: "skipped" } | { kind: "pending" | "ready"; visited: number } | { kind: "refused"; reason: string } | { kind: "failed"; reason: string } {
-  if (!enabled) return { kind: "skipped" };
+): { kind: "skipped" } | { kind: "removed"; objects: string[] } | { kind: "pending" | "ready"; visited: number } | { kind: "refused"; reason: string } | { kind: "failed"; reason: string } {
+  if (!enabled) {
+    try {
+      if (inspectGroupMembership(store.db).length === 0 && inspectTerminalCounts(store.db).length === 0) return { kind: "skipped" };
+      return { kind: "removed", objects: removeGroupMembership(store) };
+    } catch (error) {
+      if (error instanceof GroupMembershipExitRefusal || error instanceof TerminalCountsRefusal) return failOnce(error.code, write);
+      return failOnce(`membership removal failed: ${error instanceof Error ? error.message : String(error)}`, write);
+    }
+  }
   let result;
   try { result = advanceGroupMembership(store); }
   // A closed or re-owned store (shutdown mid-pass) is not a reason to reject the pump's promise: the next process's first

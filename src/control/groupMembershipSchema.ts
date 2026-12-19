@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { ControlStore } from "./store.js";
+import { dropTerminalCounts } from "./terminalCountsSchema.js";
 
 const fact = "derived_group_membership";
 const state = `${fact}_state`;
@@ -55,14 +56,21 @@ export function inspectGroupMembership(db: DatabaseSync): string[] {
   return groupMembershipObjects.map(o => o.name);
 }
 
-/** No GC-visible audit row; the command's result reports the names instead. */
+/**
+ * Removes the derived membership index in one transaction: the terminal-count rows that ride on its turns first (#646e:
+ * nothing else maintains them, and a deployed release's GC that does not know the table would hold every terminal group's
+ * artifacts while it exists), then the v1 objects. Returns the removed names, [] when nothing was installed; a drifted
+ * set refuses and drops nothing. The two callers: `orca control membership-exit` and the panel's pump while the setting is
+ * off (tester #671). No GC-visible audit row; the callers report the names instead.
+ */
 export function removeGroupMembership(store: ControlStore): string[] {
   store.assertOwner();
   return store.transaction(() => {
+    const terminal = dropTerminalCounts(store.db);
     const removed = inspectGroupMembership(store.db);
     if (removed.length > 0) {
       for (const o of [...groupMembershipObjects].reverse()) store.db.exec(`DROP ${o.kind} main.${o.name}`);
     }
-    return removed;
+    return [...terminal, ...removed];
   });
 }

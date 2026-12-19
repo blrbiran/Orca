@@ -88,13 +88,22 @@ function classified(store: ControlStore, rows: ReadonlyArray<Record<string, unkn
     .map(row => String(row.id));
 }
 
-function indexedMembershipIds(store: ControlStore, scope: MembershipScope): string[] | null {
-  try { if (inspectGroupMembership(store.db).length === 0) return null; }
+/**
+ * Whether a reader in the indexed mode reads the projection now: installed, exactly the registered objects, and backfilled
+ * to complete. Otherwise it takes the live scan -- after a first install, and after the setting was off (the pump then
+ * removes the objects, tester #671) and turned on again, until the backfill completes. Health's `readMode` asks the same.
+ */
+export function membershipIndexReadable(store: ControlStore): boolean {
+  try { if (inspectGroupMembership(store.db).length === 0) return false; }
   catch (error) {
-    if (error instanceof GroupMembershipExitRefusal) return null;
+    if (error instanceof GroupMembershipExitRefusal) return false;
     throw error;
   }
-  if (store.db.prepare("SELECT 1 FROM main.derived_group_membership_state WHERE singleton=1 AND complete=1").get() === undefined) return null;
+  return store.db.prepare("SELECT 1 FROM main.derived_group_membership_state WHERE singleton=1 AND complete=1").get() !== undefined;
+}
+
+function indexedMembershipIds(store: ControlStore, scope: MembershipScope): string[] | null {
+  if (!membershipIndexReadable(store)) return null;
   const kinds = scope === "cards" ? "'open','diagnostic'" : "'open','diagnostic','not-a-card'";
   // A dirty key's live verdict replaces its fact: a same-id INSERT OR REPLACE (recursive triggers off) leaves both.
   const facts = store.db.prepare(`SELECT g.id AS id FROM main.derived_group_membership AS m JOIN main.groups AS g ON g.id=m.id

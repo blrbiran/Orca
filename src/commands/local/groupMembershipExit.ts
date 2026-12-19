@@ -2,7 +2,7 @@ import { DISPATCHED_RUN_ENV } from "../../control/commandClient.js";
 import { ControlError } from "../../control/errors.js";
 import { GroupMembershipExitRefusal, inspectGroupMembership, removeGroupMembership } from "../../control/groupMembershipSchema.js";
 import { openControlStore, readOnlySnapshot } from "../../control/store.js";
-import { inspectTerminalCounts, removeTerminalCounts, TerminalCountsRefusal } from "../../control/terminalCountsSchema.js";
+import { inspectTerminalCounts, TerminalCountsRefusal } from "../../control/terminalCountsSchema.js";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
@@ -16,11 +16,11 @@ export async function runGroupMembershipExit(args: ParsedArgs, io: CommandIo): P
   try {
     const store = await openControlStore({ stateDir, maintenance: dryRun ? "inspect" : "write" });
     let objects: string[];
-    // #646e: the terminal-count rows go with it (spec 2026-12-08-terminal-counts-and-web-open-read-design.md §7.2: the
-    // deployed release's GC does not know that table and would hold every terminal group's artifacts while it exists).
+    // #646e: the terminal-count rows go with it (spec 2026-12-08-terminal-counts-and-web-open-read-design.md §7.2;
+    // removeGroupMembership drops both).
     try {
       objects = dryRun ? readOnlySnapshot(store, () => [...inspectTerminalCounts(store.db), ...inspectGroupMembership(store.db)])
-        : [...removeTerminalCounts(store), ...removeGroupMembership(store)];
+        : removeGroupMembership(store);
     }
     finally { store.close(); }
     if (args.global.json) {

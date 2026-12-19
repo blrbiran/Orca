@@ -1,5 +1,4 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { ControlStore } from "./store.js";
 
 /**
  * #644 #646e (spec 2026-12-08-terminal-counts-and-web-open-read-design.md §3, §7.3): the terminal-count rows, a derived
@@ -50,14 +49,9 @@ export function terminalCountNames(db: DatabaseSync): string[] {
   catch (error) { if (error instanceof TerminalCountsRefusal) return []; throw error; }
 }
 
-/** Removes the set inside the caller's transaction (membership exit); returns the removed names. */
+/** Removes the set inside the caller's transaction (removeGroupMembership); returns the removed names. */
 export function dropTerminalCounts(db: DatabaseSync): string[] {
   const removed = inspectTerminalCounts(db);
   if (removed.length > 0) for (const o of [...terminalCountObjects].reverse()) db.exec(`DROP ${o.kind} main.${o.name}`);
   return removed;
-}
-
-export function removeTerminalCounts(store: ControlStore): string[] {
-  store.assertOwner();
-  return store.transaction(() => dropTerminalCounts(store.db));
 }

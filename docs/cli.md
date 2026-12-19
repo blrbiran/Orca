@@ -401,15 +401,15 @@ node test/named-baseline-sampling.mjs --declaration "$APPROVED_DECLARATION" --sh
 For a first-attempt pass, find the `ORCA_NAMED_BASELINE_V1` receipt in the passed check's evidence in `attempts/1/verify.json` under the run directory. It records the declaration and provenance IDs, measured inputs, sample exits and counts, pass-count differences, and the matching failure identity and fingerprint when present.
 
 After changing `--membership-index` with `orca orchestration set`, run `orca control get health` on the same panel.
-`membershipRead.configured` is the saved setting and `membershipRead.readMode` is the mode reads use now: every read
-takes the setting afresh, so a change applies without a restart. `indexed` means the panel tries the projection when it
-is available. If the setting is `unknown`, reads use the scan and the store's configuration is worth inspecting.
+`membershipRead.configured` is the saved setting and `membershipRead.readMode` is the path reads take now: every read
+takes the setting afresh, so a change applies without a restart. `indexed` means the setting is on and the projection is
+complete; while it is being built (`derived.membership.state` is `pending`), reads scan and `readMode` is `legacy`. If the
+setting is `unknown`, reads use the scan and the store's configuration is worth inspecting.
 
-When the setting is off and `derived.membership` still appears in health, the derived tables have been retained and
-their triggers can still record changed groups: at most one dirty row per group, which the projection drains when it is
-switched back on. To retire the projection, leave the setting off, stop the panel, then
-preview `orca control membership-exit --control-state-dir <dir>` against that store. Run the same command with
-`--apply` to remove the verified derived objects, then start the panel again.
+With the setting off, the panel's next pass removes the derived tables and their triggers, so `derived.membership`
+leaves health and group writes record nothing for the index. Turning it on again rebuilds the projection from nothing
+over the following passes. `orca control membership-exit --control-state-dir <dir>` removes the same objects from a
+store no panel is running on (preview without `--apply`).
 
 # Orca
 
