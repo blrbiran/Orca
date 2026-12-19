@@ -43,6 +43,8 @@ describe("orca doctor: artifact integrity (#469)", () => {
     for (const id of ["gone-data", "gone-dir", "gone-other"]) expect(check.fact).toContain(id);
     expect(check.fact).not.toContain("keep-1");
     expect(check.fix).toContain("orca gc --include-artifacts");
+    // #724 R2.9: the panel removes these rows itself; gc --apply is the immediate path. Mutation: the old hint -> red.
+    expect(check.fix).toContain("The panel removes these rows within a day of running; orca gc --include-artifacts --apply removes them now");
     expect(check.fix).not.toContain("<group>"); // tester #727: no placeholder the reader must fill in
     // Read-only: nothing under the state directory changed.
     expect(snapshot(dir)).toEqual(before);

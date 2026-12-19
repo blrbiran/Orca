@@ -186,8 +186,8 @@ export async function artifactIntegrityCheck(ctx: CheckContext): Promise<StatusC
     return { level: "warn", subject: "artifact-integrity",
       fact: `${checked}: ${missing.length} without their data file (${reports} of them a run's report), e.g. ${missing.slice(0, 5).join(", ")}`,
       // Tester #724/#727: the rows are the exit, not the groups (usually archived already): gc plans every row whose
-      // bytes are gone, whoever names it.
-      fix: "the bytes are gone and Orca cannot restore them; group show and run show mark those runs \"evidence missing\". Remove the rows: orca gc --include-artifacts (dry run; add --apply). Never delete under artifacts/ by hand (README: Troubleshooting)" };
+      // bytes are gone, whoever names it, and the panel removes them itself once a day (spec 2026-12-19 R2.9).
+      fix: "the bytes are gone and Orca cannot restore them; group show and run show mark those runs \"evidence missing\". The panel removes these rows within a day of running; orca gc --include-artifacts --apply removes them now. Never delete under artifacts/ by hand (README: Troubleshooting)" };
   } finally { db.close(); }
 }
 

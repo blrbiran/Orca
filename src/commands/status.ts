@@ -577,6 +577,8 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
   // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily record prune -- off, never run,
   // or its last pass. Read with a read-only open, as schemaCheck reads the schema version.
   parts.push(`last record prune: ${await recordPruneFact(join(stateDir, "control.sqlite"), formatBytes)}`);
+  // Tester #724 (spec 2026-12-19-artifact-row-repair-design.md D4): the panel's daily removal of rows whose bytes are gone.
+  parts.push(`artifact rows repaired: ${await artifactRowRepairFact(join(stateDir, "control.sqlite"))}`);
   // Retention-remainder spec §3.1 / #591 criterion 3: the page facts (free pages are what a VACUUM could return) and the
   // suite baselines, which are kept for the life of the store.
   parts.push(await databasePagesFact(join(stateDir, "control.sqlite"), formatBytes));
@@ -636,6 +638,21 @@ export async function recordPruneFact(dbPath: string, formatBytes: (bytes: numbe
   if (pass.failure !== undefined) return `failed: ${pass.failure.code} at ${isoTime(pass.failure.at)}`;
   if (pass.completedAt === undefined) return `in progress since ${isoTime(pass.startedAt)}, ${pass.pruned} prompts so far`;
   return `${isoTime(pass.completedAt)}, ${pass.pruned} prompts, ${formatBytes(pass.bytes)}`;
+}
+
+/** Tester #724: the panel's last artifact row repair as `status --disk` says it. Read-only open. */
+export async function artifactRowRepairFact(dbPath: string): Promise<string> {
+  if (!existsSync(dbPath)) return "no control store";
+  const { readArtifactRowRepair } = await import("../control/artifactReclaim.js");
+  const { DatabaseSync } = await import("node:sqlite");
+  let last: ReturnType<typeof readArtifactRowRepair>;
+  try {
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try { db.exec("PRAGMA busy_timeout=5000"); last = readArtifactRowRepair(db); } finally { db.close(); }
+  } catch (error) { return `unknown (${message(error)})`; }
+  if (last === null) return "never (the panel runs it once a day)";
+  if (last.failure !== undefined) return `failed: ${last.failure} at ${isoTime(last.at)}`;
+  return `${last.removed} at ${isoTime(last.at)}${last.skipped === 0 ? "" : `, ${last.skipped} kept (directory not empty or changed)`}`;
 }
 
 /** Retention-remainder spec §3.1: the control database's page facts as `status --disk` says them. Read-only open. */

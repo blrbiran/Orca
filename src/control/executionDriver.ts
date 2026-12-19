@@ -25,7 +25,7 @@ import { mkdir, realpath, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { z } from "zod";
 import { join } from "node:path";
-import { archiveRun, readArtifact, writeArtifact } from "./archive.js";
+import { archiveRun, publishedArtifactIds, readArtifact, writeArtifact } from "./archive.js";
 import { NO_GC, checkAttempt, pinAttempt } from "./attemptPin.js";
 import { archiveRunV2, verifyAnySnapshot, type ArchiveRepositoryV2 } from "./snapshotV2.js";
 import { latestArchiveComplete, removeResultCopies } from "./cleanup.js";
@@ -2435,6 +2435,12 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
     if (deps.recordPrune === true) {
       const { recordPruneStep } = await import("./recordPrune.js");
       recordPruneStep(deps.store, (deps.now?.() ?? new Date()).getTime(), (fn) => write(deps, fn));
+    }
+    // Tester #724 (spec 2026-12-19-artifact-row-repair-design.md D3): the daily removal of artifact rows whose bytes are gone,
+    // unconditionally (a repair, not a setting), through the driver's admitted write; never progress, never throws.
+    {
+      const { artifactRowRepairStep } = await import("./artifactReclaim.js");
+      artifactRowRepairStep(deps.store, (deps.now?.() ?? new Date()).getTime(), (fn) => write(deps, fn), publishedArtifactIds());
     }
     // #670 Slice B (spec §5, R3.5): at most one detached orphan-reclaim batch per round, never awaited and never progress;
     // its failures are recorded in its own pass state (orphanAuto.ts), so nothing here throws into the round.

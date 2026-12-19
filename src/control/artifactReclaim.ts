@@ -1,4 +1,4 @@
-import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, rmSync } from "node:fs";
+import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -38,7 +38,8 @@ import type { ControlStore } from "./store.js";
  * Deletion is the panel's (applyArtifactReclaim): in one synchronous step under its admission gate it re-plans from the
  * store, skips every id this panel process has published or re-published since it started (an in-flight writer may hold
  * that ref only in memory), removes each directory and then deletes the rows in one transaction. A crash between the two
- * leaves rows whose data is gone -- the state #469's reads already degrade around and its write path repairs.
+ * leaves rows whose data is gone -- the state #469's reads already degrade around and its write path repairs, and the
+ * panel's daily repair removes (#724, artifactRowRepairStep).
  */
 
 const DAY_MS = 86_400_000;
@@ -53,7 +54,8 @@ type Owner = { kind: "run" | "group" | "flow"; column: string };
  *  - kept: Orca never deletes a row (a test fails when a `DELETE FROM` names a kept table);
  *  - capped: a bound deletes the oldest rows;
  *  - pruned-field: rows stay, one field is pruned (recordPrune.ts);
- *  - owner-deletes: a person's command deletes (`orca gc --include-artifacts --apply`);
+ *  - owner-deletes: a person's command deletes (`orca gc --include-artifacts --apply`); for `artifacts`, a row whose bytes
+ *    are gone is removed by the panel's daily repair (#724, artifactRowRepairStep);
  *  - state: a row is current state and is deleted when that state ends;
  *  - orphan-reclaim (#670): kept for its group's life; only `orca gc --orphans` deletes it, with its terminal orphan group
  *    (orphanRows.ts), after an export of the rows.
@@ -79,6 +81,7 @@ export const ARTIFACT_HOLDER_TABLES: Readonly<Record<string, HolderTable>> = {
   acceptance_failure_baselines: { kind: "global", retention: "kept", columns: ["repo_id", "base", "command", "setup_digest", "reporter", "identity", "file", "test_path_json", "diagnostic_hash", "source", "group_id", "run_id", "first_seen_at", "last_seen_at", "tests", "exit"] },
   // #564: the suite-count baseline belongs to the repository/base and stays usable after its original group is archived.
   acceptance_suite_baselines: { kind: "global", retention: "kept", columns: ["repo_id", "base", "command", "setup_digest", "reporter", "state", "tests", "exit", "source", "observed_at"] },
+  // Owner-deletes for a row with bytes; a row whose bytes are gone is removed by the panel's daily repair (#724).
   artifacts: { kind: "artifact-index", retention: "owner-deletes", columns: ["id", "hash", "body"] },
   activity: { kind: "owned", retention: "capped", owners: [run("run_id"), group("group_id")], columns: ["seq", "group_id", "task_id", "run_id", "at", "kind", "body"] },
   agent_preferences: { kind: "global", retention: "kept", columns: ["operator_id", "revision", "doc_json"] },
@@ -368,6 +371,21 @@ function dataBytes(stateDir: string, id: string): { bytes: number; missing: bool
   }
 }
 
+type DataBytes = ReturnType<typeof dataBytes>;
+/** The per-row test behind rowWithoutBytes, on a `dataBytes` result already taken (the planner needs the size anyway). */
+const bytesGone = (size: DataBytes, id: string, pinned: ReadonlySet<string> | undefined): boolean =>
+  size.missing && size.unsafe === null && !(pinned?.has(id) ?? false);
+
+/**
+ * Tester #724 (spec 2026-12-19-artifact-row-repair-design.md D1, R2.3): the one test for "this row's bytes are gone and
+ * nothing will bring them back under it" -- `artifacts/<id>` or its `data` is absent (not a link, not an unreadable
+ * entry), and no writer of this process has begun to publish the id (a pinned id may be a #469 restore waiting for
+ * admission). The gc planner's dataMissing branch and the panel's daily repair both use it, so they agree by construction.
+ */
+export function rowWithoutBytes(stateDir: string, id: string, pinned: ReadonlySet<string> | undefined): boolean {
+  return bytesGone(dataBytes(stateDir, id), id, pinned);
+}
+
 /**
  * The plan, synchronously, from the store as it is now. Pure reads: the CLI's dry run calls it on a read-only connection,
  * the panel inside its admission gate right before it deletes.
@@ -565,8 +583,8 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
     const size = dataBytes(stateDir, id);
     // Tester #724: a row whose bytes are already gone protects nothing, whoever names it; every view resolves an absent row
     // as missing evidence, as it does absent bytes (archive.ts evidenceRowState, #723), so the row goes in the plan and
-    // doctor's warning about it has an exit.
-    if (size.missing && size.unsafe === null) { planned.push({ artifactId: id, bytes: 0, dataMissing: true }); hashes.set(id, hash); continue; }
+    // doctor's warning about it has an exit. A pinned id is not gone (R2.3): it falls through to `live` below.
+    if (bytesGone(size, id, input.pinned)) { planned.push({ artifactId: id, bytes: 0, dataMissing: true }); hashes.set(id, hash); continue; }
     const by = live.get(id);
     if (by !== undefined) { skipped.push({ artifactId: id, bytes: size.bytes, ...by }); continue; }
     if (!reached.has(id)) { skipped.push({ artifactId: id, bytes: size.bytes, reason: "unreferenced" }); continue; }
@@ -678,28 +696,127 @@ export async function dryRunArtifactsAt(stateDirPath: string, options: ArtifactR
 }
 
 /**
+ * Tester #724 (spec 2026-12-19-artifact-row-repair-design.md R2.1): the one remover. Per item, `artifacts/<id>` goes first --
+ * recursively for gc apply (the plan decided the bytes go), with a bare `rmdir` for the daily repair (only an empty
+ * directory; an absent one is fine) -- and only the items whose directory is then absent have their row deleted, by id AND
+ * hash, in one transaction (`transact`; a caller already inside its own write passes `(fn) => fn()`). A directory that does
+ * not go is a skip and keeps its row, so a row never outlives a directory it could still describe.
+ */
+export function removeArtifacts(store: Pick<ControlStore, "db" | "stateDir" | "transaction">, items: ReadonlyArray<ArtifactItem & { hash: string }>,
+  options: { recursive: boolean; transact?: <T>(fn: () => T) => T }): { removed: ArtifactItem[]; failed: ArtifactSkip[] } {
+  const root = join(store.stateDir, "artifacts");
+  const removed: Array<ArtifactItem & { hash: string }> = [];
+  const failed: ArtifactSkip[] = [];
+  for (const item of items) {
+    const dir = join(root, item.artifactId);
+    if (dirname(dir) !== root) { failed.push({ artifactId: item.artifactId, bytes: item.bytes, reason: "artifact-path-unsafe", detail: "not a direct child of artifacts/" }); continue; }
+    try {
+      if (options.recursive) rmSync(dir, { recursive: true, force: true });
+      else {
+        try { rmdirSync(dir); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+      }
+      removed.push(item);
+    } catch (error) { failed.push({ artifactId: item.artifactId, bytes: item.bytes, reason: "remove-failed", detail: (error as NodeJS.ErrnoException).code ?? (error as Error).message }); }
+  }
+  if (removed.length > 0) {
+    (options.transact ?? ((fn) => store.transaction(fn)))(() => {
+      const statement = store.db.prepare("DELETE FROM artifacts WHERE id=? AND hash=?");
+      for (const item of removed) statement.run(item.artifactId, item.hash);
+    });
+  }
+  return { removed: removed.map(({ hash: _hash, ...item }) => item), failed };
+}
+
+/**
  * The panel's half, called inside its admission gate: re-plan from the store as it is now (synchronously, so no write of
- * this process interleaves), then remove each planned directory and, after them, its row. A directory that does not go is
- * a skip and keeps its row.
+ * this process interleaves), then remove each planned directory and, after them, its row (removeArtifacts).
  */
 export function applyArtifactReclaim(store: ControlStore, input: Omit<ArtifactPlanInput, "db" | "stateDir">): ArtifactReclaimResult {
   const plan = planArtifactReclaim({ ...input, db: store.db, stateDir: store.stateDir });
-  const root = join(store.stateDir, "artifacts");
-  const removed: ArtifactItem[] = [];
-  const failed: ArtifactSkip[] = [];
-  for (const item of plan.planned) {
-    const dir = join(root, item.artifactId);
-    if (dirname(dir) !== root) { failed.push({ artifactId: item.artifactId, bytes: item.bytes, reason: "artifact-path-unsafe", detail: "not a direct child of artifacts/" }); continue; }
-    try { rmSync(dir, { recursive: true, force: true }); removed.push(item); }
-    catch (error) { failed.push({ artifactId: item.artifactId, bytes: item.bytes, reason: "remove-failed", detail: (error as Error).message }); }
-  }
-  if (removed.length > 0) {
-    store.transaction(() => {
-      const statement = store.db.prepare("DELETE FROM artifacts WHERE id=? AND hash=?");
-      for (const item of removed) statement.run(item.artifactId, plan.hashes.get(item.artifactId)!);
-    });
-  }
+  const { removed, failed } = removeArtifacts(store, plan.planned.map((item) => ({ ...item, hash: plan.hashes.get(item.artifactId)! })), { recursive: true });
   return resultOf(plan, false, removed, failed);
+}
+
+/** Tester #724 (spec 2026-12-19-artifact-row-repair-design.md D2, R2.7): the daily repair's last run, a `meta` row. */
+export const ARTIFACT_ROW_REPAIR_META_KEY = "artifactRowRepair";
+export const ARTIFACT_ROW_REPAIR_EVERY_MS = DAY_MS;
+/** Counts and a code only: `meta` is a global holder, so an artifact id written here would hold that artifact for good. */
+export interface ArtifactRowRepair { at: number; removed: number; skipped: number; failure?: string }
+const REPAIR_CODE = /^[a-z0-9-]{1,60}$/;
+
+export function readArtifactRowRepair(db: Pick<DatabaseSync, "prepare">): ArtifactRowRepair | null {
+  const row = db.prepare("SELECT value FROM meta WHERE key=?").get(ARTIFACT_ROW_REPAIR_META_KEY) as { value: unknown } | undefined;
+  if (row === undefined) return null;
+  try {
+    const value = JSON.parse(String(row.value)) as ArtifactRowRepair;
+    return typeof value?.at === "number" && typeof value.removed === "number" ? value : null;
+  } catch { return null; }
+}
+
+function saveArtifactRowRepair(db: Pick<DatabaseSync, "prepare">, state: ArtifactRowRepair): void {
+  const value: ArtifactRowRepair = { at: state.at, removed: state.removed, skipped: state.skipped,
+    ...(state.failure === undefined ? {} : { failure: REPAIR_CODE.test(state.failure) ? state.failure : "error" }) };
+  db.prepare("INSERT INTO meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(ARTIFACT_ROW_REPAIR_META_KEY, JSON.stringify(value));
+}
+
+/**
+ * Tester #724 (spec 2026-12-19-artifact-row-repair-design.md D2-D3, R2.1-R2.7): the panel removes, once a day and with no
+ * setting, the `artifacts` rows whose bytes are gone. A correct writer never leaves one (bytes are renamed in before the
+ * row; reclamation removes the directory before the row), so each is a crash between reclamation's two steps or bytes
+ * removed outside Orca: a repair, not a retention decision.
+ *  - at most once per ARTIFACT_ROW_REPAIR_EVERY_MS, by the `meta` row (a refused or failed run waits the day too);
+ *  - refuses when `<stateDir>/artifacts` is not a directory (`artifacts-root-missing`), and when the store has rows and
+ *    none has its bytes (`no-row-has-bytes`: a relocated volume or a store restored without its bytes, R2.2) -- a partial
+ *    loss proceeds;
+ *  - scans every row before the write (two lstat per row, R2.5); inside `transact` (the driver's admitted write) it
+ *    re-checks each candidate with the same predicate and removes it through removeArtifacts, directory first with a bare
+ *    rmdir, so a directory that still holds anything keeps its row;
+ *  - never throws: a panel refusing writes (draining, closing) is "not this round"; anything else is recorded as a code and
+ *    one stderr line.
+ * Not on WebControlService.serializeGc (R2.6): this step and gc apply's delete are each one synchronous step, so neither
+ * can interleave with the other; if either becomes async it must join the gc serial chain.
+ */
+export function artifactRowRepairStep(store: Pick<ControlStore, "db" | "stateDir" | "transaction">, now: number,
+  transact: <T>(fn: () => T) => T = (fn) => store.transaction(fn), pinned: ReadonlySet<string> = new Set()): ArtifactRowRepair | null {
+  try {
+    const last = readArtifactRowRepair(store.db);
+    if (last !== null && now - last.at < ARTIFACT_ROW_REPAIR_EVERY_MS) return null;
+    const record = (state: ArtifactRowRepair): ArtifactRowRepair => {
+      transact(() => saveArtifactRowRepair(store.db, state));
+      if (state.failure !== undefined) process.stderr.write(`orca-driver: artifact row repair refused: ${state.failure}\n`);
+      return state;
+    };
+    const rows = store.db.prepare("SELECT id, hash FROM artifacts").all() as Array<{ id: unknown; hash: unknown }>;
+    if (rows.length === 0) return record({ at: now, removed: 0, skipped: 0 });
+    let rootIsDirectory = false;
+    try { const stat = lstatSync(join(store.stateDir, "artifacts")); rootIsDirectory = stat.isDirectory(); } catch { /* absent or unreadable */ }
+    if (!rootIsDirectory) return record({ at: now, removed: 0, skipped: 0, failure: "artifacts-root-missing" });
+    const candidates: Array<ArtifactItem & { hash: string }> = [];
+    let present = 0;
+    for (const row of rows) {
+      const id = String(row.id);
+      const size = dataBytes(store.stateDir, id);
+      if (!size.missing) present += 1;
+      if (bytesGone(size, id, pinned)) candidates.push({ artifactId: id, bytes: 0, dataMissing: true, hash: String(row.hash) });
+    }
+    if (present === 0) return record({ at: now, removed: 0, skipped: 0, failure: "no-row-has-bytes" });
+    return transact(() => {
+      const still = candidates.filter((item) => rowWithoutBytes(store.stateDir, item.artifactId, pinned));
+      const { removed } = still.length === 0 ? { removed: [] } : removeArtifacts(store, still, { recursive: false, transact: (fn) => fn() });
+      const state: ArtifactRowRepair = { at: now, removed: removed.length, skipped: candidates.length - removed.length };
+      saveArtifactRowRepair(store.db, state);
+      return state;
+    });
+  } catch (error) {
+    const raw = (error as { code?: unknown } | null)?.code;
+    if (raw === "panel-draining" || raw === "control-store-closed") return null;
+    const code = typeof raw === "string" && REPAIR_CODE.test(raw) ? raw : "error";
+    process.stderr.write(`orca-driver: artifact row repair failed: ${code} (${error instanceof Error ? error.message : String(error)})\n`);
+    try { transact(() => saveArtifactRowRepair(store.db, { at: now, removed: 0, skipped: 0, failure: code })); }
+    catch { /* the store itself refused; the stderr line above is all that is left */ }
+    return { at: now, removed: 0, skipped: 0, failure: code };
+  }
 }
 
 /** The panel's pre-read, off the event loop's critical path: every artifact's contents, keyed as the store is now. */

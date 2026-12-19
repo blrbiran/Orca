@@ -23,7 +23,10 @@ export const settlementSame = (a: unknown, b: unknown) => canonicalBytes(a).equa
 export function settlementArtifact(store: ControlStore, ref: ArtifactRef): Buffer {
   artifactSchema.parse(ref);
   const row = store.db.prepare("SELECT hash FROM artifacts WHERE id=?").get(ref.artifactId);
-  if (row?.hash !== ref.hash) throw new Error("artifact-identity");
+  // Tester #724 (spec 2026-12-19-artifact-row-repair-design.md R2.4): an absent row is missing evidence, as absent bytes are
+  // (the panel's daily repair removes rows whose bytes are gone), so the refusal keeps naming the id.
+  if (row === undefined) throw new ControlError("artifact-data-missing", ref.artifactId);
+  if (row.hash !== ref.hash) throw new Error("artifact-identity");
   const root = join(store.stateDir, "artifacts"), dir = join(root, ref.artifactId), path = join(dir, "data");
   // Tester #469: the row is present and the directory or its `data` file is gone -- named, as readArtifact names it.
   let fd: number;
