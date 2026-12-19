@@ -16,7 +16,7 @@ const draft = (groupId: string, extra: Partial<GroupSummaryV1> = {}): GroupSumma
   groupId, repoId: "r", state: "draft", commandRevision: 3, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0,
   completion: { done: 0, total: 2 }, counts: { idle: 2, running: 0, waiting: 0, blocked: 0, done: 0 }, executionPending: false, ...extra,
 });
-const WAITS = draft("g-limited", { needsYou: true, awaitingConfirm: "limited" });
+const WAITS = draft("g-limited", { needsYou: true, needsYouStep: { kind: "confirm-review", reason: "limited" }, awaitingConfirm: "limited" });
 const AUTO = draft("g-auto", { needsYou: false });
 
 describe("a draft whose automatic confirm waits for a person (#552)", () => {

@@ -26,6 +26,11 @@ describe("summary needs-you reuses the overview pass (tester #393b)", () => {
     const served = await json(await get(panel, "/api/control/summary")) as { groups: Array<{ groupId: string; needsYou?: boolean }> };
     expect(served.groups).toEqual(withNeedsYou(panel.store, read.groups));
     expect(served.groups.filter(group => group.needsYou === true).map(group => group.groupId)).toEqual([GROUP]);
+    // #749: the summary names the problem row that set the flag -- Overview's own row for the group -- so the board need
+    // not guess. mutation: drop needsYouStep from collectGroupAttention's fields -> absent, red
+    const step = readControlOverview(panel.store, "overview-epoch").steps.find(row => row.groupId === GROUP && row.kind === "task-attention");
+    expect((served.groups.find(group => group.groupId === GROUP) as { needsYouStep?: unknown }).needsYouStep).toEqual({ kind: "task-attention", reason: step!.reason });
+    expect(served.groups.filter(group => group.needsYou !== true).every(group => !("needsYouStep" in group))).toBe(true);
   });
 });
 // Tester #552 (human ruling 2026-12-02): the summary the CLI's status reads names, on a draft waiting for its confirm,

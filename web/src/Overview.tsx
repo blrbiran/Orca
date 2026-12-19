@@ -3,8 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CardGoal } from "./CardGoal.js";
 import { enumText } from "./i18n.js";
 import { reviewWording } from "./groupCategory.js";
-import { explainRunReason } from "./refusalExplain.js";
-import { reasonCode } from "./runFacts.js";
+import { StepReason } from "./StepReason.js";
 import type { WorkItemCategoryV1 } from "./controlTypes.js";
 import type { OverviewModel, OverviewProgress, OverviewQueueRow } from "./overviewModel.js";
 import { overviewColumn as column, overviewRowButton as rowButton, overviewRowItem as rowItem, overviewRowList as rowList } from "./ui/classes.js";
@@ -33,13 +32,9 @@ function ProgressRow({ row: { group, owner, ownerUnknown, target }, onOpen }: { 
   {group.counts && <p className={`${rowText} flex flex-wrap gap-3`}>{Object.entries(group.counts).map(([kind, n]) => <span key={kind}>{t(`control.graph.category.${kind as WorkItemCategoryV1 | "settling"}`)} {n}</span>)}</p>}
  </li>;
 }
-/**
- * Issue #56: a step's reason code in words, as the group view's RunReason explains it, with the raw code kept as small
- * secondary text; a code this panel has no words for is shown as sent. A decision's question and a command id are not codes.
- */
+/** A queue row's reason (StepReason); a decision's question and a command id are not codes and show as sent. */
 function QueueReason({ row }: { row: OverviewQueueRow }): JSX.Element {
-  const words = row.kind === "decision-review" || row.kind === "command-unknown" ? null : explainRunReason(reasonCode(row.reason));
-  return words === null ? <>{row.reason}</> : <>{words} <small><code>{row.reason}</code></small></>;
+  return row.kind === "decision-review" || row.kind === "command-unknown" ? <>{row.reason}</> : <StepReason reason={row.reason} />;
 }
 /**
  * Tester follow-up F §3 (#81, human 「要收起来」): importing a plan is the rarer way to start work, so it leaves the row beside

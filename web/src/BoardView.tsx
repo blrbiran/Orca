@@ -20,6 +20,7 @@ import { formatTokens, shortTokens } from "./TokenInput.js";
 import { inScope, type GroupScope } from "./projectScope.js";
 import { boardCard as card, boardCardBadge as cardBadge, boardCardName as cardName, boardCardOpen as cardOpen, boardColumnBox as columnBox, groupCardLead } from "./ui/classes.js";
 import { GroupActionsMenu } from "./GroupActionsMenu.js";
+import { StepReason } from "./StepReason.js";
 import type { ControlRefusal } from "./controlState.js";
 import { minutesSince, updatedText } from "./relativeTime.js";
 import { KNOWN_FAILURE_CAUSES, knownCause } from "./RunReason.js";
@@ -83,16 +84,19 @@ function FlowCard(props: { run: FlowRun; onOpen: () => void }): JSX.Element {
   );
 }
 
-/** Why a needs-you card needs the person, in the order the list's attention rule checks it. */
-function needsYouReason(group: GroupSummaryV1): "refused" | "stopping" | "blocked" | "recovery" | null {
+/**
+ * #749: why a needs-you card needs the person is the server's answer -- the summary's `needsYouStep`, the same problem row
+ * Overview lists first for the group -- in Overview's words. A confirm wait is said by the card's own confirm line
+ * (tester #552); a group the overview could not read has no row and says so.
+ */
+function NeedsYouReason({ group }: { group: GroupSummaryV1 }): JSX.Element | null {
+  const { t } = useTranslation();
   if (!needsAttention(group)) return null;
-  if (group.orchestration?.refusal?.persistent === true) return "refused";
-  // Issue #218: a pause is not why a card needs you (the stop-state badge already says it); the real reason follows.
-  if (group.stopState != null && group.stopState !== "handoff-complete" && group.stopState !== "paused") return "stopping";
-  if ((group.counts?.blocked ?? 0) > 0 || group.state === "blocked") return "blocked";
-  // Tester #552: a draft whose automatic confirm waits for the person -- its own line says why, not "recovery".
-  if (group.awaitingConfirm !== undefined) return null;
-  return "recovery";
+  const step = group.needsYouStep;
+  if (step?.kind === "confirm-review") return null;
+  return <p className="detail-note" data-testid="board-card-reason">
+    {step === undefined ? t("board.card.reason.unread") : <>{t(`overview.step.${step.kind}` as const)} · <StepReason reason={step.reason} /></>}
+  </p>;
 }
 
 function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope: string; repoText: string; now: number; onOpen: () => void; onPrepare?: () => void; onDragging?: (group: GroupSummaryV1 | null) => void;
@@ -104,7 +108,6 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
   const waiting = o?.state === "waiting-prerequisite" ? t("board.card.waitingFor", { groups: o.waitingFor.join(", ") })
     : o?.state === "waiting-slot" ? t("board.card.waitingSlot")
     : o?.state === "held" ? t("board.card.held") : null;
-  const reason = needsYouReason(group);
   const facts = group.card;
   const causeText = (cause: string): string => (KNOWN_FAILURE_CAUSES as readonly string[]).includes(cause) ? t(`control.failureCause.label.${knownCause(cause)}`) : cause;
   const hasTasks = group.completion !== undefined && group.completion.total > 0;
@@ -198,7 +201,7 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
       )}
       {group.stopState !== null && <span className={`badge ${cardBadge}`}>{enumText("stopState", group.stopState)}</span>}
       {waiting !== null && <p className="detail-note">{waiting}</p>}
-      {reason !== null && <p className="detail-note" data-testid="board-card-reason">{t(`board.card.reason.${reason}` as const)}</p>}
+      <NeedsYouReason group={group} />
       {/* Tester #552: why Orca leaves this draft's confirm to the person, and the way to the confirm button. */}
       {group.awaitingConfirm !== undefined && needsAttention(group) && (
         <p className="detail-note" data-tone="warn" data-testid="board-card-confirm-waits">

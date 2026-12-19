@@ -1652,6 +1652,8 @@ const acceptanceTestChangesSchema = z.object({
 export { AWAITING_CONFIRM_CODES } from "./workHealth.js";
 
 const groupProblemSchema = z.object({ code: nonemptyString, why: nonemptyString, next: z.array(nonemptyString).min(1) }).strict();
+/** The kinds of Overview step rows; the group summary's `needsYouStep` names one of the problem kinds (#749). */
+export const OVERVIEW_STEP_KINDS = ["requirement-answer", "requirement-review", "requirement-attention", "budget-review", "start-review", "task-attention", "stop-review", "recovery-review", "integration-review", "acceptance-warning", "review-note", "confirm-review"] as const;
 export const groupSummarySchema = z
   .object({
     groupId: idSchema,
@@ -1671,6 +1673,9 @@ export const groupSummarySchema = z
     // Tester follow-up K, item 1: the one needs-you rule (src/panel/controlOverview.ts, PROBLEM_KINDS): true exactly when
     // Overview gives this group a problem row. Optional: absent where the overview could not read the group.
     needsYou: z.boolean().optional(),
+    // #749: the problem row that set `needsYou` (its first in Overview's order), so every surface names the same reason.
+    // Absent when `needsYou` is false or the overview could not read the group.
+    needsYouStep: z.object({ kind: z.enum(OVERVIEW_STEP_KINDS), reason: z.string().min(1) }).strict().optional(),
     // Tester #552: on a draft waiting for `orca group confirm` whose automatic confirm a person must take over, why
     // (autoConfirm.ts PERSON_CONFIRM_CODES). Absent everywhere else, and on a draft Orca will confirm itself.
     awaitingConfirm: z.enum(AWAITING_CONFIRM_CODES).optional(),
@@ -1944,7 +1949,7 @@ export const overviewDestinationSchema = z.discriminatedUnion("kind", [
 ]);
 export const overviewStepSchema = z.object({
   key: nonemptyString, groupId: idSchema.nullable(), repoId: idSchema.nullable(), taskId: idSchema.nullable(), runId: idSchema.nullable(),
-  kind: z.enum(["requirement-answer", "requirement-review", "requirement-attention", "budget-review", "start-review", "task-attention", "stop-review", "recovery-review", "integration-review", "acceptance-warning", "review-note", "confirm-review"]),
+  kind: z.enum(OVERVIEW_STEP_KINDS),
   reason: nonemptyString, ownerRequired: z.boolean(), destination: overviewDestinationSchema,
 }).strict();
 export const overviewIssueSchema = z.object({ groupId: idSchema.nullable(), repoId: idSchema.nullable(), reason: nonemptyString }).strict();

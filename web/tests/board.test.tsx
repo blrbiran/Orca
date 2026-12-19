@@ -190,12 +190,31 @@ describe("the system-debug badge (#58)", () => {
 
   // Issue #218: a paused card says "Paused" once (its badge), and a paused card with a blocked task names the block, not the pause.
   it("says a pause once, and gives a paused card's real reason when it needs the person", () => {
-    const groups = [g({ groupId: "p", stopMode: "pause", stopState: "paused" }), g({ groupId: "pb", stopMode: "pause", stopState: "paused", counts: { idle: 0, running: 0, waiting: 0, blocked: 1, done: 0 }, needsYou: true })];
+    const groups = [g({ groupId: "p", stopMode: "pause", stopState: "paused" }), g({ groupId: "pb", stopMode: "pause", stopState: "paused", counts: { idle: 0, running: 0, waiting: 0, blocked: 1, done: 0 }, needsYou: true, needsYouStep: { kind: "task-attention", reason: "group-blocked" } })];
     render(<BoardView groups={groups} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
     const plain = screen.getByTestId("board-card-p");
     expect(plain.textContent!.split("paused").length - 1).toBe(1);
     expect(within(plain).queryByTestId("board-card-reason")).toBeNull();
-    expect(within(screen.getByTestId("board-card-pb")).getByTestId("board-card-reason").textContent).toBe("a task is blocked");
+    expect(within(screen.getByTestId("board-card-pb")).getByTestId("board-card-reason").textContent).toMatch(/^Review task problem · .*group-blocked$/);
+  });
+
+  // #749: the reason is the server's problem row in Overview's words; the board keeps no rule of its own. A group that needs
+  // the person only because its final acceptance failed used to read "recovery needs you".
+  it("names the server's problem row, never a reason guessed from the summary's fields", () => {
+    const groups = [
+      g({ groupId: "acc", state: "done", needsYou: true, needsYouStep: { kind: "task-attention", reason: "acceptance-failed" } }),
+      g({ groupId: "req", state: "clarifying", needsYou: true, needsYouStep: { kind: "requirement-attention", reason: "requirement-review-not-passed" } }),
+      g({ groupId: "unread", state: "running", needsYou: true }),
+      g({ groupId: "fine", state: "running", needsYou: false, counts: { idle: 0, running: 0, waiting: 0, blocked: 1, done: 0 } }),
+    ];
+    render(<BoardView groups={groups} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
+    const reason = (id: string) => within(screen.getByTestId(`board-card-${id}`)).queryByTestId("board-card-reason")?.textContent ?? null;
+    // mutation: guess from fields again (blocked/stopping/refused, else "recovery") -> "recovery needs you" here, red
+    expect(reason("acc")).toMatch(/^Review task problem · .*acceptance-failed$/);
+    expect(reason("req")).toMatch(/^Review requirement problem · .*requirement-review-not-passed$/);
+    expect(reason("unread")).toBe("Orca could not read this group; open it to see why");
+    // mutation: drop the needsAttention guard -> a line on a card that needs no one, red
+    expect(reason("fine")).toBeNull();
   });
 
   // Issue #217: an exhausted escalation states the task's own cause, not the debug ladder's result as if it were Orca's fault.

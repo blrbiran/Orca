@@ -315,7 +315,7 @@ export const en = {
       failureAlternative: "Or accept its last attempt:",
       groupProblem: "Group problem: {{code}}. To answer it:",
       copyCommand: "Copy command",
-      reason: { refused: "its automatic start keeps being refused", paused: "paused", stopping: "a stop is still settling", blocked: "a task is blocked", recovery: "recovery needs you" },
+      reason: { unread: "Orca could not read this group; open it to see why" },
       // Tester #552: the same reasons `orca status` names (src/commands/status.ts CONFIRM_WAIT_TEXT).
       confirmWaits: {
         limited: "Has a token limit, so Orca does not confirm it.",

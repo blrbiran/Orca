@@ -69,12 +69,20 @@ function stepCollector(): { add: Add; values(): IterableIterator<OverviewStepV1>
   return { add, values: () => rows.values() };
 }
 
+/** Why a group needs the person: its first problem row in the order Overview lists them (by row key). */
+export type NeedsYouStep = Pick<OverviewStepV1, "kind" | "reason">;
+/** The summary fields the rule above sets: the flag and, when a problem row raised it, that row (#749). */
+export type NeedsYouFields = { needsYou: boolean; needsYouStep?: NeedsYouStep };
+
 /** A group's steps and flag travel together, only after all its rules have read successfully. */
 function collectGroupAttention(store: ControlStore, source: Source, confirmDefaults: ImportDefaults | null | undefined) {
   const collected = stepCollector();
   const confirmation = groupSteps(store, source, collected.add, confirmDefaults);
   const steps = [...collected.values()];
-  return { needsYou: steps.some(step => PROBLEM_KINDS.has(step.kind)), steps, confirmation };
+  let first: OverviewStepV1 | undefined;
+  for (const step of steps) if (PROBLEM_KINDS.has(step.kind) && (first === undefined || step.key < first.key)) first = step;
+  const fields: NeedsYouFields = first === undefined ? { needsYou: false } : { needsYou: true, needsYouStep: { kind: first.kind, reason: first.reason } };
+  return { ...fields, fields, steps, confirmation };
 }
 
 /**
@@ -82,9 +90,13 @@ function collectGroupAttention(store: ControlStore, source: Source, confirmDefau
  * overview needs does not read (the overview lists that group as an issue instead; callers then count it as needing you).
  */
 export function groupNeedsYou(store: ControlStore, groupId: string, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null): boolean | undefined {
+  return groupNeedsYouFields(store, groupId, cache, confirmDefaults)?.needsYou;
+}
+
+function groupNeedsYouFields(store: ControlStore, groupId: string, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null): NeedsYouFields | undefined {
   try {
     const source = readOverviewGroupSource(store, groupId, cache);
-    return source === null ? false : collectGroupAttention(store, source, confirmDefaults).needsYou;
+    return source === null ? { needsYou: false } : collectGroupAttention(store, source, confirmDefaults).fields;
   } catch { return undefined; }
 }
 
@@ -92,8 +104,8 @@ export function groupNeedsYou(store: ControlStore, groupId: string, cache?: Grou
  * The summaries with `needsYou` set by the rule above. A group the overview could not read is listed there as an issue,
  * so it needs the person too (tester #668: the Web keeps no second rule for it).
  */
-export function withNeedsYou<T extends { groupId: string }>(store: ControlStore, groups: T[], confirmDefaults?: ImportDefaults | null): Array<T & { needsYou: boolean }> {
-  return groups.map((group) => ({ ...group, needsYou: groupNeedsYou(store, group.groupId, undefined, confirmDefaults) ?? true }));
+export function withNeedsYou<T extends { groupId: string }>(store: ControlStore, groups: T[], confirmDefaults?: ImportDefaults | null): Array<T & NeedsYouFields> {
+  return groups.map((group) => ({ ...group, ...(groupNeedsYouFields(store, group.groupId, undefined, confirmDefaults) ?? { needsYou: true }) }));
 }
 
 /**
@@ -101,14 +113,11 @@ export function withNeedsYou<T extends { groupId: string }>(store: ControlStore,
  * second walk that re-reads every group. A group the overview lists takes its flag; one it could not read (an issue)
  * needs the person (#668); one it deliberately skipped (an archived or closed group) has no problem row.
  */
-export function withNeedsYouFromOverview<T extends { groupId: string }>(overview: Pick<OverviewV1, "groups" | "issues">, groups: T[]): Array<T & { needsYou: boolean }> {
-  const needs = new Map(overview.groups.map((group) => [group.groupId, group.needsYou] as const));
+export function withNeedsYouFromOverview<T extends { groupId: string }>(overview: Pick<OverviewV1, "groups" | "issues">, groups: T[]): Array<T & NeedsYouFields> {
+  const needs = new Map(overview.groups.flatMap((group) => group.needsYou === undefined ? [] : [[group.groupId, group.needsYouStep === undefined
+    ? { needsYou: group.needsYou } : { needsYou: group.needsYou, needsYouStep: group.needsYouStep }] as const]));
   const unread = new Set(overview.issues.flatMap((issue) => issue.groupId === null ? [] : [issue.groupId]));
-  return groups.map((group) => {
-    const needsYou = needs.get(group.groupId);
-    if (needsYou !== undefined) return { ...group, needsYou };
-    return { ...group, needsYou: unread.has(group.groupId) };
-  });
+  return groups.map((group) => ({ ...group, ...(needs.get(group.groupId) ?? { needsYou: unread.has(group.groupId) }) }));
 }
 
 function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaults: ImportDefaults | null | undefined) {
@@ -285,7 +294,7 @@ export function readControlOverview(store: ControlStore, epoch: string, sinceCha
       if (source.summary.archived) continue;
       const attention = collectGroupAttention(store, source, confirmDefaults);
       for (const step of attention.steps) steps.push(step);
-      groups.push({ ...source.summary, needsYou: attention.needsYou });
+      groups.push({ ...source.summary, ...attention.fields });
       if (source.summary.state === "draft" && confirmDefaults !== undefined) observed?.set(groupId, attention.confirmation);
     } catch (error) {
       issues.push({ groupId, repoId, reason: error instanceof ControlError ? error.detail ?? error.code : "stored-group-invalid" });
