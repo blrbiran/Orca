@@ -17,7 +17,7 @@ import { runCli } from "../helpers/runCli.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HEAD =
-  "orca gate: push is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work.";
+  "orca gate: push is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work.";
 const NO_GRANT = `${HEAD} A person can allow a plain push for this session (12 h) by starting their next message with allow-push.\n`;
 const SCOPE =
   "A grant admits only `git push origin [<ref>…]` with -u/--set-upstream, -q/--quiet, -v/--verbose, -n/--dry-run, --porcelain or --follow-tags; a person runs any other push in their own terminal.";
@@ -226,7 +226,7 @@ describe("the PreToolUse gate admits a plain push only with this session's live 
     expect(await gate(bash("git push --force origin main"), env)).toEqual({ exitCode: 2, stderr: notCoveredLine("option --force") });
     expect(await gate(bash("gh pr merge 1"), env)).toEqual({
       exitCode: 2,
-      stderr: "orca gate: outward gh write is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work.\n",
+      stderr: "orca gate: outward gh write is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work.\n",
     });
   });
 

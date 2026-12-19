@@ -21,7 +21,7 @@ const unclear = (reason: string): Verdict => ({ kind: "block", action: "this com
 
 /** Tier 0 gate spec 3.5. */
 export function blockMessage(verdict: Block): string {
-  const head = `orca gate: ${verdict.action} is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work.`;
+  const head = `orca gate: ${verdict.action} is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work.`;
   if (verdict.notCovered !== undefined) return `${head} This session's push grant does not cover it: ${verdict.notCovered}. ${GRANT_SCOPE}`;
   return verdict.unclear === undefined ? head : `${head} Could not decide: ${verdict.unclear}.`;
 }

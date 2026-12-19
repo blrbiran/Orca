@@ -14,7 +14,7 @@ const DENY = GATE_DENY;
 // Ruling (2026-11-13, tester follow-up I): a push without the human's grant (spec §12) is still exit 2 with one line;
 // the line now ends with how a person grants one.
 const PUSH_LINE =
-  "orca gate: push is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. A person can allow a plain push for this session (12 h) by starting their next message with allow-push.\n";
+  "orca gate: push is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. A person can allow a plain push for this session (12 h) by starting their next message with allow-push.\n";
 const stdin = (command: string) => JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: "/" });
 
 function sh(projectDir: string, input: string) {

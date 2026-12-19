@@ -176,10 +176,10 @@ describe("classify (Tier 0 gate spec 3.1-3.4, 6.1)", () => {
 
   it("renders the one stderr line, literally (spec 3.5)", () => {
     expect(blockMessage({ kind: "block", action: "push" })).toBe(
-      "orca gate: push is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work.",
+      "orca gate: push is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work.",
     );
     expect(blockMessage({ kind: "block", action: "this command", unclear: "unterminated double quote" })).toBe(
-      "orca gate: this command is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: unterminated double quote.",
+      "orca gate: this command is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: unterminated double quote.",
     );
   });
 

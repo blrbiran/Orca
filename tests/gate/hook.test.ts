@@ -13,7 +13,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // Ruling (2026-11-13, tester follow-up I): the human allowed a push the human explicitly asked for (spec §12), so a push
 // refused for want of a grant now also tells the agent how the human grants one; the line is otherwise unchanged.
 const PUSH_LINE =
-  "orca gate: push is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. A person can allow a plain push for this session (12 h) by starting their next message with allow-push.\n";
+  "orca gate: push is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. A person can allow a plain push for this session (12 h) by starting their next message with allow-push.\n";
 const stdin = (command: string, cwd = "/", extra: Record<string, unknown> = {}) =>
   JSON.stringify({ session_id: "s", transcript_path: "/t.jsonl", cwd, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, ...extra });
 
@@ -51,12 +51,12 @@ describe("orca dev gate --hook claude-code (Tier 0 gate spec 4, 6.2)", () => {
     expect(await gateHookClaudeCode("not json")).toEqual({
       exitCode: 2,
       stderr:
-        "orca gate: this command is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: hook input is not JSON.\n",
+        "orca gate: this command is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: hook input is not JSON.\n",
     });
     expect(await gateHookClaudeCode(JSON.stringify({ tool_input: { command: "ls" }, cwd: "/" }))).toEqual({
       exitCode: 2,
       stderr:
-        "orca gate: this command is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: hook input lacks tool_name, tool_input.command or cwd.\n",
+        "orca gate: this command is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: hook input lacks tool_name, tool_input.command or cwd.\n",
     });
     const boom = async () => {
       throw new Error("boom");
@@ -64,7 +64,7 @@ describe("orca dev gate --hook claude-code (Tier 0 gate spec 4, 6.2)", () => {
     expect(await gateHookClaudeCode(stdin("ls"), { classify: boom })).toEqual({
       exitCode: 2,
       stderr:
-        "orca gate: this command is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: boom.\n",
+        "orca gate: this command is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: boom.\n",
     });
   });
 
@@ -89,7 +89,7 @@ describe("orca dev gate --hook claude-code (Tier 0 gate spec 4, 6.2)", () => {
     expect(out.code).toBe(2);
     expect(out.ms).toBeLessThan(10_000);
     expect(out.stderr).toBe(
-      `orca gate: this command is Tier 0 (CLAUDE.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: cannot read the current branch of ${cwd}: the gate's 5 s deadline ran out.\n`,
+      `orca gate: this command is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: cannot read the current branch of ${cwd}: the gate's 5 s deadline ran out.\n`,
     );
   }, 20_000);
 
