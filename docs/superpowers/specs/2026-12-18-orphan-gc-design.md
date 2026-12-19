@@ -645,3 +645,39 @@ with `expectFk` and applies as before. Mutation: drop `expectFk` from the accept
   succeeds and leaves the row (mutation: run the DELETE before the maintenance return → the read-only open throws);
   T-C6 a migration open (older `schemaVersion`) with an orphan event ends repaired; T-C4 also asserts a malformed
   `expectFk` answers 400.
+
+## R5 Correction (2026-12-20, Orca session `c7baf892`): one clock for the automatic pass -- the registry digest guard (R3.3) is retired (supersedes R3.3, the R2.11 guard text, and §5's "Registry guard")
+
+**Observation.** On the tester's store the automatic pass showed `registry-changed (1/3)` and `seen: {}` across several
+rounds, and on the development store it shows `registry-changed (2/3)` after two days: before anything else can happen
+the pass waits three days for the registry to be "accepted", and only then starts the TTL clock (`seen`). A person who
+turns on 30-day reclaim sees nothing for 33+ days, and the doctor/gc lines talk about a "changed registry" they never
+changed.
+
+**Why the guard is redundant.** The grace clock already is the protection R3.3 asked for:
+- `seen` is rebuilt on every completed pass from the groups orphaned *on that pass* (`orphanAuto.ts` `openPass`): a group
+  whose project comes back drops out of `seen` on the next pass, and if the project goes again its clock starts over.
+- So a registry that shrinks by mistake for a day changes nothing (one `seen` entry, removed the next day); one that stays
+  wrong for the TTL is accepted by the guard after three days anyway and then deletes on the same schedule. The guard
+  never changes which groups are deleted, only when: three days later.
+- An unreadable registry still records a failure and changes nothing (unchanged).
+
+**Rule.** Automatic eligibility is: an orphan in the planner's sense (§3), terminal and quiet for the TTL (predicate 4),
+seen orphaned on at least 3 completed passes, and first seen at least the TTL ago (§5.2/R2.11, unchanged). The pass no
+longer compares registry digests:
+- `OrphanAutoState.registry`, `registryDigest`, `ORPHAN_REGISTRY_ACCEPT_PASSES`, the `registry-changed (n/3)` note and the
+  person-apply's "accept the baseline" write (`orphanGc.ts`) are deleted. A stored state that still has a `registry` field
+  is read without it and written back without it.
+- `passes >= 3` stays: it guards a wall clock that jumped forward (a TTL measured in wall time alone could be met by one
+  pass after a clock change).
+- **Compatibility.** The panel's `gc/orphans` answer keeps `auto.registryPending: null` (always null) for an older CLI,
+  whose `formatOrphanGc` compares it with `null`; nothing new reads it. The new CLI stops printing the "changed registry"
+  clause.
+
+**Tests.** Replace the two R3.3 tests with:
+- T-R5.1 from an empty state, the first completed pass records every orphan in `seen` (passes 1); after the TTL and 3
+  passes the group is deleted. Mutation: reinstate the digest comparison (first pass notes `registry-changed`) → red.
+- T-R5.2 a project removed then restored: the restoring pass removes its groups from `seen`; removed again, `firstSeenAt`
+  is the new pass's time. Mutation: carry `seen` entries over for groups that are no longer orphaned → red.
+- T-R5.3 a stored state with the old `registry` field is read and the next write has no `registry` key.
+- The gc answer test asserts `registryPending: null` and that the text has no "changed registry" clause.
