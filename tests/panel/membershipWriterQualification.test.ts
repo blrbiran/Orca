@@ -56,6 +56,11 @@ const dirty = (s: ControlStore) => s.db.prepare("SELECT id FROM derived_group_me
 const fact = (s: ControlStore) => s.db.prepare("SELECT membership FROM derived_group_membership WHERE id=?").get(group)?.membership;
 const receipt = (s: ControlStore, id: string) => s.db.prepare("SELECT original_status,body_json FROM commands WHERE group_id=? AND id=?").get(group, id);
 
+function expectInvalidatedOrRepaired(store: ControlStore, membership: string, message: string) {
+  const state = { fact: fact(store), dirty: dirty(store).map((row) => ({ ...(row as object) })) };
+  expect([{ fact: undefined, dirty: [{ id: group }] }, { fact: membership, dirty: [] }], message).toContainEqual(state);
+}
+
 function expectReady(store: ControlStore, membership: string) {
   expect(advanceGroupMembership(store).kind).toBe("ready");
   expect(fact(store)).toBe(membership);
@@ -80,8 +85,9 @@ it("invalidates and repairs membership after a registered import and real termin
   const projects = join(w.root, "projects.json");
   await writeFile(projects, JSON.stringify({ version: 1, projects: [{ id: "qual", name: "Qualification", path: repo }] }), { mode: 0o600 });
   const args = ["--projects-file", projects];
-  await withStore(w, optOut);
-
+  // Tester #671: an off index does not exist (the pump removes it), so the writers are qualified with the setting on (the
+  // default); the pump may then repair a dirty key before this criterion looks, so each write is checked as "invalidated
+  // (fact gone, group dirty) or already repaired to the new state" -- never the stale fact with nothing dirty.
   const planId = await withPanel(w, args, async socket => {
     expect(await call(socket, "GET", route)).toMatchObject({ status: 200, body: { groups: [] } });
     const registered = await call(socket, "POST", "/api/control/projects/qual/plans", { path: planFile });
@@ -90,8 +96,7 @@ it("invalidates and repairs membership after a registered import and real termin
     return registered.body.plan.id as string;
   });
   await withStore(w, store => {
-    expect(store.db.prepare("SELECT name FROM sqlite_schema WHERE name GLOB 'derived_group_membership*'").all()).toEqual([]);
-    expect(advanceGroupMembership(store)).toEqual({ kind: "pending", visited: 0 });
+    while (advanceGroupMembership(store).kind === "pending") { /* install and backfill to ready */ }
     expect(groupRow(store)).toBeUndefined();
     expect(fact(store)).toBeUndefined();
     expect(dirty(store)).toEqual([]);
@@ -105,7 +110,7 @@ it("invalidates and repairs membership after a registered import and real termin
     expect(groupRow(store)?.revision).toBe(imported.body.commandRevision);
     expect(receipt(store, "qual-import")).toMatchObject({ original_status: 201 });
     // No enqueue in either the INSERT or the revision's UPDATE leaves a successful command invisible here.
-    expect(dirty(store), "registered import enqueues the newly committed group").toEqual([{ id: group }]);
+    expectInvalidatedOrRepaired(store, "open", "registered import enqueues the newly committed group");
     expectReady(store, "open");
     // Stage eligibility only; all archive marks below come from actual commands.
     store.transaction(() => {
@@ -142,8 +147,7 @@ it("invalidates and repairs membership after a registered import and real termin
         expect(mark).toMatchObject({ at: expect.any(Number) });
         expect(mark.kind).toBeUndefined();
       }
-      expect(fact(store)).toBeUndefined();
-      expect(dirty(store), `${verb} enqueues the changed canonical group`).toEqual([{ id: group }]);
+      expectInvalidatedOrRepaired(store, next, `${verb} enqueues the changed canonical group`);
       expectReady(store, next);
       expect(groupRow(store)).toEqual(canonical);
       expect(receipt(store, commandId)).toEqual(booked);
@@ -213,5 +217,7 @@ it("uses the index only after explicit qualification and keeps an opted-out boot
     expect(ids, "an opted-out boot must read the canonical row even if a clean fact says archived").toContain(group);
     expect(reply.body.unreadable).toContainEqual(expect.objectContaining({ groupId: "g-damaged" }));
   });
-  expect(await withStore(w, projection)).toEqual(before);
+  // Tester #671: the opted-out boot also removed the index it may not trust (`before` was its last state).
+  expect(before.facts).not.toEqual([]);
+  expect(await withStore(w, store => store.db.prepare("SELECT name FROM sqlite_schema WHERE name GLOB 'derived_group_membership*'").all())).toEqual([]);
 });
