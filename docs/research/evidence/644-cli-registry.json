@@ -1,6 +1,6 @@
 {
   "schema": "orca-cli-registry-snapshot-v1",
-  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them.",
+  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them. | AMENDED 2026-12-19 (tester #670 residue): max-running-groups is no longer required and the row summary says a setting left out keeps its current value, changed by that slice.",
   "counts": {
     "rows": 126
   },
@@ -3365,7 +3365,6 @@
       "flags": [
         {
           "name": "max-running-groups",
-          "required": true,
           "summary": "1..64",
           "type": "integer"
         },
@@ -3448,7 +3447,7 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "orchestration",
-      "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant",
+      "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant; a setting left out keeps its current value",
       "verb": "set-orchestration-settings"
     },
     {

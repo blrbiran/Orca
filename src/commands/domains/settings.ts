@@ -228,7 +228,7 @@ export const SETTINGS_ROWS: CommandDef[] = [
       };
       // Tester #670 residue: a partial update (an omitted setting keeps its stored value, the server merges); nothing given
       // is a usage error here rather than a no-op round trip.
-      if (Object.keys(payload).length === 0) throw invalid("give at least one setting (see orca orchestration set --help)");
+      if (Object.keys(payload).length === 0) throw invalid("give at least one setting; --help lists them");
       return payload;
     } }),
 

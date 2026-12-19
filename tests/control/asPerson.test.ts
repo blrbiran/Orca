@@ -30,6 +30,9 @@ const NOT_A_COMMAND_LINE: ReadonlyArray<{ file: string; line: string; why: strin
   { file: "src/panel/permissions.ts", line: "orca project add", why: "the command's name in the socket refusal's table" },
   { file: "src/panel/permissions.ts", line: "orca project remove", why: "the command's name in the socket refusal's table" },
   { file: "web/src/locales/en.ts", line: "orca orchestration set --agent-top-up-cap).", why: "names the flag without a value; an agent may set it (AGENT_AMOUNT_FIELDS), open on the socket" },
+  // Tester #670 residue: an empty orchestration set is now a usage error, so the scan's builder refuses this flag-only
+  // mention (the stricter tier) where it once passed for want of --max-running-groups; the zh twin of the row above.
+  { file: "web/src/locales/zh.ts", line: "orca orchestration set --agent-top-up-cap），只有人能给重试追加额度。", why: "names the flag without a value; an agent may set it (AGENT_AMOUNT_FIELDS), open on the socket" },
 ];
 
 const tokenCommands = REGISTRY.filter((def) => def.access === "token")
