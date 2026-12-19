@@ -95,6 +95,8 @@ describe("A2 for a multi group's run (§7.1)", () => {
     expect(drive.dirs.map((dir: { targetRepo: string }) => dir.targetRepo)).toEqual([t.repo, alpha]);
     expect(drive.targetRepo).toBe(t.repo);
     expect(drive.base).toBe(drive.dirs[0].base);
+    // #748 rev2 R2.1: a multi-dir run never asks ccmem; its record says so. mutation (drop the field) -> absent, red.
+    expect(drive.memory).toEqual({ none: "multi-dir" });
     // The primary keeps today's path; an extra is a flat leaf of the workspaces root, not a directory of its own.
     expect(drive.workspacePath).toBe(workspacePathOf(roots, runId));
     expect(drive.dirs[1].workspacePath).toBe(extraWorkspacePathOf(roots, runId, "alpha"));

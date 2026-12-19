@@ -1,4 +1,5 @@
 import { acceptedIdeaShapesSchema, ideaShapeFindingSchema } from "./ideaCodeShapes.js";
+import { MEMORY_NONE_REASONS } from "../memory/memoryState.js";
 import { recoveryOfSchema, savedResultSourceEligibilitySchema } from "./savedResultProtocol.js";
 import { budgetAmountSchema, operatorNoteSchema } from "./schema.js";
 import { z } from "zod";
@@ -2375,6 +2376,14 @@ export const runViewSchema = z
     // Issue fixes spec §4.2(1), (5): ccloop's own reason for the terminal it reported, and the drive record's outcome (the
     // Retry-task button keys on it). Optional on the wire like `git`; the server always gives both, null when absent.
     stopReason: nonemptyString.nullable().optional(),
+    // #748: the run's memory state (src/memory/memoryState.ts RunMemoryView); omitted for a record an older Orca prepared
+    // and for single-call runs. `orca run show` prints it; the Web does not render it.
+    memory: z.union([
+      z.object({ attached: z.object({ ids: z.array(positiveSafeInteger).min(1).max(64), tokens: positiveSafeInteger }).strict(),
+        confirmation: z.enum(["confirmed", "pending", "not-confirmed"]) }).strict(),
+      z.object({ none: z.enum(MEMORY_NONE_REASONS) }).strict(),
+      z.object({ error: nonemptyString }).strict(),
+    ]).optional(),
     pathPolicyMisses: pathPolicyMissesSchema.optional(),
     // Off-plan writes W4 (#346): the sibling a parallel-claim stop is retried after (`retry-task --after`); omitted when that
     // sibling already waits on this task (the retry would be refused after-cycle).

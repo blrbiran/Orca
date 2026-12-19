@@ -88,7 +88,7 @@ import { taskWrites } from "./requirementRecords.js";
 import { ingestRunHandoff, prepareRunHandoff } from "./taskHandoffs.js";
 import { noteLiveNoteDeliveries, settleLiveNotes, writeRunLiveNotes } from "./liveNotes.js";
 import { bookRejectedZeroInTransaction } from "./quotaProbeCall.js";
-import { FAILURE_DETAIL_MAX, STOP_REASON_MAX, continuableRun, landedAnywhere, type DriveRecord, type DriveStep } from "./driveRecord.js";
+import { FAILURE_DETAIL_MAX, STOP_REASON_MAX, continuableRun, landedAnywhere, type DriveMemory, type DriveRecord, type DriveStep } from "./driveRecord.js";
 import { catalogMissReason, selectorMissOf } from "./estimatorCompatibility.js";
 import type { CollectedReportEvidence, ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { FrozenProfile } from "./profiles.js";
@@ -595,22 +595,26 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   // Memory in runs spec 2026-11-20 §4.1: produced once here, so a retry inside the run is byte-identical. A saved-result
   // recovery builds no prompt and carries none; a dir project has no key ccmem can match (Q4). A ccmem failure is a
   // recorded reason, never a failed run.
-  let memoryOutcome: { bundle: import("./schema.js").MemoryBundle | null; error?: string } = { bundle: null };
-  // Lockstep (spec §3): a ccloop that does not advertise features.memory would refuse the key, so Orca sends nothing
-  // until it does. A run with no ccmem configured never asks.
-  if (deps.memory !== undefined && (await portFor(deps, run).readFeatures?.())?.memory === "v1" && recovery === null && run.mode === undefined) {
-    memoryOutcome = isDirGroup(store, run.groupId)
-      ? { bundle: null, error: "dir-project-memory-unsupported" }
-      : await produceMemoryBundle({ ccmemBin: deps.memory.ccmemBin, env: deps.memory.env, cwd: targetRepo, taskGoal: confirmed.contract.objective.goal });
+  // Run memory state (#748, spec 2026-12-19-run-memory-state-design.md rev2 R2.3): every task run records what memory it
+  // got or why none, decided here in a fixed precedence -- the store-only reasons before the features probe. Lockstep
+  // (spec §3): a ccloop that does not advertise features.memory would refuse the key, so Orca sends it nothing.
+  let memoryBundle: import("./schema.js").MemoryBundle | null = null;
+  let memoryRecord: DriveMemory;
+  if (deps.memory === undefined) memoryRecord = { none: "not-configured" };
+  else if (recovery !== null || run.mode !== undefined) memoryRecord = { none: "no-prompt" };
+  else if (isDirGroup(store, run.groupId)) memoryRecord = { none: "dir-project" };
+  else if ((await portFor(deps, run).readFeatures?.())?.memory !== "v1") memoryRecord = { none: "agent-unsupported" };
+  else {
+    const outcome = await produceMemoryBundle({ ccmemBin: deps.memory.ccmemBin, env: deps.memory.env, cwd: targetRepo, taskGoal: confirmed.contract.objective.goal });
+    memoryBundle = outcome.bundle;
+    memoryRecord = outcome.bundle !== null ? { sha256: outcome.bundle.sha256, ids: outcome.bundle.ids, tokens: outcome.bundle.tokens }
+      : outcome.error !== undefined ? { error: outcome.error } : { none: outcome.none ?? "no-project-memory" };
   }
-  const memoryRecord = memoryOutcome.bundle !== null
-    ? { sha256: memoryOutcome.bundle.sha256, ids: memoryOutcome.bundle.ids, tokens: memoryOutcome.bundle.tokens }
-    : memoryOutcome.error === undefined ? undefined : { error: memoryOutcome.error };
   const envelope = toStartEnvelope(readWorkClaimEnvelope(store, run.groupId, runId), {...run,...(packageRecord?{savedResultRecovery:packageRecord}:{})}, {
     sourceDir: drive.sourceDir, targetRepo, base, ...(priorFailures !== undefined ? { priorFailures } : {}), ...skillEnvelopeKey(prepared.kind, skills),
     ...(operatorNote === undefined ? {} : { operatorNote }),
     ...(handoff === undefined ? {} : { handoff }),
-    ...(memoryOutcome.bundle === null ? {} : { memory: memoryOutcome.bundle }),
+    ...(memoryBundle === null ? {} : { memory: memoryBundle }),
     ...(refV1 ? { attemptDelivery: "ref-v1" as const } : {}),
     ...(contextObservedRun(deps, run) === null ? {} : { contextUsage: "v1" as const }),
   }, contract, inputCheckpoint);
@@ -620,7 +624,7 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
     writeCanonicalRecord(store, run.groupId, envelopeHash, canonicalBytes(envelope).toString("utf8"));
     const current = readDriverRun(store, runId);
     if (current.state !== "start-pending" || current.drive === undefined || current.drive.prepared) return false;
-    current.drive = { ...current.drive, targetRepo, base, envelopeHash, prepared: true, skills, ...(refV1 ? { snapshotVersion: 2 as const } : {}), ...(keyed ? { attemptDelivery: "ref-v1" as const } : {}), ...(memoryRecord === undefined ? {} : { memory: memoryRecord }) };
+    current.drive = { ...current.drive, targetRepo, base, envelopeHash, prepared: true, skills, ...(refV1 ? { snapshotVersion: 2 as const } : {}), ...(keyed ? { attemptDelivery: "ref-v1" as const } : {}), memory: memoryRecord };
     noteCeilingInEnvelope(current, envelope);
     if(current.mode==="verify-saved-result"||current.recoveryOf!==undefined){const marker=savedDispatchSchema.parse(current.savedDispatch);if(marker.state!=="never-submitted")throw new ControlError("saved-result-source-stale");current.savedDispatch={...marker,envelopeHash};}
     saveDriverRun(store, current);
@@ -725,6 +729,8 @@ async function stepA2Multi(deps: ExecutionDriverDeps, run: DriverRun, multi: Fro
     if (current.state !== "start-pending" || current.drive === undefined || current.drive.prepared) return false;
     current.drive = {
       ...current.drive, workspaceMode: primary.mode, targetRepo: primary.targetRepo, base: primary.base, envelopeHash, prepared: true, skills,
+      // #748 rev2 R2.1: a multi-dir run never asks ccmem; its record says so.
+      memory: { none: "multi-dir" },
       dirs: preparedDirs.map(({ key, targetRepo, base, workspacePath }) => ({ key, targetRepo, base, workspacePath })),
       ...(refV1 ? { snapshotVersion: 2 as const } : {}), ...(keyed ? { attemptDelivery: "ref-v1" as const } : {}),
     };

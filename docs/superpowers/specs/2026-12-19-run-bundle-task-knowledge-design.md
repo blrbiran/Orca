@@ -124,3 +124,9 @@ elsewhere; the re-judge could not change D1.
 
 E2'. Tests: a global row that would rank first is not in the bundle (mutation: drop the scope filter → it is); a
 project row is; only global rows → `bundle: null`, no error.
+
+## Correction (2026-12-19, Orca session `cacc0708`)
+
+D2's "memory: none" was not implemented: an empty selection was stored as an absent `drive.memory`, the same as "ccmem
+not configured" (tester #748). `2026-12-19-run-memory-state-design.md` (rev2) makes every task run record its memory
+state, with `none: no-project-memory` for this case and `none: none-selected` when project rows exist but none is chosen.

@@ -7,6 +7,7 @@ import { toolRulesReportSchema } from "./toolRules.js";
 import type { ControlStore } from "./store.js";
 import { pathPolicyMissesSchema } from "./pathPolicyMisses.js";
 import { historySourceObservationSchema } from "./historyExpectation.js";
+import { MEMORY_NONE_REASONS } from "../memory/memoryState.js";
 
 
 /** The step a blocked run was at, so a retry can send it back there (spec §2.3). */
@@ -204,10 +205,13 @@ export const driveRecordSchema = z.object({
   stopReason: z.string().min(1).optional(),
   pathPolicyMisses: pathPolicyMissesSchema.optional(),
   // Memory in runs spec 2026-11-20 §3: the bundle frozen at A2 (its ids are the run evidence), or the named reason
-  // there is none. Absent when ccmem is not configured at all; `memoryReport` is ccloop's echo, i.e. the dispatch proof.
+  // there is none. `memoryReport` is ccloop's echo, i.e. the dispatch proof.
   memory: z.union([
     z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), ids: z.array(safeInteger.positive()).min(1).max(64), tokens: safeInteger.positive() }).strict(),
     z.object({ error: z.string().min(1).max(200) }).strict(),
+    // #748: asked or decided, nothing attached, and why (src/memory/memoryState.ts). Absent only on a record an older
+    // Orca prepared, and on single-call runs (not task work).
+    z.object({ none: z.enum(MEMORY_NONE_REASONS) }).strict(),
   ]).optional(),
   memoryReport: z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), ids: z.array(safeInteger.positive()).min(1).max(64), tokens: safeInteger.positive() }).strict().optional(),
   // Run-outcome writeback spec 2026-11-21 §3.1: the outbox row. `payload` is frozen on first sight so a retry resends
@@ -467,3 +471,4 @@ export function resumeBlockedDriverRun(store: ControlStore, runId: string): bool
   recordProjectionChange(store, [run.groupId]);
   return true;
 }
+export type DriveMemory = NonNullable<DriveRecord["memory"]>;

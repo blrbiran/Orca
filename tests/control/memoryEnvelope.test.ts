@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { readStartEnvelope, stepA1, stepA2, stepB, stepC } from "../../src/control/executionDriver.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { readRunEntry } from "../../src/panel/controlViews.js";
+import { runMemoryLine } from "../../src/memory/memoryState.js";
 import { loop } from "./fixtures/taskLoop.js";
 
 /**
@@ -34,8 +36,15 @@ process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key
 `);
 const failing = fakeCcmem("process.stderr.write('nope'); process.exit(3);");
 
-async function prepared(memoryBin: string | null) {
-  const t = await driverHarness([{ taskId: "a" }], { memory: true });
+const exportGlobalOnly = fakeCcmem(`
+process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key: "github.com/acme/x", exported_at: 1, memories: [{
+  id: 7, scope: "global", project_key: null, type: "rule", content: "reply in Chinese", pinned: 1, source: "user_explicit",
+  trust_score: 1, tags: null, created_at: 1, updated_at: 1
+}] }));
+`);
+
+async function prepared(memoryBin: string | null, memoryFeature = true) {
+  const t = await driverHarness([{ taskId: "a" }], memoryFeature ? { memory: true } : {});
   if (memoryBin !== null) t.deps.memory = { ccmemBin: memoryBin, env: process.env };
   const runId = await t.claim();
   expect(stepA1(t.deps, runId)).toBe(true);
@@ -103,7 +112,59 @@ describe("the run's memory bundle in the envelope (#417/#418)", () => {
       if (envelope.work.kind !== "loop") throw new Error("loop work expected");
       // mutation (emit `memory: null` unconditionally) -> this key exists, red.
       expect("memory" in envelope.work).toBe(false);
-      expect(t.body(runId).drive.memory).toBeUndefined();
+      // #748: the record says why (absent now means only "prepared by an older Orca").
+      // mutation (map no ccmem to undefined again) -> absent, red.
+      expect(t.body(runId).drive.memory).toEqual({ none: "not-configured" });
     } finally { await t.h.dispose(); }
+  });
+});
+
+// #748 (spec 2026-12-19-run-memory-state-design.md rev2): every task run records its memory state; the envelope never
+// carries an empty bundle or a reason.
+describe("a task run's memory state (#748)", () => {
+  it("records no-project-memory when ccmem answers only global rows, sends nothing, and run show says why", async () => {
+    const { t, runId } = await prepared(exportGlobalOnly);
+    try {
+      const envelope = readStartEnvelope(t.h.store, t.body(runId));
+      if (envelope.work.kind !== "loop") throw new Error("loop work expected");
+      // mutation (send an empty bundle) -> the key exists, red.
+      expect("memory" in envelope.work).toBe(false);
+      // mutation (record undefined for an empty selection, the pre-#748 code) -> absent, red.
+      expect(t.body(runId).drive.memory).toEqual({ none: "no-project-memory" });
+      const view = readRunEntry(t.h.store, "e", runId).run as { memory?: Parameters<typeof runMemoryLine>[0] };
+      expect(runMemoryLine(view.memory!)).toBe("memory: none (no-project-memory: ccmem has no memory for this project yet)");
+    } finally { await t.h.dispose(); }
+  });
+
+  it("records agent-unsupported when ccmem is configured but ccloop does not advertise memory", async () => {
+    const { t, runId } = await prepared(exportOne, false);
+    try {
+      const envelope = readStartEnvelope(t.h.store, t.body(runId));
+      if (envelope.work.kind !== "loop") throw new Error("loop work expected");
+      expect("memory" in envelope.work).toBe(false);
+      // mutation (skip the features check) -> a bundle is attached, red.
+      expect(t.body(runId).drive.memory).toEqual({ none: "agent-unsupported" });
+    } finally { await t.h.dispose(); }
+  });
+
+  it("states an attached bundle as pending until ccloop echoes it, then confirmed", async () => {
+    const { t, runId } = await prepared(exportOne);
+    try {
+      const memory = () => (readRunEntry(t.h.store, "e", runId).run as { memory?: unknown }).memory;
+      expect(memory()).toEqual({ attached: { ids: [42], tokens: expect.any(Number) }, confirmation: "pending" });
+      expect(await stepB(t.deps, runId)).toBe(true);
+      expect(await stepC(t.deps, runId)).toBe(true);
+      // mutation (never read memoryReport) -> stays pending/not-confirmed, red.
+      expect(memory()).toEqual({ attached: { ids: [42], tokens: expect.any(Number) }, confirmation: "confirmed" });
+    } finally { await t.h.dispose(); }
+  });
+});
+
+describe("runMemoryLine", () => {
+  it("words every state once", () => {
+    expect(runMemoryLine({ attached: { ids: [4, 9], tokens: 350 }, confirmation: "confirmed" })).toBe("memory: 2 project memories attached (ids 4, 9; 350 tokens)");
+    expect(runMemoryLine({ attached: { ids: [4], tokens: 20 }, confirmation: "not-confirmed" })).toBe("memory: 1 project memory attached (ids 4; 20 tokens, ccloop never confirmed it)");
+    expect(runMemoryLine({ none: "none-selected" })).toBe("memory: none (none-selected: this project's memory has none that fits this run)");
+    expect(runMemoryLine({ error: "too-large" })).toBe("memory: failed (too-large)");
   });
 });

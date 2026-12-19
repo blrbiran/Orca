@@ -63,7 +63,7 @@ describe("the run's memory bundle (#417/#418)", () => {
   });
 
   it("answers no bundle when nothing is selected", () => {
-    expect(memoryBundleOf([], 1200)).toEqual({ bundle: null });
+    expect(memoryBundleOf([], 1200)).toEqual({ bundle: null, none: "no-project-memory" });
   });
 
   // #700 rev2 D1: a run gets the target project's knowledge only; a global row -- however trusted or pinned -- is the
@@ -72,7 +72,14 @@ describe("the run's memory bundle (#417/#418)", () => {
     const global = row(1, { scope: "global", projectKey: null, pinned: true, trust: 1, content: "reply in Chinese" });
     const project = row(2, { content: "the CLI's tests need NOTES_HOME set" });
     expect(memoryBundleOf([global, project], 1200).bundle?.ids).toEqual([2]);
-    expect(memoryBundleOf([global], 1200)).toEqual({ bundle: null });
+    expect(memoryBundleOf([global], 1200)).toEqual({ bundle: null, none: "no-project-memory" });
+  });
+
+  // #748 rev2 R2.2: project rows that exist but none of which is selected are "none-selected", never "no project memory"
+  // (the person would be told the project has none). Mutation: answer no-project-memory for every empty selection -> red.
+  it("names an empty selection of existing project rows apart from a project with none", () => {
+    expect(memoryBundleOf([row(3, { tags: ["retrieval_only"] })], 1200)).toEqual({ bundle: null, none: "none-selected" });
+    expect(memoryBundleOf([row(4, { content: "y".repeat(20_000) })], 100)).toEqual({ bundle: null, none: "none-selected" });
   });
 
   // Ruling (session fe392bdd): the two legacy reads become one time-qualified snapshot. Keep the same payload witness.

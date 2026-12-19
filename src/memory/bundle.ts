@@ -32,7 +32,8 @@ export interface MemoryBundle {
   text: string;
 }
 
-export interface MemoryBundleOutcome { bundle: MemoryBundle | null; error?: string }
+/** ccmem's answer: a bundle, a named failure, or (#748) a named reason the selection is empty. */
+export interface MemoryBundleOutcome { bundle: MemoryBundle | null; error?: string; none?: "no-project-memory" | "none-selected" }
 
 /** The producer's own estimate (ccloop never re-tokenizes): ASCII ≈ 4 chars/token, every other code point 1 token. */
 export function estimateMemoryTokens(text: string): number {
@@ -76,7 +77,9 @@ export function selectMemoryRows(rows: readonly MemoryRecord[], budgetTokens: nu
 /** The bundle for one ccmem answer, or the named reason there is none. */
 export function memoryBundleOf(rows: readonly MemoryRecord[], budgetTokens = MEMORY_DEFAULT_BUDGET_TOKENS, preserveRank = false): MemoryBundleOutcome {
   const selected = selectMemoryRows(rows, budgetTokens, preserveRank);
-  if (selected.length === 0) return { bundle: null };
+  // #748 rev2 R2.2: "no project memory" only when ccmem's answer has no project row at all; project rows none of which
+  // was selected (retrieval-only, over the budget, nothing relevant) are a different fact.
+  if (selected.length === 0) return { bundle: null, none: rows.some((record) => record.scope === "project") ? "none-selected" : "no-project-memory" };
   const text = `${HEADER}${selected.map(renderRow).join("\n")}\n`;
   // The cap is measured on the exact bytes ccloop will hash; an over-size bundle is dropped whole, never cut.
   if (Buffer.byteLength(text, "utf8") > MEMORY_BUNDLE_MAX_BYTES) return { bundle: null, error: "too-large" };

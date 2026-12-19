@@ -1,4 +1,5 @@
 import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShapes.js";
+import { runMemoryLine, type RunMemoryView } from "../../memory/memoryState.js";
 import { confirmWait } from "../confirmWait.js";
 /**
  * CLI v2 plan Task 3: the read rows (spec §4). A row with one path prints that GET's body verbatim under --json; a
@@ -1175,6 +1176,8 @@ export const READ_ROWS: CommandDef[] = [
         ...liveCeilingLines(b.run as LiveCeilingRun | undefined, (body as { agentKind?: string }).agentKind),
         ...runUsageDetailLines((b.run as { usageDetail?: UsageDetailLine[] } | undefined)?.usageDetail),
         ...(b.run?.stopReason == null ? [] : [`stopReason: ${b.run.stopReason}`]),
+        // #748: what memory the run got, or why none (one wording, memoryState.ts runMemoryLine).
+        ...((b.run as { memory?: RunMemoryView } | undefined)?.memory === undefined ? [] : [runMemoryLine((b.run as { memory: RunMemoryView }).memory)]),
         // Tester #235 (follow-up K): ccloop's repeated-failure stop ends `exhausted` while attempts remain; say what it is.
         ...(b.run?.stopReason === REPEATED_FAILURE_STOP ? ["why: the same failure repeated, so it stopped (not a budget or attempt limit)"] : []),
         // Tester #267: a work run blocked before ccloop stated an outcome is resumed where it stopped, not retried as a task.

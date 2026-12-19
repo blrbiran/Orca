@@ -49,7 +49,8 @@ import { workerLostFloor, settlementAcknowledgeFor, settlementAdmission, type Se
 import { resolveEvidence } from "../control/archive.js";
 import { canonicalBytes, sha256Canonical } from "../control/canonicalJson.js";
 import { dimensions } from "../control/commands.js";
-import { driveRecordSchema, terminalClosureSchema } from "../control/driveRecord.js";
+import { driveRecordSchema, terminalClosureSchema, type DriveMemory, type DriveRecord } from "../control/driveRecord.js";
+import type { RunMemoryView } from "../memory/memoryState.js";
 import { terminalClosureEvidenceMissing, validTerminalClosure } from "../control/terminalRunClosure.js";
 import { ControlError, nonDurableControlErrorClassifications } from "../control/errors.js";
 import { groupStopState, unresolvedStopRetryable } from "../control/stopIntent.js";
@@ -2227,6 +2228,8 @@ function runViewBuilder(store: ControlStore, groupId: string, graphVersion: numb
       ...(run.sessionCleanup === undefined ? {} : { sessionCleanup: run.sessionCleanup }),
       // Issue fixes spec §4.2(1), (5): ccloop's reason, and the outcome the Retry-task button keys on.
       stopReason: run.drive?.stopReason ?? null,
+      // #748: the memory the run got, or why none; omitted for a record an older Orca prepared and for single-call runs.
+      ...(run.drive?.memory === undefined ? {} : { memory: runMemoryView(run.drive.memory, run.drive.memoryReport, isTerminalRunState(run.state)) }),
       ...(run.drive?.pathPolicyMisses === undefined ? {} : { pathPolicyMisses: run.drive.pathPolicyMisses }),
       ...(() => { const after = run.taskId === null ? null : retryAfterSibling(snapshot, run.taskId, run as never); return after === null ? {} : { retryAfter: after }; })(),
       ...offPlanWritesView(offPlan.get(runId)),
@@ -3221,4 +3224,11 @@ function liveNotesView(body: unknown): { liveNotes?: LiveNoteViewV1[] } {
   const notes = liveNotesOf(body);
   if (notes.length === 0) return {};
   return { liveNotes: notes.map((note) => ({ noteId: note.noteId, taskId: note.taskId, text: note.text, at: note.at, by: note.by, state: note.state, delivered: note.delivered ?? null })) };
+}
+
+/** #748 rev2 R2.5: a run's memory record as the run view states it -- ccloop's echo of the same bundle confirms it. */
+function runMemoryView(memory: DriveMemory, report: DriveRecord["memoryReport"], terminal: boolean): RunMemoryView {
+  if (!("sha256" in memory)) return memory;
+  const confirmed = report !== undefined && report.sha256 === memory.sha256;
+  return { attached: { ids: memory.ids, tokens: memory.tokens }, confirmation: confirmed ? "confirmed" : terminal ? "not-confirmed" : "pending" };
 }
