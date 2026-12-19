@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { commandArgumentsHash } from "../../src/control/commandArguments.js";
 import { controlRepoKey } from "../../src/control/repoKey.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
-import { cli, useFakePanels, type Recorded, type Route } from "./fixtures/fakePanel.js";
+import { cli, commandLookupsOnly, useFakePanels, type Recorded, type Route } from "./fixtures/fakePanel.js";
 import { groupView, world } from "./fixtures/world.js";
 
 useFakePanels();
@@ -51,7 +51,7 @@ const G_ALPHA = { kind: "group", groupId: "g-alpha" };
 describe("same id, same arguments, after the revision moved: the booked outcome, nothing sent (criterion 1)", () => {
   it("a success: --json stdout equals the first answer, the body equals the booked one, exit 0, stderr says replayed", async () => {
     const l = ledger("start", G_ALPHA);
-    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": l.lookup });
+    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": commandLookupsOnly(l.lookup) });
     const first = await cli(["group", "start", "g-alpha", "--command-id", "r-1", "--json"], w.dir);
     expect(first.code, first.stdout + first.stderr).toBe(0);
     expect(first.stderr).not.toContain("replayed");
@@ -69,7 +69,7 @@ describe("same id, same arguments, after the revision moved: the booked outcome,
 
   it("the human output is the one a fresh success prints", async () => {
     const l = ledger("start", G_ALPHA);
-    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": l.lookup });
+    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": commandLookupsOnly(l.lookup) });
     const first = await cli(["group", "start", "g-alpha", "--command-id", "r-h"], w.dir);
     w.state.view = groupView({ revision: 6 });
     const again = await cli(["group", "start", "g-alpha", "--command-id", "r-h"], w.dir);
@@ -81,7 +81,7 @@ describe("same id, same arguments, after the revision moved: the booked outcome,
   it("a booked refusal: the same refusal, the same exit code (2), nothing sent", async () => {
     const refusal = { status: 409, body: { error: { code: "no-op-command", message: "The command changes nothing.", commandRevision: 5, evidenceIds: [], retryable: false } } };
     const l = ledger("start", G_ALPHA, () => refusal);
-    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": l.lookup });
+    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": commandLookupsOnly(l.lookup) });
     const first = await cli(["group", "start", "g-alpha", "--command-id", "r-no", "--json"], w.dir);
     expect(first.code).toBe(2);
     w.state.view = groupView({ revision: 6 });
@@ -93,7 +93,7 @@ describe("same id, same arguments, after the revision moved: the booked outcome,
 
   it("a task route: the target the CLI hashes names the task, as the panel's does", async () => {
     const l = ledger("set-task-labels", { kind: "task", groupId: "g-alpha", taskId: "t1" });
-    const w = await world({}, { "POST groups/g-alpha/tasks/t1/labels": l.post, "GET *": l.lookup });
+    const w = await world({}, { "POST groups/g-alpha/tasks/t1/labels": l.post, "GET *": commandLookupsOnly(l.lookup) });
     const argv = ["task", "set-labels", "g-alpha", "t1", "--label", "area:cli", "--command-id", "r-t", "--json"];
     const first = await cli(argv, w.dir);
     expect(first.code, first.stdout + first.stderr).toBe(0);
@@ -108,7 +108,7 @@ describe("same id, same arguments, after the revision moved: the booked outcome,
 describe("same id, different arguments: still command-id-conflict (criterion 2)", () => {
   it("sent as before after the lookup, and the panel's command-id-conflict is the answer", async () => {
     const l = ledger("handoff-stop", G_ALPHA);
-    const w = await world({}, { "POST groups/g-alpha/handoff-stop": l.post, "GET *": l.lookup });
+    const w = await world({}, { "POST groups/g-alpha/handoff-stop": l.post, "GET *": commandLookupsOnly(l.lookup) });
     const first = await cli(["group", "stop-handoff", "g-alpha", "--deadline", "2026-12-01T10:00:00.000Z", "--command-id", "r-2", "--json"], w.dir);
     expect(first.code).toBe(0);
     const again = await cli(["group", "stop-handoff", "g-alpha", "--deadline", "2026-12-02T10:00:00.000Z", "--command-id", "r-2", "--json"], w.dir);
@@ -124,7 +124,7 @@ describe("same id, different arguments: still command-id-conflict (criterion 2)"
 describe("an id the panel has not booked is sent normally (criterion 3)", () => {
   it("looked up, a confirmed miss, one POST with that id", async () => {
     const l = ledger("start", G_ALPHA);
-    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": l.lookup });
+    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": commandLookupsOnly(l.lookup) });
     const out = await cli(["group", "start", "g-alpha", "--command-id", "r-new", "--json"], w.dir);
     expect(lookups(w)).toEqual(["groups/g-alpha/commands/r-new"]);
     expect(posts(w)).toHaveLength(1);
@@ -137,7 +137,7 @@ describe("an id the panel has not booked is sent normally (criterion 3)", () => 
 describe("--if-revision given: no lookup, sent as today (criterion 4)", () => {
   it("the booked id with --if-revision is sent at that revision, never looked up", async () => {
     const l = ledger("start", G_ALPHA);
-    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": l.lookup });
+    const w = await world({}, { "POST groups/g-alpha/start": l.post, "GET *": commandLookupsOnly(l.lookup) });
     expect((await cli(["group", "start", "g-alpha", "--command-id", "r-4", "--if-revision", "5", "--json"], w.dir)).code).toBe(0);
     const again = await cli(["group", "start", "g-alpha", "--command-id", "r-4", "--if-revision", "5", "--json"], w.dir);
     // mutation: look up whenever --command-id is given -> a lookup is recorded -> red

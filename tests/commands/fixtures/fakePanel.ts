@@ -52,6 +52,17 @@ export async function fakePanel(routes: Record<string, Route>) {
   return { dir, requests, routes };
 }
 
+/**
+ * A `GET *` route that answers only the command-ledger lookup (`groups/<scope>/commands/<id>`); any other read gets the
+ * fake panel's own route-not-found, as if the route were absent. Since #732 a write first reads `resolve-ids`; a bare
+ * `GET *` ledger answered that read with command-result-not-found, and every replay criterion went red unnoticed.
+ */
+export function commandLookupsOnly(lookup: Route): Route {
+  return (request, nth) => /^groups\/[^/]+\/commands\/[^/]+$/.test(request.path)
+    ? (typeof lookup === "function" ? lookup(request, nth) : lookup)
+    : { status: 404, body: { error: { code: "route-not-found", message: `${request.method} ${request.path}`, commandRevision: null, evidenceIds: [], retryable: false } } };
+}
+
 /** Run argv through the registry with captured output, against the panel at `stateDir`. */
 export async function cli(argv: string[], stateDir: string, extra: Partial<CommandIo> = {}) {
   const out: string[] = [];

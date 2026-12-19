@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { cli, useFakePanels, type Recorded, type Route } from "./fixtures/fakePanel.js";
+import { cli, commandLookupsOnly, useFakePanels, type Recorded, type Route } from "./fixtures/fakePanel.js";
 import { groupView, world } from "./fixtures/world.js";
 
 useFakePanels();
@@ -56,7 +56,7 @@ const posts = (w: Awaited<ReturnType<typeof world>>) => w.requests.filter((r) =>
 describe("orca command retry (spec §14 R1)", () => {
   it("committed: the lookup finds it; the retained result is printed and nothing is sent again", async () => {
     const l = ledger({ commitFirst: true, drops: 2 });
-    const w = await world({}, { "POST groups/g-alpha/retry-task": l.post, [`GET *`]: l.lookup(false) });
+    const w = await world({}, { "POST groups/g-alpha/retry-task": l.post, [`GET *`]: commandLookupsOnly(l.lookup(false)) });
     const { request, file } = await uncertainRetry(w);
     const sentBefore = posts(w).length;
     const out = await cli(["command", "retry", "--request", file, "--json"], w.dir);
@@ -68,7 +68,7 @@ describe("orca command retry (spec §14 R1)", () => {
 
   it("a confirmed miss: exactly one send, byte-identical to the stored request", async () => {
     const l = ledger({ commitFirst: false, drops: 2 });
-    const w = await world({}, { "POST groups/g-alpha/retry-task": l.post, [`GET *`]: l.lookup(false) });
+    const w = await world({}, { "POST groups/g-alpha/retry-task": l.post, [`GET *`]: commandLookupsOnly(l.lookup(false)) });
     const { request, file } = await uncertainRetry(w);
     const original = posts(w)[0]!.text;
     const sentBefore = posts(w).length;
@@ -82,7 +82,7 @@ describe("orca command retry (spec §14 R1)", () => {
   it("the resend is the stored bytes, not a re-read: after the state moved, the panel still replays it (no command-id-conflict)", async () => {
     // The lookup misses (as when the commit lands after the lookup) while the panel's ledger already holds the id.
     const l = ledger({ commitFirst: true, drops: 2 });
-    const w = await world({}, { "POST groups/g-alpha/retry-task": l.post, [`GET *`]: l.lookup(true) });
+    const w = await world({}, { "POST groups/g-alpha/retry-task": l.post, [`GET *`]: commandLookupsOnly(l.lookup(true)) });
     const { file } = await uncertainRetry(w);
     w.state.view = groupView({ revision: 6, currentRunId: "run-2" });
     const out = await cli(["command", "retry", "--request", file, "--json"], w.dir);
@@ -92,7 +92,7 @@ describe("orca command retry (spec §14 R1)", () => {
 
   it("reads the request from stdin with --request -", async () => {
     const l = ledger({ commitFirst: true, drops: 2 });
-    const w = await world({}, { "POST groups/g-alpha/retry-task": l.post, [`GET *`]: l.lookup(false) });
+    const w = await world({}, { "POST groups/g-alpha/retry-task": l.post, [`GET *`]: commandLookupsOnly(l.lookup(false)) });
     const { request } = await uncertainRetry(w);
     const out = await cli(["command", "retry", "--request", "-", "--json"], w.dir, { stdinText: JSON.stringify(request) });
     expect(out.code).toBe(0);
