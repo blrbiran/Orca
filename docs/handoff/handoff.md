@@ -65,7 +65,23 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（协调会话 `c371d66d`）：`3.最新` 原样保留；其下 95 个「3.上一轮」小节（2026-11-14 → 12-18；另有 4 个当时也标作「3.最新」的旧节），以及更早已压过的 3.前几轮、3.0、3.L…3.B、3.A、3.3，合并成 §3.B「仍成立的结论」（按主题，每条带 spec／提交主题行／会话出处）。删去的是过程：门与测试计数、变异清单、付费明细、push／repin／清理请求、worktree 与日志路径、各轮「已本地合入／已推」状态；被后来轮次取代或现查为假的说法不再带下（例：旧 round 删除「阻在不可变回退包」、自动续跑候选 `work/2026-12-17-reusable-capacity-a`、「Board/Requirements 仍用原 reader」、`taskResultPaired` 的固定环境红、ccmem 矛盾审计 700 次／周的旧规模）。压缩时无法廉价核实的保留并标「未现核」。原文：在 `git log --oneline -- docs/handoff/handoff.md` 里找主题行 `docs(handoff): condense section three into topic conclusions and fold old awaiting-human items` 的那一笔，取它的**父提交**里的本文（§十）。§3.1／§3.2 原样保留（只改了指向已删小节的引用），§3.4 只留门的规则。
 
-### 3.最新（2026-12-20 凌晨，会话 `c7baf892`）—— 测试者台账复核：#670 自动孤儿回收只用一个时钟、ccmem 每个 hook 都登记 transcript（#656）、派生记忆继承 agent（#576）、#708 注释收尾；其余条目给出关闭或延后建议
+### 3.最新（2026-12-20 凌晨第二轮，会话 `5eb5da52`）—— 测试者台账第五十六轮：ccmem daemon 自己应用待迁移（升级不再等人）＋026 两个查询索引（#753）、diagnose 统计所有失败类 audit（#635）、syncskill doctor 的旧 checkout 目录先改链接再删（#629）、Orca `status --disk` 的「其他占用」行（#725）
+
+- **人裁（本会话）**：全部按 agent 建议走；授权改写判据、必要付费真跑（**本轮未用**）、本地合入、推四仓。
+- **与上一轮裁定的冲突（agent 提出，人同意）**：12-19 夜因「加 migration 会让每个有数据的库在人跑 `admin migrate` 前 daemon 起不来」不为 #753 加索引。本轮没有绕开，而是去掉这一步人工：至少三份 spec 为它放弃了更好的设计，而人敲这条命令并不增加安全性。
+- **ccmem 已快进 main**（细节见 ccmem §1.最新）：spec `2026-12-20-daemon-applies-migrations-design.md` rev3（两轮独立复审：rev1 2 阻断 5 应修、rev2 1 阻断 4 应修，全部处理；rev2 的 git「已发布」检查在 rev3 删掉，理由见 spec §7 E）＋实现独立复审（1 阻断 4 应修 6 nit，修了阻断、全部应修和 3 个 nit，其余写明接受）。部署时又发现 `admin daemon restart` 本身被迁移闸门拒绝，已修并补判据。合并分支全量 2,000/2,000（Node 24.22.3），变异 19 条全红。开发机读回：schema 26、`schema_migrated` audit、316 MB 备份、两条查询都走新索引。
+- **syncskill 已快进 main**（`fix(doctor): a git source's old checkout directory is its own item …(#629)`）：测试者说 `resolveLinkedSkillSourcePath` 不认 git 源，这是**误报**：git 源的技能在 update 时会复制进 `skillsDir`，`link build` 先解析的就是它，`ensureLinkedDirectory` 会替换任何已有的软链。真正的缺口是 doctor 在还有 agent 链接指向旧目录时说「可以删掉它」。现在旧目录单独报 `SOURCE_GIT_LEGACY_CHECKOUT`，checkout 重建之后也照样报：有链接时列出这些链接，并提示先 `update <name>` 再 `link build`；没有链接时给出 `rm -r`。新判据从测试者那台机器的状态出发，证明这两条命令能让它收敛。全量 104 文件，1,325 过 1 跳。变异 2 条全红。
+- **Orca 已快进 main**（`fix(status): status --disk names what else is under the Orca root …(#725)`）：在根目录、`control/`、`panel/` 下各看一层，没被计入的条目各量一次，报出合计和最大的三项，不认领也不删除任何东西。`orcaRoot(env)` 是根目录的唯一定义，release 和 doctor 都改用它。开发机读回：`other under ~/.orca 74.9M (largest: panel/logs 40.0M, backups 28.5M, control-bak-20261020 5.4M …)`。变异 3 条全红。
+- **门（Orca）**：
+  - 合入前：在分支顶端跑 `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-pin-ccloop-1218/dist/cli.js npm test -- --base main`，exit 0，14 个文件 179 过，0 延后。
+  - 合入后：在 `git clone --local` 的 main 副本上跑 `--base 896b21429`，exit 0，13 个文件 155 过。唯一被延后的 `gc.test.ts`（49 s）在合入前的同一棵树上已直接跑过，24 过。
+- **面板**：`npm run build` → `release build` → `release use --artifact <完整路径>`（快照 `control-2026-12-19T17-46-36-901Z.snapshot`）→ `panel restart`。运行制品 `faf899afb406-2026-12-19T17-46-20-184Z`，previous `b38e660c09b3-…`，schema 28 无变更，回退无影响。
+- **事故（如实记）**：
+  - 一条命令里的 `rm` 是交互式别名，卡在确认提示上，已停掉；之后都用 `/bin/rm`。
+  - T1 checkpoint 照例直接提交在 main 上（`chore(checkpoint): orca-dev-5eb5da52 …`）。Orca 分支当时还没有提交，已变基到它之后。
+- **worktree**：本轮 ccmem 两支、syncskill 一支、Orca 一支都已合入，不带 force 删除，分支已 `-d`。变异用的 clone 和合后门的 clone 留在会话 scratchpad（`/private/tmp/claude-501/s/022534784025/scratchpad/`），没删：`rm -r` 这一路径被本机规则禁止。
+
+### 3.上一轮（2026-12-20 凌晨，会话 `c7baf892`）—— 测试者台账复核：#670 自动孤儿回收只用一个时钟、ccmem 每个 hook 都登记 transcript（#656）、派生记忆继承 agent（#576）、#708 注释收尾；其余条目给出关闭或延后建议
 
 - **人裁（本会话）**：全部按 agent 建议走；授权改写判据、必要付费真跑（只用了一次约 7k token 的 `codex exec` 探针）、本地合入、推四仓。
 - **复核方法**：46 条开放 issue 逐条对照当前代码与开发机数据。关闭、延后、改判据的建议已在会话里转给人，再由人转测试者；要点见 §八 0000000000。
@@ -79,19 +95,11 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **事故（如实记）**：T1 checkpoint 直接提交在 main 上（`chore(checkpoint): orca-dev-c7baf892 …`），已把本轮分支变基到它之后再合入。
 - **worktree**：本轮自己的 Orca 一支、ccmem 两支都已合入，不带 force 删除，分支已 `-d`。
 
-### 3.上一轮（2026-12-19 夜，会话 `720b1b8c`）—— 测试者第五十五轮台账：ccmem 重建把索引收敛到 shipped 定义（#752，解 #635/#661）、跳过任务统一结算（#750）、Orca 打开存储时删 run 已不在的 usage 事件（#670）、run 记忆措辞（#751）、syncskill 按需重建缺失的 git checkout（#629）
+### 3.上一轮（2026-12-19 夜，会话 `720b1b8c`）—— 已压成结论（2026-12-20 凌晨第二轮，会话 `5eb5da52`；原文取本次提交的父提交）
 
-- **人裁（本会话）**：全部按 agent 建议走（讨论稿里的方案后来又按「从头设计」重审过一次，见下「与讨论稿的偏差」）；授权改写必要判据、必要付费真跑（**本轮未用**）、本地合入、推四仓。
-- **与讨论稿的偏差（agent 自己改的，请人复核）**：①#752 讨论时说「派发索引补进 migrations」——查证后**没加**：有数据的库遇到新 migration 时 daemon 在人跑 `ccmem admin migrate` 前起不来（`openDb` 抛 `MigrationRequiredError`，`release use` 只提示），而收益是每次唤醒省约 1 ms。另外复审指出 `idx_feedback_session` **有**查询在用（Stop hook），我原说「没人用」是错的；它和派发索引一样是所有 shipped 库的缺口，留给下一次本来就要做的 migration（作为新问题告诉测试者）。②#751 讨论时说「ccmem 任务导出加 `project_rows`」——查证后**没加**：Orca 对该导出是 `.strict()` 校验（`.extend` 保留 strict，已实测），加任何字段都会让已部署的 Orca 在开了任务召回时把整个导出判 invalid。改为：任务召回下空选择一律记 `none-selected`（这句话在项目没有记忆时也成立），ccmem 不动。
-- **Orca 已快进 main**（主题行按序）：
-  - `docs(spec): orphan-gc R4 …`＋`docs(spec): orphan-gc R4 review …`＋`fix(control): usage events whose run is gone are removed at every writable open; the gc FK repair is retired (#670)`＋`test(doctor): the usage-event violation fix names the panel restart …`：外键每次打开都开着，Orca 自己造不出「run 已不在的 usage 事件」，现存的来自外部写者（sqlite3 命令行等）。`migrations.ts` 的 `orphanUsageEventRepair` 与 `settledHandoffOutboxRepair` 同一位置、每次可写打开跑一次（覆盖索引写法，删了行打一行 stderr `orca-control: removed N usage events whose run is gone (#670)`）；`inspect`／`write` 维护打开不跑。gc 的 fkRepair 整套删除（plan、`expectFk`、CLI 行、日志 `fkRepaired`）；**兼容**：面板回答保留恒空的 `fkRepair: []`（旧 CLI 会读它的 length），套接字仍接受并忽略旧 CLI 的 `expectFk`（畸形仍 400）。doctor 对全是 usage→runs 的违规改提示 `orca panel restart`。独立复审 0 阻断 6 应修 6 nit 全收。
-  - `fix(memory): run show claims no scope for attached memory, and an empty task-ranked answer is none-selected (#751)`：`memory: N memories attached`（记录里没有 scope，#700 之前的 run 带的是 global 行）；spec `2026-12-19-run-memory-state-design.md` 追加具名更正。
-- **ccmem 已快进 main**（详见 ccmem §1.最新）：#752 rev4（spec §9，独立复审 0 阻断 4 应修全收）——一处索引规则、重建后校验索引、两表各自修、诊断点名索引差异；#750 一个 `settleSkipped`、一处旧库标记判定。合并分支全量 1,976/1,976；daemon 已重启到新代码，开发机库两表 match、无 marker、0 行修复 audit。
-- **syncskill 已快进 main**（`docs(source): design for rebuilding a missing git checkout on demand …`＋两笔 `fix(source): …(#629)`，spec `docs/superpowers/specs/2026-12-19-git-checkout-on-demand-design.md`，由 subagent 实现、另一个独立 subagent 复审 0 阻断 4 应修后返工）：git 源的 checkout 当作由 url 派生的缓存。push/pull/sync（非 dry-run）在预检前补齐缺失的 checkout：在 `.sources/<name>/checkout.build-*` 里 clone→检出 source state 记录的 `resolved_commit`（服务端不许按 sha 抓取时回退 `fetch --unshallow` 再 `cat-file` 确认）→rename，并发时采用先建好的、失败只删自己的构建目录；`GIT_TERMINAL_PROMPT=0`、无 `GIT_SSH_COMMAND` 时 `ssh -o BatchMode=yes`、每个 git 调用 300 s 超时。scan 仍是纯读，缺 checkout 报 `SOURCE_GIT_CHECKOUT_MISSING`，doctor 给 `syncskill update <name>`；记录的 commit 已不在远端报 `SOURCE_GIT_COMMIT_MISSING`。旧的 `~/.syncskill/sources/<name>` 从不读不删，doctor 点名可删。全量 1,324 过／1 跳（原有）；build 后 CLI 可执行。中断可能留下 `checkout.build-*`（不读、不自动删）。开发机 doctor 另报 `.dreamina_cli` 源不可读——与本轮无关的原有状态，未处理。
-- **门（Orca）**：合入前在分支顶端 `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-pin-ccloop-1218/dist/cli.js npm test -- --base main` exit 0（根 287 文件 2,780 过 5 跳，web 0 选中）；树哈希与重排历史后一致；25 个延后文件直接跑 25/25（505）。合后在 `git clone --local` 的 main 副本 `npm test -- --base <合入前 main>` exit 0（279 文件，2,512 过 5 跳），另 8 个这次才被延后的文件直接跑 8/8（269）。变异：Orca 9 条、ccmem #752 11 条＋#750 5 条、syncskill 7＋7 条，均在 `git clone --local` 副本、全部变红、副本还原 0。日志在会话 scratchpad（不保留）。
-- **事故（如实记）**：①本会话 T1 checkpoint 由 `orca dev checkpoint write` 直接提交在 main 上（`chore(checkpoint): orca-dev-720b1b8c …`），导致之前从 main 拉的分支历史不一致；已把两支变基到当前 main，最终树与门测过的树哈希相同。②一次组合 git 命令被 Tier 0 闸门以「无法判定」拦下，拆成单条后通过（不是被禁止的操作）。③变异脚本第一次因交互式 `cp` alias 卡住，已改用脚本文件逐条打补丁，结果以第二次为准。
-- **面板**：`npm run build` → `release build` → `release use --artifact <完整路径>`（快照 `control-2026-12-19T13-41-32-107Z.snapshot`）→ `panel restart`。运行制品 `1392931cb2e8-2026-12-19T13-41-10-591Z`，previous `6c648ce4d50b-…`，schema 28 无变更。读回：`orca status` service-code 指新制品；`doctor --storage` 的 control-references ok（开发机本来就 0 违规）；`gc --orphans --json` 带 `fkRepair: []`。**回退影响**：无 schema 变更；回退后旧制品的 gc 会重新提供 fkRepair，没有别的影响。
-- **worktree**：本轮 Orca 2 支、ccmem 2 支、syncskill 1 支全部快进合入，不带 force 删 worktree，`branch -d` 已删。上一轮留下的三支（cherry-pick 进 main）仍待人 `git branch -D`。
+- #670：run 已不在的 usage 事件在每次可写打开时删除（`migrations.ts` 的 `orphanUsageEventRepair`），gc 的 fkRepair 退役（面板回答保留恒空的 `fkRepair: []` 兼容旧 CLI）；doctor 对全是 usage→runs 的违规提示 `orca panel restart`。
+- #751：`run show` 对附带记忆只说 `memory: N memories attached`；任务召回下空选择记 `none-selected`；ccmem 导出协议不动（Orca 对它是 `.strict()` 校验）。
+- ccmem #752/#750 与 syncskill #629 按需重建 checkout 见各自 handoff。该轮「不为 #753 加 migration」的决定已被 `5eb5da52` 推翻（daemon 自动迁移）。
 
 ### 3.上一轮（2026-12-19 晚，会话 `ce93dd9a`）—— 测试者第五十二轮台账：ccmem 列标志漂移自修（#635/#661）、#724 面板自删字节已丢的 artifact 行、#670 设置局部更新、#657/#658/#671 存储清理、syncskill #629 旧路径自识别、main 上 7 个「门从没选中」的红判据
 
@@ -451,7 +459,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-20 凌晨，会话 `c7baf892`）**：先看 §3.最新。待人的事见 §八 0000000000 条。下一步建议：①测试者拉四仓新代码、重启 ccmem daemon 与面板后复测：#656（开一个会话说两句就关，60 分钟后应看到 `summarize_stop_swept` 和 `summarize_pending_applied`）、#670（第二天 `gc --orphans --json` 的 `seen` 里有孤儿组）、#576，以及上轮的 #752/#750/#751/#629；②人和测试者按转发意见关闭或改判一批条目；③#717/#718 要人先 `orca auth login`；④ccmem S1 观察周 12-26 后出报告；⑤下次本来就要做 ccmem migration 时，顺带加两个索引（ccmem spec §9.2）。
+**当前入口（2026-12-20 凌晨第二轮，会话 `5eb5da52`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①测试者拉四仓新代码后跑一次 `ccmem admin daemon restart`（只这一次；之后的 migration 由 daemon 自己做），再复测 #753（`EXPLAIN QUERY PLAN` 走两个新索引、`schema_migrated` audit）、#635（`admin diagnose` 的 `failures_24h`）、#629（doctor 的 `SOURCE_GIT_LEGACY_CHECKOUT`，先 `update`＋`link build` 再删旧目录）、#725（`status --disk` 的 other 行），以及上一轮的 #656/#670/#576；②人和测试者按转发意见关闭或改判一批条目；③#717/#718 要人先 `orca auth login`；④ccmem S1 观察周 12-26 后出报告。
+
+**历史入口（2026-12-20 凌晨，会话 `c7baf892`）**：先看 §3.最新。待人的事见 §八 0000000000 条。下一步建议：①测试者拉四仓新代码、重启 ccmem daemon 与面板后复测：#656（开一个会话说两句就关，60 分钟后应看到 `summarize_stop_swept` 和 `summarize_pending_applied`）、#670（第二天 `gc --orphans --json` 的 `seen` 里有孤儿组）、#576，以及上轮的 #752/#750/#751/#629；②人和测试者按转发意见关闭或改判一批条目；③#717/#718 要人先 `orca auth login`；④ccmem S1 观察周 12-26 后出报告；⑤下次本来就要做 ccmem migration 时，顺带加两个索引（ccmem spec §9.2）。
 
 **历史入口（2026-12-19 夜，会话 `720b1b8c`）**：先看 §3.最新。待人见 §八 000000000 条。下一步建议：①测试者拉四仓新代码、重启 ccmem daemon 与面板后复测：#752/#635/#661（audit 一行 `applied`、两表 match、`summarize_pending` 判定能写入）、#750、#670（doctor control-references 归零）、#751、#629（push/pull 自动补 checkout、不再 conflict）；②人裁归档组证据自动保留期与 #657 存量（§八）；③下一次需要 ccmem migration 时顺带加 `tasks(status, scheduled_for)` 与 `memory_feedback(session_id, recorded_at)` 两个索引（ccmem spec §9.2/R4.14）；④#717/#718/#720/#721 在真实 fan-out 组上读回（要人先 `orca auth login`）；⑤ccmem S1 观察周 12-26 后出报告并定 S2；⑥坚持「合入前直接跑延后文件＋合后副本跑门」，本轮合后又出现 8 个新延后文件，已直接跑过。
 
@@ -681,6 +691,11 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（会话 `c371d66d`）：000 条原样；更早各条（00、00a、0、0a、1 …）只留仍未了结的，合并成下面的 00 条与编号 2–14（编号沿用旧文，删掉的号不补）。各轮 push 请求均已了结（2026-12-18 四仓本地 main＝`origin/main`），三个泄露密钥已轮换。更早两次压缩（2026-11-11、10-18）删过的见 git 历史。
 
+00000000000. **会话 `5eb5da52`（2026-12-20 凌晨第二轮）待人**：
+   - **知情**：ccmem 升级现在由 daemon 自己迁移（先备份，写 `schema_migrated` audit；失败记在 `<dataRoot>/daemon-migration.json`，同一代码不重试）。这推翻了 12-19 夜的裁定。人工的 `admin migrate` 只在没有 daemon 时用。
+   - **测试者那台机器只需一次** `ccmem admin daemon restart`（旧 daemon 带着拒绝重启的 guard）。
+   - **转给测试者的意见**已在会话结尾给人。
+   - 上一条（0000000000）各项仍待人：归档组证据保留期、三支旧分支 `branch -D`、`orca auth login`、开发机 ccmem current-link 迁移。
 0000000000. **会话 `c7baf892`（2026-12-20 凌晨）待人**：
    - **知情**：#670 自动回收不再先等 registry 稳定 3 天，开启后每天第一次检查就开始计时，孤儿组在首次被发现 30 天后被删。#656 没有做单写者队列（理由见 ccmem spec Rev7 R7.4），旧的无 cursor 会话也会被 sweep 补抽取；重启当次一次性补了 38 个会话。
    - **转给测试者的意见**已在会话结尾给人。建议关闭的：#725、#729、#723、#709、#708、#657、#662、#626（跑一次 remote check 后）、#646/#716（测完时延后）、#543、#711、#715。#695 建议改为「决定不改」，#710 建议否决，#713/#714 建议延后，#656/#576 改判据。由人决定是否转发。
