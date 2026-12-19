@@ -39,7 +39,7 @@ export const META_ROWS: CommandDef[] = [
     positionals: [], flags: [DOCTOR_STORAGE_FLAG], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../doctor.js")).runDoctor },
     exitCodes: { 0: "every check ok (warnings allowed)", 1: "a check failed" },
-    examples: ["orca doctor", "orca doctor --storage --control-state-dir /path/to/state"], format: () => "",
+    examples: ["orca doctor", "orca doctor --storage", "orca doctor --storage --control-state-dir /path/to/state"], format: () => "",
   },
   {
     domain: "version", action: null, summary: "the CLI's version (the orca-control skill's version: should equal it)",

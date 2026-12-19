@@ -48,17 +48,18 @@ orca gc --orphans --apply
 orca gc --json
 ```
 
-## `orca doctor [--storage --control-state-dir <control-state-dir>]`
+## `orca doctor [--storage]`
 
 status's checks plus slower ones (agent CLIs on the service PATH, ~/.orca modes, stale sockets), with one fix line per failure (read-only)
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
-- `--storage`: run only orphan and SQLite foreign-key checks on an explicit --control-state-dir. Read-only, no service discovery; unknown if scope is missing or unreadable
+- `--storage`: run only orphan and SQLite foreign-key checks on the control store (the panel's, or --control-state-dir). Read-only, never connects to the panel; unknown if the store cannot be found or read
 - Exit codes: 0 every check ok (warnings allowed); 1 a check failed.
 
 ```
 orca doctor
+orca doctor --storage
 orca doctor --storage --control-state-dir /path/to/state
 ```
 

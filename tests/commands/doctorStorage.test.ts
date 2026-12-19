@@ -60,24 +60,37 @@ describe("#670 Slot A: doctor --storage is opt-in", () => {
     expect(run.out.join("")).toBe('{"schema":"orca-cli-response-v1","status":200,"body":{"schema":"orca-doctor-v1","checks":[{"level":"ok","subject":"panel","fact":"answering"}]}}\n');
   });
 
-  it("--storage uses only explicit scope, ignoring discovered state and service files", async () => {
-    const w = await world([]);
-    mkdirSync(w.env.ORCA_PANEL_DIR, { mode: 0o700 });
-    for (const name of ["service.json", "panel.json"]) writeFileSync(join(w.env.ORCA_PANEL_DIR, name), "{broken", { mode: 0o600 });
-    writeFileSync(w.projectsFile, JSON.stringify({ version: 1, controlStateDir: w.stateDir, projects: [] }));
-    const noScope = ioFor(w.env);
-    expect(await runRegistered(["doctor", "--storage", "--json"], noScope.io)).toBe(0);
-    expect(JSON.parse(noScope.out.join(""))).toEqual({ schema: "orca-cli-response-v1", status: 200, body: {
-      schema: "orca-doctor-v1", checks: ["orphan-groups", "control-references"].map(subject => ({ level: "warn", subject, fact: "unknown: --storage requires --control-state-dir" })),
-    } });
+  // Tester #670 residue: without --control-state-dir the storage checks read the store every local command resolves
+  // (entry/stateDir.ts); an explicit flag still wins, and a resolution refusal is unknown, never ok. Every path here is
+  // under the test's temp root (HOME, ORCA_PANEL_DIR, ORCA_CONTROL_DIR, ORCA_PROJECTS_FILE).
+  // Mutation: storageScope answers unknown whenever ctx.stateDirFlag is absent (the old rule) -> the default run is
+  // unknown instead of ok, red.
+  it("--storage defaults to the resolved control state directory; the flag still wins; a refusal is unknown", async () => {
+    const w = await world([orphan("g1")]);
+    const clean = await world([]);
+    writeFileSync(w.projectsFile, JSON.stringify({ version: 1, controlStateDir: w.stateDir, projects: [{ id: "example.repo", name: "example", path: "/repos/example" }] }));
+    const byDefault = ioFor(w.env);
+    expect(await runRegistered(["doctor", "--storage", "--json"], byDefault.io)).toBe(0);
+    const defaultChecks = (JSON.parse(byDefault.out.join("")) as { body: { checks: Array<{ level: string; subject: string; fact: string }> } }).body.checks;
+    expect(defaultChecks.map(({ level, subject }) => ({ level, subject }))).toEqual([{ level: "warn", subject: "orphan-groups" }, { level: "ok", subject: "control-references" }]);
+    expect(defaultChecks[0]!.fact).toContain(`1 orphan groups`);
+    expect(defaultChecks[0]!.fact).toContain(`--control-state-dir ${w.stateDir}`);
     const scoped = ioFor(w.env);
-    expect(await runRegistered(["doctor", "--storage", "--control-state-dir", w.stateDir, "--json"], scoped.io)).toBe(0);
+    expect(await runRegistered(["doctor", "--storage", "--control-state-dir", clean.stateDir, "--json"], scoped.io)).toBe(0);
     expect(JSON.parse(scoped.out.join(""))).toEqual({ schema: "orca-cli-response-v1", status: 200, body: {
       schema: "orca-doctor-v1", checks: [
         { level: "ok", subject: "orphan-groups", fact: "no orphan or unplaceable groups" },
         { level: "ok", subject: "control-references", fact: "0 violations of declared SQLite foreign keys" },
       ],
     } });
+    mkdirSync(w.env.ORCA_PANEL_DIR, { mode: 0o700 });
+    writeFileSync(join(w.env.ORCA_PANEL_DIR, "panel.json"), "{broken", { mode: 0o600 });
+    const refused = ioFor(w.env);
+    expect(await runRegistered(["doctor", "--storage", "--json"], refused.io)).toBe(0);
+    for (const check of (JSON.parse(refused.out.join("")) as { body: { checks: Array<{ level: string; fact: string }> } }).body.checks) {
+      expect(check.level).toBe("warn");
+      expect(check.fact).toMatch(/^unknown: cannot resolve the control state directory \(.*panel\.json.*\); pass --control-state-dir <dir>$/);
+    }
   });
 });
 

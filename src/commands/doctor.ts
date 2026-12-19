@@ -7,7 +7,6 @@ import type { CommandIo, ParsedArgs } from "./types.js";
 import { storageIdentifier, storageRefusalMessage } from "./storageIdentifier.js";
 import { groupCommands } from "./groupCommands.js";
 import { isoTime } from "./domains/format.js";
-import { DOCTOR_STORAGE_FLAG, flagRequirement } from "./stateDirFlags.js";
 
 /**
  * CLI v2 spec §8: `orca doctor` -- status's checks plus slower ones, and one line per failure saying what to do.
@@ -194,8 +193,17 @@ export async function artifactIntegrityCheck(ctx: CheckContext): Promise<StatusC
 
 export const DOCTOR_CHECKS: readonly Check[] = [...STATUS_CHECKS, agentPathCheck, orcaModesCheck, staleSocketsCheck, ccloopBinCheck, agentWarningsCheck, artifactIntegrityCheck];
 
-/** Storage diagnostics never resolve a state directory through a socket, projects file, or service. */
-const storageScopeUnknown = (subject: string): StatusCheck => ({ level: "warn", subject, fact: `unknown: ${flagRequirement(DOCTOR_STORAGE_FLAG)}` });
+/**
+ * Tester #670 residue: the store a storage check reads is the one every local command resolves (entry/stateDir.ts:
+ * --control-state-dir, else the service's panel.json, the projects file, the control root). Resolution only reads files
+ * and lstat's sockets; it never connects. A resolution refusal (a broken panel.json, several sockets) is that check's
+ * unknown, never an ok.
+ */
+async function storageScope(ctx: CheckContext, subject: string): Promise<string | StatusCheck> {
+  const { resolveStateDir } = await import("../entry/stateDir.js");
+  try { return resolveStateDir({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) }); }
+  catch (error) { return { level: "warn", subject, fact: `unknown: cannot resolve the control state directory (${(error as Error).message}); pass --control-state-dir <dir>` }; }
+}
 
 /**
  * The orphan summary (warn, never fail). It uses the common classifier without activity queries or discovery, so a person
@@ -204,16 +212,17 @@ const storageScopeUnknown = (subject: string): StatusCheck => ({ level: "warn", 
  */
 export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck> {
   const subject = "orphan-groups";
-  if (!ctx.stateDirFlag) return storageScopeUnknown(subject);
+  const stateDir = await storageScope(ctx, subject);
+  if (typeof stateDir !== "string") return stateDir;
   const { readOrphanSummary, orphanProjectsFileFor, scopedOrphanRefusal } = await import("../control/orphans.js");
   const { StorageInspectionRefusal } = await import("../control/storageInspection.js");
   try {
-    const { orphans, unplaceable } = readOrphanSummary(ctx.stateDirFlag, orphanProjectsFileFor(ctx.env));
+    const { orphans, unplaceable } = readOrphanSummary(stateDir, orphanProjectsFileFor(ctx.env));
     if (orphans.length === 0 && unplaceable === 0) return { level: "ok", subject, fact: "no orphan or unplaceable groups" };
     const archived = orphans.filter(group => group.archived).length;
     const ids = orphans.slice(0, 5).map(group => storageIdentifier(group.groupId)).join(", ");
     return { level: "warn", subject,
-      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details --control-state-dir ${ctx.stateDirFlag}${await orphanReclaimDates(ctx.stateDirFlag)}` };
+      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details --control-state-dir ${stateDir}${await orphanReclaimDates(stateDir)}` };
   } catch (error) {
     const detail = error instanceof StorageInspectionRefusal ? storageRefusalMessage(error) : scopedOrphanRefusal(error).message;
     return { level: "warn", subject, fact: `unknown: cannot classify orphans (${detail})` };
@@ -253,10 +262,11 @@ async function orphanReclaimDates(stateDir: string): Promise<string> {
  */
 export async function controlReferencesCheck(ctx: CheckContext): Promise<StatusCheck> {
   const subject = "control-references";
-  if (!ctx.stateDirFlag) return storageScopeUnknown(subject);
+  const stateDir = await storageScope(ctx, subject);
+  if (typeof stateDir !== "string") return stateDir;
   const { inspectControlStore, StorageInspectionRefusal } = await import("../control/storageInspection.js");
   try {
-    return inspectControlStore(ctx.stateDirFlag, db => {
+    return inspectControlStore(stateDir, db => {
       let count = 0;
       const examples: string[] = [];
       const check = db.prepare("PRAGMA main.foreign_key_check");
@@ -281,7 +291,8 @@ export const STORAGE_CHECKS: readonly Check[] = [orphanGroupsCheck, controlRefer
 
 export async function runDoctor(args: ParsedArgs, io: CommandIo, checks: readonly Check[] = DOCTOR_CHECKS): Promise<number> {
   if (args.flags.storage === true) {
-    // The default checks and even contextOf() can touch service files or sockets. The storage mode uses neither.
+    // The default checks and even contextOf() can talk to the service or the panel socket. The storage mode never does:
+    // each check only resolves the state directory (storageScope) and reads its store.
     const { controlStateDir } = args.global;
     const ctx: CheckContext = { env: io.env, checkout: io.cwd, ...(controlStateDir === undefined ? {} : { stateDirFlag: controlStateDir }) };
     return report(await runChecks(STORAGE_CHECKS, ctx), args, io, "orca-doctor-v1", true);

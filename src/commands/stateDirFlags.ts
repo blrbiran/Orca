@@ -12,8 +12,11 @@ export const ORPHAN_DETAILS_FLAG: FlagDef = {
   summary: "with an explicit --control-state-dir: report typed body diagnostics and each orphan's last recorded activity. Read-only, no discovery, no byte counts",
 };
 
-/** #670 Slot A: `doctor --storage` checks only a named control store (doctor.ts reports each check unknown without one). */
+/**
+ * #670 Slot A: `doctor --storage` checks one control store. Tester #670 residue: the store every local command resolves
+ * (doctor.ts storageScope), so `--control-state-dir` is optional.
+ */
 export const DOCTOR_STORAGE_FLAG: FlagDef = {
-  name: "storage", type: "boolean", requires: "control-state-dir",
-  summary: "run only orphan and SQLite foreign-key checks on an explicit --control-state-dir. Read-only, no service discovery; unknown if scope is missing or unreadable",
+  name: "storage", type: "boolean",
+  summary: "run only orphan and SQLite foreign-key checks on the control store (the panel's, or --control-state-dir). Read-only, never connects to the panel; unknown if the store cannot be found or read",
 };

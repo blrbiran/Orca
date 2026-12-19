@@ -99,17 +99,17 @@ describe("orca help (spec §4, §5)", () => {
   });
 });
 
-// Tester #736 (remainder): `orca group orphans [--details]` hid that --details refuses without --control-state-dir (and
-// `doctor --storage` is unknown without it). The usage line and the command's own text read one `requires` on the flag.
+// Tester #736 (remainder): `orca group orphans [--details]` hid that --details refuses without --control-state-dir. The
+// usage line and the command's own text read one `requires` on the flag. Tester #670 residue: `doctor --storage` resolves
+// the store itself (doctor.ts storageScope), so its usage no longer pairs the two.
 describe("a flag that needs --control-state-dir says so in its usage line (#736)", () => {
-  it("group orphans and doctor show the pair, and their own messages read the same flag", async () => {
+  it("group orphans shows the pair and its own message reads the same flag; doctor --storage stands alone", async () => {
     // mutation: drop `requires` from flagUsage -> `[--details]` alone, red
     expect(renderHelp(["group", "orphans"])).toContain("usage: orca group orphans [--details --control-state-dir <control-state-dir>]");
-    expect(renderHelp(["doctor"])).toContain("usage: orca doctor [--storage --control-state-dir <control-state-dir>]");
-    const { ORPHAN_DETAILS_FLAG, DOCTOR_STORAGE_FLAG, flagRequirement } = await import("../../src/commands/stateDirFlags.js");
+    expect(renderHelp(["doctor"])).toContain("usage: orca doctor [--storage]");
+    const { ORPHAN_DETAILS_FLAG, flagRequirement } = await import("../../src/commands/stateDirFlags.js");
     // mutation: give the orphans row its own `--details` flag literal without `requires` -> the usage loses the pair, red
     expect(flagRequirement(ORPHAN_DETAILS_FLAG)).toBe("--details requires --control-state-dir");
-    expect(flagRequirement(DOCTOR_STORAGE_FLAG)).toBe("--storage requires --control-state-dir");
   });
 });
 
