@@ -186,8 +186,7 @@ export function formatOrphanGc(result: OrphanGcResult): string {
   const retained = Object.entries(result.retained).map(([table, n]) => `${table} ${n}`).join(", ");
   if (retained !== "") lines.push(`  kept as history (they keep naming the group): ${retained}`);
   lines.push(`  files: ${result.files.items.length} run trees/workspaces (${formatBytes(result.files.bytes)}); artifacts: ${result.artifacts.items.length} (${formatBytes(result.artifacts.bytes)})`);
-  if (result.fkRepair.length > 0) lines.push(`  usage events whose run is gone (#666), ${result.dryRun ? "to delete" : "deleted"}: ${result.fkRepair.map((row) => `${row.runId}#${row.seq}`).join(", ")}`);
-  if (result.notRepaired.length > 0) lines.push(`  other foreign-key violations, not repaired: ${result.notRepaired.length} (orca doctor --storage names them)`);
+  if (result.notRepaired.length > 0) lines.push(`  foreign-key violations, not repaired: ${result.notRepaired.length} (orca doctor --storage names them)`);
   if (result.exportPath !== null) lines.push(`  export of the deleted rows: ${result.exportPath}`);
   if (result.lastPass !== null && result.dryRun) lines.push(`  last apply: ${isoTime(result.lastPass.at)}, ${result.lastPass.groups.length} groups`);
   if (result.auto !== undefined) {
@@ -218,14 +217,14 @@ async function runOrphanGc(args: ParsedArgs, io: CommandIo, stateDir: string): P
   try { dry = await dryRunOrphansAt(stateDir, options, repoResolver(io)); }
   catch (error) { if (error instanceof GcRefusal) throw new EntryRejection(error.code, error.message); throw error; }
   let result: OrphanGcResult = dry;
-  if (args.flags.apply === true && (dry.groups.length > 0 || dry.fkRepair.length > 0)) {
+  if (args.flags.apply === true && dry.groups.length > 0) {
     const { openSession } = await import("../panelCommand.js");
     const { requestOverSocket } = await import("../../entry/socketClient.js");
     const session = openSession(args, io);
     let answer: { status: number; body: unknown };
     try {
       answer = await requestOverSocket({ socketPath: session.socketPath, method: "POST", path: "gc/orphans", client: session.client, headers: session.headers,
-        body: { ...options, expect: dry.groups.map((group) => ({ groupId: group.groupId, revision: group.revision })), expectFk: dry.fkRepair.map((row) => row.rowid) }, timeoutMs: 3_600_000 });
+        body: { ...options, expect: dry.groups.map((group) => ({ groupId: group.groupId, revision: group.revision })) }, timeoutMs: 3_600_000 });
     } catch (error) {
       if (error instanceof EntryRejection && error.code === "panel-not-running") throw new EntryRejection("panel-not-running", `orca gc --orphans --apply asks the panel to delete, and no panel is listening at ${session.socketPath}; nothing was removed. Start the panel (orca panel start), or drop --apply for the dry run`, true);
       throw error;

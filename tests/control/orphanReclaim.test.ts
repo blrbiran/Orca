@@ -160,10 +160,6 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1 }));
     insert(w.store.db, "usage_ledger", { applied_at: OLD, group_id: "gone", repo_id: GONE, run_id: "run-gone", tokens: 7, source: "run-work", quality: "reported" });
     insert(w.store.db, "commands", { group_id: "gone", id: "c1" });
-    // #666: a usage event whose run never existed (FKs off for the fixture only).
-    w.store.db.exec("PRAGMA foreign_keys=OFF");
-    insert(w.store.db, "usage_events", { run_id: "run-missing", seq: 3, payload_hash: "h", body: JSON.stringify({ cumulative: { tokens: 11 } }) });
-    w.store.db.exec("PRAGMA foreign_keys=ON");
     mkdirSync(join(`${w.stateDir}.runs`, "run-gone"), { recursive: true });
     writeFileSync(join(`${w.stateDir}.runs`, "run-gone", "f"), "x");
     recordRegistry(w.store, w.projectsFile);
@@ -179,7 +175,8 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     const before = readProjectionState(w.store).changeSeq;
     const dry = await dryRunOrphansAt(w.stateDir, { olderThanDays: 30, now: NOW });
     expect(dry.groups.map((g) => g.groupId)).toEqual(["gone"]);
-    expect(dry.fkRepair.map((row) => [row.runId, row.seq, row.tokens])).toEqual([["run-missing", 3, 11]]);
+    // Spec R4: a usage event whose run is gone is removed at the store's open, not by gc; the answer keeps fkRepair: [].
+    expect(dry.fkRepair).toEqual([]);
     expect(dry.retained).toEqual({ commands: 1, usage_ledger: 1 });
     expect(dry.files.items.map((item) => item.runId)).toEqual(["run-gone"]);
 
@@ -194,12 +191,12 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     expect(count("SELECT count(*) AS n FROM groups WHERE id='live'")).toBe(1);
     expect(existsSync(join(`${w.stateDir}.runs`, "run-gone"))).toBe(false);
     expect(w.store.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-    // The export: 0600, restorable, holds exactly the deleted rows (and the repaired event).
+    // The export: 0600, restorable, holds exactly the deleted rows.
     expect(statSync(result.exportPath!).mode & 0o777).toBe(0o600);
     const exported = new DatabaseSync(result.exportPath!, { readOnly: true });
     try {
       expect(exported.prepare("SELECT id FROM groups").all().map((r) => r.id)).toEqual(["gone"]);
-      expect(exported.prepare("SELECT run_id, seq FROM usage_events ORDER BY seq").all().map((r) => [r.run_id, r.seq])).toEqual([["run-gone", 1], ["run-missing", 3]]);
+      expect(exported.prepare("SELECT run_id, seq FROM usage_events ORDER BY seq").all().map((r) => [r.run_id, r.seq])).toEqual([["run-gone", 1]]);
     } finally { exported.close(); }
     expect(readdirSync(w.stateDir).some((name) => name.startsWith("control.sqlite-mj"))).toBe(false);
     // Delta readers learn of the deletion without a reset.
@@ -207,10 +204,11 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     // The durable record and the log.
     const record = w.store.db.prepare(`SELECT value FROM meta WHERE key LIKE '${ORPHAN_RECLAIM_META_PREFIX}ed:%'`).all().map((r) => JSON.parse(String(r.value)));
     expect(record).toEqual([[["gone", GONE, OLD, NOW]]]);
-    expect(result.lastPass).toMatchObject({ trigger: "explicit", fkRepaired: [{ runId: "run-missing", seq: 3, tokens: 11 }] });
+    expect(result.lastPass).toMatchObject({ trigger: "explicit" });
+    expect(result.lastPass).not.toHaveProperty("fkRepaired");
     // A second apply plans nothing and changes nothing.
     const again = await apply(w, []);
-    expect([again.groups, again.fkRepair]).toEqual([[], []]);
+    expect(again.groups).toEqual([]);
   });
 
   // Mutation: apply the panel's plan without `expect` -> the unlisted group is deleted -> red.
@@ -258,8 +256,8 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     insert(w.store.db, "artifacts", { id, hash: sha(text), body: "{}" });
     return id;
   };
-  const applyWith = (w: Awaited<ReturnType<typeof world>>, extra: Partial<Parameters<typeof applyOrphanReclaim>[0]>, expectFk?: number[]) =>
-    applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: (fn) => fn(), pinned: new Set(), ...extra }, { olderThanDays: 30, now: NOW }, [{ groupId: "gone", revision: 1 }], expectFk);
+  const applyWith = (w: Awaited<ReturnType<typeof world>>, extra: Partial<Parameters<typeof applyOrphanReclaim>[0]>) =>
+    applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: (fn) => fn(), pinned: new Set(), ...extra }, { olderThanDays: 30, now: NOW }, [{ groupId: "gone", revision: 1 }]);
   const groupsLeft = (w: Awaited<ReturnType<typeof world>>) => (w.store.db.prepare("SELECT id FROM groups ORDER BY id").all() as Array<{ id: string }>).map((r) => r.id);
 
   // Review S1 -- mutation: drop holdForKeptArtifacts -> the rows go and the pinned artifact is named by nothing, forever -> red.
@@ -305,14 +303,6 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     expect(result.groups).toEqual([]);
     expect(existsSync(join(w.stateDir, "artifacts", id))).toBe(true);
     expect(groupsLeft(w)).toContain("gone");
-  });
-
-  // Review N1 -- mutation: ignore expectFk -> the unlisted usage event is deleted -> red.
-  it("repairs only the usage events the dry run listed", async () => {
-    const w = await seeded();
-    const result = await applyWith(w, {}, []);
-    expect(result.fkRepair).toEqual([]);
-    expect(Number((w.store.db.prepare("SELECT count(*) AS n FROM usage_events WHERE run_id='run-missing'").get() as { n: number }).n)).toBe(1);
   });
 
   // Review N6 -- an export that cannot be created deletes nothing; a crash after the file step is completed by a second apply.

@@ -44,7 +44,7 @@ export interface OrphanPlannedGroup {
   runs: string[]; flows: string[]; handoffs: string[];
 }
 export interface OrphanSkip { groupId: string; repoId: string | null; reason: string; detail?: string }
-export interface OrphanFkRow { table: string; rowid: number; parent: string; runId?: string; seq?: number; tokens?: number | null }
+export interface OrphanFkRow { table: string; rowid: number; parent: string }
 export interface OrphanPlan {
   planned: OrphanPlannedGroup[];
   skipped: OrphanSkip[];
@@ -52,9 +52,7 @@ export interface OrphanPlan {
   rows: Record<string, number>;
   /** Retained-history rows that keep naming a planned group (§2.1), by table. */
   retained: Record<string, number>;
-  /** #666, explicit only: `usage_events` rows whose run is gone. */
-  fkRepair: OrphanFkRow[];
-  /** Every other FK violation: reported, never repaired. */
+  /** Every FK violation (a usage event whose run is gone is removed at the store's open, spec R4): reported, never repaired. */
   notRepaired: OrphanFkRow[];
 }
 
@@ -175,7 +173,7 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
   const planned = [...candidates.values()].sort((a, b) => a.groupId.localeCompare(b.groupId))
     .map(({ snapshots: _snapshots, ...group }) => group);
   const keys = orphanKeysOf(planned);
-  return { planned, skipped: skipped.sort((a, b) => a.groupId.localeCompare(b.groupId)), rows: countRows(db, keys), retained: countRetained(db, keys), ...fkViolations(db) };
+  return { planned, skipped: skipped.sort((a, b) => a.groupId.localeCompare(b.groupId)), rows: countRows(db, keys), retained: countRetained(db, keys), notRepaired: fkViolations(db) };
 }
 
 /** Spec §5.2: every placeable group whose owner is not registered, whatever its state (the automatic pass's `seen`). */
@@ -192,7 +190,7 @@ export function orphanGroupIds(db: Db, registry: ReadonlySet<string>): string[] 
 }
 
 function emptyPlan(skipped: OrphanSkip[], extra: OrphanSkip[]): OrphanPlan {
-  return { planned: [], skipped: [...skipped, ...extra], rows: {}, retained: {}, fkRepair: [], notRepaired: [] };
+  return { planned: [], skipped: [...skipped, ...extra], rows: {}, retained: {}, notRepaired: [] };
 }
 
 /** The newest recorded activity per group (activity, run end, applied usage), as the details report reads it. */
@@ -330,24 +328,8 @@ function countRetained(db: Db, keys: OrphanKeys): Record<string, number> {
   return retained;
 }
 
-/** #666 / spec §4.3: `PRAGMA foreign_key_check`; only `usage_events` without a run is repairable. */
-export function fkViolations(db: Db): { fkRepair: OrphanFkRow[]; notRepaired: OrphanFkRow[] } {
-  const fkRepair: OrphanFkRow[] = [], notRepaired: OrphanFkRow[] = [];
-  const check = db.prepare("PRAGMA main.foreign_key_check");
-  for (const row of check.all() as Array<{ table: unknown; rowid: unknown; parent: unknown }>) {
-    const entry: OrphanFkRow = { table: String(row.table), rowid: Number(row.rowid), parent: String(row.parent) };
-    if (entry.table === "usage_events" && entry.parent === "runs") {
-      const event = db.prepare("SELECT run_id, seq, body FROM usage_events WHERE rowid=?").get(entry.rowid) as { run_id: unknown; seq: unknown; body: unknown } | undefined;
-      if (event !== undefined) {
-        const body = parse(event.body);
-        // A usage event carries its cumulative count (usage.ts); null when it reported unknown usage.
-        const cumulative = (body?.cumulative as { tokens?: unknown } | null | undefined)?.tokens;
-        const tokens = typeof cumulative === "number" ? cumulative : null;
-        fkRepair.push({ ...entry, runId: String(event.run_id), seq: Number(event.seq), tokens });
-        continue;
-      }
-    }
-    notRepaired.push(entry);
-  }
-  return { fkRepair, notRepaired };
+/** `PRAGMA foreign_key_check`: every violation, reported (spec R4: a usage event whose run is gone never gets here). */
+export function fkViolations(db: Db): OrphanFkRow[] {
+  return (db.prepare("PRAGMA main.foreign_key_check").all() as Array<{ table: unknown; rowid: unknown; parent: unknown }>)
+    .map((row) => ({ table: String(row.table), rowid: Number(row.rowid), parent: String(row.parent) }));
 }

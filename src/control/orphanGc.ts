@@ -55,7 +55,6 @@ export interface OrphanGcLogEntry {
   at: number; trigger: "explicit" | "auto"; olderThanDays: number; exportPath: string | null;
   groups: Array<[string, string, number]>; held: Record<string, number>;
   workspaceBytes: number; runBytes: number; artifactBytes: number;
-  fkRepaired: Array<{ runId: string; seq: number; tokens: number | null }>;
 }
 
 export interface OrphanGcResult {
@@ -69,7 +68,8 @@ export interface OrphanGcResult {
   retained: Record<string, number>;
   files: { items: GcItem[]; bytes: number };
   artifacts: { items: ArtifactItem[]; bytes: number };
-  fkRepair: OrphanFkRow[];
+  /** Spec R4.5: always empty, kept for an older CLI that reads its length; the repair runs at the store's open. */
+  fkRepair: [];
   notRepaired: OrphanFkRow[];
   exportPath: string | null;
   lastPass: OrphanGcLogEntry | null;
@@ -220,7 +220,7 @@ function summarize(skipped: readonly OrphanSkip[]): Array<{ reason: string; coun
   return [...counts].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
 }
 
-function resultOf(dryRun: boolean, registry: OrphanRegistry, full: FullPlan, lastPass: OrphanGcLogEntry | null, applied?: { groups: OrphanPlannedGroup[]; files: GcItem[]; artifacts: ArtifactItem[]; exportPath: string | null; rows: Record<string, number>; fkRepair: OrphanFkRow[]; skipped: OrphanSkip[] }): OrphanGcResult {
+function resultOf(dryRun: boolean, registry: OrphanRegistry, full: FullPlan, lastPass: OrphanGcLogEntry | null, applied?: { groups: OrphanPlannedGroup[]; files: GcItem[]; artifacts: ArtifactItem[]; exportPath: string | null; rows: Record<string, number>; skipped: OrphanSkip[] }): OrphanGcResult {
   const files = applied?.files ?? full.files?.planned ?? [];
   const artifacts = applied?.artifacts ?? full.artifacts?.planned ?? [];
   const skipped = applied?.skipped ?? full.plan.skipped;
@@ -230,7 +230,7 @@ function resultOf(dryRun: boolean, registry: OrphanRegistry, full: FullPlan, las
     rows: applied?.rows ?? full.plan.rows, retained: full.plan.retained,
     files: { items: files, bytes: files.reduce((sum, item) => sum + item.bytes, 0) },
     artifacts: { items: artifacts, bytes: artifacts.reduce((sum, item) => sum + item.bytes, 0) },
-    fkRepair: applied?.fkRepair ?? full.plan.fkRepair, notRepaired: full.plan.notRepaired,
+    fkRepair: [], notRepaired: full.plan.notRepaired,
     exportPath: applied?.exportPath ?? null, lastPass, holdMissing: [],
   };
 }
@@ -276,11 +276,11 @@ export interface OrphanApplyDeps {
 
 /**
  * The panel's apply (spec §4.2, review S2/S3): plan as the dry run does, keeping only groups the person's dry run listed at
- * the same revision (`expect`) and, for #666, only the usage events it listed (`expectFk`). Then, each step re-planning
+ * the same revision (`expect`). Then, each step re-planning
  * under the gate against a freshly read registry: run trees and workspaces first; exclusive artifacts only for groups whose
  * files all went; then the rows. Callers serialise (WebControlService.serializeGc).
  */
-export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanGcOptions, expect: ReadonlyArray<{ groupId: string; revision: number }>, expectFk?: readonly number[]): Promise<OrphanGcResult> {
+export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanGcOptions, expect: ReadonlyArray<{ groupId: string; revision: number }>): Promise<OrphanGcResult> {
   const { store } = deps;
   const now = options.now ?? Date.now();
   const expected = new Map(expect.map((entry) => [entry.groupId, entry.revision]));
@@ -343,9 +343,6 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       for (const group of plan.planned) if (!selected.has(group.groupId)) held.set(group.groupId, { reason: "not-in-first-plan" });
       plan = replan(store.db, registry, options, now, held);
     }
-    // #666 repair is a person's act only (spec §4.3), and only the rows the person's dry run listed (review N1).
-    const listedFk = expectFk === undefined ? null : new Set(expectFk);
-    const fkRepair = options.trigger === "auto" ? [] : plan.fkRepair.filter((row) => listedFk === null || listedFk.has(row.rowid));
     // A group whose files are not all gone stays (I2): only groups every earlier step kept are deleted.
     const groups = plan.planned.filter((group) => selected.has(group.groupId));
     const late: OrphanSkip[] = [];
@@ -356,19 +353,13 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
     const workspaceBytes = files.filter((item) => item.kind === "workspaces").reduce((sum, item) => sum + item.bytes, 0);
     const entry: OrphanGcLogEntry = { at: now, trigger: options.trigger ?? "explicit", olderThanDays: options.olderThanDays, exportPath: null,
       groups: groups.map((group) => [group.groupId, group.repoId, group.archivedAt]), held: Object.fromEntries(summarize(skipped).map((s) => [s.reason, s.count])),
-      workspaceBytes, runBytes, artifactBytes: artifacts.reduce((sum, item) => sum + item.bytes, 0),
-      fkRepaired: fkRepair.map((row) => ({ runId: row.runId ?? "", seq: row.seq ?? 0, tokens: row.tokens ?? null })) };
-    if (groups.length === 0 && fkRepair.length === 0) {
-      return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, readOrphanLog(store.db).at(-1) ?? null, { groups: [], files, artifacts, exportPath: null, rows: {}, fkRepair: [], skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
+      workspaceBytes, runBytes, artifactBytes: artifacts.reduce((sum, item) => sum + item.bytes, 0) };
+    if (groups.length === 0) {
+      return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, readOrphanLog(store.db).at(-1) ?? null, { groups: [], files, artifacts, exportPath: null, rows: {}, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
     }
     const keys = orphanKeysOf(groups);
     const deletion = exportAndDeleteOrphanRows(store, keys, now, (exportPath) => {
       entry.exportPath = exportPath;
-      // #666: a usage event whose run is gone, exported then deleted with the rest.
-      for (const row of fkRepair) {
-        store.db.prepare("INSERT INTO orphan_export.usage_events SELECT * FROM main.usage_events WHERE rowid=?").run(row.rowid);
-        store.db.prepare("DELETE FROM usage_events WHERE rowid=?").run(row.rowid);
-      }
       writeRecord(store, entry);
       // R3.3: a person's apply accepts the registry it ran against as the automatic pass's baseline.
       if (options.trigger !== "auto") {
@@ -379,7 +370,7 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
     });
     pruneExports(store.stateDir, now, exportKeepMs(settings.ttlDays));
     return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, entry,
-      { groups, files, artifacts, exportPath: deletion.exportPath, rows: deletion.rows, fkRepair, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
+      { groups, files, artifacts, exportPath: deletion.exportPath, rows: deletion.rows, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
   });
 }
 

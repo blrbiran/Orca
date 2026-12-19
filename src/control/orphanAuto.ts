@@ -168,7 +168,7 @@ export async function orphanAutoBatch(deps: OrphanAutoDeps): Promise<OrphanGcRes
   if (batch.length > 0) {
     result = await applyOrphanReclaim({ store: deps.store, registry: deps.registry, gate: deps.gate, pinned: deps.pinned(), stopped: deps.stopped,
       ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }) },
-      { olderThanDays: ttl, trigger: "auto", now }, batch.map((group) => ({ groupId: group.groupId, revision: group.revision })), []);
+      { olderThanDays: ttl, trigger: "auto", now }, batch.map((group) => ({ groupId: group.groupId, revision: group.revision })));
   }
   const deleted = result?.groups.length ?? 0;
   const more = plan.planned.length > batch.length && open.deleted + deleted < ORPHAN_AUTO_PASS_LIMIT;

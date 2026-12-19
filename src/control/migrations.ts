@@ -14,6 +14,14 @@ export const settledHandoffOutboxRepair = `UPDATE outbox SET delivered=1
  WHERE kind='handoff-request' AND delivered=0 AND json_valid(body)
    AND json_extract(body,'$.requestId') IN (SELECT id FROM handoff_requests
      WHERE state IN ('settled-recoverable','settled-restartable','settled-unrecoverable','settled-failed'))`;
+/**
+ * Spec 2026-12-18-orphan-gc-design.md R4 (#670): a usage event whose run is gone can never be applied to the ledger, and
+ * Orca cannot create one (foreign keys are on at every open); the ones that exist came from outside writers. Run at every
+ * writable open, after `settledHandoffOutboxRepair`; idempotent; no schema step, so a revert needs no store restore. The
+ * form scans the covering primary-key index of usage_events and probes runs once per distinct run (R4.3).
+ */
+export const orphanUsageEventRepair = `DELETE FROM usage_events WHERE run_id IN
+  (SELECT DISTINCT run_id FROM usage_events WHERE run_id NOT IN (SELECT id FROM runs))`;
 export const legacySchema = `CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE groups(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, graph_version INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
 CREATE TABLE work_items(group_id TEXT NOT NULL REFERENCES groups(id), id TEXT NOT NULL, target_version INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(group_id,id)) STRICT;

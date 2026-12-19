@@ -268,17 +268,21 @@ export async function controlReferencesCheck(ctx: CheckContext): Promise<StatusC
   try {
     return inspectControlStore(stateDir, db => {
       let count = 0;
+      let usageOnly = true;
       const examples: string[] = [];
       const check = db.prepare("PRAGMA main.foreign_key_check");
       check.setReadBigInts(true);
       for (const row of check.iterate()) {
         count++;
+        if (String(row.table) !== "usage_events" || String(row.parent) !== "runs") usageOnly = false;
         if (examples.length < 5) examples.push(`${storageIdentifier(String(row.table))}#${row.rowid ?? "?"} -> ${storageIdentifier(String(row.parent))} (FK ${row.fkid})`);
       }
       if (count === 0) return { level: "ok", subject, fact: "0 violations of declared SQLite foreign keys" };
       return { level: "fail", subject,
         fact: `${count} SQLite foreign-key violation${count === 1 ? "" : "s"}: ${examples.join(", ")}${count > examples.length ? `, and ${count - examples.length} more` : ""}`,
-        fix: "inspect the named rows and verify available backups; do not delete rows by hand" };
+        // Spec 2026-12-18-orphan-gc-design.md R4.6: a usage event whose run is gone is removed at the panel's next open.
+        fix: usageOnly ? "the panel removes usage events whose run is gone when it next opens the store (orca panel restart)"
+          : "inspect the named rows and verify available backups; do not delete rows by hand" };
     });
   } catch (error) {
     const detail = error instanceof StorageInspectionRefusal ? ` (${storageRefusalMessage(error)})` : "";

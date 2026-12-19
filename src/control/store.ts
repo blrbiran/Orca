@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
 import { pruneOwnBackups } from "./ownedStorage.js";
-import { initialSchema, migrateSchema, readPathIndexes, schemaVersion, settledHandoffOutboxRepair } from "./migrations.js";
+import { initialSchema, migrateSchema, orphanUsageEventRepair, readPathIndexes, schemaVersion, settledHandoffOutboxRepair } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { invalidateReadScope, withReadSnapshot } from "./readScope.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
@@ -147,6 +147,8 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
       }
       connection.exec(readPathIndexes);
       connection.exec(settledHandoffOutboxRepair);
+      const removed = Number(connection.prepare(orphanUsageEventRepair).run().changes);
+      if (removed > 0) process.stderr.write(`orca-control: removed ${removed} usage event${removed === 1 ? "" : "s"} whose run is gone (#670)\n`);
     });
     // Tester #364 (b): the service lock is this process's and the database opened, so nothing can be archiving into
     // staging (stagingSweep.ts): what is there was left by a killed process.
