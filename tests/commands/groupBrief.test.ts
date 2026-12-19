@@ -262,7 +262,9 @@ describe("group brief (issue 199)", () => {
       return out.stdout;
     };
     // mutation: drop the draft line -> red
-    expect(await briefOf({ awaitingConfirm: "limited" })).toContain("next: orca group confirm g-alpha   (the task plan waits for a person to confirm it: limited; orca proposal show g-alpha shows its budget first)");
+    expect(await briefOf({ awaitingConfirm: "limited" })).toContain("next: orca group confirm g-alpha   (g-alpha has a token limit, so Orca does not confirm it; orca proposal show g-alpha shows its budget first)");
+    // #749 follow-up: the same words orca status prints for this wait (one source, confirmWait.ts).
+    // mutation: give the brief its own wording again -> red
     // #551: the confirm this one needs carries --without-full-suite, as orca status prints it.
     expect(await briefOf({ awaitingConfirm: "full-suite-unset" })).toContain("next: orca group confirm g-alpha --without-full-suite   (");
     // mutation: print the person line whatever awaitingConfirm says (the line before the audit) -> red

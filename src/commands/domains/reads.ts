@@ -1,4 +1,5 @@
 import { ideaShapeLine, type IdeaShapeFinding } from "../../control/ideaCodeShapes.js";
+import { confirmWait } from "../confirmWait.js";
 /**
  * CLI v2 plan Task 3: the read rows (spec §4). A row with one path prints that GET's body verbatim under --json; a
  * composed row (spec §14 R6 run show, proposal/task/project show) builds its body from the reads it names.
@@ -174,9 +175,9 @@ type UnreadableRunEntry = { runId: string; taskId?: string | null; reason: strin
  */
 function draftConfirmLines(groupId: string, state: unknown, awaitingConfirm: unknown): string[] {
   if (state !== "draft" || typeof awaitingConfirm !== "string") return [];
-  // #551: a requirement naming a full suite no task runs is confirmed without it (status.ts gives the same command).
-  const flag = awaitingConfirm === "full-suite-unset" ? " --without-full-suite" : "";
-  return [`next: orca group confirm ${groupId}${flag}   (the task plan waits for a person to confirm it: ${awaitingConfirm}; orca proposal show ${groupId} shows its budget first)`];
+  // The same wording `orca status` prints for this wait (confirmWait.ts).
+  const wait = confirmWait(groupId, awaitingConfirm);
+  return [`next: ${wait.command}   (${groupId} ${wait.why}; orca proposal show ${groupId} shows its budget first)`];
 }
 
 /**

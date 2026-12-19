@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HealthRecovery, HealthSummary, WorkHealthFacts, WorkHealthV2 } from "../control/workHealth.js";
+import { confirmWait } from "./confirmWait.js";
 import type { CommandIo, ParsedArgs } from "./types.js";
 import { isoTime } from "./domains/format.js";
 
@@ -133,18 +134,6 @@ export async function panelSocketCheck(ctx: CheckContext): Promise<StatusCheck> 
   }
 }
 
-/** Tester #552: why a draft's automatic confirm waits for a person, as the work line says it (autoConfirm.ts PERSON_CONFIRM_CODES). */
-const CONFIRM_WAIT_TEXT: Readonly<Record<string, string>> = {
-  "limited": "has a token limit, so Orca does not confirm it: confirm to start",
-  "delivery-scheme": "delivers by a scheme a person approves: confirm to start",
-  "defaults-missing": "cannot be confirmed by Orca without estimator defaults: confirm to start",
-  "proposal-not-editable": "has a budget proposal Orca cannot confirm (orca proposal show): confirm to start",
-  "already-attempted": "was refused by Orca's automatic confirm (orca group show says why): confirm to start",
-  "correction-debug": "is a debug group: check its write set, then confirm to start",
-  // Tester #551: the confirm this one needs carries --without-full-suite (the hint below adds it).
-  "full-suite-unset": "names a full suite no task runs, and this project sets no full-suite command (orca check set integration-check --command '<the suite>' --as-person): or confirm without it",
-};
-
 /** Issue #182: the work layer, not the service. A healthy panel with work waiting on a person is not a broken panel,
  * and scripts rely on status exiting 0 while work is stuck. Scoped work health distinguishes work state from action. */
 export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
@@ -173,7 +162,7 @@ export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
 function formatWorkHealth(health: WorkHealthFacts | WorkHealthV2): StatusCheck {
   const { openGroups, blocked, stopped, refused, blockers, needsYou, dispatchBlocked, confirming } = health;
   const current = "unreadableGroups" in health ? health : null;
-  const waits = confirming.map(({ groupId, reason }) => `${groupId ?? "?"} ${CONFIRM_WAIT_TEXT[reason] ?? `waits for a person (${reason})`}: orca group confirm ${groupId ?? "<groupId>"}${reason === "full-suite-unset" ? " --without-full-suite" : ""}`);
+  const waits = confirming.map(({ groupId, reason }) => { const wait = confirmWait(groupId ?? "<groupId>", reason); return `${groupId ?? "?"} ${wait.why}: ${wait.action}: ${wait.command}`; });
   const facts = [`${openGroups} group${openGroups === 1 ? "" : "s"}`, `${blocked} blocked task${blocked === 1 ? "" : "s"}`, `${stopped} stopped`, `${refused} refused persistently`, `${blockers} recovery blocker${blockers === 1 ? "" : "s"}`, `${needsYou} needing you${waits.length === 0 ? "" : ` (${waits.join("; ")})`}`];
   const needing = blockers > 0 || needsYou > 0 || (current === null
     ? blocked > 0 || stopped > 0 || refused > 0 || dispatchBlocked
