@@ -145,13 +145,16 @@ export function shareUnchangedFiles(staging: string, files: Record<string, strin
   if (base === null) return null;
   const uid = typeof process.getuid === "function" ? process.getuid() : null;
   const shared: SharedFiles = { base: basename(base), files: 0, bytes: 0 };
+  // A cheap filter only: a path whose recorded hash differs is not worth a link and a read. The held inode decides.
+  let recorded: Record<string, string> = {};
+  try { recorded = (JSON.parse(readFileSync(join(base, "manifest.json"), "utf8")) as { files?: Record<string, string> }).files ?? {}; } catch { /* filter off */ }
+  const usable = (st: Stats, ours: Stats): boolean => st.isFile() && st.size === ours.size && (st.mode & 0o7777) === (ours.mode & 0o7777) && (uid === null || st.uid === uid);
   for (const [rel, hash] of Object.entries(files)) {
+    if (Object.hasOwn(recorded, rel) && recorded[rel] !== hash) continue;
     const staged = join(staging, rel);
     const candidate = join(base, rel);
-    let theirs: Stats, ours: Stats;
-    try { theirs = ops.lstat(candidate); ours = lstatSync(staged); } catch { continue; }
-    if (!theirs.isFile() || theirs.size !== ours.size || (theirs.mode & 0o7777) !== (ours.mode & 0o7777)) continue;
-    if (uid !== null && theirs.uid !== uid) continue;
+    let ours: Stats;
+    try { ours = lstatSync(staged); if (!usable(ops.lstat(candidate), ours)) continue; } catch { continue; }
     const temp = `${staged}.share-tmp`;
     try { ops.link(candidate, temp); }
     catch (error) {
@@ -159,8 +162,9 @@ export function shareUnchangedFiles(staging: string, files: Record<string, strin
       continue;
     }
     try {
-      // The held inode is hashed, so a base path replaced after the lstat can never slip unhashed bytes in.
-      if (sha256(temp) !== hash) { rmSync(temp, { force: true }); continue; }
+      // The held inode is checked and hashed, so a base path replaced after the first lstat can slip in neither
+      // unhashed bytes nor a writable or foreign-owned file.
+      if (!usable(ops.lstat(temp), ours) || sha256(temp) !== hash) { rmSync(temp, { force: true }); continue; }
       renameSync(temp, staged);
       shared.files += 1;
       shared.bytes += ours.size;

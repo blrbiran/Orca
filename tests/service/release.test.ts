@@ -461,6 +461,8 @@ describe("a release shares the files it has in common with the release before it
     const linked = filesOf(b.dir).filter((rel) => ino(join(b.dir, rel)) === ino(join(a.dir, rel)));
     expect(b.shared!.files).toBe(linked.length);
     expect(linked.length).toBe(filesOf(b.dir).length - 2);
+    // mutation: count bytes of every visited file instead of the linked ones -> R5's number drifts, red
+    expect(b.shared!.bytes).toBe(linked.reduce((sum, rel) => sum + lstatSync(join(b.dir, rel)).size, 0));
     expect(() => verifyReleaseArtifact(a.dir)).not.toThrow();
     expect(() => verifyReleaseArtifact(b.dir)).not.toThrow();
     rmSync(a.dir, { recursive: true, force: true });
@@ -490,7 +492,9 @@ describe("a release shares the files it has in common with the release before it
     const a = buildReleaseArtifact(checkout, releases);
     const mine = join(releases, "zzzz-my-copy");
     cpSync(a.dir, mine, { recursive: true });
-    utimesSync(join(mine, "manifest.json"), new Date(Date.now() + 86_400_000), new Date(Date.now() + 86_400_000));
+    // Packaged later than `a` by its own record, so only the naming rule can keep it from being the base.
+    const copiedManifest = JSON.parse(readFileSync(join(mine, "manifest.json"), "utf8"));
+    rewrite(join(mine, "manifest.json"), JSON.stringify({ ...copiedManifest, packagedAt: new Date(Date.now() + 86_400_000).toISOString() }));
     // mutation: choose the base from listReleases (any directory with a manifest) -> the person's copy, red
     expect(newestRelease(releases)).toBe(a.dir);
     const b = buildSecondArtifact(checkout, releases);
