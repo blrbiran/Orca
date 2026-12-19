@@ -55,7 +55,10 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     // module lands above it.
     // 161 (2026-12-19): the usage-settlement schemas moved into their own leaf module so the wire protocol does not
     // load settlement logic; the help path already loaded both halves, the split adds that one file.
-    expect(files.length).toBeLessThanOrEqual(161);
+    // 163 (2026-12-19 evening): two one-rule wording leaves the help path's formatters import, `src/commands/confirmWait.ts`
+    // (#668 follow-up) and `src/memory/memoryState.ts` (#748); measured by diffing the loaded list at the 161 commit and
+    // at the handoff commit. The ratchet was not raised with them because no gate selected this file.
+    expect(files.length).toBeLessThanOrEqual(163);
   }, 60_000);
 
   it("the service command module that orca status loads does not load the panel server", () => {

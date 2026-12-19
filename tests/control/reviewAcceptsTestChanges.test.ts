@@ -12,6 +12,7 @@ import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { ACCEPTANCE_DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 import { git } from "./fixtures/driverHarness.js";
 import { allMet, reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import type { SingleCallAnswer, SingleCallSeen } from "./fixtures/singleCallAnswers.js";
@@ -59,7 +60,7 @@ async function settle(w: ReviewWorld, until: () => boolean): Promise<void> {
   await wait(w.driver, until);
 }
 
-describe("the requirement review accepts the test changes it can explain (#721)", { timeout: 240_000 }, () => {
+describe("the requirement review accepts the test changes it can explain (#721)", { timeout: loadScaledMs(240_000) }, () => {
   it("accepts a snapshot update every criterion explains: no person, the group is done", async () => {
     const w = await world({ [SNAP]: BASE_SNAP }, { [SNAP]: AFTER_SNAP }, () => ({ outcome: "complete", output: { ...allMet(), testChanges: [follows()] } }));
     try {
