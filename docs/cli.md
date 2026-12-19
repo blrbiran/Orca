@@ -401,12 +401,13 @@ node test/named-baseline-sampling.mjs --declaration "$APPROVED_DECLARATION" --sh
 For a first-attempt pass, find the `ORCA_NAMED_BASELINE_V1` receipt in the passed check's evidence in `attempts/1/verify.json` under the run directory. It records the declaration and provenance IDs, measured inputs, sample exits and counts, pass-count differences, and the matching failure identity and fingerprint when present.
 
 After changing `--membership-index` with `orca orchestration set`, run `orca control get health` on the same panel.
-`membershipRead.configured` is the saved setting and `membershipRead.readMode` is the mode loaded at startup. Restart
-when `restartRequired` is true. `indexed` means the panel tries the projection when it is available. If the setting
-is `unknown`, inspect the store's configuration before restarting.
+`membershipRead.configured` is the saved setting and `membershipRead.readMode` is the mode reads use now: every read
+takes the setting afresh, so a change applies without a restart. `indexed` means the panel tries the projection when it
+is available. If the setting is `unknown`, reads use the scan and the store's configuration is worth inspecting.
 
 When the setting is off and `derived.membership` still appears in health, the derived tables have been retained and
-their triggers can still record changed groups. To retire the projection, leave the setting off, stop the panel, then
+their triggers can still record changed groups: at most one dirty row per group, which the projection drains when it is
+switched back on. To retire the projection, leave the setting off, stop the panel, then
 preview `orca control membership-exit --control-state-dir <dir>` against that store. Run the same command with
 `--apply` to remove the verified derived objects, then start the panel again.
 
@@ -720,9 +721,11 @@ how large `npm run verify` grows.
 ## Checkpoint handoff (subsystem D, v1: Claude Code)
 
 A development session in this repository learns its own context-window level from a `PostToolUse` hook
-(`.claude/settings.json` runs `orca dev level --hook claude-code`). At T1 (33% of the model's window by default,
-330,000 on a 1M window) it is told to write a checkpoint; past T2 (45%, 450,000 on 1M) it is told to hand off; when the
-level cannot be read it is told so on every call.
+(`.claude/settings.json` runs `orca dev level --hook claude-code`). T1 and T2 are checkpoint triggers, not stop
+lines: at T1 (33% of the model's window by default, 330,000 on a 1M window) it is told to write a checkpoint and keep
+working; past T2 (45%, 450,000 on 1M) it is told to write a checkpoint, tell the person once, and keep working unless the
+person asks for a new session. Once a checkpoint covers the current band the hook says nothing more; when the level
+cannot be read it is told so on every call.
 
 - `orca dev checkpoint write --session <id> --transcript <path> --draft <file>` writes and commits
   `.orca/checkpoints/<run-id>.json`. The agent's draft carries judgment only (next steps, open items, what waits
