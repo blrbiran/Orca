@@ -170,7 +170,7 @@ describe("the attempt position (#321 C)", () => {
 // history reference, as the server does, so a group's first tasks are compared with something.
 describe("the history reference in the panel (spec 2026-12-21 D3)", () => {
   it("flags a group's first expensive task against the repository's median and says so", () => {
-    const first = view([workItem({ taskId: "x", status: "active", category: "active", currentRunId: "run-x" })], [landed("run-x", "x", 7_000_000, 5)]);
+    const first = view([workItem({ taskId: "x", status: "active", category: "running", currentRunId: "run-x" })], [landed("run-x", "x", 7_000_000, 5)]);
     const withReference = { ...first, costReference: { tokens: 2_000_000, activeMs: null, n: 12 } } as GroupViewV1;
     // mutation: ignore view.costReference in groupTaskCosts -> no median, not flagged, red
     const cost = groupTaskCosts(withReference, NOW).find((entry) => entry.taskId === "x")!;
