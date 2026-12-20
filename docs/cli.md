@@ -57,7 +57,7 @@ command topic to discover the flags available in the installed version.
 - `orca release list` — the release artifacts under the panel dir, newest first, the current one starred
 - `orca release current` — the artifact the deploy slot points at
 - `orca release verify [--artifact <artifact>]` — re-hash an artifact against its manifest; a changed or missing file is a refusal
-- `orca release use --artifact <artifact> [--skip-store-snapshot]` — snapshot the control store, then point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it
+- `orca release use --artifact <artifact> [--skip-store-snapshot] [--no-restart]` — snapshot the control store, point the deploy slot at a verified artifact (keeps the displaced one as previous), and restart a running panel on it with that release's own panel restart
 
 ### `orca help`
 

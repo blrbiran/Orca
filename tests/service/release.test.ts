@@ -18,6 +18,7 @@ import { ServiceRejection } from "../../src/service/rejection.js";
  * to a damaged artifact, and a rollback that forgets where it came from.
  */
 const roots: string[] = [];
+const panels: Array<{ close(cb: () => void): void }> = [];
 /**
  * Damage a packaged file the way a replaced file is damaged: packaged files are read-only and may be hard links shared
  * with another release (spec 2026-12-20 R0/R1), so the old inode is unlinked and a new file written in its place.
@@ -69,7 +70,10 @@ function buildSecondArtifact(checkout: string, releases: string): ReturnType<typ
     return buildReleaseArtifact(checkout, releases);
   } finally { writeFileSync(info, original); }
 }
-afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
+afterAll(async () => {
+  for (const server of panels) await new Promise<void>((done) => server.close(() => done()));
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
 
 describe("release artifacts", () => {
   it("refuses to package an unbuilt checkout", () => {
@@ -349,14 +353,28 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     const store = await openControlStore({ stateDir });
     store.close();
     const env = { HOME: root, ORCA_PANEL_DIR: root };
+    const restarts: Array<{ node: string; entry: string; args: string[]; env: NodeJS.ProcessEnv }> = [];
+    let restartExit = 0;
     const run = async (artifact: string, extra: Record<string, unknown> = {}) => {
       const out: string[] = [];
-      const io = { stdout: (text: string) => out.push(text), stderr: () => {}, env, cwd: checkout, stdinIsTTY: false };
-      const code = await runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact, ...extra }, positionals: {} } as never, io as never);
-      return { code, body: JSON.parse(out.join("")).body as { current: string; previous: string | null; storeSnapshot: string | null; rollbackRestore: { snapshot: string } | null; restoreHint: string | null } };
+      const err: string[] = [];
+      const io = { stdout: (text: string) => out.push(text), stderr: (text: string) => err.push(text), env, cwd: checkout, stdinIsTTY: false };
+      const code = await runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact, ...extra }, positionals: {} } as never, io as never,
+        { restart: async (argv, childEnv) => { restarts.push({ ...argv, env: childEnv }); return restartExit; } });
+      return { code, err: err.join(""), body: JSON.parse(out.join("")).body as { current: string; previous: string | null; storeSnapshot: string | null; rollbackRestore: { snapshot: string } | null; restoreHint: string | null; restart: { ran: boolean; exitCode?: number; reason?: string } } };
     };
+    /** A service panel that answers its health read, recorded in the redirected panel dir as running `checkoutDir`. */
+    const servePanel = async (checkoutDir: string): Promise<void> => {
+      const { createServer } = await import("node:http");
+      const socketPath = join(root, `p${panels.length}.sock`);
+      const server = createServer((req, res) => { res.writeHead(req.url === "/api/control/health" ? 200 : 404, { "content-type": "application/json" }); res.end("{}"); });
+      await new Promise<void>((done) => server.listen(socketPath, done));
+      panels.push(server);
+      writeFileSync(join(root, "panel.json"), JSON.stringify({ pid: process.pid, startTime: "s", url: "http://127.0.0.1:1", socketPath, version: "0.1.0", checkout: checkoutDir }));
+    };
+    const failRestart = (code: number) => { restartExit = code; };
     const autos = () => readdirSync(stateDir).filter((name) => /^control-.*Z\.snapshot$/.test(name)).sort();
-    return { a, b, stateDir, env, root, checkout, run, autos };
+    return { a, b, stateDir, env, root, checkout, run, autos, restarts, servePanel, failRestart };
   }
 
   it("upgrade: snapshot, no hint; one-step rollback: names the snapshot taken before the rolled-back release; forward again: no hint; re-use: nothing", async () => {
@@ -382,6 +400,38 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect(again.body.storeSnapshot).toBeNull();
     expect(readActivation(join(w.root, "releases"))).toEqual(before);
     expect(before?.storeSnapshot).toBe(forward.body.storeSnapshot);
+  });
+
+  // One-build spec 2026-12-20 D2' / A2'. Mutations: restart from the checkout's entry (or the displaced release's) -> the
+  // entry assertion is red; restart whatever the panel runs -> "panel-runs-it" is red; restart with no panel -> red.
+  it("restarts a running panel once, with the switched-to release's own entry, and keeps --json one envelope", async () => {
+    const w = await world();
+    await w.run(w.a.dir);
+    await w.servePanel(w.a.dir);
+    const up = await w.run(w.b.dir);
+    expect(up.code).toBe(0);
+    expect(w.restarts).toHaveLength(1);
+    expect(w.restarts[0]).toMatchObject({ node: process.execPath, entry: join(w.b.dir, "dist", "cli.js"), args: ["panel", "restart"] });
+    expect(w.restarts[0]!.env).toBe(w.env);
+    expect(up.body.restart).toEqual({ ran: true, exitCode: 0 });
+    // The panel already runs the release: nothing to restart.
+    await w.servePanel(w.b.dir);
+    expect((await w.run(w.b.dir)).body.restart).toEqual({ ran: false, reason: "panel-runs-it" });
+    expect(w.restarts).toHaveLength(1);
+  });
+
+  it("starts nothing without a running panel or with --no-restart, and a failed restart exits 1 after switching", async () => {
+    const w = await world();
+    expect((await w.run(w.a.dir)).body.restart).toEqual({ ran: false, reason: "panel-not-running" });
+    await w.servePanel(w.a.dir);
+    expect((await w.run(w.b.dir, { "no-restart": true })).body.restart).toEqual({ ran: false, reason: "no-restart" });
+    expect(w.restarts).toHaveLength(0);
+    w.failRestart(3);
+    // B is current (switched with --no-restart) while the panel still runs A: using B again restarts it, and that fails.
+    const back = await w.run(w.b.dir);
+    expect(back.code).toBe(1);
+    expect(back.body.restart).toEqual({ ran: true, exitCode: 3 });
+    expect(back.err).toContain("run: orca panel restart");
   });
 
   // One-build spec 2026-12-20 D3 / A3. Mutation: resolve `newest` to the oldest release (or to `current`) -> red.

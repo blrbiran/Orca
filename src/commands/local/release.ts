@@ -12,6 +12,9 @@ import { manifestPathFor, snapshotStore } from "../../control/storeSnapshot.js";
 import { pruneStoreCopies } from "../../control/ownedStorage.js";
 import { formatBytes } from "../../control/diskUsage.js";
 import { readPanelJson } from "../../service/instance.js";
+import { identifyPanel } from "../../service/identify.js";
+import { spawn } from "node:child_process";
+import { resolve as resolvePath } from "node:path";
 import type { CommandIo, ParsedArgs } from "../types.js";
 
 /**
@@ -19,7 +22,7 @@ import type { CommandIo, ParsedArgs } from "../types.js";
  *
  * A release artifact is the immutable answer to "what build does rollback restore?": the built backend, the built panel,
  * the package and a manifest of file hashes. `use` points the service's deploy slot at a verified artifact, so a
- * rollback is `orca release use <previous>` plus `orca panel restart`. Nothing here touches the checkout's sources.
+ * rollback is `orca release use --artifact previous`, which also restarts a running panel (one-build spec 2026-12-20 D2'). Nothing here touches the checkout's sources.
  *
  * The release root is `<panel dir>/releases` (ORCA_PANEL_DIR honoured), so it lives beside the service's own files, not
  * in the repository. Rule 17: tests redirect ORCA_PANEL_DIR.
@@ -107,7 +110,23 @@ export async function runReleaseVerify(args: ParsedArgs, io: CommandIo): Promise
   }
 }
 
-export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<number> {
+/**
+ * One-build spec 2026-12-20 D2' (§9): the restart a switch runs. The switched-to build's own `panel restart`, as a child
+ * under this node with this environment, so the deployed build renders its own service files; its output goes to stderr
+ * (a `--json` answer stays one envelope). A seam: tests assert the argv and env and never spawn.
+ */
+export type RestartChild = (argv: { node: string; entry: string; args: string[] }, env: NodeJS.ProcessEnv, stderr: (text: string) => void) => Promise<number>;
+const spawnRestart: RestartChild = ({ node, entry, args }, env, stderr) => new Promise((settle) => {
+  const child = spawn(node, [entry, ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
+  child.stdout.on("data", (chunk: Buffer) => stderr(chunk.toString("utf8")));
+  child.stderr.on("data", (chunk: Buffer) => stderr(chunk.toString("utf8")));
+  child.on("error", (error) => { stderr(`${error.message}\n`); settle(127); });
+  child.on("close", (code) => settle(code ?? 1));
+});
+export interface ReleaseUseSeams { restart?: RestartChild }
+type RestartOutcome = { ran: true; exitCode: number } | { ran: false; reason: "no-restart" | "panel-not-running" | "panel-runs-it" };
+
+export async function runReleaseUse(args: ParsedArgs, io: CommandIo, seams: ReleaseUseSeams = {}): Promise<number> {
   const requested = typeof args.flags.artifact === "string" ? args.flags.artifact : undefined;
   if (requested === undefined) throw new EntryRejection("release-artifact-required", "orca release use needs --artifact <dir or newest|current|previous>");
   const root = releaseRoot(io.env);
@@ -143,16 +162,30 @@ export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<nu
     const prunedSnapshots = stateDir === undefined || switched.storeSnapshot === null ? { removed: [], failed: [] }
       : pruneStoreCopies(stateDir, { protect: [switched.storeSnapshot, switched.rollbackRestore?.snapshot] });
     const restoreHint = switched.rollbackRestore === null || stateDir === undefined ? null : rollbackRestoreHint(stateDir, switched.rollbackRestore);
-    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched, restoreHint, pruned, prunedSnapshots } })}\n`); return 0; }
+    // D2': the switch is the deploy. A panel that answers and does not already run the switched-to release is restarted
+    // on it; a stopped one (or none) is left alone; --no-restart leaves it to `orca panel restart`.
+    let restart: RestartOutcome;
+    if (args.flags["no-restart"] === true) restart = { ran: false, reason: "no-restart" };
+    else {
+      const identity = await identifyPanel(servicePaths(io.env).panelJson);
+      if (!identity.answering) restart = { ran: false, reason: "panel-not-running" };
+      else if (identity.panel.checkout !== undefined && resolvePath(identity.panel.checkout) === resolvePath(switched.current)) restart = { ran: false, reason: "panel-runs-it" };
+      else restart = { ran: true, exitCode: await (seams.restart ?? spawnRestart)(
+        { node: process.execPath, entry: join(switched.current, "dist", "cli.js"), args: ["panel", "restart"] }, io.env, io.stderr) };
+    }
+    const failed = restart.ran && restart.exitCode !== 0;
+    if (failed) io.stderr(`orca release use: the release is switched, but its panel restart exited ${(restart as { exitCode: number }).exitCode}; run: orca panel restart\n`);
+    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched, restoreHint, pruned, prunedSnapshots, restart } })}\n`); return failed ? 1 : 0; }
     io.stdout(`current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}\n`);
     io.stdout(switched.storeSnapshot !== null ? `store snapshot: ${switched.storeSnapshot}\n`
       : skipSnapshot ? "store snapshot: skipped (--skip-store-snapshot)\n"
       : stateDir === undefined || !existsSync(join(stateDir, "control.sqlite")) ? "store snapshot: none (no control store found)\n" : "");
     if (restoreHint !== null) io.stdout(`${restoreHint}\n`);
-    io.stdout("run: orca panel restart\n");
+    if (restart.ran) io.stdout(restart.exitCode === 0 ? `panel restarted on ${switched.current}\n` : "run: orca panel restart\n");
+    else if (restart.reason !== "panel-runs-it") io.stdout("run: orca panel restart\n");
     for (const line of releasePruneLines(pruned)) io.stdout(`${line}\n`);
     for (const failure of prunedSnapshots.failed) io.stdout(`could not remove ${failure.path}: ${failure.error}\n`);
-    return 0;
+    return failed ? 1 : 0;
   } catch (error) {
     if (error instanceof ServiceRejection) throw new EntryRejection(error.code, error.message);
     throw error;

@@ -134,7 +134,7 @@ export const META_ROWS: CommandDef[] = [
     examples: ["orca store scrub", "orca store scrub --json"], format: () => "",
   },
   // P0.2 of the 2026-12-06 refactor plan: an immutable build artifact with a rollback. A release is the exact build a
-  // rollback restores; `use` points the deploy slot at a verified artifact and needs a panel restart to take effect.
+  // rollback restores; `use` points the deploy slot at a verified artifact and restarts a running panel on it (one-build spec D2').
   {
     domain: "release", action: "build", summary: "copy the built backend, panel bundle and package into an immutable release artifact with a file-hash manifest",
     positionals: [], flags: [], access: "panel-local",
@@ -162,14 +162,15 @@ export const META_ROWS: CommandDef[] = [
     examples: ["orca release verify", "orca release verify --artifact ~/.orca/panel/releases/<name>"], format: () => "",
   },
   {
-    domain: "release", action: "use", summary: "snapshot the control store, then point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it",
+    domain: "release", action: "use", summary: "snapshot the control store, point the deploy slot at a verified artifact (keeps the displaced one as previous), and restart a running panel on it with that release's own panel restart",
     positionals: [], flags: [
       { name: "artifact", type: "string", required: true, summary: "a release directory, or newest|current|previous (newest: the one packaged last)" },
       { name: "skip-store-snapshot", type: "boolean", summary: "switch without the store snapshot the switch otherwise takes first (a full disk, a store too damaged to copy)" },
+      { name: "no-restart", type: "boolean", summary: "switch only; the running panel keeps its release until orca panel restart" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseUse },
-    exitCodes: { 0: "the slot now points at the artifact (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot)", 1: "refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched)" },
-    examples: ["orca release use --artifact previous", "orca release use --artifact ~/.orca/panel/releases/<name> && orca panel restart"], format: () => "",
+    exitCodes: { 0: "the slot now points at the artifact and a running panel runs it (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot); with no running panel nothing was started", 1: "refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched), or switched but the panel restart failed (run orca panel restart)" },
+    examples: ["npm run build && orca release build && orca release use --artifact newest", "orca release use --artifact previous"], format: () => "",
   },
   {
     domain: "help", action: null, summary: "this list, or one domain's or one command's help (with --json: the same as data)",

@@ -54,17 +54,18 @@ orca release verify
 orca release verify --artifact ~/.orca/panel/releases/<name>
 ```
 
-## `orca release use --artifact <artifact> [--skip-store-snapshot]`
+## `orca release use --artifact <artifact> [--skip-store-snapshot] [--no-restart]`
 
-snapshot the control store, then point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it
+snapshot the control store, point the deploy slot at a verified artifact (keeps the displaced one as previous), and restart a running panel on it with that release's own panel restart
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
 - `--artifact <artifact>` (required): a release directory, or newest|current|previous (newest: the one packaged last)
 - `--skip-store-snapshot`: switch without the store snapshot the switch otherwise takes first (a full disk, a store too damaged to copy)
-- Exit codes: 0 the slot now points at the artifact (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot); 1 refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched).
+- `--no-restart`: switch only; the running panel keeps its release until orca panel restart
+- Exit codes: 0 the slot now points at the artifact and a running panel runs it (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot); with no running panel nothing was started; 1 refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched), or switched but the panel restart failed (run orca panel restart).
 
 ```
+npm run build && orca release build && orca release use --artifact newest
 orca release use --artifact previous
-orca release use --artifact ~/.orca/panel/releases/<name> && orca panel restart
 ```

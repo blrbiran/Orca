@@ -29,7 +29,7 @@ When `request` is present the outcome is uncertain (timeout, dropped connection,
 - `orca store scrub`: 0 every record verified (or the store has none); 1 at least one record is damaged or non-canonical; each is named
 - `orca release build`: 0 the artifact was written; 1 refused (not built, a build output missing, the name is taken)
 - `orca release verify`: 0 every file matches; 1 a file is missing or changed, or no artifact was named
-- `orca release use`: 0 the slot now points at the artifact (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot); 1 refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched)
+- `orca release use`: 0 the slot now points at the artifact and a running panel runs it (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot); with no running panel nothing was started; 1 refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched), or switched but the panel restart failed (run orca panel restart)
 - `orca group orphans`: 0 reported (an empty list means every group belongs to a registered project); 1 refused here: no projects file, an invalid projects file, or no readable control store
 - `orca decision validate`: 0 every line valid; 1 a line rejected, or nothing found to validate; 2 downgraded (nothing rejected)
 - `orca decision metrics`: 0 reported; 1 refused by name; 6 reported in full, and some lines were malformed

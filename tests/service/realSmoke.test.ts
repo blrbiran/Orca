@@ -136,12 +136,14 @@ describe("real launchd smoke (opt-in)", () => {
     } finally { await writeFile(stamp, original); }
     expect(a.dir).not.toBe(b.dir);
 
-    /** Point the deploy slot at an artifact, restart, and return the build the answering service reports. */
+    /**
+     * Point the deploy slot at an artifact and return the build the answering service reports. One-build spec 2026-12-20
+     * D2': the switch itself restarts the running panel, with the switched-to release's own `panel restart`.
+     */
     const switchTo = (which: string): string => {
       const used = spawnSync(process.execPath, [join(process.cwd(), "dist", "cli.js"), "release", "use", "--artifact", which, "--json"], { encoding: "utf8", env });
       expect(used.status, used.stderr).toBe(0);
-      const restarted = orca("restart");
-      expect(restarted.status, `${restarted.stdout}${restarted.stderr}`).toBe(0);
+      expect((JSON.parse(used.stdout) as { body: { restart: unknown } }).body.restart).toEqual({ ran: true, exitCode: 0 });
       const health = spawnSync(process.execPath, [join(process.cwd(), "dist", "cli.js"), "control", "get", "health"], { encoding: "utf8", env });
       expect(health.status, health.stderr).toBe(0);
       const build = (JSON.parse(health.stdout) as { body: { build: { builtAt: string } | null } }).body.build;
