@@ -158,7 +158,11 @@ export async function webBuildCheck(ctx: CheckContext): Promise<StatusCheck> {
   // No panel, or one that does not answer, says nothing here (panelHttpCheck reports it).
   const served = await servedBundleDigest(ctx);
   if (served !== null && served !== recorded) {
-    return { level: "warn", subject: "web", fact: `the running panel serves an older bundle (${served.slice(0, 19)}) than the one built at ${index} (${recorded.slice(0, 19)})`, fix: "orca panel restart" };
+    // D1' (finding 11): with a release selected the panel serves the release's bundle; a restart cannot bring this one.
+    const { currentRelease } = await import("../service/release.js");
+    const { servicePaths } = await import("../service/paths.js");
+    const released = currentRelease(join(servicePaths(envOf(ctx)).panelDir, "releases")) !== null;
+    return { level: "warn", subject: "web", fact: `the running panel serves another bundle (${served.slice(0, 19)}) than the one built at ${index} (${recorded.slice(0, 19)})`, fix: released ? DEPLOY : "orca panel restart" };
   }
   return { level: "ok", subject: "web", fact: `bundle present at ${index}, built from the sources it sits beside` };
 }
@@ -217,6 +221,13 @@ export async function webBundleOnDisk(checkout: string): Promise<StatusCheck | {
  * from the one the panel recorded loading in panel.json (`panel-stale`: restart). A panel started from another checkout
  * is reported, not compared.
  */
+/** One-build spec 2026-12-20 D1'/D3: the deploy, one line. */
+export const DEPLOY = "orca release build && orca release use --artifact newest";
+type BuildIdentity = { commit: string | null; dirty: boolean; treeSha256: string | null };
+const buildName = (build: BuildIdentity | null): string => build?.commit === null || build?.commit === undefined ? "no build-info" : `${build.commit.slice(0, 12)}${build.dirty ? "+dirty" : ""}`;
+const sameBuild = (a: BuildIdentity, b: BuildIdentity): boolean =>
+  a.treeSha256 !== null && b.treeSha256 !== null ? a.treeSha256 === b.treeSha256 : a.commit === b.commit && a.dirty === b.dirty;
+
 export async function serviceCodeCheck(ctx: CheckContext): Promise<StatusCheck> {
   const { checkDist } = await import("../service/config.js");
   const { ServiceRejection } = await import("../service/rejection.js");
@@ -234,8 +245,16 @@ export async function serviceCodeCheck(ctx: CheckContext): Promise<StatusCheck> 
       || onDisk === null || read.body.dist !== onDisk) {
       return { level: "warn", subject: "service-code", fact: `panel-stale: the running panel does not match the selected release ${selected}`, fix: restart };
     }
-    const build = (await import("../service/distStamp.js")).readBuildInfo(selected);
-    const built = build?.commit === null || build?.commit === undefined ? "no build-info" : `${build.commit.slice(0, 12)}${build.dirty ? "+dirty" : ""}`;
+    const { readBuildInfo } = await import("../service/distStamp.js");
+    const build = readBuildInfo(selected);
+    const built = buildName(build);
+    // One-build spec 2026-12-20 D1': this command is the checkout's build; the panel is the release's. A checkout build
+    // the release does not hold is named with the deploy, compared by the backend tree (a rebuild of the same sources
+    // keeps it), not by builtAt.
+    const mine = resolve(ctx.checkout) === resolve(selected) ? null : readBuildInfo(ctx.checkout);
+    if (mine !== null && build !== null && !sameBuild(mine, build)) {
+      return { level: "warn", subject: "service-code", fact: `this checkout's build ${buildName(mine)} is not deployed; the panel runs the release built from ${built} (${selected})`, fix: DEPLOY };
+    }
     return { level: "ok", subject: "service-code", fact: `the running panel runs the selected release ${selected} (build ${built})` };
   }
   try { checkDist(ctx.checkout); }

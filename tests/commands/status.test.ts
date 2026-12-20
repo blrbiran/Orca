@@ -205,7 +205,7 @@ describe("orca status (spec §8)", () => {
       writeFileSync(join(env.ORCA_PANEL_DIR!, "panel.json"), JSON.stringify({ pid: 1, startTime: "x", url: `http://127.0.0.1:${port}`, socketPath: null, version: "0" }));
       const check = STATUS_CHECKS.find((candidate) => candidate.name === "webBuildCheck")!;
       // mutation: compare only the disk -> ok, red
-      expect(await check({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("the running panel serves an older bundle"), fix: "orca panel restart" });
+      expect(await check({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("the running panel serves another bundle"), fix: "orca panel restart" });
       served = onDisk;
       expect(await check({ env, checkout: home })).toMatchObject({ level: "ok" });
     } finally { await new Promise<void>((done) => server.close(() => done())); }
@@ -313,6 +313,28 @@ describe("orca status (spec §8)", () => {
       expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("panel-stale") });
       writePanel(env, { checkout: artifact, dist: distFingerprint(artifact) });
       expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "ok", fact: expect.stringContaining("selected release") });
+    });
+
+    // One-build spec 2026-12-20 D1' / A7'. Mutations: compare builtAt (a rebuild of the same tree warns) -> red; drop
+    // the comparison -> an undeployed tree is ok, red.
+    it("with a release selected, a checkout build the release does not hold is named with the deploy", async () => {
+      const { home, env } = sandbox();
+      checkoutWithDist(home);
+      const releases = join(env.ORCA_PANEL_DIR!, "releases");
+      const artifact = join(releases, "selected");
+      mkdirSync(join(artifact, "dist"), { recursive: true });
+      writeFileSync(join(artifact, "dist", "cli.js"), "built");
+      writeFileSync(join(releases, "current"), `${artifact}\n`);
+      const info = (dir: string, treeSha256: string, builtAt: string) => writeFileSync(join(dir, "dist", "build-info.json"),
+        JSON.stringify({ schema: "orca-build-info-v1", commit: "a".repeat(40), dirty: false, version: "0.1.0", treeSha256, files: 1, builtAt, node: "v22" }));
+      info(artifact, "sha256:one", "2026-12-20T00:00:00.000Z");
+      info(home, "sha256:one", "2026-12-20T01:00:00.000Z");
+      const { distFingerprint } = await import("../../src/service/distStamp.js");
+      writePanel(env, { checkout: artifact, dist: distFingerprint(artifact) });
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "ok", fact: expect.stringContaining("selected release") });
+      info(home, "sha256:two", "2026-12-20T02:00:00.000Z");
+      expect(await serviceCode()({ env, checkout: home })).toMatchObject({ level: "warn", fact: expect.stringContaining("is not deployed"),
+        fix: "orca release build && orca release use --artifact newest" });
     });
 
     it("a panel started from another checkout is not compared with this one", async () => {
