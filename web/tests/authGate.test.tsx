@@ -14,7 +14,7 @@ import { getJson, noteAnswer, onLoginRequired, recordReview } from "../src/api.j
 import * as controlApi from "../src/controlApi.js";
 import { AccountSettings, AuthGate } from "../src/AuthGate.js";
 import { shouldRefresh } from "../src/auth.js";
-import { fetchControlSummary, sendControlCommand } from "../src/controlApi.js";
+import { fetchControlRecovery, sendControlCommand } from "../src/controlApi.js";
 import { enErrors } from "../src/locales/en.js";
 import type { Me } from "../src/auth.js";
 
@@ -151,13 +151,13 @@ describe("AuthGate (spec §7)", () => {
 
   it("also returns to the login form on a control read's 401, whose code is under error", async () => {
     meAnswers = [me()];
-    routes["GET /api/control/summary"] = () => jsonResponse({ error: { code: "login-required", message: "log in to this panel", commandRevision: null, evidenceIds: [], retryable: false } }, 401);
+    routes["GET /api/control/recovery"] = () => jsonResponse({ error: { code: "login-required", message: "log in to this panel", commandRevision: null, evidenceIds: [], retryable: false } }, 401);
     function Reader(): JSX.Element {
-      return <button type="button" onClick={() => { void fetchControlSummary().catch(() => undefined); }}>read summary</button>;
+      return <button type="button" onClick={() => { void fetchControlRecovery().catch(() => undefined); }}>read recovery</button>;
     }
     render(<AuthGate><p>app body</p><Reader /></AuthGate>);
     await screen.findByText("app body");
-    fireEvent.click(screen.getByRole("button", { name: "read summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "read recovery" }));
     await screen.findByRole("form", { name: /log in/i });
     expect(screen.getByRole("status").textContent).toMatch(/session ended/i);
   });

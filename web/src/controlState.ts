@@ -11,13 +11,6 @@
  */
 import type { CommandSuccessV1, ControlSummaryV1, GroupSummaryV1, GroupViewV1, OpenGroupsV1, RecoveryViewV1, TerminalCountV1 } from "./controlTypes.js";
 
-/**
- * #646e spec §3 item 5: the 2 s tick reads the open groups only (`/api/control/open-groups`), terminal groups load while a
- * surface shows them, and their counts come from the server's `terminalCounts`. Off restores the `/summary` tick, kept as
- * the rollback for one release; a client constant, not a setting.
- */
-export const OPEN_READ = true;
-
 export interface UncertainCommand {
   groupId: string;
   commandId: string;
@@ -88,9 +81,7 @@ export interface ControlClientState {
 interface AcceptedHistoryChange { owner: object; change: import("./taskHistory.js").OpenHistoryChange }
 
 export type ControlClientEvent =
-  | { type: "summary"; value: ControlSummaryV1; partial?: boolean }
-  // #646e spec §7.7: its own event, so reduceSummary's purge path is not reused. `keep`: the selected or displayed ids,
-  // whose canonical views are never pruned.
+  // #646e spec §7.7: `keep`: the selected or displayed ids, whose canonical views are never pruned.
   | { type: "open-summary"; value: OpenGroupsV1; keep?: readonly (string | null)[]; historyOwner?: object }
   | { type: "history-consumed"; through: AcceptedHistoryChange }
   // #646e spec §3 item 3: terminal groups read by a history walk (`complete`: the whole set) or by id.
@@ -208,45 +199,6 @@ function withoutIds<T>(entries: Record<string, T>, ids: Iterable<string>): Recor
   return next ?? entries;
 }
 
-function withoutStale(canonical: Record<string, GroupViewV1>, listed: readonly GroupSummaryV1[]): Record<string, GroupViewV1> {
-  const present = new Set(listed.map((value) => value.groupId));
-  return Object.fromEntries(Object.entries(canonical).filter(([groupId]) => present.has(groupId)));
-}
-
-function reduceSummary(state: ControlClientState, event: Extract<ControlClientEvent, { type: "summary" }>): ControlClientState {
-  const value = event.value;
-  // The server answers every complete read with `resetRequired: true` (web-recoverable-control spec §3.2), so the
-  // complete summary the refetch mark asked for is the reset itself, not a reason for another one: taking it as one
-  // voided the cache on every tick, forever, and unmounted the whole control panel each time.
-  const reread = event.partial !== true && state.refetchRequired;
-  const purge = (state.epoch !== null && state.epoch !== value.epoch) || (value.resetRequired && !reread);
-  if (!purge && value.changeSeq < state.changeSeq) return state;
-  // A `sinceChangeSeq` answer lists every group that moved after N however far changeSeq went, and the server
-  // itself says resetRequired when it can no longer tell; a jump past N + 1 there is a busy group, not a gap.
-  const gap = !purge && !reread && event.partial !== true && value.changeSeq > state.changeSeq + 1;
-  const base = purge ? purged(state, value.epoch) : { ...state, epoch: value.epoch };
-  // #670 orphan GC: a delta names groups that no longer exist; they leave every map.
-  const deleted = Object.fromEntries((value.deletedGroupIds ?? []).map((groupId) => [groupId, true]));
-  const canonicalKept = purge || gap ? {} : event.partial ? base.canonical : withoutStale(base.canonical, value.groups);
-  const canonical = without(canonicalKept, deleted);
-  const unreadable = Object.fromEntries((value.unreadable ?? []).map((row) => [row.groupId, row]));
-  return {
-    ...base,
-    changeSeq: value.changeSeq,
-    resetRequired: value.resetRequired,
-    dispatchBlocked: value.dispatchBlocked,
-    // Only a complete summary that itself neither purged nor gapped shows the projection whole again; a partial
-    // one lists only what moved, so it cannot lift the mark.
-    refetchRequired: purge || gap || (event.partial === true && base.refetchRequired),
-    // A complete summary lists every group there is; a `sinceChangeSeq` answer lists
-    // only the ones that moved, so the rest of the cache has to stay.
-    groups: purge || !event.partial ? summaries(value.groups) : without(without({ ...base.groups, ...summaries(value.groups) }, unreadable), deleted),
-    // Issue 94: moved the same way; a group is in one list or the other, never both.
-    unreadable: purge || !event.partial ? { ...unreadable } : without(without({ ...base.unreadable, ...unreadable }, summaries(value.groups)), deleted),
-    canonical,
-  };
-}
-
 /**
  * #646e spec §7.7: prunes a canonical view only for an id that left the open set (removed, or missing from a reset), is not
  * open, is not in the terminal map, and is not the selected or displayed one. An epoch change purges as before.
@@ -311,7 +263,7 @@ function reduceOpenSummary(state: ControlClientState, event: Extract<ControlClie
     // An applied open reset voids no cache (§3 item 1), so nothing is left to re-read: the page does not say one is required.
     resetRequired: false,
     dispatchBlocked: value.dispatchBlocked,
-    // A reset is the whole open set, so it lifts the mark -- except the one that changed the epoch (as reduceSummary does).
+    // A reset is the whole open set, so it lifts the mark -- except the one that changed the epoch.
     refetchRequired: epochChanged || (base.refetchRequired && !value.resetRequired),
     groups,
     unreadable: unread,
@@ -356,8 +308,6 @@ function reduceRecovery(state: ControlClientState, value: RecoveryViewV1): Contr
 
 export function reduceControlState(state: ControlClientState, event: ControlClientEvent): ControlClientState {
   switch (event.type) {
-    case "summary":
-      return reduceSummary(state, event);
     case "open-summary": {
       const next = reduceOpenSummary(state, event);
       const value = event.value;

@@ -1,20 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { initialControlState, reduceControlState } from "../src/controlState.js";
 import type { ControlClientEvent, ControlClientState, ControlRefusal, UncertainCommand } from "../src/controlState.js";
-import type { ControlSummaryV1, GroupViewV1, RecoveryViewV1 } from "../src/controlTypes.js";
+import type { GroupViewV1, OpenGroupsV1, RecoveryViewV1 } from "../src/controlTypes.js";
 import { GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const groupSummary = { groupId: "g", repoId: "r", state: "ready", commandRevision: 3, projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0 } as const;
 
-const summary = (over: Partial<ControlSummaryV1> = {}): ControlSummaryV1 => ({
-  schema: "orca-control-summary-v1",
+/** The open-groups read (the Web's only poll since the one-build spec 2026-12-20 D6): a reset of the whole open set. */
+const open = (over: Partial<OpenGroupsV1> = {}): OpenGroupsV1 => ({
+  schema: "orca-control-open-groups-v1",
   epoch: "epoch-a",
   changeSeq: 1,
-  resetRequired: false,
+  resetRequired: true,
   dispatchBlocked: false,
   groups: [groupSummary],
+  removedGroupIds: [],
+  generation: 1,
+  since: null,
   ...over,
 });
+/** A delta to the cursor (generation 1, `from`): only what moved. */
+const delta = (from: number, over: Partial<OpenGroupsV1> = {}): OpenGroupsV1 =>
+  open({ resetRequired: false, since: { changeSeq: from, generation: 1 }, changeSeq: from + 1, groups: [], ...over });
 
 const recovery = (over: Partial<RecoveryViewV1> = {}): RecoveryViewV1 => ({
   schema: "orca-control-recovery-v1",
@@ -60,7 +67,7 @@ function apply(state: ControlClientState, ...events: ControlClientEvent[]): Cont
 function populatedState(): ControlClientState {
   return apply(
     initialControlState(),
-    { type: "summary", value: summary() },
+    { type: "open-summary", value: open() },
     { type: "group", value: groupView() },
     { type: "recovery", value: recovery() },
     { type: "draft", key: "g:task/a/work/tokens", text: "123" },
@@ -71,7 +78,7 @@ function populatedState(): ControlClientState {
 describe("control client state machine", () => {
   it("drops canonical caches on epoch change but keeps unsaved drafts and uncertain command ids", () => {
     const populated = populatedState();
-    const next = reduceControlState(populated, { type: "summary", value: summary({ epoch: "new" }) });
+    const next = reduceControlState(populated, { type: "open-summary", value: open({ epoch: "new" }) });
     expect(next.epoch).toBe("new");
     expect(next.canonical).toEqual({});
     expect(next.recovery).toBeNull();
@@ -80,56 +87,36 @@ describe("control client state machine", () => {
     expect(next.refetchRequired).toBe(true);
   });
 
-  it("treats a server resetRequired the same as an epoch change", () => {
-    const populated = populatedState();
-    const next = reduceControlState(populated, { type: "summary", value: summary({ changeSeq: 2, resetRequired: true }) });
-    expect(next.canonical).toEqual({});
-    expect(next.resetRequired).toBe(true);
-    expect(next.drafts).toEqual(populated.drafts);
+  it("ignores a reset whose changeSeq is older than the cache", () => {
+    const populated = reduceControlState(populatedState(), { type: "open-summary", value: open({ changeSeq: 9 }) });
+    expect(reduceControlState(populated, { type: "open-summary", value: open({ changeSeq: 4 }) })).toBe(populated);
   });
 
-  it("ignores a summary whose changeSeq is older than the cache", () => {
-    const populated = reduceControlState(populatedState(), { type: "summary", value: summary({ changeSeq: 9 }) });
-    expect(reduceControlState(populated, { type: "summary", value: summary({ changeSeq: 4 }) })).toBe(populated);
-  });
-
-  it("marks a projection gap for refetch instead of quietly merging past it", () => {
-    const populated = populatedState();
-    const next = reduceControlState(populated, { type: "summary", value: summary({ changeSeq: 30 }) });
-    expect(next.changeSeq).toBe(30);
-    expect(next.refetchRequired).toBe(true);
-    expect(next.canonical).toEqual({});
-    expect(Object.keys(next.groups)).toEqual(["g"]);
-  });
-
-  it("lifts the refetch mark on the next complete summary, but not on a partial one", () => {
-    // Only a complete summary lists every group, so only it can show the projection is whole again; a partial
-    // one lists what moved and says nothing about the rest. Left up, the mark keeps the page alarmed and keeps
-    // every tick asking for everything.
-    const gapped = reduceControlState(populatedState(), { type: "summary", value: summary({ changeSeq: 30 }) });
-    expect(gapped.refetchRequired).toBe(true);
-    const partial = reduceControlState(gapped, { type: "summary", value: summary({ changeSeq: 31 }), partial: true });
-    expect(partial.refetchRequired).toBe(true);
-    const complete = reduceControlState(gapped, { type: "summary", value: summary({ changeSeq: 31 }) });
-    expect(complete.refetchRequired).toBe(false);
+  it("keeps the refetch mark through a delta and lifts it on the next reset", () => {
+    const conflicted = reduceControlState(populatedState(), { type: "refusal", place: "group", groupId: "g",
+      value: { status: 409, code: "revision-conflict", message: "stale", commandRevision: 8 } });
+    expect(conflicted.refetchRequired).toBe(true);
+    const moved = reduceControlState(conflicted, { type: "open-summary", value: delta(1, { groups: [groupSummary] }) });
+    expect(moved.refetchRequired).toBe(true);
+    expect(reduceControlState(moved, { type: "open-summary", value: open({ changeSeq: 3 }) }).refetchRequired).toBe(false);
   });
 
   it("keeps the newer canonical body when an older group read arrives late", () => {
-    const state = apply(initialControlState(), { type: "summary", value: summary() }, { type: "group", value: groupView({ changeSeq: 7 }) });
+    const state = apply(initialControlState(), { type: "open-summary", value: open() }, { type: "group", value: groupView({ changeSeq: 7 }) });
     const next = reduceControlState(state, { type: "group", value: groupView({ changeSeq: 5 }) });
     expect(next.canonical.g?.changeSeq).toBe(7);
   });
 
-  it("drops the canonical cache of a group a complete summary no longer lists", () => {
-    const state = apply(initialControlState(), { type: "summary", value: summary() }, { type: "group", value: groupView() });
-    const next = reduceControlState(state, { type: "summary", value: summary({ changeSeq: 2, groups: [] }) });
+  it("drops the canonical cache of a group a reset no longer lists", () => {
+    const state = apply(initialControlState(), { type: "open-summary", value: open() }, { type: "group", value: groupView() });
+    const next = reduceControlState(state, { type: "open-summary", value: open({ changeSeq: 2, groups: [] }) });
     expect(next.canonical).toEqual({});
     expect(next.groups).toEqual({});
   });
 
-  it("keeps untouched caches through a partial (sinceChangeSeq) summary", () => {
-    const state = apply(initialControlState(), { type: "summary", value: summary() }, { type: "group", value: groupView() });
-    const next = reduceControlState(state, { type: "summary", value: summary({ changeSeq: 2, groups: [] }), partial: true });
+  it("keeps untouched caches through a delta", () => {
+    const state = apply(initialControlState(), { type: "open-summary", value: open() }, { type: "group", value: groupView() });
+    const next = reduceControlState(state, { type: "open-summary", value: delta(1) });
     expect(Object.keys(next.canonical)).toEqual(["g"]);
     expect(next.refetchRequired).toBe(false);
   });
@@ -184,7 +171,7 @@ describe("control client state machine", () => {
 
   it("retains an uncertain command id through lookup and removes it only when resolved", () => {
     const uncertain: UncertainCommand = { groupId: "g", commandId: "cmd-9" };
-    const start = reduceControlState(initialControlState(), { type: "summary", value: summary() });
+    const start = reduceControlState(initialControlState(), { type: "open-summary", value: open() });
     const pending = reduceControlState(start, { type: "command-uncertain", value: uncertain });
     expect(pending.uncertainCommandIds).toEqual([uncertain]);
     expect(reduceControlState(pending, { type: "command-uncertain", value: uncertain }).uncertainCommandIds).toEqual([uncertain]);
@@ -195,7 +182,7 @@ describe("control client state machine", () => {
     const command: UncertainCommand = { groupId: "g", commandId: "cmd-park", verb: "start", payload: {} };
     let state = apply(initialControlState(), { type: "command-uncertain", value: command }, { type: "command-parked", value: command, reason: "group-missing" });
     expect(state.uncertainCommandIds).toEqual([{ ...command, parked: true, dismissed: false, reason: "group-missing" }]);
-    state = apply(state, { type: "command-dismissed", value: command }, { type: "summary", value: summary({ epoch: "new" }) });
+    state = apply(state, { type: "command-dismissed", value: command }, { type: "open-summary", value: open({ epoch: "new" }) });
     expect(state.uncertainCommandIds).toEqual([{ ...command, parked: true, dismissed: true, reason: "group-missing" }]);
     state = reduceControlState(state, { type: "command-resumed", value: command });
     expect(state.uncertainCommandIds).toEqual([command]);
@@ -223,25 +210,25 @@ describe("control client state machine", () => {
 });
 
 // Issue 94: a group whose stored body does not parse is listed by the server as unreadable instead of failing the whole
-// summary. The client carries those rows like groups: a complete summary replaces them, a partial one moves a group
-// between the two lists, so a stale summary of a now-broken group is never shown as if it were current.
+// read. The client carries those rows like groups: a reset replaces them, a delta moves a group between the two lists,
+// so a stale summary of a now-broken group is never shown as if it were current.
 describe("unreadable groups (issue 94)", () => {
   const reason = "group-body-invalid:Expected boolean, received number";
-  it("a complete summary carries its unreadable rows into the summary view", async () => {
+  it("a reset carries its unreadable rows into the summary view", async () => {
     const { summaryView } = await import("../src/controlState.js");
-    const state = apply(initialControlState(), { type: "summary", value: summary({ unreadable: [{ groupId: "h", reason, requirement: false }] }) });
+    const state = apply(initialControlState(), { type: "open-summary", value: open({ unreadable: [{ groupId: "h", reason, requirement: false }] }) });
     expect(summaryView(state).unreadable).toEqual([{ groupId: "h", reason, requirement: false }]);
     expect(summaryView(state).groups.map((group) => group.groupId)).toEqual(["g"]);
-    expect("unreadable" in summaryView(apply(initialControlState(), { type: "summary", value: summary() }))).toBe(false);
+    expect("unreadable" in summaryView(apply(initialControlState(), { type: "open-summary", value: open() }))).toBe(false);
   });
 
-  it("a partial summary that names a group unreadable drops its cached summary, and a readable one lifts it", async () => {
+  it("a delta that names a group unreadable drops its cached summary, and a readable one lifts it", async () => {
     const { summaryView } = await import("../src/controlState.js");
-    const first = apply(initialControlState(), { type: "summary", value: summary() });
-    const broken = apply(first, { type: "summary", partial: true, value: summary({ changeSeq: 2, groups: [], unreadable: [{ groupId: "g", reason, requirement: false }] }) });
+    const first = apply(initialControlState(), { type: "open-summary", value: open() });
+    const broken = apply(first, { type: "open-summary", value: delta(1, { unreadable: [{ groupId: "g", reason, requirement: false }] }) });
     expect(summaryView(broken).groups).toEqual([]);
     expect(summaryView(broken).unreadable).toEqual([{ groupId: "g", reason, requirement: false }]);
-    const mended = apply(broken, { type: "summary", partial: true, value: summary({ changeSeq: 3 }) });
+    const mended = apply(broken, { type: "open-summary", value: delta(2, { groups: [groupSummary] }) });
     expect(summaryView(mended).groups.map((group) => group.groupId)).toEqual(["g"]);
     expect("unreadable" in summaryView(mended)).toBe(false);
   });

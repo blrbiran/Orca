@@ -47,7 +47,7 @@ it("a closed history opening retires before a held page can resume", async () =>
     return { ok: true, status: 200, json: () => body } as Response;
   };
   window.location.hash = "#tasks";
-  render(<App scopedTasksHistory />);
+  render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
   await waitFor(() => expect(requests).toHaveLength(1));
   fireEvent.click(screen.getByRole("button", { name: /^All \(\d+\)$/ }));
@@ -74,7 +74,7 @@ it("checks a narrow card's fresh owner once and reconciles the successful comman
         branch: "orca/arch", updatedAt: null, stopMode: null, stopState: null, recoveryBlockerCount: 0, needsYou: false }] });
   };
   window.location.hash = "#tasks";
-  render(<App scopedTasksHistory />);
+  render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
   fireEvent.contextMenu(await screen.findByRole("button", { name: /^arch · / }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Unarchive" }));
@@ -100,7 +100,7 @@ it("a second poll does not supersede a slow first recovery response", async () =
     return first;
   };
   window.location.hash = "#tasks";
-  render(<App scopedTasksHistory />);
+  render(<App />);
   await waitFor(() => expect(recoveries).toBeGreaterThan(0));
   expect(openReads).toBe(1);
   await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });

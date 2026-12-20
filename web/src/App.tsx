@@ -73,7 +73,6 @@ import {
   fetchControlConfig,
   fetchControlGroup,
   fetchControlRecovery,
-  fetchControlSummary,
   fetchGroupHistory,
   fetchOpenGroups,
   fetchRequirement,
@@ -107,7 +106,7 @@ import { groupFilterStorage, readGroupFilter, type GroupFilter } from "./groupCa
 import { TaskHistoryOpening } from "./taskHistory.js";
 import type { TaskHistoryCard } from "../../src/contracts/taskHistoryProtocol.js";
 import { ControlPanel, IMPORT_TARGET_DRAFT } from "./ControlPanel.js";
-import { initialControlState, reduceControlState, startQueuedEvent, keptForDeliveryOf, type KeptForDelivery, summaryView, groupSummaryOf, OPEN_READ } from "./controlState.js";
+import { initialControlState, reduceControlState, startQueuedEvent, keptForDeliveryOf, type KeptForDelivery, summaryView, groupSummaryOf } from "./controlState.js";
 import type { ControlAnswer } from "./controlApi.js";
 import type { ControlRefusal, UncertainCommand } from "./controlState.js";
 import { UncertainOperations } from "./UncertainOperations.js";
@@ -236,15 +235,13 @@ interface HomeState {
 /** A refusal without its retry field: an Agree has no correction to record again, whatever the server named. */
 const withoutRetry = ({ retry_field: _dropped, ...rest }: PanelRefusal): PanelRefusal => rest;
 
-const SCOPED_TASKS_HISTORY = true;
 const NO_TERMINAL_ROWS = {};
 const SCOPED_POLL_REQUEST_MS = 15_000;
 const isTerminalCardVerb = (verb: string | undefined): boolean => verb === "archive-group" || verb === "unarchive-group" || verb === "close-group" || verb === "unclose-group";
 
-export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasksHistory?: boolean } = {}): JSX.Element {
+export function App(): JSX.Element {
   const account = useContext(AccountContext);
   const activeLogin = useContext(AccountLifetimeContext);
-  const scopedTasks = OPEN_READ && scopedTasksHistory;
   const taskHistory = useRef<TaskHistoryOpening | null>(null);
   const retireTasks = (): void => { taskHistory.current?.retire(); taskHistory.current = null; };
   const tasksVisit = useRef(0);
@@ -530,7 +527,6 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
    * everything instead.
    */
   const readControlTick = async (): Promise<void> => {
-    if (!scopedTasks) return readControlTickOnce();
     if (scopedPollInFlight.current) return;
     scopedPollInFlight.current = true;
     try { await readControlTickOnce(); } finally { scopedPollInFlight.current = false; }
@@ -541,50 +537,39 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     const current = () => (activeLogin?.() ?? true) && poll === openPollSerial.current;
     const since = state.epoch !== null && !state.refetchRequired ? state.changeSeq : undefined;
     try {
-      if (OPEN_READ) {
-        // #646e spec §3 item 1, open-deltas spec §5: the open groups only, from the (generation, changeSeq) cursor; a
-        // voided cache or no cursor yet asks cold. The reducer drops an answer that is not to its cursor.
-        const generation = state.generation ?? null;
-        const cursor = since !== undefined && generation !== null ? { changeSeq: since, generation } : undefined;
-        const pending = scopedTasks ? fetchOpenGroups(cursor, current, AbortSignal.timeout(SCOPED_POLL_REQUEST_MS)) : fetchOpenGroups(cursor);
-        summaryPoll.current = pending.then(value => value === STALE_CONTROL_READ ? null : value).catch(() => null);
-        const answer = await pending;
-        if (answer === STALE_CONTROL_READ || (scopedTasks && !current())) return;
-        const owner = taskHistory.current;
-        dispatchControl({ type: "open-summary", value: answer, keep: [selectedGroupNow.current, requirementNow.current],
-          ...(owner === null ? {} : { historyOwner: owner }) });
-        if (scopedTasks && owner !== null && controlNow.current.epoch === answer.epoch) owner.retry();
-        // N1 spec §11.2: the open requirement's details move with the pull -- re-read when it is listed or left the open set.
-        const open = requirementNow.current;
-        if (open !== null && (answer.groups.some((group) => group.groupId === open) || answer.removedGroupIds.includes(open))) void readRequirement(open);
-      } else {
-        const pending = fetchControlSummary(since);
-        summaryPoll.current = pending;
-        const summary = await pending;
-        dispatchControl({ type: "summary", value: summary, partial: since !== undefined });
-        // N1 spec §11.2: the open requirement's details move with the summary's changeSeq pull -- re-read when it is listed.
-        const open = requirementNow.current;
-        if (open !== null && summary.groups.some((group) => group.groupId === open)) void readRequirement(open);
-      }
+      // #646e spec §3 item 1, open-deltas spec §5: the open groups only, from the (generation, changeSeq) cursor; a
+      // voided cache or no cursor yet asks cold. The reducer drops an answer that is not to its cursor.
+      const generation = state.generation ?? null;
+      const cursor = since !== undefined && generation !== null ? { changeSeq: since, generation } : undefined;
+      const pending = fetchOpenGroups(cursor, current, AbortSignal.timeout(SCOPED_POLL_REQUEST_MS));
+      summaryPoll.current = pending.then(value => value === STALE_CONTROL_READ ? null : value).catch(() => null);
+      const answer = await pending;
+      if (answer === STALE_CONTROL_READ || !current()) return;
+      const owner = taskHistory.current;
+      dispatchControl({ type: "open-summary", value: answer, keep: [selectedGroupNow.current, requirementNow.current],
+        ...(owner === null ? {} : { historyOwner: owner }) });
+      if (owner !== null && controlNow.current.epoch === answer.epoch) owner.retry();
+      // N1 spec §11.2: the open requirement's details move with the pull -- re-read when it is listed or left the open set.
+      const open = requirementNow.current;
+      if (open !== null && (answer.groups.some((group) => group.groupId === open) || answer.removedGroupIds.includes(open))) void readRequirement(open);
     } catch (err) {
-      if (scopedTasks && !current()) return;
+      if (!current()) return;
       dispatchControl({ type: "refusal", place: "panel", groupId: null, value: controlFailureFrom(err) });
     }
     // Tester #298 (follow-up J): recovery is read whether or not the summary was, so its blockers are current the moment a
     // summary arrives; until then the panes say "not available" with the summary's refusal (controlLoadState).
     try {
-      const recovery = await (scopedTasks ? fetchControlRecovery(current, AbortSignal.timeout(SCOPED_POLL_REQUEST_MS)) : fetchControlRecovery());
-      if (recovery === STALE_CONTROL_READ || (scopedTasks && !current())) return;
+      const recovery = await fetchControlRecovery(current, AbortSignal.timeout(SCOPED_POLL_REQUEST_MS));
+      if (recovery === STALE_CONTROL_READ || !current()) return;
       dispatchControl({ type: "recovery", value: recovery });
     } catch (err) {
-      if (scopedTasks && !current()) return;
+      if (!current()) return;
       dispatchControl({ type: "refusal", place: "panel", groupId: null, value: controlFailureFrom(err) });
     }
     for (const command of controlNow.current.uncertainCommandIds) void resolveUncertain(command);
   };
 
   const detailGuard = (selection: { current: number }, stillCurrent?: (epoch?: string) => boolean): ((epoch?: string) => boolean) | undefined => {
-    if (!scopedTasks) return stillCurrent;
     const epoch = controlNow.current.epoch, version = selection.current, scope = scopeKeyNow.current;
     // A section change can retain the very same selection; it does not invalidate that detail read.
     return (answerEpoch) => (activeLogin?.() ?? true) && selection.current === version && scopeKeyNow.current === scope && controlNow.current.epoch === epoch
@@ -700,7 +685,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     const current = (epoch?: string) => lookupAuth === authNow.current && lookupScope === scopeKeyNow.current
       && (controlNow.current.epoch ?? controlConfig?.epoch) === expectedEpoch && (epoch === undefined || epoch === expectedEpoch);
     // #646e spec §3 item 4: open ∪ terminal.
-    let group: ControlSummaryV1["groups"][number] | undefined = OPEN_READ ? groupSummaryOf(controlNow.current, command.groupId) : controlNow.current.groups[command.groupId];
+    let group: ControlSummaryV1["groups"][number] | undefined = groupSummaryOf(controlNow.current, command.groupId);
     if (group === undefined && summaryPoll.current !== null) {
       // At reload the poll can have returned before React commits it. Its result may classify a detail, but the
       // receipt above is already applied, including if the poll fails or never arrives.
@@ -710,7 +695,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     // §7.7: an archive whose answer was lost has left the open set; its group is read by id rather than skipped.
     // An import's group is read only after its success (spec 2026-10-08 §2.2(d)), so it is not read by id here.
     let readById = false;
-    if (group === undefined && OPEN_READ && command.importPlan !== true && current()) {
+    if (group === undefined && command.importPlan !== true && current()) {
       group = await loadGroupById(command.groupId);
       readById = group !== undefined;
     }
@@ -733,7 +718,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
     // N1 spec §11.2: a requirement's details come from its own view; a clarifying group has no group view (DR25).
     const archiveVerb = action.verb === "archive-group" || action.verb === "unarchive-group" || action.verb === "close-group" || action.verb === "unclose-group";
     // #646e spec §3 item 4: open ∪ terminal; the verbs that judge their owner read it by id when both miss.
-    const owner = checkedOwner ?? (!OPEN_READ ? controlNow.current.groups[action.groupId] : groupSummaryOf(controlNow.current, action.groupId)
+    const owner = checkedOwner ?? (groupSummaryOf(controlNow.current, action.groupId)
       ?? (archiveVerb || action.verb === "recovery-retry" || action.verb === "handoff-stop" || action.verb === "set-limit" ? await loadGroupById(action.groupId) : undefined));
     if (activeLogin?.() === false) return null;
     const requirementArchive = (action.verb === "archive-group" || action.verb === "unarchive-group" || action.verb === "close-group" || action.verb === "unclose-group") && owner?.requirement !== undefined;
@@ -878,9 +863,9 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
       const scopeAtClick = scopeKeyNow.current;
       const sourceAtClick = sourceIdentityNow.current;
       // #646e spec §3 item 4: a card on a terminal surface is a terminal group: open ∪ terminal, else read by id.
-      const ownerOf = (): GroupSummaryV1 | undefined => OPEN_READ ? groupSummaryOf(controlNow.current, groupId) : controlNow.current.groups[groupId];
+      const ownerOf = (): GroupSummaryV1 | undefined => groupSummaryOf(controlNow.current, groupId);
       const historyCard = displayedHistory?.snapshot().cards.find(card => card.groupId === groupId);
-      const summaryOwner = historyCard === undefined ? ownerOf() ?? (OPEN_READ ? await loadGroupById(groupId) : undefined) : undefined;
+      const summaryOwner = historyCard === undefined ? ownerOf() ?? await loadGroupById(groupId) : undefined;
       if ((historyCard?.repoId ?? summaryOwner?.repoId) !== repoId) return "skipped";
       const epoch = control.epoch;
       const current = () => (activeLogin?.() ?? true) && controlNow.current.epoch === epoch
@@ -1182,7 +1167,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
    * #646e spec §3 item 4, §7.6: the render-time lookups (an uncertain command's owner, a recovery blocker's group, the open
    * group's prerequisites) that miss open ∪ terminal are read by id here, in an effect, never from the render.
    */
-  const missingIds = !OPEN_READ || control.epoch === null ? "" : (() => {
+  const missingIds = control.epoch === null ? "" : (() => {
     const wanted = new Set<string>();
     // An uncertain command's owner is not wanted here: a command in flight may be creating its group, and a lost answer's
     // lookup reads its group by id itself (resolveUncertain).
@@ -1251,7 +1236,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
   const taskKind = taskFilter === "closed" || taskFilter === "archived" ? taskFilter : null;
   const taskRepo = scope.kind === "all" ? null : scope.kind === "project" && scope.repoId !== null ? scope.repoId : undefined;
   const taskProject = scope.kind === "all" ? null : project;
-  const taskSource = scopedTasks && section === "tasks" && controlConfig !== null && taskKind !== null && taskRepo !== undefined;
+  const taskSource = section === "tasks" && controlConfig !== null && taskKind !== null && taskRepo !== undefined;
   const displayedHistory = taskSource ? taskHistory.current : null;
   /**
    * #646e spec §3 item 3: terminal groups load only while a surface shows them -- the Archived or Closed chip, the
@@ -1266,10 +1251,9 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
    * scope with no project to read (unresolved, or not held) walks nothing: it shows no terminal group either. A walk for
    * another surface or project is superseded, not waited for: its pages are not this surface's.
    */
-  const [listWantsTerminal, setListWantsTerminal] = useState(false);
   const [requirementsWantTerminal, setRequirementsWantTerminal] = useState(false);
-  const terminalWanted = OPEN_READ && controlConfig !== null && taskRepo !== undefined
-    && ((section === "tasks" && !scopedTasks && listWantsTerminal) || (section === "requirements" && requirementsWantTerminal) || (section === "board" && boardPrefs.showArchived));
+  const terminalWanted = controlConfig !== null && taskRepo !== undefined
+    && ((section === "requirements" && requirementsWantTerminal) || (section === "board" && boardPrefs.showArchived));
   const terminalSurface = section === "requirements" ? "requirements" as const : "tasks" as const;
   const terminalKey = JSON.stringify([terminalSurface, taskRepo ?? null]);
   /** Which surface opening the current walk serves; a new opening (or another surface or project) asks for a new walk. */
@@ -2237,7 +2221,7 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
           roles={account?.user.roles ?? []}
           config={controlConfig}
           summary={summaryView(control)}
-          listSummary={scopedTasks ? summaryView({ ...control, terminal: NO_TERMINAL_ROWS, terminalUnreadable: NO_TERMINAL_ROWS }) : undefined}
+          listSummary={summaryView({ ...control, terminal: NO_TERMINAL_ROWS, terminalUnreadable: NO_TERMINAL_ROWS })}
           recovery={control.recovery}
           groups={control.canonical}
           selected={selectedGroup}
@@ -2288,11 +2272,10 @@ export function App({ scopedTasksHistory = SCOPED_TASKS_HISTORY }: { scopedTasks
           }}
           controlState={control}
           {...(control.terminalCounts === undefined ? {} : { terminalCounts: control.terminalCounts })}
-          onTerminalWanted={scopedTasks ? undefined : setListWantsTerminal}
-          filterControl={scopedTasks ? { value: taskFilter, onChange: (next) => {
+          filterControl={{ value: taskFilter, onChange: (next) => {
             if (next !== taskFilter) leaveTasks();
             setTaskFilter(next);
-          } } : undefined}
+          } }}
           history={displayedHistory === null ? undefined : { ...displayedHistory.snapshot(), retry: () => displayedHistory.retry() }}
           onRecoveryRetry={(target) => {
             // Spec §11 R1: built now, from the target's own current summary; nothing is sent when it may not be.

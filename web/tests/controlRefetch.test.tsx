@@ -12,8 +12,7 @@ import { App } from "../src/App.js";
 import type { Amount, ControlConfigV1, ControlSummaryV1, GroupViewV1, RecoveryViewV1 } from "../src/controlTypes.js";
 import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
-// #646e spec §3 item 5: this criterion holds the `/summary` tick, kept as the rollback for one release (OPEN_READ off).
-vi.mock("../src/controlState.js", async (original) => ({ ...await original<typeof import("../src/controlState.js")>(), OPEN_READ: false }));
+// One-build spec 2026-12-20 D6: the `/summary` tick (OPEN_READ off) is gone; the page polls `/open-groups`.
 
 // Fixtures copied verbatim from what was web/tests/taskLabelsDraft.test.tsx.
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
@@ -41,7 +40,6 @@ const groupView: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
   estimates: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
 };
 const jsonResponse = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const REFETCH = /projection refetch required/;
 
 let groupReads: number;
 let summaryReads: number;
@@ -56,10 +54,10 @@ beforeEach(() => {
     if (url === "/api/metrics") return jsonResponse({ report: { as_of: "2026-09-21T00:00:00.000Z", as_of_mode: "wall_clock", repos: [], correction_rate: { numerator_corrections_excluding_stale: 0, denominator_decisions: 0, rate_excluding_stale: null, corrections_total_including_stale: 0, by_decision_kind: [], buckets: [], caveats: [] }, repair_rate: { numerator_overturned: 0, denominator_corrections_including_stale: 0, rate: null, stale_only: { numerator_overturned: 0, denominator_corrections: 0, rate: null, known_bias: "" }, buckets: [], caveats: [] }, backlog: { open_corrections: 0, oldest_age_ms: null, oldest_correction_id: null, by_correction_kind: [] }, breakdown_by_correction_kind_including_stale: [], review_coverage: { available: false, reason: "none" }, unresolved_decisions: [], unkeyable_repos: [], malformed_lines: [] }, panel_review_coverage: { reviewed_high_tier: 0, high_tier_total: 0, rate: 0, caveat: "" } });
     if (url === "/api/chains") return jsonResponse({ repos: [] });
     if (url === "/api/control/config") return jsonResponse(config);
-    if (url.startsWith("/api/control/summary")) {
-      // The first answer voids the cache (the server says reset); every later one is a clean, whole projection.
+    if (url.startsWith("/api/control/open-groups")) {
+      // Every answer is a whole open set (a reset) at the same changeSeq: nothing moved.
       summaryReads += 1;
-      return jsonResponse(summaryReads === 1 ? { ...summary, resetRequired: true } : summary);
+      return jsonResponse({ ...summary, schema: "orca-control-open-groups-v1", resetRequired: true, removedGroupIds: [], generation: 1, since: null });
     }
     if (url === "/api/control/recovery") return jsonResponse(recovery);
     if (url === "/api/control/groups/g") { groupReads += 1; return jsonResponse(groupView); }
@@ -71,8 +69,8 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.restoreAllMocks(); window.location.hash = ""; });
 
-describe("a voided control cache is re-read once and then settles", () => {
-  it("reads the open group once after the cache was voided, not once per arriving body", async () => {
+describe("the open read settles", () => {
+  it("reads the open group once, not once per arriving body", async () => {
     // Ruling: R1 (plan 2026-11-10-tester-followup-b T8, #219) -- the group list is Task control's; the page opens there.
     window.location.hash = "#tasks";
     render(<App />);
@@ -83,14 +81,4 @@ describe("a voided control cache is re-read once and then settles", () => {
     expect(summaryReads).toBe(1);
     expect(groupReads).toBe(1);
   });
-
-  it("stops saying a refetch is required once a complete summary shows the projection whole", async () => {
-    // Ruling: R1 (plan 2026-11-10-tester-followup-b T8, #219) -- the group list is Task control's; the page opens there.
-    window.location.hash = "#tasks";
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^g · running/ }));
-    await screen.findByText(REFETCH);
-    await waitFor(() => expect(summaryReads).toBeGreaterThan(1), { timeout: 4_000 });
-    await waitFor(() => expect(screen.queryByText(REFETCH)).toBeNull());
-  }, 10_000);
 });

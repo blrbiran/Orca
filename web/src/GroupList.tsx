@@ -51,8 +51,6 @@ export interface GroupListProps {
    * count terminal groups from these only; the terminal groups in `groups` are only what a surface loaded.
    */
   terminalCounts?: readonly TerminalCountV1[];
-  /** #646e spec §3 item 3: told whether the chosen chip shows terminal groups (Closed or Archived), so they load only then. */
-  onTerminalWanted?: (wanted: boolean) => void;
   history?: TaskHistorySnapshot & { retry: () => void };
   filterControl?: { value: GroupFilter; onChange: (value: GroupFilter) => void };
 }
@@ -169,8 +167,6 @@ export function GroupList(props: GroupListProps): JSX.Element {
     ? terminalCountIn(counts, scope, { kind: option }) : listed.filter((group) => matchesGroupFilter(group, option)).length;
   // With the server's counts, "no groups at all" is the open ones in scope plus every terminal one it counted.
   const none = counts === undefined ? listed.length === 0 : listed.filter((group) => group.archived !== true).length + terminalCountIn(counts, scope, {}) === 0;
-  const onTerminalWanted = props.onTerminalWanted;
-  useEffect(() => { onTerminalWanted?.(filter === "closed" || filter === "archived"); }, [filter, onTerminalWanted]);
   // In All projects a row names its repository, after today's text (project filtering spec §5).
   const label = (repoId: string): string => (scope?.kind === "all" ? ` · ${props.repoLabel?.(repoId) ?? repoId}` : "");
   // Tester #357: a selection belongs to the chip it was made under; another chip starts a new one.

@@ -16,11 +16,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
-import type { Amount, ControlConfigV1, ControlSummaryV1, GroupSummaryV1, GroupViewV1, RecoveryViewV1 } from "../src/controlTypes.js";
+import type { Amount, ControlConfigV1, GroupSummaryV1, GroupViewV1, OpenGroupsV1, RecoveryViewV1 } from "../src/controlTypes.js";
 import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
-// #646e spec §3 item 5: this criterion holds the `/summary` tick, kept as the rollback for one release (OPEN_READ off).
-vi.mock("../src/controlState.js", async (original) => ({ ...await original<typeof import("../src/controlState.js")>(), OPEN_READ: false }));
+// One-build spec 2026-12-20 D6: the `/summary` tick (OPEN_READ off) is gone; this server answers `/open-groups` the way
+// the real one does (a cold read is a reset; a cursor read lists what moved since it).
 
 // Fixtures copied verbatim from web/tests/controlRefetch.test.tsx.
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 1, sessions: 1 });
@@ -57,17 +57,18 @@ let groupReads: number;
 // How far the group read runs ahead of the last summary: a group that moved again after the summary was answered.
 let groupLead: number;
 
-function summaryAnswer(url: string): ControlSummaryV1 {
+function summaryAnswer(url: string): OpenGroupsV1 {
   seq += 3;
   const since = new URL(url, "http://panel.test").searchParams.get("sinceChangeSeq");
+  const base = { schema: "orca-control-open-groups-v1" as const, epoch: "epoch-a", changeSeq: seq, dispatchBlocked: false, removedGroupIds: [], generation: 1 };
   if (since === null) {
     completeReads += 1;
     if (incrementalReads > 0) completeAfterIncremental += 1;
-    return { schema: "orca-control-summary-v1", epoch: "epoch-a", changeSeq: seq, resetRequired: true, dispatchBlocked: false, groups: [groupSummary(seq)] };
+    return { ...base, resetRequired: true, since: null, groups: [groupSummary(seq)] };
   }
   incrementalReads += 1;
   const moved = seq > Number(since) ? [groupSummary(seq)] : [];
-  return { schema: "orca-control-summary-v1", epoch: "epoch-a", changeSeq: seq, resetRequired: false, dispatchBlocked: false, groups: moved };
+  return { ...base, resetRequired: false, since: { changeSeq: Number(since), generation: 1 }, groups: moved };
 }
 
 beforeEach(() => {
@@ -79,7 +80,7 @@ beforeEach(() => {
     if (url === "/api/metrics") return jsonResponse(METRICS);
     if (url === "/api/chains") return jsonResponse({ repos: [] });
     if (url === "/api/control/config") return jsonResponse(config);
-    if (url.startsWith("/api/control/summary")) return jsonResponse(summaryAnswer(url));
+    if (url.startsWith("/api/control/open-groups")) return jsonResponse(summaryAnswer(url));
     if (url === "/api/control/recovery") return jsonResponse(recovery);
     if (url === "/api/control/groups/g") { groupReads += 1; return jsonResponse(groupView(seq + groupLead)); }
     // The agent reads, the workspace read and the preview are not what this criterion is about.

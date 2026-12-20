@@ -175,11 +175,6 @@ export async function uploadFlowAttachment(runId: string, file: File): Promise<{
 
 /** GET /api/control/config -- src/panel/controlApi.ts. */
 export const fetchControlConfig = (): Promise<ControlConfigV1> => controlGet<ControlConfigV1>("/api/control/config");
-/** GET /api/control/summary -- with `sinceChangeSeq` the answer lists only the groups that moved. */
-export function fetchControlSummary(sinceChangeSeq?: number): Promise<ControlSummaryV1> {
-  const query = sinceChangeSeq === undefined ? "" : `?sinceChangeSeq=${sinceChangeSeq}`;
-  return controlGet<ControlSummaryV1>(`/api/control/summary${query}`);
-}
 /**
  * #646e spec §3, open-deltas spec §3: GET /api/control/open-groups -- the open groups only. With the client's cursor
  * (both keys together) the answer is a delta to it, or a reset when the server cannot answer one; without, a reset.
