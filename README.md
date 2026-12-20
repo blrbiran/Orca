@@ -390,10 +390,12 @@ takes one copy `control.sqlite.bak.<epoch ms>` (mode 0600) beside the database; 
 - Control state (a SQLite store, plus run copies and workspaces beside it) lives under `$ORCA_CONTROL_DIR`
   (default `$HOME/.orca/control/<repo key>` with one `--repo`). With more than one `--repo` there is no single key to name it
   after, so you must also pass `--control-state-dir <path>`.
-  Orca upgrades supported older stores at startup and writes a `control.sqlite.pre-v<n>-<timestamp>` copy before
-  migrating. After a successful migration it keeps the three newest copies it created. Older Orca builds can refuse
-  the upgraded store with `control-schema-unsupported`. Take a separate snapshot with
-  [`orca store backup`](docs/cli.md#orca-store) before upgrading an existing installation.
+  Orca copies the store itself before every step that may need undoing: a release switch (`orca release use`), a
+  schema migration at startup, a profile carry-over. Each copy is a verified snapshot with a manifest saying why it was
+  taken; `orca store list` shows them and `orca store restore --from <file>` puts one back. It keeps the three newest
+  and the last two release switches. Older Orca builds can refuse the upgraded store with `control-schema-unsupported`
+  (the rollback hint `orca release use` prints names the snapshot to restore). You do not need to copy the store before
+  an upgrade; `orca store backup --name <name>` makes a copy Orca never removes.
 - Decisions and Metrics read the `.decisions/` ledgers of every `--repo`, plus every repository found under
   `--root <dir>` if you pass it.
 - Reviews and corrections you record in the panel go to `$ORCA_CORRECTIONS_DIR` (default `$HOME/.orca`).

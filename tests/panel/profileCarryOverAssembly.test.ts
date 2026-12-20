@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { snapshotsOf } from "../helpers/storeCopies.js";
 import { legacyProfileHash } from "../../src/control/profiles.js";
 import { assembleControlRuntime } from "../../src/panel/controlAssembly.js";
 import { resolveControlOptions } from "../../src/panel/controlOptions.js";
@@ -46,7 +47,8 @@ describe("panel start carries legacy profile bindings over (#381)", () => {
       const resolved = runtime.router.resolve("budget-estimate", "all", legacyProfileHash(before));
       expect(resolved.snapshot.profile.estimatorPreflight).toEqual({ maxOutputTokens: 32_000 });
       expect(lines.filter((line) => line.includes("secret values changed"))).toEqual(["orca-control: profile all: secret values changed since the last start: /token\n"]);
-      expect((await readdir(runtime.store.stateDir)).filter((name) => name.startsWith("control.sqlite.bak.")).length).toBe(2);
+      // Store-copies spec 2026-12-20 R1: each start that wrote took one carry-over snapshot.
+      expect(snapshotsOf(runtime.store.stateDir, "carry-over")).toHaveLength(2);
     } finally { await runtime.close(); }
   });
 });

@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { automaticName, snapshotsOf } from "../helpers/storeCopies.js";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { emptyIntakeBody, IntakeBody } from "../../src/flow/feedback/intakeSchema.js";
@@ -113,8 +114,9 @@ describe("schema 18: flow_feedback", () => {
     const { root, dir, sql, rows } = await v17Store();
     const store = await openControlStore({ stateDir: dir, now: () => 2000 });
     try {
-      const names = (await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-"));
-      expect(names).toEqual(["control.sqlite.pre-v17-2000"]);
+      // Store-copies spec 2026-12-20 R1 (criteria rewrite authorised 2026-12-20): the copy is a migration snapshot.
+      const names = snapshotsOf(dir, "migration");
+      expect(names).toEqual([automaticName(2000)]);
       const file = join(dir, names[0]!);
       expect((await stat(file)).mode & 0o777).toBe(0o600);
       const backup = new DatabaseSync(file, { readOnly: true });
@@ -132,7 +134,7 @@ describe("schema 18: flow_feedback", () => {
     try {
       (await openControlStore({ stateDir: dir, now: () => 2000 })).close();
       (await openControlStore({ stateDir: dir, now: () => 3000 })).close();
-      expect((await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-"))).toEqual(["control.sqlite.pre-v17-2000"]);
+      expect(snapshotsOf(dir, "migration")).toEqual([automaticName(2000)]);
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 });
@@ -151,12 +153,44 @@ describe("the backup before a migration", () => {
       (await openControlStore({ stateDir: dir, now: () => 2000 })).close();
       downgrade(dir);
       (await openControlStore({ stateDir: dir, now: () => 2000 })).close();
-      const names = (await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-")).sort();
-      expect(names).toEqual(["control.sqlite.pre-v17-2000", "control.sqlite.pre-v17-2000-1"]);
+      // R3: the taken stamp moves forward one millisecond.
+      const names = snapshotsOf(dir, "migration");
+      expect(names).toEqual([automaticName(2000), automaticName(2001)]);
       for (const name of names) {
         const copy = new DatabaseSync(join(dir, name), { readOnly: true });
         try { expect(copy.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("17"); } finally { copy.close(); }
       }
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
+  // Store-copies spec 2026-12-20 C1: the migration copy is a snapshot `orca store restore` accepts -- the old schema in its
+  // manifest with the reason. Mutation: take a bare VACUUM INTO -> no manifest, planRestore refuses, red.
+  it("C1: the copy is a restorable migration snapshot of the version-17 store", async () => {
+    const { root, dir } = await v17Store();
+    try {
+      (await openControlStore({ stateDir: dir, now: () => 2000 })).close();
+      const [name] = snapshotsOf(dir, "migration");
+      const { readFileSync } = await import("node:fs");
+      const manifest = JSON.parse(readFileSync(join(dir, name!.replace(/\.snapshot$/, ".manifest.json")), "utf8")) as { reason: string; schemaVersion: number };
+      expect([manifest.reason, manifest.schemaVersion]).toEqual(["migration", 17]);
+      const { planRestore } = await import("../../src/control/storeSnapshot.js");
+      const plan = planRestore(dir, join(dir, name!));
+      expect(plan.snapshotMarkers.schemaVersion).toBe(17);
+      expect(plan.losesWork).toBe(true); // the live store migrated since
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
+  // C2: a failed snapshot is the open's failure -- nothing migrates. Fault injected through the option seam (an
+  // unwritable directory would also break the migration's own journal, so it could not tell the two apart).
+  // Mutation: swallow the snapshot error -> the store opens at the new version, red.
+  it("C2: a snapshot that fails stops the open and the store stays at 17", async () => {
+    const { root, dir } = await v17Store();
+    try {
+      const failing = () => { throw Object.assign(new Error("injected snapshot failure"), { code: "store-snapshot-integrity" }); };
+      await expect(openControlStore({ stateDir: dir, now: () => 2000, snapshotStore: failing })).rejects.toThrow("injected snapshot failure");
+      const raw = new DatabaseSync(join(dir, "control.sqlite"), { readOnly: true });
+      try { expect(raw.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()!.value).toBe("17"); } finally { raw.close(); }
+      (await openControlStore({ stateDir: dir, now: () => 3000 })).close(); // the lock was released
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 

@@ -6,12 +6,12 @@ Every `orca store` command. Ids: a full id, a unique prefix, or (projects) a nam
 
 ## `orca store backup [--output <output>] [--name <name>]`
 
-write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running)
+write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running); unnamed, it is an automatic copy under the one retention rule (the newest 3 and the last 2 release switches); --name keeps it until you remove it
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
 - `--output <output>`: directory for the snapshot and its manifest (default: the control state dir)
-- `--name <name>`: base name for the files (default: control-<timestamp>)
+- `--name <name>`: base name for the files; Orca never removes a named snapshot (default: control-<timestamp>, an automatic copy)
 - Exit codes: 0 the snapshot was written and passed an integrity check; 1 refused (no store, an existing name, a failed integrity check).
 
 ```
@@ -38,7 +38,7 @@ orca store restore --from /backups/control-2026.snapshot --panel-stopped --force
 
 ## `orca store list`
 
-the snapshots under the control state dir, newest first
+every copy of the control store under the control state dir, newest first: automatic ones with why Orca took them (release switch, migration, profile carry-over, manual; legacy copies from before 2026-12-20 have no manifest) and named ones
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
@@ -50,11 +50,11 @@ orca store list --json
 
 ## `orca store remove <names>... [--apply]`
 
-remove snapshots (and their manifests) from the control state dir by name; lists them unless --apply
+remove snapshots (and their manifests), or legacy copies by file name, from the control state dir; lists them unless --apply
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
-- `<names>` (one or more): snapshot file names as orca store list prints them (.snapshot optional)
+- `<names>` (one or more): names as orca store list prints them (.snapshot optional for a snapshot)
 - `--apply`: actually remove them (default: print what would be removed and how much it frees)
 - Exit codes: 0 listed (dry run) or removed; 1 refused (no such snapshot, a name with a path separator) or a removal failed (named).
 

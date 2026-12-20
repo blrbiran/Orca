@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, statfsSync } from "node:fs";
+import { existsSync, readFileSync, statSync, statfsSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -8,8 +8,8 @@ import { ServiceRejection } from "../../service/rejection.js";
 import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../service/release.js";
 import { pruneReleases, releasePruneLines } from "../../service/releaseRetention.js";
 import { servicePaths } from "../../service/paths.js";
-import { snapshotStore } from "../../control/storeSnapshot.js";
-import { pruneOwnSnapshots, SNAPSHOTS_KEPT } from "../../control/ownedStorage.js";
+import { manifestPathFor, snapshotStore } from "../../control/storeSnapshot.js";
+import { pruneStoreCopies } from "../../control/ownedStorage.js";
 import { formatBytes } from "../../control/diskUsage.js";
 import { readPanelJson } from "../../service/instance.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
@@ -123,13 +123,22 @@ export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<nu
   try {
     // Release-snapshot spec 2026-12-19 rev2 (#725): the switch snapshots the live store itself (after its checks,
     // before the pointers move), so the deploy procedure needs no named backup and a rollback knows its snapshot.
+    let taken = null as string | null;
     const snapshot = stateDir === undefined || skipSnapshot || !existsSync(join(stateDir, "control.sqlite")) ? undefined
-      : () => takeSwitchSnapshot(stateDir, target);
-    const switched = switchCurrentRelease(root, target, { ...(stateDir === undefined ? {} : { liveStoreStateDir: stateDir }), ...(snapshot === undefined ? {} : { snapshot }) });
+      : () => (taken = takeSwitchSnapshot(stateDir, target));
+    let switched: ReturnType<typeof switchCurrentRelease>;
+    try {
+      switched = switchCurrentRelease(root, target, { ...(stateDir === undefined ? {} : { liveStoreStateDir: stateDir }), ...(snapshot === undefined ? {} : { snapshot }) });
+    } catch (error) {
+      // Store-copies spec 2026-12-20 R6 (rev2 review S1): a switch that failed after its snapshot records nothing, so the
+      // snapshot would hold one of the two release-switch slots a rollback's hint relies on. It goes.
+      if (taken !== null) for (const path of [taken, manifestPathFor(taken)]) { try { unlinkSync(path); } catch { /* best effort */ } }
+      throw error;
+    }
     const pruned = pruneReleases(root, releaseRefs(io.env));
-    // R1 + re-review S2: automatic snapshots keep the newest SNAPSHOTS_KEPT, never the two this switch names.
+    // R6: the one retention rule, never the two snapshots this switch names (the rollback hint's and its own).
     const prunedSnapshots = stateDir === undefined || switched.storeSnapshot === null ? { removed: [], failed: [] }
-      : pruneOwnSnapshots(stateDir, SNAPSHOTS_KEPT, [switched.storeSnapshot, switched.rollbackRestore?.snapshot]);
+      : pruneStoreCopies(stateDir, { protect: [switched.storeSnapshot, switched.rollbackRestore?.snapshot] });
     const restoreHint = switched.rollbackRestore === null || stateDir === undefined ? null : rollbackRestoreHint(stateDir, switched.rollbackRestore);
     if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched, restoreHint, pruned, prunedSnapshots } })}\n`); return 0; }
     io.stdout(`current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}\n`);
@@ -149,7 +158,7 @@ export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<nu
 
 /** R2: the switch's snapshot; a failure refuses the switch and says how much room there is and how to switch anyway. */
 function takeSwitchSnapshot(stateDir: string, target: string): string {
-  try { return snapshotStore(stateDir, stateDir).path; }
+  try { return snapshotStore(stateDir, stateDir, { reason: "release-switch" }).path; }
   catch (error) {
     let room = "";
     try {

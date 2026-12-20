@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { snapshotsOf } from "../helpers/storeCopies.js";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { runStoreBackup, runStoreRemove } from "../../src/commands/local/store.js";
@@ -397,22 +398,72 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect(skipped.body.storeSnapshot).toBeNull();
   });
 
-  it("keeps the newest five automatic snapshots, never the recorded ones; store backup keeps the recorded one too", async () => {
+  // Store-copies spec 2026-12-20 R6 (criteria rewrite authorised 2026-12-20): the one rule keeps the newest three
+  // automatic copies plus the last two release-switch snapshots.
+  it("keeps the newest three automatic copies and the last two release switches", async () => {
     const w = await world();
-    let last = await w.run(w.a.dir);
-    for (let i = 0; i < 7; i++) last = await w.run(i % 2 === 0 ? w.b.dir : w.a.dir);
-    expect(w.autos().length).toBeLessThanOrEqual(6);
-    expect(existsSync(last.body.storeSnapshot!)).toBe(true);
-    const recorded = last.body.storeSnapshot!;
-    // R8: six automatic backups after it; the recorded one stays even though it is now the oldest.
+    for (let i = 0; i < 8; i++) await w.run(i % 2 === 0 ? w.a.dir : w.b.dir);
+    const io = { stdout: () => {}, stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false };
     for (let i = 0; i < 6; i++) {
-      const io = { stdout: () => {}, stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false };
       await new Promise((settle) => setTimeout(settle, 2));
       expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
     }
-    // mutation: drop the protect argument in runStoreBackup -> the recorded snapshot is pruned, red
+    expect(snapshotsOf(w.stateDir, "manual")).toHaveLength(3);
+    expect(snapshotsOf(w.stateDir, "release-switch")).toHaveLength(2);
+    expect(w.autos()).toHaveLength(5);
+  });
+
+  // R6/C6 protect half: a snapshot the activation records but whose manifest has no reason (written before 2026-12-20)
+  // is kept only because the activation names it. Mutation: drop the protect argument in runStoreBackup -> removed, red.
+  it("store backup keeps the snapshot the current activation records even without a reason", async () => {
+    const w = await world();
+    const last = await w.run(w.b.dir);
+    const recorded = last.body.storeSnapshot!;
+    const manifest = recorded.replace(/\.snapshot$/, ".manifest.json");
+    const parsed = JSON.parse(readFileSync(manifest, "utf8")) as Record<string, unknown>;
+    delete parsed.reason;
+    chmodSync(manifest, 0o600);
+    writeFileSync(manifest, JSON.stringify(parsed));
+    const io = { stdout: () => {}, stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false };
+    for (let i = 0; i < 4; i++) {
+      await new Promise((settle) => setTimeout(settle, 2));
+      expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
+    }
     expect(existsSync(recorded)).toBe(true);
-    expect(w.autos().length).toBe(6);
+  });
+
+  // C10 (rev2 review B1): after a rollback the activation records only the rollback's snapshot. The hint's snapshot S_B
+  // survives a migration copy and one later backup because it is one of the last two release switches.
+  // Mutation: drop the release-switch rule -> the newest three are U, R_A, M and S_B goes, red.
+  it("C10: the snapshot a rollback's hint names survives a migration copy and a later store backup", async () => {
+    const w = await world();
+    await w.run(w.a.dir);
+    const up = await w.run(w.b.dir);
+    const sB = up.body.storeSnapshot!;
+    await new Promise((settle) => setTimeout(settle, 2));
+    const { snapshotStore } = await import("../../src/control/storeSnapshot.js");
+    snapshotStore(w.stateDir, w.stateDir, { reason: "migration" });
+    await new Promise((settle) => setTimeout(settle, 2));
+    const back = await w.run("previous");
+    expect(back.body.rollbackRestore?.snapshot).toBe(sB);
+    await new Promise((settle) => setTimeout(settle, 2));
+    const io = { stdout: () => {}, stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false };
+    expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
+    expect(existsSync(sB)).toBe(true);
+  });
+
+  // C13 (rev2 review S1): a switch that throws after its snapshot leaves no snapshot behind.
+  // Mutation: drop the cleanup in runReleaseUse -> one more snapshot, red.
+  it("C13: a switch that fails after its snapshot removes that snapshot", async () => {
+    const w = await world();
+    await w.run(w.a.dir);
+    const before = w.autos();
+    const releasesDir = join(w.root, "releases");
+    chmodSync(releasesDir, 0o555);
+    try {
+      await expect(w.run(w.b.dir)).rejects.toBeDefined();
+    } finally { chmodSync(releasesDir, 0o755); }
+    expect(w.autos()).toEqual(before);
   });
 
   it("store remove lists without --apply, removes exactly the named pairs with it, and then refuses them as not found", async () => {
@@ -429,6 +480,14 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect(existsSync(join(w.stateDir, "keep-me.snapshot"))).toBe(true);
     await expect(remove(["drop-me"], true)).rejects.toMatchObject({ code: "store-snapshot-not-found" });
     await expect(remove(["../keep-me"], true)).rejects.toMatchObject({ code: "store-snapshot-name-invalid" });
+    // C11 (store-copies spec 2026-12-20 R8): a legacy copy goes by its file name, alone; a restore's set-aside store is
+    // not a copy remove takes. Mutation: drop the legacy branch -> the legacy name is refused, red.
+    writeFileSync(join(w.stateDir, "control.sqlite.pre-v20-1793253479881"), "old");
+    writeFileSync(join(w.stateDir, "control.sqlite.replaced-1793253479882"), "set aside");
+    expect(await remove(["control.sqlite.pre-v20-1793253479881"], true)).toBe(0);
+    expect(existsSync(join(w.stateDir, "control.sqlite.pre-v20-1793253479881"))).toBe(false);
+    await expect(remove(["control.sqlite.replaced-1793253479882"], true)).rejects.toMatchObject({ code: "store-snapshot-not-found" });
+    expect(existsSync(join(w.stateDir, "control.sqlite.replaced-1793253479882"))).toBe(true);
   });
 });
 

@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { automaticName, snapshotsOf } from "../helpers/storeCopies.js";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { openControlStore } from "../../src/control/store.js";
 import { insertFlowRun } from "../../src/flow/store.js";
@@ -76,15 +77,17 @@ describe("schema step: plan library and schedules (C11)", () => {
         const keep = (list: unknown[]) => name === "meta" ? list.filter((r) => (r as { key: string }).key !== "schemaVersion") : list;
         expect(keep(now)).toEqual(keep(rows[name]!));
       }
-      const backups = (await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-"));
-      expect(backups).toEqual([`control.sqlite.pre-v${predecessor}-2000`]);
+      // Store-copies spec 2026-12-20 R1 (criteria rewrite authorised 2026-12-20): the copy is a migration snapshot.
+      const backups = snapshotsOf(dir, "migration");
+      expect(backups).toEqual([automaticName(2000)]);
       const backup = new DatabaseSync(join(dir, backups[0]!), { readOnly: true });
       try { expect(version(backup)).toBe(predecessor); expect(tableSql(backup)).toEqual(sql); } finally { backup.close(); }
     } finally { store.close(); await rm(root, { recursive: true, force: true }); }
   });
 
-  // Tester #560: after the migration commits, Orca keeps the newest three pre-migration copies it wrote.
-  it(`${predecessor} -> ${schemaVersion}: after the step commits, only the newest three pre-migration copies remain (#560)`, async () => {
+  // Tester #560, store-copies spec 2026-12-20 R6: after the migration commits, the one retention rule keeps the newest
+  // three automatic copies -- the new migration snapshot and the legacy bare copies are one family.
+  it(`${predecessor} -> ${schemaVersion}: after the step commits, only the newest three automatic copies remain (#560)`, async () => {
     const { root, dir } = await predecessorStore();
     const { writeFile } = await import("node:fs/promises");
     for (const name of ["control.sqlite.pre-v17-1792767839157", "control.sqlite.pre-v18-1792794108722", "control.sqlite.pre-v19-1792867129286", "control.sqlite.pre-v20-1793253479881"]) {
@@ -92,9 +95,10 @@ describe("schema step: plan library and schedules (C11)", () => {
     }
     const store = await openControlStore({ stateDir: dir, now: () => 1_795_900_000_000 });
     try {
-      const backups = (await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-")).sort();
+      const left = (await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-") || name.endsWith(".snapshot")).sort();
       // mutation: no prune after the migration -> five copies, red
-      expect(backups).toEqual(["control.sqlite.pre-v19-1792867129286", "control.sqlite.pre-v20-1793253479881", `control.sqlite.pre-v${predecessor}-1795900000000`].sort());
+      expect(left).toEqual([automaticName(1_795_900_000_000), "control.sqlite.pre-v19-1792867129286", "control.sqlite.pre-v20-1793253479881"].sort());
+      expect(snapshotsOf(dir, "migration")).toEqual([automaticName(1_795_900_000_000)]);
     } finally { store.close(); await rm(root, { recursive: true, force: true }); }
   });
 

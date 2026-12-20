@@ -1,88 +1,106 @@
-// Tester #560, backup half (human ruling 2026-12-01: 「这轮允许清理」). Orca's whole-database copies -- the profile carry-over
-// `control.sqlite.bak.<ms>` and the pre-migration `control.sqlite.pre-v<N>-<ms>` -- accumulated forever (11 + 9 on the
-// tester's machine). Orca now keeps the newest three of each kind it wrote, and never touches a copy a person made.
+// Store-copies spec 2026-12-20 rev2 (#725; criteria rewrite authorised 2026-12-20). Every copy Orca takes of its control
+// store is one kind: one classifier (`storeCopies`) and one retention rule (`pruneStoreCopies`) -- the newest three
+// automatic copies (snapshots and the legacy bare copies Orca wrote before them), the last two release-switch snapshots,
+// and what the caller protects. A control-layer pruner removes only migration, carry-over and legacy copies.
+// (Replaces the tester #560 per-kind tests: `control.sqlite.bak.<ms>` and `control.sqlite.pre-v<N>-<ms>` each kept three.)
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { BACKUPS_KEPT, pruneOwnBackups } from "../../src/control/ownedStorage.js";
+import { controlMay, pruneStoreCopies, storeCopies } from "../../src/control/ownedStorage.js";
 
 const roots: string[] = [];
 afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
-function stateDir(names: string[]): string {
+function stateDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "bk-"));
   roots.push(dir);
-  for (const name of names) writeFileSync(join(dir, name), name);
   return dir;
 }
+const stamp = (day: number) => `2026-12-${String(day).padStart(2, "0")}T10-00-00-000Z`;
+function snapshot(dir: string, day: number, reason?: string): string {
+  const name = `control-${stamp(day)}.snapshot`;
+  writeFileSync(join(dir, name), "s".repeat(day));
+  writeFileSync(join(dir, `control-${stamp(day)}.manifest.json`), JSON.stringify(reason === undefined ? { takenAt: "x" } : { reason }));
+  return name;
+}
 const left = (dir: string) => readdirSync(dir).sort();
+const epoch = (day: number) => Date.UTC(2026, 11, day, 10);
 
-describe("Orca keeps the newest copies of each backup kind it wrote (#560)", () => {
-  it("keeps three carry-over copies, newest by epoch then by collision suffix, and leaves everything else", () => {
-    const dir = stateDir([
-      "control.sqlite",
-      "control.sqlite.bak.1795063010214",
-      "control.sqlite.bak.1795188802000",
-      "control.sqlite.bak.1795188802000-1",
-      "control.sqlite.bak.1795900000000",
-      "control.sqlite.bak.1794000000000",
-      // A person's own copies (a seconds epoch, a date) and the other kind: never candidates here.
-      "control.sqlite.bak.1794846678",
-      "control.sqlite.bak.20261017",
-      "control.sqlite.pre-v24-1794982913850",
+describe("one classifier for every copy of the control store", () => {
+  it("C8: automatic (ISO snapshots and Orca's legacy bare copies), named and other, newest first by one time key", () => {
+    const dir = stateDir();
+    snapshot(dir, 5, "release-switch");
+    writeFileSync(join(dir, `control.sqlite.pre-v24-${epoch(6)}`), "pre");
+    writeFileSync(join(dir, `control.sqlite.bak.${epoch(4)}-1`), "bak");
+    writeFileSync(join(dir, "control.sqlite.bak.1794846678"), "a person's, seconds epoch");
+    writeFileSync(join(dir, "mine.snapshot"), "named");
+    writeFileSync(join(dir, "control.sqlite.replaced-1"), "r");
+    writeFileSync(join(dir, "control.sqlite.replaced-1-wal"), "rw");
+    writeFileSync(join(dir, "control.sqlite"), "live");
+    writeFileSync(join(dir, `control-${stamp(9)}.manifest.json`), "{}"); // a lone manifest is no copy
+    mkdirSync(join(dir, `control-${stamp(10)}.snapshot`)); // nor a directory
+    const copies = storeCopies(dir);
+    const automatic = copies.filter((copy) => copy.kind === "automatic");
+    // mutation: drop the legacy patterns -> the pre-v and bak copies are "other", red
+    expect(automatic.map((copy) => [copy.name, copy.reason, copy.legacy])).toEqual([
+      [`control.sqlite.pre-v24-${epoch(6)}`, "migration", true],
+      [`control-${stamp(5)}.snapshot`, "release-switch", false],
+      [`control.sqlite.bak.${epoch(4)}-1`, "carry-over", true],
     ]);
-    expect(BACKUPS_KEPT).toBe(3);
-    const pruned = pruneOwnBackups(dir, "carry-over");
-    expect(pruned.failed).toEqual([]);
-    // mutation: sort oldest first -> the newest are removed, red
-    expect(pruned.removed.map((path) => path.slice(dir.length + 1)).sort()).toEqual(["control.sqlite.bak.1794000000000", "control.sqlite.bak.1795063010214"]);
-    expect(left(dir)).toEqual([
-      "control.sqlite",
-      "control.sqlite.bak.1794846678",
-      "control.sqlite.bak.1795188802000",
-      "control.sqlite.bak.1795188802000-1",
-      "control.sqlite.bak.1795900000000",
-      "control.sqlite.bak.20261017",
-      "control.sqlite.pre-v24-1794982913850",
-    ]);
-  });
-
-  it("migration copies are pruned on their own count, across schema versions", () => {
-    const names = [17, 18, 19, 20, 21].map((v, i) => `control.sqlite.pre-v${v}-179276783915${i}`);
-    const dir = stateDir([...names, "control.sqlite.bak.1795900000000"]);
-    pruneOwnBackups(dir, "migration");
-    expect(left(dir)).toEqual(["control.sqlite.bak.1795900000000", ...names.slice(2)].sort());
-  });
-
-  it("never removes what is not a regular file, and three or fewer copies are left alone", () => {
-    const dir = stateDir(["control.sqlite.bak.1795000000001", "control.sqlite.bak.1795000000002"]);
-    mkdirSync(join(dir, "control.sqlite.bak.1795000000003"));
-    symlinkSync(join(dir, "control.sqlite.bak.1795000000001"), join(dir, "control.sqlite.bak.1795000000004"));
-    expect(pruneOwnBackups(dir, "carry-over").removed).toEqual([]);
-    expect(left(dir)).toHaveLength(4);
+    expect(copies.filter((copy) => copy.kind === "named").map((copy) => copy.name)).toEqual(["mine.snapshot"]);
+    const others = copies.filter((copy) => copy.kind === "other");
+    expect(others.map((copy) => [copy.name, copy.bytes]).sort()).toEqual([["control.sqlite.bak.1794846678", 25], ["control.sqlite.replaced-1", 3]]);
   });
 });
 
-describe("automatic store snapshots keep the newest five pairs (#725)", () => {
-  const stamp = (i: number) => `2026-12-${String(i).padStart(2, "0")}T10-00-00-000Z`;
-  // Red on the base: nothing was pruned. Mutation: keep 8 -> nothing removed, red.
-  it("removes older auto pairs, never a named one, a lone manifest or a link", async () => {
-    const { mkdtempSync, writeFileSync, symlinkSync, readdirSync, rmSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
-    const { pruneOwnSnapshots } = await import("../../src/control/ownedStorage.js");
-    const dir = mkdtempSync(join(tmpdir(), "orca-snap-"));
-    try {
-      for (let i = 1; i <= 8; i += 1) { writeFileSync(join(dir, `control-${stamp(i)}.snapshot`), "s"); writeFileSync(join(dir, `control-${stamp(i)}.manifest.json`), "{}"); }
-      writeFileSync(join(dir, "keep-me.snapshot"), "s"); writeFileSync(join(dir, "keep-me.manifest.json"), "{}");
-      writeFileSync(join(dir, `control-${stamp(20)}.manifest.json`), "{}"); // a lone manifest
-      symlinkSync(join(dir, "keep-me.snapshot"), join(dir, `control-${stamp(21)}.snapshot`)); // a link with an auto name
-      const result = pruneOwnSnapshots(dir);
-      expect(result.failed).toEqual([]);
-      const left = readdirSync(dir).sort();
-      for (let i = 1; i <= 3; i += 1) expect(left).not.toContain(`control-${stamp(i)}.snapshot`);
-      for (let i = 4; i <= 8; i += 1) expect(left).toEqual(expect.arrayContaining([`control-${stamp(i)}.snapshot`, `control-${stamp(i)}.manifest.json`]));
-      expect(left).toEqual(expect.arrayContaining(["keep-me.snapshot", "keep-me.manifest.json", `control-${stamp(20)}.manifest.json`, `control-${stamp(21)}.snapshot`]));
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+describe("one retention rule", () => {
+  it("C6: the command layer keeps the newest three, the last two release switches and the protected; touches nothing else", () => {
+    const dir = stateDir();
+    for (const [day, reason] of [[20, "manual"], [19, "migration"], [18, "manual"], [17, "carry-over"]] as const) snapshot(dir, day, reason);
+    for (const name of [`control.sqlite.pre-v24-${epoch(3)}`, `control.sqlite.pre-v25-${epoch(4)}`, `control.sqlite.bak.${epoch(2)}`, `control.sqlite.bak.${epoch(2)}-1`]) writeFileSync(join(dir, name), "old");
+    writeFileSync(join(dir, "control.sqlite.bak.1794846678"), "a person's");
+    writeFileSync(join(dir, "mine.snapshot"), "named");
+    writeFileSync(join(dir, "control.sqlite.replaced-1"), "r");
+    const protectedOne = snapshot(dir, 1); // old, reason-less: kept only because protected
+    symlinkSync(join(dir, "mine.snapshot"), join(dir, `control-${stamp(25)}.snapshot`)); // a link with an automatic name
+    const result = pruneStoreCopies(dir, { protect: [join(dir, protectedOne)] });
+    expect(result.failed).toEqual([]);
+    // mutation: drop `protect` -> the day-1 snapshot is removed, red; drop the legacy patterns -> legacy copies stay, red
+    expect(left(dir)).toEqual([
+      `control-${stamp(1)}.manifest.json`, `control-${stamp(1)}.snapshot`,
+      `control-${stamp(18)}.manifest.json`, `control-${stamp(18)}.snapshot`,
+      `control-${stamp(19)}.manifest.json`, `control-${stamp(19)}.snapshot`,
+      `control-${stamp(20)}.manifest.json`, `control-${stamp(20)}.snapshot`,
+      `control-${stamp(25)}.snapshot`,
+      "control.sqlite.bak.1794846678", "control.sqlite.replaced-1", "mine.snapshot",
+    ].sort());
+  });
+
+  it("C12: the last two release switches survive past the newest three; a control-layer prune removes only migration, carry-over and legacy copies", () => {
+    const build = () => {
+      const dir = stateDir();
+      for (const [day, reason] of [[20, "manual"], [19, "release-switch"], [18, "manual"], [17, "migration"], [16, "release-switch"], [15, "release-switch"], [14, "carry-over"]] as const) snapshot(dir, day, reason);
+      snapshot(dir, 13); // reason-less, from before 2026-12-20
+      writeFileSync(join(dir, `control.sqlite.pre-v24-${epoch(12)}`), "old");
+      return dir;
+    };
+    const snaps = (dir: string) => left(dir).filter((name) => name.endsWith(".snapshot") || name.startsWith("control.sqlite.pre-"));
+    const control = build();
+    // mutation: `may` that ignores reason (every automatic copy) -> the day-15 switch and day-13 reason-less go, red
+    pruneStoreCopies(control, { may: controlMay });
+    expect(snaps(control)).toEqual([13, 15, 16, 18, 19, 20].map((day) => `control-${stamp(day)}.snapshot`).sort());
+    const command = build();
+    pruneStoreCopies(command);
+    // newest three: 20, 19, 18; last two switches: 19, 16 -- the day-15 switch is the third and goes.
+    expect(snaps(command)).toEqual([16, 18, 19, 20].map((day) => `control-${stamp(day)}.snapshot`).sort());
+  });
+
+  it("C7: a control-layer prune right after its own copy keeps that copy and never a switch's or a person's", () => {
+    const dir = stateDir();
+    for (const [day, reason] of [[10, "release-switch"], [11, "manual"], [12, "release-switch"], [13, "manual"], [14, "manual"]] as const) snapshot(dir, day, reason);
+    snapshot(dir, 9);
+    snapshot(dir, 20, "migration");
+    pruneStoreCopies(dir, { may: controlMay });
+    expect(left(dir).filter((name) => name.endsWith(".snapshot"))).toEqual([9, 10, 11, 12, 13, 14, 20].map((day) => `control-${stamp(day)}.snapshot`));
   });
 });

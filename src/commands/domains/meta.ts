@@ -88,10 +88,10 @@ export const META_ROWS: CommandDef[] = [
   // P0.4 of the 2026-12-06 refactor plan: a consistent, verified snapshot of the control store, and a restore that
   // refuses to lose newer accepted work. Both read --control-state-dir/ORCA_CONTROL_DIR (Rule 17).
   {
-    domain: "store", action: "backup", summary: "write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running)",
+    domain: "store", action: "backup", summary: "write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running); unnamed, it is an automatic copy under the one retention rule (the newest 3 and the last 2 release switches); --name keeps it until you remove it",
     positionals: [], flags: [
       { name: "output", type: "string", summary: "directory for the snapshot and its manifest (default: the control state dir)" },
-      { name: "name", type: "string", summary: "base name for the files (default: control-<timestamp>)" },
+      { name: "name", type: "string", summary: "base name for the files; Orca never removes a named snapshot (default: control-<timestamp>, an automatic copy)" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreBackup },
     exitCodes: { 0: "the snapshot was written and passed an integrity check", 1: "refused (no store, an existing name, a failed integrity check)" },
@@ -110,15 +110,15 @@ export const META_ROWS: CommandDef[] = [
     examples: ["orca store restore --from /backups/control-2026.snapshot --dry-run", "orca store restore --from /backups/control-2026.snapshot --panel-stopped --force"], format: () => "",
   },
   {
-    domain: "store", action: "list", summary: "the snapshots under the control state dir, newest first",
+    domain: "store", action: "list", summary: "every copy of the control store under the control state dir, newest first: automatic ones with why Orca took them (release switch, migration, profile carry-over, manual; legacy copies from before 2026-12-20 have no manifest) and named ones",
     positionals: [], flags: [], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreList },
     examples: ["orca store list", "orca store list --json"], format: () => "",
   },
   // Release-snapshot spec 2026-12-19 R5 (#725): the person's way to remove snapshots, named ones included.
   {
-    domain: "store", action: "remove", summary: "remove snapshots (and their manifests) from the control state dir by name; lists them unless --apply",
-    positionals: [{ name: "names", summary: "snapshot file names as orca store list prints them (.snapshot optional)", required: true, variadic: true }],
+    domain: "store", action: "remove", summary: "remove snapshots (and their manifests), or legacy copies by file name, from the control state dir; lists them unless --apply",
+    positionals: [{ name: "names", summary: "names as orca store list prints them (.snapshot optional for a snapshot)", required: true, variadic: true }],
     flags: [{ name: "apply", type: "boolean", summary: "actually remove them (default: print what would be removed and how much it frees)" }], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreRemove },
     exitCodes: { 0: "listed (dry run) or removed", 1: "refused (no such snapshot, a name with a path separator) or a removal failed (named)" },

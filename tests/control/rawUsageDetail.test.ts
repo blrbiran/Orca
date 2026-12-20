@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { automaticName, snapshotsOf } from "../helpers/storeCopies.js";
 import { claimWork } from "../../src/control/budget.js";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { openControlStore } from "../../src/control/store.js";
@@ -224,8 +225,9 @@ describe("schema 23 -> 24: the ledger's detail columns", () => {
         expect(insert("unattributed", null, "thinking")).toThrow(/CHECK/);
         expect(insert("unattributed", "soft-loop-floor", "review")).not.toThrow();
       } finally { store.close(); }
-      const backups = (await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-"));
-      expect(backups).toEqual(["control.sqlite.pre-v23-2000"]);
+      // Store-copies spec 2026-12-20 R1 (criteria rewrite authorised 2026-12-20): the copy is a migration snapshot.
+      const backups = snapshotsOf(dir, "migration");
+      expect(backups).toEqual([automaticName(2000)]);
       const backup = new DatabaseSync(join(dir, backups[0]!), { readOnly: true });
       try { expect(backup.prepare("PRAGMA table_info(usage_ledger)").all().map((c) => c.name)).not.toContain("basis"); } finally { backup.close(); }
     } finally { await rm(root, { recursive: true, force: true }); }

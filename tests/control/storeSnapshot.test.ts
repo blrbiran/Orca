@@ -557,3 +557,41 @@ describe("source descriptor guard boundary", () => {
     });
   });
 });
+/** Store-copies spec 2026-12-20 R3 (#725): a snapshot path is reserved exclusively at 0600; an automatic name is always free. */
+describe("snapshot names and modes", () => {
+  // C4. Mutations: drop the 1 ms advance -> the second automatic snapshot is refused, red; drop the stem check -> the
+  // manifest's exclusive write meets the lone manifest, red.
+  it("C4: two automatic snapshots under one clock reading get two names; a lone manifest at the stamp is skipped; a named one still refuses", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      store.close();
+      const at = new Date(Date.UTC(2026, 11, 20, 1, 2, 3, 4));
+      const stem = (ms: number) => join(stateDir, `control-${new Date(ms).toISOString().replace(/[:.]/g, "-")}`);
+      const first = snapshotStore(stateDir, stateDir, { now: () => at });
+      const second = snapshotStore(stateDir, stateDir, { now: () => at });
+      expect([first.path, second.path]).toEqual([`${stem(at.getTime())}.snapshot`, `${stem(at.getTime() + 1)}.snapshot`]);
+      await writeFile(`${stem(at.getTime() + 2)}.manifest.json`, "{}");
+      expect(snapshotStore(stateDir, stateDir, { now: () => at, reason: "manual" }).path).toBe(`${stem(at.getTime() + 3)}.snapshot`);
+      expect(readFileSync(`${stem(at.getTime() + 2)}.manifest.json`, "utf8")).toBe("{}");
+      snapshotStore(stateDir, stateDir, { name: "once" });
+      expect(() => snapshotStore(stateDir, stateDir, { name: "once" })).toThrow(/store-snapshot-exists/);
+    });
+  });
+
+  // C5. Mutation: drop the explicit 0o600 on the reservation -> the umask's 0644, red.
+  it("C5: a snapshot is 0600 under a permissive umask, and a failed one leaves no file", async () => {
+    await withStore(async (stateDir) => {
+      const store = await openControlStore({ stateDir });
+      store.close();
+      const previous = process.umask(0o022);
+      let path: string;
+      try { path = snapshotStore(stateDir, stateDir, { reason: "manual" }).path; } finally { process.umask(previous); }
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+      expect(statSync(manifestPathFor(path)).mode & 0o777).toBe(0o600);
+      const before = readdirSync(stateDir).sort();
+      // A clock that cannot name a file fails before the reservation; a VACUUM into a missing directory fails after it.
+      expect(() => snapshotStore(stateDir, join(stateDir, "missing-dir"), {})).toThrow();
+      expect(readdirSync(stateDir).sort()).toEqual(before);
+    });
+  });
+});

@@ -2,6 +2,7 @@ import { mkdtemp, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { automaticName, snapshotsOf } from "../helpers/storeCopies.js";
 import { carryProfileBindings } from "../../src/control/profileCarryOver.js";
 import { createExecutionProfileRouter, legacyProfileHash, resolveProfile } from "../../src/control/profiles.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
@@ -26,7 +27,8 @@ async function store(at = 1_000): Promise<ControlStore> {
   stores.push(opened);
   return opened;
 }
-const backups = async (s: ControlStore) => (await readdir(s.stateDir)).filter((name) => name.startsWith("control.sqlite.bak.")).sort();
+// Store-copies spec 2026-12-20 R1 (criteria rewrite authorised 2026-12-20): the copy is a carry-over snapshot.
+const backups = async (s: ControlStore) => snapshotsOf(s.stateDir, "carry-over");
 const edited = (edit: (s: ExecutionProfileSnapshotV1) => void): ExecutionProfileSnapshotV1 => { const s = profileSnapshot(); edit(s); return s; };
 
 describe("profile binding carry-over at panel start (#381)", () => {
@@ -34,19 +36,20 @@ describe("profile binding carry-over at panel start (#381)", () => {
     const s = await store();
     const profile = resolveProfile(profileSnapshot());
     const first = carryProfileBindings(s, [profile]);
-    expect(first.backup).toBe(join(s.stateDir, "control.sqlite.bak.1000"));
+    expect(first.backup).toBe(join(s.stateDir, automaticName(1000)));
     expect((await stat(first.backup!)).mode & 0o777).toBe(0o600);
     expect([...first.aliases]).toEqual([[legacyProfileHash(profile.snapshot), profile.profileHash]]);
     expect(first.notes).toEqual([]);
     const second = carryProfileBindings(s, [profile]);
     expect([second.backup, second.notes, [...second.aliases]]).toEqual([null, [], [...first.aliases]]);
-    expect(await backups(s)).toEqual(["control.sqlite.bak.1000"]);
+    expect(await backups(s)).toEqual([automaticName(1000)]);
   });
 
   // #381 review M1: the copy is staged in a 0700 directory and renamed into place, so it never exists under its name at
   // the umask's mode; the staging directory is gone afterwards. (The window itself is not observable from here.)
-  // Tester #560: a start that writes keeps only the newest three carry-over copies Orca wrote; a person's own copy stays.
-  it("after its writes commit, a start keeps the newest three carry-over copies and no person's copy is touched (#560)", async () => {
+  // Tester #560, store-copies spec R6: a start that writes runs the one retention rule (newest three automatic copies,
+  // legacy bare ones in the same family); a person's own copy stays.
+  it("after its writes commit, a start keeps the newest three automatic copies and no person's copy is touched (#560)", async () => {
     const at = 1_795_900_000_000;
     const s = await store(at);
     const { writeFile } = await import("node:fs/promises");
@@ -54,9 +57,10 @@ describe("profile binding carry-over at panel start (#381)", () => {
       await writeFile(join(s.stateDir, name), "old");
     }
     const carried = carryProfileBindings(s, [resolveProfile(profileSnapshot())]);
-    expect(carried.backup).toBe(join(s.stateDir, `control.sqlite.bak.${at}`));
+    expect(carried.backup).toBe(join(s.stateDir, automaticName(at)));
     // mutation: no prune after the carry-over -> five copies, red
-    expect(await backups(s)).toEqual(["control.sqlite.bak.1794846678", "control.sqlite.bak.1795000000002", "control.sqlite.bak.1795000000003", `control.sqlite.bak.${at}`]);
+    expect((await readdir(s.stateDir)).filter((name) => name.startsWith("control.sqlite.bak.") || name.endsWith(".snapshot")).sort())
+      .toEqual([automaticName(at), "control.sqlite.bak.1794846678", "control.sqlite.bak.1795000000002", "control.sqlite.bak.1795000000003"].sort());
   });
 
   it("stages the backup in a private directory it removes, and the copy is 0600 under a permissive umask", async () => {
@@ -75,7 +79,7 @@ describe("profile binding carry-over at panel start (#381)", () => {
     carryProfileBindings(s, [resolveProfile(before)]);
     const after = resolveProfile(edited((x) => { x.profile.estimatorPreflight!.instructionVersion = "4"; x.profile.estimatorPreflight!.framingTokenOverhead = 12_000; }));
     const carried = carryProfileBindings(s, [after]);
-    expect(carried.backup).toBe(join(s.stateDir, "control.sqlite.bak.1000-1"));
+    expect(carried.backup).toBe(join(s.stateDir, automaticName(1001)));
     const router = createExecutionProfileRouter([after], { aliases: carried.aliases });
     expect(router.resolve("budget-estimate", "all", legacyProfileHash(before)).profileHash).toBe(after.profileHash);
     // A bound field changed: the old legacy hash still maps to the old binding, which is not this file's.

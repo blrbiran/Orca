@@ -537,36 +537,22 @@ export async function diskCheck(ctx: CheckContext): Promise<StatusCheck> {
     if (label === "artifacts") artifactBytes = bytes;
     parts.push(`${label} ${formatBytes(bytes)}${truncated ? " (partial: entry limit)" : ""}`);
   }
-  // Tester #560 (read-only half): the control database (with its WAL) and the copies Orca keeps beside it -- the profile
-  // carry-over backups `control.sqlite.bak.<ms>` and the pre-migration `control.sqlite.pre-v<N>-<ms>`; since 2026-12-01 Orca keeps the
-  // newest three of each kind it wrote (backupRetention.ts), and copies a person made under other names are listed, never removed.
-  const { readdir, lstat } = await import("node:fs/promises");
-  // Release-snapshot spec 2026-12-19 R7 (#725): every `control.sqlite.<x>` copy counts -- Orca's own, a restore's
-  // `.replaced-<ms>`, a leftover `.restore-<ms>`, a person's own name -- once per main file, its sidecars in its bytes.
-  let database = 0, backupBytes = 0;
-  const copies = new Set<string>();
-  for (const name of await readdir(stateDir).catch(() => [] as string[])) {
-    const isDb = name === "control.sqlite" || name === "control.sqlite-wal" || name === "control.sqlite-shm" || name === "control.sqlite-journal";
-    if (!isDb && !name.startsWith("control.sqlite.")) continue;
+  // The control database with its sidecars, then every copy beside it from the one classifier (store-copies spec
+  // 2026-12-20 R5/R8, #725): automatic copies (snapshots and the legacy bare copies Orca wrote before them), a person's
+  // named snapshots, and every other `control.sqlite.<x>` copy (a restore's `.replaced-<ms>`, a person's own name).
+  const { lstat } = await import("node:fs/promises");
+  let database = 0;
+  for (const name of ["control.sqlite", "control.sqlite-wal", "control.sqlite-shm", "control.sqlite-journal"]) {
     const info = await lstat(join(stateDir, name)).catch(() => null);
-    if (info === null || !info.isFile()) continue;
-    if (isDb) { database += info.size; continue; }
-    copies.add(name.replace(/-(?:wal|shm|journal)$/, ""));
-    backupBytes += info.size;
+    if (info !== null && info.isFile()) database += info.size;
   }
-  const backups = copies.size;
-  parts.push(`database ${formatBytes(database)}`, `database backups ${backups} file${backups === 1 ? "" : "s"} ${formatBytes(backupBytes)}`);
-  // Owned-storage spec 2026-12-18 §3.3 (#725): the store snapshots beside the database (automatic ones keep the newest
-  // SNAPSHOTS_KEPT; a named one is the person's) and the release artifacts, which status used not to see at all.
-  const { SNAPSHOTS_KEPT } = await import("../control/ownedStorage.js");
-  let autoSnapshots = 0, autoBytes = 0, namedSnapshots = 0, namedBytes = 0;
-  for (const name of await readdir(stateDir).catch(() => [] as string[])) {
-    if (!name.endsWith(".snapshot")) continue;
-    const info = await lstat(join(stateDir, name)).catch(() => null);
-    if (info === null || !info.isFile()) continue;
-    if (/^control-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.snapshot$/.test(name)) { autoSnapshots += 1; autoBytes += info.size; } else { namedSnapshots += 1; namedBytes += info.size; }
-  }
-  parts.push(`store snapshots ${autoSnapshots} automatic ${formatBytes(autoBytes)} (keeps the newest ${SNAPSHOTS_KEPT})${namedSnapshots === 0 ? "" : ` + ${namedSnapshots} named ${formatBytes(namedBytes)} (yours, never removed)`}`);
+  parts.push(`database ${formatBytes(database)}`);
+  const { RELEASE_SWITCH_KEPT, SNAPSHOTS_KEPT, storeCopies } = await import("../control/ownedStorage.js");
+  const tally = { automatic: [0, 0], named: [0, 0], other: [0, 0] } as Record<"automatic" | "named" | "other", [number, number]>;
+  for (const copy of storeCopies(stateDir)) { tally[copy.kind][0] += 1; tally[copy.kind][1] += copy.bytes; }
+  parts.push(`store copies ${tally.automatic[0]} automatic ${formatBytes(tally.automatic[1])} (keeps the newest ${SNAPSHOTS_KEPT} plus the last ${RELEASE_SWITCH_KEPT} release switches)`
+    + (tally.named[0] === 0 ? "" : ` + ${tally.named[0]} named ${formatBytes(tally.named[1])} (yours, never removed)`)
+    + (tally.other[0] === 0 ? "" : ` + ${tally.other[0]} other ${formatBytes(tally.other[1])} (set aside by a restore or made by hand; never removed by Orca)`));
   const { orcaRoot, releaseRoot } = await import("./local/release.js");
   const { listReleases } = await import("../service/release.js");
   const { RELEASES_KEPT } = await import("../service/releaseRetention.js");

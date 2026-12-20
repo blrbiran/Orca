@@ -45,7 +45,14 @@ export interface SnapshotManifest {
   sourceFileSha256?: string;
   /** The store's `meta.identity`: host and canonical path it belongs to. A restore refuses another store's image. */
   identity: string | null;
+  /**
+   * Store-copies spec 2026-12-20 R2: why Orca took it. Absent in a manifest written before that change. Retention reads it
+   * (ownedStorage.ts): a control-layer prune may remove only `migration` and `carry-over` copies.
+   */
+  reason?: SnapshotReason;
 }
+
+export type SnapshotReason = "migration" | "carry-over" | "release-switch" | "manual";
 
 export interface SnapshotResult { path: string; manifest: SnapshotManifest }
 
@@ -130,28 +137,59 @@ export function manifestPathFor(snapshotFile: string): string {
  * Take a consistent snapshot of `stateDir/control.sqlite` into `<outputDir>/<name>.snapshot` with a sidecar manifest.
  * The live store is opened read-only for the VACUUM. No service lock is needed.
  * Returns the verified snapshot path and manifest. Capturing source evidence can delay a writer's commit.
+ *
+ * Store-copies spec 2026-12-20 R3: the snapshot path is reserved with an exclusive create at 0600 and the VACUUM writes
+ * into that empty file, so two snapshots can never share a path and the copy never exists at a wider mode. An automatic
+ * name (no `name`) whose stamp is taken -- by a snapshot or a lone manifest -- moves forward one millisecond: a copy is
+ * never skipped because a name is taken. A named snapshot whose name is taken is refused.
+ *
+ * R4 (calling invariant): the source capture closes a raw descriptor of `control.sqlite`, which under POSIX advisory
+ * locking drops every SQLite lock this process holds on the file. Call this only while this process's connections hold
+ * no transaction on the store.
  */
-export function snapshotStore(stateDir: string, outputDir: string, options: { name?: string; now?: () => Date } = {}): SnapshotResult {
+export function snapshotStore(stateDir: string, outputDir: string, options: { name?: string; reason?: SnapshotReason; now?: () => Date } = {}): SnapshotResult {
   const source = join(stateDir, "control.sqlite");
   if (!existsSync(source)) throw new ControlError("store-snapshot-source-missing", `${source} does not exist`);
-  const stamp = (options.now ?? (() => new Date()))().toISOString().replace(/[:.]/g, "-");
+  const clock = options.now ?? (() => new Date());
   // Tester #737: a name is one path segment (the id grammar), so the snapshot and its manifest stay in outputDir.
   if (options.name !== undefined && !idSchema.safeParse(options.name).success) throw new ControlError("store-snapshot-name-invalid", `${JSON.stringify(options.name)} is not one name: letters, digits, '.', '_' and '-', starting with a letter or digit`);
-  const base = options.name ?? `control-${stamp}`;
-  const snapshot = join(outputDir, `${base}${SNAPSHOT_SUFFIX}`);
-  if (existsSync(snapshot)) throw new ControlError("store-snapshot-exists", `${snapshot} already exists`);
-  const capture = captureStableSource(source, snapshot);
-  const integrity = integrityOk(snapshot);
-  if (!integrity.ok) { try { unlinkSync(snapshot); } catch { /* best effort */ } throw new ControlError("store-snapshot-integrity", integrity.reason ?? "integrity_check failed"); }
-  const markers = markersOf(snapshot);
-  const manifest: SnapshotManifest = {
-    schema: "orca-store-snapshot-v1", source, takenAt: (options.now ?? (() => new Date()))().toISOString(),
-    sha256: copyDigestOf(snapshot), bytes: statSync(snapshot).size, ...markers,
-    ...(capture.sourceFileSha256 === null ? {} : { sourceFileSha256: capture.sourceFileSha256 }),
-    sourceChangeCounter: capture.sourceChangeCounter,
-  };
-  writeFileSync(manifestPathFor(snapshot), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
+  const snapshot = reserveSnapshotPath(outputDir, options.name, clock());
+  let manifest: SnapshotManifest;
+  try {
+    const capture = captureStableSource(source, snapshot);
+    const integrity = integrityOk(snapshot);
+    if (!integrity.ok) throw new ControlError("store-snapshot-integrity", `${integrity.reason ?? "integrity_check failed"} -- the copy of ${source} fails SQLite's integrity check, so nothing that needed it ran; earlier copies: orca store list, and orca store restore --from <file> puts one back`);
+    const markers = markersOf(snapshot);
+    manifest = {
+      schema: "orca-store-snapshot-v1", source, takenAt: clock().toISOString(),
+      sha256: copyDigestOf(snapshot), bytes: statSync(snapshot).size, ...markers,
+      ...(capture.sourceFileSha256 === null ? {} : { sourceFileSha256: capture.sourceFileSha256 }),
+      sourceChangeCounter: capture.sourceChangeCounter,
+      ...(options.reason === undefined ? {} : { reason: options.reason }),
+    };
+  } catch (error) {
+    try { unlinkSync(snapshot); } catch { /* best effort */ }
+    throw error;
+  }
+  writeFileSync(manifestPathFor(snapshot), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600, flag: "wx" });
   return { path: snapshot, manifest };
+}
+
+/** The automatic name for a moment: `control-<ISO with '-' for ':' and '.'>`. */
+const automaticBase = (at: Date): string => `control-${at.toISOString().replace(/[:.]/g, "-")}`;
+
+/** R3: create the snapshot file exclusively (0600, empty) under a free name; see snapshotStore. */
+function reserveSnapshotPath(outputDir: string, name: string | undefined, at: Date): string {
+  for (let ms = at.getTime(); ; ms += 1) {
+    const base = name ?? automaticBase(new Date(ms));
+    const snapshot = join(outputDir, `${base}${SNAPSHOT_SUFFIX}`);
+    const taken = existsSync(manifestPathFor(snapshot));
+    if (!taken) {
+      try { closeSync(openSync(snapshot, "wx", 0o600)); return snapshot; }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    }
+    if (name !== undefined) throw new ControlError("store-snapshot-exists", `${snapshot} already exists`);
+  }
 }
 
 const SQLITE_MAGIC = Buffer.from("SQLite format 3\u0000", "latin1");

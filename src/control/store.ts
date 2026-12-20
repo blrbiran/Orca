@@ -1,10 +1,11 @@
 import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
-import { chmodSync, closeSync, existsSync, openSync, readSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
-import { pruneOwnBackups } from "./ownedStorage.js";
+import { controlMay, pruneStoreCopies } from "./ownedStorage.js";
+import { snapshotStore } from "./storeSnapshot.js";
 import { initialSchema, migrateSchema, orphanUsageEventRepair, readPathIndexes, schemaVersion, settledHandoffOutboxRepair } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { invalidateReadScope, withReadSnapshot } from "./readScope.js";
@@ -57,7 +58,7 @@ export function convertToIncrementalVacuum(db: DatabaseSync): void {
   db.exec("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;");
 }
 
-export async function openControlStore(options:{stateDir:string;recovery?:boolean;maintenance?:"inspect"|"write";now?:()=>number;convertAutoVacuum?:(db:DatabaseSync)=>void;startTimeOf?:(pid:number)=>Promise<{kind:"known";value:string}|{kind:"absent"}|{kind:"unavailable";errno:string;detail:string}>}):Promise<ControlStore> {
+export async function openControlStore(options:{stateDir:string;recovery?:boolean;maintenance?:"inspect"|"write";now?:()=>number;convertAutoVacuum?:(db:DatabaseSync)=>void;snapshotStore?:typeof snapshotStore;startTimeOf?:(pid:number)=>Promise<{kind:"known";value:string}|{kind:"absent"}|{kind:"unavailable";errno:string;detail:string}>}):Promise<ControlStore> {
   const [major,minor,patch] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && (minor < 13 || (minor === 13 && patch < 1)))) throw new ControlError("control-node-unsupported");
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -122,20 +123,19 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
       } else {
         const version = String(connection.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()?.value ?? "");
         if (version !== schemaVersion) {
-          // Gaps spec §12 "one control-DB backup precedes it, as every step" (registered in spec §21): a consistent copy
-          // beside the database, taken before the migration transaction opens. A taken name is never reused or skipped:
-          // a numeric suffix finds a free one, so a backup ALWAYS precedes the step. A failed copy throws; nothing migrates.
-          const base = join(stateDir, `control.sqlite.pre-v${version}-${(options.now ?? Date.now)()}`);
-          let backup = base;
-          for (let n = 1; existsSync(backup); n++) backup = `${base}-${n}`;
-          connection.exec(`VACUUM INTO '${backup.replaceAll("'", "''")}'`);
-          chmodSync(backup, 0o600);
+          // Gaps spec §12 "one control-DB backup precedes it, as every step" (registered in spec §21). Store-copies spec
+          // 2026-12-20 R1: the copy is a snapshot (verified, manifest, 0600, restorable by `orca store restore`) taken
+          // before the migration transaction opens -- this connection holds no transaction (snapshotStore's R4
+          // invariant). A failed snapshot throws; nothing migrates. The name is always free (R3).
+          const at = (options.now ?? Date.now)();
+          (options.snapshotStore ?? snapshotStore)(stateDir, stateDir, { reason: "migration", now: () => new Date(at) });
           connection.exec("BEGIN IMMEDIATE");
           try { migrateSchema(connection,version,options.now ?? Date.now); connection.exec("COMMIT"); }
           catch(error) { connection.exec("ROLLBACK"); throw error; }
-          // Tester #560: once the migration committed, keep the newest three pre-migration copies Orca wrote. A copy that
-          // cannot be removed stays (the person sees it in `orca status --disk`); it never fails the open.
-          pruneOwnBackups(stateDir, "migration");
+          // R6: once the migration committed, the one retention rule; this layer removes only migration, carry-over and
+          // legacy copies (it does not know which switch snapshot a rollback names). A copy that cannot be removed stays
+          // (the person sees it in `orca status --disk`); it never fails the open.
+          pruneStoreCopies(stateDir, { may: controlMay });
           // R1.5: an existing NONE store converts once, here -- after COMMIT and after the old copies were rotated away. A
           // failure is not the open's: SQLite rolls the VACUUM back, the store stays NONE (status --disk says so) and the
           // next migration tries again.

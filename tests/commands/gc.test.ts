@@ -578,7 +578,9 @@ describe("orca status --disk (#366)", () => {
       const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
       // mutation: leave the database out of the disk line -> red
       expect(fact).toMatch(/database \S+/);
-      expect(fact).toContain("database backups 2 files 7.8K");
+      // Store-copies spec 2026-12-20 R8 (criteria rewrite authorised 2026-12-20): Orca's legacy bare copies are automatic
+      // store copies, one line with the snapshots.
+      expect(fact).toContain("store copies 2 automatic 7.8K (keeps the newest 3 plus the last 2 release switches)");
     } finally { await h.dispose(); }
   });
 
@@ -597,7 +599,8 @@ describe("orca status --disk (#366)", () => {
       args.global.json = true;
       expect(await runStatus(args, disk.io, [])).toBe(0);
       const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
-      expect(fact).toContain("database backups 4 files 5.0K");
+      // R8: Orca's legacy copy is automatic; the person's, the restore's (with its -wal) and the leftover are "other".
+      expect(fact).toContain("store copies 1 automatic 1.0K (keeps the newest 3 plus the last 2 release switches) + 3 other 4.0K (set aside by a restore or made by hand; never removed by Orca)");
     } finally { await h.dispose(); }
   });
 
@@ -618,7 +621,7 @@ describe("orca status --disk (#366)", () => {
       args.global.json = true;
       expect(await runStatus(args, disk.io, [])).toBe(0);
       const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
-      expect(fact).toContain("store snapshots 1 automatic 2.0K (keeps the newest 5) + 1 named 1.0K (yours, never removed)");
+      expect(fact).toContain("store copies 1 automatic 2.0K (keeps the newest 3 plus the last 2 release switches) + 1 named 1.0K (yours, never removed)");
       expect(fact).toMatch(/releases 1 \S+ \(keeps the newest 3 plus every one that may still run\)/);
     } finally { if (saved === undefined) delete process.env.ORCA_PANEL_DIR; else process.env.ORCA_PANEL_DIR = saved; await h.dispose(); }
   });

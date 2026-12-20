@@ -45,10 +45,10 @@ command topic to discover the flags available in the installed version.
 
 ### `orca store`
 
-- `orca store backup [--output <output>] [--name <name>]` — write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running)
+- `orca store backup [--output <output>] [--name <name>]` — write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running); unnamed, it is an automatic copy under the one retention rule (the newest 3 and the last 2 release switches); --name keeps it until you remove it
 - `orca store restore --from <from> [--force] [--dry-run] [--panel-stopped]` — replace the control store with a snapshot; refuses to lose newer accepted work unless --force, and refuses while a panel holds it
-- `orca store list` — the snapshots under the control state dir, newest first
-- `orca store remove <names>... [--apply]` — remove snapshots (and their manifests) from the control state dir by name; lists them unless --apply
+- `orca store list` — every copy of the control store under the control state dir, newest first: automatic ones with why Orca took them (release switch, migration, profile carry-over, manual; legacy copies from before 2026-12-20 have no manifest) and named ones
+- `orca store remove <names>... [--apply]` — remove snapshots (and their manifests), or legacy copies by file name, from the control state dir; lists them unless --apply
 - `orca store scrub` — verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)
 
 ### `orca release`

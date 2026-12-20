@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { automaticName, snapshotsOf } from "../helpers/storeCopies.js";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { openControlStore } from "../../src/control/store.js";
 import { hasValidUsageSettlement } from "../../src/control/usageSettlement.js";
@@ -31,7 +32,8 @@ describe("schema 20 -> 21: commands.person_principal", () => {
         expect(store.db.prepare("SELECT group_id,id,payload_hash,result,client,principal,person_principal FROM commands").all())
           .toEqual([{ group_id: "g", id: "c1", payload_hash: "h", result: "{}", client: "web", principal: "user:owner", person_principal: null }]);
       } finally { store.close(); }
-      expect((await readdir(dir)).filter((name) => name.startsWith("control.sqlite.pre-"))).toEqual(["control.sqlite.pre-v20-2000"]);
+      // Store-copies spec 2026-12-20 R1 (criteria rewrite authorised 2026-12-20): the copy is a migration snapshot.
+      expect(snapshotsOf(dir, "migration")).toEqual([automaticName(2000)]);
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 });
