@@ -294,7 +294,7 @@ command topic to discover the flags available in the installed version.
 
 - `orca dev gate --hook <hook>` — Tier 0 gate: read a Claude Code PreToolUse hook's JSON on stdin; exit 2 with one line on stderr when the Bash command would push (without this session's push grant, or beyond a plain push to origin), merge into main, delete a branch or remove a worktree, or when it cannot decide
 - `orca dev level --hook <hook>` — context level: read a Claude Code PostToolUse hook's JSON on stdin and print the reading (and a checkpoint request past T1) as additional context
-- `orca dev checkpoint write [--repo <repo>] --session <session> [--transcript <transcript>] --draft <draft>` — write and commit a checkpoint for this session from a draft file outside the repository
+- `orca dev checkpoint write [--repo <repo>] --session <session> [--transcript <transcript>] --draft <draft>` — write this session's checkpoint into <git common dir>/orca/checkpoints from a draft file (never committed)
 - `orca dev resume [--repo <repo>] [--checkpoint <checkpoint>]` — print the latest checkpoint and re-run the shell commands it recorded
 - `orca dev chain start --repo <repo> [--by <by>] --goal <goal> --max-sessions <max-sessions> --max-cost-usd <max-cost-usd> [--session-timeout-min <session-timeout-min>] [--chain-id <chain-id>] [--via <via>]` — start an unattended chain of sessions toward --goal under four hard limits
 - `orca dev chain stop --repo <repo> [--chain-id <chain-id>]` — ask the running chain to stop after its current session ends

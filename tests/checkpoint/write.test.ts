@@ -122,6 +122,12 @@ describe("writeCheckpoint (D spec 5 step 2, 9 item 1)", () => {
     expect(ok.code).toBe(0);
     expect(ok.stdout.startsWith(`wrote ${join(s.repo, FILE)}\n`)).toBe(true);
     expect(ok.stdout).not.toContain("committed");
+    // #709 criterion 4: the help (and the docs generated from the same registry entry) says what the command does.
+    // Mutation: restore "write and commit" / "written and committed" in the registry entry -> red.
+    const help = await runCli(["dev", "checkpoint", "write", "--help"]);
+    expect(help.code).toBe(0);
+    expect(help.stdout).toContain("never committed");
+    expect(help.stdout).not.toMatch(/write and commit|written and committed/);
     const refused = await runCli([...args.slice(0, 6), "session-x", ...args.slice(7)]);
     expect(refused.code).toBe(1);
     expect(refused.stderr.startsWith("rejected: session-ref-unusable: ")).toBe(true);

@@ -53,13 +53,13 @@ export const DEV_ROWS: CommandDef[] = [
   },
   {
     domain: "dev", action: "checkpoint write", hidden: true,
-    summary: "write and commit a checkpoint for this session from a draft file outside the repository",
+    summary: "write this session's checkpoint into <git common dir>/orca/checkpoints from a draft file (never committed)",
     positionals: [],
     flags: [REPO_PATH, { name: "session", type: "string", required: true, summary: "the session id" },
       { name: "transcript", type: "string", summary: "the session's transcript (left out in a chain)" },
       { name: "draft", type: "string", required: true, summary: "the draft JSON {next,open,awaitingHuman,measure[,chain]}" }],
     access: "panel-local", mapsTo: local((m) => m.runCheckpointWrite),
-    exitCodes: { 0: "written and committed", 1: "refused by name" },
+    exitCodes: { 0: "written (not committed)", 1: "refused by name" },
     examples: ["orca dev checkpoint write --session <id> --transcript <path> --draft /tmp/draft.json"], format: () => "",
   },
   {
