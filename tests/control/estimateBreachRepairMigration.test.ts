@@ -2,6 +2,8 @@ import { readdir, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { snapshotsOf } from "../helpers/storeCopies.js";
+import { readFileSync } from "node:fs";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { recordUsage } from "../../src/control/usage.js";
@@ -153,9 +155,12 @@ describe("schema 19: the one-time repair of estimate-stuck groups", () => {
       store = await reopen(s);
       const groups = rowsOf(store.db, "groups");
       store.close(); store = null;
-      expect((await readdir(s.stateDir)).filter(name => name.startsWith("control.sqlite.pre-v18-"))).toHaveLength(1);
+      // Store-copies spec 2026-12-20 R1 (criteria rewrite authorised 2026-12-20): the copy is a migration snapshot of v18.
+      const copies = snapshotsOf(s.stateDir, "migration");
+      expect(copies).toHaveLength(1);
+      expect(JSON.parse(readFileSync(join(s.stateDir, copies[0]!.replace(/\.snapshot$/, ".manifest.json")), "utf8")).schemaVersion).toBe(18);
       store = await reopen(s);
-      expect((await readdir(s.stateDir)).filter(name => name.startsWith("control.sqlite.pre-"))).toHaveLength(1);
+      expect(snapshotsOf(s.stateDir, "migration")).toEqual(copies);
       expect(rowsOf(store.db, "groups")).toBe(groups);
     } finally { await dispose(s, store); }
   });
