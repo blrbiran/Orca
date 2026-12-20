@@ -8,7 +8,7 @@ import type { TaskCost } from "../../src/shared/taskCost.js";
 useFakePanels();
 
 const MIN = 60_000;
-const T8: TaskCost = { taskId: "T8", runs: 3, tokens: 14_503_083, ms: 55.4 * MIN, underWay: false, comparable: 5, medianTokens: 3_000_000, medianMs: 10 * MIN,
+const T8: TaskCost = { taskId: "T8", runs: 3, tokens: 14_503_083, ms: 55.4 * MIN, underWay: false, comparable: 5, basis: "peers", medianTokens: 3_000_000, medianMs: 10 * MIN,
   tokensMultiple: 14_503_083 / 3_000_000, timeMultiple: 5.54, reasons: ["tokens-multiple", "time-multiple"] };
 const T8_LINE = "cost: task T8: 3 runs, 55 min, 14,503,083 tokens; group median excluding this task, over 5 finished tasks: 3,000,000 tokens, 10 min; flagged: 4.8x the median tokens, 5.5x the median time (a notice: nothing was paused or stopped)";
 
@@ -17,13 +17,19 @@ describe("the cost line (#321 C)", () => {
     expect(taskCostLine(T8)).toBe(T8_LINE);
   });
 
+  it("names the repository's median before the group has its own (spec 2026-12-21 D3)", () => {
+    // mutation: print the group-median wording for a history basis -> "group median excluding this task", red
+    expect(taskCostLine({ ...T8, comparable: 2, basis: "history", medianTokens: 1_850_000, medianMs: null, tokensMultiple: 7.8, timeMultiple: null, reasons: ["tokens-multiple"] }))
+      .toContain("; this repository's median task before this group: 1,850,000 tokens (2 of this group's tasks finished, 3 needed for its own median); flagged:");
+  });
+
   it("says how many finished tasks there are when there is no median, and nothing flagged for an ordinary task", () => {
-    expect(taskCostLine({ ...T8, runs: 1, underWay: true, comparable: 2, medianTokens: null, medianMs: null, tokensMultiple: null, timeMultiple: null, reasons: [] }))
+    expect(taskCostLine({ ...T8, runs: 1, underWay: true, comparable: 2, basis: null, medianTokens: null, medianMs: null, tokensMultiple: null, timeMultiple: null, reasons: [] }))
       .toBe("cost: task T8: 1 run, 55 min, 14,503,083 tokens so far; 2 finished tasks to compare with, 3 needed for a median");
-    expect(taskCostLine({ ...T8, runs: 1, comparable: 1, medianTokens: null, medianMs: null, tokensMultiple: null, timeMultiple: null, reasons: [] }))
+    expect(taskCostLine({ ...T8, runs: 1, comparable: 1, basis: null, medianTokens: null, medianMs: null, tokensMultiple: null, timeMultiple: null, reasons: [] }))
       .toContain("; 1 finished task to compare with,");
     // With no median, a task past 30 minutes is flagged by the absolute line.
-    expect(taskCostLine({ ...T8, runs: 1, comparable: 2, medianTokens: null, medianMs: null, tokensMultiple: null, timeMultiple: null, reasons: ["long-running"] }))
+    expect(taskCostLine({ ...T8, runs: 1, comparable: 2, basis: null, medianTokens: null, medianMs: null, tokensMultiple: null, timeMultiple: null, reasons: ["long-running"] }))
       .toBe("cost: task T8: 1 run, 55 min, 14,503,083 tokens; 2 finished tasks to compare with, 3 needed for a median; flagged: over 30 min (a notice: nothing was paused or stopped)");
   });
 

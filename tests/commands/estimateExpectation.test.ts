@@ -68,7 +68,7 @@ describe("group show puts usage beside the expectation (§7 item 4; criterion 7,
 
 
 describe("group show uses one expectation per task (#495)", () => {
-  const shown = async (tokens: number, estimateId: string | null) => {
+  const shown = async (tokens: number, source: "intent" | "history") => {
     const w = await unlimited();
     ready(w);
     // The estimate recommends 180000; the expectation printed (a person's amount, or the 1M floor) is what the ratio uses.
@@ -76,7 +76,7 @@ describe("group show uses one expectation per task (#495)", () => {
     Object.assign(w.state.view, { expectationModel: true });
     Object.assign(w.state.view.ledger.groupLimit, { tokens: 6_000_000 });
     Object.assign(w.state.view.workItems[0]!, {
-      lineageRunIds: ["run-1"], expected: { tokens, estimateId, stale: false, usedTokens: 1_200_000 },
+      lineageRunIds: ["run-1"], expected: { tokens, source, estimateId: null, stale: false, usedTokens: 1_200_000 },
     });
     const out = await cli(["group", "show", "g-alpha"], w.dir);
     expect(out.code).toBe(0);
@@ -85,16 +85,16 @@ describe("group show uses one expectation per task (#495)", () => {
 
   it("names a person's 1200000 once even when the estimate recommends 180000", async () => {
     // mutation: keep a person's task in the unlimited-default list -> a second expected line (180000), red
-    expect(await shown(1_200_000, null)).toEqual([
+    expect(await shown(1_200_000, "intent")).toEqual([
       "task t1: used 1200000 tokens (×1 its expectation); expected 1200000 tokens from the amount a person set",
     ]);
   });
 
-  it("labels a floored expectation and uses it as the ratio's denominator", async () => {
-    // mutation: print the estimate's raw suggestion beside the floored value -> 180000, red
-    expect(await shown(1_000_000, "est-9")).toEqual([
-      "task t1: tokens: unlimited (default; expected 1000000 tokens from the expectation floor (estimate est-9 suggested 180000))",
-      "task t1: used 1200000 tokens (×1.2 its expectation); expected 1000000 tokens from the expectation floor (estimate est-9 suggested 180000)",
+  it("names a history expectation by where it came from and uses it as the ratio's denominator (spec 2026-12-21 D4)", async () => {
+    // mutation: name the estimate's suggestion (180000) -> red
+    expect(await shown(1_000_000, "history")).toEqual([
+      "task t1: tokens: unlimited (default; expected 1000000 tokens from this repository's finished tasks (their median, at least 1,000,000))",
+      "task t1: used 1200000 tokens (×1.2 its expectation); expected 1000000 tokens from this repository's finished tasks (their median, at least 1,000,000)",
     ]);
   });
 });

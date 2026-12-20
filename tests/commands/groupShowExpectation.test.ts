@@ -9,7 +9,7 @@ const NONE = { hardCapTokens: null, usagePause: null, usageStopped: null, groupC
 
 describe("group show's budget lines (spec §2.2-§2.5)", () => {
   it("names the expectation, the ratio and the decision command", () => {
-    expect(expectationLines({ workItems: [{ taskId: "a", lineageRunIds: ["r"], expected: { tokens: 1_000_000, estimateId: null, stale: false, usedTokens: 3_200_000 } }] }))
+    expect(expectationLines({ workItems: [{ taskId: "a", lineageRunIds: ["r"], expected: { tokens: 1_000_000, source: "intent", estimateId: null, stale: false, usedTokens: 3_200_000 } }] }))
       .toEqual(["task a: used 3200000 tokens (×3.2 its expectation); expected 1000000 tokens from the amount a person set"]);
     // Ruling: human approved rewriting necessary assertions (2026-12-18, #668): the commands are the server's
     // budgetState.next (controlViews.ts budgetWaitOf, the card's firstFailure too); the CLI renders them as sent.

@@ -4,7 +4,7 @@
 // repository's finished tasks and each task's estimate as a multiple of it, so a person sees the gap before confirming.
 // Confirmation reads the median once: an expectation-model group stores it as its expectation floor (#224/#266).
 import { describe, expect, it } from "vitest";
-import { HISTORY_MIN_SAMPLE, historyRatio, medianOf, repoTaskHistory } from "../../src/control/estimateHistory.js";
+import { COST_HISTORY_MAX, HISTORY_MIN_SAMPLE, historyRatio, medianOf, repoTaskHistory } from "../../src/control/estimateHistory.js";
 import { taskExpectation } from "../../src/control/expectationModel.js";
 import { readArchivedPlan, readEstimateRecord } from "../../src/control/queries.js";
 import type { ControlStore } from "../../src/control/store.js";
@@ -75,10 +75,10 @@ describe("this repository's history beside the estimate, before confirm (#173/#2
     } finally { await h.dispose(); }
   });
 
-  // #224/#266: the history is not only a label before confirm. An estimate-derived expectation is floored at this
-  // repository's median task spend once, at confirmation, so a model estimate an order of magnitude low does not set a
-  // pause line the repository always crosses.
-  it("confirmation floors an estimate-derived expectation at the repository median", async () => {
+  // Spec 2026-12-21-task-cost-reference-design.md D1/D2 (#718; supersedes #224/#266's floor on an estimate): confirmation
+  // freezes the repository's medians as the group's cost reference, and a task's expectation is that reference (at least
+  // 1M) -- whatever the estimate said.
+  it("confirmation freezes the repository's reference, and the expectation is it, not the estimate (F1)", async () => {
     const h = await webFixture(undefined, [TASK]);
     try {
       seedHistory(h.store);
@@ -86,8 +86,57 @@ describe("this repository's history beside the estimate, before confirm (#173/#2
       await readyEstimate(h, service, "c");
       expect(await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }))).toMatchObject({ result: { kind: "confirmed" } });
       const work = JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='c'").get()!.body));
-      // mutation: use EXPECTATION_FLOOR_TOKENS only -> the estimate's 1.5M, red.
-      expect(taskExpectation(h.store, "g", work)).toMatchObject({ tokens: 2 * M, source: "estimate" });
+      // mutation: read the estimate again -> 1.5M from "estimate", red
+      expect(taskExpectation(h.store, "g", work)).toEqual({ tokens: 2 * M, source: "history" });
+      const group = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      expect(group.costReference).toEqual({ tokens: 2 * M, activeMs: 0, n: 3 });
+      expect(group).not.toHaveProperty("expectationFloorTokens");
+      // Frozen: history that lands after confirm changes nothing (F5).
+      seedGroup(h.store, "o4", REPO); seedTask(h.store, "o4", "a", "done", [run(9 * M)]); seedTask(h.store, "o4", "b", "done", [run(9 * M)]);
+      expect(taskExpectation(h.store, "g", work)).toEqual({ tokens: 2 * M, source: "history" });
+    } finally { await h.dispose(); }
+  });
+
+  it("a reference under 1M gives a 1M expectation; no reference gives none (no pause line)", async () => {
+    const h = await webFixture(undefined, [TASK]);
+    try {
+      for (const id of ["s1", "s2", "s3"]) { seedGroup(h.store, id, REPO); seedTask(h.store, id, "a", "done", [run(400_000)]); }
+      const service = new WebControlService(h.deps);
+      expect(await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }))).toMatchObject({ result: { kind: "confirmed" } });
+      const work = JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='c'").get()!.body));
+      // mutation: drop the 1M floor -> 400000, red
+      expect(taskExpectation(h.store, "g", work)).toEqual({ tokens: M, source: "history" });
+    } finally { await h.dispose(); }
+    const bare = await webFixture(undefined, [TASK]);
+    try {
+      const service = new WebControlService(bare.deps);
+      expect(await service.confirm(bare.command("confirm", { ...await bare.confirmPayload(), budgetMode: "soft" }))).toMatchObject({ result: { kind: "confirmed" } });
+      const work = JSON.parse(String(bare.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='c'").get()!.body));
+      // mutation: a 1M default when there is no reference -> {1M}, red
+      expect(taskExpectation(bare.store, "g", work)).toBeNull();
+    } finally { await bare.dispose(); }
+  });
+
+  it("a group confirmed before the reference reads its frozen floor as the reference (review B2)", async () => {
+    const h = await webFixture(undefined, [TASK]);
+    try {
+      const service = new WebControlService(h.deps);
+      expect(await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }))).toMatchObject({ result: { kind: "confirmed" } });
+      const group = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      delete group.costReference; group.expectationFloorTokens = 1_852_300;
+      h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(group));
+      const work = JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='c'").get()!.body));
+      expect(taskExpectation(h.store, "g", work)).toEqual({ tokens: 1_852_300, source: "history" });
+    } finally { await h.dispose(); }
+  });
+
+  it("samples the newest 50 qualifying tasks (F4)", async () => {
+    const h = await webFixture(undefined, [TASK]);
+    try {
+      // 30 old tasks at 100 tokens, then 30 newer at 5M: the newest 50 are 30 x 5M and 20 x 100, median 5M.
+      for (let i = 0; i < 60; i++) { seedGroup(h.store, `h${String(i).padStart(2, "0")}`, REPO); seedTask(h.store, `h${String(i).padStart(2, "0")}`, "a", "done", [run(i < 30 ? 100 : 5 * M)]); }
+      // mutation: drop the stop at COST_HISTORY_MAX -> n 60, red; walk oldest first -> 30 x 100 + 20 x 5M, median 100, red
+      expect(repoTaskHistory(h.store, "g")).toEqual({ medianTokens: 5 * M, medianMs: 0, sampleCount: COST_HISTORY_MAX });
     } finally { await h.dispose(); }
   });
 
@@ -119,7 +168,7 @@ describe("this repository's history beside the estimate, before confirm (#173/#2
       seedHistory(h.store);
       // Read for o1: its own task (1M) is not history; o2 (2M) and o3 (4M) are -- too few.
       // mutation L-self: the group itself counted -> n 3, median 2M, red
-      expect(repoTaskHistory(h.store, "o1")).toEqual({ medianTokens: null, sampleCount: 2 });
+      expect(repoTaskHistory(h.store, "o1")).toEqual({ medianTokens: null, medianMs: null, sampleCount: 2 });
     } finally { await h.dispose(); }
   });
 
@@ -132,7 +181,7 @@ describe("this repository's history beside the estimate, before confirm (#173/#2
       seedTask(h.store, "o3", "bad-run", "done", [run(100)]);
       h.store.db.prepare("UPDATE runs SET body='{not json' WHERE group_id='o3' AND work_item_id='bad-run'").run();
       h.store.db.prepare("INSERT INTO work_items(group_id,id,target_version,body) VALUES ('o3','bad-item',1,'{not json')").run();
-      expect(repoTaskHistory(h.store, "g")).toEqual({ medianTokens: 2 * M, sampleCount: 3 });
+      expect(repoTaskHistory(h.store, "g")).toEqual({ medianTokens: 2 * M, medianMs: 0, sampleCount: 3 });
     } finally { await h.dispose(); }
   });
 

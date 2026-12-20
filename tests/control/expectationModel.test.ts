@@ -59,22 +59,24 @@ describe("the expectation model (tester follow-up G spec §2.2, §10.3)", { time
       const { sessions: _s1, ...advisoryBefore } = before;
       const { sessions: _s2, ...advisoryAfter } = workAllocation(h).amount;
       expect(advisoryAfter).toEqual(advisoryBefore);
-      // The task's expectation is the estimate's work tokens, floored at 1M (#266).
-      expect(taskExpectation(h.store, "g", readWork(h.store, "g", "a"))).toEqual({ tokens: 1_000_000, estimateId, source: "estimate" });
+      // Spec 2026-12-21 D2 (#718): the estimate's work tokens set no expectation; without a history reference there is none.
+      expect(estimateId).toBeTruthy();
+      expect(taskExpectation(h.store, "g", readWork(h.store, "g", "a"))).toBeNull();
     } finally { await h.dispose(); }
   });
 
   // Tester #740: one task's expectation read three ways -- the card summed raw estimates (2.28M), group show floored each
-  // at a constant 1M (6M), the alert used the group's stored floor (1,852,300). All three now read taskExpectation's rule.
+  // at a constant 1M (6M), the alert used the group's stored floor (1,852,300). All three now read taskExpectation's rule,
+  // which since spec 2026-12-21 D1/D2 is the group's frozen reference (here a group confirmed with the older floor field).
   // Mutations: card sums raw estimate tokens -> 300,000, red; group show floors at the constant -> 1,000,000, red.
   it("the card, group show and the alert give a task one expectation (#740)", async () => {
     const { h, service } = await group({ expectation: true });
     try {
       const body = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
       h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...body, expectationFloorTokens: 1_852_300 }));
-      const estimateId = await readyEstimate(h, service, { tokens: 300_000, activeMs: 7_000_000, attempts: 4, sessions: 1 });
-      expect(taskExpectation(h.store, "g", readWork(h.store, "g", "a"))).toEqual({ tokens: 1_852_300, estimateId, source: "estimate" });
-      expect(readControlGroup(h.store, "epoch", "g").workItems[0]!.expected).toMatchObject({ tokens: 1_852_300, estimateId });
+      await readyEstimate(h, service, { tokens: 300_000, activeMs: 7_000_000, attempts: 4, sessions: 1 });
+      expect(taskExpectation(h.store, "g", readWork(h.store, "g", "a"))).toEqual({ tokens: 1_852_300, source: "history" });
+      expect(readControlGroup(h.store, "epoch", "g").workItems[0]!.expected).toMatchObject({ tokens: 1_852_300, source: "history", estimateId: null });
       expect(readGroupSummary(h.store, "g").card?.expectation).toMatchObject({ expectedTokens: 1_852_300 });
     } finally { await h.dispose(); }
   });
@@ -93,7 +95,7 @@ describe("the expectation model (tester follow-up G spec §2.2, §10.3)", { time
     try {
       expect(edit(h, service, { target: TOKENS, value: 5_000_000, provenance: "human" })).toMatchObject({ result: { kind: "proposal-edited" } });
       expect(tokenIntentOf(readWork(h.store, "g", "a"))).toEqual({ tokens: 5_000_000, hard: false, provenance: "human", estimateId: null });
-      expect(taskExpectation(h.store, "g", readWork(h.store, "g", "a"))).toEqual({ tokens: 5_000_000, estimateId: null, source: "intent" });
+      expect(taskExpectation(h.store, "g", readWork(h.store, "g", "a"))).toEqual({ tokens: 5_000_000, source: "intent" });
       expect(workAllocation(h).amount.tokens).toBeNull();
       // Below the floor without the switch: an expectation of 1M.
       expect(edit(h, service, { target: TOKENS, value: 300_000, provenance: "human" })).toMatchObject({ result: { kind: "proposal-edited" } });

@@ -1041,7 +1041,7 @@ export const READ_ROWS: CommandDef[] = [
     compose: async ([view], c) => {
       const v = view as GroupView;
       // Tester #321 part C: the task's cost over all its runs against the group median (only-add; absent without runs).
-      const cost = viewTaskCost(v.runs as Parameters<typeof viewTaskCost>[0], ids(c, "task"), Date.now());
+      const cost = viewTaskCost(v.runs as Parameters<typeof viewTaskCost>[0], ids(c, "task"), Date.now(), (v as { costReference?: { tokens: number; activeMs: number | null } }).costReference ?? null);
       const runs = v.runs.filter((r) => r.taskId === ids(c, "task"));
       // Tester #539: the checks the task was retried after, from each of its runs' results (only-add; a run whose results do
       // not read, as on an older panel, adds nothing).

@@ -133,23 +133,23 @@ describe("orca group apply-estimate (#156)", () => {
     const out = await cli(["group", "apply-estimate", "g-alpha"], w.dir);
     expect(out.code).toBe(0);
     // mutation K-D1: formatApplied ignores groupTokenLimit -> "the group has no token limit", red
-    expect(out.stdout).toContain("g-alpha: a task's tokens are an expectation in this group (its token limit, 50000, is the only ceiling), so estimate est-new is recorded as the expectation, not a ceiling");
+    // Spec 2026-12-21 D2/D4: the estimate's task tokens set no expectation in this model; they are named as estimated.
+    expect(out.stdout).toContain("g-alpha: a task's tokens are an expectation in this group (its token limit, 50000, is the only ceiling); it comes from this repository's finished tasks or a person's amount, so estimate est-new's task tokens are advice only and set no expectation");
     expect(out.stdout).not.toContain("no token limit");
-    expect(out.stdout).toContain("  task t1: expected 800 tokens");
+    expect(out.stdout).toContain("  task t1: estimated 800 tokens");
   });
 
-  it("an expectation-model group: a task whose estimate is under the 1M floor names the expectation Orca uses (tester follow-up I, C)", async () => {
-    // Dogfood g-28d9b560: apply-estimate said "task search: expected 150000 tokens" while the pause line was 10x the
-    // 1,000,000 floor (spec §2 item 2, #266). The server's view carries each task's expectation, floored (`expected`).
+  it("an expectation-model group: the estimate's tokens are named as estimated, never as the expectation or a pause line (spec 2026-12-21 D4)", async () => {
+    // Dogfood g-28d9b560 (follow-up I, C) once printed the raw estimate beside a floored expectation; since D2 the
+    // expectation does not come from the estimate at all, so there is no floor to report.
     const view = { ...adviceView(), expectationModel: true } as ReturnType<typeof adviceView>;
-    (view.workItems[0] as Record<string, unknown>).expected = { tokens: 1_000_000, estimateId: "est-new", stale: false, usedTokens: 0 };
-    // t2's expectation is a person's own amount (estimateId null): the estimate's floor says nothing about it.
-    (view.workItems[1] as Record<string, unknown>).expected = { tokens: 2_000_000, estimateId: null, stale: false, usedTokens: 0 };
+    (view.workItems[0] as Record<string, unknown>).expected = { tokens: 1_000_000, source: "history", estimateId: null, stale: false, usedTokens: 0 };
     const out = await cli(["group", "apply-estimate", "g-alpha"], (await advisedWorld(view)).dir);
     expect(out.code).toBe(0);
-    // mutation C1 (no floorTokens on the answer) -> red here.
-    expect(out.stdout).toContain("  task t1: expected 800 tokens; an expectation is at least 1000000, so its pause line counts from 1000000");
-    expect(out.stdout).toContain("  task t2: expected 300 tokens\n");
+    expect(out.stdout).toContain("  task t1: estimated 800 tokens\n");
+    expect(out.stdout).toContain("  task t2: estimated 300 tokens\n");
+    // mutation: keep floorTokens -> "pause line counts from", red
+    expect(out.stdout).not.toContain("pause line");
   });
 
   it("an unlimited group: the estimate is recorded as the expectation, exit 0, and no task-work ceiling is sent (§7 item 5)", async () => {

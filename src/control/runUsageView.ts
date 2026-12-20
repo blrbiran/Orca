@@ -1,4 +1,5 @@
 import { isTerminalRunState } from "./budget.js";
+import { groupCostReference } from "./expectationModel.js";
 import type { ControlStore } from "./store.js";
 import { costFinished, costOutliers, costUnderWay, type CostRun, type TaskCost } from "../shared/taskCost.js";
 
@@ -65,13 +66,12 @@ export function activeRunsOf(store: ControlStore, groupId: string, now: number):
 }
 
 /**
- * Tester #321 part C: `orca group brief`'s `costOutliers` -- the tasks whose runs together cost a multiple of the group
- * median, or ran past the long-running line (taskCost.ts); null when none is. Read from the stored runs, each in its own
- * bucket like the view's `used`. "Under way" and "finished" are taskCost.ts's predicates, as the panel's and `task show`'s
- * are, so the three surfaces agree (review ruling 2026-11-18). Display only.
+ * The group's stored runs as the cost reads them (taskCost.ts), each in its own bucket like the view's `used`. "Under
+ * way" and "finished" are taskCost.ts's predicates, as the panel's and `task show`'s are, so every surface -- and the
+ * live "over its expectation" mark (overExpectation.ts) -- agrees (review ruling 2026-11-18; spec 2026-12-21 D3).
  */
-export function costOutliersOf(store: ControlStore, groupId: string, now: number): TaskCost[] | null {
-  const runs = store.db.prepare("SELECT body FROM runs WHERE group_id=? ORDER BY rowid").all(groupId).map((row): CostRun => {
+export function groupCostRuns(store: ControlStore, groupId: string): CostRun[] {
+  return store.db.prepare("SELECT body FROM runs WHERE group_id=? ORDER BY rowid").all(groupId).map((row): CostRun => {
     const body = JSON.parse(String(row.body)) as { taskId: string | null; phase: string; state: string; startedAt?: number; endedAt?: number;
       drive?: { outcome?: string | null }; unknown?: Record<"work" | "handoff", boolean>; cumulative: Record<"work" | "handoff", { tokens: number; activeMs: number }> };
     const bucket = body.phase === "handoff" ? "handoff" : "work", used = body.cumulative[bucket];
@@ -80,6 +80,14 @@ export function costOutliersOf(store: ControlStore, groupId: string, now: number
       startedAt: body.startedAt ?? null, endedAt: body.endedAt ?? null, underWay: costUnderWay(body),
       finished: costFinished({ state: body.state, outcome: body.drive?.outcome }) };
   });
-  const outliers = costOutliers(runs, now);
+}
+
+/**
+ * Tester #321 part C: `orca group brief`'s `costOutliers` -- the tasks whose runs together cost a multiple of the
+ * comparison median (finished peers, else the group's frozen history reference), or ran past the long-running line with
+ * neither; null when none is. Display only.
+ */
+export function costOutliersOf(store: ControlStore, groupId: string, now: number): TaskCost[] | null {
+  const outliers = costOutliers(groupCostRuns(store, groupId), now, groupCostReference(store, groupId));
   return outliers.length === 0 ? null : outliers;
 }

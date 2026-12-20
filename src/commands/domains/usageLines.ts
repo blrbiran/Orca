@@ -71,9 +71,13 @@ const COST_REASON_WORDS: Record<CostReason, (cost: TaskCost) => string> = {
 export function taskCostLine(cost: TaskCost, retries: readonly CheckRetry[] = []): string {
   // Unknown usage is not 0 (review ruling 2026-11-18): it is said to be unknown.
   const own = `${cost.runs} run${cost.runs === 1 ? "" : "s"}, ${minutes(cost.ms)}, ${cost.tokens === null ? "tokens unknown" : `${count(cost.tokens)} tokens`}${cost.underWay ? " so far" : ""}`;
-  const against = cost.medianTokens === null || cost.medianMs === null
+  // Spec 2026-12-21-task-cost-reference-design.md D3: before three of the group's own tasks have finished, the comparison
+  // is the repository's median frozen at confirm (its time may be unknown for a group confirmed before it was kept).
+  const against = cost.basis === null || cost.medianTokens === null
     ? `${cost.comparable} finished task${cost.comparable === 1 ? "" : "s"} to compare with, ${COST_MIN_COMPARABLE_TASKS} needed for a median`
-    : `group median excluding this task, over ${cost.comparable} finished tasks: ${count(Math.round(cost.medianTokens))} tokens, ${minutes(cost.medianMs)}`;
+    : cost.basis === "history"
+      ? `this repository's median task before this group: ${count(Math.round(cost.medianTokens))} tokens${cost.medianMs === null ? "" : `, ${minutes(cost.medianMs)}`} (${cost.comparable} of this group's tasks finished, ${COST_MIN_COMPARABLE_TASKS} needed for its own median)`
+      : `group median excluding this task, over ${cost.comparable} finished tasks: ${count(Math.round(cost.medianTokens))} tokens, ${minutes(cost.medianMs!)}`;
   const flagged = cost.reasons.map((reason) => COST_REASON_WORDS[reason](cost));
   const retried = retries.map((retry) => `; retried after ${retry.rejectCategory}${retry.command === null ? "" : `: ${retry.command}`} ×${retry.count}`).join("");
   return `cost: task ${cost.taskId}: ${own}; ${against}${flagged.length === 0 ? "" : `; flagged: ${flagged.join(", ")} (a notice: nothing was paused or stopped)`}${retried}`;

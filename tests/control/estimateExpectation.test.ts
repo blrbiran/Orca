@@ -295,34 +295,30 @@ describe("no retroactive change (§7 item 8; criterion 11)", () => {
 
 const expectedOf = (h: Fixture, taskId: string) => readControlGroup(h.store, "epoch", "g").workItems.find((item) => item.taskId === taskId)!.expected;
 
+// Spec 2026-12-21-task-cost-reference-design.md D1/D2 (#718): in an expectation-model group a task's expectation is the
+// repository's frozen history reference, never an estimate. Three finished tasks of the same repository at SUGGESTED's
+// tokens make the reference equal the number these criteria have always named.
+function seedRepoHistory(h: Fixture): void {
+  for (const id of ["hist-1", "hist-2", "hist-3"]) {
+    h.store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,1,1,?)").run(id, JSON.stringify({ plan: { repoId: "repo" } }));
+    h.store.db.prepare("INSERT INTO work_items(group_id,id,target_version,body) VALUES (?,'a',1,?)").run(id, JSON.stringify({ workItemId: "a", taskId: "a", kind: "task", status: "done" }));
+    h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,'a',1,0,?)").run(`${id}-run`, id, JSON.stringify({ unknown: { work: false }, cumulative: { work: { tokens: SUGGESTED.tokens, activeMs: 1 } } }));
+  }
+}
+
 describe("the group view derives each task's expectation (§7 items 2, 4; criteria 6, 7)", () => {
-  it("equals the newest ready estimate's work tokens and id; absent before one is ready", async () => {
+  it("is the frozen history reference after confirm; an estimate, ready or stale, never makes one (spec 2026-12-21 D2)", async () => {
     const h = await unlimitedFixture(HAND);
     try {
+      seedRepoHistory(h);
       const service = new WebControlService(h.deps);
       const estimateId = await h.requestEstimate(service);
-      // Queued, not ready: no expectation.
-      expect(expectedOf(h, "c")).toBeUndefined();
       await readyEstimate(h, service, estimateId, "c");
-      // mutation: drop the derivation -> undefined, red
-      expect(expectedOf(h, "c")).toEqual({ tokens: SUGGESTED.tokens, estimateId, stale: false, usedTokens: 0 });
-      // Derived, not stored: confirm writes nothing for it, and it is still there after.
+      // mutation: read the estimate again -> {tokens: 1.5M, estimateId}, red
+      expect(expectedOf(h, "c")).toBeUndefined();
       await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }));
-      expect(expectedOf(h, "c")).toMatchObject({ tokens: SUGGESTED.tokens, estimateId });
-    } finally { await h.dispose(); }
-  });
-
-  it("is marked stale when a set-task-loop change made the estimate stale", async () => {
-    const h = await unlimitedFixture(LOOP);
-    try {
-      const service = new WebControlService(h.deps);
-      const estimateId = await readyEstimate(h, service, await h.requestEstimate(service), "a");
-      const work = workAmount(h, "a");
-      const changed = setLoop(h, { tokens: work.tokens, activeMs: work.activeMs, attempts: work.attempts });
-      (changed.payload as { inputs: { goal: string } }).inputs.goal = "write a, changed";
-      expect(errorOf(await service.setTaskLoop(changed))).toBeUndefined();
-      // mutation: always stale: false -> red
-      expect(expectedOf(h, "a")).toEqual({ tokens: SUGGESTED.tokens, estimateId, stale: true, usedTokens: 0 });
+      // mutation: drop the derivation -> undefined, red
+      expect(expectedOf(h, "c")).toEqual({ tokens: SUGGESTED.tokens, source: "history", estimateId: null, stale: false, usedTokens: 0 });
     } finally { await h.dispose(); }
   });
 
@@ -339,6 +335,7 @@ describe("the group view derives each task's expectation (§7 items 2, 4; criter
   it("carries the task's used work tokens (ratio 3.2 at 3.2x), and null when its usage is unknown", async () => {
     const h = await unlimitedFixture(HAND);
     try {
+      seedRepoHistory(h);
       const service = new WebControlService(h.deps);
       await readyEstimate(h, service, await h.requestEstimate(service), "c");
       expect(await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }))).not.toHaveProperty("error");
@@ -373,12 +370,15 @@ describe("the board card carries the group's expectation (§7 item 4)", () => {
   it("in an unlimited group: the summed expectation and use, null use when unknown", async () => {
     const h = await unlimitedFixture(HAND);
     try {
+      seedRepoHistory(h);
       const service = new WebControlService(h.deps);
       expect(cardOf(h)).not.toHaveProperty("expectation");
       await readyEstimate(h, service, await h.requestEstimate(service), "c");
+      // Spec 2026-12-21 D2: an estimate makes no expectation; the reference is frozen at confirm.
+      expect(cardOf(h)).not.toHaveProperty("expectation");
+      expect(await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }))).not.toHaveProperty("error");
       // mutation: drop cardExpectation from cardFacts -> absent, red
       expect(cardOf(h)?.expectation).toEqual({ expectedTokens: SUGGESTED.tokens, usedTokens: 0 });
-      expect(await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }))).not.toHaveProperty("error");
       expect(await service.start(h.command("start", {}))).not.toHaveProperty("error");
       const claim = await deliverScheduledStart(h.deps, "g");
       if (claim.kind !== "claimed") throw new Error(JSON.stringify(claim));

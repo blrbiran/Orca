@@ -2224,7 +2224,9 @@ export const workItemViewSchema = z
     // (null when any run's usage is unknown). Derived when the view is read, never stored; absent otherwise.
     // Tester follow-up G spec §2.2: in an expectation-model group too (finite or not), where a person's amount is the
     // expectation (estimateId null) and an estimate's is floored at 1M.
-    expected: z.object({ tokens: safeInteger.nonnegative(), estimateId: idSchema.nullable(), stale: z.boolean(), usedTokens: safeInteger.nonnegative().nullable() }).strict().optional(),
+    // Spec 2026-12-21-task-cost-reference-design.md D4: where the expectation came from -- a person's amount, the group's
+    // frozen history reference (expectation-model groups), or the newest ready estimate (a legacy unlimited group only).
+    expected: z.object({ tokens: safeInteger.nonnegative(), source: z.enum(["intent", "history", "estimate"]), estimateId: idSchema.nullable(), stale: z.boolean(), usedTokens: safeInteger.nonnegative().nullable() }).strict().optional(),
     // Tester follow-up G spec §2.3-§2.5: the task's budget state in an expectation-model group -- a person's hard cap, its
     // first booking over the expectation, a pause waiting for a decision, a stop decided on it, a wait at the group cap.
     // Absent when the task has none of them.
@@ -2595,7 +2597,7 @@ export const groupBriefV1Schema = groupSummarySchema.extend({
   activeRuns: z.array(z.object({ runId: idSchema, taskId: idSchema.nullable(), phase: z.enum(["estimate", "work", "handoff", "single-call"]),
     purpose: nonemptyString.optional(), startedAt: safeInteger.nullable(), elapsedMs: safeInteger.nullable() }).strict()).optional(),
   costOutliers: z.array(z.object({ taskId: idSchema, runs: safeInteger, tokens: safeInteger.nullable(), ms: safeInteger,
-    underWay: z.boolean(), comparable: safeInteger, medianTokens: z.number().nullable(), medianMs: z.number().nullable(),
+    underWay: z.boolean(), comparable: safeInteger, basis: z.enum(["peers", "history"]).nullable(), medianTokens: z.number().nullable(), medianMs: z.number().nullable(),
     tokensMultiple: z.number().nullable(), timeMultiple: z.number().nullable(), reasons: z.array(z.enum(["tokens-multiple", "time-multiple", "long-running"])) }).strict()).optional(),
   unreadableRuns: z.array(z.object({ runId: idSchema, workItemId: idSchema, taskId: idSchema.nullable(), reason: nonemptyString }).strict()).optional(),
   knownRedAtBase: z.array(z.object({ command: nonemptyString, base: commitShaSchema, source: z.enum(["acceptance", "base-check"]), groupId: idSchema, taskId: idSchema.optional(), at: safeInteger }).strict()).optional(),
@@ -2722,6 +2724,10 @@ export const groupViewSchema = z
     // Tester follow-up G spec §2.2: present only for a group created under the expectation model (a task's tokens are an
     // expectation; the group limit is the one hard line), so every other group's view is what it was.
     expectationModel: z.literal(true).optional(),
+    // Spec 2026-12-21-task-cost-reference-design.md D1/D4: the median work tokens (and active time, when known) of this
+    // repository's finished tasks, frozen at confirm; the cost rule's comparison before three of the group's own tasks
+    // have finished. Absent when the group has none.
+    costReference: z.object({ tokens: positiveSafeInteger, activeMs: safeInteger.nonnegative().nullable(), n: positiveSafeInteger.nullable() }).strict().optional(),
     // Tester #173/#224/#266 (follow-up L, estimateHistory.ts): while the proposal is editable, the median work tokens of
     // this repository's finished tasks (null below `minimumSample`) and each task's ready estimate as a multiple of it.
     // Absent on a confirmed proposal, so every other view is what it was.

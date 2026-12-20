@@ -45,7 +45,7 @@ function view(groupTokens: number | null): GroupViewV1 {
     ],
     workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [],
       // What the server derives in a group with no token limit (controlViews.ts deriveExpectations); absent in a finite one.
-      ...(groupTokens === null ? { expected: { tokens: WORK.tokens, estimateId: "est-1", stale: false, usedTokens: 0 } } : {}) }],
+      ...(groupTokens === null ? { expected: { tokens: WORK.tokens, source: "estimate" as const, estimateId: "est-1", stale: false, usedTokens: 0 } } : {}) }],
     estimates: [estimate as never], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
   };
 }

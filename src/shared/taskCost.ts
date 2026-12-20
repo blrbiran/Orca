@@ -65,8 +65,13 @@ export interface TaskCost {
   ms: number;
   /** A run of the task is under way, so its figures still grow and it is not a comparable task for the others. */
   underWay: boolean;
-  /** The group's other finished tasks (a run landed or succeeded) with known, non-zero usage: what the medians are over. */
+  /** The group's other finished tasks (a run landed or succeeded) with known, non-zero usage. */
   comparable: number;
+  /**
+   * What the medians are: the comparable tasks' (`peers`, at least COST_MIN_COMPARABLE_TASKS of them), else the group's
+   * frozen history reference (`history`, spec 2026-12-21-task-cost-reference-design.md D3), else none (null).
+   */
+  basis: "peers" | "history" | null;
   /** Null when fewer than COST_MIN_COMPARABLE_TASKS tasks are comparable. */
   medianTokens: number | null;
   medianMs: number | null;
@@ -105,8 +110,15 @@ function median(values: readonly number[]): number {
   return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
+/**
+ * A group's frozen reference (control/estimateHistory.ts CostReference): the median work tokens and active time of this
+ * repository's finished tasks, taken at confirm. A group's first tasks, before three of its own have finished, are
+ * compared with it.
+ */
+export interface CostReferenceValue { tokens: number; activeMs: number | null }
+
 /** Every task that had a run, in the order its first run appears, with its cost and how it compares. */
-export function taskCosts(runs: readonly CostRun[], now: number): TaskCost[] {
+export function taskCosts(runs: readonly CostRun[], now: number, reference: CostReferenceValue | null = null): TaskCost[] {
   const totals = new Map<string, { runs: number; tokens: number | null; ms: number; underWay: boolean; finished: boolean }>();
   for (const run of runs) {
     if (run.taskId === null) continue;
@@ -120,9 +132,11 @@ export function taskCosts(runs: readonly CostRun[], now: number): TaskCost[] {
     // ruling 2026-11-18: peers of 0, 0, 2M, 2M gave a 1M median).
     const others = [...totals].filter(([other, entry]) => other !== taskId && !entry.underWay && entry.finished && entry.tokens !== null && entry.tokens > 0)
       .map(([, entry]) => ({ tokens: entry.tokens!, ms: entry.ms }));
-    const enough = others.length >= COST_MIN_COMPARABLE_TASKS;
-    const medianTokens = enough ? median(others.map((entry) => entry.tokens)) : null;
-    const medianMs = enough ? median(others.map((entry) => entry.ms)) : null;
+    const peers = others.length >= COST_MIN_COMPARABLE_TASKS;
+    const basis = peers ? "peers" as const : reference !== null ? "history" as const : null;
+    const enough = basis !== null;
+    const medianTokens = peers ? median(others.map((entry) => entry.tokens)) : reference?.tokens ?? null;
+    const medianMs = peers ? median(others.map((entry) => entry.ms)) : reference?.activeMs ?? null;
     // A peer's tokens are > 0, so a token median is never 0; a time median can be (peers with no time booked or known).
     const tokensMultiple = medianTokens === null || total.tokens === null ? null : total.tokens / medianTokens;
     const timeMultiple = medianMs === null || medianMs === 0 ? null : total.ms / medianMs;
@@ -131,7 +145,7 @@ export function taskCosts(runs: readonly CostRun[], now: number): TaskCost[] {
       ...(timeMultiple !== null && timeMultiple >= COST_OUTLIER_MULTIPLE ? ["time-multiple" as const] : []),
       ...(!enough && total.ms >= COST_LONG_RUNNING_MS ? ["long-running" as const] : []),
     ];
-    return { taskId, ...total, comparable: others.length, medianTokens, medianMs, tokensMultiple, timeMultiple, reasons };
+    return { taskId, ...total, comparable: others.length, basis, medianTokens, medianMs, tokensMultiple, timeMultiple, reasons };
   });
 }
 
@@ -139,14 +153,14 @@ export function taskCosts(runs: readonly CostRun[], now: number): TaskCost[] {
  * One task's cost from a group view's runs (`orca task show`); null when the task had no run, or when a run carries no
  * `used` (a partial view): a median over runs whose usage is missing would be a wrong figure, not a smaller one.
  */
-export function viewTaskCost(runs: ReadonlyArray<CostViewRun | { used?: undefined }>, taskId: string, now: number): TaskCost | null {
+export function viewTaskCost(runs: ReadonlyArray<CostViewRun | { used?: undefined }>, taskId: string, now: number, reference: CostReferenceValue | null = null): TaskCost | null {
   if (runs.some((run) => run.used === undefined)) return null;
-  return taskCosts((runs as CostViewRun[]).map(costRunOfView), now).find((cost) => cost.taskId === taskId) ?? null;
+  return taskCosts((runs as CostViewRun[]).map(costRunOfView), now, reference).find((cost) => cost.taskId === taskId) ?? null;
 }
 
 /** The tasks flagged: the Problems rows, and `group brief`'s `costOutliers`. */
-export function costOutliers(runs: readonly CostRun[], now: number): TaskCost[] {
-  return taskCosts(runs, now).filter((cost) => cost.reasons.length > 0);
+export function costOutliers(runs: readonly CostRun[], now: number, reference: CostReferenceValue | null = null): TaskCost[] {
+  return taskCosts(runs, now, reference).filter((cost) => cost.reasons.length > 0);
 }
 
 /**

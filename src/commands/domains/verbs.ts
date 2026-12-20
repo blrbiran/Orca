@@ -157,8 +157,8 @@ export interface UnestimatedSource {
   proposal?: { state?: string; proposalVersion?: number; budgetMode?: "strict" | "soft" | null };
   summary?: { state?: string; archived?: boolean };
   estimates?: SuggestionView["estimates"];
-  /** Tester #495: the tasks' derived expectations; a person's amount (`estimateId: null`) makes a task not a default. */
-  workItems?: Array<{ taskId: string; expected?: { tokens: number; estimateId: string | null; stale: boolean; usedTokens: number | null } }>;
+  /** Tester #495: the tasks' derived expectations; a person's amount (`source: "intent"`) makes a task not a default. */
+  workItems?: Array<{ taskId: string; expected?: ExpectedView }>;
   ledger?: { groupLimit: { tokens: number | null } };
   /** Tester follow-up G §11: present (true) on a group of the expectation model, where task tokens are expectations. */
   expectationModel?: true;
@@ -183,7 +183,7 @@ export function unestimatedLines(groupId: string, source: UnestimatedSource, opt
   // reads in the usage lines. An estimate-derived expectation stays here, with the same value and floor wording.
   const items = new Map((source.workItems ?? []).map((item) => [item.taskId, item]));
   const tasks = (source.allocations ?? []).filter((a) => a.ownerKind === "task" && a.bucket === "work" && a.amount.tokens === null
-    && a.fieldProvenance?.tokens?.provenance === "complex-1m-default" && items.get(a.ownerId)?.expected?.estimateId !== null);
+    && a.fieldProvenance?.tokens?.provenance === "complex-1m-default" && items.get(a.ownerId)?.expected?.source !== "intent");
   if (tasks.length === 0) return [];
   // adviceOf answers only for an editable proposal; a confirmed one keeps its ready estimate for after a reopen.
   const ready = source.plan === undefined || source.estimates === undefined ? null
@@ -193,18 +193,26 @@ export function unestimatedLines(groupId: string, source: UnestimatedSource, opt
   // Tester follow-up I (seat K; dogfood g-28d9b560): so is a group of the expectation model with a token limit -- its
   // estimate is applied as each task's expectation, so it was still named "ready but not applied" after apply-estimate.
   const limitTokens = source.ledger?.groupLimit.tokens;
-  if (limitTokens === null || source.expectationModel === true) {
-    const advisory = typeof limitTokens === "number"
-      ? `in this group a task's tokens are an expectation and the group's token limit (${limitTokens}) is the only ceiling, so an estimate is advisory: each task's expected tokens`
-      : "in a group with no token limit an estimate is advisory: each task's expected tokens, not a ceiling";
+  // Spec 2026-12-21-task-cost-reference-design.md D2/D4: in an expectation-model group a task's expectation is the
+  // repository's history (or a person's amount), never an estimate, so an estimate is named only as advice.
+  if (source.expectationModel === true) {
+    const lines = tasks.map((a) => {
+      const expected = items.get(a.ownerId)?.expected;
+      return `task ${a.ownerId}: tokens: unlimited (default; ${expected === undefined ? NO_EXPECTATION : expectationProvenance(expected)})`;
+    });
+    if (source.summary?.state === "done" || source.summary?.archived === true) return lines;
+    const limit = typeof limitTokens === "number" ? ` and the group's token limit (${limitTokens}) is the only ceiling` : "";
+    return [...lines, `in this group a task's tokens are an expectation${limit}; an estimate is advice and sets no expectation; to cap a task, set its tokens (orca proposal replace ${groupId} --file <ops.json> --if-revision <n>)`];
+  }
+  if (limitTokens === null) {
+    const advisory = "in a group with no token limit an estimate is advisory: each task's expected tokens, not a ceiling";
     if (ready !== null) {
       const lines = tasks.map((a) => {
         const expected = items.get(a.ownerId)?.expected;
         const suggestion = ready.output.tasks.find((t) => t.taskId === a.ownerId)?.work.tokens;
         const tokens = expected?.tokens ?? suggestion;
         if (tokens === undefined) return `task ${a.ownerId}: tokens: unlimited (default, not estimated)`;
-        const estimateId = expected?.estimateId ?? ready.estimateId;
-        return `task ${a.ownerId}: tokens: unlimited (default; ${expectationProvenance(tokens, estimateId, suggestion)})`;
+        return `task ${a.ownerId}: tokens: unlimited (default; ${expectationProvenance(expected ?? { tokens, source: "estimate", estimateId: ready.estimateId, stale: false })})`;
       });
       if (source.summary?.state === "done" || source.summary?.archived === true) return lines;
       return [...lines, `${advisory}; to cap a task, set its tokens (orca proposal replace ${groupId} --file <ops.json> --if-revision <n>)`];
@@ -227,32 +235,32 @@ export function unestimatedLines(groupId: string, source: UnestimatedSource, opt
     : `to apply it: ${editable ? "" : reopen}orca group apply-estimate ${groupId} (--dry-run shows what it sets), orca group confirm ${groupId}`;
   return [...tasks.map((a) => `task ${a.ownerId}: tokens: unlimited (${state})`), path];
 }
+/** What a view's `expected` says (webProtocol.ts). */
+type ExpectedView = { tokens: number; source: "intent" | "history" | "estimate"; estimateId: string | null; stale: boolean; usedTokens?: number | null };
+const NO_EXPECTATION = "no expectation: fewer than 3 finished tasks in this repository, and no amount set by a person";
+
 /**
- * Tester #495: one wording for where an expectation came from, used by both the default lines and the usage lines. A
- * person's amount has no estimate; an estimate raised to the expectation floor names both numbers, so the value printed
- * beside the ratio is never mistaken for the estimate's suggestion.
+ * Tester #495, spec 2026-12-21-task-cost-reference-design.md D4: one wording for where an expectation came from, used by
+ * both the default lines and the usage lines. In an expectation-model group it is a person's amount or the repository's
+ * history; only a legacy unlimited group's comes from an estimate.
  */
-function expectationProvenance(tokens: number, estimateId: string | null, suggestion?: number, stale = false): string {
-  if (estimateId === null) return `expected ${tokens} tokens from the amount a person set`;
-  if (suggestion !== undefined && suggestion !== tokens) return `expected ${tokens} tokens from the expectation floor (estimate ${estimateId} suggested ${suggestion})`;
-  return `expected ${tokens} tokens from estimate ${estimateId}${stale ? " (stale)" : ""}`;
+function expectationProvenance(e: ExpectedView): string {
+  if (e.source === "intent") return `expected ${e.tokens} tokens from the amount a person set`;
+  if (e.source === "history") return `expected ${e.tokens} tokens from this repository's finished tasks (their median, at least 1,000,000)`;
+  return `expected ${e.tokens} tokens from estimate ${e.estimateId}${e.stale ? " (stale)" : ""}`;
 }
 
 /**
  * Budget defaults spec 2026-11-11 §7 item 4: per task that has an expectation (the view derives one only in a group with no
  * token limit) and has run, what it used against what was expected -- "×3.2" -- or "unknown" when its usage is unknown.
  */
-export function expectationLines(source: { workItems?: Array<{ taskId: string; lineageRunIds?: string[]; expected?: { tokens: number; estimateId: string | null; stale: boolean; usedTokens: number | null } }>; estimates?: SuggestionView["estimates"] }): string[] {
+export function expectationLines(source: { workItems?: Array<{ taskId: string; lineageRunIds?: string[]; expected?: ExpectedView & { usedTokens: number | null } }> }): string[] {
   return (source.workItems ?? []).flatMap((item) => {
     const e = item.expected;
     if (e === undefined || (item.lineageRunIds?.length ?? 0) === 0) return [];
     const ratio = usedRatio(e);
     const used = e.usedTokens === null ? "unknown" : `${e.usedTokens} tokens${ratio === null ? "" : ` (×${ratio} its expectation)`}`;
-    // Tester follow-up G spec §2.2: a person's amount in an expectation-model group has no estimate. #495: the ratio's
-    // denominator is the expectation printed on this line, never the estimate's unfloored suggestion.
-    const suggestion = e.estimateId === null ? undefined
-      : (source.estimates ?? []).find((estimate) => estimate.estimateId === e.estimateId)?.output?.tasks.find((task) => task.taskId === item.taskId)?.work.tokens;
-    return [`task ${item.taskId}: used ${used}; ${expectationProvenance(e.tokens, e.estimateId, suggestion, e.stale)}`];
+    return [`task ${item.taskId}: used ${used}; ${expectationProvenance(e)}`];
   });
 }
 

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { flowBlockOf } from "../flow/groups.js";
 import { ControlError } from "./errors.js";
 import { isFollowupG } from "./modelVersion.js";
-import { effectivePlanCanonicalJson, estimateIsStale, readArchivedPlan, readEstimateRecord } from "./queries.js";
+import { costReferenceOf, type CostReference } from "./estimateHistory.js";
 import { idSchema, safeInteger } from "./schema.js";
 import type { ControlStore } from "./store.js";
 
@@ -19,18 +19,11 @@ export function expectationModelApplies(group: unknown): boolean {
   return isFollowupG(group) && flowBlockOf(group)?.role !== "child";
 }
 
-/**
- * #224/#266: the floor an estimate-derived expectation uses. Confirmation stores the repository's historical median task
- * spend on the group when it is higher than the 1M floor (repoTaskHistory, computed once there), so an estimate that is an
- * order of magnitude below what this repository's tasks actually cost does not become the pause line's only basis. A
- * person's token intent is not floored by history: that is their number.
- */
-export function expectationFloorOf(store: ControlStore, groupId: string): number {
+/** The group's frozen cost reference (estimateHistory.ts costReferenceOf), read from its stored body. */
+export function groupCostReference(store: ControlStore, groupId: string): CostReference | null {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-  if (row === undefined) return EXPECTATION_FLOOR_TOKENS;
-  let value: unknown;
-  try { value = (JSON.parse(String(row.body)) as { expectationFloorTokens?: unknown }).expectationFloorTokens; } catch { return EXPECTATION_FLOOR_TOKENS; }
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? Math.max(EXPECTATION_FLOOR_TOKENS, value) : EXPECTATION_FLOOR_TOKENS;
+  if (row === undefined) return null;
+  try { return costReferenceOf(JSON.parse(String(row.body))); } catch { return null; }
 }
 
 export const tokenIntentSchema = z.object({
@@ -69,56 +62,34 @@ export function hardCapOf(work: unknown): number | null {
   return intent !== null && intent.hard ? intent.tokens : null;
 }
 
-export interface TaskExpectation { tokens: number; estimateId: string | null; source: "intent" | "estimate" }
+export interface TaskExpectation { tokens: number; source: "intent" | "history" }
 
 /**
- * Spec §2.2: a task's expectation -- the amount a person set (unless it is a hard cap, which has none), else the task's
- * work tokens in the newest ready estimate for the group's plan, floored at the group's floor (at least 1M). A stale
- * estimate is no expectation (§2.5: "a task with no (or a stale) expectation has no pause line").
+ * Spec 2026-12-21-task-cost-reference-design.md D2 (#718; supersedes follow-up G §2.2's estimate-derived expectation): a
+ * task's expectation is the amount a person set (unless it is a hard cap, which has none), else, when the group froze a
+ * cost reference at confirm, that reference floored at 1M (#266), else none (no pause line, §2.5). The model estimate's
+ * work tokens never reach it -- on the testers' and the dev machine's 17 tasks they carried no per-task signal -- and a
+ * `model` or `complex-1m-default` intent is not a person's number. Frozen after confirm, so a pause line and a claim's
+ * ceiling never move between decisions as peers finish.
  */
 export function taskExpectation(store: ControlStore, groupId: string, work: { taskId: string | null }): TaskExpectation | null {
   return groupTaskExpectations(store, groupId, [work]).get(work) ?? null;
 }
 
-/**
- * Tester #740: every listed task's expectation under taskExpectation's one rule, reading the plan, the ready estimates
- * and the floor at most once for the group -- the card, group show and the alerts used to compute three different values
- * (raw sum, a constant floor, the group's floor). Keyed by the work object passed in. `stale: "mark"` is for a view: a
- * stale estimate still yields its (floored) value, marked `stale`, where the alerts (`"skip"`) see no expectation.
- * `"unchecked"` (with `planHash`) is for the polled summary card: staleness and the archived plan need a record read per
- * task, so the card takes the newest ready estimate for the plan hash it holds; the floor and the intent rule are the same.
- */
-export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], options: { stale: "skip" | "mark" | "unchecked"; planHash?: string } = { stale: "skip" }): Map<W, (TaskExpectation & { stale?: true }) | null> {
-  const out = new Map<W, (TaskExpectation & { stale?: true }) | null>();
-  let ready: Array<{ estimateId: string; stale: boolean; tokens: ReadonlyMap<string, number> }> | null = null;
-  let floor: number | null = null;
+/** Tester #740: every listed task's expectation under taskExpectation's one rule, reading the group's reference once. */
+export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], known?: CostReference | null): Map<W, TaskExpectation | null> {
+  const out = new Map<W, TaskExpectation | null>();
+  // A caller holding the group's parsed body passes its reference, so a polled card reads no row.
+  let reference: CostReference | null | undefined = known;
   for (const work of works) {
     const intent = tokenIntentOf(work);
-    if (intent !== null) { out.set(work, intent.hard ? null : { tokens: intent.tokens, estimateId: intent.estimateId, source: "intent" }); continue; }
+    if (intent !== null && intent.hard) { out.set(work, null); continue; }
+    if (intent !== null && (intent.provenance === "human" || intent.provenance === "system")) { out.set(work, { tokens: intent.tokens, source: "intent" }); continue; }
     if (work.taskId === null) { out.set(work, null); continue; }
-    ready ??= readyEstimatesNewestFirst(store, groupId, options.stale !== "unchecked", options.planHash);
-    const hit = ready.find((estimate) => (options.stale === "mark" || !estimate.stale) && estimate.tokens.has(work.taskId!));
-    if (hit === undefined) { out.set(work, null); continue; }
-    floor ??= expectationFloorOf(store, groupId);
-    out.set(work, { tokens: Math.max(floor, hit.tokens.get(work.taskId)!), estimateId: hit.estimateId, source: "estimate", ...(hit.stale ? { stale: true as const } : {}) });
+    if (reference === undefined) reference = groupCostReference(store, groupId);
+    out.set(work, reference === null ? null : { tokens: Math.max(EXPECTATION_FLOOR_TOKENS, reference.tokens), source: "history" });
   }
   return out;
-}
-
-/** The group's ready estimates for its current plan, newest version first, each with its staleness and task work tokens. */
-function readyEstimatesNewestFirst(store: ControlStore, groupId: string, checkStale: boolean, knownPlanHash?: string): Array<{ estimateId: string; stale: boolean; tokens: ReadonlyMap<string, number> }> {
-  // The polled card passes the plan hash it already holds: reading the archived plan verifies every task contract (one
-  // record read per task), which the poll path must not do.
-  const planHash = knownPlanHash ?? readArchivedPlan(store, groupId).planHash;
-  let current: string | null = null;
-  const ready: Array<{ estimateId: string; version: number; stale: boolean; tokens: ReadonlyMap<string, number> }> = [];
-  for (const row of store.db.prepare("SELECT id FROM estimates WHERE group_id=? AND state='ready'").all(groupId)) {
-    const estimate = readEstimateRecord(store, groupId, String(row.id));
-    if (estimate.output === null || estimate.output.planHash !== planHash) continue;
-    if (checkStale) current ??= effectivePlanCanonicalJson(store, groupId);
-    ready.push({ estimateId: estimate.estimateId, version: estimate.estimateVersion, stale: checkStale && estimateIsStale(estimate, current!), tokens: new Map(estimate.output.tasks.map((task) => [task.taskId, task.work.tokens] as const)) });
-  }
-  return ready.sort((a, b) => b.version - a.version);
 }
 
 /**

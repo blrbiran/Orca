@@ -9,12 +9,15 @@ import { COST_LONG_RUNNING_MS, COST_MIN_COMPARABLE_TASKS, costRunOfView, sumChec
 import type { CheckRetry } from "./controlTypes.js";
 
 /**
- * Tester #321 part C: what each task has cost over all its runs, against the group median over its finished peers -- the
+ * Tester #321 part C: what each task has cost over all its runs, against the group median over its finished peers (else the
+ * repository's median frozen at confirm) -- the
  * same computation `orca group brief` and `orca task show` print (src/control/taskCost.ts). A notice only: nothing here
  * pauses, stops or changes a run, a budget or a retry.
  */
 export function groupTaskCosts(view: GroupViewV1, now: number): TaskCost[] {
-  return taskCosts(view.runs.map(costRunOfView), now);
+  // Spec 2026-12-21-task-cost-reference-design.md D3/D4: the group's frozen history reference is the comparison before
+  // three of its own tasks have finished, as on the server.
+  return taskCosts(view.runs.map(costRunOfView), now, view.costReference ?? null);
 }
 
 const minutes = (ms: number): number => Math.round(ms / 60_000);
@@ -42,9 +45,11 @@ export function flaggedText(cost: TaskCost): string {
 
 /** The task's cost and what it is compared with, for the task detail. */
 export function costLineText(cost: TaskCost): string {
-  const against = cost.medianTokens === null || cost.medianMs === null
+  const against = cost.basis === null || cost.medianTokens === null
     ? i18n.t("control.taskCost.tooFew", { count: cost.comparable, needed: COST_MIN_COMPARABLE_TASKS })
-    : i18n.t("control.taskCost.median", { n: cost.comparable, tokens: shortTokens(Math.round(cost.medianTokens)), minutes: minutes(cost.medianMs) });
+    : cost.basis === "history"
+      ? i18n.t("control.taskCost.historyMedian", { tokens: shortTokens(Math.round(cost.medianTokens)) })
+      : i18n.t("control.taskCost.median", { n: cost.comparable, tokens: shortTokens(Math.round(cost.medianTokens)), minutes: minutes(cost.medianMs!) });
   return i18n.t("control.taskCost.line", { own: ownText(cost), against });
 }
 

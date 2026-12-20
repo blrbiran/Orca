@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import { progressText } from "../src/TaskDetail.js";
+import { costLineText, groupTaskCosts } from "../src/TaskCost.js";
 import type { GroupViewV1, WorkItemProgressV1 } from "../src/controlTypes.js";
 import { config, run, view, workItem } from "./fixtures/board.js";
 
@@ -41,7 +42,7 @@ describe("a task costing a multiple of its group (#321 C)", () => {
     const panel = screen.getByRole("tabpanel", { name: "Problems" });
     // mutation: drop <CostOutlierRows> from the Problems region -> no row -> red
     const row = panel.querySelector('[data-cost-task-id="x"]');
-    expect(row?.textContent).toBe("x costs more than its group (4.0× the median tokens): 2 runs · 10 min · 4M tokens. A notice only: nothing was paused or stopped.");
+    expect(row?.textContent).toBe("x costs more than a typical task here (4.0× the median tokens): 2 runs · 10 min · 4M tokens. A notice only: nothing was paused or stopped.");
     expect(panel.querySelectorAll("[data-cost-task-id]")).toHaveLength(1);
   });
 
@@ -102,7 +103,7 @@ describe("a task costing a multiple of its group (#321 C)", () => {
     await i18n.changeLanguage("zh");
     mount(group(4_000_000));
     await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "问题" })); });
-    expect(within(screen.getByRole("tabpanel", { name: "问题" })).getByText(/x 花费高于同组（token 为中位数的 4\.0 倍）：2 次运行 · 10 分钟 · 4M token。仅为提示/)).toBeTruthy();
+    expect(within(screen.getByRole("tabpanel", { name: "问题" })).getByText(/x 花费高于这里的一般 task（token 为中位数的 4\.0 倍）：2 次运行 · 10 分钟 · 4M token。仅为提示/)).toBeTruthy();
   });
 });
 
@@ -162,5 +163,19 @@ describe("the attempt position (#321 C)", () => {
     expect(progressText(progress(3, 3, "failed"))).not.toContain("the last");
     await i18n.changeLanguage("zh");
     expect(progressText(progress(3, 3, "execute"))).toContain("（最后一次：再失败这次运行就会结束）");
+  });
+});
+
+// Spec 2026-12-21-task-cost-reference-design.md D3/D4 (#718): the panel computes the cost rule with the group view's frozen
+// history reference, as the server does, so a group's first tasks are compared with something.
+describe("the history reference in the panel (spec 2026-12-21 D3)", () => {
+  it("flags a group's first expensive task against the repository's median and says so", () => {
+    const first = view([workItem({ taskId: "x", status: "active", category: "active", currentRunId: "run-x" })], [landed("run-x", "x", 7_000_000, 5)]);
+    const withReference = { ...first, costReference: { tokens: 2_000_000, activeMs: null, n: 12 } } as GroupViewV1;
+    // mutation: ignore view.costReference in groupTaskCosts -> no median, not flagged, red
+    const cost = groupTaskCosts(withReference, NOW).find((entry) => entry.taskId === "x")!;
+    expect(cost).toMatchObject({ basis: "history", medianTokens: 2_000_000, reasons: ["tokens-multiple"] });
+    expect(costLineText(cost)).toContain("this repository's median task before this group: 2M tokens");
+    expect(groupTaskCosts(first, NOW).find((entry) => entry.taskId === "x")).toMatchObject({ basis: null, reasons: [] });
   });
 });

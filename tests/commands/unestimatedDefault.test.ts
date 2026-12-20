@@ -106,7 +106,7 @@ describe("the unestimated lines follow the proposal and estimate state (F23)", (
     expect(confirmed).toContain("\nto apply it: before the group starts, reopen its proposal with a proposal edit (orca proposal replace g-alpha --file <ops.json> --if-revision <n>), then " + APPLY + "\n");
   });
 
-  it("an expectation-model group with a token limit names the estimate's expectation, never 'ready but not applied' (tester follow-up I)", async () => {
+  it("an expectation-model group with a token limit never says 'ready but not applied', and an estimate sets no expectation (follow-up I; spec 2026-12-21 D4)", async () => {
     // Dogfood g-28d9b560: after apply-estimate, proposal show and group confirm still said the estimate was not applied --
     // in this model it is applied as each task's expectation, and the task's tokens stay without a ceiling.
     const w = await unestimated();
@@ -119,8 +119,9 @@ describe("the unestimated lines follow the proposal and estimate state (F23)", (
       const out = (await cli(args, w.dir)).stdout;
       // mutation K-D2: unestimatedLines reads only a null limit as advisory -> "ready but not applied", red
       expect(out, args.join(" ")).not.toContain("ready but not applied");
-      expect(out, args.join(" ")).toContain("task t1: tokens: unlimited (default; expected 800 tokens from estimate est-9)");
-      expect(out, args.join(" ")).toContain(`in this group a task's tokens are an expectation and the group's token limit (${limit}) is the only ceiling`);
+      // mutation: name the estimate as the expectation -> "expected 800 tokens from estimate est-9", red
+      expect(out, args.join(" ")).toContain("task t1: tokens: unlimited (default; no expectation: fewer than 3 finished tasks in this repository, and no amount set by a person)");
+      expect(out, args.join(" ")).toContain(`in this group a task's tokens are an expectation and the group's token limit (${limit}) is the only ceiling; an estimate is advice and sets no expectation`);
     }
   });
 

@@ -1,31 +1,34 @@
 import { recordActivity } from "./activity.js";
-import { expectationModelApplies, hardCapOf, taskExpectation } from "./expectationModel.js";
+import { expectationModelApplies, groupCostReference, hardCapOf, taskExpectation } from "./expectationModel.js";
+import { groupCostRuns } from "./runUsageView.js";
+import { taskCosts } from "../shared/taskCost.js";
 import { readWork, saveWork, type GroupRecord } from "./queries.js";
 import type { ControlStore } from "./store.js";
 
 /**
- * Tester follow-up G spec §2.4 (plan Part B, O6): the first time a task's work tokens pass its expectation, one
- * `usage-over-expectation` row and a mark on the work item (`overExpectation`, the Board's amber hint). Nothing stops.
- * Only known usage counts: a run of the task with unknown or approximate usage writes nothing (it is not known to be over).
- * A hard-capped task has no expectation, so no hint. Call inside recordUsage's transaction, with the run being booked.
+ * Tester follow-up G spec §2.4, as spec 2026-12-21-task-cost-reference-design.md D3 restates it (#718): the first time a
+ * task costs more than expected, one `usage-over-expectation` row and a mark on the work item (`overExpectation`, the
+ * Board's amber hint). Nothing stops. "More than expected" is
+ * - past the amount a person set (their own number, 1x), or
+ * - otherwise, a token outlier under taskCost.ts's one rule (3x the finished peers' median, else 3x the group's frozen
+ *   history reference) -- the rule the Problems rows and `group brief` read, over the same runs (groupCostRuns).
+ * Only known usage counts: a task whose usage is unknown is not known to be over. A hard-capped task has no hint.
+ * Call inside recordUsage's transaction, with the run being booked already saved.
  */
-export function noteOverExpectation(store: ControlStore, group: GroupRecord, current: { runId: string; workItemId: string; taskId: string | null; unknown: { work: boolean }; cumulative: { work: { tokens: number } } }, at: number): boolean {
+export function noteOverExpectation(store: ControlStore, group: GroupRecord, current: { runId: string; workItemId: string; taskId: string | null; phase?: string }, at: number): boolean {
   if (current.taskId === null || !expectationModelApplies(group)) return false;
-  if ((current as { phase?: string }).phase !== undefined && (current as { phase?: string }).phase !== "work") return false;
+  if (current.phase !== undefined && current.phase !== "work") return false;
   const work = readWork(store, group.groupId, current.workItemId) as unknown as Record<string, unknown> & { kind: string; taskId: string | null };
   if (work.kind !== "task" || work.overExpectation !== undefined || hardCapOf(work) !== null) return false;
+  const cost = taskCosts(groupCostRuns(store, group.groupId), at, groupCostReference(store, group.groupId)).find((entry) => entry.taskId === current.taskId);
+  if (cost === undefined || cost.tokens === null) return false;
   const expectation = taskExpectation(store, group.groupId, work);
-  if (expectation === null) return false;
-  let used = 0;
-  for (const row of store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND work_item_id=?").all(group.groupId, current.workItemId)) {
-    const run = String(row.id) === current.runId ? current : JSON.parse(String(row.body)) as typeof current;
-    if (run.unknown.work || (run as { usageApproximate?: unknown }).usageApproximate !== undefined) return false;
-    used += run.cumulative.work.tokens;
-  }
-  if (used <= expectation.tokens) return false;
-  work.overExpectation = { at, usedTokens: used, expectationTokens: expectation.tokens };
+  const over = expectation?.source === "intent" ? (cost.tokens > expectation.tokens ? expectation.tokens : null)
+    : cost.reasons.includes("tokens-multiple") ? cost.medianTokens : null;
+  if (over === null) return false;
+  work.overExpectation = { at, usedTokens: cost.tokens, expectationTokens: over };
   saveWork(store, group.groupId, work as never);
   recordActivity(store, { groupId: group.groupId, taskId: current.taskId, runId: current.runId, kind: "usage-over-expectation",
-    body: { usedTokens: used, expectationTokens: expectation.tokens, ratio: Math.round((used / expectation.tokens) * 10) / 10 } });
+    body: { usedTokens: cost.tokens, expectationTokens: over, ratio: Math.round((cost.tokens / over) * 10) / 10 } });
   return true;
 }

@@ -59,11 +59,13 @@ export function recordUsage(store:ControlStore,event:UsageEvent,appliedAt:number
     }
     // Tester follow-up G spec §2.1 (plan O2): booked work releases the part of the run's live ceiling it used.
     if(boundingCeilingOf(run)!==null)syncCeilingReserve(store,group,run);
-    // Tester follow-up G spec §2.4 (plan O6): the first booking over the task's expectation is recorded once.
-    noteOverExpectation(store,group,run,appliedAt);
     syncWebBudget(store,group,run);
     if(group.budgetVersion===Number.MAX_SAFE_INTEGER)throw new ControlError("numeric-overflow");
-    group.budgetVersion=Number(BigInt(group.budgetVersion)+1n);saveGroup(store,group);saveRun(store,run);store.db.prepare("INSERT INTO outbox VALUES (?, 'group-handoff', ?, 0) ON CONFLICT(id) DO NOTHING").run(`group-handoff:${group.groupId}:budget:${group.revision}:${group.budgetVersion}`,JSON.stringify({groupId:group.groupId,revision:group.revision,budgetVersion:group.budgetVersion}));
+    group.budgetVersion=Number(BigInt(group.budgetVersion)+1n);saveGroup(store,group);saveRun(store,run);
+    // Tester follow-up G spec §2.4 (plan O6), spec 2026-12-21 D3: the first booking over the task's expectation is recorded
+    // once -- after the run is saved, since the rule reads the group's stored runs.
+    noteOverExpectation(store,group,run,appliedAt);
+    store.db.prepare("INSERT INTO outbox VALUES (?, 'group-handoff', ?, 0) ON CONFLICT(id) DO NOTHING").run(`group-handoff:${group.groupId}:budget:${group.revision}:${group.budgetVersion}`,JSON.stringify({groupId:group.groupId,revision:group.revision,budgetVersion:group.budgetVersion}));
     return {applied:true,highWater:run.highWater};
   });
 }

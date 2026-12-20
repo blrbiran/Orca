@@ -10,8 +10,8 @@ import {readStartEnvelope,retainSavedInterruption} from "./executionDriver.js";
 import { readSavedResultEligibility,applyVerifySavedResult,type VerifySavedResultCommand } from "./savedResultRecovery.js";
 import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, budgetShortfallDetail, type BudgetAmount } from "./tokenPolicy.js";
 import { appliedWorkAttempts } from "../shared/budgetSuggestions.js";
-import { EXPECTATION_FLOOR_TOKENS, expectationModelApplies, writeTokenIntent } from "./expectationModel.js";
-import { repoTaskHistory } from "./estimateHistory.js";
+import { expectationModelApplies, writeTokenIntent } from "./expectationModel.js";
+import { costReferenceFromHistory, repoTaskHistory } from "./estimateHistory.js";
 import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
 import { hasTokenPolicy, enableOptionalTokenPolicy } from "./fundedAllowance.js";
 import { budgetAmountSchema, safeInteger } from "./schema.js";
@@ -2659,12 +2659,9 @@ export class WebControlService {
           if (integration !== null) (group as Record<string, unknown>).integration = { ...integration, frozen: true } satisfies GroupIntegration;
           proposal.state = "confirmed"; proposal.budgetMode = payload.budgetMode; proposal.contextPolicy = payload.contextPolicy; proposal.profiles = profiles; proposal.executionSnapshotHash = built.snapshotHash;
           proposal.allocations.forEach(a => { a.state = "confirmed"; }); group.status = "ready"; group.budgetMode = payload.budgetMode;
-          // #224/#266: an estimate-derived expectation is floored at this repository's historical median task spend (once,
-          // here), so a model estimate an order of magnitude low does not set a pause line the repository always crosses.
-          if (expectationModelApplies(group)) {
-            const median = repoTaskHistory(this.store, id).medianTokens;
-            if (median !== null) (group as Record<string, unknown>).expectationFloorTokens = Math.max(EXPECTATION_FLOOR_TOKENS, median);
-          }
+          // Spec 2026-12-21-task-cost-reference-design.md D1 (#718): what this repository's tasks actually cost, frozen once
+          // here -- the reference a task's expectation and the outlier rule read; null below three finished tasks.
+          if (expectationModelApplies(group)) (group as Record<string, unknown>).costReference = costReferenceFromHistory(repoTaskHistory(this.store, id));
           saveWebAuthority(this.store, group, proposal);
           // Kanban spec 2026-10-20 §3.1: confirming authorizes the start unless the person chose "Confirm only".
           recordConfirmed(this.store, id, payload.hold === true ? "hold" : "run", context.nextCommandRevision);

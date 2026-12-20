@@ -4,9 +4,9 @@ import { groupRepoIdOf } from "./usageLedger.js";
 /**
  * Tester #173 / #224 / #266 (follow-up L; human, round K: "at confirm, use the median actual spend of this repo's past
  * tasks as a reference, computed by code, and show the estimate/history ratio"). Before confirmation it is information
- * only. Confirmation reads it once (#224/#266): an expectation-model group stores `expectationFloorTokens`, the higher of
- * 1M and this median, and `taskExpectation` floors an estimate-derived expectation at it. No estimate value, limit or
- * refusal reads history.
+ * only. Confirmation reads it once: an expectation-model group freezes it as `costReference` (spec
+ * 2026-12-21-task-cost-reference-design.md D1, #718; it replaced #224/#266's `expectationFloorTokens`), which a task's
+ * expectation and the cost outlier rule read. No limit or refusal reads history.
  *
  * The sample is every task (a work item of kind `task`) of another group of the same repository (groupRepoIdOf, the
  * ledger's pick) whose status is `done` -- its work completed: landed, an accepted attempt, or accepted as no change. A
@@ -19,34 +19,64 @@ import { groupRepoIdOf } from "./usageLedger.js";
  * Below HISTORY_MIN_SAMPLE tasks there is no median: too few to stand for the repository.
  */
 export const HISTORY_MIN_SAMPLE = 3;
-export interface RepoTaskHistory { medianTokens: number | null; sampleCount: number }
+/**
+ * Spec 2026-12-21-task-cost-reference-design.md D1 (#718): the newest this many qualifying tasks stand for the
+ * repository. Bounding the sample bounds the walk: groups are read newest first and the walk stops here, where it used to
+ * parse every run of every group of the repository (at confirm, and on every editable-proposal view read).
+ */
+export const COST_HISTORY_MAX = 50;
+export interface RepoTaskHistory { medianTokens: number | null; medianMs: number | null; sampleCount: number }
 
 export function repoTaskHistory(store: ControlStore, groupId: string): RepoTaskHistory {
   const own = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   const repoId = own === undefined ? null : groupRepoIdOf(JSON.parse(String(own.body)) as Record<string, unknown>);
-  const spent: number[] = [];
+  const spent: Array<{ tokens: number; ms: number }> = [];
   if (repoId !== null) {
-    for (const row of store.db.prepare("SELECT id, body FROM groups WHERE id<>? ORDER BY rowid").all(groupId)) {
+    groups: for (const row of store.db.prepare("SELECT id, body FROM groups WHERE id<>? ORDER BY rowid DESC").all(groupId)) {
       let body: Record<string, unknown>;
       try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; } // its own reads name it
       if (groupRepoIdOf(body) !== repoId || Object.hasOwn(body, "systemDebug")) continue;
-      const runs = new Map<string, Array<{ unknown?: { work?: boolean }; usageApproximate?: unknown; cumulative?: { work?: { tokens?: number } } }>>();
+      type StoredRun = { unknown?: { work?: boolean }; usageApproximate?: unknown; cumulative?: { work?: { tokens?: number; activeMs?: number } } };
+      const runs = new Map<string, StoredRun[]>();
       for (const r of store.db.prepare("SELECT work_item_id, body FROM runs WHERE group_id=?").all(String(row.id))) {
         const list = runs.get(String(r.work_item_id)) ?? [];
         try { list.push(JSON.parse(String(r.body))); } catch { list.push({ unknown: { work: true } }); } // unreadable: its total is not known
         runs.set(String(r.work_item_id), list);
       }
-      for (const w of store.db.prepare("SELECT id, body FROM work_items WHERE group_id=?").all(String(row.id))) {
+      for (const w of store.db.prepare("SELECT id, body FROM work_items WHERE group_id=? ORDER BY rowid").all(String(row.id))) {
         let work: { kind?: unknown; status?: unknown };
         try { work = JSON.parse(String(w.body)) as typeof work; } catch { continue; }
         const taskRuns = runs.get(String(w.id)) ?? [];
         if (work.kind !== "task" || work.status !== "done" || taskRuns.length === 0) continue;
         if (taskRuns.some((r) => r.unknown?.work === true || r.usageApproximate !== undefined)) continue;
-        spent.push(taskRuns.reduce((sum, r) => sum + (r.cumulative?.work?.tokens ?? 0), 0));
+        spent.push({ tokens: taskRuns.reduce((sum, r) => sum + (r.cumulative?.work?.tokens ?? 0), 0), ms: taskRuns.reduce((sum, r) => sum + (r.cumulative?.work?.activeMs ?? 0), 0) });
+        if (spent.length >= COST_HISTORY_MAX) break groups;
       }
     }
   }
-  return { medianTokens: spent.length < HISTORY_MIN_SAMPLE ? null : medianOf(spent), sampleCount: spent.length };
+  const enough = spent.length >= HISTORY_MIN_SAMPLE;
+  return { medianTokens: enough ? medianOf(spent.map((s) => s.tokens)) : null, medianMs: enough ? medianOf(spent.map((s) => s.ms)) : null, sampleCount: spent.length };
+}
+
+/** What a group freezes at confirm (D1): the history's medians, or null below HISTORY_MIN_SAMPLE tasks. */
+export interface CostReference { tokens: number; activeMs: number | null; n: number | null }
+export function costReferenceFromHistory(history: RepoTaskHistory): CostReference | null {
+  return history.medianTokens === null ? null : { tokens: history.medianTokens, activeMs: history.medianMs, n: history.sampleCount };
+}
+
+/**
+ * The group's frozen reference (D1): `costReference` written at confirm; for a group confirmed before it, the
+ * `expectationFloorTokens` it froze then (max(1M, history median)) with no time or count (review B2); else null.
+ */
+export function costReferenceOf(group: unknown): CostReference | null {
+  const body = group as { costReference?: unknown; expectationFloorTokens?: unknown } | null;
+  const stored = body?.costReference as Partial<CostReference> | null | undefined;
+  if (stored !== undefined && stored !== null && typeof stored === "object" && typeof stored.tokens === "number" && Number.isSafeInteger(stored.tokens) && stored.tokens > 0) {
+    return { tokens: stored.tokens, activeMs: typeof stored.activeMs === "number" ? stored.activeMs : null, n: typeof stored.n === "number" ? stored.n : null };
+  }
+  if (stored === null) return null;
+  const floor = body?.expectationFloorTokens;
+  return typeof floor === "number" && Number.isSafeInteger(floor) && floor > 0 ? { tokens: floor, activeMs: null, n: null } : null;
 }
 
 /** The middle value; for an even count the mean of the two middle ones, rounded to a whole token. */
@@ -61,14 +91,14 @@ export function historyRatio(estimateTokens: number, medianTokens: number): numb
 }
 
 /** The group view's `estimateHistory`: the history, and each task's estimate (null when none is ready) as a multiple of it. */
-export interface EstimateHistoryView extends RepoTaskHistory {
+export interface EstimateHistoryView extends Omit<RepoTaskHistory, "medianMs"> {
   minimumSample: number;
   tasks: Array<{ taskId: string; estimateTokens: number | null; ratio: number | null }>;
 }
 export function estimateHistoryView(store: ControlStore, groupId: string, taskIds: readonly string[],
   estimate: { output: { tasks: ReadonlyArray<{ taskId: string; work: { tokens: number } }> } | null } | null): EstimateHistoryView {
   const history = repoTaskHistory(store, groupId);
-  return { ...history, minimumSample: HISTORY_MIN_SAMPLE, tasks: taskIds.map((taskId) => {
+  return { medianTokens: history.medianTokens, sampleCount: history.sampleCount, minimumSample: HISTORY_MIN_SAMPLE, tasks: taskIds.map((taskId) => {
     const estimateTokens = estimate?.output?.tasks.find((task) => task.taskId === taskId)?.work.tokens ?? null;
     return { taskId, estimateTokens, ratio: estimateTokens === null || history.medianTokens === null ? null : historyRatio(estimateTokens, history.medianTokens) };
   }) };

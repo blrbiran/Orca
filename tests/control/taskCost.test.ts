@@ -144,7 +144,7 @@ describe("group brief's costOutliers from stored runs (#321 C)", () => {
   const body = (taskId: string | null, tokens: number, minutes: number, over: Record<string, unknown> = {}) => ({ body: JSON.stringify({
     taskId, phase: "work", state: "landed", startedAt: NOW - 200 * MIN, endedAt: NOW - 100 * MIN, unknown: { work: false, handoff: false },
     cumulative: { work: { tokens, activeMs: minutes * MIN, attempts: 1, sessions: 1 }, handoff: { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 } }, ...over }) });
-  const store = (rows: Array<{ body: string }>) => ({ db: { prepare: () => ({ all: () => rows }) } }) as never;
+  const store = (rows: Array<{ body: string }>) => ({ db: { prepare: () => ({ all: () => rows, get: () => undefined }) } }) as never;
 
   it("names the flagged tasks and is null when none is flagged", () => {
     const rows = [body("A", 1_000_000, 5), body("B", 1_000_000, 5), body("C", 1_000_000, 5), body("X", 3_500_000, 5)];
@@ -181,6 +181,35 @@ describe("the reviewer's probe: a landing wait does not make every task look lon
     // mutation: count a collected run as under way (the brief's old runUnderWay) -> 40 minutes each, long-running -> red
     expect(taskCosts(view.map(costRunOfView), NOW).map((cost) => [cost.ms, cost.reasons])).toEqual(["a", "b", "c", "d"].map(() => [5 * MIN, []]));
     expect(viewTaskCost(view, "a", NOW)).toMatchObject({ ms: 5 * MIN, reasons: [] });
-    expect(costOutliersOf({ db: { prepare: () => ({ all: () => stored }) } } as never, "g", NOW)).toBeNull();
+    expect(costOutliersOf({ db: { prepare: () => ({ all: () => stored, get: () => undefined }) } } as never, "g", NOW)).toBeNull();
+  });
+});
+
+// Spec 2026-12-21-task-cost-reference-design.md D3 (#718): before three of a group's own tasks have finished, a task is
+// compared with the group's frozen history reference; the live "over its expectation" mark reads the same rule.
+describe("the history reference before a group has its own median (spec 2026-12-21 D3)", () => {
+  const REF = { tokens: 1_850_000, activeMs: 10 * MIN };
+  it("uses the reference with two finished peers (F3), and the peers' median from three on", () => {
+    const two = [ended("A", 1_000_000, 5), ended("B", 2_000_000, 6), ended("C", 6_000_000, 40, { underWay: true, finished: false })];
+    // mutation: peers only -> no median, basis null, red
+    expect(taskCosts(two, NOW, REF).find((cost) => cost.taskId === "C")).toMatchObject({ comparable: 2, basis: "history", medianTokens: 1_850_000, reasons: ["tokens-multiple", "time-multiple"] });
+    expect(taskCosts(two, NOW).find((cost) => cost.taskId === "C")).toMatchObject({ basis: null, medianTokens: null, reasons: ["long-running"] });
+    const three = [...two.slice(0, 2), ended("D", 3_000_000, 7), two[2]!];
+    // mutation: reference first -> median 1.85M, red
+    expect(taskCosts(three, NOW, REF).find((cost) => cost.taskId === "C")).toMatchObject({ comparable: 3, basis: "peers", medianTokens: 2_000_000 });
+  });
+
+  it("replays the tester's group (views-dogfood-20261218-1) in booking order and flags only T3 (F2)", () => {
+    // Actual work tokens per task; T3 is the one real outlier. Booking order T1, T2, T4, T3, T5, T6; each task is judged
+    // when it ends, with the tasks before it finished.
+    const used: Array<[string, number]> = [["T1", 3_562_583], ["T2", 1_754_734], ["T4", 2_727_553], ["T3", 12_690_687], ["T5", 3_845_188], ["T6", 3_635_912]];
+    const flagged: string[] = [];
+    for (let i = 0; i < used.length; i++) {
+      const runs = used.slice(0, i + 1).map(([taskId, tokens]) => ended(taskId, tokens, 5));
+      const cost = taskCosts(runs, NOW, { tokens: 1_852_300, activeMs: null }).find((entry) => entry.taskId === used[i]![0])!;
+      if (cost.reasons.includes("tokens-multiple")) flagged.push(cost.taskId);
+    }
+    // mutation: compare at 1x (the old "over its expectation") -> T1, T2, T4, T3, T5, T6 against 1.85M, red
+    expect(flagged).toEqual(["T3"]);
   });
 });
