@@ -71,14 +71,18 @@ export function activeRunsOf(store: ControlStore, groupId: string, now: number):
  * live "over its expectation" mark (overExpectation.ts) -- agrees (review ruling 2026-11-18; spec 2026-12-21 D3).
  */
 export function groupCostRuns(store: ControlStore, groupId: string): CostRun[] {
-  return store.db.prepare("SELECT body FROM runs WHERE group_id=? ORDER BY rowid").all(groupId).map((row): CostRun => {
-    const body = JSON.parse(String(row.body)) as { taskId: string | null; phase: string; state: string; startedAt?: number; endedAt?: number;
-      drive?: { outcome?: string | null }; unknown?: Record<"work" | "handoff", boolean>; cumulative: Record<"work" | "handoff", { tokens: number; activeMs: number }> };
-    const bucket = body.phase === "handoff" ? "handoff" : "work", used = body.cumulative[bucket];
+  return store.db.prepare("SELECT body FROM runs WHERE group_id=? ORDER BY rowid").all(groupId).flatMap((row): CostRun[] => {
+    let body: { taskId?: string | null; phase?: string; state: string; startedAt?: number; endedAt?: number;
+      drive?: { outcome?: string | null }; unknown?: Record<"work" | "handoff", boolean>; cumulative?: Record<"work" | "handoff", { tokens: number; activeMs: number }> };
+    // This runs inside every usage booking (the live mark): a run body it cannot read as a cost -- unparseable, or with no
+    // usage of its bucket -- is left out rather than failing the booking; the run's own reads name it.
+    try { body = JSON.parse(String(row.body)) as typeof body; } catch { return []; }
+    const bucket = body.phase === "handoff" ? "handoff" : "work", used = body.cumulative?.[bucket];
+    if (used === undefined || typeof used.tokens !== "number") return [];
     // A body without `unknown` (none is written so today: budget.ts sets it at claim) reads as known.
-    return { taskId: body.taskId, tokens: used.tokens, usageKnown: body.unknown?.[bucket] !== true, activeMs: used.activeMs,
+    return [{ taskId: body.taskId ?? null, tokens: used.tokens, usageKnown: body.unknown?.[bucket] !== true, activeMs: used.activeMs,
       startedAt: body.startedAt ?? null, endedAt: body.endedAt ?? null, underWay: costUnderWay(body),
-      finished: costFinished({ state: body.state, outcome: body.drive?.outcome }) };
+      finished: costFinished({ state: body.state, outcome: body.drive?.outcome }) }];
   });
 }
 

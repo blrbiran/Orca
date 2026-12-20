@@ -213,3 +213,11 @@ describe("the history reference before a group has its own median (spec 2026-12-
     expect(flagged).toEqual(["T3"]);
   });
 });
+
+describe("the stored runs the cost reads inside a usage booking (spec 2026-12-21 D3)", () => {
+  it("leaves out a run body with no usage or one that does not parse instead of throwing", () => {
+    const stored = [{ body: JSON.stringify({ state: "reconciling" }) }, { body: "{not json" }];
+    // mutation: parse every body as a cost run -> TypeError (the live mark would fail the booking), red
+    expect(costOutliersOf({ db: { prepare: () => ({ all: () => stored, get: () => undefined }) } } as never, "g", NOW)).toBeNull();
+  });
+});

@@ -163,7 +163,7 @@ describe("composed reads (spec §14 R6; proposal, task and project views)", () =
     // mutation: drop `...(cost === null ? {} : { cost })` from task show's compose -> red
     expect((await cli(["task", "show", "g-alpha", "t1", "--json"], p.dir)).json().body).toEqual({
       schema: "orca-task-show-v1", groupId: "g-alpha", revision: 5, task: GROUP.workItems[0], runs: [runs[0]],
-      cost: { taskId: "t1", runs: 1, tokens: 5, ms: 60_000, underWay: false, comparable: 0, medianTokens: null, medianMs: null, tokensMultiple: null, timeMultiple: null, reasons: [] },
+      cost: { taskId: "t1", runs: 1, tokens: 5, ms: 60_000, underWay: false, comparable: 0, basis: null, medianTokens: null, medianMs: null, tokensMultiple: null, timeMultiple: null, reasons: [] },
     });
   });
 });
