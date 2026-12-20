@@ -123,15 +123,17 @@ it("lists the same scoped fields in V1 order over a smaller response", async () 
   const wireFields = new URLSearchParams(text.paths[1]!.split("?")[1]).get("fields")?.split(",");
   expect(wireFields?.sort()).toEqual(["archiveKind", "archived", "commandRevision", "completion", "counts", "goal", "overGrant", "repoId", "state", "stopState", "storedState"]);
   expect(text.stdout.trim().split("\n").map((line) => line.split("  ")[0])).toEqual(["g", "archived"]);
+  // One-build spec 2026-12-20 D4': a panel without the route is named, never read through the summary.
   h.setOverride(await legacyRefusal(h));
-  const legacyText = await h.cli("--project", "known");
-  expect(legacyText.paths).toEqual([...text.paths, "summary"]);
-  expect(legacyText.stdout).toBe(text.stdout);
-
-  // #646: the user chose the narrow default; the complete V1 oracle now uses the explicit compatibility option.
+  const older = await h.cli("--project", "known");
+  expect(older.paths).toEqual(text.paths);
+  expect(older.code).toBe(2);
+  expect(older.stderr).toContain("the panel runs a different Orca build than this command -- orca status names both");
+  // D5: `--full` (the complete legacy summary) is gone.
   const complete = await h.cli("--json", "--full");
-  expect(complete.paths).toEqual(["summary"]);
-  expect(complete.stdout).toBe(`{"schema":"orca-cli-response-v1","status":200,"body":${full.text}}\n`);
+  expect(complete.paths).toEqual([]);
+  expect(complete.code).not.toBe(0);
+  expect(Buffer.byteLength(full.text)).toBeGreaterThan(0);
 });
 
 const currentRoute = "group-list-current";
@@ -160,9 +162,9 @@ it("defaults to exact terminal inventory rows without hiding current summaries o
   expect(scoped.paths).toEqual(["projects", currentRoute]);
   expect(JSON.parse(scoped.stdout).body).toMatchObject({ totalGroups: 2, archivedGroups: 1, closedGroups: 0 });
   h.setOverride(await legacyRefusal(h),currentRoute);
-  const fallback = await h.cli("--json");
-  expect(fallback.paths).toEqual([currentRoute,"summary"]);
-  expect(JSON.parse(fallback.stdout)).toEqual(JSON.parse(live.stdout));
+  const older = await h.cli("--json");
+  expect(older.paths).toEqual([currentRoute]);
+  expect(older.code).toBe(2);
 });
 
 it("reads cold archive identity without opening its damaged proposal and sends less inventory than full", async () => {
@@ -188,10 +190,6 @@ it("reads cold archive identity without opening its damaged proposal and sends l
   expect(JSON.parse(narrow.text).groups[0]).toEqual({groupId:"archive-0",repoId:"repo",state:"archived"});
   expect(JSON.parse(narrow.text).archivedGroups).toBe(30);
   expect(Buffer.byteLength(narrow.text)).toBeLessThan(Buffer.byteLength(full.text)/2);
-  h.setOverride(await legacyRefusal(h),currentRoute);
-  const fallback = JSON.parse((await h.cli("--json")).stdout).body;
-  expect(fallback.archivedGroups).toBe(29);
-  expect(fallback.unreadable).toEqual(JSON.parse(full.text).unreadable);
 });
 
 it("uses live identity after an indexed archive changes project and after it is reopened", async () => {
@@ -231,11 +229,10 @@ it("does not read full history after malformed current success or a refusal othe
   }
 });
 
-it("falls back once after the old socket's validated 404 and keeps the CLI and MCP headers", async () => {
+it("reads the narrow route once and keeps the CLI and MCP headers", async () => {
   const h = await setup();
-  h.setOverride(await legacyRefusal(h));
   const compact = await h.cli("--project", "known", ...fields);
-  expect(compact.paths).toEqual(["projects", probe, "summary"]);
+  expect(compact.paths).toEqual(["projects", probe]);
   expect(compact.code).toBe(0);
   expect(JSON.parse(compact.stdout).body.groups).toEqual([{ groupId: "g", stopState: null, goal: "ship" }]);
   expect(h.requests).toEqual(compact.paths.map((path) => ({ path, client: "cli", dispatchedRun: "fixture-run" })));

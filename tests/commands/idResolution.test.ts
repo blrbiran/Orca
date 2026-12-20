@@ -49,20 +49,6 @@ describe("the CLI asks the panel to resolve ids (#732)", () => {
     const text = await cli(["requirement", "show", "g"], p.dir);
     expect([text.code, text.stderr]).toEqual([2, 'orca: id-ambiguous: group "g" matches 2: g-alpha, g-beta\n']);
   });
-
-  it("an older panel (no resolve-ids route) is resolved from its id list and group view, with its old refusals", async () => {
-    const p = await fakePanel({
-      "GET group-ids": { status: 200, body: { groupIds: ["g-alpha", "g-beta"] } },
-      "GET groups/g-alpha": { status: 200, body: { workItems: [{ taskId: "t1" }] } },
-      "GET groups/g-alpha/handoffs/t1/r-1": { status: 200, body: HANDOFF },
-    });
-    const out = await cli(["task", "handoff", "g-al", "t", "--run", "r-1", "--json"], p.dir);
-    expect(out.code, out.stderr).toBe(0);
-    // mutation: resolvePanelIds rethrows route-not-found -> exit 2 route-not-found, red
-    expect(p.requests.map((r) => r.path)).toEqual(["resolve-ids?group=g-al&task=t", "group-ids", "groups/g-alpha", "groups/g-alpha/handoffs/t1/r-1"]);
-    const miss = await cli(["group", "brief", "nope", "--json"], p.dir);
-    expect([miss.code, miss.json().status, miss.json().body.error.code]).toEqual([1, 0, "id-not-found"]);
-  });
 });
 
 describe("not found over a real panel socket (#732)", () => {

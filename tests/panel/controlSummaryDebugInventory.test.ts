@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { withReadScope } from "../../src/control/readScope.js";
 import { readOnlySnapshot } from "../../src/control/store.js";
 import { criteriaReviewsOf, escalationsOf } from "../../src/control/systemDebug.js";
-import { workHealthFacts } from "../../src/control/workHealth.js";
+import { currentWorkFacts } from "../../src/control/workHealth.js";
 import { DEBUG_PARENT_KEY } from "../../src/control/systemDebugMark.js";
 import { readControlRecovery, readControlSummary } from "../../src/panel/controlViews.js";
 import { bindControlSocket, buildControlSocketApp, controlSocketPath } from "../../src/panel/controlSocket.js";
@@ -181,7 +181,7 @@ it("counts the blocker of an archived group whose plan authority refuses the ful
       expect(summary.groups.map(group => group.groupId)).toEqual(["g"]);
       expect(summary.unreadable).toEqual([{ groupId: "unreadable-archive", reason: "recovery-blocked", requirement: false }]);
       const recovery = readControlRecovery(h.store, "test");
-      expect(workHealthFacts(summary, recovery)).toMatchObject({ totalGroups: 1, openGroups: 1, blockers: 1 });
+      expect(currentWorkFacts(summary, recovery.blockers.length)).toMatchObject({ openGroups: 1, blockers: 1 });
     });
   } finally { await h.dispose(); }
 });

@@ -1,7 +1,7 @@
 /**
  * Issue #646: a CLI write reads one group's revision, and a run-scoped write one run's group, from bounded routes -- never
- * the full `/summary` (about 1 MB at 200 archived groups) and never a walk of every group's view. An older panel's
- * route-not-found is the only way back to those sources.
+ * the full `/summary` (about 1 MB at 200 archived groups) and never a walk of every group's view. One-build spec
+ * 2026-12-20 D4': a panel without the route runs another build; its route-not-found is the answer, with the mismatch named.
  */
 import { describe, expect, it } from "vitest";
 import { readGroupIds, readGroupRevision, readRunGroup } from "../../src/commands/narrowReads.js";
@@ -38,11 +38,21 @@ describe("a group-scoped write reads its revision without the summary (#646)", (
     expect(paths).toEqual(["groups/g-new/revision"]);
   });
 
-  it("an older panel (route-not-found) is read from the summary, as before", async () => {
+  // Mutation: restore the summary fallback in readGroupRevision -> `summary` is read, red.
+  it("a panel without the route is refused by name, never read from the summary", async () => {
     const { read, paths } = recordingRead({ summary: { groups: [{ groupId: "g-old", commandRevision: 4 }] } });
-    expect(await readGroupRevision(read, "g-old")).toBe(4);
-    expect(await readGroupRevision(read, "g-gone")).toBe(0);
-    expect(paths).toEqual(["groups/g-old/revision", "summary", "groups/g-gone/revision", "summary"]);
+    await expect(readGroupRevision(read, "g-old")).rejects.toThrow("route-not-found");
+    expect(paths).toEqual(["groups/g-old/revision"]);
+  });
+
+  // A4: through the CLI the panel's 404 stays (exit 2) and says why. Mutation: drop withBuildHint -> red.
+  it("names the build mismatch when the panel has no route this command needs", async () => {
+    const w = await world({}, { "GET groups/g-alpha/revision": { status: 404, body: { error: { code: "route-not-found", message: "No control route matches this request.", commandRevision: null, evidenceIds: [], retryable: false } } } });
+    const out = await cli(["group", "start", "g-alpha"], w.dir);
+    expect(out.code).toBe(2);
+    expect(out.stdout + out.stderr).toContain("the panel runs a different Orca build than this command -- orca status names both");
+    expect(w.requests.map((r) => r.path)).not.toContain("summary");
+    expect(w.posts()).toEqual([]);
   });
 
   it("any other refusal is not read as revision 0", async () => {
@@ -50,11 +60,11 @@ describe("a group-scoped write reads its revision without the summary (#646)", (
     await expect(readGroupRevision(read, "g-x")).rejects.toThrow("store-unavailable");
   });
 
-  it("group ids come from group-ids, the summary only on an older panel", async () => {
+  it("group ids come from group-ids alone", async () => {
     expect(await readGroupIds(recordingRead({ "group-ids": { groupIds: ["a", "b"] } }).read)).toEqual(["a", "b"]);
     const old = recordingRead({ summary: { groups: [{ groupId: "a" }] } });
-    expect(await readGroupIds(old.read)).toEqual(["a"]);
-    expect(old.paths).toEqual(["group-ids", "summary"]);
+    await expect(readGroupIds(old.read)).rejects.toThrow("route-not-found");
+    expect(old.paths).toEqual(["group-ids"]);
   });
 });
 
@@ -76,12 +86,12 @@ describe("a run's group is one request (#646)", () => {
     expect(paths).toEqual(["runs/r-none/group"]);
   });
 
-  it("an older panel walks the recovery list, then group views, as before", async () => {
+  it("a panel without the route is refused by name, not walked group by group", async () => {
     const { read, paths } = recordingRead({
       recovery: { blockers: [] }, "group-ids": { groupIds: ["g-a", "g-b"] },
       "groups/g-a": { runs: [{ runId: "r-0" }] }, "groups/g-b": { runs: [{ runId: "r-1" }] },
     });
-    expect(await readRunGroup(read, "r-1")).toBe("g-b");
-    expect(paths).toEqual(["runs/r-1/group", "recovery", "group-ids", "groups/g-a", "groups/g-b"]);
+    await expect(readRunGroup(read, "r-1")).rejects.toThrow("route-not-found");
+    expect(paths).toEqual(["runs/r-1/group"]);
   });
 });

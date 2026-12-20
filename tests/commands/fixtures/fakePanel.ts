@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach } from "vitest";
 import { runRegistered } from "../../../src/commands/run.js";
+import { GROUP_LIST_SCHEMA, groupListCurrentFromSummary, projectGroupSummary } from "../../../src/control/webProtocol.js";
 import type { CommandIo } from "../../../src/commands/types.js";
 
 export interface Recorded { method: string; path: string; headers: IncomingHttpHeaders; text: string }
@@ -41,7 +42,7 @@ export async function fakePanel(routes: Record<string, Route>) {
       const key = `${req.method} ${path}`;
       const nth = counts.get(key) ?? 0;
       counts.set(key, nth + 1);
-      const route = routes[key] ?? routes[`${req.method} *`];
+      const route = routes[key] ?? (req.method === "GET" ? narrowRead(routes, path) : undefined) ?? routes[`${req.method} *`];
       const answer: Answer = route === undefined ? { status: 404, body: { error: { code: "route-not-found", message: key, commandRevision: null, evidenceIds: [], retryable: false } } } : typeof route === "function" ? route(recorded, nth) : route;
       if (answer === "drop") { req.socket.destroy(); return; }
       res.writeHead(answer.status, { "content-type": "application/json" }).end(JSON.stringify(answer.body));
@@ -50,6 +51,71 @@ export async function fakePanel(routes: Record<string, Route>) {
   await new Promise<void>((resolve) => server.listen(join(dir, "control.sock"), resolve));
   servers.push({ server, dir });
   return { dir, requests, routes };
+}
+
+const refusal = (status: number, code: string, message: string): Answer => ({ status, body: { error: { code, message, commandRevision: null, evidenceIds: [], retryable: false } } });
+/** The canned body of a GET route, read without recording it (the CLI did not ask for it). */
+function cannedBody(routes: Record<string, Route>, path: string): any {
+  const route = routes[`GET ${path}`];
+  if (route === undefined) return undefined;
+  const answer = typeof route === "function" ? route({ method: "GET", path, headers: {}, text: "" }, 0) : route;
+  return answer === "drop" || answer.status !== 200 ? undefined : answer.body;
+}
+/**
+ * One-build spec 2026-12-20 D4': the CLI reads the panel's narrow routes with no fallback to the summary, so the fake
+ * answers them the way the real panel does (src/panel/idResolution.ts, controlApi.ts), from the canned summary and group
+ * views a case already gives. A case that names one of these routes itself keeps its own answer; a case with no data for
+ * it gets the wildcard or route-not-found as before.
+ */
+function narrowRead(routes: Record<string, Route>, path: string): Answer | undefined {
+  const [route, query = ""] = path.split("?") as [string, string?];
+  const summaryGroups = (cannedBody(routes, "summary")?.groups ?? []) as Array<{ groupId: string; commandRevision?: number }>;
+  const viewIds = Object.keys(routes).flatMap((key) => /^GET groups\/([^/?]+)$/.exec(key)?.[1] ?? []);
+  const groupIds = [...new Set([...summaryGroups.map((group) => group.groupId), ...viewIds])];
+  const view = (groupId: string): any => cannedBody(routes, `groups/${groupId}`);
+  const runsOf = (groupId: string): Array<{ runId: string }> => view(groupId)?.runs ?? [];
+  const canned = cannedBody(routes, "summary");
+  // The real panel's summary always carries these and lists groups in id order; a case's canned one may not.
+  const summary = canned === undefined ? undefined : { resetRequired: true, dispatchBlocked: false, ...canned,
+    groups: [...(canned.groups ?? [])].map((group: { groupId: string }) => ({ projectionSeq: 1, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0, ...group })).sort((a, b) => (a.groupId < b.groupId ? -1 : a.groupId > b.groupId ? 1 : 0)) };
+  if (summary !== undefined && route === "group-list-current") return { status: 200, body: groupListCurrentFromSummary(summary) };
+  if (summary !== undefined && route === "group-list") {
+    const fields = new Set(["groupId", ...(new URLSearchParams(query).get("fields") ?? "").split(",")]);
+    return { status: 200, body: { ...summary, schema: GROUP_LIST_SCHEMA, groups: summary.groups.map((group: { groupId: string }) => projectGroupSummary(group, fields)) } };
+  }
+  if (groupIds.length === 0) return undefined;
+  if (route === "group-ids") return { status: 200, body: { schema: "orca-control-group-ids-v1", groupIds } };
+  if (route === "resolve-ids") {
+    const params = new URLSearchParams(query);
+    const match = (given: string, ids: string[]): string | Answer => {
+      if (ids.includes(given)) return given;
+      const hits = ids.filter((id) => id.startsWith(given));
+      return hits.length === 1 ? hits[0]! : hits.length > 1 ? refusal(409, "id-ambiguous", `${given} matches ${hits.join(", ")}`) : "";
+    };
+    const group = match(params.get("group") ?? "", groupIds);
+    if (typeof group !== "string") return group;
+    if (group === "") return refusal(404, "group-not-found", `no group ${JSON.stringify(params.get("group"))}`);
+    const task = params.get("task");
+    if (task === null) return { status: 200, body: { schema: "orca-resolved-ids-v1", groupId: group } };
+    const taskId = match(task, ((view(group)?.workItems ?? []) as Array<{ taskId: string }>).map((item) => item.taskId));
+    if (typeof taskId !== "string") return taskId;
+    if (taskId === "") return refusal(404, "task-not-found", `no task ${JSON.stringify(task)} in group ${group}`);
+    return { status: 200, body: { schema: "orca-resolved-ids-v1", groupId: group, taskId } };
+  }
+  const revision = /^groups\/([^/]+)\/revision$/.exec(route);
+  if (revision !== null) {
+    const groupId = decodeURIComponent(revision[1]!);
+    const known = summaryGroups.find((group) => group.groupId === groupId)?.commandRevision ?? view(groupId)?.summary?.commandRevision;
+    return known === undefined ? refusal(404, "group-not-found", "No control group was found.") : { status: 200, body: { groupId, commandRevision: known } };
+  }
+  const run = /^runs\/([^/]+)(\/group)?$/.exec(route);
+  if (run !== null) {
+    const runId = decodeURIComponent(run[1]!);
+    const groupId = groupIds.find((id) => runsOf(id).some((entry) => entry.runId === runId));
+    if (groupId === undefined) return refusal(404, "run-not-found", `no run ${runId}`);
+    return { status: 200, body: run[2] !== undefined ? { groupId } : { groupId, run: runsOf(groupId).find((entry) => entry.runId === runId) } };
+  }
+  return undefined;
 }
 
 /**

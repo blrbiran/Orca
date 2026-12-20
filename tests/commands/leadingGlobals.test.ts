@@ -13,7 +13,7 @@ const RAW: Record<string, unknown> = {
   "group-list-current": { schema: "orca-control-group-list-current-v1", epoch: "e", changeSeq: 5, dispatchBlocked: false,
     totalGroups: 1, archivedGroups: 0, closedGroups: 0, groups: [{ groupId: "g-alpha", repoId: "repo-1", state: "running",
       commandRevision: 5, projectionSeq: 5, stopMode: null, stopState: null, claimBlocked: false, recoveryBlockerCount: 0, executionPending: true }] },
-  "summary": { schema: "orca-control-summary-v1", groups: [{ groupId: "g-alpha", state: "running", commandRevision: 5 }] },
+  "summary": { schema: "orca-control-summary-v1", epoch: "e", changeSeq: 5, groups: [{ groupId: "g-alpha", repoId: "repo-1", state: "running", commandRevision: 5 }] },
   "projects": { source: "command-line", projects: [{ projectKey: "proj", name: "proj", path: "/repos/proj", controlRepoId: "repo-1" }] },
   "repositories/repo-1/workspace": { schema: "orca-repository-workspace-v1", repoId: "repo-1", workspaceMode: "worktree", revision: 7 },
   "groups/g-alpha": { schema: "orca-control-group-v1", summary: { groupId: "g-alpha", repoId: "repo-1", state: "running", commandRevision: 5 }, workItems: [], runs: [] },

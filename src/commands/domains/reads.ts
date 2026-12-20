@@ -8,8 +8,7 @@ import { confirmWait } from "../confirmWait.js";
 import { stripVTControlCharacters } from "node:util";
 import { EntryRejection } from "../../entry/envelope.js";
 import type { GroupSummaryField } from "../../control/webProtocol.js";
-import { readFailureCode, readRunGroup, resolveGroupId } from "../narrowReads.js";
-import { PanelAnswer } from "../panelAnswer.js";
+import { readFailureCode, resolveGroupId } from "../narrowReads.js";
 import { ProjectNotMounted } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, CUT_HINT, field, isoTime, scalarText, text } from "./format.js";
@@ -296,22 +295,6 @@ interface GroupView { summary: { groupId: string; repoId?: string; state?: strin
 interface Summary { groups: Array<{ groupId: string; repoId?: string; state?: string; storedState?: string; commandRevision?: number; goal?: string; counts?: { running?: number; blocked?: number; done?: number; idle?: number; waiting?: number; settling?: number }; completion?: { done: number; total: number }; stopState?: string | null; overGrant?: boolean; archived?: boolean; archiveKind?: "archived" | "closed" }> }
 
 /**
- * Spec §14 R6: the group holding a run -- the one --group names, else the run's own (narrowReads.ts readRunGroup).
- * Tester follow-up E §3 (#242): a named group must list the run too; no server route takes a group and a run together,
- * so this is the only membership check, and it runs before the run's activity or evidence is read.
- */
-async function groupOfRun(context: WriteContext, runId: string): Promise<string> {
-  const named = context.args.flags.group;
-  if (typeof named === "string") {
-    const groupId = await resolveGroupId(context.read, named);
-    const view = await context.read(`groups/${groupId}`) as GroupView;
-    if (!view.runs.some((run) => run.runId === runId)) throw new EntryRejection("run-not-found", `run ${runId} is not in group ${groupId}`);
-    return groupId;
-  }
-  return readRunGroup(context.read, runId);
-}
-
-/**
  * Tester #374 (c): the run `run show` located in its paths step, for its compose, keyed by the call's context (the MCP
  * server runs tool calls concurrently in one process; review I1).
  */
@@ -321,16 +304,10 @@ type RunEntry = { groupId: string; run?: unknown; unreadable?: UnreadableRunEntr
 /**
  * Tester #374 (c): a run's entry by its id (GET runs/:runId) -- a clarifying group's requirement call included, whose group
  * view is refused -- with no scan of the groups. A named --group must hold the run (#242), checked before the activity or
- * evidence is read. A panel without that route (an older one, route-not-found) is read as before: the group view.
+ * evidence is read.
  */
 async function runEntryOf(context: WriteContext, runId: string): Promise<RunEntry> {
-  let entry: RunEntry;
-  try { entry = await context.read(`runs/${runId}`) as RunEntry; }
-  catch (error) {
-    if (readFailureCode(error) !== "route-not-found") throw error;
-    const groupId = await groupOfRun(context, runId);
-    return { groupId, run: (await context.read(`groups/${groupId}`) as GroupView).runs.find((run) => run.runId === runId) };
-  }
+  const entry = await context.read(`runs/${runId}`) as RunEntry;
   const named = context.args.flags.group;
   if (typeof named === "string") {
     const groupId = await resolveGroupId(context.read, named);
@@ -586,23 +563,9 @@ async function listFields(c: WriteContext): Promise<ReadonlySet<GroupSummaryFiel
 
 const GROUP_LIST_TEXT_FIELDS = ["repoId", "state", "storedState", "commandRevision", "goal", "counts", "completion", "stopState", "overGrant", "archived", "archiveKind"] as const satisfies readonly GroupSummaryField[];
 
-async function groupListProbe(context: WriteContext, path: string): Promise<{ body: unknown } | null> {
-  try {
-    return { body: await context.read(path, { rejectIncompleteResponse: true }) };
-  } catch (error) {
-    if (!(error instanceof PanelAnswer) || error.response.status !== 404) throw error;
-    const { commandErrorBodySchema } = await import("../../control/webProtocol.js");
-    const refusal = commandErrorBodySchema.safeParse(error.response.body);
-    if (!refusal.success || refusal.data.error.code !== "route-not-found") throw error;
-    return null;
-  }
-}
-
 async function readCompactGroupList(context: WriteContext, fields: ReadonlySet<GroupSummaryField>): Promise<Summary> {
   const { groupListResponseSchema } = await import("../../control/webProtocol.js");
-  const found = await groupListProbe(context, `group-list?fields=${encodeURIComponent([...fields].join(","))}`);
-  if (found === null) return await context.read("summary") as Summary;
-  const {body} = found;
+  const body = await context.read(`group-list?fields=${encodeURIComponent([...fields].join(","))}`, { rejectIncompleteResponse: true });
   if (!groupListResponseSchema(fields).safeParse(body).success) {
     throw new EntryRejection("control-cli-response-invalid", "the panel answered group-list with an invalid response");
   }
@@ -612,32 +575,17 @@ async function readCompactGroupList(context: WriteContext, fields: ReadonlySet<G
 }
 
 async function readCurrentGroupList(context: WriteContext, repoId: string | undefined): Promise<unknown> {
-  const { controlSummarySchema, groupListCurrentResponseSchema, groupListCurrentFromSummary, groupListCurrentBody } = await import("../../control/webProtocol.js");
-  const found = await groupListProbe(context, "group-list-current");
-  let body: unknown;
-  if (found === null) {
-    const legacy = controlSummarySchema.safeParse(await context.read("summary", { rejectIncompleteResponse: true }));
-    if (!legacy.success || !legacy.data.resetRequired) {
-      throw new EntryRejection("control-cli-response-invalid", "the old panel did not answer with a complete group summary");
-    }
-    body = groupListCurrentFromSummary(legacy.data);
-  } else body = found.body;
-  const parsed = groupListCurrentResponseSchema.safeParse(body);
+  const { groupListCurrentResponseSchema, groupListCurrentBody } = await import("../../control/webProtocol.js");
+  const parsed = groupListCurrentResponseSchema.safeParse(await context.read("group-list-current", { rejectIncompleteResponse: true }));
   if (!parsed.success) throw new EntryRejection("control-cli-response-invalid", "the panel answered group-list-current with an invalid response");
   return repoId === undefined ? parsed.data : groupListCurrentBody(parsed.data,parsed.data.groups.filter(group => group.repoId === repoId));
 }
 
 async function readGroupList(context: WriteContext): Promise<unknown> {
   const repoId = context.args.global.project === undefined ? undefined : (await context.project()).repoId;
-  const full = context.args.flags.full === true;
-  if (full && (!context.args.global.json || context.args.flags.fields !== undefined)) {
-    throw new EntryRejection("control-cli-argument-invalid", "--full requires --json and cannot be combined with --fields");
-  }
   const keep = await listFields(context);
   let body: Summary;
-  if (full) {
-    body = await context.read("summary") as Summary;
-  } else if (context.args.global.json && keep === null) {
+  if (context.args.global.json && keep === null) {
     return readCurrentGroupList(context,repoId);
   } else {
     const fields = new Set<GroupSummaryField>(keep ?? GROUP_LIST_TEXT_FIELDS);
@@ -976,10 +924,9 @@ export const READ_ROWS: CommandDef[] = [
     } }),
   // Issue 151: every group by default (spec §4); with --project, only that project's groups.
   read({ domain: "group", action: "list", summary: "every group (with --project, that project's); default JSON is a versioned inventory with id, repository and state only for archived/closed groups",
-    paths: () => [], // The composed read probes the compact route before deciding whether to read summary.
-    flags: [{ name: "full", type: "boolean", summary: "with --json: keep the complete legacy summary, including archive details" },
-      { name: "fields", type: "string", summary: "with --json: keep only these comma-separated fields of each group (groupId is always kept), e.g. state,completion" }],
-    examples: ["orca group list", "orca group list --json --fields state,completion,counts", "orca group list --json --full"],
+    paths: () => [], // The composed read picks group-list-current (--json) or group-list (text, --fields).
+    flags: [{ name: "fields", type: "string", summary: "with --json: keep only these comma-separated fields of each group (groupId is always kept), e.g. state,completion" }],
+    examples: ["orca group list", "orca group list --json --fields state,completion,counts"],
     compose: (_bodies, context) => readGroupList(context),
     format: groupList }),
   // #664: groups whose repoId no registered project owns (a removed project leaves its history behind). Read-only and

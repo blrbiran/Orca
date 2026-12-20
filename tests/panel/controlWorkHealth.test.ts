@@ -26,25 +26,26 @@ import { overSocket } from "./fixtures/socketPanel.js";
 const exec = promisify(execFile);
 const checkout = resolve(import.meta.dirname, "../..");
 const base = "/api/control/";
-const absent = { status: 404, body: { error: { code: "route-not-found" } } };
-const canonicalAbsent = { status: 404, body: { error: { code: "route-not-found", message: "old peer", commandRevision: null, evidenceIds: [], retryable: false } } };
+const routeNotFound = { error: { code: "route-not-found", message: "old peer", commandRevision: null, evidenceIds: [], retryable: false } };
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-async function setup({ epoch = "test-epoch", configured = true, indexed = false, trace = false, current = false } = {}, existing?: Awaited<ReturnType<typeof webFixture>>) {
+type Override = { status: number; body: unknown } | "bad-json" | "timeout" | "drop" | "truncate" | undefined;
+
+async function setup({ epoch = "test-epoch", configured = true, indexed = false, trace = false } = {}, existing?: Awaited<ReturnType<typeof webFixture>>) {
   const fixture = existing ?? await webFixture(profileSnapshot(), [{ taskId: "a" }], { storeNow: () => 1_700_000_000_000 });
   cleanups.push(fixture.dispose);
   const { store, root } = fixture;
   const counters = trace ? installControlReadCounters(store) : undefined;
   if (counters) cleanups.push(async () => counters.restore());
   const requests: string[] = [];
-  let override: { status: number; body: unknown } | "bad-json" | "timeout" | "drop" | "truncate" | undefined;
+  // One-build spec D4': the CLI reads only work-health-v2; the override replaces the panel's answer to that route.
+  let override: Override;
   const app = express();
-  let currentOverride: typeof override;
   app.use((req, res, next) => {
     const path = req.path.slice(base.length);
     requests.push(path);
-    const answer = path === "work-health-v2" ? current ? currentOverride : canonicalAbsent : path === "work-health" ? override : undefined;
+    const answer = path === "work-health-v2" ? override : undefined;
     if (answer === undefined) return next();
     if (answer === "bad-json") { res.status(200).type("json").send("{"); return; }
     if (answer === "timeout") return;
@@ -78,26 +79,32 @@ async function setup({ epoch = "test-epoch", configured = true, indexed = false,
     return { ...result, requests: [...requests] };
   }
   return { ...fixture, cli, deps, counters, get: (path: string) => overSocket(socket.path, "GET", base + path),
-    setOverride: (answer: typeof override) => { override = answer; }, setCurrentOverride: (answer: typeof currentOverride) => { currentOverride = answer; } };
+    setOverride: (answer: Override) => { override = answer; } };
 }
 
-const compactEmpty = { schema: "orca-control-work-health-v1", totalGroups: 0, openGroups: 0, blocked: 0,
-  stopped: 0, refused: 0, blockers: 0, needsYou: 0, dispatchBlocked: false, confirming: [] };
-const healthReads = (requests: string[]) => requests.filter((path) => ["summary", "recovery", "work-health"].includes(path));
+const v2Empty = { schema: "orca-control-work-health-v2", openGroups: 0, blocked: 0, stopped: 0, refused: 0, blockers: 0,
+  needsYou: 0, dispatchBlocked: false, confirming: [], unreadableGroups: 0, blockersIncomplete: false };
+/** Every health-related read the CLI made: D4' allows exactly one, work-health-v2, with no history-wide fallback. */
+const healthReads = (requests: string[]) => requests.filter((path) => ["summary", "recovery"].includes(path) || path.startsWith("work-health"));
 const healthLines = (text: string) => text.split("\n").filter((line) => /^(ok|warn|fail) (work|panel):/.test(line));
+const panelFact = (h: Awaited<ReturnType<typeof setup>>, groups: number) =>
+  `answering on ${controlSocketPath(h.store.stateDir)} (${groups} current group${groups === 1 ? "" : "s"}; history not checked)`;
 
-async function parity(h: Awaited<ReturnType<typeof setup>>, args: string[], legacyReads = ["summary", "recovery"]) {
-  h.setOverride(absent);
-  const { requests: fallbackReads, ...legacy } = await h.cli(...args);
-  h.setOverride(undefined);
-  const { requests: compactReads, ...compact } = await h.cli(...args);
-  expect(compact).toEqual(legacy);
-  expect(healthReads(compactReads)).toEqual(["work-health"]);
-  expect(healthReads(fallbackReads)).toEqual(["work-health", ...legacyReads]);
-  return legacy;
+/** status and status --json each make the one V2 read; the JSON form carries the same checks as the text form. */
+async function statusReads(h: Awaited<ReturnType<typeof setup>>) {
+  const text = await h.cli("status");
+  const json = await h.cli("status", "--json");
+  expect(healthReads(text.requests)).toEqual(["work-health-v2"]);
+  expect(healthReads(json.requests)).toEqual(["work-health-v2"]);
+  expect(json.stdout.trim().split("\n")).toHaveLength(1);
+  const checks = JSON.parse(json.stdout).body.checks as Array<{ level: string; subject: string; fact: string }>;
+  expect(checks.filter(({ subject }) => subject === "panel" || subject === "work").map(({ level, subject, fact }) => `${level} ${subject}: ${fact}`))
+    .toEqual(healthLines(text.stdout));
+  expect(json.code).toBe(text.code);
+  return { text, json, checks };
 }
 
-it("sends one compact read and keeps complete text and JSON across ordered waits and terminal groups", async () => {
+it("sends one current-work read and keeps complete text and JSON across ordered waits and terminal groups", async () => {
   const h = await setup();
   for (const id of ["z-limited", "archived", "closed", "hidden", "unreadable"]) h.importDeferred(id);
   h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',1000000) WHERE id IN ('g','z-limited')").run();
@@ -114,19 +121,18 @@ it("sends one compact read and keeps complete text and JSON across ordered waits
   expect(JSON.parse(summary.text).groups.map(({ groupId }: { groupId: string }) => groupId)).toEqual(["archived", "closed", "g", "z-limited"]);
   expect(JSON.parse(recovery.text).blockers).toHaveLength(4);
 
-  const text = await parity(h, ["status"]);
-  expect(text.code).toBe(0);
-  expect(healthLines(text.stdout)).toEqual([
-    `ok panel: answering on ${controlSocketPath(h.store.stateDir)} (4 groups)`,
-    "warn work: 2 groups, 0 blocked tasks, 0 stopped, 0 refused persistently, 2 recovery blockers, 2 needing you (g has a token limit, so Orca does not confirm it: confirm to start: orca group confirm g; z-limited has a token limit, so Orca does not confirm it: confirm to start: orca group confirm z-limited): work is waiting on a person -- read: orca recovery list, orca group list",
-  ]);
-  const json = await parity(h, ["status", "--json"]);
-  expect(json.stdout.trim().split("\n")).toHaveLength(1);
-  const compact = await h.get("work-health");
+  const compact = await h.get("work-health-v2");
   expect(compact.status).toBe(200);
-  expect(JSON.parse(compact.text)).toEqual({ ...compactEmpty, totalGroups: 4, openGroups: 2, blockers: 2, needsYou: 2,
+  expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 2, blockers: 2, needsYou: 2, unreadableGroups: 1,
     confirming: [{ groupId: "g", reason: "limited" }, { groupId: "z-limited", reason: "limited" }] });
   expect(Buffer.byteLength(compact.text)).toBeLessThan(Buffer.byteLength(summary.text) + Buffer.byteLength(recovery.text));
+
+  const { text } = await statusReads(h);
+  expect(text.code).toBe(0);
+  expect(healthLines(text.stdout)).toEqual([
+    `ok panel: ${panelFact(h, 2)}`,
+    "warn work: 2 groups, 0 blocked tasks, 0 stopped, 0 refused persistently, 2 recovery blockers, 2 needing you (g has a token limit, so Orca does not confirm it: confirm to start: orca group confirm g; z-limited has a token limit, so Orca does not confirm it: confirm to start: orca group confirm z-limited); current-work inspection incomplete (1 unreadable group, recovery blockers verified): work is waiting on a person -- see the panel Overview",
+  ]);
 });
 
 const confirmEstimateQuery = "SELECT 1 FROM estimates WHERE group_id=? AND state IN ('running','start-unknown') LIMIT 1";
@@ -141,17 +147,17 @@ async function confirmationDraft(trace = false) {
 
 const draftOf = (body: { groups: Array<{ groupId: string }> }) => body.groups.find(group => group.groupId === "draft");
 
-it.each([false, true])("uses one confirmation observation per decorated V1 response (defaults missing: %s)", async missing => {
+it.each([false, true])("uses one confirmation observation per decorated response (defaults missing: %s)", async missing => {
   const h = await confirmationDraft(true);
   const counters = h.counters!;
   const defaults = h.deps.service!.deps.defaults();
   h.deps.service!.deps.defaults = () => missing ? null : defaults;
-  for (const route of ["summary", "groups", "group-list?fields=awaitingConfirm,needsYou", "open-groups", "work-health"]) {
+  for (const route of ["summary", "groups", "group-list?fields=awaitingConfirm,needsYou", "open-groups", "work-health-v2"]) {
     counters.reset();
     const result = await h.get(route);
     expect(result.status, route).toBe(200);
     const body = JSON.parse(result.text);
-    if (route === "work-health") {
+    if (route === "work-health-v2") {
       expect(body).toMatchObject({ needsYou: missing ? 1 : 0, confirming: missing ? [{ groupId: "draft", reason: "defaults-missing" }] : [] });
     } else {
       const draft = draftOf(body);
@@ -227,7 +233,7 @@ it("keeps earlier and global attention when a later draft fails after emitting a
   expect(initial.groups).toContainEqual(expect.objectContaining({ groupId: "late", needsYou: true }));
   expect(groupNeedsYou(store, "late", undefined, defaults)).toBe(true);
   expect(groupNeedsYou(store, "history", undefined, defaults)).toBe(false);
-  expect((await h.get("work-health")).status).toBe(200);
+  expect((await h.get("work-health-v2")).status).toBe(200);
 
   expect(store.db.prepare("INSERT INTO spend_cap_blocks(group_id,body) VALUES ('late','{')").run().changes).toBe(1);
   const after = await h.get("overview");
@@ -254,11 +260,11 @@ it("leaves final attention schema refusal outside the per-group recovery boundar
   const before = await h.get("overview");
   expect(before.status).toBe(200);
   expect(JSON.parse(before.text).steps).toContainEqual(expect.objectContaining({ kind: "integration-review", reason: "repair the target", groupId: "g" }));
-  expect(JSON.parse((await h.get("work-health")).text)).toMatchObject({ needsYou: 1 });
+  expect(JSON.parse((await h.get("work-health-v2")).text)).toMatchObject({ needsYou: 1 });
   block("");
   expect(groupNeedsYou(store, "g")).toBe(true);
   const overview = await h.get("overview");
-  const health = await h.get("work-health");
+  const health = await h.get("work-health-v2");
   expect(overview.status).not.toBe(200);
   expect(health).toEqual(overview);
 });
@@ -317,6 +323,7 @@ const membershipQueries = (counters: NonNullable<Awaited<ReturnType<typeof setup
     if (method !== "all") return [];
     if (sql.includes("FROM main.derived_group_membership AS m")) return ["indexed"];
     if (sql.includes("AS mark") && sql.includes("FROM main.groups g ORDER BY")) return ["live"];
+    if (sql.includes("AS mark") && sql.includes("FROM groups g WHERE") && sql.includes("ORDER BY g.id")) return ["live"];
     return [];
   });
 
@@ -332,7 +339,7 @@ it.each(modes)("keeps blockers for unreadable archives in $mode mode despite ter
     insertBlocker.run(id, id);
   }
   if (indexed) installMembership(h.store);
-  async function witness(archived: string[], unreadable: Array<{ groupId: string; reason: string; requirement: boolean }>, totalGroups: number, blockers: number) {
+  async function witness(archived: string[], unreadable: Array<{ groupId: string; reason: string; requirement: boolean }>, blockers: number, blockersIncomplete: boolean) {
     const summary = await h.get("summary");
     expect(summary.status).toBe(200);
     const view = JSON.parse(summary.text);
@@ -344,37 +351,38 @@ it.each(modes)("keeps blockers for unreadable archives in $mode mode despite ter
     expect(JSON.parse(recovery.text).blockers.map(({ groupId, scope }: { groupId: string; scope: string }) => [groupId, scope]))
       .toEqual([["archive-plan", "group"], ["archive-proposal", "group"]]);
     counters.reset();
-    const compact = await h.get("work-health");
-    expect(membershipQueries(counters)).toEqual(indexed ? ["indexed", "indexed"] : ["live", "live"]);
+    const compact = await h.get("work-health-v2");
+    expect(membershipQueries(counters)).toEqual(indexed ? ["indexed"] : ["live"]);
     expect(compact.status).toBe(200);
-    expect(JSON.parse(compact.text)).toEqual({ ...compactEmpty, totalGroups, openGroups: 1, blockers, needsYou: 1,
+    // An unreadable archive is not a current group, but its blocker is counted and the scan says it could not be verified.
+    expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 1, blockers, blockersIncomplete, needsYou: 1,
       confirming: [{ groupId: "g", reason: "limited" }] });
     if (indexed) expect(db.prepare("SELECT id,membership FROM derived_group_membership ORDER BY id").all()).toEqual([
       { id: "archive-plan", membership: "archived" }, { id: "archive-proposal", membership: "archived" }, { id: "g", membership: "open" },
     ]);
-    const status = await parity(h, ["status", "--json"]);
+    const { json: status, checks } = await statusReads(h);
     expect(status.code).toBe(0);
-    expect(JSON.parse(status.stdout).body.checks).toEqual(expect.arrayContaining([
-      { level: "ok", subject: "panel", fact: `answering on ${controlSocketPath(h.store.stateDir)} (${totalGroups} groups)` },
+    expect(checks).toEqual(expect.arrayContaining([
+      { level: "ok", subject: "panel", fact: panelFact(h, 1) },
       { level: "warn", subject: "work", fact: expect.stringContaining(`, ${blockers} recovery blocker${blockers === 1 ? "" : "s"}, 1 needing you`) },
     ]));
     // Independently prove whose blocker survived: deleting the unreadable group's blocker leaves the readable archive's.
     for (const { groupId } of unreadable) {
       expect(db.prepare("DELETE FROM recovery_blockers WHERE id=?").run(groupId).changes).toBe(1);
-      const withoutUnreadableBlocker = await h.get("work-health");
+      const withoutUnreadableBlocker = await h.get("work-health-v2");
       expect(withoutUnreadableBlocker.status).toBe(200);
-      expect(JSON.parse(withoutUnreadableBlocker.text)).toEqual({ ...JSON.parse(compact.text), blockers: 0 });
+      expect(JSON.parse(withoutUnreadableBlocker.text)).toEqual({ ...JSON.parse(compact.text), blockers: 0, blockersIncomplete: false });
       insertBlocker.run(groupId, groupId);
     }
   }
-  await witness(["archive-plan", "archive-proposal"], [], 3, 0);
+  await witness(["archive-plan", "archive-proposal"], [], 0, false);
   const plan = db.prepare(`SELECT hash,group_id,body FROM execution_snapshots
     WHERE hash=(SELECT json_extract(body,'$.planHash') FROM groups WHERE id='archive-plan')`).get()!;
   expect(db.prepare("DELETE FROM execution_snapshots WHERE hash=?").run(plan.hash!).changes).toBe(1);
-  await witness(["archive-proposal"], [{ groupId: "archive-plan", reason: "recovery-blocked", requirement: false }], 2, 1);
+  await witness(["archive-proposal"], [{ groupId: "archive-plan", reason: "recovery-blocked", requirement: false }], 1, true);
   db.prepare("INSERT INTO execution_snapshots(hash,group_id,body) VALUES (?,?,?)").run(plan.hash!, plan.group_id!, plan.body!);
   expect(db.prepare("UPDATE budget_proposals SET body=' '||body WHERE group_id='archive-proposal'").run().changes).toBe(1);
-  await witness(["archive-plan"], [{ groupId: "archive-proposal", reason: "proposal-noncanonical", requirement: false }], 2, 1);
+  await witness(["archive-plan"], [{ groupId: "archive-proposal", reason: "proposal-noncanonical", requirement: false }], 1, true);
 });
 
 it.each(modes)("falls back to the review problem when overview rejects work ownership in $mode mode", async ({ indexed }) => {
@@ -400,48 +408,14 @@ it.each(modes)("falls back to the review problem when overview rejects work owne
   expect(view.groups[0]).toMatchObject({ groupId: "g", groupProblem: { code: "requirement-review-not-passed:unfunded", why: "unfunded" } });
   expect(view.groups[0]).toHaveProperty("needsYou", true); // #668
   h.counters!.reset();
-  const compact = await h.get("work-health");
-  expect(membershipQueries(h.counters!)).toEqual(indexed ? ["indexed", "indexed"] : ["live", "live"]);
+  const compact = await h.get("work-health-v2");
+  expect(membershipQueries(h.counters!)).toEqual(indexed ? ["indexed"] : ["live"]);
   expect(compact.status).toBe(200);
-  expect(JSON.parse(compact.text)).toEqual({ ...compactEmpty, totalGroups: 1, openGroups: 1, needsYou: 1 });
-  const status = await parity(h, ["status"]);
+  // The group whose work ownership the overview rejects stays a current group (via its review problem) and is named unreadable.
+  expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 1, needsYou: 1, unreadableGroups: 1 });
+  const { text: status } = await statusReads(h);
   expect(status.code).toBe(0);
   expect(healthLines(status.stdout)[1]).toMatch(/^warn work: 1 group, .*0 recovery blockers, 1 needing you/);
-});
-
-it.each(modes)("refuses before starting recovery if an archive has malformed pending decision bytes in $mode mode", async ({ indexed }) => {
-  const h = await setup({ indexed, trace: true });
-  const { db } = h.store;
-  const counters = h.counters!;
-  h.importDeferred("archive", "archive-repo");
-  archive(h, "archive");
-  db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('past','archive','a',1,0,'{}')").run();
-  db.prepare(`INSERT INTO pending_decisions(id,group_id,run_id,ledger_run,entry_index,state,body)
-    VALUES ('pending','archive','past','ledger',0,'pending','{}')`).run();
-  if (indexed) installMembership(h.store);
-  const baseline = await h.get("summary");
-  expect(baseline.status).toBe(200);
-  expect(JSON.parse(baseline.text).groups).toContainEqual(expect.objectContaining({ groupId: "archive", archived: true }));
-  const recoveryStarted = () => counters.snapshot().executions.some(({ sql }) =>
-    sql === "SELECT group_id,kind FROM scheduler_wakes WHERE delivered=0 ORDER BY rowid");
-  counters.reset();
-  expect((await h.get("work-health")).status).toBe(200);
-  expect(membershipQueries(counters)).toEqual(indexed ? ["indexed", "indexed"] : ["live", "live"]);
-  expect(recoveryStarted()).toBe(true);
-  expect(db.prepare("UPDATE pending_decisions SET body='{' WHERE id='pending'").run().changes).toBe(1);
-  const summary = await h.get("summary");
-  expect(summary.status).toBe(400);
-  expect(JSON.parse(summary.text).error).toMatchObject({ code: "control-non-json-payload", message: "The command body is not valid V1 JSON." });
-  counters.reset();
-  expect(await h.get("work-health")).toEqual(summary);
-  expect(membershipQueries(counters)).toEqual([]);
-  expect(recoveryStarted()).toBe(false);
-  const status = await parity(h, ["status"], ["summary"]);
-  expect(status.code).toBe(1);
-  expect(healthLines(status.stdout)).toEqual([
-    `fail panel: ${controlSocketPath(h.store.stateDir)} answered 400`,
-    "warn work: unknown: the panel answered summary 400",
-  ]);
 });
 
 it("enumerates the complete summary universe once, only for full, forced and reset scopes", async () => {
@@ -484,49 +458,16 @@ it("enumerates the complete summary universe once, only for full, forced and res
   });
 });
 
-it.each(["ownerless global blocker", "corrupt deferred wake"])("keeps the successful panel line when legacy recovery refuses a %s", async (failure) => {
-  const h = await setup({ configured: false });
-  const db = h.store.db;
-  db.prepare("INSERT INTO recovery_blockers(id,group_id,scope,code,body) VALUES ('owned','g','group','fixture','{\"evidenceIds\":[]}')").run();
-  if (failure === "ownerless global blocker") {
-    db.prepare("INSERT INTO recovery_blockers(id,group_id,scope,code,body) VALUES ('ownerless',NULL,'global','fixture','{\"evidenceIds\":[]}')").run();
-    expect(JSON.parse((await h.get("overview")).text).steps).toContainEqual(expect.objectContaining({ groupId: null, reason: "fixture" }));
-  } else {
-    h.importDeferred("corrupt");
-    db.prepare("UPDATE groups SET body='{' WHERE id='corrupt'").run();
-    db.prepare("INSERT INTO scheduler_wakes(id,group_id,kind,body,delivered) VALUES ('broken-wake','corrupt','resume','{}',0)").run();
-  }
-  h.store.dispatchBlocked = true;
-  expect((await h.get("recovery")).status).toBe(failure === "ownerless global blocker" ? 423 : 400);
-  const legacy = await parity(h, ["status"]);
-  expect(legacy.code).toBe(0);
-  expect(healthLines(legacy.stdout)).toEqual([
-    `ok panel: answering on ${controlSocketPath(h.store.stateDir)} (1 group)`,
-    "warn work: 1 group, 0 blocked tasks, 0 stopped, 0 refused persistently, 0 recovery blockers, 1 needing you (dispatch blocked): work is waiting on a person -- read: orca recovery list, orca group list",
-  ]);
-  expect(JSON.parse((await h.get("work-health")).text)).toEqual({ ...compactEmpty, totalGroups: 1, openGroups: 1, needsYou: 1, dispatchBlocked: true });
-});
-
-it("keeps the legacy summary failure status and never reads recovery after it", async () => {
-  const h = await setup({ epoch: "" });
-  const summary = await h.get("summary");
-  expect(summary.status).toBe(423);
-  const result = await parity(h, ["status"], ["summary"]);
-  expect(result.code).toBe(1);
-  expect(healthLines(result.stdout)).toEqual([
-    `fail panel: ${controlSocketPath(h.store.stateDir)} answered 423`,
-    "warn work: unknown: the panel answered summary 423",
-  ]);
-  expect(await h.get("work-health")).toEqual(summary);
-});
-
 it.each([
-  { name: "denied with the fallback code", answer: { status: 403, body: absent.body }, panel: "answered 403" },
+  { name: "a route-not-found answer", answer: { status: 404, body: routeNotFound }, panel: "answered 404" },
+  { name: "denied with the route-not-found code", answer: { status: 403, body: routeNotFound }, panel: "answered 403" },
   { name: "404 with a different code", answer: { status: 404, body: { error: { code: "group-not-found" } } }, panel: "answered 404" },
   { name: "404 with no code", answer: { status: 404, body: {} }, panel: "answered 404" },
-  { name: "a forged success from another schema", answer: { status: 200, body: { ...compactEmpty, schema: "orca-control-summary-v1" } }, panel: "control-cli-response-invalid" },
-  { name: "an unsafe count", answer: { status: 200, body: { ...compactEmpty, blocked: Number.MAX_SAFE_INTEGER + 1 } }, panel: "control-cli-response-invalid" },
-  { name: "extra fields", answer: { status: 200, body: { ...compactEmpty, groups: [] } }, panel: "control-cli-response-invalid" },
+  { name: "a forged success from another schema", answer: { status: 200, body: { ...v2Empty, schema: "orca-control-work-health-v1" } }, panel: "control-cli-response-invalid" },
+  { name: "a V1 body without the V2 fields", answer: { status: 200, body: { schema: "orca-control-work-health-v2", totalGroups: 0, openGroups: 0, blocked: 0,
+    stopped: 0, refused: 0, blockers: 0, needsYou: 0, dispatchBlocked: false, confirming: [] } }, panel: "control-cli-response-invalid" },
+  { name: "an unsafe count", answer: { status: 200, body: { ...v2Empty, blocked: Number.MAX_SAFE_INTEGER + 1 } }, panel: "control-cli-response-invalid" },
+  { name: "extra fields", answer: { status: 200, body: { ...v2Empty, groups: [] } }, panel: "control-cli-response-invalid" },
   { name: "a malformed JSON answer", answer: "bad-json" as const, panel: "control-cli-response-invalid" },
   { name: "a dropped connection", answer: "drop" as const, panel: "control-socket-error" },
   { name: "a response truncated after its headers", answer: "truncate" as const, panel: "control-socket-error" },
@@ -536,11 +477,15 @@ it.each([
   h.setOverride(answer);
   const result = await h.cli("status", "--json");
   expect(result.code).toBe(1);
-  expect(healthReads(result.requests)).toEqual(["work-health"]);
-  expect(JSON.parse(result.stdout).body.checks).toEqual(expect.arrayContaining([
+  expect(healthReads(result.requests)).toEqual(["work-health-v2"]);
+  const checks = JSON.parse(result.stdout).body.checks;
+  expect(checks).toEqual(expect.arrayContaining([
     { level: "fail", subject: "panel", fact: expect.stringContaining(panel) },
     { level: "warn", subject: "work", fact: expect.stringMatching(/^unknown[: (]/) },
   ]));
+  if (typeof answer === "object" && answer.status !== 200) {
+    expect(checks).toContainEqual(expect.objectContaining({ subject: "work", fact: `unknown: the panel answered work-health-v2 ${answer.status}` }));
+  }
 });
 
 it("does not expose the compact route on the web channel", async () => {
@@ -552,27 +497,20 @@ it("does not expose the compact route on the web channel", async () => {
   cleanups.push(webSocket.close);
   const summary = await overSocket(webSocket.path, "GET", base + "summary");
   expect(summary.status).toBe(200);
-  const compact = await overSocket(webSocket.path, "GET", base + "work-health");
-  expect(compact.status).toBe(404);
-  expect(JSON.parse(compact.text).error.code).toBe("route-not-found");
   const scoped = await overSocket(webSocket.path, "GET", base + "work-health-v2");
   expect(scoped.status).toBe(404);
   expect(JSON.parse(scoped.text).error.code).toBe("route-not-found");
 });
 
-it("keeps doctor and all-field JSON group list on their legacy reads", async () => {
+it("makes doctor share status's one current-work read", async () => {
   const h = await setup();
   const doctor = await h.cli("doctor");
-  expect(healthReads(doctor.requests)).toEqual(["summary", "recovery"]);
-  // #646: the old all-field view remains the oracle for explicit full JSON.
-  const groups = await h.cli("group", "list", "--json", "--full");
-  expect(groups.code).toBe(0);
-  expect(healthReads(groups.requests)).toEqual(["summary"]);
-  expect(JSON.parse((await h.get("summary")).text)).toEqual(JSON.parse(groups.stdout).body);
+  expect(healthReads(doctor.requests)).toEqual(["work-health-v2"]);
+  expect(healthLines(doctor.stdout)).toEqual([`ok panel: ${panelFact(h, 1)}`, expect.stringMatching(/^warn work: 1 group, /)]);
 });
 
 it.each(modes)("scopes current-work blockers and keeps uncertainty in $mode mode", async ({ indexed }) => {
-  const h = await setup({ current: true, indexed, trace: true });
+  const h = await setup({ indexed, trace: true });
   const { db } = h.store;
   for (const id of ["closed", "bad-plan", "bad-proposal", "cold", "flow", "unknown"]) {
     h.importDeferred(id, `${id}-repo`);
@@ -604,7 +542,7 @@ it.each(modes)("scopes current-work blockers and keeps uncertainty in $mode mode
     : sql.includes("AS mark") && sql.includes("FROM groups g WHERE") && sql.includes("ORDER BY g.id")))).toBe(true);
   const status = await h.cli("status");
   expect(status.code).toBe(0);
-  expect(status.requests.filter(path => path.startsWith("work-health") || path === "recovery" || path === "summary")).toEqual(["work-health-v2"]);
+  expect(healthReads(status.requests)).toEqual(["work-health-v2"]);
   expect(healthLines(status.stdout)).toEqual([expect.stringContaining("1 current group"), expect.stringMatching(/warn work:.*confirm.*incomplete/i)]);
   for (const id of ["bad-plan", "bad-proposal", "flow", "missing", "global"]) {
     db.prepare("DELETE FROM recovery_blockers WHERE id=?").run(id);
@@ -614,23 +552,8 @@ it.each(modes)("scopes current-work blockers and keeps uncertainty in $mode mode
   }
 });
 
-it("negotiates only the complete V2 absence envelope before the old V1 and legacy reads", async () => {
-  const h = await setup({ current: true });
-  const paths = (result: { requests: string[] }) => result.requests.filter(path => path.startsWith("work-health") || path === "recovery" || path === "summary");
-  h.setCurrentOverride(canonicalAbsent);
-  expect(paths(await h.cli("status"))).toEqual(["work-health-v2", "work-health"]);
-  h.setOverride(absent);
-  expect(paths(await h.cli("status"))).toEqual(["work-health-v2", "work-health", "summary", "recovery"]);
-  for (const refusal of [absent, { status: 403, body: canonicalAbsent.body }, "truncate"] as const) {
-    h.setCurrentOverride(refusal);
-    const status = await h.cli("status");
-    expect(status.code).toBe(1);
-    expect(paths(status)).toEqual(["work-health-v2"]);
-  }
-});
-
 it("observes defaults only once in scoped health, even when another read would differ", async () => {
-  const h = await setup({ current: true });
+  const h = await setup();
   h.importDeferred("draft");
   archive(h, "g");
   h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',NULL,'$.createdByPerson',json('true')) WHERE id='draft'").run();
@@ -649,7 +572,7 @@ it.each([
   ["completed handoff", "1 stopped"],
 ] as const)("current-work action or merely observed state: %s", async (state, fact) => {
   const driven = state === "active escalation" ? await driverHarness([{ taskId: "a" }], { behaviour: () => "failed" }) : undefined;
-  const h = await setup({ current: true, configured: false }, driven?.h);
+  const h = await setup({ configured: false }, driven?.h);
   const db = h.store.db;
   if (driven !== undefined) {
     const runId = await driven.claim();
@@ -677,19 +600,14 @@ it.each([
 });
 
 it("warns about only the dispatch latch without asserting a person is needed on V2", async () => {
-  const h = await setup({ current: true, configured: false });
+  const h = await setup({ configured: false });
   h.store.dispatchBlocked = true;
   const current = healthLines((await h.cli("status")).stdout)[1];
   expect(current).toMatch(/^warn work:.*0 needing you \(dispatch blocked\)$/);
-  h.setCurrentOverride(canonicalAbsent);
-  const compatible = healthLines((await h.cli("status")).stdout)[1];
-  expect(compatible).toMatch(/^warn work:.*\(dispatch blocked\).*waiting on a person/);
-  h.setOverride(canonicalAbsent);
-  expect(healthLines((await h.cli("status")).stdout)[1]).toBe(compatible);
 });
 
 it.each(["spend cap", "ownerless blocker", "confirmation"] as const)("independent current-work action: %s", async (action) => {
-  const h = await setup({ current: true, configured: false });
+  const h = await setup({ configured: false });
   const db = h.store.db;
   if (action === "spend cap") {
     h.store.transaction(() => recordCapBlock(h.store, "g", { scope: "all", period: "total", tokens: 20,
@@ -700,7 +618,7 @@ it.each(["spend cap", "ownerless blocker", "confirmation"] as const)("independen
     add.run("global-known", '{"evidenceIds":[]}');
     add.run("global-unreadable", "{");
   } else {
-    h.setCurrentOverride({ status: 200, body: { schema: "orca-control-work-health-v2", openGroups: 1, blocked: 0,
+    h.setOverride({ status: 200, body: { schema: "orca-control-work-health-v2", openGroups: 1, blocked: 0,
       stopped: 0, refused: 0, blockers: 0, needsYou: 0, dispatchBlocked: false,
       confirming: [{ groupId: "g", reason: "limited" }], unreadableGroups: 1, blockersIncomplete: false } });
   }
@@ -716,7 +634,7 @@ it.each(["spend cap", "ownerless blocker", "confirmation"] as const)("independen
 });
 
 it("does not mistake an unavailable blocker scan for a healthy empty scope", async () => {
-  const h = await setup({ current: true });
+  const h = await setup();
   archive(h, "g");
   const empty = await h.get("work-health-v2");
   expect(JSON.parse(empty.text)).toMatchObject({ openGroups: 0, unreadableGroups: 0, blockers: 0, blockersIncomplete: false });
@@ -733,7 +651,7 @@ it("does not mistake an unavailable blocker scan for a healthy empty scope", asy
 });
 
 it("excludes a readable archived clarification without requiring a plan or proposal", async () => {
-  const h = await setup({ current: true });
+  const h = await setup();
   h.store.transaction(() => {
     insertClarifyingGroup(h.store, clarifyingInput("archived-clarification"));
     updateRevision(h.store, "archived-clarification", 1);
@@ -747,16 +665,23 @@ it("excludes a readable archived clarification without requiring a plan or propo
 });
 
 it("cold secondary corruption does not refuse the scoped read, but cannot hide a blocker", async () => {
-  const h = await setup({ current: true });
+  const h = await setup();
   h.importDeferred("archive", "archive-repo");
   archive(h, "archive");
   const { db } = h.store;
   db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('past','archive','a',1,0,'{}')").run();
   db.prepare("INSERT INTO pending_decisions(id,group_id,run_id,ledger_run,entry_index,state,body) VALUES ('pending','archive','past','ledger',0,'pending','{')").run();
-  expect((await h.get("work-health")).status).toBe(400);
+  // The history-wide summary refuses the malformed pending decision; the current-work read and status do not.
+  const summary = await h.get("summary");
+  expect(summary.status).toBe(400);
+  expect(JSON.parse(summary.text).error).toMatchObject({ code: "control-non-json-payload" });
   const cold = await h.get("work-health-v2");
   expect(cold.status).toBe(200);
   expect(JSON.parse(cold.text)).toMatchObject({ blockers: 0, blockersIncomplete: false });
+  const status = await h.cli("status");
+  expect(status.code).toBe(0);
+  expect(healthReads(status.requests)).toEqual(["work-health-v2"]);
+  expect(healthLines(status.stdout)[0]).toBe(`ok panel: ${panelFact(h, 1)}`);
   db.prepare("INSERT INTO recovery_blockers(id,group_id,scope,code,body) VALUES ('archived','archive','group','fixture','{\"evidenceIds\":[]}')").run();
   const withBlocker = await h.get("work-health-v2");
   expect(withBlocker.status).toBe(200);
@@ -764,9 +689,13 @@ it("cold secondary corruption does not refuse the scoped read, but cannot hide a
 });
 
 it("keeps a whole selected scope refusal distinct from incomplete blocker facts", async () => {
-  const h = await setup({ current: true, epoch: "" });
+  const h = await setup({ epoch: "" });
   expect((await h.get("work-health-v2")).status).toBe(423);
   const cli = await h.cli("status");
   expect(cli.code).toBe(1);
-  expect(cli.requests.filter(path => path.startsWith("work-health") || path === "summary" || path === "recovery")).toEqual(["work-health-v2"]);
+  expect(healthReads(cli.requests)).toEqual(["work-health-v2"]);
+  expect(healthLines(cli.stdout)).toEqual([
+    `fail panel: ${controlSocketPath(h.store.stateDir)} answered 423`,
+    "warn work: unknown: the panel answered work-health-v2 423",
+  ]);
 });

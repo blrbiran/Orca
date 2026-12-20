@@ -1,3 +1,4 @@
+import { currentWorkFacts } from "../../src/control/workHealth.js";
 // CLI v2 spec §8 (plan Task 12): `orca status` prints one line per check, `ok|warn|fail <subject>: <fact>`, exit 1 on any
 // fail and 0 otherwise (warnings included); `orca doctor` runs the same checks plus slower ones and prints one line
 // saying what to do per failure; `orca version` prints the CLI's version. Both are read-only: they never start, fix or
@@ -49,6 +50,10 @@ function capture(env: NodeJS.ProcessEnv = {}): { io: CommandIo; out: () => strin
 const args = (json = false): ParsedArgs => ({ positionals: {}, flags: {}, global: { json, quiet: false, verbose: false, help: false, asPerson: false } });
 const fixed = (level: "ok" | "warn" | "fail", subject: string, fact: string, fix?: string): Check =>
   async () => ({ level, subject, fact, ...(fix === undefined ? {} : { fix }) });
+
+/** A work-health-v2 answer (src/control/workHealth.ts), all zero unless named. */
+const health = (over: Record<string, unknown>) => ({ status: 200, body: { schema: "orca-control-work-health-v2", openGroups: 0, blocked: 0, stopped: 0,
+  refused: 0, blockers: 0, needsYou: 0, dispatchBlocked: false, confirming: [], unreadableGroups: 0, blockersIncomplete: false, ...over } });
 
 describe("orca status (spec §8)", () => {
   it("all ok: one `ok <subject>: <fact>` line per check, exit 0", async () => {
@@ -339,16 +344,11 @@ describe("orca status (spec §8)", () => {
   });
 
   // Issue #182: the service was all ok while five blocked runs waited. Work that needs a person warns, and status still
-  // exits 0 -- the check is never a fail.
+  // exits 0 -- the check is never a fail. One-build spec 2026-12-20 D4': the facts are the panel's work-health-v2 (the
+  // derivation is the panel's own, tests/panel/controlWorkHealth.test.ts); this file pins how the CLI says them.
   it("work health names blocked, stopped, refused and blocked dispatch as one warning", async () => {
     const { env } = sandbox();
-    const p = await fakePanel({
-      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", dispatchBlocked: true, groups: [
-        { groupId: "g1", counts: { blocked: 2 }, stopState: "paused" },
-        { groupId: "g2", orchestration: { refusal: { persistent: true } } },
-      ] } },
-      "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [{ scope: "group", code: "x" }] } },
-    });
+    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 2, blocked: 2, stopped: 1, refused: 1, blockers: 1, dispatchBlocked: true }) });
     const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
     expect(check).toMatchObject({ level: "warn", subject: "work" });
     expect(check.fact).toMatch(/2 blocked tasks/);
@@ -359,79 +359,47 @@ describe("orca status (spec §8)", () => {
   });
 
   // Tester #552 (human ruling 2026-12-02): a draft waiting for `orca group confirm` whose automatic confirm a person must
-  // take over (the panel's `awaitingConfirm`) needs them, and the line says why and what to run; a draft Orca will
-  // confirm itself carries no field and is not counted.
+  // take over (the panel's `awaitingConfirm`) needs them, and the line says why and what to run.
   it("counts a draft whose automatic confirm waits for a person, with the reason and the command (#552)", async () => {
     const { env } = sandbox();
-    const p = await fakePanel({
-      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [
-        // #552: the server's one needs-you rule now names such a draft itself (controlOverview.ts confirm-review).
-        { groupId: "g-limited", state: "draft", counts: { blocked: 0 }, stopState: null, needsYou: true, awaitingConfirm: "limited" },
-        { groupId: "g-auto", state: "draft", counts: { blocked: 0 }, stopState: null, needsYou: false },
-      ] } },
-      "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [] } },
-    });
+    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 2, needsYou: 1, confirming: [{ groupId: "g-limited", reason: "limited" }] }) });
     const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
-    // mutation: ignore needsYou in the count -> level ok and "0 needing you", red. (#552: the count is the server's flag.)
     expect(check).toMatchObject({ level: "warn", subject: "work" });
     // mutation: drop the reason list -> no "(g-limited ...)", red.
     expect(check.fact).toContain("2 groups, 0 blocked tasks, 0 stopped, 0 refused persistently, 0 recovery blockers, 1 needing you (g-limited has a token limit, so Orca does not confirm it: confirm to start: orca group confirm g-limited)");
-    expect(check.fact).not.toContain("g-auto");
   });
 
-  it("trusts needsYou false and falls back to a non-null problem only when the flag is absent", async () => {
-    const { env } = sandbox();
-    const p = await fakePanel({
-      "GET summary": { status: 200, body: { groups: [
-        { groupId: "explicit-false", needsYou: false, groupProblem: { code: "x" } },
-        { groupId: "null-problem", groupProblem: null },
-        { groupId: "absent-problem" },
-      ] } },
-      "GET recovery": { status: 200, body: { blockers: [] } },
-    });
-    const read = () => workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
-    expect(await read()).toMatchObject({ level: "ok", fact: expect.stringContaining("0 needing you") });
-    p.routes["GET summary"] = { status: 200, body: { groups: [{ groupId: "unreadable-overview", groupProblem: { code: "x" } }] } };
-    expect(await read()).toMatchObject({ level: "warn", fact: expect.stringContaining("1 needing you") });
+  it("trusts needsYou false and falls back to a non-null problem only when the flag is absent", () => {
+    const facts = currentWorkFacts({ groups: [
+      { groupId: "explicit-false", needsYou: false, groupProblem: { code: "x" } },
+      { groupId: "null-problem", groupProblem: null },
+      { groupId: "absent-problem" },
+    ] }, 0);
+    expect(facts.needsYou).toBe(0);
+    expect(currentWorkFacts({ groups: [{ groupId: "unreadable-overview", groupProblem: { code: "x" } }] }, 0).needsYou).toBe(1);
   });
 
   // Tester #551: a draft whose requirement names a full suite no task runs, in a project with none set, says so and names
   // the confirm that goes on without it (a plain confirm is refused requirement-full-suite-unset).
   it("names the suite's way on for a draft held by full-suite-unset (#551)", async () => {
     const { env } = sandbox();
-    const p = await fakePanel({
-      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [
-        { groupId: "g-suite", state: "draft", counts: { blocked: 0 }, stopState: null, needsYou: true, awaitingConfirm: "full-suite-unset" },
-      ] } },
-      "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [] } },
-    });
+    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 1, needsYou: 1, confirming: [{ groupId: "g-suite", reason: "full-suite-unset" }] }) });
     const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
     // mutation: drop the full-suite-unset text or the --without-full-suite suffix -> red
     expect(check.fact).toContain("1 needing you (g-suite names a full suite no task runs, and this project sets no full-suite command (orca check set integration-check --command '<the suite>' --as-person): or confirm without it: orca group confirm g-suite --without-full-suite)");
   });
 
-  it("does not report archived groups as live work needing attention (#222)", async () => {
-    const { env } = sandbox();
-    const p = await fakePanel({
-      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [
-        { groupId: "old", archived: true, counts: { blocked: 29 }, stopState: "paused", orchestration: { refusal: { persistent: true } } },
-        { groupId: "current", archived: false, counts: { blocked: 2 }, stopState: null },
-      ] } },
-      "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [
-        { scope: "group", groupId: "old", code: "archived-problem" }, { scope: "global", groupId: null, code: "global-problem" },
-      ] } },
-    });
-    const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
-    expect(check).toMatchObject({ level: "warn", subject: "work" });
-    expect(check.fact).toContain("1 group, 2 blocked tasks, 0 stopped, 0 refused persistently, 1 recovery blocker");
+  it("does not report archived groups as live work needing attention (#222)", () => {
+    const facts = currentWorkFacts({ groups: [
+      { groupId: "old", archived: true, counts: { blocked: 29 }, stopState: "paused", orchestration: { refusal: { persistent: true } } },
+      { groupId: "current", archived: false, counts: { blocked: 2 }, stopState: null },
+    ] }, 1);
+    expect(facts).toMatchObject({ openGroups: 1, blocked: 2, stopped: 0, refused: 0, blockers: 1 });
   });
 
   it("work health is ok with nothing waiting, and unknown rather than a failure without a panel", async () => {
     const { home, env } = sandbox();
-    const p = await fakePanel({
-      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [{ groupId: "g1", counts: { blocked: 0 } }] } },
-      "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [] } },
-    });
+    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 1 }) });
     expect(await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT })).toMatchObject({ level: "ok" });
     const unknown = await workHealthCheck({ env, stateDirFlag: join(home, "no-panel"), checkout: CHECKOUT });
     expect(unknown).toMatchObject({ level: "warn", subject: "work" });
@@ -439,20 +407,17 @@ describe("orca status (spec §8)", () => {
   });
 });
 
-describe("orca status requests the summary once (tester #399)", () => {
+describe("orca status asks for the work health once (tester #399)", () => {
   useFakePanels();
-  it("the panel and work checks share one GET summary in one run, keeping both answers", async () => {
+  it("the panel and work checks share one work-health-v2 read in one run, keeping both answers, and never read the summary", async () => {
     const { env } = sandbox();
-    const p = await fakePanel({
-      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [{ groupId: "g1", counts: { blocked: 0 } }] } },
-      "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [] } },
-    });
+    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 1 }) });
     const flagged = { ...args(), global: { ...args().global, controlStateDir: p.dir } };
     const { io, out } = capture(env);
     expect(await runStatus(flagged, io, [panelSocketCheck, workHealthCheck])).toBe(0);
-    // mutation: drop the memo, each check requests its own summary -> red (2)
-    expect(p.requests.filter((request) => request.method === "GET" && request.path === "summary")).toHaveLength(1);
-    expect(out()).toMatch(/^ok panel: .*\(1 group\)$/m);
+    // mutation: drop the memo, each check requests its own -> red (2)
+    expect(p.requests.filter((request) => request.method === "GET").map((request) => request.path)).toEqual(["work-health-v2"]);
+    expect(out()).toMatch(/^ok panel: .*\(1 current group; history not checked\)$/m);
     expect(out()).toMatch(/^ok work: 1 group, 0 blocked tasks, 0 stopped, 0 refused persistently, 0 recovery blockers, 0 needing you$/m);
   });
 });

@@ -7,7 +7,7 @@ import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview
 import { parseHistoryQuery, parseTaskHistoryQuery, readGroupHistory, readTaskHistory } from "./controlHistory.js";
 import { withAwaitingConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import { isDeepStrictEqual } from "node:util";
-import { currentWorkFacts, workHealthFacts, workHealthSchema, workHealthV2Schema } from "../control/workHealth.js";
+import { currentWorkFacts, workHealthV2Schema } from "../control/workHealth.js";
 import { GROUP_LIST_SCHEMA, groupListCurrentBody, parseGroupListFields, projectGroupSummary, terminalListRow } from "../control/webProtocol.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
 import { groupRepoId } from "../control/executionDriver.js";
@@ -770,17 +770,6 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     });
     res.json(view);
   }));
-
-  if (channel === "socket") app.get("/api/control/work-health", (_req, res) => {
-    const view = readOnlySnapshot(deps.store, () => {
-      const summary = readDecoratedSummary(null);
-      let recovery;
-      try { recovery = readControlRecovery(deps.store, deps.epoch, { membership: membershipMode(deps) }); }
-      catch { /* As with the legacy route's JSON non-200, only the recovery blocker count falls back to zero. */ }
-      return workHealthSchema.parse({ schema: "orca-control-work-health-v1", ...workHealthFacts(summary, recovery ?? {}) });
-    });
-    res.json(view);
-  });
 
   app.get("/api/control/recovery", (req, res) => {
     // Tester #372: `?all=1` lists the finished handoff rows too.

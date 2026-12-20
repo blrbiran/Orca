@@ -71,10 +71,10 @@ describe("group list --fields (#272)", () => {
     const w = await world({}, summary);
     const out = await cli(["group", "list", "--json", "--fields", "state, completion"], w.dir);
     expect(out.code, out.stdout + out.stderr).toBe(0);
-    expect(out.json().body).toEqual({ schema: "orca-control-summary-v1", epoch: "e", changeSeq: 9, resetRequired: false,
+    expect(out.json().body).toEqual({ schema: "orca-control-summary-v1", epoch: "e", changeSeq: 9, resetRequired: false, dispatchBlocked: false,
       groups: [{ groupId: "g-alpha", state: "review", completion: { done: 0, total: 1 } }, { groupId: "g-beta", state: "ready" }] });
-    // #646: explicit full JSON preserves the panel's complete item shape verbatim.
-    expect((await cli(["group", "list", "--json", "--full"], w.dir)).json().body.groups).toEqual(groups);
+    // One-build spec D5: `--full` (the complete legacy summary) is gone; `group show` is a group's whole view.
+    expect((await cli(["group", "list", "--json", "--full"], w.dir)).code).not.toBe(0);
   });
 
   it("applies after --project picks the project's groups", async () => {

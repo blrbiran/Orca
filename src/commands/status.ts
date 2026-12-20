@@ -3,7 +3,7 @@ import { groupCommands } from "./groupCommands.js";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { HealthRecovery, HealthSummary, WorkHealthFacts, WorkHealthV2 } from "../control/workHealth.js";
+import type { WorkHealthV2 } from "../control/workHealth.js";
 import { confirmWait } from "./confirmWait.js";
 import type { CommandIo, ParsedArgs } from "./types.js";
 import { isoTime } from "./domains/format.js";
@@ -18,7 +18,6 @@ export interface CheckContext {
   env: NodeJS.ProcessEnv; serviceEnv?: NodeJS.ProcessEnv | null; stateDirFlag?: string; checkout: string;
   /** Why an installed service's config could not be read (absent: none installed, or it read). */
   serviceConfigUnreadable?: string;
-  compactWorkHealth?: true;
 }
 export type Check = (ctx: CheckContext) => Promise<StatusCheck>;
 
@@ -53,56 +52,25 @@ export async function serviceCheck(ctx: CheckContext): Promise<StatusCheck> {
 }
 
 /**
- * Tester #399: the panel check and the work check both want the panel's summary, and asking twice sent the whole
- * (large) document twice. One request per run: the cache is keyed on the run's context, which `contextOf` makes fresh
- * for every invocation, so a later run (or a direct call with its own context) asks again.
+ * Tester #399: the panel check and the work check both want the panel's work health; one request per run (the cache is
+ * keyed on the run's context, fresh for every invocation). One-build spec 2026-12-20 D4': status and doctor read only the
+ * current-work facts (`work-health-v2`); there is no older-panel fallback to the history-wide V1 facts or the summary.
  */
-const summaryRequests = new WeakMap<CheckContext, Promise<{ status: number; body: unknown }>>();
-function sharedSummary(ctx: CheckContext): Promise<{ status: number; body: unknown }> {
-  const prior = summaryRequests.get(ctx);
-  if (prior !== undefined) return prior;
-  const request = (async () => {
-    const { discoverSocketPath } = await import("../entry/discovery.js");
-    const { requestOverSocket } = await import("../entry/socketClient.js");
-    const socketPath = discoverSocketPath({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) });
-    return await requestOverSocket({ socketPath, method: "GET", path: "summary", client: "cli", timeoutMs: 10_000 });
-  })();
-  summaryRequests.set(ctx, request);
-  return request;
-}
+type CompactHealth = { facts: WorkHealthV2 } | { status: number };
+const compactRequests = new WeakMap<CheckContext, Promise<CompactHealth>>();
 
-type CompactHealth = { facts: WorkHealthFacts | WorkHealthV2 } | { status: number };
-const compactRequests = new WeakMap<CheckContext, Promise<CompactHealth | null>>();
-
-/** Null leaves the checks on the legacy reads (doctor, or a panel that predates the compact route). */
-function sharedCompactHealth(ctx: CheckContext, socketPath: string): Promise<CompactHealth | null> | null {
-  if (ctx.compactWorkHealth !== true) return null;
+function sharedCompactHealth(ctx: CheckContext, socketPath: string): Promise<CompactHealth> {
   const prior = compactRequests.get(ctx);
   if (prior !== undefined) return prior;
   const request = (async () => {
     const { requestOverSocket } = await import("../entry/socketClient.js");
-    const get = (path: string) => requestOverSocket({ socketPath, method: "GET", path, client: "cli", timeoutMs: 10_000, rejectIncompleteResponse: true });
-    const parseFailure = async (path: string): Promise<never> => {
-      const { EntryRejection } = await import("../entry/envelope.js");
-      throw new EntryRejection("control-cli-response-invalid", `the panel answered 200 with an invalid ${path} body`);
-    };
-    const current = await get("work-health-v2");
-    if (current.status === 200) {
-      const { workHealthV2Schema } = await import("../control/workHealth.js");
-      const parsed = workHealthV2Schema.safeParse(current.body);
-      return parsed.success ? { facts: parsed.data } : parseFailure("work-health-v2");
-    }
-    if (current.status !== 404) return { status: current.status };
-    const { commandErrorBodySchema } = await import("../control/webProtocol.js");
-    const absence = commandErrorBodySchema.safeParse(current.body);
-    if (!absence.success || absence.data.error.code !== "route-not-found") return { status: current.status };
-
-    const { status, body } = await get("work-health");
-    if (status === 404 && (body as { error?: { code?: unknown } } | null)?.error?.code === "route-not-found") return null;
-    if (status !== 200) return { status };
-    const { workHealthSchema } = await import("../control/workHealth.js");
-    const parsed = workHealthSchema.safeParse(body);
-    return parsed.success ? { facts: parsed.data } : parseFailure("work-health");
+    const current = await requestOverSocket({ socketPath, method: "GET", path: "work-health-v2", client: "cli", timeoutMs: 10_000, rejectIncompleteResponse: true });
+    if (current.status !== 200) return { status: current.status };
+    const { workHealthV2Schema } = await import("../control/workHealth.js");
+    const parsed = workHealthV2Schema.safeParse(current.body);
+    if (parsed.success) return { facts: parsed.data };
+    const { EntryRejection } = await import("../entry/envelope.js");
+    throw new EntryRejection("control-cli-response-invalid", "the panel answered 200 with an invalid work-health-v2 body");
   })();
   compactRequests.set(ctx, request);
   return request;
@@ -114,20 +82,10 @@ export async function panelSocketCheck(ctx: CheckContext): Promise<StatusCheck> 
   const { EntryRejection } = await import("../entry/envelope.js");
   try {
     const socketPath = discoverSocketPath({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) });
-    const answer = (await sharedCompactHealth(ctx, socketPath)) ?? await sharedSummary(ctx);
-    if (!("facts" in answer) && (!("body" in answer) || answer.status !== 200)) {
-      return { level: "fail", subject: "panel", fact: `${socketPath} answered ${answer.status}`, fix: "orca panel logs" };
-    }
-    if ("facts" in answer) {
-      const facts = answer.facts;
-      if ("unreadableGroups" in facts) {
-        const groups = facts.openGroups;
-        return { level: "ok", subject: "panel", fact: `answering on ${socketPath} (${groups} current group${groups === 1 ? "" : "s"}; history not checked)` };
-      }
-      return { level: "ok", subject: "panel", fact: `answering on ${socketPath} (${facts.totalGroups} group${facts.totalGroups === 1 ? "" : "s"})` };
-    }
-    const groups = (answer.body as HealthSummary).groups?.length ?? 0;
-    return { level: "ok", subject: "panel", fact: `answering on ${socketPath} (${groups} group${groups === 1 ? "" : "s"})` };
+    const answer = await sharedCompactHealth(ctx, socketPath);
+    if (!("facts" in answer)) return { level: "fail", subject: "panel", fact: `${socketPath} answered ${answer.status}`, fix: "orca panel logs" };
+    const groups = answer.facts.openGroups;
+    return { level: "ok", subject: "panel", fact: `answering on ${socketPath} (${groups} current group${groups === 1 ? "" : "s"}; history not checked)` };
   } catch (error) {
     if (error instanceof EntryRejection) return { level: "fail", subject: "panel", fact: `${error.code}: ${error.message}`, fix: "orca panel start (orca panel status says why it stopped)" };
     throw error;
@@ -138,20 +96,12 @@ export async function panelSocketCheck(ctx: CheckContext): Promise<StatusCheck> 
  * and scripts rely on status exiting 0 while work is stuck. Scoped work health distinguishes work state from action. */
 export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   const { discoverSocketPath } = await import("../entry/discovery.js");
-  const { requestOverSocket } = await import("../entry/socketClient.js");
-  let health: WorkHealthFacts | WorkHealthV2;
+  let health: WorkHealthV2;
   try {
     const socketPath = discoverSocketPath({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) });
-    const answer = (await sharedCompactHealth(ctx, socketPath)) ?? await sharedSummary(ctx);
-    if ("facts" in answer) health = answer.facts;
-    else {
-      if (!("body" in answer) || answer.status !== 200) {
-        return { level: "warn", subject: "work", fact: `unknown: the panel answered summary ${answer.status}`, fix: "orca panel logs" };
-      }
-      const recovery = await requestOverSocket({ socketPath, method: "GET", path: "recovery", client: "cli", timeoutMs: 10_000 });
-      const { workHealthFacts } = await import("../control/workHealth.js");
-      health = workHealthFacts(answer.body as HealthSummary, recovery.status === 200 ? recovery.body as HealthRecovery : {});
-    }
+    const answer = await sharedCompactHealth(ctx, socketPath);
+    if (!("facts" in answer)) return { level: "warn", subject: "work", fact: `unknown: the panel answered work-health-v2 ${answer.status}`, fix: "orca panel logs" };
+    health = answer.facts;
   } catch (error) {
     // No panel: the panel checks already say so; the work state is unknown here, not broken.
     return { level: "warn", subject: "work", fact: `unknown (${message(error)})` };
@@ -159,21 +109,17 @@ export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   return formatWorkHealth(health);
 }
 
-function formatWorkHealth(health: WorkHealthFacts | WorkHealthV2): StatusCheck {
+function formatWorkHealth(health: WorkHealthV2): StatusCheck {
   const { openGroups, blocked, stopped, refused, blockers, needsYou, dispatchBlocked, confirming } = health;
-  const current = "unreadableGroups" in health ? health : null;
   const waits = confirming.map(({ groupId, reason }) => { const wait = confirmWait(groupId ?? "<groupId>", reason); return `${groupId ?? "?"} ${wait.why}: ${wait.action}: ${wait.command}`; });
   const facts = [`${openGroups} group${openGroups === 1 ? "" : "s"}`, `${blocked} blocked task${blocked === 1 ? "" : "s"}`, `${stopped} stopped`, `${refused} refused persistently`, `${blockers} recovery blocker${blockers === 1 ? "" : "s"}`, `${needsYou} needing you${waits.length === 0 ? "" : ` (${waits.join("; ")})`}`];
-  const needing = blockers > 0 || needsYou > 0 || (current === null
-    ? blocked > 0 || stopped > 0 || refused > 0 || dispatchBlocked
-    : waits.length > 0);
-  const incomplete = current !== null && (current.blockersIncomplete || current.unreadableGroups > 0)
-    ? `; current-work inspection incomplete (${current.unreadableGroups} unreadable groups, recovery blockers ${current.blockersIncomplete ? "not fully verified" : "verified"})`
+  const needing = blockers > 0 || needsYou > 0 || waits.length > 0;
+  const incomplete = health.blockersIncomplete || health.unreadableGroups > 0
+    ? `; current-work inspection incomplete (${health.unreadableGroups} unreadable group${health.unreadableGroups === 1 ? "" : "s"}, recovery blockers ${health.blockersIncomplete ? "not fully verified" : "verified"})`
     : "";
   const observed = `${facts.join(", ")}${dispatchBlocked ? " (dispatch blocked)" : ""}${incomplete}`;
   if (!needing) return { level: dispatchBlocked || incomplete !== "" ? "warn" : "ok", subject: "work", fact: observed };
-  const next = current === null ? "read: orca recovery list, orca group list" : "see the panel Overview";
-  return { level: "warn", subject: "work", fact: `${observed}: work is waiting on a person -- ${next}` };
+  return { level: "warn", subject: "work", fact: `${observed}: work is waiting on a person -- see the panel Overview` };
 }
 
 
@@ -772,7 +718,6 @@ export async function runStatus(args: ParsedArgs, io: CommandIo, checks: readonl
   // Issue #366: --disk appends its section; without it the screen is exactly the checks it was.
   const selected = args.flags.disk === true ? [...checks, diskCheck, diskTopCheck] : checks;
   const ctx = await contextOf(args, io);
-  if (checks === STATUS_CHECKS) ctx.compactWorkHealth = true;
   const results = await runChecks(selected, ctx);
   // Tester #468: --disk already measures and names the command; without it, the panel's cached size may add one warn line.
   if (args.flags.disk !== true) {

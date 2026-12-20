@@ -16,10 +16,10 @@ describe("orca group list goal summaries (#688)", () => {
       { groupId: "g-beta", repoId: "repo-1", state: "ready", commandRevision: 2 },
     ] };
     const w = await world({}, { "GET summary": { status: 200, body: summary } });
-    // #646: explicit full JSON is the old byte-shape oracle.
-    const json = await cli(["group", "list", "--json", "--full"], w.dir);
+    // The goal reaches JSON verbatim (one-build spec D5: `--full` is gone; --fields is the shaped JSON read).
+    const json = await cli(["group", "list", "--json", "--fields", "goal"], w.dir);
     expect(json.code, json.stderr).toBe(0);
-    expect(json.json().body).toEqual(summary);
+    expect(json.json().body.groups[0]).toEqual({ groupId: "g-alpha", goal });
 
     const out = await cli(["group", "list"], w.dir);
     expect(out.code, out.stderr).toBe(0);
@@ -83,6 +83,6 @@ describe("orca group list shows what the state word hides (tester #166)", () => 
     const out = await cli(["group", "list"], w.dir);
     expect(out.code, out.stderr).toBe(0);
     // mutation: drop the closed branch of groupList -> "archived (was done)", red here
-    expect(out.stdout).toBe("g-live  repo-1  done  done 1/1  rev 2  live\ng-shut  repo-1  closed  done 1/1  rev 5  shut\ng-old  repo-1  archived (was ready)  rev 3  old\n");
+    expect(out.stdout).toBe("g-live  repo-1  done  done 1/1  rev 2  live\ng-old  repo-1  archived (was ready)  rev 3  old\ng-shut  repo-1  closed  done 1/1  rev 5  shut\n");
   });
 });

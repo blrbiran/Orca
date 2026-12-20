@@ -23,7 +23,7 @@ const EVIDENCE = { schema: "orca-run-evidence-v1", runId: "run-1", entries: [
   { evidenceId: "ev-2", kind: "log", sha256: "c".repeat(64), byteLength: 20, downloadUrl: "/y" },
 ] };
 const RAW: Record<string, unknown> = {
-  "summary": { schema: "orca-control-summary-v1", groups: [{ groupId: "g-alpha", state: "running", commandRevision: 5 }, { groupId: "g-beta", state: "draft", commandRevision: 1 }] },
+  "summary": { schema: "orca-control-summary-v1", epoch: "e", changeSeq: 5, groups: [{ groupId: "g-alpha", repoId: "repo-1", state: "running", commandRevision: 5 }, { groupId: "g-beta", repoId: "repo-1", state: "draft", commandRevision: 1 }] },
   "groups/g-alpha": GROUP,
   "groups/g-beta": { ...GROUP, summary: { ...GROUP.summary, groupId: "g-beta" }, runs: [] },
   "groups/g-alpha/requirement": { schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5 } },
@@ -53,7 +53,7 @@ const panel = () => fakePanel(Object.fromEntries(Object.entries(RAW).map(([path,
 
 describe("reads whose body is the panel's GET body verbatim (spec §4)", () => {
   const cases: Array<[string[], string]> = [
-    [["group", "list"], "summary"], [["group", "show", "g-al"], "groups/g-alpha"], [["requirement", "show", "g-alpha"], "groups/g-alpha/requirement"],
+    [["group", "show", "g-al"], "groups/g-alpha"], [["requirement", "show", "g-alpha"], "groups/g-alpha/requirement"],
     [["decision", "list", "g-alpha"], "groups/g-alpha/decisions"], [["run", "activity", "run-1"], "runs/run-1/activity"],
     // Ruling (2026-11-12, tester follow-up F): `run results` composes its body now (#183 adds recoverability to --json),
     // so it moved from this verbatim list to the composed reads below.
@@ -66,8 +66,7 @@ describe("reads whose body is the panel's GET body verbatim (spec §4)", () => {
   ];
   it.each(cases)("orca %j --json is GET %s's body, and human text is not empty", async (argv, path) => {
     const p = await panel();
-    // #646 default cut: preserve the verbatim legacy summary criterion on explicit full JSON.
-    const json = await cli([...argv, "--json", ...(path === "summary" ? ["--full"] : [])], p.dir);
+    const json = await cli([...argv, "--json"], p.dir);
     expect([json.code, json.stdout.split("\n").length], json.stderr).toEqual([0, 2]);
     expect(json.json()).toEqual({ schema: "orca-cli-response-v1", status: 200, body: RAW[path] });
     const human = await cli(argv, p.dir);
@@ -121,7 +120,8 @@ describe("composed reads (spec §14 R6; proposal, task and project views)", () =
   it("a run no group lists is run-not-found, exit 1", async () => {
     const p = await panel();
     const out = await cli(["run", "show", "run-404", "--json"], p.dir);
-    expect([out.code, out.json().body.error.code]).toEqual([1, "run-not-found"]);
+    // The panel's own answer (exit 2), as for an unknown group (idResolution.test.ts); no walk of the group views.
+    expect([out.code, out.json().status, out.json().body.error.code]).toEqual([2, 404, "run-not-found"]);
   });
 
   // Tester follow-up E §3 (#242): an explicit --group used to skip the only membership check, so run show printed
@@ -225,7 +225,7 @@ describe("against a real panel", () => {
   it("group list, recovery list and orchestration show answer as the panel's GET does", async () => {
     const w = await workspace();
     await boot(w);
-    for (const [argv, path] of [[["group", "list", "--full"], "summary"], [["recovery", "list"], "recovery"], [["orchestration", "show"], "orchestration"]] as const) {
+    for (const [argv, path] of [[["group", "list"], "group-list-current"], [["recovery", "list"], "recovery"], [["orchestration", "show"], "orchestration"]] as const) {
       const out = await cli([...argv, "--json"], w.state);
       expect(out.code, out.stderr).toBe(0);
       const raw = await cli(["control", "get", path], w.state);
@@ -304,11 +304,11 @@ describe("group list --project (issue 151)", () => {
 
   it("with --project, only that project's groups; without it, every group as before", async () => {
     const p = await twoRepoPanel();
-    const filtered = await cli(["group", "list", "--project", "proj", "--json", "--full"], p.dir);
+    const filtered = await cli(["group", "list", "--project", "proj", "--json"], p.dir);
     expect(filtered.code, filtered.stdout).toBe(0);
     expect(filtered.json().body.groups.map((g: { groupId: string }) => g.groupId)).toEqual(["g-one"]);
-    const all = await cli(["group", "list", "--json", "--full"], p.dir);
-    expect(all.json().body).toEqual(TWO_REPOS);
+    const all = await cli(["group", "list", "--json"], p.dir);
+    expect(all.json().body.groups.map((g: { groupId: string }) => g.groupId)).toEqual(["g-one", "g-two"]);
   });
 
   it("the human line names the group's repository", async () => {

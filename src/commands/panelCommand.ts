@@ -30,6 +30,18 @@ export interface PanelSession {
   upload(path: string, bytes: Buffer): Promise<unknown>;
 }
 
+/**
+ * One-build spec 2026-12-20 D4': this command composed the path, so a panel without the route runs a different Orca build
+ * (the CLI keeps no fallback for an older panel). The panel's answer and its exit 2 stay; the message says why and where
+ * to look. Raw `orca control get/send` and MCP operations pass a person's own path and are not read here.
+ */
+export const BUILD_MISMATCH_HINT = "the panel runs a different Orca build than this command -- orca status names both";
+function withBuildHint(response: CliResponseV1): CliResponseV1 {
+  const error = (response.body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  if (response.status !== 404 || error?.code !== "route-not-found") return response;
+  return { ...response, body: { ...(response.body as object), error: { ...error, message: `${String(error.message ?? "")} (${BUILD_MISMATCH_HINT})` } } };
+}
+
 export function openSession(args: ParsedArgs, io: CommandIo): PanelSession {
   const socketPath = discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env });
   const client = io.client ?? "cli";
@@ -49,7 +61,7 @@ export function openSession(args: ParsedArgs, io: CommandIo): PanelSession {
             const error = (response.body as { error: { code: string; message: string; retryable: boolean } }).error;
             throw new EntryRejection(error.code, error.message, error.retryable);
           }
-          if (response.status < 200 || response.status >= 300) throw new PanelAnswer(response);
+          if (response.status < 200 || response.status >= 300) throw new PanelAnswer(withBuildHint(response));
           return response.body;
         });
         cache.set(path, pending);
