@@ -18,13 +18,13 @@ const GROUP = {
   workItems: [{ taskId: "t1", status: "blocked", currentRunId: "run-1" }], runs: [RUN],
 };
 const ENTRY = "pl-0123456789abcdef";
-const SUMMARY = { status: 200, body: { schema: "orca-control-summary-v1", groups: [{ groupId: "g-alpha", state: "running", commandRevision: 5 }] } };
+const SUMMARY = { status: 200, body: { schema: "orca-control-summary-v1", epoch: "e", changeSeq: 5, groups: [{ groupId: "g-alpha", state: "running", commandRevision: 5 }] } };
 
 describe("human output (#140)", () => {
   it("names active execution beside a stored ready group in list and show (dogfood D9)", async () => {
-    const summary = { groupId: "g-alpha", repoId: "repo-1", state: "ready", commandRevision: 5, goal: "Ship", counts: { running: 1 } };
+    const summary = { groupId: "g-alpha", repoId: "repo-1", state: "ready", commandRevision: 5, goal: "Ship", counts: { running: 1, blocked: 0, done: 0, idle: 0, waiting: 0 } };
     const p = await fakePanel({
-      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [summary] } },
+      "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", epoch: "e", changeSeq: 5, groups: [summary] } },
       "GET groups/g-alpha": { status: 200, body: { ...GROUP, summary, runs: [{ ...RUN, state: "running" }] } },
     });
     const listed = await cli(["group", "list"], p.dir);

@@ -213,8 +213,8 @@ describe("refusals made here", () => {
   it("task retry --after naming no task of the group is refused before sending", async () => {
     const w = await world();
     const out = await cli(["task", "retry", "g-alpha", "t1", "--after", "nope", "--json"], w.dir);
-    // mutation: --after sent as given -> one POST with after "nope", red
-    expect([out.code, out.json().body.error?.code]).toEqual([1, "id-not-found"]);
+    // mutation: --after sent as given -> one POST with after "nope", red. The panel resolves the id (#732): its 404.
+    expect([out.code, out.json().body.error?.code]).toEqual([2, "task-not-found"]);
     expect(w.posts()).toEqual([]);
   });
 

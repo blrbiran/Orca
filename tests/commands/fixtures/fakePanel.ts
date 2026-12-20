@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach } from "vitest";
 import { runRegistered } from "../../../src/commands/run.js";
 import { GROUP_LIST_SCHEMA, groupListCurrentFromSummary, projectGroupSummary } from "../../../src/control/webProtocol.js";
+import { currentWorkFacts } from "../../../src/control/workHealth.js";
 import type { CommandIo } from "../../../src/commands/types.js";
 
 export interface Recorded { method: string; path: string; headers: IncomingHttpHeaders; text: string }
@@ -71,7 +72,9 @@ function narrowRead(routes: Record<string, Route>, path: string): Answer | undef
   const [route, query = ""] = path.split("?") as [string, string?];
   const summaryGroups = (cannedBody(routes, "summary")?.groups ?? []) as Array<{ groupId: string; commandRevision?: number }>;
   const viewIds = Object.keys(routes).flatMap((key) => /^GET groups\/([^/?]+)$/.exec(key)?.[1] ?? []);
-  const groupIds = [...new Set([...summaryGroups.map((group) => group.groupId), ...viewIds])];
+  const listedIds = routes["GET group-ids"] === undefined ? [] : ((cannedBody(routes, "group-ids")?.groupIds ?? []) as string[]);
+  const groupIds = [...new Set([...summaryGroups.map((group) => group.groupId), ...viewIds, ...listedIds])];
+  const recovery = cannedBody(routes, "recovery") as { blockers?: Array<{ groupId?: string | null; runId?: string | null }>; blockedCalls?: Array<{ groupId: string; runId: string }> } | undefined;
   const view = (groupId: string): any => cannedBody(routes, `groups/${groupId}`);
   const runsOf = (groupId: string): Array<{ runId: string }> => view(groupId)?.runs ?? [];
   const canned = cannedBody(routes, "summary");
@@ -82,6 +85,15 @@ function narrowRead(routes: Record<string, Route>, path: string): Answer | undef
   if (summary !== undefined && route === "group-list") {
     const fields = new Set(["groupId", ...(new URLSearchParams(query).get("fields") ?? "").split(",")]);
     return { status: 200, body: { ...summary, schema: GROUP_LIST_SCHEMA, groups: summary.groups.map((group: { groupId: string }) => projectGroupSummary(group, fields)) } };
+  }
+  // The panel's own current-work facts (controlApi.ts work-health-v2): open groups, and blockers not of an archived one.
+  if (summary !== undefined && route === "work-health-v2") {
+    const archived = new Set(summary.groups.filter((group: { archived?: boolean }) => group.archived === true).map((group: { groupId: string }) => group.groupId));
+    const blockers = (recovery?.blockers ?? []).filter(({ groupId }) => groupId == null || !archived.has(groupId)).length;
+    const { confirming, ...facts } = currentWorkFacts(summary, blockers);
+    return { status: 200, body: { schema: "orca-control-work-health-v2", ...facts,
+      confirming: confirming.filter((wait): wait is { groupId: string; reason: string } => wait.groupId !== undefined).sort((a, b) => (a.groupId < b.groupId ? -1 : 1)),
+      unreadableGroups: (summary.unreadable ?? []).length, blockersIncomplete: false } };
   }
   if (groupIds.length === 0) return undefined;
   if (route === "group-ids") return { status: 200, body: { schema: "orca-control-group-ids-v1", groupIds } };
@@ -111,7 +123,8 @@ function narrowRead(routes: Record<string, Route>, path: string): Answer | undef
   const run = /^runs\/([^/]+)(\/group)?$/.exec(route);
   if (run !== null) {
     const runId = decodeURIComponent(run[1]!);
-    const groupId = groupIds.find((id) => runsOf(id).some((entry) => entry.runId === runId));
+    const blocked = [...(recovery?.blockers ?? []), ...(recovery?.blockedCalls ?? [])].find((row) => row.runId === runId)?.groupId ?? undefined;
+    const groupId = groupIds.find((id) => runsOf(id).some((entry) => entry.runId === runId)) ?? blocked;
     if (groupId === undefined) return refusal(404, "run-not-found", `no run ${runId}`);
     return { status: 200, body: run[2] !== undefined ? { groupId } : { groupId, run: runsOf(groupId).find((entry) => entry.runId === runId) } };
   }
